@@ -5,18 +5,23 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.diff.DiffEngine;
 import com.editora.github.GhInvocation;
+import com.editora.github.PrLineDraft;
 import com.editora.process.ProcessRunner;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -100,7 +105,7 @@ class PrInlineReviewFxTest {
             }
 
             @Override
-            public void installKeys(javafx.scene.control.TextInputControl control) {}
+            public void installKeys(TextInputControl control) {}
 
             @Override
             public void openUrl(String url) {
@@ -137,7 +142,7 @@ class PrInlineReviewFxTest {
         });
         // The sides are laid out off the FX thread and built when that lands: a card asked for before then has no
         // line to stand on (it failed that way on a loaded CI runner, and after ReviewCoordinatorFxTest).
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> {
                     try {
                         return FxTestSupport.callOnFx(() -> FxTestSupport.field(pane, "rightArea") != null);
@@ -181,8 +186,8 @@ class PrInlineReviewFxTest {
         assertTrue(calls.get(0).args().contains("graphql"));
         DiffViewerPane.LineHook hook = pane.lineHook();
         assertNotNull(hook);
-        assertEquals(java.util.Set.of(2), FxTestSupport.callOnFx(() -> hook.marked(false)), "head side, line 2");
-        assertEquals(java.util.Set.of(), FxTestSupport.callOnFx(() -> hook.marked(true)));
+        assertEquals(Set.of(2), FxTestSupport.callOnFx(() -> hook.marked(false)), "head side, line 2");
+        assertEquals(Set.of(), FxTestSupport.callOnFx(() -> hook.marked(true)));
 
         FxTestSupport.runOnFx(() -> hook.comment(true, 3, 4));
         FxTestSupport.runOnFx(() -> {
@@ -192,7 +197,7 @@ class PrInlineReviewFxTest {
         assertEquals(1, s.drafts.size());
         assertEquals("LEFT", s.drafts.get(0).side());
         assertEquals(3, s.drafts.get(0).startLine());
-        assertEquals(java.util.Set.of(4), FxTestSupport.callOnFx(() -> hook.marked(true)), "the draft's last line");
+        assertEquals(Set.of(4), FxTestSupport.callOnFx(() -> hook.marked(true)), "the draft's last line");
         assertEquals(tr("github.review.summary", 1, 1, 0), PrInlineReview.summary(s));
     }
 
@@ -208,7 +213,7 @@ class PrInlineReviewFxTest {
         FxTestSupport.runOnFx(() -> pane.lineHook().open(false, 2));
         assertTrue(FxTestSupport.callOnFx(overlay::isShowing), "the card opened at line 2");
         assertTrue(FxTestSupport.callOnFx(() -> card().lookupAll(".label").stream()
-                .anyMatch(n -> n instanceof javafx.scene.control.Label l && "Why B?".equals(l.getText()))));
+                .anyMatch(n -> n instanceof Label l && "Why B?".equals(l.getText()))));
         answers.add("{\"data\":{}}");
         answers.add(THREADS);
         FxTestSupport.runOnFx(() -> {
@@ -234,7 +239,7 @@ class PrInlineReviewFxTest {
         PrInlineReview.State s = state();
         FxTestSupport.runOnFx(() -> {
             inline.attachDiff(s, pane, "src/A.java");
-            s.drafts.add(com.editora.github.PrLineDraft.create("src/A.java", false, 2, 2, "Nit."));
+            s.drafts.add(PrLineDraft.create("src/A.java", false, 2, 2, "Nit."));
         });
         assertEquals(1, FxTestSupport.callOnFx(() -> inline.drafts(s)).size());
         FxTestSupport.runOnFx(() -> inline.submitted(s));
@@ -250,7 +255,7 @@ class PrInlineReviewFxTest {
         PrInlineReview.State s = state();
         FxTestSupport.runOnFx(() -> inline.attachTab(s, tab));
         assertFalse(tab.hasUnsavedChanges(), "no drafts: closes at once");
-        FxTestSupport.runOnFx(() -> s.drafts.add(com.editora.github.PrLineDraft.create("a", false, 1, 1, "x")));
+        FxTestSupport.runOnFx(() -> s.drafts.add(PrLineDraft.create("a", false, 1, 1, "x")));
         assertTrue(tab.hasUnsavedChanges());
         assertFalse(tab.saveBeforeClose(), "Keep Drafts keeps the tab open");
         assertEquals("Keep Drafts", tr(tab.closeSaveActionKey()));

@@ -1,8 +1,18 @@
 package com.editora.markdown;
 
+import java.lang.reflect.Method;
+import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Set;
 
+import com.editora.editor.markdown.MarkdownRenderer;
+import org.commonmark.node.Image;
+import org.commonmark.node.Node;
+import org.commonmark.node.Text;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -38,15 +48,14 @@ class MarkdownImagePasteTest {
 
     /** Parses {@code snippet} as Markdown and returns {@code [alt, destination]} of the image it produced. */
     private static String[] parsedImage(String snippet) {
-        org.commonmark.node.Node para = com.editora.editor.markdown.MarkdownRenderer.parseToDocument(snippet)
-                .getFirstChild();
-        org.commonmark.node.Node first = para == null ? null : para.getFirstChild();
-        if (!(first instanceof org.commonmark.node.Image img) || first.getNext() != null) {
+        Node para = MarkdownRenderer.parseToDocument(snippet).getFirstChild();
+        Node first = para == null ? null : para.getFirstChild();
+        if (!(first instanceof Image img) || first.getNext() != null) {
             return null; // not (only) an image: the snippet is broken Markdown
         }
         StringBuilder alt = new StringBuilder();
-        for (org.commonmark.node.Node c = img.getFirstChild(); c != null; c = c.getNext()) {
-            alt.append(((org.commonmark.node.Text) c).getLiteral());
+        for (Node c = img.getFirstChild(); c != null; c = c.getNext()) {
+            alt.append(((Text) c).getLiteral());
         }
         return new String[] {alt.toString(), img.getDestination()};
     }
@@ -81,7 +90,7 @@ class MarkdownImagePasteTest {
         for (String[] c : cases) {
             String snippet = MarkdownImagePaste.snippet(c[0], c[1]);
             String[] parsed = parsedImage(snippet);
-            org.junit.jupiter.api.Assertions.assertNotNull(parsed, "not an image: " + snippet);
+            Assertions.assertNotNull(parsed, "not an image: " + snippet);
             assertEquals(c[1], parsed[0], snippet);
             assertEquals(c[0], parsed[1], snippet);
         }
@@ -96,17 +105,16 @@ class MarkdownImagePasteTest {
 
     @Test
     void previewResolvesTheAngleBracketFormToTheRealFile(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        Path assets = java.nio.file.Files.createDirectories(dir.resolve("assets"));
-        Path file = java.nio.file.Files.createFile(assets.resolve("image (1) copy.png"));
+        Path assets = Files.createDirectories(dir.resolve("assets"));
+        Path file = Files.createFile(assets.resolve("image (1) copy.png"));
         String[] parsed =
                 parsedImage(MarkdownImagePaste.snippet(MarkdownImagePaste.relativePath(dir, file), "image (1) copy"));
         // The preview's own URL resolution (private; other batches own the class, so it is probed, not changed).
-        java.lang.reflect.Method resolve = com.editora.editor.markdown.MarkdownRenderer.class.getDeclaredMethod(
-                "resolveUrl", String.class, Path.class);
+        Method resolve = MarkdownRenderer.class.getDeclaredMethod("resolveUrl", String.class, Path.class);
         resolve.setAccessible(true);
         String url = (String) resolve.invoke(null, parsed[1], dir);
         assertEquals(file.toUri().toString(), url);
-        assertEquals(file, Path.of(java.net.URI.create(url)));
+        assertEquals(file, Path.of(URI.create(url)));
     }
 
     @Test
@@ -199,7 +207,7 @@ class MarkdownImagePasteTest {
 
     @Test
     void thePastedImageNameFollowsThePattern() {
-        java.time.LocalDateTime at = java.time.LocalDateTime.of(2026, 10, 12, 9, 5, 7);
+        LocalDateTime at = LocalDateTime.of(2026, 10, 12, 9, 5, 7);
         assertEquals("pasted-image", MarkdownImagePaste.baseName("pasted-image", "notes.md", at));
         assertEquals("notes-2026-10-12-090507", MarkdownImagePaste.baseName("{name}-{date}-{time}", "notes.md", at));
         assertEquals("shot 2026-10-12", MarkdownImagePaste.baseName(" shot {date} ", "a.md", at));
@@ -216,11 +224,11 @@ class MarkdownImagePasteTest {
         Path b = base.resolve("assets/b.png");
         Path c = base.resolve("assets/c.png");
         Path d = base.resolve("img/d.png");
-        java.util.List<Path> all = java.util.List.of(a, b, c, d);
+        List<Path> all = List.of(a, b, c, d);
         String text = "![x](<assets/a b.png>) and <img src=\"assets/b.png\"> and [ref]: other/c.png\n";
-        assertEquals(java.util.List.of(d), MarkdownImagePaste.unreferenced(text, base, all));
+        assertEquals(List.of(d), MarkdownImagePaste.unreferenced(text, base, all));
         assertEquals(
-                java.util.List.of(c, d),
+                List.of(c, d),
                 MarkdownImagePaste.unreferenced("![x](assets/a%20b.png)", base, all),
                 "a percent-encoded blank is the same file — and a name inside another name counts as a mention");
         assertEquals(all, MarkdownImagePaste.unreferenced("", base, all));

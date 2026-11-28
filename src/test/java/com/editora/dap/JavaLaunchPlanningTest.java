@@ -1,5 +1,6 @@
 package com.editora.dap;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -8,6 +9,7 @@ import java.util.Map;
 
 import com.editora.run.StackTraceLinks;
 import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -17,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The pure decisions behind a Java launch added by the launch fix pass (review A1, A2, A5). */
+/** The pure decisions behind a Java launch added by the launch fix pass. */
 class JavaLaunchPlanningTest {
 
     @TempDir
@@ -51,7 +53,7 @@ class JavaLaunchPlanningTest {
         assertEquals(List.of(), JavaLaunchSupport.wrongSourceRoots(List.of(dir), file, root), "above: kept");
     }
 
-    /** The file opened through a symbolic link; jdtls names its real folders (review B8). */
+    /** The file opened through a symbolic link; jdtls names its real folders. */
     @Test
     void aWrongFolderIsFoundThroughASymbolicLink() throws Exception {
         Path real = Files.createDirectories(dir.resolve("real/src/demo"))
@@ -60,8 +62,8 @@ class JavaLaunchPlanningTest {
         Path link = dir.resolve("link");
         try {
             Files.createSymbolicLink(link, real);
-        } catch (java.io.IOException | UnsupportedOperationException e) {
-            org.junit.jupiter.api.Assumptions.assumeTrue(false, "no symbolic links here: " + e);
+        } catch (IOException | UnsupportedOperationException e) {
+            Assumptions.assumeTrue(false, "no symbolic links here: " + e);
         }
         Path file = Files.writeString(link.resolve("src/demo/Main.java"), "package demo;");
         Path jdtls = real.toRealPath().resolve("src/demo");

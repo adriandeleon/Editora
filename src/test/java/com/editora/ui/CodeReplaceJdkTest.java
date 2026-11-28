@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A hot code replace refused with no reason, said with its JDK reason (Java debug review 2, B102). */
+/** A hot code replace refused with no reason, said with its JDK reason. */
 class CodeReplaceJdkTest {
 
     @BeforeAll

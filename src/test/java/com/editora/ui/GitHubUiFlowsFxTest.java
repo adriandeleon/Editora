@@ -2,15 +2,20 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -222,8 +227,7 @@ class GitHubUiFlowsFxTest {
         }
         if (base != null) {
             try (var paths = Files.walk(base)) {
-                for (Path path :
-                        paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                     Files.deleteIfExists(path);
                 }
             }
@@ -311,7 +315,7 @@ class GitHubUiFlowsFxTest {
             ChecksListCard card = FxTestSupport.callOnFx(() -> FxTestSupport.field(github, "checksCard"));
             assertEquals(List.of("✗ build", "✓ lint"), FxTestSupport.callOnFx(card::rowTexts), "failed first");
             List<String> links = FxTestSupport.callOnFx(() -> card.lookupAll(".hyperlink").stream()
-                    .map(n -> ((javafx.scene.control.Hyperlink) n).getText())
+                    .map(n -> ((Hyperlink) n).getText())
                     .toList());
             assertEquals(
                     List.of(tr("github.checks.viewLog"), tr("github.checks.open")),
@@ -739,13 +743,13 @@ class GitHubUiFlowsFxTest {
     /** Whether a checks poll's timer is counting down (the only thing that would ask gh again by itself). */
     private boolean pollScheduled() throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            javafx.animation.PauseTransition timer = FxTestSupport.field(github, "pollTimer");
-            return timer != null && timer.getStatus() == javafx.animation.Animation.Status.RUNNING;
+            PauseTransition timer = FxTestSupport.field(github, "pollTimer");
+            return timer != null && timer.getStatus() == Animation.Status.RUNNING;
         });
     }
 
     /** Polls {@code condition} on the FX thread until it holds. */
     private static void await(String what, Callable<Boolean> condition) throws Exception {
-        FxTestSupport.awaitFxCondition(condition, what, java.time.Duration.ofSeconds(20));
+        FxTestSupport.awaitFxCondition(condition, what, Duration.ofSeconds(20));
     }
 }

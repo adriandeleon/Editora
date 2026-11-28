@@ -6,10 +6,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -17,6 +22,7 @@ import java.util.logging.Logger;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.layout.Region;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
@@ -26,7 +32,11 @@ import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import com.editora.plugin.ActiveEditor;
 import com.editora.plugin.Plugin;
 import com.editora.plugin.PluginContext;
@@ -62,7 +72,7 @@ import static com.editora.i18n.Messages.tr;
 final class PluginCoordinator {
 
     /** The plugin data folders already made this run: {@code dataDir()} makes each once. */
-    private static final java.util.Set<Path> MADE_DATA_DIRS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<Path> MADE_DATA_DIRS = ConcurrentHashMap.newKeySet();
 
     private static final Logger LOG = Logger.getLogger(PluginCoordinator.class.getName());
 
@@ -249,13 +259,13 @@ final class PluginCoordinator {
             return List.of();
         }
         List<MenuItem> items = new ArrayList<>();
-        items.add(new javafx.scene.control.SeparatorMenuItem()); // apart from Print / Export to PDF above
+        items.add(new SeparatorMenuItem()); // apart from Print / Export to PDF above
         for (EditorMenuContribution c : pluginMenuItems) {
             MenuItem mi = new MenuItem(c.label());
             mi.setGraphic(Icons.plugin());
             mi.setOnAction(
                     e -> guarded(c.pluginName(), c.label(), () -> c.action().accept(new ActiveEditorImpl(buffer))));
-            com.editora.editor.MenuChords.tag(mi, c.commandId()); // its command does the same to the active editor
+            MenuChords.tag(mi, c.commandId()); // its command does the same to the active editor
             items.add(mi);
         }
         return items;
@@ -280,7 +290,7 @@ final class PluginCoordinator {
         final List<EditorMenuContribution> menuItems = new ArrayList<>();
         final List<Node> segments = new ArrayList<>();
         /** chord → what it ran before this plugin bound it (null: nothing), to restore on a rollback. */
-        final Map<String, String> replacedChords = new java.util.LinkedHashMap<>();
+        final Map<String, String> replacedChords = new LinkedHashMap<>();
 
         Contributions(PluginDescriptor plugin) {
             this.plugin = plugin;
@@ -294,7 +304,7 @@ final class PluginCoordinator {
             }
             pluginMenuItems.removeAll(menuItems);
             segments.forEach(statusBar::removePluginSegment);
-            Map<String, String> restore = new java.util.LinkedHashMap<>();
+            Map<String, String> restore = new LinkedHashMap<>();
             replacedChords.forEach((chord, previous) -> restore.put(chord, previous == null ? "" : previous));
             keymap.applyOverrides(restore);
         }
@@ -544,7 +554,7 @@ final class PluginCoordinator {
             return;
         }
         String url = config.getSettings().getPluginRegistryUrl();
-        if (!com.editora.plugin.PluginRegistry.isHttps(url)) { // a hand-edited settings.json can still hold one
+        if (!PluginRegistry.isHttps(url)) { // a hand-edited settings.json can still hold one
             report(tr("settings.plugins.registryNotHttps"));
             return;
         }
@@ -683,7 +693,7 @@ final class PluginCoordinator {
         }
         body.append(tr("dialog.plugins.installFrom", PluginDisclosure.clean(e.download, 300)));
         String registryUrl = config.getSettings().getPluginRegistryUrl();
-        if (registryUrl != null && !registryUrl.strip().equals(com.editora.config.Settings.DEFAULT_PLUGIN_REGISTRY)) {
+        if (registryUrl != null && !registryUrl.strip().equals(Settings.DEFAULT_PLUGIN_REGISTRY)) {
             body.append('\n').append(tr("dialog.plugins.installRegistry", PluginProblem.hostOf(registryUrl)));
         }
         if (!confirm.test(
@@ -736,7 +746,7 @@ final class PluginCoordinator {
         }
         // What the question shows (the folders it brings) and the consent's fingerprint (a hash) are read off
         // the FX thread (PERF-01, Pauta 6.2.0); the install stays busy meanwhile, so a second press waits.
-        com.editora.perf.OffFx.then("plugin-consent", () -> StagedFacts.of(st), facts -> {
+        OffFx.then("plugin-consent", () -> StagedFacts.of(st), facts -> {
             installing = false;
             StagedFacts f = facts.value();
             if (f == null) {
@@ -775,7 +785,7 @@ final class PluginCoordinator {
         installing = true; // the folder is put in place off the FX thread: a second install waits for it
         PluginInstaller installer = installer();
         PluginManager manager = manager();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "plugin-commit",
                 () -> {
                     PluginInstaller.Commit c = installer.commit(st, running);
@@ -967,11 +977,11 @@ final class PluginCoordinator {
     }
 
     /** Asks a {@link Question}; {@code true} = go ahead. Replaceable so a test can answer without a modal dialog. */
-    private java.util.function.Predicate<Question> confirm = this::confirmDialog;
+    private Predicate<Question> confirm = this::confirmDialog;
 
     /** Test seam for {@link #confirm}. */
-    void setConfirmForTest(java.util.function.Predicate<Question> confirm) {
-        this.confirm = java.util.Objects.requireNonNull(confirm, "confirm");
+    void setConfirmForTest(Predicate<Question> confirm) {
+        this.confirm = Objects.requireNonNull(confirm, "confirm");
     }
 
     /** Picks the {@code .zip} to install from disk (null = cancelled). Replaceable, like {@link #confirm}. */
@@ -979,7 +989,7 @@ final class PluginCoordinator {
 
     /** Test seam for {@link #zipChooser}. */
     void setZipChooserForTest(Supplier<File> chooser) {
-        this.zipChooser = java.util.Objects.requireNonNull(chooser, "chooser");
+        this.zipChooser = Objects.requireNonNull(chooser, "chooser");
     }
 
     /** Settings, when the user is working there; else this window. */
@@ -1023,49 +1033,48 @@ final class PluginCoordinator {
         removing.add(d.id());
         // Whether it keeps data is looked at off the FX thread, then the question; the folder is removed off it too
         // (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
-                "plugin-uninstall-look", () -> Files.isDirectory(d.dir().resolve("data")), data -> {
-                    if (!confirm.test(uninstallQuestion(name, d.dir().toString(), data.or(false)))) {
+        OffFx.then("plugin-uninstall-look", () -> Files.isDirectory(d.dir().resolve("data")), data -> {
+            if (!confirm.test(uninstallQuestion(name, d.dir().toString(), data.or(false)))) {
+                removing.remove(d.id());
+                return;
+            }
+            boolean running = manager.running(d.id()) != null;
+            Path pluginsDir = manager.pluginsDir();
+            OffFx.then(
+                    "plugin-uninstall",
+                    () -> {
+                        Removal r = remove(pluginsDir, d, running);
+                        if (r != Removal.NOT_REMOVABLE) {
+                            manager.discover(); // the list; a failed removal shows what is left (manifest last)
+                        }
+                        return r;
+                    },
+                    answer -> {
                         removing.remove(d.id());
-                        return;
-                    }
-                    boolean running = manager.running(d.id()) != null;
-                    Path pluginsDir = manager.pluginsDir();
-                    com.editora.perf.OffFx.then(
-                            "plugin-uninstall",
-                            () -> {
-                                Removal r = remove(pluginsDir, d, running);
-                                if (r != Removal.NOT_REMOVABLE) {
-                                    manager.discover(); // the list; a failed removal shows what is left (manifest last)
-                                }
-                                return r;
-                            },
-                            answer -> {
-                                removing.remove(d.id());
-                                Removal r = answer.or(Removal.FAILED);
-                                if (r != Removal.DONE) {
-                                    reportError(tr("status.plugins.uninstallFailed", name));
-                                    ops.showError(
-                                            tr("status.plugins.uninstallFailed", name),
-                                            d.dir().toString());
-                                    if (r == Removal.FAILED) {
-                                        settingsWindow.syncPluginsCheck();
-                                    }
-                                    return;
-                                }
-                                config.getPluginStore().forget(d.id());
-                                config.savePlugins();
+                        Removal r = answer.or(Removal.FAILED);
+                        if (r != Removal.DONE) {
+                            reportError(tr("status.plugins.uninstallFailed", name));
+                            ops.showError(
+                                    tr("status.plugins.uninstallFailed", name),
+                                    d.dir().toString());
+                            if (r == Removal.FAILED) {
                                 settingsWindow.syncPluginsCheck();
-                                report(
-                                        running
-                                                ? tr("status.plugins.removalPending", name)
-                                                : tr("status.plugins.uninstalled", name));
-                            });
-                });
+                            }
+                            return;
+                        }
+                        config.getPluginStore().forget(d.id());
+                        config.savePlugins();
+                        settingsWindow.syncPluginsCheck();
+                        report(
+                                running
+                                        ? tr("status.plugins.removalPending", name)
+                                        : tr("status.plugins.uninstalled", name));
+                    });
+        });
     }
 
     /** Plugin ids with a Remove under way. */
-    private final Set<String> removing = new java.util.HashSet<>();
+    private final Set<String> removing = new HashSet<>();
 
     /** How a removal went. */
     enum Removal {
@@ -1263,14 +1272,14 @@ final class PluginCoordinator {
                 return data;
             }
             Runnable make = () -> {
-                com.editora.perf.BlockingSites.enter("PluginCoordinator.dataDir");
+                BlockingSites.enter("PluginCoordinator.dataDir");
                 try {
                     Files.createDirectories(data);
                 } catch (IOException ignored) {
                     // best-effort
                 }
             };
-            if (javafx.application.Platform.isFxApplicationThread()) {
+            if (Platform.isFxApplicationThread()) {
                 // Asked from a plugin's start or command on the FX thread: made on a thread of its own (PERF-01,
                 // Pauta 6.2.0). A plugin writes into it from its own thread, as it should any file.
                 Thread.ofVirtual().name("plugin-data-dir").start(make);

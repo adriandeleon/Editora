@@ -14,7 +14,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
+import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
+import org.apache.sshd.common.session.Session;
+import org.apache.sshd.common.util.net.SshdSocketAddress;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.forward.AcceptAllForwardingFilter;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
@@ -77,7 +80,7 @@ class SshConfigLoginFxTest {
         s.setKeyboardInteractiveAuthenticator(null);
         Path served = Files.createDirectories(dir.resolve(name + "-served"));
         Files.writeString(served.resolve("hello.txt"), name + "\n");
-        s.setFileSystemFactory(new org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory(served));
+        s.setFileSystemFactory(new VirtualFileSystemFactory(served));
         s.setSubsystemFactories(List.of(new SftpSubsystemFactory()));
         servers.add(s);
         return s;
@@ -193,10 +196,7 @@ class SshConfigLoginFxTest {
         List<String> forwarded = new CopyOnWriteArrayList<>();
         jump.setForwardingFilter(new AcceptAllForwardingFilter() {
             @Override
-            public boolean canConnect(
-                    Type type,
-                    org.apache.sshd.common.util.net.SshdSocketAddress address,
-                    org.apache.sshd.common.session.Session session) {
+            public boolean canConnect(Type type, SshdSocketAddress address, Session session) {
                 forwarded.add(address.getHostName() + ":" + address.getPort());
                 return true;
             }

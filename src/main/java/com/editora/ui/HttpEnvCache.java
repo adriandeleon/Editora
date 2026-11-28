@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -86,7 +87,7 @@ final class HttpEnvCache {
     /** Waits until every read asked for so far has run and answered on the FX thread (tests). */
     static void awaitIdleForTest() throws Exception {
         IO.submit(() -> {}).get(30, TimeUnit.SECONDS);
-        java.util.concurrent.CompletableFuture<Void> fx = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<Void> fx = new CompletableFuture<>();
         Platform.runLater(() -> fx.complete(null));
         fx.get(30, TimeUnit.SECONDS);
     }

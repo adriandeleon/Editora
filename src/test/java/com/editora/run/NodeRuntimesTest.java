@@ -1,5 +1,6 @@
 package com.editora.run;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -9,6 +10,7 @@ import com.editora.run.NodeRuntimes.Inputs;
 import com.editora.run.NodeRuntimes.NodeRuntime;
 import com.editora.run.NodeRuntimes.Source;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -340,7 +342,7 @@ class NodeRuntimesTest {
 
     /** The listing script itself, run by this machine's /bin/sh against a scratch home. */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS)
     void theHostListingScriptFindsNvmNodes() throws Exception {
         Path home = Files.createDirectories(tmp.resolve("home"));
         Path other = Files.createDirectories(tmp.resolve("other-nvm"));
@@ -370,7 +372,7 @@ class NodeRuntimesTest {
             pb.environment().put("NVM_DIR", nvmDir.toString());
         }
         Process p = pb.redirectErrorStream(true).start();
-        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(0, p.waitFor(), out);
         return out.lines().toList();
     }

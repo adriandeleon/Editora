@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * A server that exits before it ever answers {@code initialize} leaves its reason on stderr — lemminx's native
  * build on a C library older than it needs says "version `GLIBC_2.34' not found" and nothing else. The manager
- * keeps that first line for the crash notice, Settings and Doctor (XML review A4), instead of only the Debug Log.
+ * keeps that first line for the crash notice, Settings and Doctor, instead of only the Debug Log.
  */
 @Tag("fx")
 @DisabledOnOs(OS.WINDOWS) // a shell script stands in for the binary

@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.concurrent.Callable;
 
 import javafx.scene.control.Tab;
@@ -76,6 +77,6 @@ class GitBlameRenamedFileFxTest {
     }
 
     private static void await(String what, Callable<Boolean> condition) throws Exception {
-        FxTestSupport.awaitFxCondition(condition, what, java.time.Duration.ofSeconds(15));
+        FxTestSupport.awaitFxCondition(condition, what, Duration.ofSeconds(15));
     }
 }

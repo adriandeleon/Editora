@@ -1,10 +1,20 @@
 package com.editora.pdf;
 
+import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import javax.imageio.ImageIO;
 
+import com.editora.Os;
 import com.editora.editor.markdown.MarkdownRenderer;
+import com.editora.markdown.MarkdownImagePaste;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -214,17 +224,14 @@ class MarkdownPdfWriterTest {
     @Test
     void anImageWhosePathNeedsAngleBracketsIsEmbedded(@TempDir Path dir) throws Exception {
         Path assets = Files.createDirectories(dir.resolve("assets"));
-        java.awt.image.BufferedImage bi =
-                new java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_RGB);
-        javax.imageio.ImageIO.write(
-                bi, "png", assets.resolve("image (1) shot.png").toFile());
-        String md = com.editora.markdown.MarkdownImagePaste.snippet("assets/image (1) shot.png", "the shot") + "\n";
+        BufferedImage bi = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+        ImageIO.write(bi, "png", assets.resolve("image (1) shot.png").toFile());
+        String md = MarkdownImagePaste.snippet("assets/image (1) shot.png", "the shot") + "\n";
         Path out = dir.resolve("img.pdf");
         MarkdownPdfWriter.write(MarkdownRenderer.parseToDocument(md), dir, "letter", null, out, List.of());
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(out.toFile())) {
+        try (PDDocument doc = Loader.loadPDF(out.toFile())) {
             int images = 0;
-            for (org.apache.pdfbox.cos.COSName name :
-                    doc.getPage(0).getResources().getXObjectNames()) {
+            for (COSName name : doc.getPage(0).getResources().getXObjectNames()) {
                 if (doc.getPage(0).getResources().isImageXObject(name)) {
                     images++;
                 }
@@ -236,10 +243,9 @@ class MarkdownPdfWriterTest {
 
     @Test
     void glyphRunsSubstituteCountAndFallBack() throws Exception {
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = new org.apache.pdfbox.pdmodel.PDDocument();
+        try (PDDocument doc = new PDDocument();
                 PdfGlyphs none = new PdfGlyphs(doc, List.of())) {
-            var font = new org.apache.pdfbox.pdmodel.font.PDType1Font(
-                    org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA);
+            var font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
             assertEquals("A -> B", none.rendered(font, "A → B"));
             assertEquals("plain ascii", none.rendered(font, "plain ascii"));
             assertEquals("a b", none.rendered(font, "a\tb"), "a tab is a space, never '?'");
@@ -249,11 +255,10 @@ class MarkdownPdfWriterTest {
             assertEquals(1, none.runs(font, "x中y", true).size());
             assertEquals(1, none.missing());
         }
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = new org.apache.pdfbox.pdmodel.PDDocument();
+        try (PDDocument doc = new PDDocument();
                 PdfGlyphs glyphs =
                         new PdfGlyphs(doc, List.of(bundledFont("jetbrains-mono/JetBrainsMono-Regular.ttf")))) {
-            var font = new org.apache.pdfbox.pdmodel.font.PDType1Font(
-                    org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA);
+            var font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
             List<PdfGlyphs.Run> runs = glyphs.runs(font, "a├b", true);
             assertEquals(3, runs.size(), "primary, fallback, primary");
             assertEquals("├", runs.get(1).text());
@@ -282,14 +287,11 @@ class MarkdownPdfWriterTest {
 
         assertEquals(
                 List.of(Path.of("C:\\Windows", "Fonts")),
-                SystemFontFiles.roots(
-                        com.editora.Os.parse("Windows 11"),
-                        "C:\\Users\\me",
-                        java.util.Map.of("WINDIR", "C:\\Windows")));
-        assertTrue(SystemFontFiles.roots(com.editora.Os.parse("Mac OS X"), "/Users/me", java.util.Map.of())
+                SystemFontFiles.roots(Os.parse("Windows 11"), "C:\\Users\\me", Map.of("WINDIR", "C:\\Windows")));
+        assertTrue(SystemFontFiles.roots(Os.parse("Mac OS X"), "/Users/me", Map.of())
                 .contains(Path.of("/System/Library/Fonts")));
-        assertTrue(SystemFontFiles.roots(com.editora.Os.parse("Linux"), "/home/me", java.util.Map.of())
-                .contains(Path.of("/usr/share/fonts")));
+        assertTrue(
+                SystemFontFiles.roots(Os.parse("Linux"), "/home/me", Map.of()).contains(Path.of("/usr/share/fonts")));
         SystemFontFiles.get(); // discovery on the real machine never throws
     }
 
@@ -447,8 +449,8 @@ class MarkdownPdfWriterTest {
 
     @Test
     void textAfterAnImageKeepsClearOfIt(@TempDir Path dir) throws Exception {
-        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(40, 30, 1);
-        javax.imageio.ImageIO.write(img, "png", dir.resolve("pic.png").toFile());
+        BufferedImage img = new BufferedImage(40, 30, 1);
+        ImageIO.write(img, "png", dir.resolve("pic.png").toFile());
         Path out = layout(dir, "top line\n\n![pic](pic.png)\n\nafter image\n");
         List<PdfProbe.Glyph> glyphs = PdfProbe.glyphs(out);
         float top = PdfProbe.glyphsOf(glyphs, "top").get(0).baseline();

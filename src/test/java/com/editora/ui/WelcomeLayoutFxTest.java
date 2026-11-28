@@ -4,7 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.function.Supplier;
 
+import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Hyperlink;
@@ -17,6 +20,7 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.Project;
 import com.editora.config.RecentFiles;
+import com.editora.i18n.Messages;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -135,12 +139,12 @@ class WelcomeLayoutFxTest {
                     "focus survives refresh: " + pane.getScene().getFocusOwner());
 
             KeyEvent three = new KeyEvent(KeyEvent.KEY_TYPED, "3", "3", KeyCode.UNDEFINED, false, false, false, false);
-            javafx.event.Event.fireEvent(pane.getScene().getFocusOwner(), three);
+            Event.fireEvent(pane.getScene().getFocusOwner(), three);
             assertEquals(List.of(dir.resolve("f3.txt")), opened);
 
             // A chord with a modifier is the keymap's, not an entry number.
             KeyEvent ctrl = new KeyEvent(KeyEvent.KEY_TYPED, "4", "4", KeyCode.UNDEFINED, false, true, false, false);
-            javafx.event.Event.fireEvent(pane.getScene().getFocusOwner(), ctrl);
+            Event.fireEvent(pane.getScene().getFocusOwner(), ctrl);
             assertEquals(1, opened.size());
         });
     }
@@ -208,17 +212,16 @@ class WelcomeLayoutFxTest {
             layout(pane, 1280, 800, 1.0);
 
             // Open File runs the Open dialog, so it shows file.open's Ctrl+O, not Quick Open's Ctrl+P.
-            Hyperlink open = link(pane, com.editora.i18n.Messages.tr("welcome.openFile"));
+            Hyperlink open = link(pane, Messages.tr("welcome.openFile"));
             assertEquals(vscode.displayChord("file.open"), open.getAccessibleHelp());
             // A keymap other than Emacs needs no notation hint.
-            assertNull(textOf(pane, com.editora.i18n.Messages.tr("welcome.notation.emacs")));
+            assertNull(textOf(pane, Messages.tr("welcome.notation.emacs")));
             link(pane, "VS Code").fire();
             assertEquals(List.of("keymap.select"), ran);
         });
     }
 
-    private static WelcomePane pane(
-            RecentFiles recents, CommandRegistry registry, java.util.function.Supplier<List<Project>> projects) {
+    private static WelcomePane pane(RecentFiles recents, CommandRegistry registry, Supplier<List<Project>> projects) {
         KeymapManager emacs = new KeymapManager();
         emacs.loadNamed("emacs");
         return new WelcomePane(
@@ -257,7 +260,7 @@ class WelcomeLayoutFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

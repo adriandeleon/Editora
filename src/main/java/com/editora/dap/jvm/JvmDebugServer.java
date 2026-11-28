@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.concurrent.ExecutionException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -45,7 +46,7 @@ public final class JvmDebugServer {
                 adapter.connect(launcher.getRemoteProxy());
                 launcher.startListening().get();
             }
-        } catch (java.util.concurrent.ExecutionException | IOException e) {
+        } catch (ExecutionException | IOException e) {
             LOG.log(Level.FINE, "JVM debug session ended", e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

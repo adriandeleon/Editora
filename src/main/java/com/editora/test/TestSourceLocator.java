@@ -1,5 +1,10 @@
 package com.editora.test;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
 import com.editora.build.BuildTool;
 import org.jspecify.annotations.Nullable;
 
@@ -28,7 +33,7 @@ public final class TestSourceLocator {
     }
 
     /** The JVM source extensions a test class's file may have, Java's first ({@link #pathHint} gives Java's). */
-    public static final java.util.List<String> JVM_SOURCE_EXTENSIONS = java.util.List.of(".java", ".kt", ".groovy");
+    public static final List<String> JVM_SOURCE_EXTENSIONS = List.of(".java", ".kt", ".groovy");
 
     /**
      * The source file's path below a source root, {@code com/foo/BarTest.java} — what distinguishes this
@@ -48,7 +53,7 @@ public final class TestSourceLocator {
      * '/'-separated).
      */
     public static boolean isTestSourcePath(String rel) {
-        if (rel == null || com.editora.test.JavaTestScanner.languageOf(rel) == null) {
+        if (rel == null || JavaTestScanner.languageOf(rel) == null) {
             return false;
         }
         String dirs = "/" + rel.substring(0, rel.lastIndexOf('/') + 1);
@@ -119,8 +124,8 @@ public final class TestSourceLocator {
      * joining raw names produced a pattern RE2 rejects and nothing ran. Only the top-level function names
      * are used — they are plain identifiers, and a selected parent runs all its subtests.
      */
-    public static String goRunPattern(java.util.Collection<String> testNames) {
-        java.util.Set<String> top = new java.util.LinkedHashSet<>();
+    public static String goRunPattern(Collection<String> testNames) {
+        Set<String> top = new LinkedHashSet<>();
         for (String name : testNames) {
             int slash = name.indexOf('/');
             String parent = slash >= 0 ? name.substring(0, slash) : name;

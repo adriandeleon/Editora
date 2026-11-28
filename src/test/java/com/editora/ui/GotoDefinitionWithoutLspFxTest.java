@@ -2,11 +2,15 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.index.DeclarationScanner;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -77,10 +81,10 @@ class GotoDefinitionWithoutLspFxTest {
             b.getArea().moveTo(main.lastIndexOf("helper") + 2);
             return b;
         });
-        com.editora.config.Settings settings = new com.editora.config.Settings();
+        Settings settings = new Settings();
         CoordinatorHostStub host = new CoordinatorHostStub() {
             @Override
-            public com.editora.config.Settings settings() {
+            public Settings settings() {
                 return settings;
             }
 
@@ -108,7 +112,7 @@ class GotoDefinitionWithoutLspFxTest {
         }));
         FxTestSupport.runOnFx(() -> index.gotoDefinitionAtCaret());
         // the project walk runs on the index worker; its answer opens the file on the FX thread
-        com.editora.testkit.Await.holdsWithin(() -> !opened.isEmpty(), java.time.Duration.ofSeconds(5));
+        Await.holdsWithin(() -> !opened.isEmpty(), Duration.ofSeconds(5));
         assertEquals(List.of(project.resolve("lib.sh")), opened);
         assertEquals(List.of(2), lines);
         assertEquals(
@@ -125,7 +129,7 @@ class GotoDefinitionWithoutLspFxTest {
     void theNearestDeclarationAboveTheUseWins() {
         String js = "function a() {\n  const parse = (s) => s;\n}\nfunction b() {\n  const parse = (s) => s;\n"
                 + "  return parse(x);\n}\n";
-        var symbols = com.editora.index.DeclarationScanner.scan(js, "javascript");
+        var symbols = DeclarationScanner.scan(js, "javascript");
         assertEquals(4, IndexCoordinator.nearestDeclaration(symbols, "parse", 5).line(), "b's own helper");
         assertEquals(1, IndexCoordinator.nearestDeclaration(symbols, "parse", 0).line(), "else the first below");
         assertNull(IndexCoordinator.nearestDeclaration(symbols, "nothing", 5));

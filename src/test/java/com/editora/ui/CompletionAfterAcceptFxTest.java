@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.editora.completion.Completion;
 import com.editora.editor.EditorBuffer;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,7 @@ class CompletionAfterAcceptFxTest {
         FxTestSupport.call(
                 FxTestSupport.field(b, "completionActions"),
                 "updateCompletion",
-                new Class<?>[] {org.fxmisc.richtext.CodeArea.class, boolean.class},
+                new Class<?>[] {CodeArea.class, boolean.class},
                 b.getArea(),
                 false);
     }
@@ -62,7 +63,7 @@ class CompletionAfterAcceptFxTest {
         FxTestSupport.call(
                 FxTestSupport.field(b, "completionActions"),
                 "acceptCompletion",
-                new Class<?>[] {org.fxmisc.richtext.CodeArea.class, Completion.class},
+                new Class<?>[] {CodeArea.class, Completion.class},
                 b.getArea(),
                 Completion.word(insert, null));
     }
@@ -100,7 +101,7 @@ class CompletionAfterAcceptFxTest {
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
                 FxTestSupport.field(b, "completionActions"),
                 "updateCompletion",
-                new Class<?>[] {org.fxmisc.richtext.CodeArea.class, boolean.class},
+                new Class<?>[] {CodeArea.class, boolean.class},
                 b.getArea(),
                 true)); // the edit.completion command
         assertEquals(1, consulted.get(), "an explicit invoke overrides the post-accept suppression");

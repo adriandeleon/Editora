@@ -1,7 +1,11 @@
 package com.editora.config;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -30,7 +34,7 @@ class TrustStoreTest {
 
     @Test
     void trustIsInheritedBySubfolders(@TempDir Path dir) throws Exception {
-        Path module = java.nio.file.Files.createDirectories(dir.resolve("server/build"));
+        Path module = Files.createDirectories(dir.resolve("server/build"));
         TrustStore store = new TrustStore();
         store.trust(dir);
         assertTrue(store.isTrusted(module), "a trusted root must cover its nested build roots");
@@ -38,7 +42,7 @@ class TrustStoreTest {
 
     @Test
     void trustDoesNotLeakToTheParent(@TempDir Path dir) throws Exception {
-        Path child = java.nio.file.Files.createDirectories(dir.resolve("child"));
+        Path child = Files.createDirectories(dir.resolve("child"));
         TrustStore store = new TrustStore();
         store.trust(child);
         assertFalse(store.isTrusted(dir), "trusting a subfolder must not trust its parent");
@@ -47,8 +51,8 @@ class TrustStoreTest {
     @Test
     void trustDoesNotLeakToASiblingSharingAStringPrefix(@TempDir Path dir) throws Exception {
         // The trap: "app2".startsWith("app") is true as a *string* but false as a path.
-        Path app = java.nio.file.Files.createDirectories(dir.resolve("app"));
-        Path app2 = java.nio.file.Files.createDirectories(dir.resolve("app2"));
+        Path app = Files.createDirectories(dir.resolve("app"));
+        Path app2 = Files.createDirectories(dir.resolve("app2"));
         TrustStore store = new TrustStore();
         store.trust(app);
         assertTrue(store.isTrusted(app));
@@ -66,8 +70,8 @@ class TrustStoreTest {
 
     @Test
     void revokeAllClearsEverything(@TempDir Path dir) throws Exception {
-        Path a = java.nio.file.Files.createDirectories(dir.resolve("a"));
-        Path b = java.nio.file.Files.createDirectories(dir.resolve("b"));
+        Path a = Files.createDirectories(dir.resolve("a"));
+        Path b = Files.createDirectories(dir.resolve("b"));
         TrustStore store = new TrustStore();
         store.trust(a);
         store.trust(b);
@@ -86,11 +90,11 @@ class TrustStoreTest {
 
     @Test
     void aSymlinkedRootResolvesToTheSameEntry(@TempDir Path dir) throws Exception {
-        Path real = java.nio.file.Files.createDirectories(dir.resolve("real"));
+        Path real = Files.createDirectories(dir.resolve("real"));
         Path link = dir.resolve("link");
         try {
-            java.nio.file.Files.createSymbolicLink(link, real);
-        } catch (UnsupportedOperationException | java.io.IOException e) {
+            Files.createSymbolicLink(link, real);
+        } catch (UnsupportedOperationException | IOException e) {
             return; // no symlink support (e.g. Windows without privilege) — nothing to assert
         }
         TrustStore store = new TrustStore();
@@ -109,7 +113,7 @@ class TrustStoreTest {
 
     @org.junit.jupiter.api.Test
     void trustingAFolderOnAHostSaysNothingAboutTheSameFolderHere(@org.junit.jupiter.api.io.TempDir Path dir)
-            throws java.io.IOException {
+            throws IOException {
         TrustStore store = new TrustStore();
         // The same path, here and on the host. ("/srv/app" here is a drive-relative path on Windows; it does not
         // have to exist, and which folder it names makes no difference to what is trusted.)
@@ -119,30 +123,30 @@ class TrustStoreTest {
 
             store.trust(remote);
 
-            org.junit.jupiter.api.Assertions.assertTrue(store.isTrusted(remote));
-            org.junit.jupiter.api.Assertions.assertTrue(store.isTrusted(remote.resolve("server")), "inherited");
-            org.junit.jupiter.api.Assertions.assertFalse(store.isTrusted(local), "the local folder was never trusted");
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    java.util.List.of("sftp://ana@build:22/srv/app"), store.trustedRoots(), "stored with its host");
+            Assertions.assertTrue(store.isTrusted(remote));
+            Assertions.assertTrue(store.isTrusted(remote.resolve("server")), "inherited");
+            Assertions.assertFalse(store.isTrusted(local), "the local folder was never trusted");
+            Assertions.assertEquals(
+                    List.of("sftp://ana@build:22/srv/app"), store.trustedRoots(), "stored with its host");
 
             store.revoke(remote);
             store.trust(local);
-            org.junit.jupiter.api.Assertions.assertTrue(store.isTrusted(local));
-            org.junit.jupiter.api.Assertions.assertFalse(store.isTrusted(remote), "nor the other way round");
+            Assertions.assertTrue(store.isTrusted(local));
+            Assertions.assertFalse(store.isTrusted(remote), "nor the other way round");
         }
     }
 
     @org.junit.jupiter.api.Test
     void aTrustedRemoteFolderIsNotTrustedOnAnotherHostAndIsHarmlessWhileDisconnected(
-            @org.junit.jupiter.api.io.TempDir Path dir) throws java.io.IOException {
+            @org.junit.jupiter.api.io.TempDir Path dir) throws IOException {
         TrustStore store = new TrustStore();
         try (FakeRemoteHost one = new FakeRemoteHost(dir, "ana@one:22");
                 FakeRemoteHost two = new FakeRemoteHost(dir, "ana@two:22")) {
             store.trust(one.path("/srv/app"));
 
-            org.junit.jupiter.api.Assertions.assertFalse(store.isTrusted(two.path("/srv/app")));
+            Assertions.assertFalse(store.isTrusted(two.path("/srv/app")));
         }
         // Both hosts are gone: the entry resolves to nothing and matches nothing, without throwing.
-        org.junit.jupiter.api.Assertions.assertFalse(store.isTrusted(Path.of("/srv/app")));
+        Assertions.assertFalse(store.isTrusted(Path.of("/srv/app")));
     }
 }

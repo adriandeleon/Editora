@@ -1,8 +1,11 @@
 package com.editora.editor.markdown;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Label;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Region;
@@ -48,7 +51,7 @@ final class PreviewSelectionHtml {
                 if (table == null) {
                     sb.append("<table><tr>");
                     table = grid;
-                } else if (!java.util.Objects.equals(r, row)) {
+                } else if (!Objects.equals(r, row)) {
                     sb.append("</tr><tr>");
                 }
                 row = r;
@@ -104,7 +107,7 @@ final class PreviewSelectionHtml {
     /** "ul" or "ol" when {@code leaf} is the text of a list item, else null. */
     private static @Nullable String listOf(Node leaf) {
         for (Node n = leaf.getParent(); n != null; n = n.getParent()) {
-            if (n.getStyleClass().contains("md-list-item") && n instanceof javafx.scene.Parent item) {
+            if (n.getStyleClass().contains("md-list-item") && n instanceof Parent item) {
                 for (Node child : item.getChildrenUnmodifiable()) {
                     if (child instanceof Label marker && marker.getStyleClass().contains("md-list-marker")) {
                         return marker.getText() != null && marker.getText().matches("\\d+\\.") ? "ol" : "ul";
@@ -177,7 +180,7 @@ final class PreviewSelectionHtml {
 
     /** Whether a link means something where the fragment is pasted: the web and mail, nothing else. */
     static boolean portable(String href) {
-        String lower = href.toLowerCase(java.util.Locale.ROOT);
+        String lower = href.toLowerCase(Locale.ROOT);
         return lower.startsWith("https://") || lower.startsWith("http://") || lower.startsWith("mailto:");
     }
 

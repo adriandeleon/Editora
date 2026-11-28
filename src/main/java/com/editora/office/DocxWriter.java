@@ -7,18 +7,22 @@ import java.io.OutputStream;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import javax.imageio.ImageIO;
 
 import com.editora.editor.markdown.MarkdownDocInfo;
+import com.editora.editor.markdown.MarkdownHtmlExport;
 import com.editora.editor.markdown.MarkdownRenderer;
+import com.editora.markdown.MarkdownExportTree;
 import com.editora.markdown.MarkdownMath;
 import org.apache.poi.util.Units;
 import org.apache.poi.xwpf.usermodel.Borders;
 import org.apache.poi.xwpf.usermodel.ParagraphAlignment;
 import org.apache.poi.xwpf.usermodel.UnderlinePatterns;
+import org.apache.poi.xwpf.usermodel.VerticalAlign;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFHyperlinkRun;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
@@ -93,9 +97,8 @@ public final class DocxWriter {
     public static void write(String markdown, @Nullable Path baseDir, @Nullable List<String> mmdc, Path out)
             throws IOException {
         // The preview's parse (math is nodes), with alerts and definition lists as blocks this writer knows.
-        Node ast = com.editora.markdown.MarkdownExportTree.lower(
-                MarkdownRenderer.parseForRender(markdown),
-                com.editora.editor.markdown.MarkdownHtmlExport.wikiPaths(baseDir));
+        Node ast = MarkdownExportTree.lower(
+                MarkdownRenderer.parseForRender(markdown), MarkdownHtmlExport.wikiPaths(baseDir));
         try (XWPFDocument doc = new XWPFDocument()) {
             Map<Heading, String> anchors = MarkdownDocInfo.headingAnchors(ast);
             Map<String, String> bookmarks = new HashMap<>();
@@ -172,8 +175,8 @@ public final class DocxWriter {
             list(ctx, ol, indent, quotes, 0);
         } else if (n instanceof BlockQuote bq) {
             // An alert is a quote whose rule and title carry its kind's colour.
-            String tint = bq instanceof com.editora.markdown.MarkdownExportTree.AlertQuote alert
-                    ? com.editora.markdown.MarkdownExportTree.color(alert.getKind())
+            String tint = bq instanceof MarkdownExportTree.AlertQuote alert
+                    ? MarkdownExportTree.color(alert.getKind())
                     : null;
             String outer = ALERT_RULE.get();
             int first = doc.getParagraphs().size();
@@ -194,7 +197,7 @@ public final class DocxWriter {
             if (tint != null && doc.getParagraphs().size() > first) {
                 doc.getParagraphs().get(first).getRuns().forEach(r -> r.setColor(tint)); // the title line
             }
-        } else if (n instanceof com.editora.markdown.MarkdownExportTree.Indented descriptions) {
+        } else if (n instanceof MarkdownExportTree.Indented descriptions) {
             for (Node c = descriptions.getFirstChild(); c != null; c = c.getNext()) {
                 block(ctx, c, indent + QUOTE_INDENT, quotes);
             }
@@ -355,13 +358,13 @@ public final class DocxWriter {
     }
 
     private static void table(Ctx ctx, TableBlock t) {
-        List<List<TableCell>> rows = new java.util.ArrayList<>();
+        List<List<TableCell>> rows = new ArrayList<>();
         for (Node section = t.getFirstChild(); section != null; section = section.getNext()) {
             for (Node r = section.getFirstChild(); r != null; r = r.getNext()) {
                 if (!(r instanceof TableRow)) {
                     continue;
                 }
-                List<TableCell> cells = new java.util.ArrayList<>();
+                List<TableCell> cells = new ArrayList<>();
                 for (Node c = r.getFirstChild(); c != null; c = c.getNext()) {
                     if (c instanceof TableCell tc) {
                         cells.add(tc);
@@ -460,10 +463,7 @@ public final class DocxWriter {
             r.setTextHighlightColor("yellow");
         }
         if (ir.script() != 0) {
-            r.setSubscript(
-                    ir.script() > 0
-                            ? org.apache.poi.xwpf.usermodel.VerticalAlign.SUPERSCRIPT
-                            : org.apache.poi.xwpf.usermodel.VerticalAlign.SUBSCRIPT);
+            r.setSubscript(ir.script() > 0 ? VerticalAlign.SUPERSCRIPT : VerticalAlign.SUBSCRIPT);
         }
         if (ir.underline() && !link) {
             r.setUnderline(UnderlinePatterns.SINGLE);

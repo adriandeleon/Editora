@@ -1,9 +1,14 @@
 package com.editora.http;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
@@ -49,8 +54,8 @@ class ResponseRedirectsTest {
             guarded.add(target);
             try {
                 return new ResponseRedirects.Decision(verdict, Files.readAllBytes(target));
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
         };
     }
@@ -142,8 +147,8 @@ class ResponseRedirectsTest {
                     ResponseRedirects.Verdict.KEPT_IN_HISTORY, "captured".getBytes(UTF_8));
             try {
                 Files.writeString(target, "edited since the capture");
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
             return decision;
         });
@@ -187,9 +192,8 @@ class ResponseRedirectsTest {
 
     @Test
     void variablesInTheTargetPathAreFilledInBeforeContainment() throws Exception {
-        java.util.Map<String, String> vars = java.util.Map.of("out", "results", "id", "42", "up", "..");
-        java.util.function.Function<String, String> sub =
-                s -> HttpFixtures.substitute(s, vars, java.time.ZonedDateTime.now());
+        Map<String, String> vars = Map.of("out", "results", "id", "42", "up", "..");
+        Function<String, String> sub = s -> HttpFixtures.substitute(s, vars, ZonedDateTime.now());
         ResponseRedirects.write(
                 redirects("GET http://x.test/\n\n>> {{out}}/r-{{id}}.json\n>> {{up}}/escape.txt\n"),
                 dir,
@@ -298,7 +302,7 @@ class ResponseRedirectsTest {
 
     @Test
     void aFolderPathOrAControlCharacterIsRefusedNotTurnedIntoAFile() throws Exception {
-        java.util.function.Function<String, String> sub = s -> s.replace("{{name}}", "nl\n.json");
+        Function<String, String> sub = s -> s.replace("{{name}}", "nl\n.json");
         ResponseRedirects.write(
                 redirects("GET http://x.test/\n\n>> sub/\n>> {{name}}\n"),
                 dir,

@@ -1,5 +1,8 @@
 package com.editora.template;
 
+import java.io.IOException;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -9,6 +12,8 @@ import java.util.function.Function;
 
 import com.editora.config.ConfigManager;
 import com.editora.editorconfig.EditorConfigProperties;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -158,8 +163,8 @@ class TemplateOutputTest {
         Path outside = Files.createDirectories(tmp.resolve("outside"));
         try {
             Files.createSymbolicLink(dir.resolve("link"), outside);
-        } catch (UnsupportedOperationException | java.io.IOException e) {
-            org.junit.jupiter.api.Assumptions.abort("no symbolic links here: " + e);
+        } catch (UnsupportedOperationException | IOException e) {
+            Assumptions.abort("no symbolic links here: " + e);
         }
         Template t = new Template(
                 "esc",
@@ -173,8 +178,7 @@ class TemplateOutputTest {
         assertTrue(plan.refused(), "the reviewer's reproduction: link/pwn.txt landed in outside/");
         assertEquals(List.of(), tree(outside));
         // The writer re-checks too, for a link that appears after the plan.
-        org.junit.jupiter.api.Assertions.assertThrows(
-                java.io.IOException.class, () -> TemplateOutput.create(dir, dir.resolve("link/late.txt"), "x"));
+        Assertions.assertThrows(IOException.class, () -> TemplateOutput.create(dir, dir.resolve("link/late.txt"), "x"));
         assertEquals(List.of(), tree(outside));
     }
 
@@ -354,7 +358,7 @@ class TemplateOutputTest {
     void aScriptOnAFileSystemWithoutExecutableBitsIsReported(@TempDir Path tmp) throws Exception {
         // B14: on Windows (no POSIX permissions) a new script silently got no executable bit.
         Path zip = tmp.resolve("fs.zip");
-        try (java.nio.file.FileSystem fs = java.nio.file.FileSystems.newFileSystem(zip, Map.of("create", "true"))) {
+        try (FileSystem fs = FileSystems.newFileSystem(zip, Map.of("create", "true"))) {
             Path root = fs.getPath("/");
             assertFalse(TemplateOutput.create(root, root.resolve("tool.sh"), "#!/bin/sh\necho hi\n"));
             assertTrue(TemplateOutput.create(root, root.resolve("notes.txt"), "no shebang\n"), "nothing to mark");

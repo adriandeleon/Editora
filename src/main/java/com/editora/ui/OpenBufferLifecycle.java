@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.ProviderMismatchException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -11,7 +12,10 @@ import java.util.function.Function;
 import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
+import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
+import com.editora.git.GitService;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /** Cross-cutting path lookup and off-thread disk reconciliation for a window's open buffers. */
@@ -30,9 +34,9 @@ final class OpenBufferLifecycle {
             Path path = pathOf.apply(tab);
             if (path != null) {
                 if (key == null) {
-                    key = com.editora.config.PathKeys.key(target);
+                    key = PathKeys.key(target);
                 }
-                if (com.editora.config.PathKeys.key(path).equals(key)) {
+                if (PathKeys.key(path).equals(key)) {
                     return tab;
                 }
             }
@@ -63,15 +67,15 @@ final class OpenBufferLifecycle {
         for (Tab tab : editorArea.tabs()) {
             EditorBuffer buffer = bufferOf.apply(tab);
             Path path = buffer == null ? null : buffer.getPath();
-            if (path == null || !com.editora.config.PathKeys.sameFileSystem(path, target)) {
+            if (path == null || !PathKeys.sameFileSystem(path, target)) {
                 continue; // a buffer on another file system (a remote tab) is never at or under a local target
             }
             try {
                 Path normalized = path.toAbsolutePath().normalize();
-                if (com.editora.config.PathKeys.sameNormalized(path, target) || normalized.startsWith(root)) {
+                if (PathKeys.sameNormalized(path, target) || normalized.startsWith(root)) {
                     out.add(buffer);
                 }
-            } catch (java.nio.file.ProviderMismatchException ignored) {
+            } catch (ProviderMismatchException ignored) {
                 // Unreachable after the file-system check above; kept so a provider quirk cannot abort the walk.
             }
         }
@@ -97,7 +101,7 @@ final class OpenBufferLifecycle {
                 if (!Files.exists(candidate.file())) {
                     // Remote files are not polled for external changes either; a dropped connection is not
                     // a deleted file.
-                    if (com.editora.vfs.Vfs.isLocal(candidate.file())) {
+                    if (Vfs.isLocal(candidate.file())) {
                         gone.add(candidate);
                     }
                 } else if (candidate
@@ -145,7 +149,7 @@ final class OpenBufferLifecycle {
             if (file == null) {
                 continue; // atOrUnder only returns buffers with a path
             }
-            String relative = com.editora.git.GitService.repoRelative(root, file);
+            String relative = GitService.repoRelative(root, file);
             if (relative != null
                     && (pathspecs.isEmpty()
                             || pathspecs.stream().anyMatch(pathspec -> GitCoordinator.selects(pathspec, relative)))) {

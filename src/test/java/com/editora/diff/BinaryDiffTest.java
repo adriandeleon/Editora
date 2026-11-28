@@ -1,6 +1,8 @@
 package com.editora.diff;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 
@@ -53,11 +55,10 @@ class BinaryDiffTest {
     }
 
     @Test
-    void aLargeFilesIdentityFollowsItsContent(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path a = java.nio.file.Files.writeString(dir.resolve("a.log"), "a".repeat(200_000));
-        java.nio.file.Path same = java.nio.file.Files.writeString(dir.resolve("same.log"), "a".repeat(200_000));
-        java.nio.file.Path b = java.nio.file.Files.writeString(dir.resolve("b.log"), "b".repeat(200_000));
+    void aLargeFilesIdentityFollowsItsContent(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path a = Files.writeString(dir.resolve("a.log"), "a".repeat(200_000));
+        Path same = Files.writeString(dir.resolve("same.log"), "a".repeat(200_000));
+        Path b = Files.writeString(dir.resolve("b.log"), "b".repeat(200_000));
 
         assertTrue(BinaryDiff.describeLarge(a).equals(BinaryDiff.describeLarge(same)));
         assertFalse(BinaryDiff.describeLarge(a).equals(BinaryDiff.describeLarge(b)));

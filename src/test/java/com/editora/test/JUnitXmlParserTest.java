@@ -1,6 +1,7 @@
 package com.editora.test;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.Map;
 
 import com.editora.build.BuildTool;
@@ -26,7 +27,7 @@ class JUnitXmlParserTest {
         assertNotNull(suite);
         assertEquals("com.example.SampleTest", suite.suiteName());
         assertEquals(4, suite.tests().size());
-        Map<String, ParsedTest> byName = new java.util.HashMap<>();
+        Map<String, ParsedTest> byName = new HashMap<>();
         suite.tests().forEach(t -> byName.put(t.methodName(), t));
 
         assertEquals(TestStatus.PASSED, byName.get("passes").status());
@@ -43,7 +44,7 @@ class JUnitXmlParserTest {
         assertEquals("hello from stdout", suite.suiteStdout());
     }
 
-    /** Surefire's reruns: a pass after failures is flaky, a failure with reruns failed every try (review D16). */
+    /** Surefire's reruns: a pass after failures is flaky, a failure with reruns failed every try. */
     @Test
     void surefireRerunsAreCountedAndTheirTracesKept() throws Exception {
         String xml = "<testsuite name=\"com.x.T\"><testcase name=\"flaky\" classname=\"com.x.T\" time=\"0.1\">"
@@ -54,7 +55,7 @@ class JUnitXmlParserTest {
                 + "<rerunFailure message=\"again\" type=\"E\">retry trace</rerunFailure>"
                 + "</testcase><testcase name=\"plain\" classname=\"com.x.T\"/></testsuite>";
         ParsedSuite suite = parser.parse(xml);
-        Map<String, ParsedTest> byName = new java.util.HashMap<>();
+        Map<String, ParsedTest> byName = new HashMap<>();
         suite.tests().forEach(t -> byName.put(t.methodName(), t));
 
         ParsedTest flaky = byName.get("flaky");

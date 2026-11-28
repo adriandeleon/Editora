@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** A Java file without a build tool: where its classes come from and which java runs it (review 2, A101, B102). */
+/** A Java file without a build tool: where its classes come from and which java runs it. */
 class LooseJavaLaunchTest {
 
     @Test

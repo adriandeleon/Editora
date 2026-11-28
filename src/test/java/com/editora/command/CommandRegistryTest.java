@@ -1,5 +1,7 @@
 package com.editora.command;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
@@ -40,24 +42,24 @@ class CommandRegistryTest {
         // #449: a command that synchronously delegates to another must record what the user invoked (the
         // outer id), not the inner decomposition — and never in reverse order.
         CommandRegistry registry = new CommandRegistry();
-        java.util.List<String> recorded = new java.util.ArrayList<>();
+        List<String> recorded = new ArrayList<>();
         registry.setExecutionListener(recorded::add);
         registry.register(Command.of("inner", "Inner", () -> {}));
         registry.register(Command.of("outer", "Outer", () -> registry.run("inner"))); // delegates synchronously
 
         registry.run("outer");
-        assertEquals(java.util.List.of("outer"), recorded, "only the user-invoked outer command is recorded");
+        assertEquals(List.of("outer"), recorded, "only the user-invoked outer command is recorded");
 
         // A direct (non-nested) run still records normally.
         recorded.clear();
         registry.run("inner");
-        assertEquals(java.util.List.of("inner"), recorded);
+        assertEquals(List.of("inner"), recorded);
     }
 
     @Test
     void aThrowingCommandIsNotRecorded() {
         CommandRegistry registry = new CommandRegistry();
-        java.util.List<String> recorded = new java.util.ArrayList<>();
+        List<String> recorded = new ArrayList<>();
         registry.setExecutionListener(recorded::add);
         registry.register(Command.of("boom", "Boom", () -> {
             throw new RuntimeException("x");
@@ -73,7 +75,7 @@ class CommandRegistryTest {
     @Test
     void theRunScopeBracketsOnlyTheOutermostRun() {
         CommandRegistry registry = new CommandRegistry();
-        java.util.List<String> events = new java.util.ArrayList<>();
+        List<String> events = new ArrayList<>();
         registry.setRunScope(id -> {
             events.add("before " + id);
             return () -> events.add("after " + id);
@@ -83,7 +85,7 @@ class CommandRegistryTest {
 
         registry.run("outer");
 
-        assertEquals(java.util.List.of("before outer", "run inner", "after outer"), events);
+        assertEquals(List.of("before outer", "run inner", "after outer"), events);
     }
 
     @Test
@@ -104,7 +106,7 @@ class CommandRegistryTest {
     @Test
     void theBoundaryHookRunsOnBothSidesOfTheOutermostCommandOnly() {
         CommandRegistry registry = new CommandRegistry();
-        java.util.List<String> events = new java.util.ArrayList<>();
+        List<String> events = new ArrayList<>();
         registry.setBoundaryHook(() -> events.add("boundary"));
         registry.register(Command.of("inner", "Inner", () -> events.add("inner")));
         registry.register(Command.of("outer", "Outer", () -> {
@@ -112,13 +114,13 @@ class CommandRegistryTest {
             registry.run("inner");
         }));
         registry.run("outer");
-        assertEquals(java.util.List.of("boundary", "outer", "inner", "boundary"), events);
+        assertEquals(List.of("boundary", "outer", "inner", "boundary"), events);
     }
 
     @Test
     void theBoundaryHookStillClosesAfterAThrowingCommand() {
         CommandRegistry registry = new CommandRegistry();
-        java.util.List<String> events = new java.util.ArrayList<>();
+        List<String> events = new ArrayList<>();
         registry.setBoundaryHook(() -> events.add("boundary"));
         registry.register(Command.of("boom", "Boom", () -> {
             throw new RuntimeException("x");
@@ -128,6 +130,6 @@ class CommandRegistryTest {
         } catch (RuntimeException ignored) {
             // expected — propagates
         }
-        assertEquals(java.util.List.of("boundary", "boundary"), events);
+        assertEquals(List.of("boundary", "boundary"), events);
     }
 }

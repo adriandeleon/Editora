@@ -6,7 +6,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -36,7 +38,7 @@ final class DiskFacts<K, V> {
     private final Set<K> pending = new HashSet<>();
     private Runnable onLearned = () -> {};
     private long freshNanos = FRESH_NANOS;
-    private java.util.function.LongSupplier clock = System::nanoTime;
+    private LongSupplier clock = System::nanoTime;
     private @Nullable V assumed;
     private int asking;
 
@@ -68,7 +70,7 @@ final class DiskFacts<K, V> {
      * TEST SEAM — the clock an answer's age is read on ({@link System#nanoTime} by default), so a test can age an
      * answer past {@link #FRESH_NANOS} without waiting that long.
      */
-    DiskFacts<K, V> clockForTest(java.util.function.LongSupplier nanos) {
+    DiskFacts<K, V> clockForTest(LongSupplier nanos) {
         this.clock = nanos;
         return this;
     }
@@ -116,7 +118,7 @@ final class DiskFacts<K, V> {
         if (!pending.add(key)) {
             return;
         }
-        com.editora.perf.OffFx.then(name, () -> Objects.requireNonNull(look.apply(key), name), answer -> {
+        OffFx.then(name, () -> Objects.requireNonNull(look.apply(key), name), answer -> {
             pending.remove(key);
             V value = answer.value();
             if (!answer.ok() || value == null) {

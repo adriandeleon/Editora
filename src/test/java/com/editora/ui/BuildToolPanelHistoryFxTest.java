@@ -9,6 +9,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.build.OutputStyle;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -125,7 +126,7 @@ class BuildToolPanelHistoryFxTest {
             assertTrue(bar.isShowing());
             bar.field().setText("alpha");
             assertEquals(tr("find.count", 1, "2"), bar.countText(), "case-insensitive by default");
-            org.fxmisc.richtext.CodeArea out = FxTestSupport.field(panel, "output");
+            CodeArea out = FxTestSupport.field(panel, "output");
             assertEquals("alpha", out.getSelectedText());
 
             KeyEvent enter = new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false);

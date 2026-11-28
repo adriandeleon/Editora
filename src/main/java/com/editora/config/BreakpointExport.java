@@ -3,9 +3,11 @@ package com.editora.config;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -100,9 +102,9 @@ public final class BreakpointExport {
     public static List<FileBreakpoint> freshIds(
             List<FileBreakpoint> imported,
             Map<String, String> taken,
-            java.util.function.Function<FileBreakpoint, @Nullable String> placeOf) {
+            Function<FileBreakpoint, @Nullable String> placeOf) {
         Map<String, String> renamed = new HashMap<>();
-        Set<String> used = new java.util.HashSet<>(taken.keySet());
+        Set<String> used = new HashSet<>(taken.keySet());
         for (FileBreakpoint fb : imported) {
             String id = fb.breakpoint().id();
             if (id.isEmpty() || renamed.containsKey(id)) {

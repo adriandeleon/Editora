@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -11,6 +12,7 @@ import com.editora.dap.DapManager;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -40,7 +42,7 @@ class LogpointWithoutAdapterSupportFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -94,8 +96,8 @@ class LogpointWithoutAdapterSupportFxTest {
     }
 
     private String console() {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                .getText());
+        return call(
+                () -> FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
     }
 
     private static long continues(FakeDebugAdapter.Session session) {

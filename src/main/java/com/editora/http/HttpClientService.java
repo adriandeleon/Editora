@@ -27,6 +27,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -978,8 +979,7 @@ public final class HttpClientService {
     }
 
     private static String randomHex() {
-        return String.format(
-                "%016x", java.util.concurrent.ThreadLocalRandom.current().nextLong());
+        return String.format("%016x", ThreadLocalRandom.current().nextLong());
     }
 
     /** Stops the daemon worker (window close). Without this, each closed window leaks its http-client thread. */

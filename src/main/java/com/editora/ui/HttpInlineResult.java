@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -224,7 +225,7 @@ final class HttpInlineResult {
     }
 
     private static String line(String method, String url) {
-        return normalMethod(method).toUpperCase(java.util.Locale.ROOT) + " " + (url == null ? "" : url.strip());
+        return normalMethod(method).toUpperCase(Locale.ROOT) + " " + (url == null ? "" : url.strip());
     }
 
     private static String normalMethod(String m) {

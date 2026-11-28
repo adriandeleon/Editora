@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** ESLint's rows in Code Actions: the caret's problems' fixes and suggestions, then Fix All (JS review F). */
+/** ESLint's rows in Code Actions: the caret's problems' fixes and suggestions, then Fix All. */
 class EslintFixRowsTest {
 
     private static EslintReport.Problem problem(

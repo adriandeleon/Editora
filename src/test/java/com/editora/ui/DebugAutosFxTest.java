@@ -1,15 +1,22 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import com.editora.testkit.Await;
+import org.eclipse.lsp4j.debug.Source;
 import org.eclipse.lsp4j.debug.StackFrame;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -41,7 +48,7 @@ class DebugAutosFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -96,7 +103,7 @@ class DebugAutosFxTest {
     }
 
     private static void await(String what, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(20));
+        Await.until(condition, what, Duration.ofSeconds(20));
     }
 
     private EditorBuffer open(Path file) throws Exception {
@@ -119,16 +126,16 @@ class DebugAutosFxTest {
         f.setId(0);
         f.setName("main chunk");
         f.setLine(line + 1);
-        org.eclipse.lsp4j.debug.Source source = new org.eclipse.lsp4j.debug.Source();
+        Source source = new Source();
         source.setPath(file.toString());
         f.setSource(source);
         return f;
     }
 
     /** The variables tree's top-level node called {@code name}, or null. */
-    private javafx.scene.control.TreeItem<DebugPanel.VarRow> node(String name) {
+    private TreeItem<DebugPanel.VarRow> node(String name) {
         return call(() -> {
-            javafx.scene.control.TreeView<DebugPanel.VarRow> tree = FxTestSupport.field(debug.panel(), "variables");
+            TreeView<DebugPanel.VarRow> tree = FxTestSupport.field(debug.panel(), "variables");
             for (var item : tree.getRoot().getChildren()) {
                 if (item.getValue() != null && item.getValue().name().equals(name)) {
                     return item;
@@ -138,7 +145,7 @@ class DebugAutosFxTest {
         });
     }
 
-    private List<String> rows(javafx.scene.control.TreeItem<DebugPanel.VarRow> item) {
+    private List<String> rows(TreeItem<DebugPanel.VarRow> item) {
         return call(() -> item.getChildren().stream()
                 .map(i -> i.getValue().name() + "=" + i.getValue().value())
                 .toList());
@@ -155,10 +162,10 @@ class DebugAutosFxTest {
         await("running", () -> call(manager::state) == DapManager.State.RUNNING);
         session.frames = List.of(frame(sum, 2));
         session.stop(session.mainThread, "breakpoint");
-        String autos = com.editora.i18n.Messages.tr("debugpanel.autos");
+        String autos = Messages.tr("debugpanel.autos");
         await("the Autos", () -> node(autos) != null);
         List<String> order = call(() -> {
-            javafx.scene.control.TreeView<DebugPanel.VarRow> tree = FxTestSupport.field(debug.panel(), "variables");
+            TreeView<DebugPanel.VarRow> tree = FxTestSupport.field(debug.panel(), "variables");
             return tree.getRoot().getChildren().stream()
                     .map(i -> i.getValue().name())
                     .toList();

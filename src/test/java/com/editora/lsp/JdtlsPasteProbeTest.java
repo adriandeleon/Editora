@@ -2,15 +2,21 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import com.google.gson.JsonObject;
 import org.eclipse.lsp4j.*;
 import org.eclipse.lsp4j.jsonrpc.Launcher;
 import org.eclipse.lsp4j.launch.LSPLauncher;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.LanguageServer;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -42,10 +48,10 @@ class JdtlsPasteProbeTest {
     static final class ProbeClient implements LanguageClient {
 
         /** Counted down when jdtls says the project is imported ({@code language/status} ServiceReady). */
-        final java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+        final CountDownLatch ready = new CountDownLatch(1);
 
         @org.eclipse.lsp4j.jsonrpc.services.JsonNotification("language/status")
-        public void languageStatus(java.util.Map<String, Object> status) {
+        public void languageStatus(Map<String, Object> status) {
             if ("ServiceReady".equals(status.get("type"))) {
                 ready.countDown();
             }
@@ -61,9 +67,8 @@ class JdtlsPasteProbeTest {
         public void showMessage(MessageParams p) {}
 
         @Override
-        public java.util.concurrent.CompletableFuture<MessageActionItem> showMessageRequest(
-                ShowMessageRequestParams p) {
-            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        public CompletableFuture<MessageActionItem> showMessageRequest(ShowMessageRequestParams p) {
+            return CompletableFuture.completedFuture(null);
         }
 
         @Override
@@ -86,21 +91,16 @@ class JdtlsPasteProbeTest {
                         List.of(new TextDocumentContentChangeEvent(text)))); // handled before what is sent after it
 
         // Turn on both features' preferences the way vscode-java does, then re-ask.
-        java.util.Map<String, Object> javaCfg = new java.util.HashMap<>();
+        Map<String, Object> javaCfg = new HashMap<>();
         javaCfg.put(
                 "edit",
-                java.util.Map.of(
-                        "smartSemicolonDetection",
-                        java.util.Map.of("enabled", true),
-                        "validateAllOpenBuffersOnChanges",
-                        false));
-        server.getWorkspaceService()
-                .didChangeConfiguration(new DidChangeConfigurationParams(java.util.Map.of("java", javaCfg)));
+                Map.of("smartSemicolonDetection", Map.of("enabled", true), "validateAllOpenBuffersOnChanges", false));
+        server.getWorkspaceService().didChangeConfiguration(new DidChangeConfigurationParams(Map.of("java", javaCfg)));
 
-        com.google.gson.JsonObject pos = new com.google.gson.JsonObject();
+        JsonObject pos = new JsonObject();
         pos.addProperty("line", 5);
         pos.addProperty("character", 28); // just after the '2', before the ')'
-        com.google.gson.JsonObject semi = new com.google.gson.JsonObject();
+        JsonObject semi = new JsonObject();
         semi.addProperty("uri", uri);
         semi.add("position", pos);
         tryShapes(
@@ -109,38 +109,38 @@ class JdtlsPasteProbeTest {
                 List.of(List.of(semi.toString()), List.of(uri, pos.toString()), List.of(uri, pos)));
 
         // stringFormatting: arg0 String, arg1 object. Try the plausible splits of (uri, text, position).
-        com.google.gson.JsonObject spos = new com.google.gson.JsonObject();
+        JsonObject spos = new JsonObject();
         spos.addProperty("line", 4);
         spos.addProperty("character", 26); // between the quotes of "hello"
-        com.google.gson.JsonObject fmt2 = new com.google.gson.JsonObject();
+        JsonObject fmt2 = new JsonObject();
         fmt2.addProperty("tabSize", 4);
         fmt2.addProperty("insertSpaces", true);
         String pasted = "line one\nline \"two\"\n";
 
-        com.google.gson.JsonObject payload = new com.google.gson.JsonObject();
+        JsonObject payload = new JsonObject();
         payload.addProperty("text", pasted);
         payload.add("position", spos);
         payload.add("formattingOptions", fmt2);
 
-        com.google.gson.JsonObject withRange = new com.google.gson.JsonObject();
-        com.google.gson.JsonObject r2 = new com.google.gson.JsonObject();
+        JsonObject withRange = new JsonObject();
+        JsonObject r2 = new JsonObject();
         r2.add("start", spos);
         r2.add("end", spos);
         withRange.add("range", r2);
         withRange.addProperty("text", pasted);
 
         // line 4 is `        String s = "hello";` — the quotes are at 19 and 25, so 22 is really inside.
-        com.google.gson.JsonObject inLiteral = new com.google.gson.JsonObject();
+        JsonObject inLiteral = new JsonObject();
         inLiteral.addProperty("line", 4);
         inLiteral.addProperty("character", 22);
-        com.google.gson.JsonObject inLiteralRange = new com.google.gson.JsonObject();
-        com.google.gson.JsonObject lr = new com.google.gson.JsonObject();
+        JsonObject inLiteralRange = new JsonObject();
+        JsonObject lr = new JsonObject();
         lr.add("start", inLiteral);
         lr.add("end", inLiteral);
         inLiteralRange.add("range", lr);
         inLiteralRange.addProperty("uri", uri);
 
-        com.google.gson.JsonObject uriAndPos = new com.google.gson.JsonObject();
+        JsonObject uriAndPos = new JsonObject();
         uriAndPos.addProperty("uri", uri);
         uriAndPos.add("position", inLiteral);
 
@@ -173,9 +173,9 @@ class JdtlsPasteProbeTest {
 
     @Test
     void probePasteEvent() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: pass -Dlsp.probe=true");
+        Assumptions.assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: pass -Dlsp.probe=true");
         String jdtls = jdtls();
-        org.junit.jupiter.api.Assumptions.assumeTrue(jdtls != null, "needs a local jdtls");
+        Assumptions.assumeTrue(jdtls != null, "needs a local jdtls");
 
         // Throwaway project: a bare source tree, no build file (jdtls's invisible-project mode).
         Path project = Files.createTempDirectory("jdtls-paste-probe");
@@ -221,7 +221,7 @@ class JdtlsPasteProbeTest {
             server.getTextDocumentService()
                     .didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "java", 1, original)));
             System.out.println("=== waiting for the (invisible) project to settle ===");
-            org.junit.jupiter.api.Assertions.assertTrue(
+            Assertions.assertTrue(
                     client.ready.await(180, TimeUnit.SECONDS), "jdtls never said the project was imported");
 
             // Simulate the paste: insert a line that needs java.util imports into main()'s body.
@@ -234,22 +234,22 @@ class JdtlsPasteProbeTest {
             server.getTextDocumentService().didChange(change); // handled before the command sent after it
 
             // The pasted text spans line 4 col 0 .. line 5 col 0 (it ends in \n).
-            com.google.gson.JsonObject range = new com.google.gson.JsonObject();
-            com.google.gson.JsonObject start = new com.google.gson.JsonObject();
+            JsonObject range = new JsonObject();
+            JsonObject start = new JsonObject();
             start.addProperty("line", 4);
             start.addProperty("character", 0);
-            com.google.gson.JsonObject end = new com.google.gson.JsonObject();
+            JsonObject end = new JsonObject();
             end.addProperty("line", 5);
             end.addProperty("character", 0);
             range.add("start", start);
             range.add("end", end);
-            com.google.gson.JsonObject location = new com.google.gson.JsonObject();
+            JsonObject location = new JsonObject();
             location.addProperty("uri", uri);
             location.add("range", range);
-            com.google.gson.JsonObject fmt = new com.google.gson.JsonObject();
+            JsonObject fmt = new JsonObject();
             fmt.addProperty("tabSize", 4);
             fmt.addProperty("insertSpaces", true);
-            com.google.gson.JsonObject params = new com.google.gson.JsonObject();
+            JsonObject params = new JsonObject();
             params.add("location", location);
             params.addProperty("text", pasted);
             params.add("formattingOptions", fmt);

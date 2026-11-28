@@ -1,12 +1,15 @@
 package com.editora.ui;
 
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
@@ -14,6 +17,7 @@ import javafx.scene.input.KeyCombination;
 
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
+import com.editora.perf.OffFx;
 import com.editora.text.LanguageRegistry;
 import org.jspecify.annotations.Nullable;
 
@@ -38,14 +42,14 @@ final class LoadedSourcesPicker {
     private final Supplier<String> adapterLabel;
 
     /** Opens a source the debugger has only by reference, read-only (once per session). */
-    private final java.util.function.Consumer<DapModels.LoadedSource> openReference;
+    private final Consumer<DapModels.LoadedSource> openReference;
 
     LoadedSourcesPicker(
             CoordinatorHost host,
             DebugCoordinator.Ops ops,
             Supplier<DapManager> dap,
             Supplier<String> adapterLabel,
-            java.util.function.Consumer<DapModels.LoadedSource> openReference) {
+            Consumer<DapModels.LoadedSource> openReference) {
         this.host = host;
         this.ops = ops;
         this.dap = dap;
@@ -140,13 +144,13 @@ final class LoadedSourcesPicker {
     /** Opens {@code s}: a file in a tab; anything else read-only, with the text the adapter gives for it. */
     void open(DapModels.LoadedSource s) {
         Path file = s.file();
-        if (file != null && file.getFileSystem() != java.nio.file.FileSystems.getDefault()) {
+        if (file != null && file.getFileSystem() != FileSystems.getDefault()) {
             ops.openPath(file);
             return;
         }
         if (file != null) {
             // Whether the local file is there: looked at off the FX thread (PERF-01, Pauta 6.2.0).
-            com.editora.perf.OffFx.then("LoadedSourcesPicker.open", () -> Files.exists(file), there -> {
+            OffFx.then("LoadedSourcesPicker.open", () -> Files.exists(file), there -> {
                 if (Boolean.TRUE.equals(there.value())) {
                     ops.openPath(file);
                 } else {
@@ -262,7 +266,7 @@ final class LoadedSourcesPicker {
         String text = m.path() == null || m.path().isBlank() ? m.name() : m.path();
         ClipboardContent content = new ClipboardContent();
         content.putString(text);
-        javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+        Clipboard.getSystemClipboard().setContent(content);
         host.setStatus(tr("status.debug.modulePathCopied", text));
     }
 

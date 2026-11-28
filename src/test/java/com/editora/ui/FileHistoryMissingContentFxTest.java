@@ -3,12 +3,14 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import javafx.scene.layout.BorderPane;
 
 import com.editora.config.HistoryRevision;
 import com.editora.config.Settings;
 import com.editora.diff.DiffEngine;
+import com.editora.diff.DiffModels;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,8 +44,7 @@ class FileHistoryMissingContentFxTest {
             });
             panel.setDiffSupport(new FileHistoryPanel.DiffSupport() {
                 @Override
-                public void fetchContent(
-                        HistoryRevision revision, java.util.function.Consumer<Optional<String>> onText) {
+                public void fetchContent(HistoryRevision revision, Consumer<Optional<String>> onText) {
                     onText.accept(Optional.empty());
                 }
 
@@ -52,7 +53,7 @@ class FileHistoryMissingContentFxTest {
                         String left,
                         String right,
                         DiffEngine.DiffOptions opts,
-                        java.util.function.Consumer<com.editora.diff.DiffModels.DiffModel> onResult) {
+                        Consumer<DiffModels.DiffModel> onResult) {
                     fail("missing content must not be diffed as an empty document");
                 }
 
@@ -66,7 +67,7 @@ class FileHistoryMissingContentFxTest {
 
                 @Override
                 public void applyToLocalIfUnchanged(
-                        Path target, String expectedText, String newText, java.util.function.Consumer<Boolean> done) {}
+                        Path target, String expectedText, String newText, Consumer<Boolean> done) {}
 
                 @Override
                 public void undoLocal(Path target) {}

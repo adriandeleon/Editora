@@ -1,6 +1,8 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +43,7 @@ class DocumentUrisTest {
         for (String name : NAMES) {
             try {
                 paths.add(dir.resolve(name));
-            } catch (java.nio.file.InvalidPathException e) {
+            } catch (InvalidPathException e) {
                 // a character this platform's file names cannot hold (Windows: ? and ")
             }
         }
@@ -60,7 +62,7 @@ class DocumentUrisTest {
             try {
                 Files.createDirectories(path.getParent());
                 Files.writeString(path, "x");
-            } catch (java.io.IOException | java.nio.file.InvalidPathException e) {
+            } catch (IOException | InvalidPathException e) {
                 continue; // not a name this file system accepts
             }
             DocumentUris.forget(path);

@@ -1,13 +1,17 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TreeItem;
@@ -18,6 +22,7 @@ import com.editora.dap.DapManager;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.ControlNames;
 import com.editora.testkit.Await;
+import org.eclipse.lsp4j.debug.Variable;
 import org.eclipse.lsp4j.debug.VariablesArguments;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -53,7 +58,7 @@ class DebugTableWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -112,8 +117,7 @@ class DebugTableWindowFxTest {
     }
 
     /** Starts the script and stops it with these locals and containers scripted. */
-    private FakeDebugAdapter.Session stopped(java.util.function.Consumer<FakeDebugAdapter.Session> script)
-            throws Exception {
+    private FakeDebugAdapter.Session stopped(Consumer<FakeDebugAdapter.Session> script) throws Exception {
         FxTestSupport.runOnFx(() -> fx.controller.fileWorkflows.openPath(this.script));
         await(
                 "main.rb in front",
@@ -179,16 +183,15 @@ class DebugTableWindowFxTest {
     /** The columns' names: a data column's is the label it has for its dtype's tooltip. */
     private static List<String> headers(DebugTableWindow w) {
         return w.table().getColumns().stream()
-                .map(c -> c.getGraphic() instanceof javafx.scene.control.Label l ? l.getText() : c.getText())
+                .map(c -> c.getGraphic() instanceof Label l ? l.getText() : c.getText())
                 .toList();
     }
 
     /** The dtype a data column's header shows on hover. */
     private static String dtype(DebugTableWindow w, String column) {
         return w.table().getColumns().stream()
-                .filter(c -> c.getGraphic() instanceof javafx.scene.control.Label l
-                        && l.getText().equals(column))
-                .map(c -> ControlNames.tipText(((javafx.scene.control.Label) c.getGraphic())))
+                .filter(c -> c.getGraphic() instanceof Label l && l.getText().equals(column))
+                .map(c -> ControlNames.tipText(((Label) c.getGraphic())))
                 .findFirst()
                 .orElse(null);
     }
@@ -302,8 +305,8 @@ class DebugTableWindowFxTest {
     }
 
     /** A typed Python value with children, as debugpy lists a DataFrame or an array. */
-    private static org.eclipse.lsp4j.debug.Variable typed(String name, String type, int ref) {
-        org.eclipse.lsp4j.debug.Variable v = variable(name, type + " …", ref);
+    private static Variable typed(String name, String type, int ref) {
+        Variable v = variable(name, type + " …", ref);
         v.setType(type);
         v.setEvaluateName(name);
         return v;
@@ -418,7 +421,7 @@ class DebugTableWindowFxTest {
 
     /** Makes the session a Python one, as debugpy's is: the stand-in is reached as Ruby's debugger. */
     private void python() throws Exception {
-        java.lang.reflect.Field language = DapManager.class.getDeclaredField("sessionLanguage");
+        Field language = DapManager.class.getDeclaredField("sessionLanguage");
         language.setAccessible(true);
         language.set(manager, "python");
     }

@@ -1,5 +1,7 @@
 package com.editora.build;
 
+import java.util.List;
+
 import com.editora.test.TestDebug;
 import org.junit.jupiter.api.Test;
 
@@ -11,8 +13,8 @@ class BuildDebugTest {
 
     @Test
     void gradleDebugArgsAppendsDebugJvm() {
-        assertEquals(java.util.List.of("bootRun", "--debug-jvm"), BuildDebug.gradleDebugArgs("bootRun"));
-        assertEquals(java.util.List.of("run", "--debug-jvm"), BuildDebug.gradleDebugArgs("run"));
+        assertEquals(List.of("bootRun", "--debug-jvm"), BuildDebug.gradleDebugArgs("bootRun"));
+        assertEquals(List.of("run", "--debug-jvm"), BuildDebug.gradleDebugArgs("run"));
     }
 
     @Test
@@ -27,12 +29,12 @@ class BuildDebugTest {
     @Test
     void theJdwpAgentListensOnLoopbackOnly() {
         // JDWP has no authentication: "*:5005" (or a bare host-less address on JDK 8) is every interface.
-        // And on a port the system picks — a fixed 5005 collided with any other debug run (review A15).
+        // And on a port the system picks — a fixed 5005 collided with any other debug run.
         assertTrue(BuildDebug.JDWP_AGENT.endsWith("address=127.0.0.1:0"), BuildDebug.JDWP_AGENT);
         assertFalse(BuildDebug.JDWP_AGENT.contains("*"));
     }
 
-    /** The Boot plugin is read from the pom's build, not sniffed from its text (review D11). */
+    /** The Boot plugin is read from the pom's build, not sniffed from its text. */
     @Test
     void springBootMavenPomIsAParseNotASniff() {
         assertTrue(BuildDebug.isSpringBootMavenPom("<project><build><plugins><plugin>"

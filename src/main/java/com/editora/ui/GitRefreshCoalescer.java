@@ -4,7 +4,7 @@ package com.editora.ui;
  * When a light Git refresh trigger (a tab switch, a save, an autosave) may keep the status it has: within
  * {@link #WINDOW_NANOS} of the last full refresh, it diffs only the active file, and a full refresh follows at the
  * end of the window, so a burst of triggers costs one {@code git status} per window and the last one is never
- * dropped (F2, perf review 2026-11-23). Pure: the caller passes the clock.
+ * dropped (F2). Pure: the caller passes the clock.
  */
 final class GitRefreshCoalescer {
 

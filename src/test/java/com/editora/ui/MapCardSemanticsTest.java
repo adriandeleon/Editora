@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-/** A code card's colours with the server's semantic tokens over them (Map code browser round 2). */
+/** A code card's colours with the server's semantic tokens over them. */
 class MapCardSemanticsTest {
 
     /** "int" coloured as a keyword, the rest plain. */

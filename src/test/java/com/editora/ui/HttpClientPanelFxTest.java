@@ -1,15 +1,27 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 
+import javafx.event.Event;
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.stage.Stage;
 
 import com.editora.http.HttpExchange;
 import com.editora.http.HttpFixtures;
+import com.editora.http.HttpResponseFormat;
 import com.editora.http.HttpResult;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -268,10 +280,9 @@ class HttpClientPanelFxTest {
 
     @Test
     void anImageResponseIsShownAsAPicture() throws Exception {
-        java.awt.image.BufferedImage img =
-                new java.awt.image.BufferedImage(4, 3, java.awt.image.BufferedImage.TYPE_INT_RGB);
-        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(img, "png", png);
+        BufferedImage img = new BufferedImage(4, 3, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", png);
         HttpClientPanel p = panel();
         show(
                 p,
@@ -322,9 +333,7 @@ class HttpClientPanelFxTest {
             return p.bodyRenderForTest();
         });
         render.get(30, TimeUnit.SECONDS);
-        assertEquals(
-                com.editora.i18n.Messages.tr("httppanel.bodyDropped", "4.9 KB"),
-                FxTestSupport.callOnFx(p::shownBodyForTest));
+        assertEquals(Messages.tr("httppanel.bodyDropped", "4.9 KB"), FxTestSupport.callOnFx(p::shownBodyForTest));
         assertTrue(FxTestSupport.callOnFx(p::statusForTest).startsWith("200 OK"));
         assertTrue(
                 FxTestSupport.callOnFx(() -> p.controlsForTest().saveButton().isDisabled()),
@@ -335,44 +344,42 @@ class HttpClientPanelFxTest {
     void escapeGoesBackToTheEditorAndTabLeavesTheResponseBody() throws Exception {
         HttpClientPanel p = panel();
         int[] escapes = {0};
-        javafx.scene.Node body = p.controlsForTest().bodyArea();
+        Node body = p.controlsForTest().bodyArea();
         Button run = p.controlsForTest().runButton();
-        javafx.stage.Stage stage = FxTestSupport.callOnFx(() -> {
+        Stage stage = FxTestSupport.callOnFx(() -> {
             p.setOnEscape(() -> escapes[0]++);
-            javafx.stage.Stage st = new javafx.stage.Stage();
-            st.setScene(new javafx.scene.Scene(p, 800, 600));
+            Stage st = new Stage();
+            st.setScene(new Scene(p, 800, 600));
             st.show();
             body.requestFocus();
             return st;
         });
         try {
-            FxTestSupport.runOnFx(
-                    () -> javafx.event.Event.fireEvent(body, key(javafx.scene.input.KeyCode.ESCAPE, false)));
+            FxTestSupport.runOnFx(() -> Event.fireEvent(body, key(KeyCode.ESCAPE, false)));
             assertEquals(1, escapes[0]);
-            FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(body, key(javafx.scene.input.KeyCode.TAB, false)));
+            FxTestSupport.runOnFx(() -> Event.fireEvent(body, key(KeyCode.TAB, false)));
             assertSame(run, FxTestSupport.callOnFx(() -> stage.getScene().getFocusOwner()), "Tab moves on");
         } finally {
             FxTestSupport.runOnFx(stage::close);
         }
     }
 
-    private static javafx.scene.input.KeyEvent key(javafx.scene.input.KeyCode code, boolean shift) {
-        return new javafx.scene.input.KeyEvent(
-                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, shift, false, false, false);
+    private static KeyEvent key(KeyCode code, boolean shift) {
+        return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, false, false, false);
     }
 
     private static String tr(String key, Object... args) {
-        return com.editora.i18n.Messages.tr(key, args);
+        return Messages.tr(key, args);
     }
 
     /** Finished exchanges as the coordinator hands them over: no name, no position. */
-    private static List<HttpHistoryEntry> entries(com.editora.http.HttpExchange... exchanges) {
-        return java.util.Arrays.stream(exchanges).map(HttpHistoryEntry::of).toList();
+    private static List<HttpHistoryEntry> entries(HttpExchange... exchanges) {
+        return Arrays.stream(exchanges).map(HttpHistoryEntry::of).toList();
     }
 
     /** What Save writes with "status and headers": the selected response as a full text report. */
     private static String responseText(HttpClientPanel p) {
-        com.editora.http.HttpExchange ex = p.getSelectedExchange();
-        return ex == null ? "" : com.editora.http.HttpResponseFormat.render(ex.result());
+        HttpExchange ex = p.getSelectedExchange();
+        return ex == null ? "" : HttpResponseFormat.render(ex.result());
     }
 }

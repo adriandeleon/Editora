@@ -14,6 +14,7 @@ import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
+import org.w3c.dom.Text;
 import org.xml.sax.Attributes;
 import org.xml.sax.InputSource;
 import org.xml.sax.Locator;
@@ -23,7 +24,7 @@ import org.xml.sax.helpers.DefaultHandler;
 
 /**
  * A DOM of a pom.xml whose elements remember the <em>line</em> they start on, so the pom summary preview can
- * take the reader to the element behind a row (Maven review C9). {@code DocumentBuilder} drops positions;
+ * take the reader to the element behind a row. {@code DocumentBuilder} drops positions;
  * this builds the same tree through SAX and stores the parser's {@link Locator} line on each element as
  * user data ({@link #LINE_KEY}, 1-based). Same XXE hardening as {@link PomParser#parseDocument}: no DOCTYPE,
  * no external entities. Pure; called off the FX thread.
@@ -124,7 +125,7 @@ final class PomDom {
             if (top instanceof Element el) {
                 Node last = el.getLastChild();
                 if (last != null && last.getNodeType() == Node.TEXT_NODE) {
-                    ((org.w3c.dom.Text) last).appendData(new String(ch, start, length));
+                    ((Text) last).appendData(new String(ch, start, length));
                 } else {
                     el.appendChild(doc.createTextNode(new String(ch, start, length)));
                 }

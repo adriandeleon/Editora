@@ -1,5 +1,9 @@
 package com.editora.text;
 
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+
 import com.editora.editops.LineEndings;
 import com.editora.editorconfig.EditorConfigCharset;
 import com.editora.editorconfig.EditorConfigProperties;
@@ -61,7 +65,7 @@ public final class ShellScripts {
         }
         String eol = endOfLine(language, LineEndings.labelOf(rules.endOfLine())) == null ? null : rules.endOfLine();
         String charset = charset(language, rules.charset());
-        if (java.util.Objects.equals(eol, rules.endOfLine()) && java.util.Objects.equals(charset, rules.charset())) {
+        if (Objects.equals(eol, rules.endOfLine()) && Objects.equals(charset, rules.charset())) {
             return rules;
         }
         return new EditorConfigProperties(
@@ -88,7 +92,7 @@ public final class ShellScripts {
     }
 
     /** POSIX shells without bash's {@code [[ ]]}: a script run by one of them needs {@code [ ]}. */
-    private static final java.util.Set<String> POSIX_SHELLS = java.util.Set.of("sh", "dash", "ash", "posh");
+    private static final Set<String> POSIX_SHELLS = Set.of("sh", "dash", "ash", "posh");
 
     /**
      * Whether {@code firstLine} is a shebang naming a POSIX shell that has no {@code [[ ]]} ({@code #!/bin/sh},
@@ -126,6 +130,6 @@ public final class ShellScripts {
 
     private static String baseName(String token) {
         int slash = Math.max(token.lastIndexOf('/'), token.lastIndexOf('\\'));
-        return (slash >= 0 ? token.substring(slash + 1) : token).toLowerCase(java.util.Locale.ROOT);
+        return (slash >= 0 ? token.substring(slash + 1) : token).toLowerCase(Locale.ROOT);
     }
 }

@@ -3,8 +3,11 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.Callable;
 
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
+import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
@@ -72,9 +75,9 @@ class WordWrapByLanguageFxTest {
     }
 
     private static String status() throws Exception {
-        return FxTestSupport.callOnFx(() -> FxTestSupport.<javafx.scene.control.Label>field(
-                        FxTestSupport.<StatusBar>field(fx.controller, "statusBar"), "echo")
-                .getText());
+        return FxTestSupport.callOnFx(
+                () -> FxTestSupport.<Label>field(FxTestSupport.<StatusBar>field(fx.controller, "statusBar"), "echo")
+                        .getText());
     }
 
     @Test
@@ -141,7 +144,7 @@ class WordWrapByLanguageFxTest {
     @Test
     void theSettingsWindowHasASwitchForEachAndFollowsThePalette() throws Exception {
         SettingsWindow window = FxTestSupport.field(fx.controller, "settingsWindow");
-        FxTestSupport.runOnFx(() -> window.show(FxTestSupport.<javafx.stage.Stage>field(fx.controller, "stage")));
+        FxTestSupport.runOnFx(() -> window.show(FxTestSupport.<Stage>field(fx.controller, "stage")));
         FxTestSupport.drainFx();
         CheckBox code = FxTestSupport.field(window, "wordWrapCheck");
         CheckBox prose = FxTestSupport.field(window, "wordWrapProseCheck");
@@ -154,12 +157,11 @@ class WordWrapByLanguageFxTest {
         FxTestSupport.runOnFx(() -> registry.run("view.toggleWordWrap")); // a prose or a code file is in front
         assertEquals(s.isWordWrap(), FxTestSupport.callOnFx(code::isSelected), "the window follows the palette");
         assertEquals(s.isWordWrapProse(), FxTestSupport.callOnFx(prose::isSelected));
-        FxTestSupport.runOnFx(
-                () -> FxTestSupport.<javafx.stage.Stage>field(window, "stage").hide());
+        FxTestSupport.runOnFx(() -> FxTestSupport.<Stage>field(window, "stage").hide());
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

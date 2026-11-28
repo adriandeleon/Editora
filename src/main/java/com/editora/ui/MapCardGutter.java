@@ -28,12 +28,13 @@ import com.editora.editor.fold.FoldManager;
 import com.editora.run.MainMethodScanner;
 import com.editora.test.JavaTestScanner;
 import com.editora.test.TestSourceLocator;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The gutter of a Project Map card (Map gaps round 3, item 1): beside each line's number, what the editor's gutter
+ * The gutter of a Project Map card: beside each line's number, what the editor's gutter
  * shows there — a breakpoint (a click in the strip sets or removes one), a bookmark, a ▶ that runs a JUnit test or a
  * Java {@code main} method, and the Git change bar. Every line here is a 0-based line of the card's file; a
  * declaration card starts at its first line. Each column is there only when it has something to say for the file, so
@@ -142,7 +143,7 @@ final class MapCardGutter {
     }
 
     /**
-     * As above, with the debugger's arrow on the file's {@code executionLine} (-1: none; Map gaps round 3, item 2) in
+     * As above, with the debugger's arrow on the file's {@code executionLine} (-1: none) in
      * the breakpoint strip, which is there for it even where breakpoints are not.
      */
     static IntFunction<Node> rows(
@@ -279,7 +280,7 @@ final class MapCardGutter {
         var type = e.getEventType();
         if (type == MouseEvent.MOUSE_PRESSED) {
             for (Node n = (Node) e.getSource(); n != null; n = n.getParent()) {
-                if (n instanceof org.fxmisc.richtext.CodeArea view) {
+                if (n instanceof CodeArea view) {
                     view.requestFocus();
                     break;
                 }

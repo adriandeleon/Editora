@@ -1,10 +1,12 @@
 package com.editora.completion;
 
+import java.util.Locale;
+import java.util.logging.Logger;
+
 /** Opt-in timing without document contents: -Deditora.completion.trace=true. Inert in normal typing. */
 public final class CompletionTrace {
     private static final boolean ENABLED = Boolean.getBoolean("editora.completion.trace");
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(CompletionTrace.class.getName());
+    private static final Logger LOG = Logger.getLogger(CompletionTrace.class.getName());
 
     private CompletionTrace() {}
 
@@ -14,8 +16,8 @@ public final class CompletionTrace {
 
     public static void elapsed(String stage, long start) {
         if (ENABLED && start != 0) {
-            LOG.info(() -> String.format(
-                    java.util.Locale.ROOT, "completion %s %.3f ms", stage, (System.nanoTime() - start) / 1e6));
+            LOG.info(() ->
+                    String.format(Locale.ROOT, "completion %s %.3f ms", stage, (System.nanoTime() - start) / 1e6));
         }
     }
 }

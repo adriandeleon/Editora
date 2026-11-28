@@ -1,14 +1,23 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.pdf.PdfExportService;
 import org.junit.jupiter.api.AfterEach;
@@ -37,7 +46,7 @@ class ExportCoordinatorFlowFxTest {
     Path temp;
 
     private static final class Host extends CoordinatorHostStub {
-        final com.editora.config.Settings settings = new com.editora.config.Settings();
+        final Settings settings = new Settings();
         final List<String> statuses = new CopyOnWriteArrayList<>();
         /** Every label the status bar's background-work indicator was given, and how many are still up. */
         final List<String> taskLabels = new CopyOnWriteArrayList<>();
@@ -47,7 +56,7 @@ class ExportCoordinatorFlowFxTest {
         EditorBuffer active;
 
         @Override
-        public com.editora.config.Settings settings() {
+        public Settings settings() {
             return settings;
         }
 
@@ -77,7 +86,7 @@ class ExportCoordinatorFlowFxTest {
     }
 
     private final Host host = new Host();
-    private final List<java.io.File> destinations = new ArrayList<>();
+    private final List<File> destinations = new ArrayList<>();
     private final List<Path> opened = new ArrayList<>();
     private final List<Path> replaced = new ArrayList<>();
     private final List<EditorBuffer> buffers = new ArrayList<>();
@@ -158,17 +167,17 @@ class ExportCoordinatorFlowFxTest {
         return false;
     }
 
-    private static java.util.Set<Thread> exportThreads() {
+    private static Set<Thread> exportThreads() {
         return Thread.getAllStackTraces().keySet().stream()
                 .filter(t -> t.getName().equals("pdf-export") && t.isAlive())
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
     }
 
     /**
      * Waits for the export threads started since {@code before} to end, then for what they posted to the FX thread
      * to run.
      */
-    private static void awaitExportThreadsEnded(java.util.Set<Thread> before) throws Exception {
+    private static void awaitExportThreadsEnded(Set<Thread> before) throws Exception {
         for (Thread t : exportThreads()) {
             if (!before.contains(t)) {
                 t.join(20_000);
@@ -246,7 +255,7 @@ class ExportCoordinatorFlowFxTest {
     @Test
     void closingTheWindowDropsRunningAndQueuedExportsAndTheirStagingFolders() throws Exception {
         create("first.pdf", "second.pdf");
-        java.util.Set<Thread> threadsBefore = exportThreads();
+        Set<Thread> threadsBefore = exportThreads();
         FxTestSupport.runOnFx(() -> {
             host.active = longFile();
             exports.exportCodePdf();
@@ -278,14 +287,14 @@ class ExportCoordinatorFlowFxTest {
         PdfExportService service = new PdfExportService();
         List<PdfExportService.Result> results = new CopyOnWriteArrayList<>();
         Path out = temp.resolve("direct.pdf");
-        java.util.Set<Thread> threadsBefore = exportThreads();
-        java.util.concurrent.CountDownLatch writing = new java.util.concurrent.CountDownLatch(1);
+        Set<Thread> threadsBefore = exportThreads();
+        CountDownLatch writing = new CountDownLatch(1);
         service.onProgress(pages -> writing.countDown());
         // Text only a system fallback font can draw: an interrupt closes that font's file mid-read, which is
         // what used to come back as "ok, n characters could not be rendered".
         String text = "int 中文 = 1; // 日本語\n".repeat(40_000);
         service.exportCode(text, "Long.java", false, true, 4, "letter", out, results::add);
-        assertTrue(writing.await(30, java.util.concurrent.TimeUnit.SECONDS), "the export should start its pages");
+        assertTrue(writing.await(30, TimeUnit.SECONDS), "the export should start its pages");
         service.shutdown();
         awaitExportThreadsEnded(threadsBefore);
         for (PdfExportService.Result result : results) {
@@ -322,7 +331,7 @@ class ExportCoordinatorFlowFxTest {
     void aResultAfterShutdownIsDropped() throws Exception {
         create();
         Path target = temp.resolve("late.pdf");
-        List<java.util.function.Consumer<Boolean>> callbacks = new ArrayList<>();
+        List<Consumer<Boolean>> callbacks = new ArrayList<>();
         List<Boolean> reported = new ArrayList<>();
         Path[] staging = new Path[1];
         FxTestSupport.runOnFx(() -> exports.<Boolean>staged(
@@ -344,8 +353,8 @@ class ExportCoordinatorFlowFxTest {
                 // the writer was still at work during shutdown and has finished its file since
                 Files.createDirectories(staging[0].getParent());
                 Files.writeString(staging[0], "%PDF");
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
             callbacks.get(0).accept(true);
         });

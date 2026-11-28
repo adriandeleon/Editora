@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.editora.editor.notes.NoteDraft;
 import com.editora.ui.ProjectPanel.DeleteApproval;
@@ -57,7 +58,7 @@ class ProjectPanelContractsTest {
         bytes[0] = 99;
         captured.clear();
 
-        assertEquals(java.util.Set.of(file), approval.expectedBytes().keySet());
+        assertEquals(Set.of(file), approval.expectedBytes().keySet());
         assertArrayEquals(new byte[] {1, 2, 3}, approval.expectedBytes().get(file));
         assertThrows(
                 UnsupportedOperationException.class,

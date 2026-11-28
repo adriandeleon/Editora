@@ -1,6 +1,8 @@
 package com.editora.mcp;
 
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import org.jspecify.annotations.Nullable;
 
@@ -273,8 +275,8 @@ public interface McpBridge {
      * version). Cheap — no text is copied — so the server can poll it while an agent watches resources. Default: the
      * open files with stamp 0 (a bridge that can't tell changes only reports files opening and closing).
      */
-    default java.util.Map<String, Long> bufferStamps() {
-        java.util.Map<String, Long> out = new java.util.TreeMap<>();
+    default Map<String, Long> bufferStamps() {
+        Map<String, Long> out = new TreeMap<>();
         for (OpenFile f : listOpenFiles()) {
             if (f.path() != null) {
                 out.put(f.path(), 0L);

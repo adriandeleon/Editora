@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitService;
@@ -29,7 +30,7 @@ class DiffCodeIntelFxTest {
         FxTestSupport.bootToolkit();
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> c) {
+    private static <T> T onFx(Callable<T> c) {
         try {
             return FxTestSupport.callOnFx(c);
         } catch (Exception e) {

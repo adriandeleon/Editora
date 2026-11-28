@@ -1,5 +1,8 @@
 package com.editora.editor;
 
+import java.util.Objects;
+import java.util.function.Supplier;
+
 import com.editora.editops.IndentWindow;
 import com.editora.editops.Indenter;
 import org.fxmisc.richtext.CodeArea;
@@ -19,7 +22,7 @@ import org.jspecify.annotations.Nullable;
 final class IndentKeys {
 
     private final CodeArea area;
-    private final java.util.function.Supplier<String> language;
+    private final Supplier<String> language;
     private @Nullable String detected;
     private int detectedTabSize;
     private @Nullable String detectedLanguage;
@@ -31,7 +34,7 @@ final class IndentKeys {
     }
 
     /** As {@link #IndentKeys(CodeArea)}, reading the unit the way the buffer's {@code language} reads indentation. */
-    IndentKeys(CodeArea area, java.util.function.Supplier<String> language) {
+    IndentKeys(CodeArea area, Supplier<String> language) {
         this.area = area;
         this.language = language;
         area.plainTextChanges().subscribe(change -> {
@@ -47,7 +50,7 @@ final class IndentKeys {
             return Indenter.unitFor("", tabSize, insertSpaces, indentSize);
         }
         String lang = language.get();
-        if (detected == null || detectedTabSize != tabSize || !java.util.Objects.equals(detectedLanguage, lang)) {
+        if (detected == null || detectedTabSize != tabSize || !Objects.equals(detectedLanguage, lang)) {
             detected = IndentWindow.unit(doc(area), tabSize, null, null, lang);
             detectedTabSize = tabSize;
             detectedLanguage = lang;

@@ -1,7 +1,10 @@
 package com.editora.lsp;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -61,7 +64,7 @@ public final class JavaExpectedType {
             "(?s)(?:\\}\\s*)?(?:(?:else\\s+)?if|for|while|switch|synchronized|catch|try)\\s*(?:\\(.*\\))?|else|try|do|finally|"
                     + "(?:case\\b.*|default)\\s*(?:->|:)|static|");
 
-    private static final java.util.Set<String> NOT_TYPES = java.util.Set.of(
+    private static final Set<String> NOT_TYPES = Set.of(
             "return", "new", "throw", "else", "case", "yield", "package", "import", "instanceof", "var", "assert");
 
     /** The expectation at {@code caret}, or null where the code states none. */
@@ -129,7 +132,7 @@ public final class JavaExpectedType {
     /**
      * {@code text} with what is inside its string, char and text-block literals and its comments before {@code end}
      * blanked out, offsets kept: the backward scans read only code. Read forward, as only forward can tell a quote
-     * that opens a literal from one inside a comment (sixth review AS3).
+     * that opens a literal from one inside a comment.
      */
     static String blankLiterals(String text, int end) {
         int stop = Math.max(0, Math.min(end, text.length()));
@@ -207,21 +210,20 @@ public final class JavaExpectedType {
         return List.of(type);
     }
 
-    private static final java.util.regex.Pattern TYPE_VARIABLE =
-            java.util.regex.Pattern.compile("[A-Z][A-Z0-9]?(\\[\\])?");
+    private static final Pattern TYPE_VARIABLE = Pattern.compile("[A-Z][A-Z0-9]?(\\[\\])?");
 
     /** {@code T}, {@code E}, {@code K2}, or such with {@code []}: a generic method's type variable, not a type. */
     public static boolean isTypeVariable(String type) {
         return TYPE_VARIABLE.matcher(type.strip()).matches();
     }
 
-    private static final java.util.regex.Pattern DECLARATION = java.util.regex.Pattern.compile(
-            "^\\s*(?:final\\s+)?([A-Za-z_][\\w.]*(?:<.*>)?(?:\\[\\])*)\\s+[A-Za-z_]\\w*\\s*=[^;=]*$");
+    private static final Pattern DECLARATION =
+            Pattern.compile("^\\s*(?:final\\s+)?([A-Za-z_][\\w.]*(?:<.*>)?(?:\\[\\])*)\\s+[A-Za-z_]\\w*\\s*=[^;=]*$");
 
     /**
      * The declared type of the variable the caret's line assigns ({@code List<String> l = List.of(}), or null —
      * also when the caret's call is an argument of another call ({@code boolean b = names.contains(requireNonNull(}),
-     * whose result is not what the declaration receives (fourth review AF1).
+     * whose result is not what the declaration receives.
      */
     public static @Nullable String declaredTarget(String text, int caret) {
         int from = text.lastIndexOf('\n', Math.max(0, caret - 1)) + 1;
@@ -240,7 +242,7 @@ public final class JavaExpectedType {
     /**
      * {@code types} with each type variable bound by matching the method's {@code returnType} against the declared
      * {@code target}: {@code T[] copyOf(T[], int)} into a {@code String[]} binds {@code T} to {@code String}, not
-     * {@code String[]}, so the array argument is a {@code String[]} (fourth review AF1); {@code List<E>} into a
+     * {@code String[]}, so the array argument is a {@code String[]}; {@code List<E>} into a
      * {@code List<String>} binds {@code E} to {@code String}. A variable the match does not bind is {@code Object}.
      * With no return type to match, as {@link #bindTypeVariables(List, String)}.
      */
@@ -249,11 +251,11 @@ public final class JavaExpectedType {
         if (returnType == null || returnType.isBlank()) {
             return bindTypeVariables(types, target);
         }
-        Map<String, String> bound = new java.util.HashMap<>();
+        Map<String, String> bound = new HashMap<>();
         if (target != null) {
             unify(returnType.strip(), target.strip(), bound);
         }
-        java.util.List<String> out = new java.util.ArrayList<>(types.size());
+        List<String> out = new ArrayList<>(types.size());
         for (String t : types) {
             String type = t.strip();
             if (!isTypeVariable(type)) {
@@ -272,9 +274,7 @@ public final class JavaExpectedType {
     private static String substitute(String type, Map<String, String> bound) {
         String out = type;
         for (Map.Entry<String, String> e : bound.entrySet()) {
-            out = out.replaceAll(
-                    "\\b" + java.util.regex.Pattern.quote(e.getKey()) + "\\b",
-                    java.util.regex.Matcher.quoteReplacement(e.getValue()));
+            out = out.replaceAll("\\b" + Pattern.quote(e.getKey()) + "\\b", Matcher.quoteReplacement(e.getValue()));
         }
         return out;
     }
@@ -282,7 +282,7 @@ public final class JavaExpectedType {
     /**
      * Which argument of the call around {@code caret} the caret is in (0-based): the commas before it at the call's
      * own depth. What Smart Type falls back on when jdtls names no active parameter, as when no overload fits the
-     * arguments so far (fifth review AV8). Null outside a call's parentheses.
+     * arguments so far. Null outside a call's parentheses.
      */
     public static @Nullable Integer argumentIndex(String source, int caret) {
         String text = blankLiterals(source, caret); // the same reading of literals and comments as at() (AS3)
@@ -362,7 +362,7 @@ public final class JavaExpectedType {
         if (lt < 0 || !type.endsWith(">")) {
             return List.of();
         }
-        java.util.List<String> args = new java.util.ArrayList<>();
+        List<String> args = new ArrayList<>();
         int depth = 0;
         int start = lt + 1;
         for (int i = start; i < type.length() - 1; i++) {
@@ -401,7 +401,7 @@ public final class JavaExpectedType {
                 bound = single && !args.startsWith("?") ? args : "Object";
             }
         }
-        java.util.List<String> out = new java.util.ArrayList<>(types.size());
+        List<String> out = new ArrayList<>(types.size());
         for (String t : types) {
             out.add(isTypeVariable(t) ? (t.endsWith("[]") ? bound + "[]" : bound) : t);
         }

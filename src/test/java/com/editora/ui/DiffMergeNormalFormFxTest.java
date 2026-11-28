@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
 import javafx.beans.value.ChangeListener;
@@ -331,11 +332,11 @@ class DiffMergeNormalFormFxTest {
             CountDownLatch bothRunning = new CountDownLatch(2);
             var first = readWorker.submit(() -> {
                 bothRunning.countDown();
-                return bothRunning.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                return bothRunning.await(30, TimeUnit.SECONDS);
             });
             var second = readWorker.submit(() -> {
                 bothRunning.countDown();
-                return bothRunning.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                return bothRunning.await(30, TimeUnit.SECONDS);
             });
             assertTrue(async.await(first));
             assertTrue(async.await(second));

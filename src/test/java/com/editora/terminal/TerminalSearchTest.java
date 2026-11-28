@@ -3,6 +3,7 @@ package com.editora.terminal;
 import java.util.List;
 import java.util.Map;
 
+import com.jediterm.terminal.util.CharUtils;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -69,7 +70,7 @@ class TerminalSearchTest {
 
     @Test
     void wideCharactersAreFoundAndTheHitCoversTheirCells() {
-        char dwc = com.jediterm.terminal.util.CharUtils.DWC;
+        char dwc = CharUtils.DWC;
         String row = "x 日" + dwc + "本" + dwc + "語" + dwc + " y";
         assertEquals(List.of(new TerminalSearch.Match(0, 2, 6)), TerminalSearch.find(r -> row, 0, 0, "日本", true));
         assertEquals(List.of(new TerminalSearch.Match(0, 9, 10)), TerminalSearch.find(r -> row, 0, 0, "y", false));

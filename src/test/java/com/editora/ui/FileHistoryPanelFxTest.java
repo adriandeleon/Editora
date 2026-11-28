@@ -1,26 +1,36 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
 import javafx.event.Event;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.IndexedCell;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -33,6 +43,7 @@ import com.editora.config.Settings;
 import com.editora.diff.DiffEngine;
 import com.editora.diff.DiffModels.DiffModel;
 import com.editora.editor.ControlNames;
+import com.editora.editor.MenuChords;
 import com.editora.history.HistoryBlobStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -468,13 +479,13 @@ class FileHistoryPanelFxTest {
             assertTrue(newest.getAccessibleText().startsWith(tr("history.current") + ", "));
             assertTrue(ControlNames.tipText(newest).endsWith("14 B"), ControlNames.tipText(newest));
             layout();
-            List<javafx.scene.control.IndexedCell<?>> drawn = new java.util.ArrayList<>();
+            List<IndexedCell<?>> drawn = new ArrayList<>();
             for (Node n : f.list().lookupAll(".list-cell")) {
                 if (n instanceof ListCell<?> c && !c.isEmpty()) {
                     drawn.add(c);
                 }
             }
-            drawn.sort(java.util.Comparator.comparingInt(javafx.scene.control.IndexedCell::getIndex));
+            drawn.sort(Comparator.comparingInt(IndexedCell::getIndex));
             assertEquals(3, drawn.size());
             assertTrue(
                     drawn.get(1).getHeight() < 30,
@@ -520,9 +531,8 @@ class FileHistoryPanelFxTest {
             f.showOrders();
             f.list().getSelectionModel().select(1);
             int rowStart = f.host().log.size();
-            javafx.scene.control.MenuItem restoreRow =
-                    f.cell(1).getContextMenu().getItems().get(0);
-            assertEquals("history.restoreSelected", com.editora.editor.MenuChords.commandOf(restoreRow));
+            MenuItem restoreRow = f.cell(1).getContextMenu().getItems().get(0);
+            assertEquals("history.restoreSelected", MenuChords.commandOf(restoreRow));
             restoreRow.fire();
             assertEquals(
                     byCommand,
@@ -699,7 +709,7 @@ class FileHistoryPanelFxTest {
             layout();
             layout(); // the toggles' minimum follows the width the first pass found
             assertEquals(f.restore().prefWidth(-1), f.restore().getWidth(), 1.5, "Restore is never cut short");
-            javafx.geometry.Bounds button = f.restore().localToScene(f.restore().getBoundsInLocal());
+            Bounds button = f.restore().localToScene(f.restore().getBoundsInLocal());
             assertTrue(button.getMaxX() <= stage.getScene().getWidth() + 0.5, "and stays inside the window");
             assertTrue(
                     f.ignoreWhitespace().getWidth() < f.ignoreWhitespace().prefWidth(-1) - 2, "the toggles give way");
@@ -790,12 +800,12 @@ class FileHistoryPanelFxTest {
     }
 
     private static int firstVisible(TreeView<Object> tree) {
-        javafx.scene.Parent root = tree.getScene().getRoot();
+        Parent root = tree.getScene().getRoot();
         for (int pass = 0; pass < 3; pass++) { // the flow fills its cells over a few layouts
             root.applyCss();
             root.layout();
         }
-        return ((javafx.scene.control.skin.VirtualFlow<?>) tree.lookup(".virtual-flow"))
+        return ((VirtualFlow<?>) tree.lookup(".virtual-flow"))
                 .getFirstVisibleCell()
                 .getIndex();
     }
@@ -945,8 +955,7 @@ class FileHistoryPanelFxTest {
                     OverlayTestKit.labels(cell.getContextMenu().getItems()));
             assertEquals(
                     "history.labelSelected",
-                    com.editora.editor.MenuChords.commandOf(
-                            cell.getContextMenu().getItems().get(1)));
+                    MenuChords.commandOf(cell.getContextMenu().getItems().get(1)));
             cell.updateIndex(f.tree().getRow(revisionRow(f.tree(), "notes.md")));
             assertEquals(
                     tr("history.menu.editLabel"),
@@ -995,7 +1004,7 @@ class FileHistoryPanelFxTest {
                 HistoryRevision.REASON_RESTORE,
                 HistoryRevision.REASON_REVERT,
                 HistoryRevision.REASON_LINK_UPDATE);
-        java.util.Set<String> names = new java.util.HashSet<>();
+        Set<String> names = new HashSet<>();
         for (String reason : reasons) {
             String name = FileHistoryPanel.reasonLabel(reason);
             assertFalse(name.equals(tr("history.reason.save")), reason + " is not a save");
@@ -1008,7 +1017,7 @@ class FileHistoryPanelFxTest {
         return FxTestSupport.<DiffModel>field(pane, "model").changeBlockStarts().size();
     }
 
-    private static void awaitOnFx(java.util.concurrent.Callable<Boolean> condition, String what) throws Exception {
-        FxTestSupport.awaitFxCondition(condition, what, java.time.Duration.ofSeconds(10));
+    private static void awaitOnFx(Callable<Boolean> condition, String what) throws Exception {
+        FxTestSupport.awaitFxCondition(condition, what, Duration.ofSeconds(10));
     }
 }

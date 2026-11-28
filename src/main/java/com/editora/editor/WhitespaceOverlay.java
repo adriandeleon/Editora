@@ -1,5 +1,7 @@
 package com.editora.editor;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
 import javafx.geometry.VPos;
@@ -51,8 +53,7 @@ final class WhitespaceOverlay extends Region implements SecondaryPane.Followed, 
      * Layout queries (character bounds and hit tests) issued by all whitespace overlays — the test seam that
      * pins the per-viewport budget, like {@code BufferRuler.RULER_MEASURES_FOR_TEST}.
      */
-    static final java.util.concurrent.atomic.AtomicInteger LAYOUT_QUERIES_FOR_TEST =
-            new java.util.concurrent.atomic.AtomicInteger();
+    static final AtomicInteger LAYOUT_QUERIES_FOR_TEST = new AtomicInteger();
 
     private final CodeArea area;
     private Canvas canvas = new Canvas(1, 1);

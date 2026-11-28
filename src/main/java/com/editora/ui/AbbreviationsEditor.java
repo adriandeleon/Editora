@@ -3,16 +3,21 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.Node;
+import javafx.scene.TraversalDirection;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -46,9 +51,9 @@ final class AbbreviationsEditor {
     /** Pushes the saved table to every window's open buffers (they hold a copy). */
     private final Runnable applied;
 
-    private final java.util.function.Consumer<String> warn;
+    private final Consumer<String> warn;
     /** Asks "Delete “x”?" (Cancel the default answer); true to go ahead. */
-    private final java.util.function.Predicate<String> confirmDelete;
+    private final Predicate<String> confirmDelete;
 
     final ObservableList<Abbreviation> items = FXCollections.observableArrayList();
     final ListView<Abbreviation> list = new ListView<>(items);
@@ -62,10 +67,7 @@ final class AbbreviationsEditor {
     }
 
     AbbreviationsEditor(
-            ConfigManager config,
-            Runnable applied,
-            java.util.function.Consumer<String> warn,
-            java.util.function.Predicate<String> confirmDelete) {
+            ConfigManager config, Runnable applied, Consumer<String> warn, Predicate<String> confirmDelete) {
         this.config = config;
         this.applied = applied;
         this.warn = warn;
@@ -138,9 +140,7 @@ final class AbbreviationsEditor {
             if (e.getCode() == KeyCode.TAB && !e.isControlDown() && !e.isAltDown() && !e.isMetaDown()) {
                 e.consume();
                 expansion.requestFocusTraversal(
-                        e.isShiftDown()
-                                ? javafx.scene.TraversalDirection.PREVIOUS
-                                : javafx.scene.TraversalDirection.NEXT);
+                        e.isShiftDown() ? TraversalDirection.PREVIOUS : TraversalDirection.NEXT);
             }
         });
         GridPane form = new GridPane();
@@ -233,7 +233,7 @@ final class AbbreviationsEditor {
         ListRowCommands.install(
                 list,
                 ListRowCommands.copyRow(list, () -> ListRowCommands.selectedText(list, Abbreviation::getAbbreviation)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(list, ListRowCommands.REMOVE, remove, null)));
 
         VBox left = UiZoom.spacing(new VBox(list), 6);
@@ -262,7 +262,7 @@ final class AbbreviationsEditor {
         field.setMaxWidth(Double.MAX_VALUE); // the fields take the card's width, not a fixed 190 px
         GridPane.setHgrow(field, Priority.ALWAYS);
         if (field instanceof TextArea) {
-            GridPane.setValignment(l, javafx.geometry.VPos.TOP);
+            GridPane.setValignment(l, VPos.TOP);
         }
     }
 

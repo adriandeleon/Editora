@@ -1,21 +1,35 @@
 package com.editora.mcp;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.HexFormat;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongFunction;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import javafx.application.Platform;
+
+import com.editora.perf.BlockingSites;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -126,7 +140,7 @@ public final class McpServer {
     /** Stops the server + its thread pool and removes the endpoint file (idempotent). */
     public synchronized void stop() {
         notifier.closeAll(); // each stream says goodbye (a modern one with its final response) before the socket goes
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(1);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
         while (notifier.streamCount() > 0 && System.nanoTime() < deadline) {
             Thread.onSpinWait(); // the pumps are writing their last event; bounded, and only with streams open
         }
@@ -140,7 +154,7 @@ public final class McpServer {
         }
         Path file = configDir.resolve(ENDPOINT_FILE);
         endpointFile(() -> {
-            com.editora.perf.BlockingSites.enter("McpServer.stop");
+            BlockingSites.enter("McpServer.stop");
             try {
                 Files.deleteIfExists(file);
             } catch (IOException ignored) {
@@ -153,7 +167,7 @@ public final class McpServer {
      * The endpoint file's writes and its delete, in the order asked, on a thread of their own (PERF-01, Pauta 6.2.0:
      * Start, New Token and Stop are asked on the FX thread). One daemon thread, made at the first use.
      */
-    private static final java.util.concurrent.ExecutorService ENDPOINT_IO = Executors.newSingleThreadExecutor(r -> {
+    private static final ExecutorService ENDPOINT_IO = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "mcp-endpoint");
         t.setDaemon(true);
         return t;
@@ -164,28 +178,28 @@ public final class McpServer {
      * caller there finds the file as it left it, as before).
      */
     private static void endpointFile(Runnable work) {
-        java.util.concurrent.Future<?> done;
+        Future<?> done;
         try {
             done = ENDPOINT_IO.submit(work);
-        } catch (java.util.concurrent.RejectedExecutionException e) {
+        } catch (RejectedExecutionException e) {
             work.run();
             return;
         }
-        if (javafx.application.Platform.isFxApplicationThread()) {
+        if (Platform.isFxApplicationThread()) {
             return;
         }
         try {
             done.get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             LOG.log(Level.WARNING, "Could not update " + ENDPOINT_FILE, e.getCause());
         }
     }
 
     /** TEST SEAM — waits until the endpoint file's queued writes and deletes are done. */
     static void awaitEndpointFileForTest() throws Exception {
-        ENDPOINT_IO.submit(() -> {}).get(30, java.util.concurrent.TimeUnit.SECONDS);
+        ENDPOINT_IO.submit(() -> {}).get(30, TimeUnit.SECONDS);
     }
 
     // --- request handling -------------------------------------------------------------------------
@@ -375,7 +389,7 @@ public final class McpServer {
      */
     private boolean listen(HttpExchange ex, JsonNode id, @Nullable JsonNode params) throws IOException {
         McpProtocol.Filters filters = McpProtocol.Filters.of(params);
-        java.util.Set<String> uris = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        Set<String> uris = ConcurrentHashMap.newKeySet();
         uris.addAll(filters.resourceSubscriptions());
         ObjectNode agreed = filters.agreed(mapper);
         McpNotifier.Stream stream = notifier.open(id, filters.resourcesListChanged(), uris);
@@ -422,7 +436,7 @@ public final class McpServer {
             return true;
         }
         try {
-            java.net.URI u = java.net.URI.create(origin);
+            URI u = URI.create(origin);
             String host = u.getHost();
             return ("http".equals(u.getScheme()) || "https".equals(u.getScheme()))
                     && host != null
@@ -447,7 +461,7 @@ public final class McpServer {
     /** Cap on a request body — the app runs with a bounded heap; an unbounded readAllBytes need not oblige. */
     private static final int MAX_BODY_BYTES = 8 * 1024 * 1024;
 
-    private static byte[] readCapped(java.io.InputStream in) throws IOException {
+    private static byte[] readCapped(InputStream in) throws IOException {
         return in.readNBytes(MAX_BODY_BYTES);
     }
 
@@ -473,7 +487,7 @@ public final class McpServer {
         node.put("pid", ProcessHandle.current().pid());
         Path dir = configDir;
         endpointFile(() -> {
-            com.editora.perf.BlockingSites.enter("McpServer.writeEndpointFile");
+            BlockingSites.enter("McpServer.writeEndpointFile");
             currentProcessStartMillis().ifPresent(ms -> node.put("startMillis", ms));
             try {
                 Path file = dir.resolve(ENDPOINT_FILE);
@@ -488,8 +502,8 @@ public final class McpServer {
     }
 
     /** This JVM process's start instant as epoch millis, if the OS exposes it. */
-    private static java.util.Optional<Long> currentProcessStartMillis() {
-        return ProcessHandle.current().info().startInstant().map(java.time.Instant::toEpochMilli);
+    private static Optional<Long> currentProcessStartMillis() {
+        return ProcessHandle.current().info().startInstant().map(Instant::toEpochMilli);
     }
 
     /**
@@ -500,7 +514,7 @@ public final class McpServer {
      * live server (a concurrent instance) from a stale file, safely against a reused PID (#464).
      */
     public static void reapStaleEndpoint(Path configDir) {
-        com.editora.perf.BlockingSites.enter("McpServer.reapStaleEndpoint");
+        BlockingSites.enter("McpServer.reapStaleEndpoint");
         Path file = configDir.resolve(ENDPOINT_FILE);
         if (!Files.isRegularFile(file)) {
             return;
@@ -529,8 +543,8 @@ public final class McpServer {
     }
 
     /** The start instant (epoch millis) of the live process {@code pid}, or empty when it isn't running. */
-    private static java.util.Optional<Long> processStartMillis(long pid) {
-        return ProcessHandle.of(pid).flatMap(h -> h.info().startInstant()).map(java.time.Instant::toEpochMilli);
+    private static Optional<Long> processStartMillis(long pid) {
+        return ProcessHandle.of(pid).flatMap(h -> h.info().startInstant()).map(Instant::toEpochMilli);
     }
 
     /**
@@ -542,14 +556,12 @@ public final class McpServer {
      * possibly-live endpoint).
      */
     static boolean isStaleEndpoint(
-            @Nullable Long pid,
-            @Nullable Long startMillis,
-            java.util.function.LongFunction<java.util.Optional<Long>> liveStart) {
+            @Nullable Long pid, @Nullable Long startMillis, LongFunction<Optional<Long>> liveStart) {
 
         if (pid == null) {
             return true;
         }
-        java.util.Optional<Long> live = liveStart.apply(pid);
+        Optional<Long> live = liveStart.apply(pid);
         if (live.isEmpty()) {
             return true;
         }

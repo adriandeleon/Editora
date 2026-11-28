@@ -2,6 +2,8 @@ package com.editora.template;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
@@ -158,7 +160,7 @@ public final class NewFileCatalog {
             {cursor}
             """;
 
-    // XML family (XML review C14): a declaration and a root to type into, rather than an empty file. The root is
+    // XML family: a declaration and a root to type into, rather than an empty file. The root is
     // not the file name, which need not be a valid XML name ("my notes", "2026-plan").
     private static final String XML = """
             <?xml version="1.0" encoding="UTF-8"?>
@@ -357,15 +359,15 @@ public final class NewFileCatalog {
     }
 
     private static final Map<String, NewFileType> BY_ID =
-            all().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(NewFileType::id, t -> t));
+            all().stream().collect(Collectors.toUnmodifiableMap(NewFileType::id, t -> t));
 
-    private static final java.util.Set<String> EXTENSIONS = all().stream()
+    private static final Set<String> EXTENSIONS = all().stream()
             .map(NewFileType::extension)
             .filter(e -> !e.isEmpty())
-            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+            .collect(Collectors.toUnmodifiableSet());
 
     /** Every extension a catalog type creates (lower case, no dot). */
-    public static java.util.Set<String> extensions() {
+    public static Set<String> extensions() {
         return EXTENSIONS;
     }
 

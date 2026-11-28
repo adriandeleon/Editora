@@ -16,9 +16,11 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.lsp.AsyncPipeWriter;
 import com.editora.process.BusyExecutable;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -148,7 +150,7 @@ public final class AcpClient {
             ProcessRegistry.track(process); // reaped on JVM exit / next-run startup if we die without dispose()
             // An agent that has stopped reading altogether is killed once the backlog limit is reached; the
             // reader thread then sees the stream end and reports the exit like any other.
-            writer = new com.editora.lsp.AsyncPipeWriter(
+            writer = new AsyncPipeWriter(
                     started.getOutputStream(), "acp-agent-writer", () -> ProcessRegistry.killTree(started));
             drainStderr(process);
             startReader(process);
@@ -260,7 +262,7 @@ public final class AcpClient {
             // One write is one queue entry, so a message is never interleaved with another and the wire
             // order is the order of these calls; the encoding and the pipe write both happen on the writer's
             // thread, never the FX thread a prompt is sent from (PERF-01, Pauta 6.2.0).
-            if (out instanceof com.editora.lsp.AsyncPipeWriter queued) {
+            if (out instanceof AsyncPipeWriter queued) {
                 queued.writeDeferred(4096, () -> encode(message));
             } else {
                 out.write(encode(message));
@@ -275,7 +277,7 @@ public final class AcpClient {
     private byte[] encode(ObjectNode message) {
         try {
             return (mapper.writeValueAsString(message) + "\n").getBytes(StandardCharsets.UTF_8);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (JsonProcessingException e) {
             throw new IllegalStateException(e); // a tree of plain values always serializes
         }
     }
@@ -422,7 +424,7 @@ public final class AcpClient {
         if (p != null) {
             ProcessRegistry.killTree(p);
         }
-        com.editora.lsp.AsyncPipeWriter out = writer;
+        AsyncPipeWriter out = writer;
         writer = null;
         if (out != null) {
             out.close();

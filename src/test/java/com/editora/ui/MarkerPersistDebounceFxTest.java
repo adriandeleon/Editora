@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 
 import javafx.animation.PauseTransition;
 import javafx.event.ActionEvent;
+import javafx.scene.control.TextInputControl;
 
 import com.editora.config.Bookmark;
 import com.editora.config.NoteScope;
@@ -276,7 +277,7 @@ class MarkerPersistDebounceFxTest {
             }
 
             @Override
-            public void installEmacsKeys(javafx.scene.control.TextInputControl control) {}
+            public void installEmacsKeys(TextInputControl control) {}
 
             @Override
             public void setToolWindowAvailable(boolean available) {}

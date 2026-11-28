@@ -1,8 +1,12 @@
 package com.editora.run;
 
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 
 import com.editora.config.RunConfiguration;
+import com.editora.process.ExecTargets;
 import org.jspecify.annotations.Nullable;
 
 /** Resolves the working directory for a non-Java saved run configuration. */
@@ -41,8 +45,8 @@ public final class RunConfigWorkingDirectory {
             }
             // In a folder whose program runs elsewhere (a container, WSL) an absolute directory is named as
             // it is there; the target says which folder of this machine that is.
-            Path dir = projectRoot != null && !com.editora.process.ExecTargets.runsHere(projectRoot)
-                    ? com.editora.process.ExecTargets.forPath(projectRoot).toPath(cfg.workingDir())
+            Path dir = projectRoot != null && !ExecTargets.runsHere(projectRoot)
+                    ? ExecTargets.forPath(projectRoot).toPath(cfg.workingDir())
                     : Path.of(cfg.workingDir());
             if (dir.isAbsolute()) {
                 return dir;
@@ -88,14 +92,14 @@ public final class RunConfigWorkingDirectory {
         Path fromRoot;
         try {
             fromRoot = projectRoot.resolve(target).normalize();
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return null;
         }
-        if (dir == null || dir.equals(projectRoot) || !isLocal(projectRoot) || java.nio.file.Files.exists(fromRoot)) {
+        if (dir == null || dir.equals(projectRoot) || !isLocal(projectRoot) || Files.exists(fromRoot)) {
             return fromRoot;
         }
         Path fromDir = script(cfg, dir);
-        return fromDir != null && java.nio.file.Files.exists(fromDir) ? fromDir : fromRoot;
+        return fromDir != null && Files.exists(fromDir) ? fromDir : fromRoot;
     }
 
     /** An absolute script target's folder; null for a relative or non-file target. */
@@ -106,7 +110,7 @@ public final class RunConfigWorkingDirectory {
         try {
             Path target = Path.of(cfg.target().strip());
             return target.isAbsolute() ? target.getParent() : null;
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return null;
         }
     }
@@ -120,6 +124,6 @@ public final class RunConfigWorkingDirectory {
     }
 
     private static boolean isLocal(Path path) {
-        return path.getFileSystem() == java.nio.file.FileSystems.getDefault();
+        return path.getFileSystem() == FileSystems.getDefault();
     }
 }

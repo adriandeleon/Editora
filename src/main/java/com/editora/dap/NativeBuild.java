@@ -4,12 +4,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import com.editora.Os;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -158,7 +160,7 @@ public final class NativeBuild {
         String stem = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : name;
         String hash =
                 Integer.toHexString(file.toAbsolutePath().normalize().toString().hashCode());
-        return outputDir.resolve(stem + "-" + hash + (com.editora.Os.isWindows() ? ".exe" : ""));
+        return outputDir.resolve(stem + "-" + hash + (Os.isWindows() ? ".exe" : ""));
     }
 
     /**
@@ -197,7 +199,7 @@ public final class NativeBuild {
                         String n = p.getFileName().toString();
                         return n.startsWith("index-") && n.endsWith(".json");
                     })
-                    .max(java.util.Comparator.comparing(p -> p.getFileName().toString()))
+                    .max(Comparator.comparing(p -> p.getFileName().toString()))
                     .orElse(null);
             if (index == null) {
                 return null;
@@ -293,7 +295,7 @@ public final class NativeBuild {
             return programs.getFirst();
         }
         return programs.stream()
-                .max(java.util.Comparator.comparingLong(NativeBuild::modified))
+                .max(Comparator.comparingLong(NativeBuild::modified))
                 .orElse(null);
     }
 

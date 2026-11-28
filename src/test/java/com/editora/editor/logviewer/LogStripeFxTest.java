@@ -7,6 +7,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import javafx.application.Platform;
+import javafx.event.EventType;
 import javafx.scene.Scene;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -114,7 +115,7 @@ class LogStripeFxTest {
         });
     }
 
-    private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type, double y) {
+    private static MouseEvent mouse(EventType<MouseEvent> type, double y) {
         return new MouseEvent(
                 type,
                 3,

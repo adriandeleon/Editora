@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * (#679). Each {@link SemanticTokensEdit} is a splice — {@code start}/{@code deleteCount} index the
  * <b>old</b> array, {@code data} is the replacement. The arrays are {@code int[]}: a Java class's tokens run to
  * 150k ints, and a boxed copy per typing pause (plus a boxed cached copy per open document) cost megabytes
- * (perf review 2026-11-23 L9). Pure of JavaFX and I/O; unit-tested.
+ *. Pure of JavaFX and I/O; unit-tested.
  */
 final class SemanticTokensSplice {
 

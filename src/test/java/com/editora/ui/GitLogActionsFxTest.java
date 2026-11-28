@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -7,6 +8,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ListView;
 import javafx.scene.input.Clipboard;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -223,7 +225,7 @@ class GitLogActionsFxTest {
             // Two commits must be selected for the palette's compare; one is not enough.
             GitLogPanel panel = FxTestSupport.field(win.w().fx.controller, "gitLogPanel");
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.ListView<?> commits = FxTestSupport.field(panel, "commits");
+                ListView<?> commits = FxTestSupport.field(panel, "commits");
                 commits.getSelectionModel().clearAndSelect(0);
                 win.windows().compareSelectedCommits();
             });
@@ -320,7 +322,7 @@ class GitLogActionsFxTest {
                     .start();
             assertEquals(
                     f.base(),
-                    new String(show.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip(),
+                    new String(show.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip(),
                     "the tag reached the remote");
 
             // A name that could be an option never reaches git.

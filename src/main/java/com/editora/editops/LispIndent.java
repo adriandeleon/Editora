@@ -1,5 +1,6 @@
 package com.editora.editops;
 
+import java.util.Arrays;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
@@ -94,7 +95,7 @@ final class LispIndent {
                 case '"' -> inString = true; // a string, or the #"…" regex after its #
                 case '(', '[', '{' -> {
                     if (depth == stack.length) {
-                        stack = java.util.Arrays.copyOf(stack, depth * 2);
+                        stack = Arrays.copyOf(stack, depth * 2);
                     }
                     stack[depth++] = i;
                 }

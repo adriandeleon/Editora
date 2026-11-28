@@ -2,12 +2,14 @@ package com.editora.lsp;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
 import com.editora.config.Settings;
+import org.eclipse.lsp4j.FormattingOptions;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -18,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * <p>The server has no defaults of its own: VS Code's are in its extension's {@code package.json}, and VS Code always
  * sends them. Answering {@code {}} (as Editora did) left {@code html.format.contentUnformatted} unset, and the
  * server then protects {@code script} alone — Format Document collapsed the spaces in every {@code <pre>} and
- * {@code <textarea>} (HTML review B2). The section here is VS Code's defaults with the user's Settings → LSP → HTML
+ * {@code <textarea>}. The section here is VS Code's defaults with the user's Settings → LSP → HTML
  * values, the project's {@code html} object (in {@code .editora/settings.json}, VS Code's key names) laid over them,
  * and two values from the document itself:
  *
@@ -128,7 +130,7 @@ public record HtmlServerSettings(
         wrapAttributes = Settings.HTML_WRAP_ATTRIBUTES.contains(wrapAttributes) ? wrapAttributes : "auto";
         contentUnformatted = contentUnformatted == null ? "" : Settings.normalizeTagList(contentUnformatted);
         attributeQuotes = Settings.HTML_ATTRIBUTE_QUOTES.contains(attributeQuotes) ? attributeQuotes : "doublequotes";
-        project = project == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(project));
+        project = project == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(project));
     }
 
     /** VS Code's defaults, with Editora's auto-close on (its default). */
@@ -340,10 +342,10 @@ public record HtmlServerSettings(
      * the server lays over the settings it cached for the document — its {@code .editorconfig} may have changed
      * since — and {@code endWithNewline: false} (B104: Editora keeps the final newline itself). Nor is it sent
      * {@code insertFinalNewline}: the server then added the line break as an edit of its own, and an already formatted
-     * page under {@code insert_final_newline = true} read "Document formatted" with an undo step (HTML review 3, A205).
+     * page under {@code insert_final_newline = true} read "Document formatted" with an undo step.
      */
-    public org.eclipse.lsp4j.FormattingOptions formattingOptions(FormattingIndent indent) {
-        org.eclipse.lsp4j.FormattingOptions options = indent.options();
+    public FormattingOptions formattingOptions(FormattingIndent indent) {
+        FormattingOptions options = indent.options();
         options.remove("insertFinalNewline");
         if (section(indent).get("format") instanceof Map<?, ?> format
                 && format.get("wrapLineLength") instanceof Number n) {
@@ -361,7 +363,7 @@ public record HtmlServerSettings(
     }
 
     private static Map<String, Object> orderedMap(Object... keyValues) {
-        return java.util.Collections.unmodifiableMap(map(keyValues));
+        return Collections.unmodifiableMap(map(keyValues));
     }
 
     private static Map<String, Object> map(Object... keyValues) {

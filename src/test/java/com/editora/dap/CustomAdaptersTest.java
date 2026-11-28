@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +34,7 @@ class CustomAdaptersTest {
         DebugLanguage profile = lldb.profile();
         assertEquals("lldb-dap", profile.id());
         assertEquals("LLDB", profile.displayName());
-        assertEquals(java.util.Set.of("zig"), profile.editorLanguages());
+        assertEquals(Set.of("zig"), profile.editorLanguages());
         assertEquals(ExternalAdapter.Transport.STDIO, profile.external().transport());
         assertEquals(Map.of("program", "${fileDirname}/a"), lldb.launch());
         DebugLanguage net = p.adapters().get(1).profile();

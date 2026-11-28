@@ -4,8 +4,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
+import com.editora.build.BuildTool;
+import com.editora.build.NpmPackageManager;
 import com.editora.config.RunConfiguration;
+import com.editora.perf.BlockingSites;
 import com.editora.run.EnvVars;
+import com.editora.run.MissingProgram;
+import com.editora.run.ProgramArgs;
 import com.editora.run.RunConfigWorkingDirectory;
 import com.editora.run.ScriptRunCommand;
 import com.editora.run.ShellCommand;
@@ -30,7 +35,7 @@ record ScriptConfigPlan(
         @Nullable RuntimeException envError,
         @Nullable String firstLine,
         @Nullable String missingInterpreter,
-        com.editora.build.NpmPackageManager.@Nullable Detection npm,
+        NpmPackageManager.@Nullable Detection npm,
         ShellCommand.@Nullable Launch shell,
         @Nullable RuntimeException shellError,
         @Nullable Path shebangDir,
@@ -44,7 +49,7 @@ record ScriptConfigPlan(
             Path cwd,
             boolean remote,
             boolean elsewhere) {
-        com.editora.perf.BlockingSites.enter("ScriptConfigPlan.of");
+        BlockingSites.enter("ScriptConfigPlan.of");
         Path script = RunConfigWorkingDirectory.script(cfg, root, cwd);
         boolean dirMissing = !remote && !Files.isDirectory(cwd);
         boolean scriptMissing = !remote && !dirMissing && script != null && !Files.isRegularFile(script);
@@ -52,19 +57,16 @@ record ScriptConfigPlan(
         RuntimeException envError = null;
         try {
             env = EnvVars.resolve(cfg.env(), RunCoordinator.inheritedVariables(elsewhere), cwd);
-        } catch (com.editora.run.ProgramArgs.UnclosedQuoteException | EnvVars.EnvFileException e) {
+        } catch (ProgramArgs.UnclosedQuoteException | EnvVars.EnvFileException e) {
             envError = e;
         }
         boolean python = ScriptRunCommand.isPython(cfg.type());
         boolean shellType = ScriptRunCommand.SHELL.equals(cfg.type());
         String firstLine = (python && !remote) || shellType ? RunCoordinator.firstLine(script) : null;
         String missingInterpreter = ScriptRunCommand.NODE.equals(cfg.type()) && !elsewhere
-                ? com.editora.run.MissingProgram.missingInterpreter(
-                        cfg.interpreter(), p -> Files.isRegularFile(Path.of(p)))
+                ? MissingProgram.missingInterpreter(cfg.interpreter(), p -> Files.isRegularFile(Path.of(p)))
                 : null;
-        var npm = ScriptRunCommand.NPM.equals(cfg.type())
-                ? com.editora.build.BuildTool.npmManager(cwd, projectRoot)
-                : null;
+        var npm = ScriptRunCommand.NPM.equals(cfg.type()) ? BuildTool.npmManager(cwd, projectRoot) : null;
         ShellCommand.Launch shell = null;
         RuntimeException shellError = null;
         Path shebangDir = cwd;
@@ -87,7 +89,7 @@ record ScriptConfigPlan(
                         shebangDir = dir;
                     }
                 }
-            } catch (com.editora.run.ProgramArgs.UnclosedQuoteException e) {
+            } catch (ProgramArgs.UnclosedQuoteException e) {
                 shellError = e;
             }
         }

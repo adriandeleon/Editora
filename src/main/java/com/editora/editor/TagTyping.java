@@ -23,34 +23,34 @@ import org.jspecify.annotations.Nullable;
  * auto-closing-tags behavior), leaving the caret between the tags; the decision is the pure {@link
  * TagAutoClose} over a bounded window before the caret, so the per-keystroke cost is one short backward scan.
  *
- * <p>Typing that close tag by hand anyway (XML review B17): a habitual {@code x</from>} left {@code
+ * <p>Typing that close tag by hand anyway: a habitual {@code x</from>} left {@code
  * <from>x</</from>}. Now the {@code /} typed right after a {@code <} that sits before an existing {@code
  * </name>} joins that tag instead — the stray {@code <} is taken back and the caret lands after the tag's
  * {@code </} — and the name and {@code >} typed next step over the tag's own characters, as a typed closing
  * bracket steps over the auto-inserted one.
  *
  * <p>Only the closer of the innermost open element is joined, and a join the user does not complete is put back
- * (XML review 2 C2): the first character that differs from the closer's own — a typo, or the name of another
+ *: the first character that differs from the closer's own — a typo, or the name of another
  * element — re-inserts the {@code </} and the name typed so far as a tag of their own before the closer, which is
  * left as it was. Before, that character landed inside the closer's name and auto-rename mirrored it onto the
  * start tag: {@code <item>t|</item>} plus {@code </itme>} gave {@code <itmeem>t</itme>em>}.
  *
  * <p>In an HTML start tag, an {@code =} typed right after an attribute name brings its quotes: {@code <a class=}
- * gives {@code <a class="|">} (VS Code's {@code html.autoCreateQuotes}; HTML review D10), of the kind Settings → LSP →
- * HTML "Quotes for completed attributes" names — single quotes, or none at all (HTML review 2 C104/D101). The quote
+ * gives {@code <a class="|">} (VS Code's {@code html.autoCreateQuotes}), of the kind Settings → LSP →
+ * HTML "Quotes for completed attributes" names — single quotes, or none at all. The quote
  * typed straight after is taken as that opening quote, so a habitual {@code class="x"} still gives {@code class="x"};
  * the other quote replaces the pair ({@code class='x'} gives {@code class='x'}, not {@code class="'x'"}); and a space
  * or {@code >} typed while the pair is still empty takes it back ({@code a= "x"}, {@code a=>}). Not inside a template
  * tag ({@code {% … %}}, {@code {{ … }}}, {@code <% … %>}).
  *
- * <p>The join's edge keystrokes (XML/pom review 3, C22): Backspace while a join is pending takes back the last
+ * <p>The join's edge keystrokes: Backspace while a join is pending takes back the last
  * character the user typed — {@code </} and the name so far, less one, go back as the user's own text before the
  * closer — instead of deleting the closer's own characters (which auto-rename mirrored onto the start tag:
  * {@code <em>text</em>}). A space before the {@code >} keeps the {@code >} stepping over ({@code </item >} no
  * longer leaves {@code >>}); HTML names step over case-insensitively; and the pending join is dropped when the caret
  * moves, so typing after the caret comes back edits the closer as text.
  *
- * <p>Every other edit while a join is pending (XML/pom review 4, C32) — Ctrl/Shift/Alt+Backspace, Delete, Enter,
+ * <p>Every other edit while a join is pending — Ctrl/Shift/Alt+Backspace, Delete, Enter,
  * Tab, a paste, an Emacs kill — first puts the join back as Backspace does ({@code </} and the name typed so far
  * before the closer, which is left whole), then acts on that text. Before, those keys edited the closer's own name
  * and auto-rename carried the change to the start tag: {@code </it} and Ctrl+Backspace gave {@code <em>t</em>}.
@@ -107,7 +107,7 @@ public final class TagTyping {
 
     /** Handles {@code c} typed at the caret of {@code a} in a {@code language} buffer; true when it did. */
     boolean typed(CodeArea a, char c, String language) {
-        boolean html = HtmlElements.isHtmlLanguage(language); // templates too (HTML review C7)
+        boolean html = HtmlElements.isHtmlLanguage(language); // templates too
         if ((!html && !"xml".equals(language)) || a.getSelection().getLength() > 0) {
             clear();
             return false;

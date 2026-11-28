@@ -1,7 +1,10 @@
 package com.editora.build;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+
+import com.editora.maven.PomBuildConfig;
 
 /**
  * Pure helpers for launching a Maven/Gradle app under the debugger via the build tool (the "Debug via build
@@ -20,7 +23,7 @@ public final class BuildDebug {
     /**
      * The JDWP agent options for a suspended debuggee listening on the loopback interface only (as Gradle's
      * {@code --debug-jvm} does), on a port the system picks: JDWP prints it in its banner, which is what the
-     * attach reads. A fixed 5005 failed with "address in use" beside another debug run (review A15). JDWP is
+     * attach reads. A fixed 5005 failed with "address in use" beside another debug run. JDWP is
      * unauthenticated: {@code address=*:5005} offered code execution as the user to every host that could
      * reach the machine, and Editora only ever attaches to {@code localhost}.
      */
@@ -28,7 +31,7 @@ public final class BuildDebug {
 
     /**
      * The same suspended loopback agent on a port chosen beforehand ({@code 0} lets the system pick). A Maven
-     * test debug chooses its own free port (review D1): Surefire 3 holds the fork's stdout — the banner with
+     * test debug chooses its own free port: Surefire 3 holds the fork's stdout — the banner with
      * the system-picked port included — until the suspended JVM has run, so the port must be known up front.
      */
     public static String jdwpAgent(int port) {
@@ -48,7 +51,7 @@ public final class BuildDebug {
         if (initScript == null) {
             return gradleDebugArgs(runTask);
         }
-        List<String> args = new java.util.ArrayList<>(List.of(runTask));
+        List<String> args = new ArrayList<>(List.of(runTask));
         args.addAll(GradleDebugInit.args(initScript));
         return List.copyOf(args);
     }
@@ -65,18 +68,18 @@ public final class BuildDebug {
      * parents on disk.
      */
     public static boolean isSpringBootMavenPom(String pomText) {
-        return com.editora.maven.PomBuildConfig.parse(pomText, "").springBoot();
+        return PomBuildConfig.parse(pomText, "").springBoot();
     }
 
-    /** The module at {@code root}'s build configuration, parents on disk included (review D11). */
-    public static com.editora.maven.PomBuildConfig springBootConfig(Path root) {
-        return com.editora.maven.PomBuildConfig.read(root);
+    /** The module at {@code root}'s build configuration, parents on disk included. */
+    public static PomBuildConfig springBootConfig(Path root) {
+        return PomBuildConfig.read(root);
     }
 
     /**
      * How long the "Debug via build tool" flow waits for the JDWP banner before saying so: a Boot pom whose
      * {@code <jvmArguments>} beat the agent, or a build that never started the app, otherwise looks like a
-     * launch that is still "starting" while the app runs normally in Output (review D11).
+     * launch that is still "starting" while the app runs normally in Output.
      */
     public static final int BANNER_TIMEOUT_SECONDS = 45;
 }

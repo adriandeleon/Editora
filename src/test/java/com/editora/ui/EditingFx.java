@@ -3,10 +3,14 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.AnimationTimer;
 import javafx.event.Event;
 import javafx.scene.Parent;
+import javafx.scene.control.Tab;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
@@ -57,8 +61,8 @@ final class EditingFx {
 
     /** Lets queued FX work and {@code n} layout pulses run. */
     void pulses(int n) throws Exception {
-        java.util.concurrent.CountDownLatch frames = new java.util.concurrent.CountDownLatch(n);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        CountDownLatch frames = new CountDownLatch(n);
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 frames.countDown();
@@ -66,7 +70,7 @@ final class EditingFx {
         };
         FxTestSupport.runOnFx(counter::start);
         try {
-            if (!frames.await(10, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!frames.await(10, TimeUnit.SECONDS)) {
                 throw new AssertionError(n + " pulses did not run");
             }
         } finally {
@@ -118,8 +122,7 @@ final class EditingFx {
     void selectTab(Path file) throws Exception {
         FxTestSupport.runOnFx(() -> {
             Object tab = FxTestSupport.call(fx.controller, "tabForPath", new Class<?>[] {Path.class}, file);
-            FxTestSupport.call(
-                    fx.controller, "activateAndFocusTab", new Class<?>[] {javafx.scene.control.Tab.class}, tab);
+            FxTestSupport.call(fx.controller, "activateAndFocusTab", new Class<?>[] {Tab.class}, tab);
         });
         pulses(10);
     }

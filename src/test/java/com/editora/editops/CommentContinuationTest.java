@@ -1,5 +1,6 @@
 package com.editora.editops;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,7 +24,7 @@ class CommentContinuationTest {
         assertEquals("  /**\n   * |\n   */\n", enter("  /**|\n", "typescript"));
     }
 
-    /** Whether a {@code *} typed at {@code |} in {@code marked} closes the Javadoc it opens (Java review A12). */
+    /** Whether a {@code *} typed at {@code |} in {@code marked} closes the Javadoc it opens. */
     private static boolean closes(String marked) {
         int caret = marked.indexOf('|');
         String text = marked.replace("|", "");
@@ -36,18 +37,18 @@ class CommentContinuationTest {
 
     @Test
     void theStarThatOpensAJavadocClosesItWhenNothingElseDoes() {
-        org.junit.jupiter.api.Assertions.assertTrue(closes("    /*|\n    void m(int a) {}\n"));
-        org.junit.jupiter.api.Assertions.assertTrue(closes("/*|  "));
-        org.junit.jupiter.api.Assertions.assertFalse(closes("    /*|\n     * Kept.\n     */\n"), "closed below");
-        org.junit.jupiter.api.Assertions.assertFalse(closes("x = 1; /*|"), "code before it");
-        org.junit.jupiter.api.Assertions.assertFalse(closes("/*|x"), "text after the caret");
-        org.junit.jupiter.api.Assertions.assertFalse(closes("/|"), "not a comment yet");
+        Assertions.assertTrue(closes("    /*|\n    void m(int a) {}\n"));
+        Assertions.assertTrue(closes("/*|  "));
+        Assertions.assertFalse(closes("    /*|\n     * Kept.\n     */\n"), "closed below");
+        Assertions.assertFalse(closes("x = 1; /*|"), "code before it");
+        Assertions.assertFalse(closes("/*|x"), "text after the caret");
+        Assertions.assertFalse(closes("/|"), "not a comment yet");
     }
 
     @Test
     void enterBetweenTheOpenerAndTheCloserSplitsThem() {
         assertEquals("/**\n * |\n */\n", enter("/**|*/\n", "javascript"));
-        // `/**` auto-closed as `/** */`: the closer lines up with the body's `*` (re-review AN6)
+        // `/**` auto-closed as `/** */`: the closer lines up with the body's `*`
         assertEquals("    /**\n     * |\n     */\n", enter("    /**| */\n", "java"));
     }
 

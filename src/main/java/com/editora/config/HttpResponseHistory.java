@@ -8,9 +8,12 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,6 +29,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -496,8 +500,8 @@ public final class HttpResponseHistory {
         }
     }
 
-    private static final ObjectMapper ENTRY_READER = new ObjectMapper()
-            .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+    private static final ObjectMapper ENTRY_READER =
+            new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     private final Path dir;
     private final ConfigWriter.Sink sink;
@@ -656,7 +660,7 @@ public final class HttpResponseHistory {
             }
         }
         List<Response> all = new ArrayList<>();
-        java.util.Set<String> taken = new java.util.HashSet<>();
+        Set<String> taken = new HashSet<>();
         for (Response r : mine.responses) {
             String key = entryKey(r);
             if (r == null || !taken.add(key)) {
@@ -683,7 +687,7 @@ public final class HttpResponseHistory {
             // slow request, a cancelled Run All's finished requests) lands after it and is kept, as it is shown.
             all.removeIf(r -> r.landed() < out.clearedAt);
         }
-        all.sort(java.util.Comparator.comparingLong(Response::at).reversed()); // stable: a Run All keeps its order
+        all.sort(Comparator.comparingLong(Response::at).reversed()); // stable: a Run All keeps its order
         out.responses = retain(all, MAX_RESPONSES);
         return out;
     }
@@ -697,8 +701,8 @@ public final class HttpResponseHistory {
         if (newestFirst.size() <= max) {
             return new ArrayList<>(newestFirst);
         }
-        java.util.Set<Integer> chosen = new java.util.LinkedHashSet<>();
-        java.util.Set<String> requests = new java.util.HashSet<>();
+        Set<Integer> chosen = new LinkedHashSet<>();
+        Set<String> requests = new HashSet<>();
         for (int i = 0; i < newestFirst.size() && chosen.size() < max; i++) {
             Response r = newestFirst.get(i);
             if (requests.add(requestKey(r.name(), r.requestIndex(), r.method(), r.url()))) {
@@ -724,7 +728,7 @@ public final class HttpResponseHistory {
      * ui.HttpHistoryRetention}. Pure.
      */
     public static String requestKey(@Nullable String name, int requestIndex, String method, String url) {
-        String m = method == null ? "" : method.toUpperCase(java.util.Locale.ROOT);
+        String m = method == null ? "" : method.toUpperCase(Locale.ROOT);
         if (name != null && !name.isBlank()) {
             return "name:" + name.strip();
         }

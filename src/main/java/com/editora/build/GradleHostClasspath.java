@@ -1,5 +1,6 @@
 package com.editora.build;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -7,10 +8,12 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
+import com.editora.process.TargetCache;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -69,14 +72,14 @@ public final class GradleHostClasspath {
         ExecTarget target = ExecTargets.forPath(buildRoot);
         Path output = null;
         try {
-            com.editora.process.TargetCache cache = target.cache();
+            TargetCache cache = target.cache();
             if (cache == null) {
-                throw new java.io.IOException("no working folder on " + buildRoot);
+                throw new IOException("no working folder on " + buildRoot);
             }
             String script = cache.putText(
                     "gradle/editora-classpath-" + Integer.toHexString(INIT_SCRIPT.hashCode()) + ".gradle", INIT_SCRIPT);
             Path buildDir = Files.createDirectories(module.resolve("build"));
-            output = buildDir.resolve("editora-cp-" + java.util.UUID.randomUUID() + ".txt");
+            output = buildDir.resolve("editora-cp-" + UUID.randomUUID() + ".txt");
             String relative = buildRoot.relativize(module).toString().replace('\\', '/');
             boolean wrapper = Files.isRegularFile(buildRoot.resolve("gradlew"));
             Map<String, String> env =

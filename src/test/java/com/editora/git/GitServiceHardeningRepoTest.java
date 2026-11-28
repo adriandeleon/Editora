@@ -3,6 +3,7 @@ package com.editora.git;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 
 import com.editora.process.ProcessRunner;
@@ -131,9 +132,7 @@ class GitServiceHardeningRepoTest {
         assertEquals(text, Files.readString(first));
         assertNotEquals(first, GitService.localGlobalConfigCopy(text + "# more\n"));
         if (first.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-            assertEquals(
-                    "rw-------",
-                    java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(first)));
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(first)));
         }
     }
 

@@ -7,12 +7,19 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -56,7 +63,7 @@ public final class HistoryService {
      * Minimum spacing of throttled blob collections ({@link #gcIfDue}). A collection lists every shard
      * directory of the store; doing that after each save made every save cost a walk of the whole history.
      */
-    static final long GC_MIN_INTERVAL_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(10);
+    static final long GC_MIN_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(10);
 
     private final LongSupplier nanoClock;
     /** Guarded by {@link #publicationLock}. */
@@ -221,7 +228,7 @@ public final class HistoryService {
             publicationsInFlight++;
         }
         SnapshotOutcome outcome = new SnapshotOutcome(null, false);
-        java.util.concurrent.Future<HistoryRevision> written = null;
+        Future<HistoryRevision> written = null;
         try {
             written = exec.submit(() -> {
                 String sha = HistoryBlobStore.sha256(content);
@@ -237,13 +244,11 @@ public final class HistoryService {
                 long size = content.getBytes(StandardCharsets.UTF_8).length;
                 return new HistoryRevision(file.toString(), now, size, sha, reason, label == null ? "" : label);
             });
-            outcome = new SnapshotOutcome(written.get(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS), true);
+            outcome = new SnapshotOutcome(written.get(timeoutMillis, TimeUnit.MILLISECONDS), true);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             written.cancel(false);
-        } catch (RejectedExecutionException
-                | java.util.concurrent.ExecutionException
-                | java.util.concurrent.TimeoutException failure) {
+        } catch (RejectedExecutionException | ExecutionException | TimeoutException failure) {
             LOG.log(Level.WARNING, "Failed to record a history revision for " + file, failure);
             if (written != null) {
                 written.cancel(false); // not started yet: do not write it after the caller gave up
@@ -283,7 +288,7 @@ public final class HistoryService {
      */
     private final class Delivery implements Runnable {
         private final Runnable callback;
-        private final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        private final AtomicBoolean done = new AtomicBoolean();
 
         Delivery(Runnable callback) {
             this.callback = callback;
@@ -378,7 +383,7 @@ public final class HistoryService {
      * As {@link #gcIfDue(Set)}, asking for the live set only when a collection is actually due — building it
      * is a walk of every hash the index refers to, which a save inside the interval has no use for.
      */
-    public void gcIfDue(java.util.function.Supplier<Set<String>> live) {
+    public void gcIfDue(Supplier<Set<String>> live) {
         long now = nanoClock.getAsLong();
         synchronized (publicationLock) {
             if (gcHasRun && !gcRequested && now - lastGcNanos < GC_MIN_INTERVAL_NANOS) {
@@ -627,7 +632,7 @@ public final class HistoryService {
 
     private boolean awaitWorker() {
         try {
-            return exec.awaitTermination(SHUTDOWN_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+            return exec.awaitTermination(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return false;
@@ -653,10 +658,10 @@ public final class HistoryService {
             return;
         }
         // Not the FX thread: the results are queued on it already, in order. Wait for it to pass them.
-        java.util.concurrent.CountDownLatch passed = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch passed = new CountDownLatch(1);
         try {
             Platform.runLater(passed::countDown);
-            if (!passed.await(SHUTDOWN_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!passed.await(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS)) {
                 LOG.warning("History records were still undelivered when the history service stopped");
             }
         } catch (IllegalStateException noToolkit) {

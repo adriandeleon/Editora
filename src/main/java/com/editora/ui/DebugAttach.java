@@ -1,16 +1,28 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.function.Predicate;
 
 import javafx.application.Platform;
+import javafx.stage.FileChooser;
 
 import com.editora.config.PathKeys;
+import com.editora.dap.CoreDumps;
 import com.editora.dap.DapServerRegistry;
+import com.editora.dap.DebugLanguage;
+import com.editora.dap.DebugLanguages;
+import com.editora.dap.GoLaunch;
+import com.editora.dap.JsLaunch;
+import com.editora.dap.LocalProcesses;
+import com.editora.dap.NativeBuild;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ExecTargets;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -61,7 +73,7 @@ final class DebugAttach {
     /**
      * As above; {@code stopOwner} ends the test or build run that started the JVM: Stop on this session runs
      * it after detaching, so Stop ends the program as it does every other session's — detaching alone left
-     * the test or app running on (review A4).
+     * the test or app running on.
      */
     void attachToPort(Path anchorFile, String attachHost, int port, @Nullable Runnable stopOwner) {
         if (anchorFile != null
@@ -82,7 +94,7 @@ final class DebugAttach {
             d.attachWaiter = run;
         }
         d.s().ownerStop = stopOwner;
-        // "Attaching the debugger on port …" would outlive it (review 2, A105)
+        // "Attaching the debugger on port …" would outlive it
         d.s().announceStart = stopOwner != null;
         String jvmLanguage = DebugCoordinator.jvmAdapterLanguage(anchorFile);
         if (jvmLanguage != null) {
@@ -122,11 +134,10 @@ final class DebugAttach {
             if (b.getPath() != null
                     && "java".equals(b.getLanguage())
                     && (anchor == null
-                            ? d.host.isLocalBuffer(b) && com.editora.process.ExecTargets.runsHere(b.getPath())
-                            : com.editora.process.ExecTargets.forPath(b.getPath())
+                            ? d.host.isLocalBuffer(b) && ExecTargets.runsHere(b.getPath())
+                            : ExecTargets.forPath(b.getPath())
                                     .id()
-                                    .equals(com.editora.process.ExecTargets.forPath(anchor)
-                                            .id()))) {
+                                    .equals(ExecTargets.forPath(anchor).id()))) {
                 openJava.add(b.getPath());
             }
         });
@@ -148,7 +159,7 @@ final class DebugAttach {
             return null;
         }
         String adapterLanguage = jvmLanguage != null ? jvmLanguage : "java";
-        if (!d.debugEffectiveFor(adapterLanguage, b.getPath())) { // a remote file attaches from its host (review A9)
+        if (!d.debugEffectiveFor(adapterLanguage, b.getPath())) { // a remote file attaches from its host
             d.host.setStatus(d.unavailableMessage(adapterLanguage, b.getPath()));
             return null;
         }
@@ -214,20 +225,20 @@ final class DebugAttach {
     void debugAttachToProcess() {
         d.host.setStatus(tr("status.debug.scanningProcesses"));
         Thread.ofPlatform().daemon().name("editora-process-scan").start(() -> {
-            List<com.editora.dap.LocalProcesses.Target> found;
+            List<LocalProcesses.Target> found;
             try {
-                found = com.editora.dap.LocalProcesses.scan();
+                found = LocalProcesses.scan();
             } catch (RuntimeException e) {
                 found = List.of();
             }
-            List<com.editora.dap.LocalProcesses.Target> targets = found;
+            List<LocalProcesses.Target> targets = found;
             Platform.runLater(() -> showProcessPicker(targets)); // for the session shown when the scan ends
         });
     }
 
-    private void showProcessPicker(List<com.editora.dap.LocalProcesses.Target> targets) {
+    private void showProcessPicker(List<LocalProcesses.Target> targets) {
         d.host.setStatus(null);
-        QuickOpen<com.editora.dap.LocalProcesses.Target> picker = new QuickOpen<>(
+        QuickOpen<LocalProcesses.Target> picker = new QuickOpen<>(
                 tr("debug.attachProcess.title"),
                 tr("debug.attachProcess.prompt"),
                 () -> targets,
@@ -246,7 +257,7 @@ final class DebugAttach {
     }
 
     /** Attaches the debugger of {@code t}'s kind to it, or says what to start it with when it is not listening. */
-    void attachToProcess(com.editora.dap.LocalProcesses.Target t) {
+    void attachToProcess(LocalProcesses.Target t) {
         if (!t.attachable()) {
             d.host.setStatus(tr("status.debug.processNotListening", t.name(), DebugAttach.startFlag(t.kind())));
             return;
@@ -274,14 +285,8 @@ final class DebugAttach {
                 d.ops.openToolWindow();
                 d.nameSession(label);
                 d.s().relaunch = null; // an attach is re-attached as it was
-                d.withClosedBreakpoints(() -> d.dap()
-                        .startJsAttach(
-                                t.host(),
-                                t.port(),
-                                label,
-                                dir,
-                                List.of(com.editora.dap.JsLaunch.NODE_INTERNALS),
-                                false));
+                d.withClosedBreakpoints(() ->
+                        d.dap().startJsAttach(t.host(), t.port(), label, dir, List.of(JsLaunch.NODE_INTERNALS), false));
             }
             case PYTHON -> {
                 if (!d.debugSupportEnabled()) {
@@ -298,8 +303,8 @@ final class DebugAttach {
                 d.withClosedBreakpoints(() -> d.dap().startPythonAttach(anchor, t.host(), t.port()));
             }
             case GO -> attachToGo(t.pid(), t.name());
-            case RUST -> attachToNative(t.pid(), t.name(), com.editora.dap.DebugLanguages.RUST);
-            case NATIVE -> attachToNative(t.pid(), t.name(), com.editora.dap.DebugLanguages.CPP);
+            case RUST -> attachToNative(t.pid(), t.name(), DebugLanguages.RUST);
+            case NATIVE -> attachToNative(t.pid(), t.name(), DebugLanguages.CPP);
         }
     }
 
@@ -307,7 +312,7 @@ final class DebugAttach {
      * Attaches CodeLLDB to native program {@code pid} of this machine (Rust's or C and C++'s, {@code language}): Stop
      * detaches and leaves it running. The session is anchored at the active file of that language, else the project.
      */
-    private void attachToNative(long pid, String name, com.editora.dap.DebugLanguage language) {
+    private void attachToNative(long pid, String name, DebugLanguage language) {
         if (!d.debugEffectiveFor(language.id())) {
             d.host.setStatus(d.unavailableMessage(language.id(), null));
             return;
@@ -316,7 +321,7 @@ final class DebugAttach {
         Path active = b != null && language.editorLanguages().contains(b.getLanguage()) ? b.getPath() : null;
         Path root = d.ops.projectRoot();
         Path anchor = active != null ? active : root != null ? root : Path.of(System.getProperty("user.home"));
-        java.util.Map<String, Object> attach = com.editora.dap.NativeBuild.attach(pid, language.id());
+        Map<String, Object> attach = NativeBuild.attach(pid, language.id());
         d.ops.openToolWindow();
         d.nameSession(name + " (" + pid + ")");
         Runnable start = () -> d.withClosedBreakpoints(() -> d.dap().startExternal(anchor, language, attach));
@@ -325,13 +330,13 @@ final class DebugAttach {
     }
 
     /** The file a core dump or its program is chosen with: the open dialog, or what a test answers. */
-    java.util.function.@Nullable Function<javafx.stage.FileChooser, java.io.@Nullable File> chooseFile;
+    java.util.function.@Nullable Function<FileChooser, java.io.@Nullable File> chooseFile;
 
     private @Nullable Path chooseFile(String title, @Nullable Path folder) {
-        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+        FileChooser chooser = new FileChooser();
         chooser.setTitle(title);
         ChooserStart.set(chooser, folder); // no look at the disk on the FX thread first (PERF-01, Pauta 6.2.0)
-        java.io.File chosen = ChooserStart.show(
+        File chosen = ChooserStart.show(
                 chooser, c -> chooseFile != null ? chooseFile.apply(c) : c.showOpenDialog(d.host.window()));
         return chosen == null ? null : chosen.toPath();
     }
@@ -350,7 +355,7 @@ final class DebugAttach {
         }
         d.host.setStatus(tr("status.debug.core.reading", String.valueOf(core.getFileName())));
         Thread.ofPlatform().daemon().name("editora-core-dump").start(() -> {
-            Path named = com.editora.dap.CoreDumps.programOf(core);
+            Path named = CoreDumps.programOf(core);
             boolean there = named != null && Files.isRegularFile(named); // here, off the FX thread (PERF-01)
             Platform.runLater(() -> {
                 d.host.setStatus(null);
@@ -368,12 +373,12 @@ final class DebugAttach {
     /** Opens {@code core}, the memory of {@code program}, in the debugger of the language {@code program} is in. */
     void openCoreDump(Path core, Path program) {
         Thread.ofPlatform().daemon().name("editora-core-dump").start(() -> {
-            com.editora.dap.DebugLanguage language = com.editora.dap.CoreDumps.languageOf(program);
+            DebugLanguage language = CoreDumps.languageOf(program);
             Platform.runLater(() -> openCoreDump(core, program, language));
         });
     }
 
-    private void openCoreDump(Path core, Path program, com.editora.dap.DebugLanguage language) {
+    private void openCoreDump(Path core, Path program, DebugLanguage language) {
         if (!d.debugEffectiveFor(language.id())) {
             d.host.setStatus(d.unavailableMessage(language.id(), null));
             return;
@@ -382,7 +387,7 @@ final class DebugAttach {
         Path active = b != null && language.editorLanguages().contains(b.getLanguage()) ? b.getPath() : null;
         Path root = d.ops.projectRoot();
         Path anchor = active != null ? active : root != null ? root : program;
-        java.util.Map<String, Object> launch = com.editora.dap.CoreDumps.launch(language, program, core);
+        Map<String, Object> launch = CoreDumps.launch(language, program, core);
         d.ops.openToolWindow();
         d.nameSession(
                 tr("debug.core.session", String.valueOf(core.getFileName()), String.valueOf(program.getFileName())));
@@ -405,11 +410,10 @@ final class DebugAttach {
         Path active = b != null && "go".equals(b.getLanguage()) ? b.getPath() : null;
         Path root = d.ops.projectRoot();
         Path anchor = active != null ? active : root != null ? root : Path.of(System.getProperty("user.home"));
-        java.util.Map<String, Object> attach = com.editora.dap.GoLaunch.attach(pid);
+        Map<String, Object> attach = GoLaunch.attach(pid);
         d.ops.openToolWindow();
         d.nameSession(name + " (" + pid + ")");
-        Runnable start = () ->
-                d.withClosedBreakpoints(() -> d.dap().startExternal(anchor, com.editora.dap.DebugLanguages.GO, attach));
+        Runnable start = () -> d.withClosedBreakpoints(() -> d.dap().startExternal(anchor, DebugLanguages.GO, attach));
         d.s().relaunch = start; // attaches again
         start.run();
     }
@@ -490,7 +494,7 @@ final class DebugAttach {
         if (file == null) {
             return;
         }
-        // Offered first next time, in this project (review 2, A109: it was only kept for the window).
+        // Offered first next time, in this project (A109: it was only kept for the window).
         d.ops.persistDebugAttachTargets(DebugAttach.rememberAttachTarget(d.ops.debugAttachTargets(), text));
         d.ops.openToolWindow();
         d.nameSession(file.getFileName().toString());
@@ -513,13 +517,13 @@ final class DebugAttach {
             d.host.setStatus(d.unavailableMessage("javascript", null));
             return;
         }
-        String defaultAddress = "localhost:" + com.editora.dap.JsLaunch.DEFAULT_INSPECTOR_PORT;
+        String defaultAddress = "localhost:" + JsLaunch.DEFAULT_INSPECTOR_PORT;
         d.host.promptText(
                 tr("dialog.debug.attachNodeTitle"), tr("dialog.debug.attachNodeContent"), defaultAddress, input -> {
                     if (input == null) {
                         return; // cancelled
                     }
-                    var address = com.editora.dap.JsLaunch.parseAddress(input);
+                    var address = JsLaunch.parseAddress(input);
                     if (address.isEmpty()) {
                         d.host.setStatus(tr("status.debug.badAddress", input.strip()));
                         return;
@@ -535,7 +539,7 @@ final class DebugAttach {
                                     address.get().port(),
                                     label,
                                     dir,
-                                    List.of(com.editora.dap.JsLaunch.NODE_INTERNALS),
+                                    List.of(JsLaunch.NODE_INTERNALS),
                                     false));
                 });
     }
@@ -588,13 +592,11 @@ final class DebugAttach {
     }
 
     /** A row's second line: which debugger, and where it listens — or what to start the program with. Pure. */
-    static String processDetail(com.editora.dap.LocalProcesses.Target t) {
-        String kind = tr("debug.attachProcess.kind." + t.kind().name().toLowerCase(java.util.Locale.ROOT));
+    static String processDetail(LocalProcesses.Target t) {
+        String kind = tr("debug.attachProcess.kind." + t.kind().name().toLowerCase(Locale.ROOT));
         if (t.kind().byPid()) {
             return tr(
-                    t.kind() == com.editora.dap.LocalProcesses.Kind.GO
-                            ? "debug.attachProcess.byPid"
-                            : "debug.attachProcess.byPidLldb",
+                    t.kind() == LocalProcesses.Kind.GO ? "debug.attachProcess.byPid" : "debug.attachProcess.byPidLldb",
                     kind);
         }
         return t.attachable()
@@ -603,7 +605,7 @@ final class DebugAttach {
     }
 
     /** What a program of {@code kind} is started with so a debugger can attach. Pure. */
-    static String startFlag(com.editora.dap.LocalProcesses.Kind kind) {
+    static String startFlag(LocalProcesses.Kind kind) {
         return switch (kind) {
             case JAVA -> "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005";
             case NODE -> "--inspect";

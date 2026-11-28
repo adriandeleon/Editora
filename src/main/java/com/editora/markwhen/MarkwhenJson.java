@@ -2,6 +2,7 @@ package com.editora.markwhen;
 
 import java.util.List;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -40,7 +41,7 @@ public final class MarkwhenJson {
         root.set("nodes", nodesArray(t.nodes()));
         try {
             return MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(root);
-        } catch (RuntimeException | com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (RuntimeException | JsonProcessingException e) {
             return "{}";
         }
     }

@@ -1,13 +1,19 @@
 package com.editora.process;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -37,7 +43,7 @@ class PosixShellProcessTest {
     void everyArgumentArrivesExactlyAsGiven() throws Exception {
         List<String> awkward =
                 List.of("plain", "", "two words", "it's", "$HOME `id` $(id)", "back\\slash", "a\nb", "*", "ñ");
-        List<String> argv = new java.util.ArrayList<>(List.of("printf", "[%s]\\n"));
+        List<String> argv = new ArrayList<>(List.of("printf", "[%s]\\n"));
         argv.addAll(awkward);
         ExecSpec spec = ExecSpec.of(argv, null, Map.of(), ExecSpec.Locale.USER);
 
@@ -119,22 +125,21 @@ class PosixShellProcessTest {
     }
 
     private static long pidLine(Process parent) throws IOException {
-        var reader = new java.io.BufferedReader(
-                new java.io.InputStreamReader(parent.getErrorStream(), StandardCharsets.UTF_8));
+        var reader = new BufferedReader(new InputStreamReader(parent.getErrorStream(), StandardCharsets.UTF_8));
         String line = reader.readLine();
         assertTrue(line != null && line.startsWith(PosixShell.PID_MARK), "no pid line: " + line);
         return Long.parseLong(line.substring(PosixShell.PID_MARK.length()).strip());
     }
 
     private static boolean goneWithin(long pid, long millis) throws InterruptedException {
-        java.util.Optional<ProcessHandle> handle = ProcessHandle.of(pid);
+        Optional<ProcessHandle> handle = ProcessHandle.of(pid);
         if (handle.isEmpty()) {
             return true;
         }
         try {
             handle.get().onExit().get(millis, TimeUnit.MILLISECONDS);
             return true;
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+        } catch (ExecutionException | TimeoutException e) {
             return !handle.get().isAlive();
         }
     }
@@ -172,8 +177,8 @@ class PosixShellProcessTest {
         Process parent = startUnderAParent(
                 ExecSpec.of(TREE, null, Map.of(), ExecSpec.Locale.USER).withLongLived(true), ownGroup);
         long pid = pidLine(parent);
-        List<ProcessHandle> group = new java.util.ArrayList<>(
-                ProcessHandle.of(pid).orElseThrow().children().toList());
+        List<ProcessHandle> group =
+                new ArrayList<>(ProcessHandle.of(pid).orElseThrow().children().toList());
 
         parent.destroyForcibly(); // the connection drops
 

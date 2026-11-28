@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -37,7 +38,7 @@ class BusyExecutableTest {
         IOException busy = assertThrows(IOException.class, () -> new ProcessBuilder(tool.toString()).start());
         assertTrue(BusyExecutable.isBusy(busy), "an open writer makes the exec fail: " + busy.getMessage());
 
-        java.util.concurrent.atomic.AtomicInteger busyAttempts = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger busyAttempts = new AtomicInteger();
         BusyExecutable.onBusyForTest = () -> { // released while the start waits out the busy file
             if (busyAttempts.incrementAndGet() == 1) {
                 try {

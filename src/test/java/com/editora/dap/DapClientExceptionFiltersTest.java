@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
+import org.eclipse.lsp4j.debug.Capabilities;
 import org.eclipse.lsp4j.debug.ConfigurationDoneArguments;
+import org.eclipse.lsp4j.debug.ExceptionBreakpointsFilter;
 import org.eclipse.lsp4j.debug.SetExceptionBreakpointsArguments;
 import org.eclipse.lsp4j.debug.SetExceptionBreakpointsResponse;
 import org.eclipse.lsp4j.debug.services.IDebugProtocolServer;
@@ -110,8 +112,8 @@ class DapClientExceptionFiltersTest {
 
     /** debugpy's capabilities: uncaught exceptions on by default, as it declares. */
     private static void debugpyCapabilities(DapClient c) throws Exception {
-        org.eclipse.lsp4j.debug.Capabilities caps = new org.eclipse.lsp4j.debug.Capabilities();
-        caps.setExceptionBreakpointFilters(new org.eclipse.lsp4j.debug.ExceptionBreakpointsFilter[] {
+        Capabilities caps = new Capabilities();
+        caps.setExceptionBreakpointFilters(new ExceptionBreakpointsFilter[] {
             filter("raised", "Raised Exceptions", false),
             filter("uncaught", "Uncaught Exceptions", true),
             filter("userUnhandled", "User Uncaught Exceptions", false)
@@ -121,8 +123,8 @@ class DapClientExceptionFiltersTest {
         f.set(c, caps);
     }
 
-    private static org.eclipse.lsp4j.debug.ExceptionBreakpointsFilter filter(String id, String label, boolean on) {
-        var f = new org.eclipse.lsp4j.debug.ExceptionBreakpointsFilter();
+    private static ExceptionBreakpointsFilter filter(String id, String label, boolean on) {
+        var f = new ExceptionBreakpointsFilter();
         f.setFilter(id);
         f.setLabel(label);
         f.setDefault_(on);

@@ -42,9 +42,9 @@ class DapServerRegistryTest {
         assertEquals(DapServerRegistry.Kind.JVM, DapServerRegistry.kindFor("kotlin"));
         assertTrue(DapServerRegistry.isDebuggable("kotlin"));
         assertEquals(
-                java.util.List.of(
-                        new com.editora.dap.DapModels.ExceptionFilterOption("caught", "Caught Exceptions", false),
-                        new com.editora.dap.DapModels.ExceptionFilterOption("uncaught", "Uncaught Exceptions", true)),
+                List.of(
+                        new DapModels.ExceptionFilterOption("caught", "Caught Exceptions", false),
+                        new DapModels.ExceptionFilterOption("uncaught", "Uncaught Exceptions", true)),
                 ExceptionFilterCatalog.known("kotlin"));
     }
 

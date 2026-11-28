@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import com.editora.Os;
+import com.editora.perf.BlockingSites;
 import com.sun.jna.Library;
 import com.sun.jna.Memory;
 import com.sun.jna.Native;
@@ -32,8 +34,8 @@ final class ChildProcesses {
 
     private ChildProcesses() {}
 
-    private static final boolean LINUX = com.editora.Os.isLinux();
-    private static final boolean MAC = com.editora.Os.isMac();
+    private static final boolean LINUX = Os.isLinux();
+    private static final boolean MAC = Os.isMac();
 
     /** The children's pids, in no particular order; empty when there are none or the process is gone. */
     static List<Long> of(long pid) {
@@ -76,7 +78,7 @@ final class ChildProcesses {
     // them are read.
 
     private static Optional<List<Long>> linux(long pid) throws IOException {
-        com.editora.perf.BlockingSites.enter("ChildProcesses.linux");
+        BlockingSites.enter("ChildProcesses.linux");
         Path tasks = Path.of("/proc", Long.toString(pid), "task");
         // The kernel lacks the file altogether, as against the process having gone: only the
         // first is a reason to fall back.

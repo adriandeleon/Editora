@@ -1,5 +1,6 @@
 package com.editora.io;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -7,6 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.Os;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -57,7 +59,7 @@ class TrashTest {
 
     @Test
     @org.junit.jupiter.api.condition.DisabledOnOs(
-            value = org.junit.jupiter.api.condition.OS.WINDOWS,
+            value = OS.WINDOWS,
             disabledReason = "the FreeDesktop trash records POSIX paths")
     void aSecondFileOfTheSameNameNeverReplacesTheOneAlreadyInTheTrash() throws Exception {
         Path trash = dir.resolve("Trash");
@@ -172,27 +174,23 @@ class TrashTest {
         Path file = Files.writeString(dir.resolve("f.txt"), "x");
 
         // Windows has the Recycle Bin, reached through the shell: there only where there is a Windows shell.
-        Trash.Bin windows = Trash.forPlatform(com.editora.Os.Kind.WINDOWS, home, Map.of(), null);
+        Trash.Bin windows = Trash.forPlatform(Os.Kind.WINDOWS, home, Map.of(), null);
         boolean onWindows = System.getProperty("os.name", "").startsWith("Windows");
         assertEquals(onWindows, windows instanceof WindowsRecycleBin, "the Recycle Bin on Windows itself");
         assertEquals(!onWindows, windows == Trash.NONE, "and no trash where shell32 cannot be loaded");
-        assertSame(
-                Trash.NONE,
-                Trash.forPlatform(com.editora.Os.parse("Linux"), home, Map.of(), "off"),
-                "the test suite's switch");
-        assertSame(Trash.NONE, Trash.forPlatform(com.editora.Os.parse("Linux"), null, Map.of(), null));
+        assertSame(Trash.NONE, Trash.forPlatform(Os.parse("Linux"), home, Map.of(), "off"), "the test suite's switch");
+        assertSame(Trash.NONE, Trash.forPlatform(Os.parse("Linux"), null, Map.of(), null));
 
-        Trash.forPlatform(com.editora.Os.parse("Mac OS X"), home, Map.of(), null)
-                .trash(file);
+        Trash.forPlatform(Os.parse("Mac OS X"), home, Map.of(), null).trash(file);
         assertEquals("x", Files.readString(dir.resolve(".Trash/f.txt")));
 
         Path second = Files.writeString(dir.resolve("g.txt"), "y");
-        Trash.forPlatform(com.editora.Os.parse("Linux"), home, Map.of(), null).trash(second);
+        Trash.forPlatform(Os.parse("Linux"), home, Map.of(), null).trash(second);
         assertEquals("y", Files.readString(dir.resolve(".local/share/Trash/files/g.txt")));
 
         Path third = Files.writeString(dir.resolve("h.txt"), "z");
         Path data = dir.resolve("xdg-data");
-        Trash.forPlatform(com.editora.Os.parse("Linux"), home, Map.of("XDG_DATA_HOME", data.toString()), null)
+        Trash.forPlatform(Os.parse("Linux"), home, Map.of("XDG_DATA_HOME", data.toString()), null)
                 .trash(third);
         assertEquals("z", Files.readString(data.resolve("Trash/files/h.txt")));
     }
@@ -223,9 +221,7 @@ class TrashTest {
                 Files.writeString(Files.createDirectories(dir.resolve("bin")).resolve("gio"), "#!/bin/sh\n");
         assertNull(Trash.findOnPath("gio", dir.resolve("bin").toString()), "not executable yet");
         assertTrue(tool.toFile().setExecutable(true));
-        assertEquals(
-                tool,
-                Trash.findOnPath("gio", dir.resolve("nowhere") + java.io.File.pathSeparator + dir.resolve("bin")));
+        assertEquals(tool, Trash.findOnPath("gio", dir.resolve("nowhere") + File.pathSeparator + dir.resolve("bin")));
         assertNull(Trash.findOnPath("gio", ""));
     }
 }

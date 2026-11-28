@@ -10,12 +10,25 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 import javafx.scene.Node;
+import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.input.ContextMenuEvent;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.Polygon;
 
 import com.editora.config.Breakpoint;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.editor.debug.BreakpointManager;
+import com.editora.editor.debug.DebugExpressions;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -78,7 +91,7 @@ final class BreakpointMenus {
     /** The file a breakpoint store key names, or null (a remote host not connected, a key it cannot read). */
     private static @Nullable Path storedPath(String key) {
         try {
-            return com.editora.vfs.Vfs.parseStorable(key);
+            return Vfs.parseStorable(key);
         } catch (RuntimeException e) {
             return null;
         }
@@ -133,7 +146,7 @@ final class BreakpointMenus {
         d.breakpointsMuted = !d.breakpointsMuted;
         d.memberBreakpoints().push(); // and method breakpoints and field watchpoints
         d.forEachSession(() -> {
-            d.dap().setExceptionsMuted(d.breakpointsMuted); // exception stops too (review 2, B109)
+            d.dap().setExceptionsMuted(d.breakpointsMuted); // exception stops too
             if (d.dap().isActive()) {
                 Set<String> open = new HashSet<>();
                 d.host.forEachBuffer(b -> {
@@ -290,7 +303,7 @@ final class BreakpointMenus {
 
     /**
      * F11 in the CUA and Sublime keymaps: Step Into while the program is paused, Full Screen otherwise — what F11
-     * does in VS Code, whose debugging keys those keymaps now carry (review C8).
+     * does in VS Code, whose debugging keys those keymaps now carry.
      */
     void stepIntoOrElse(Runnable otherwise) {
         if (d.debugSupportEnabled() && d.dap().state() == DapManager.State.SUSPENDED) {
@@ -300,8 +313,8 @@ final class BreakpointMenus {
         }
     }
 
-    /** A right-click on a breakpoint glyph: Edit…, Enable / Disable, Remove (review C11). */
-    void showGutterMenu(EditorBuffer b, int line, javafx.scene.input.ContextMenuEvent e) {
+    /** A right-click on a breakpoint glyph: Edit…, Enable / Disable, Remove. */
+    void showGutterMenu(EditorBuffer b, int line, ContextMenuEvent e) {
         var mgr = b.getBreakpointManager();
         Breakpoint bp = mgr.get(line);
         if (bp == null) {
@@ -313,20 +326,19 @@ final class BreakpointMenus {
         }
         // Bare titles, as every other row of this menu ("Debug: Edit Breakpoint…" beside "Remove Breakpoint",
         // review 2 C110).
-        javafx.scene.control.MenuItem edit = menuItem("debug.editBreakpoint", Icons.edit(), () -> {
+        MenuItem edit = menuItem("debug.editBreakpoint", Icons.edit(), () -> {
             b.getFocusedArea().moveTo(line, 0);
             d.caretBreakpoints.editBreakpointAtCaret();
         });
         boolean enabled = bp.enabled();
-        javafx.scene.control.MenuItem flip =
-                new javafx.scene.control.MenuItem(tr(enabled ? "debug.gutter.disable" : "debug.gutter.enable"));
+        MenuItem flip = new MenuItem(tr(enabled ? "debug.gutter.disable" : "debug.gutter.enable"));
         // As Edit…: the caret goes to the line, and the command for the breakpoint there runs.
         flip.setOnAction(ev -> {
             b.getFocusedArea().moveTo(line, 0);
             toggleBreakpointEnabledAtCaret();
         });
-        com.editora.editor.MenuChords.tag(flip, "debug.toggleBreakpointEnabled");
-        javafx.scene.control.MenuItem remove = new javafx.scene.control.MenuItem(tr("debug.gutter.remove"));
+        MenuChords.tag(flip, "debug.toggleBreakpointEnabled");
+        MenuItem remove = new MenuItem(tr("debug.gutter.remove"));
         remove.setGraphic(Icons.remove());
         remove.getStyleClass().add("danger"); // a destructive row reads red
         remove.setOnAction(ev -> {
@@ -335,38 +347,34 @@ final class BreakpointMenus {
                 d.caretBreakpoints.toggleBreakpointAtCaret();
             }
         });
-        com.editora.editor.MenuChords.tag(remove, "debug.toggleBreakpoint");
-        javafx.scene.control.MenuItem list = menuItem("debug.breakpoints", null, this::showBreakpoints);
-        javafx.scene.control.MenuItem waitFor = menuItem("debug.addTriggeredBreakpoint", null, () -> {
+        MenuChords.tag(remove, "debug.toggleBreakpoint");
+        MenuItem list = menuItem("debug.breakpoints", null, this::showBreakpoints);
+        MenuItem waitFor = menuItem("debug.addTriggeredBreakpoint", null, () -> {
             b.getFocusedArea().moveTo(line, 0);
             d.caretBreakpoints.addTriggeredBreakpointAtCaret();
         });
-        javafx.scene.control.MenuItem toGroup = menuItem("debug.moveBreakpointToGroup", null, () -> {
+        MenuItem toGroup = menuItem("debug.moveBreakpointToGroup", null, () -> {
             b.getFocusedArea().moveTo(line, 0);
             moveBreakpointToGroupAtCaret();
         });
         gutterMenu().getItems().setAll(edit, flip, remove, waitFor, toGroup);
-        List<javafx.scene.control.MenuItem> lambdas = d.lambdaBreakpoints().choices(b, line, bp);
+        List<MenuItem> lambdas = d.lambdaBreakpoints().choices(b, line, bp);
         if (!lambdas.isEmpty()) {
-            gutterMenu().getItems().add(new javafx.scene.control.SeparatorMenuItem());
+            gutterMenu().getItems().add(new SeparatorMenuItem());
             gutterMenu().getItems().addAll(lambdas);
         }
-        gutterMenu().getItems().addAll(new javafx.scene.control.SeparatorMenuItem(), list);
+        gutterMenu().getItems().addAll(new SeparatorMenuItem(), list);
         showGutterMenu(List.copyOf(gutterMenu().getItems()), e);
     }
 
     /** The gutter menu of a method breakpoint's or field watchpoint's mark: Enable / Disable, Remove, Breakpoints. */
-    private List<javafx.scene.control.MenuItem> memberGutterItems(
-            EditorBuffer b, int line, com.editora.editor.debug.BreakpointManager.MemberMark mark) {
-        List<javafx.scene.control.MenuItem> rows =
-                new ArrayList<>(d.memberBreakpoints().gutterRows(b, line, mark));
-        rows.addAll(List.of(
-                new javafx.scene.control.SeparatorMenuItem(),
-                menuItem("debug.breakpoints", null, this::showBreakpoints)));
+    private List<MenuItem> memberGutterItems(EditorBuffer b, int line, BreakpointManager.MemberMark mark) {
+        List<MenuItem> rows = new ArrayList<>(d.memberBreakpoints().gutterRows(b, line, mark));
+        rows.addAll(List.of(new SeparatorMenuItem(), menuItem("debug.breakpoints", null, this::showBreakpoints)));
         return rows;
     }
 
-    private void showGutterMenu(List<javafx.scene.control.MenuItem> items, javafx.scene.input.ContextMenuEvent e) {
+    private void showGutterMenu(List<MenuItem> items, ContextMenuEvent e) {
         gutterMenu().getItems().setAll(items);
         Node source = e.getSource() instanceof Node n ? n : null;
         if (source != null && source.getScene() != null && source.getScene().getWindow() != null) {
@@ -379,9 +387,9 @@ final class BreakpointMenus {
     /** A breakpoint mark's right-click menu, made on the first such right-click (it is a popup window of its own). */
     private javafx.scene.control.@Nullable ContextMenu gutterMenu;
 
-    javafx.scene.control.ContextMenu gutterMenu() {
+    ContextMenu gutterMenu() {
         if (gutterMenu == null) {
-            gutterMenu = new javafx.scene.control.ContextMenu();
+            gutterMenu = new ContextMenu();
         }
         return gutterMenu;
     }
@@ -405,11 +413,11 @@ final class BreakpointMenus {
     }
 
     /**
-     * The editor's right-click debugger items (review C10): the Breakpoints submenu on a debuggable file, and while
+     * The editor's right-click debugger items: the Breakpoints submenu on a debuggable file, and while
      * paused Run to Cursor, Show Value and Add to Watches for the name at the click. Empty when debugging is off.
      */
-    List<javafx.scene.control.MenuItem> editorMenuItems(EditorBuffer b) {
-        List<javafx.scene.control.MenuItem> items = new ArrayList<>();
+    List<MenuItem> editorMenuItems(EditorBuffer b) {
+        List<MenuItem> items = new ArrayList<>();
         if (!d.debugSupportEnabled() || !d.isDebuggableBuffer(b)) {
             return items;
         }
@@ -417,14 +425,14 @@ final class BreakpointMenus {
         if (menuPath != null
                 && offersDebugFile(b)
                 // Not while this file is being debugged or built for it: it offered a second launch of it (review 2
-                // C110). Another file's live launch is replaced only after asking (review 3, C202).
+                // C110). Another file's live launch is replaced only after asking.
                 && !d.launchLiveFor(menuPath)) {
             // Debug File sits beside Run File for a runnable file; a file Run File can't run but Debug can gets
             // it here, or Debug was only in the Run menu and the palette.
-            javafx.scene.control.MenuItem debugFile = new javafx.scene.control.MenuItem(tr("editmenu.debugFile"));
+            MenuItem debugFile = new MenuItem(tr("editmenu.debugFile"));
             debugFile.setGraphic(Icons.debug());
             debugFile.setOnAction(e -> d.debugFile(b));
-            items.add(com.editora.editor.MenuChords.tag(debugFile, "debug.debugFile"));
+            items.add(MenuChords.tag(debugFile, "debug.debugFile"));
         }
         items.add(breakpointsMenu(b));
         if (d.dap().state() == DapManager.State.SUSPENDED) {
@@ -434,11 +442,10 @@ final class BreakpointMenus {
             items.add(menuItem("debug.evaluate", Icons.debug(), d.valueWindows::evaluateExpression));
             String expression = watchExpression(b);
             if (expression != null) {
-                javafx.scene.control.MenuItem watch =
-                        new javafx.scene.control.MenuItem(tr("debugpanel.addToWatches", expression));
+                MenuItem watch = new MenuItem(tr("debugpanel.addToWatches", expression));
                 watch.setGraphic(Icons.newFile()); // as Add to Watches in the Variables menu
                 watch.setOnAction(ev -> addWatch(expression));
-                items.add(com.editora.editor.MenuChords.tag(watch, "debug.addWatchAtCaret"));
+                items.add(MenuChords.tag(watch, "debug.addWatchAtCaret"));
             }
         }
         return items;
@@ -514,7 +521,7 @@ final class BreakpointMenus {
         String selected = area.getSelectedText();
         return selected != null && !selected.isBlank() && !selected.contains("\n")
                 ? selected.strip()
-                : com.editora.editor.debug.DebugExpressions.atCaret(area);
+                : DebugExpressions.atCaret(area);
     }
 
     /** Opens the Debug window and asks to add {@code expression} to the watches, as Add to Watches rows do. */
@@ -542,9 +549,8 @@ final class BreakpointMenus {
      * there by now), then the list and Mute Breakpoints. One row instead of four to six flat ones, which pushed the
      * rest of the menu down on every debuggable file — the shape of the LSP and AI submenus.
      */
-    private javafx.scene.control.Menu breakpointsMenu(EditorBuffer b) {
-        javafx.scene.control.Menu menu =
-                new javafx.scene.control.Menu(tr("editmenu.breakpoints"), breakpointGlyph()); // icons: review 2 C110
+    private Menu breakpointsMenu(EditorBuffer b) {
+        Menu menu = new Menu(tr("editmenu.breakpoints"), breakpointGlyph()); // icons: review 2 C110
         var items = menu.getItems();
         items.add(menuItem("debug.toggleBreakpoint", breakpointGlyph(), d.caretBreakpoints::toggleBreakpointAtCaret));
         items.add(
@@ -558,32 +564,26 @@ final class BreakpointMenus {
         items.add(menuItem(
                 "debug.addTriggeredBreakpoint", breakpointGlyph(), d.caretBreakpoints::addTriggeredBreakpointAtCaret));
         items.add(menuItem("debug.editBreakpoint", Icons.edit(), d.caretBreakpoints::editBreakpointAtCaret));
-        javafx.scene.control.MenuItem toGroup =
-                menuItem("debug.moveBreakpointToGroup", null, this::moveBreakpointToGroupAtCaret);
-        com.editora.editor.RowReasons.when(
-                toGroup, DebugPanelText.hasBreakpointAtCaret(b), "row.unavailable.noBreakpointHere");
+        MenuItem toGroup = menuItem("debug.moveBreakpointToGroup", null, this::moveBreakpointToGroupAtCaret);
+        RowReasons.when(toGroup, DebugPanelText.hasBreakpointAtCaret(b), "row.unavailable.noBreakpointHere");
         items.add(toGroup);
-        javafx.scene.control.MenuItem flip =
-                menuItem("debug.toggleBreakpointEnabled", Icons.check(), this::toggleBreakpointEnabledAtCaret);
-        com.editora.editor.RowReasons.when(
-                flip, DebugPanelText.hasBreakpointAtCaret(b), "row.unavailable.noBreakpointHere");
+        MenuItem flip = menuItem("debug.toggleBreakpointEnabled", Icons.check(), this::toggleBreakpointEnabledAtCaret);
+        RowReasons.when(flip, DebugPanelText.hasBreakpointAtCaret(b), "row.unavailable.noBreakpointHere");
         items.add(flip);
-        items.add(new javafx.scene.control.SeparatorMenuItem());
+        items.add(new SeparatorMenuItem());
         items.add(menuItem("debug.breakpoints", Icons.outline(), this::showBreakpoints));
-        javafx.scene.control.CheckMenuItem mute =
-                new javafx.scene.control.CheckMenuItem(DebugPanelText.bareTitle(tr("command.debug.muteBreakpoints")));
+        CheckMenuItem mute = new CheckMenuItem(DebugPanelText.bareTitle(tr("command.debug.muteBreakpoints")));
         mute.setGraphic(Icons.hidden());
         mute.setSelected(d.breakpointsMuted);
         mute.setOnAction(e -> toggleMuteBreakpoints());
-        com.editora.editor.MenuChords.tag(mute, "debug.muteBreakpoints");
+        MenuChords.tag(mute, "debug.muteBreakpoints");
         items.add(mute);
         return menu;
     }
 
-    private static javafx.scene.control.MenuItem menuItem(String commandId, @Nullable Node icon, Runnable action) {
-        javafx.scene.control.MenuItem item =
-                new javafx.scene.control.MenuItem(DebugPanelText.bareTitle(tr("command." + commandId)));
-        com.editora.editor.MenuChords.tag(item, commandId);
+    private static MenuItem menuItem(String commandId, @Nullable Node icon, Runnable action) {
+        MenuItem item = new MenuItem(DebugPanelText.bareTitle(tr("command." + commandId)));
+        MenuChords.tag(item, commandId);
         item.setGraphic(icon);
         item.setOnAction(e -> action.run());
         return item;
@@ -591,7 +591,7 @@ final class BreakpointMenus {
 
     /** A small breakpoint dot for Toggle Breakpoint in the editor menu (the gutter's red, from CSS). */
     static Node breakpointGlyph() {
-        javafx.scene.shape.Circle dot = new javafx.scene.shape.Circle();
+        Circle dot = new Circle();
         UiZoom.follow(dot, () -> dot.setRadius(UiZoom.px(4)));
         dot.getStyleClass().add("debug-menu-breakpoint");
         return dot;
@@ -599,7 +599,7 @@ final class BreakpointMenus {
 
     /** Add Logpoint's mark in the same menu: the gutter's logpoint diamond, blue, at the dot's size. */
     private static Node logpointGlyph() {
-        javafx.scene.shape.Polygon diamond = new javafx.scene.shape.Polygon();
+        Polygon diamond = new Polygon();
         UiZoom.follow(diamond, () -> {
             double u = UiZoom.px(4);
             diamond.getPoints().setAll(u, 0.0, 2 * u, u, u, 2 * u, 0.0, u);

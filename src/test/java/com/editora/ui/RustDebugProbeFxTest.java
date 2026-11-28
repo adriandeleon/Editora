@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -12,11 +13,16 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
+import com.editora.command.CommandRegistry;
+import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.RustLaunch;
+import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -125,7 +131,7 @@ class RustDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** The CodeLLDB to use: {@code -Dcodelldb.path}, else wherever Editora looks; the test skipped without it. */
@@ -164,7 +170,7 @@ class RustDebugProbeFxTest {
 
     /** Builds {@code plan} with Cargo and returns the executable for {@code file}. */
     private static RustLaunch.Artifact build(Path root, Path file, RustLaunch.Plan plan) {
-        List<String> argv = new java.util.ArrayList<>(List.of("cargo"));
+        List<String> argv = new ArrayList<>(List.of("cargo"));
         argv.addAll(plan.jsonArgs());
         ProcessRunner.Result r = ProcessRunner.run(root, Duration.ofMinutes(5), ProcessRunner.resolveExecutable(argv));
         assertTrue(r.ok(), "cargo: " + r.err());
@@ -173,7 +179,7 @@ class RustDebugProbeFxTest {
         return a;
     }
 
-    private static <T> T onFx(java.util.function.Consumer<java.util.function.Consumer<T>> ask) throws Exception {
+    private static <T> T onFx(Consumer<Consumer<T>> ask) throws Exception {
         CompletableFuture<T> f = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> ask.accept(f::complete));
         return f.get(60, TimeUnit.SECONDS);
@@ -307,7 +313,7 @@ class RustDebugProbeFxTest {
         Path root = cargoPackage(Files.createDirectory(dir.resolve("shelf")));
         Path main = root.resolve("src/main.rs");
         Path configDir = Files.createDirectory(dir.resolve("config"));
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         seed.getSettings().setRustDebugPath(configured);
@@ -321,22 +327,21 @@ class RustDebugProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await("Rust debugging available", 60, () -> call(() -> debug.debugEffectiveFor("rust")));
-            com.editora.editor.EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             assertTrue(call(b::isBreakpointsEnabled), "a Rust file has the breakpoint gutter");
             FxTestSupport.runOnFx(() -> {
                 b.toggleBreakpoint(15);
                 b.toggleBreakpoint(31);
             });
-            FxTestSupport.runOnFx(() ->
-                    ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
             awaitStop(dap, debug, 15);
             assertEquals("main.rs", call(() -> (String) FxTestSupport.field(debug.panel(), "sessionFile")));
             FxTestSupport.runOnFx(dap::stop);
             await("stopped", 30, () -> !call(dap::isActive));
 
             FxTestSupport.runOnFx(() -> b.getFocusedArea().moveTo(32, 4)); // in squares
-            FxTestSupport.runOnFx(() -> ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry"))
-                    .run("test.debugAtCaret"));
+            FxTestSupport.runOnFx(
+                    () -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("test.debugAtCaret"));
             awaitStop(dap, debug, 31);
             assertEquals("squares", call(() -> (String) FxTestSupport.field(debug.panel(), "sessionFile")));
             FxTestSupport.runOnFx(dap::resume);

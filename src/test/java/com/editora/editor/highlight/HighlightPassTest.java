@@ -2,6 +2,7 @@ package com.editora.editor.highlight;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CountDownLatch;
@@ -12,7 +13,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import com.editora.text.SemanticToken;
 import org.eclipse.tm4e.core.grammar.IGrammar;
+import org.eclipse.tm4e.core.grammar.IStateStack;
 import org.fxmisc.richtext.model.StyleSpan;
+import org.fxmisc.richtext.model.StyleSpans;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -56,7 +59,7 @@ class HighlightPassTest {
         void replace(int position, int removed, String inserted) {
             text.replace(position, position + removed, inserted);
             painted.subList(position, position + removed).clear();
-            painted.addAll(position, java.util.Collections.nCopies(inserted.length(), UNPAINTED));
+            painted.addAll(position, Collections.nCopies(inserted.length(), UNPAINTED));
             dirty.edited(position, removed, inserted.length());
         }
 
@@ -125,7 +128,7 @@ class HighlightPassTest {
             String now = text.toString();
             HighlightPass.Result full = HighlightPass.run(
                     new HighlightPass.Request(now, grammar, null, List.of(), -1, 0, brackets, null), () -> false);
-            List<Collection<String>> expected = new ArrayList<>(java.util.Collections.nCopies(now.length(), UNPAINTED));
+            List<Collection<String>> expected = new ArrayList<>(Collections.nCopies(now.length(), UNPAINTED));
             paint(expected, full);
             for (int i = 0; i < now.length(); i++) {
                 if (!expected.get(i).equals(painted.get(i))) {
@@ -700,7 +703,7 @@ class HighlightPassTest {
                     .append("  # n\n");
         }
         String text = sb.toString();
-        List<org.fxmisc.richtext.model.StyleSpans<Collection<String>>> previews = new ArrayList<>();
+        List<StyleSpans<Collection<String>>> previews = new ArrayList<>();
         HighlightPass.Request request = new HighlightPass.Request(text, python, null, List.of(), -1, 0, false, null)
                 .withPreview(100, previews::add);
         HighlightPass.Result full = HighlightPass.run(request, () -> false);
@@ -730,9 +733,8 @@ class HighlightPassTest {
         // A file opens into an empty buffer: its first pass resumes from the empty text's one-line table.
         HighlightPass.Result empty = HighlightPass.run(
                 new HighlightPass.Request("", python, null, List.of(), -1, 0, false, null), () -> false);
-        HighlightPass.Lines emptyLines = empty == null
-                ? new HighlightPass.Lines(new org.eclipse.tm4e.core.grammar.IStateStack[1], null)
-                : empty.lines();
+        HighlightPass.Lines emptyLines =
+                empty == null ? new HighlightPass.Lines(new IStateStack[1], null) : empty.lines();
         HighlightPass.run(
                 new HighlightPass.Request(text, python, emptyLines, List.of(), 0, text.length(), false, null)
                         .withPreview(100, previews::add),
@@ -740,7 +742,7 @@ class HighlightPassTest {
         assertEquals(1, previews.size(), "the loaded text's first pass shows the screen early too");
     }
 
-    private static List<Collection<String>> perChar(org.fxmisc.richtext.model.StyleSpans<Collection<String>> spans) {
+    private static List<Collection<String>> perChar(StyleSpans<Collection<String>> spans) {
         List<Collection<String>> out = new ArrayList<>();
         for (StyleSpan<Collection<String>> span : spans) {
             for (int i = 0; i < span.getLength(); i++) {

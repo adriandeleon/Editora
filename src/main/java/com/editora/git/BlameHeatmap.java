@@ -1,5 +1,7 @@
 package com.editora.git;
 
+import java.util.Locale;
+
 /**
  * Pure helper for the IntelliJ-style blame "Annotate" column's age heatmap: maps a commit's age, relative
  * to the file's oldest/newest blamed commits, to an intensity in {@code [0,1]} where {@code 1} = newest
@@ -39,6 +41,6 @@ public final class BlameHeatmap {
         int r = dark ? 255 : 240;
         int g = dark ? 190 : 165;
         int b = dark ? 90 : 70;
-        return String.format(java.util.Locale.ROOT, "rgba(%d,%d,%d,%.3f)", r, g, b, alpha);
+        return String.format(Locale.ROOT, "rgba(%d,%d,%d,%.3f)", r, g, b, alpha);
     }
 }

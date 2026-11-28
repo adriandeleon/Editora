@@ -2,6 +2,7 @@ package com.editora.process;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -143,7 +144,7 @@ class ProcessRunnerProcessTest {
     void aStreamingRunIsKilledAtTheLineThatFillsTheCallersBudget(@TempDir Path dir) {
         // Prints forever: only stopping it ends the run before the 60 s timeout.
         List<String> endless = List.of("sh", "-c", "i=0; while :; do echo line $i; i=$((i+1)); done");
-        java.util.List<String> seen = new java.util.ArrayList<>();
+        List<String> seen = new ArrayList<>();
         long started = System.nanoTime();
 
         ProcessRunner.Result r = ProcessRunner.runLines(dir, Duration.ofSeconds(60), endless, line -> {
@@ -161,7 +162,7 @@ class ProcessRunnerProcessTest {
 
     @Test
     void aStreamingRunThatIsNeverStoppedDeliversEveryLineAndTheExitCode(@TempDir Path dir) {
-        java.util.List<String> seen = new java.util.ArrayList<>();
+        List<String> seen = new ArrayList<>();
         ProcessRunner.Result r = ProcessRunner.runLines(
                 dir, Duration.ofSeconds(10), List.of("sh", "-c", "printf 'a\\nb\\nlast'; exit 1"), line -> {
                     seen.add(line);

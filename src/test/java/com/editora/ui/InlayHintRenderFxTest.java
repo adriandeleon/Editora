@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.editor.EditorBuffer;
@@ -59,7 +60,7 @@ class InlayHintRenderFxTest {
 
     /**
      * Every typing pause asks the server for the hints again, and most answers are what is shown: such an answer
-     * does not refresh the areas, which re-laid out every line that has a hint (perf review 2026-11-23 L2).
+     * does not refresh the areas, which re-laid out every line that has a hint.
      */
     @Test
     void theSameHintsAgainRefreshNothing() throws Exception {
@@ -79,14 +80,14 @@ class InlayHintRenderFxTest {
 
     /**
      * A different answer swaps the factory once, never through null: the null in between cleared every hinted line
-     * and the real factory rebuilt it, two re-layouts per line per answer (perf review 2026-11-23 E6).
+     * and the real factory rebuilt it, two re-layouts per line per answer.
      */
     @Test
     void aNewAnswerRefreshesOnceWithoutANullFactory() throws Exception {
         EditorBuffer b = buffer();
         List<Object> seen = FxTestSupport.callOnFx(() -> {
             b.setInlayHints(List.of(new EditorBuffer.InlayHint(0, 5, "overwrite:")));
-            List<Object> values = new java.util.ArrayList<>();
+            List<Object> values = new ArrayList<>();
             b.getArea().inlayFactoryProperty().addListener((o, was, now) -> values.add(now == null ? "null" : now));
             b.setInlayHints(List.of(new EditorBuffer.InlayHint(0, 5, "other:")));
             return values;

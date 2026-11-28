@@ -3,7 +3,11 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -20,6 +24,7 @@ import javafx.stage.Window;
 
 import com.editora.diff.DiffEngine;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.TabContent;
 import com.editora.io.AtomicFileWrite;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
@@ -139,7 +144,7 @@ class FileWorkflowSaveLifecycleFxTest {
             SaveGuardsFxTest.awaitOnFx(async, "the save and the later edit", () -> {
                 try {
                     return "saved snapshot".equals(Files.readString(file)) && "later edit".equals(buffer.getContent());
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     return false;
                 }
             });
@@ -387,7 +392,7 @@ class FileWorkflowSaveLifecycleFxTest {
                     FxTestSupport.callOnFx(() -> buffer.diskSnapshot().modifiedMillis());
 
             Files.writeString(file, "CCCC");
-            Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(applicationModified));
+            Files.setLastModifiedTime(file, FileTime.fromMillis(applicationModified));
             FxTestSupport.runOnFx(() -> {
                 buffer.replaceWholeDocument("DDDDDD");
                 workflows.autoSaveBuffer(buffer);
@@ -487,7 +492,7 @@ class FileWorkflowSaveLifecycleFxTest {
                 FxTestSupport.call(
                         fx.controller,
                         "addContentTab",
-                        new Class<?>[] {com.editora.editor.TabContent.class, boolean.class},
+                        new Class<?>[] {TabContent.class, boolean.class},
                         created,
                         true);
                 created.toggleResultEditing();
@@ -552,7 +557,7 @@ class FileWorkflowSaveLifecycleFxTest {
         // Answers every dialog that appears until the scope closes, each once. Stopping after the first left
         // the test hanging whenever an unrelated prompt (the focus-regain "changed on disk" check) happened
         // to open ahead of the one under test: that one was answered, and the save prompt never was.
-        java.util.Set<DialogPane> answered = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Set<DialogPane> answered = Collections.newSetFromMap(new IdentityHashMap<>());
         AnimationTimer timer = new AnimationTimer() {
             @Override
             public void handle(long now) {

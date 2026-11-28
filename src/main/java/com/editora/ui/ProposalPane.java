@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.concurrent.CompletableFuture;
 
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -84,7 +85,7 @@ final class ProposalPane implements TabContent {
         UiZoom.padding(bar, 8);
         root.setTop(bar);
         root.setCenter(diff.node());
-        decided.whenComplete((d, err) -> javafx.application.Platform.runLater(() -> {
+        decided.whenComplete((d, err) -> Platform.runLater(() -> {
             acceptButton.setDisable(true);
             rejectButton.setDisable(true);
             reasonField.setDisable(true);

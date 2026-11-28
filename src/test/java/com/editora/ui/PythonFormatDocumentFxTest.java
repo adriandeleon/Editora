@@ -6,6 +6,12 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
+import javafx.scene.control.Label;
+
+import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
+import com.editora.i18n.Messages;
+import com.editora.run.PythonInterpreters;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,7 +49,7 @@ class PythonFormatDocumentFxTest {
 
     @Test
     void formatDocumentRunsTheProjectsRuff() throws Exception {
-        assumeTrue(!com.editora.run.PythonInterpreters.isWindows(), "POSIX stand-in tools");
+        assumeTrue(!PythonInterpreters.isWindows(), "POSIX stand-in tools");
         assumeTrue(System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null);
         FxTestSupport.bootToolkit();
         Path project = Files.createDirectories(work.resolve("proj"));
@@ -55,13 +61,13 @@ class PythonFormatDocumentFxTest {
 
         try (FxWindowFixture fx = FxWindowFixture.create(Files.createDirectories(work.resolve("cfg")), shared -> {})) {
             MainController c = fx.controller;
-            // The formatter lives in the folder's own .venv, which runs only in a trusted folder (HN dry run). Its
+            // The formatter lives in the folder's own .venv, which runs only in a trusted folder. Its
             // real path: on the FX thread a path's symlinks are not resolved, and macOS's temp folder is one.
             Path trusted = project.toRealPath();
             FxTestSupport.runOnFx(() -> c.config.getTrustStore().trust(trusted));
             FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
             FxTestSupport.drainFx();
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(c, "registry");
+            CommandRegistry registry = FxTestSupport.field(c, "registry");
             FxTestSupport.runOnFx(() -> registry.run("lsp.formatDocument"));
 
             assertEquals("x = 1\nprint(x)\n", waitForText(c, "x = 1\nprint(x)\n"));
@@ -83,7 +89,7 @@ class PythonFormatDocumentFxTest {
     }
 
     private static String echo(MainController c) throws Exception {
-        javafx.scene.control.Label echo = FxTestSupport.field(c.statusBar(), "echo");
+        Label echo = FxTestSupport.field(c.statusBar(), "echo");
         return FxTestSupport.callOnFx(echo::getText);
     }
 
@@ -103,20 +109,20 @@ class PythonFormatDocumentFxTest {
      */
     @Test
     void aFormatterThatPrintsNothingLeavesTheTextAlone() throws Exception {
-        assumeTrue(!com.editora.run.PythonInterpreters.isWindows(), "POSIX stand-in tools");
+        assumeTrue(!PythonInterpreters.isWindows(), "POSIX stand-in tools");
         assumeTrue(System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null);
         FxTestSupport.bootToolkit();
         Path project = project(work, "excluded", "black", "#!/bin/sh\ncat >/dev/null\nexit 0\n");
         Path app = Files.writeString(project.resolve("migration_0001.py"), "x = 1\nprint(x)\n");
         try (FxWindowFixture fx = FxWindowFixture.create(Files.createDirectories(work.resolve("cfg")), shared -> {})) {
             MainController c = fx.controller;
-            // The formatter lives in the folder's own .venv, which runs only in a trusted folder (HN dry run). Its
+            // The formatter lives in the folder's own .venv, which runs only in a trusted folder. Its
             // real path: on the FX thread a path's symlinks are not resolved, and macOS's temp folder is one.
             Path trusted = project.toRealPath();
             FxTestSupport.runOnFx(() -> c.config.getTrustStore().trust(trusted));
             FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
             FxTestSupport.drainFx();
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(c, "registry");
+            CommandRegistry registry = FxTestSupport.field(c, "registry");
             FxTestSupport.runOnFx(() -> registry.run("lsp.formatDocument"));
 
             assertTrue(waitForEcho(c, "printed nothing").contains("printed nothing"), echo(c));
@@ -132,20 +138,20 @@ class PythonFormatDocumentFxTest {
      */
     @Test
     void aCrlfFormatterAddsNoBlankLine() throws Exception {
-        assumeTrue(!com.editora.run.PythonInterpreters.isWindows(), "POSIX stand-in tools");
+        assumeTrue(!PythonInterpreters.isWindows(), "POSIX stand-in tools");
         assumeTrue(System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null);
         FxTestSupport.bootToolkit();
         Path project = project(work, "crlf", "ruff", "#!/bin/sh\nsed 's/x=1/x = 1/; s/$/\\r/'\n");
         Path app = Files.writeString(project.resolve("app.py"), "x=1\nprint(x)\n");
         try (FxWindowFixture fx = FxWindowFixture.create(Files.createDirectories(work.resolve("cfg")), shared -> {})) {
             MainController c = fx.controller;
-            // The formatter lives in the folder's own .venv, which runs only in a trusted folder (HN dry run). Its
+            // The formatter lives in the folder's own .venv, which runs only in a trusted folder. Its
             // real path: on the FX thread a path's symlinks are not resolved, and macOS's temp folder is one.
             Path trusted = project.toRealPath();
             FxTestSupport.runOnFx(() -> c.config.getTrustStore().trust(trusted));
             FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
             FxTestSupport.drainFx();
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(c, "registry");
+            CommandRegistry registry = FxTestSupport.field(c, "registry");
             FxTestSupport.runOnFx(() -> registry.run("lsp.formatDocument"));
 
             assertEquals("x = 1\nprint(x)\n", waitForText(c, "x = 1\nprint(x)\n"));
@@ -160,22 +166,22 @@ class PythonFormatDocumentFxTest {
      */
     @Test
     void formatOnSaveRunsAfterAnExplicitSaveWhenTurnedOn() throws Exception {
-        assumeTrue(!com.editora.run.PythonInterpreters.isWindows(), "POSIX stand-in tools");
+        assumeTrue(!PythonInterpreters.isWindows(), "POSIX stand-in tools");
         assumeTrue(System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null);
         FxTestSupport.bootToolkit();
         Path project = project(work, "onsave", "ruff", "#!/bin/sh\nsed 's/=/ = /'\n");
         Path app = Files.writeString(project.resolve("app.py"), "print(1)\n");
-        com.editora.config.Settings[] settings = new com.editora.config.Settings[1];
+        Settings[] settings = new Settings[1];
         try (FxWindowFixture fx = FxWindowFixture.create(
                 Files.createDirectories(work.resolve("cfg")), shared -> settings[0] = shared.getSettings())) {
             MainController c = fx.controller;
-            // The formatter lives in the folder's own .venv, which runs only in a trusted folder (HN dry run). Its
+            // The formatter lives in the folder's own .venv, which runs only in a trusted folder. Its
             // real path: on the FX thread a path's symlinks are not resolved, and macOS's temp folder is one.
             Path trusted = project.toRealPath();
             FxTestSupport.runOnFx(() -> c.config.getTrustStore().trust(trusted));
             FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
             FxTestSupport.drainFx();
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(c, "registry");
+            CommandRegistry registry = FxTestSupport.field(c, "registry");
 
             FxTestSupport.runOnFx(() -> c.activeBuffer().getArea().insertText(0, "a=1\n"));
             FxTestSupport.runOnFx(() -> registry.run("file.save"));
@@ -200,19 +206,18 @@ class PythonFormatDocumentFxTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): an untrusted folder's own Ruff is the folder's code: Format Document does not
+     * Regression: an untrusted folder's own Ruff is the folder's code: Format Document does not
      * run it, and says it waits for trust rather than "install a formatter".
      */
     @Test
     void anUntrustedFoldersOwnFormatterIsNotRunAndSaysWhy() throws Exception {
-        assumeTrue(!com.editora.run.PythonInterpreters.isWindows(), "POSIX stand-in tools");
+        assumeTrue(!PythonInterpreters.isWindows(), "POSIX stand-in tools");
         assumeTrue(
                 System.getenv("VIRTUAL_ENV") == null && System.getenv("CONDA_PREFIX") == null,
                 "an activated environment would win, by design");
         assumeTrue(
-                com.editora.run.PythonInterpreters.onAugmentedPath("ruff").isEmpty()
-                        && com.editora.run.PythonInterpreters.onAugmentedPath("black")
-                                .isEmpty(),
+                PythonInterpreters.onAugmentedPath("ruff").isEmpty()
+                        && PythonInterpreters.onAugmentedPath("black").isEmpty(),
                 "a formatter on PATH would be the user's own, and used");
         FxTestSupport.bootToolkit();
         Path marker = work.resolve("ran.txt");
@@ -222,9 +227,9 @@ class PythonFormatDocumentFxTest {
             MainController c = fx.controller;
             FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
             FxTestSupport.drainFx();
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(c, "registry");
+            CommandRegistry registry = FxTestSupport.field(c, "registry");
             FxTestSupport.runOnFx(() -> registry.run("lsp.formatDocument"));
-            String expected = com.editora.i18n.Messages.tr("status.python.formatNeedsTrust", ".venv");
+            String expected = Messages.tr("status.python.formatNeedsTrust", ".venv");
             assertTrue(waitForEcho(c, expected).contains(expected), echo(c));
             assertTrue(!Files.exists(marker), "the folder's ruff never ran");
         }

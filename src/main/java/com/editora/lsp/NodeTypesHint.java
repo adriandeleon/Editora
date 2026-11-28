@@ -5,11 +5,13 @@ import java.nio.file.Path;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import com.editora.perf.BlockingSites;
+
 /**
  * Whether a JavaScript file deserves the one-time hint that Node.js APIs have no types: it uses Node's built-in
  * modules or globals, and no {@code @types/node} is installed where TypeScript would find it. Without one, and
  * with automatic type acquisition off (the default), hover says {@code any} and {@code fs.} completes only words
- * from the file, with nothing saying why (Node review B9). Pure apart from {@link #hasNodeTypes(Path)}.
+ * from the file, with nothing saying why. Pure apart from {@link #hasNodeTypes(Path)}.
  */
 public final class NodeTypesHint {
 
@@ -39,7 +41,7 @@ public final class NodeTypesHint {
 
     /** Whether a {@code node_modules/@types/node} is in {@code file}'s folder or any folder above it. */
     public static boolean hasNodeTypes(Path file) {
-        com.editora.perf.BlockingSites.enter("NodeTypesHint.hasNodeTypes");
+        BlockingSites.enter("NodeTypesHint.hasNodeTypes");
         return hasNodeTypes(file, Files::isRegularFile);
     }
 

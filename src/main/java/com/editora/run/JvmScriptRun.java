@@ -1,5 +1,7 @@
 package com.editora.run;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -204,8 +206,8 @@ public final class JvmScriptRun {
     /** The first 64 KB of {@code file}, where its shebang, namespace and {@code -main} are; "" when unreadable. */
     private static String head(@Nullable Path file) {
         try (var in = Files.newInputStream(file)) {
-            return new String(in.readNBytes(64 * 1024), java.nio.charset.StandardCharsets.UTF_8);
-        } catch (java.io.IOException | RuntimeException e) {
+            return new String(in.readNBytes(64 * 1024), StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
             return "";
         }
     }

@@ -12,6 +12,7 @@ import com.editora.config.Breakpoint;
 import com.editora.editor.debug.BreakpointManager;
 import com.editora.editor.debug.BreakpointManager.Live;
 import com.editora.editor.debug.BreakpointManager.LiveState;
+import com.editora.i18n.Messages;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -138,7 +139,7 @@ class LineMarkManagersFxTest {
             assertEquals("conditional unverified", manager.styleClasses(3), "the adapter has not answered yet");
             assertEquals(LiveState.PENDING, manager.live(3).state());
             assertEquals(
-                    com.editora.i18n.Messages.tr("debug.breakpoint.condition", "ok"),
+                    Messages.tr("debug.breakpoint.condition", "ok"),
                     manager.tooltip(3),
                     "an unanswered one has no session text, but still names its condition");
             assertEquals("disabled", manager.styleClasses(4), "a disabled breakpoint is never sent");

@@ -3,7 +3,9 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
@@ -12,12 +14,16 @@ import java.util.function.Consumer;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 
+import com.editora.editor.RowReasons;
 import com.editora.git.GitChanges;
 import com.editora.git.GitFileStatus;
 import org.jspecify.annotations.Nullable;
@@ -35,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The Project Map's Changes card (Map code browser round 2): the working tree's changed files and their diffs, opened
+ * The Project Map's Changes card: the working tree's changed files and their diffs, opened
  * from ⋯ and a changed row's menu, stepped through hunk by hunk, each line opening its file's card or the editor.
  */
 @Tag("fx")
@@ -259,7 +265,7 @@ class MapChangesCardFxTest {
         GitChanges.FileDiff binary = new GitChanges.FileDiff("b.png", 'M', List.of(), List.of(), 0, 0, true, false);
         GitChanges.FileDiff large = new GitChanges.FileDiff("c.txt", 'U', List.of(), List.of(), 0, 0, false, true);
         GitChanges.FileDiff mode = new GitChanges.FileDiff("d.sh", 'M', List.of(), List.of(), 0, 0, false, false);
-        List<GitChanges.FileDiff> files = new java.util.ArrayList<>(GitChanges.parse(PATCH
+        List<GitChanges.FileDiff> files = new ArrayList<>(GitChanges.parse(PATCH
                 + String.join(
                         "\n",
                         "diff --git a/gone.txt b/gone.txt",
@@ -303,8 +309,8 @@ class MapChangesCardFxTest {
                 assertEquals(hunk, card.hunk());
 
                 // Keys: Enter in the list goes into the diff; Enter there opens the card, Ctrl+Enter the editor.
-                javafx.scene.control.ListView<?> list = FxTestSupport.field(card, "files");
-                javafx.scene.control.ListView<?> diff = FxTestSupport.field(card, "diff");
+                ListView<?> list = FxTestSupport.field(card, "files");
+                ListView<?> diff = FxTestSupport.field(card, "diff");
                 card.pickFile(indexOf(result, "src/A.java"));
                 list.fireEvent(key(KeyCode.ENTER, false));
                 assertEquals(0, card.hunk(), "Enter in the list: the first hunk");
@@ -326,47 +332,33 @@ class MapChangesCardFxTest {
                 Button openInEditor = FxTestSupport.field(card, "openInEditor");
                 assertTrue(openInEditor.isDisabled());
                 // Its rows say why (KBD-04): the files list's Open, and the diff's, which follow the button.
-                javafx.scene.control.ContextMenu filesMenu = list.getContextMenu();
-                filesMenu
-                        .getOnShowing()
-                        .handle(new javafx.stage.WindowEvent(filesMenu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+                ContextMenu filesMenu = list.getContextMenu();
+                filesMenu.getOnShowing().handle(new WindowEvent(filesMenu, WindowEvent.WINDOW_SHOWING));
                 assertEquals(
                         tr("row.unavailable.fileDeleted"),
-                        com.editora.editor.RowReasons.reasonOf(
-                                filesMenu.getItems().get(0)));
+                        RowReasons.reasonOf(filesMenu.getItems().get(0)));
                 assertEquals(
                         tr("row.unavailable.fileDeleted"),
-                        com.editora.editor.RowReasons.reasonOf(
-                                filesMenu.getItems().get(1)),
+                        RowReasons.reasonOf(filesMenu.getItems().get(1)),
                         "Open in Editor");
-                javafx.scene.control.ContextMenu diffMenu = diff.getContextMenu();
-                diffMenu.getOnShowing()
-                        .handle(new javafx.stage.WindowEvent(diffMenu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+                ContextMenu diffMenu = diff.getContextMenu();
+                diffMenu.getOnShowing().handle(new WindowEvent(diffMenu, WindowEvent.WINDOW_SHOWING));
                 assertEquals(
                         tr("row.unavailable.fileDeleted"),
-                        com.editora.editor.RowReasons.reasonOf(
-                                diffMenu.getItems().get(0)));
+                        RowReasons.reasonOf(diffMenu.getItems().get(0)));
                 for (String path : List.of("b.png", "c.txt", "d.sh")) {
                     card.pickFile(indexOf(result, path));
-                    javafx.scene.control.Label shown = (javafx.scene.control.Label) diff.getPlaceholder();
+                    Label shown = (Label) diff.getPlaceholder();
                     assertFalse(shown.getText().isEmpty(), path);
-                    filesMenu
-                            .getOnShowing()
-                            .handle(new javafx.stage.WindowEvent(filesMenu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+                    filesMenu.getOnShowing().handle(new WindowEvent(filesMenu, WindowEvent.WINDOW_SHOWING));
                     assertEquals(
                             tr("row.unavailable.noHunks"),
-                            com.editora.editor.RowReasons.reasonOf(
-                                    filesMenu.getItems().get(0)),
+                            RowReasons.reasonOf(filesMenu.getItems().get(0)),
                             path);
                 }
                 card.pickFile(indexOf(result, "src/A.java"));
-                filesMenu
-                        .getOnShowing()
-                        .handle(new javafx.stage.WindowEvent(filesMenu, javafx.stage.WindowEvent.WINDOW_SHOWING));
-                assertNull(
-                        com.editora.editor.RowReasons.reasonOf(
-                                filesMenu.getItems().get(0)),
-                        "a changed file opens");
+                filesMenu.getOnShowing().handle(new WindowEvent(filesMenu, WindowEvent.WINDOW_SHOWING));
+                assertNull(RowReasons.reasonOf(filesMenu.getItems().get(0)), "a changed file opens");
                 card.pickFile(indexOf(result, "d.sh")); // back to the last file the loop picked
                 list.fireEvent(key(KeyCode.ENTER, false)); // no hunks: stays in the list
                 assertEquals(-1, card.hunk());
@@ -386,9 +378,7 @@ class MapChangesCardFxTest {
     }
 
     private static KeyEvent key(KeyCode code, boolean shortcut) {
-        boolean mac = System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("mac");
+        boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac");
         return new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, shortcut && !mac, false, shortcut && mac);
     }
 

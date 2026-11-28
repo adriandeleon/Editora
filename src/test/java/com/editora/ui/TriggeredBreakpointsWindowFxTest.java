@@ -1,11 +1,17 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.Breakpoint;
@@ -51,7 +57,7 @@ class TriggeredBreakpointsWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -107,7 +113,7 @@ class TriggeredBreakpointsWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 
@@ -235,22 +241,19 @@ class TriggeredBreakpointsWindowFxTest {
     /** Sets the breakpoint form's Wait for to the row {@code pick} chooses, and accepts the form. */
     @SuppressWarnings("unchecked")
     private void submitForm(
-            EditorBuffer b,
-            int line,
-            java.util.function.Function<List<BreakpointsPicker.Entry>, BreakpointsPicker.Entry> pick)
+            EditorBuffer b, int line, Function<List<BreakpointsPicker.Entry>, BreakpointsPicker.Entry> pick)
             throws Exception {
         FxTestSupport.runOnFx(() -> {
             b.getFocusedArea().moveTo(line, 0);
             debug.caretBreakpoints.editBreakpointAtCaret();
         });
         FxTestSupport.runOnFx(() -> {
-            var combo = (javafx.scene.control.ComboBox<BreakpointsPicker.Entry>)
+            var combo = (ComboBox<BreakpointsPicker.Entry>)
                     OverlayDriver.card(fx.controller).lookup(".combo-box");
             combo.setValue(pick.apply(combo.getItems()));
             OverlayDriver.card(fx.controller).lookupAll(".button").stream()
-                    .filter(n -> n instanceof javafx.scene.control.Button button
-                            && tr("dialog.ok").equals(button.getText()))
-                    .map(javafx.scene.control.Button.class::cast)
+                    .filter(n -> n instanceof Button button && tr("dialog.ok").equals(button.getText()))
+                    .map(Button.class::cast)
                     .findFirst()
                     .orElseThrow()
                     .fire();

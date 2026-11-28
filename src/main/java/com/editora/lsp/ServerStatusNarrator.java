@@ -5,6 +5,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -145,7 +147,7 @@ public final class ServerStatusNarrator {
                     s.ready = false; // jdtls: the handshake is done but the project is still importing
                 }
                 // Gradle's import keeps sending "Starting" after ServiceReady and never another ready word: it
-                // is progress, and readiness waits for the quiet that follows it (Java review C8).
+                // is progress, and readiness waits for the quiet that follows it.
                 return show(serverId, s, startingText(msg));
             }
             case "started" -> {
@@ -157,7 +159,7 @@ public final class ServerStatusNarrator {
                     return null;
                 }
                 s.lastShown = msg;
-                return new Line(serverId, msg, true); // "WARNING"/"ERROR": the import went wrong (Java review C17)
+                return new Line(serverId, msg, true); // "WARNING"/"ERROR": the import went wrong
             }
             default -> {
                 if (t.contains("ready")) {
@@ -239,7 +241,7 @@ public final class ServerStatusNarrator {
         return new Line(serverId, msg);
     }
 
-    private static final java.util.regex.Pattern PERCENT = java.util.regex.Pattern.compile("^(\\d+)%\\s*");
+    private static final Pattern PERCENT = Pattern.compile("^(\\d+)%\\s*");
 
     /**
      * jdtls's startup line without a percentage it got wrong: past 100 it counts on to 1000, 1005, 1100 while it
@@ -249,7 +251,7 @@ public final class ServerStatusNarrator {
         if (msg == null) {
             return null;
         }
-        java.util.regex.Matcher m = PERCENT.matcher(msg);
+        Matcher m = PERCENT.matcher(msg);
         if (m.find() && m.group(1).length() <= 6 && Integer.parseInt(m.group(1)) > 100) {
             String rest = msg.substring(m.end());
             return rest.isBlank() ? null : rest;

@@ -1,25 +1,57 @@
 package com.editora.editor;
 
+import java.io.File;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.NavigableSet;
+import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
+import javafx.animation.PauseTransition;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.event.EventTarget;
 import javafx.scene.Node;
 import javafx.scene.control.MenuItem;
+import javafx.scene.image.Image;
+import javafx.scene.input.DragEvent;
 import javafx.scene.layout.AnchorPane;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 
 import com.editora.completion.Completion;
 import com.editora.completion.CompletionProvider;
+import com.editora.completion.CompletionSource;
+import com.editora.config.Bookmark;
+import com.editora.config.Breakpoint;
+import com.editora.config.FileIdentity;
+import com.editora.config.PersonalNote;
 import com.editora.diagram.DiagramKind;
 import com.editora.editops.Indenter;
 import com.editora.editops.LineEndings;
+import com.editora.editops.MarkRing;
 import com.editora.editops.WholeDocumentEdit;
 import com.editora.editor.completion.BufferCompletion;
 import com.editora.editor.completion.CompletionEditTracker;
@@ -30,6 +62,7 @@ import com.editora.editor.debug.DebugHover;
 import com.editora.editor.debug.DebugValuePresenter;
 import com.editora.editor.debug.ExecutionLine;
 import com.editora.editor.debug.InlineValuesOverlay;
+import com.editora.editor.debug.PinManager;
 import com.editora.editor.fold.FoldManager;
 import com.editora.editor.fold.NarrowPresentation;
 import com.editora.editor.fold.StickyScroll;
@@ -74,15 +107,24 @@ import com.editora.editor.todo.TodoMatcher;
 import com.editora.editor.todo.TodoStripe;
 import com.editora.editor.undo.CompletionUndoManager;
 import com.editora.editor.undo.UndoHistory;
+import com.editora.editorconfig.EditorConfigCharset;
+import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.http.HttpScriptLines;
+import com.editora.logviewer.LogFilter;
 import com.editora.logviewer.LogLevel;
 import com.editora.logviewer.LogQuery;
 import com.editora.markdown.MarkdownLint;
 import com.editora.markdown.MarkdownTable;
 import com.editora.maven.PomFiles;
+import com.editora.mermaid.MaidOutput;
+import com.editora.run.MainMethodScanner;
 import com.editora.snippet.ParsedSnippet;
 import com.editora.snippet.Snippet;
 import com.editora.snippet.SnippetSessions;
+import com.editora.structured.DtdDeclarations;
 import com.editora.structured.StructuredParser;
+import com.editora.test.JavaTestScanner;
+import com.editora.text.ColorSwatch;
 import com.editora.text.FoldRegions;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.LspDiagnostic;
@@ -94,6 +136,7 @@ import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.fxmisc.undo.UndoManager;
 import org.jspecify.annotations.Nullable;
 import org.reactfx.Subscription;
@@ -204,7 +247,7 @@ public class EditorBuffer implements TabContent {
     /** Tab content: shows either {@link #root} alone or a SplitPane of [root, secondary view]. */
     final StackPane viewHost = new StackPane(root);
     /** Outermost tab content: a "View Mode" banner (top, read-only only) above {@link #viewHost}. */
-    final javafx.scene.layout.BorderPane outer = new javafx.scene.layout.BorderPane(viewHost);
+    final BorderPane outer = new BorderPane(viewHost);
     /** The file's encryption and the views that stand in for its text ({@link BufferEncryption}). */
     final BufferEncryption encryption =
             new BufferEncryption(outer, viewHost, modes::applyEditable, this::refreshTopBars);
@@ -256,7 +299,7 @@ public class EditorBuffer implements TabContent {
     Node httpPreviewNode;
     /** Resolves the typst {@code --root} for a saved .typ file (project root for a multi-file doc); injected
      *  from MainController since the editor package can't reach project state. Null ⇒ use the file's folder. */
-    java.util.function.@Nullable UnaryOperator<java.nio.file.Path> typstRootResolver;
+    java.util.function.@Nullable UnaryOperator<Path> typstRootResolver;
     /** Per-buffer, session-only: this pom is showing the generic XML tree instead of its summary. */
     boolean pomShowXml;
     /** Filter, follow and trim state of the log viewer; a filtered view is read-only (see {@link LogView}). */
@@ -275,8 +318,8 @@ public class EditorBuffer implements TabContent {
             daemonFactory("editor-highlighter"));
 
     /** A daemon {@link java.util.concurrent.ThreadFactory} naming threads {@code <name>-N}. */
-    static java.util.concurrent.ThreadFactory daemonFactory(String name) {
-        java.util.concurrent.atomic.AtomicInteger n = new java.util.concurrent.atomic.AtomicInteger();
+    static ThreadFactory daemonFactory(String name) {
+        AtomicInteger n = new AtomicInteger();
         return r -> {
             Thread t = new Thread(r, name + "-" + n.incrementAndGet());
             t.setDaemon(true);
@@ -328,10 +371,9 @@ public class EditorBuffer implements TabContent {
     /** The most recently focused view (primary or secondary); drives "active area" for commands. */
     CodeArea focusedArea = area;
     /** {@link #focusedArea} as a value to observe, for what shows the caret of the view the user is in. */
-    final javafx.beans.property.ReadOnlyObjectWrapper<CodeArea> focusedView =
-            new javafx.beans.property.ReadOnlyObjectWrapper<>(area);
+    final ReadOnlyObjectWrapper<CodeArea> focusedView = new ReadOnlyObjectWrapper<>(area);
     /** Opens a URL externally (injected from the controller's HostServices); Ctrl/Cmd-click a link. */
-    java.util.function.Consumer<String> openUrlHandler = u -> {};
+    Consumer<String> openUrlHandler = u -> {};
     /** Injected by the controller: opens the table-size picker, then inserts a table. */
     @Nullable
     Runnable insertTypstTableHandler;
@@ -435,7 +477,7 @@ public class EditorBuffer implements TabContent {
     /** LSP: overlay active (diagnostics + hover), the debounced didChange sink, and the hover tooltip. */
     boolean lspActive;
 
-    final java.util.List<CompletionEditTracker> completionEditTrackers = new java.util.ArrayList<>();
+    final List<CompletionEditTracker> completionEditTrackers = new ArrayList<>();
 
     /** Debounced pull-diagnostics request (servers that answer textDocument/diagnostic); null = none. */
     @Nullable
@@ -445,12 +487,11 @@ public class EditorBuffer implements TabContent {
     Runnable semanticTokensRequester;
     /** Debounces a viewport semantic-tokens re-request after scrolling settles (so a new region gets
      *  tokens without firing a server request per scroll frame). */
-    final javafx.animation.PauseTransition semanticScrollDebounce =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(250));
+    final PauseTransition semanticScrollDebounce = new PauseTransition(javafx.util.Duration.millis(250));
     /** Completion trigger characters the server advertised (e.g. {@code .} for Java, {@code <} for HTML). */
-    java.util.Set<Character> lspTriggerChars = java.util.Set.of();
+    Set<Character> lspTriggerChars = Set.of();
     /** Signature-help trigger chars (usually '(' and ',') — see setLspSignatureTriggerChars (#674). */
-    java.util.Set<Character> lspSignatureTriggerChars = java.util.Set.of();
+    Set<Character> lspSignatureTriggerChars = Set.of();
     /** Fired (deferred a pulse) when a signature trigger char is typed; null = disabled. */
     java.util.function.@Nullable Consumer<Character> signatureHelpRequester;
 
@@ -465,20 +506,18 @@ public class EditorBuffer implements TabContent {
     final BookmarkManager bookmarks = new BookmarkManager(area);
     /** Handles a bookmark add/remove request for a line (from the right-click menu): the controller adds,
      *  or confirms a removal. Default: toggle. */
-    java.util.function.BiConsumer<EditorBuffer, Integer> bookmarkToggleRequest =
-            (buffer, line) -> buffer.toggleBookmark(line);
+    BiConsumer<EditorBuffer, Integer> bookmarkToggleRequest = (buffer, line) -> buffer.toggleBookmark(line);
     /** Breakpoints for this buffer (gutter strip + persistence + sent to a live DAP session). */
     final BreakpointManager breakpoints = new BreakpointManager(area);
     /** The values pinned to this buffer's lines while debugging (painted at each line's end while paused). */
-    final com.editora.editor.debug.PinManager pins = new com.editora.editor.debug.PinManager(area);
+    final PinManager pins = new PinManager(area);
     /** When true, the leftmost breakpoint strip is reserved + clickable (debugging is enabled). */
     boolean debugEnabled = false;
     /** Handles a breakpoint-strip click; default toggles. The controller overrides to persist + re-send. */
-    java.util.function.BiConsumer<EditorBuffer, Integer> gutterBreakpointClick =
-            (buffer, line) -> buffer.toggleBreakpoint(line);
+    BiConsumer<EditorBuffer, Integer> gutterBreakpointClick = (buffer, line) -> buffer.toggleBreakpoint(line);
     /** Handles a Shift+click on the breakpoint strip; default does what a plain click does. The controller asks
      *  for a log message and makes the line a logpoint. */
-    java.util.function.BiConsumer<EditorBuffer, Integer> gutterLogpointClick =
+    BiConsumer<EditorBuffer, Integer> gutterLogpointClick =
             (buffer, line) -> buffer.gutterBreakpointClick.accept(buffer, line);
     /** A right-click on a breakpoint's gutter glyph (the controller shows Edit / Disable / Remove). */
     BreakpointGutterMenu gutterBreakpointMenu = (buffer, line, e) -> {};
@@ -513,9 +552,9 @@ public class EditorBuffer implements TabContent {
             () -> this.path != null ? this.path.getParent() : null);
 
     /** Handles a click on a line's blame annotation (the controller shows that line's commit). Default: no-op. */
-    java.util.function.BiConsumer<EditorBuffer, Integer> gutterBlameClick = (buffer, line) -> {};
+    BiConsumer<EditorBuffer, Integer> gutterBlameClick = (buffer, line) -> {};
     /** Invoked by the "Add Personal Note" context-menu item (the controller prompts + creates). */
-    java.util.function.Consumer<EditorBuffer> addNoteHandler = b -> {};
+    Consumer<EditorBuffer> addNoteHandler = b -> {};
 
     /** "Add Review Comment" ({@code false}) and "Suggest Change" ({@code true}) from the context menu; null: no rows. */
     java.util.function.@Nullable BiConsumer<EditorBuffer, Boolean> reviewCommentHandler;
@@ -583,7 +622,7 @@ public class EditorBuffer implements TabContent {
     final DocumentSnapshots documentSnapshots = new DocumentSnapshots();
 
     /** Per-buffer Emacs mark ring (session-only); shifted through edits by the subscription in the ctor. */
-    final com.editora.editops.MarkRing markRing = new com.editora.editops.MarkRing();
+    final MarkRing markRing = new MarkRing();
 
     @Nullable
     Boolean indentInsertSpacesOverride;
@@ -596,7 +635,7 @@ public class EditorBuffer implements TabContent {
     /** The file's own line ending: detected on load or chosen by a conversion. The document holds bare LF. */
     String lineEnding = LineEndings.LF;
 
-    String detectedCharset = com.editora.editorconfig.EditorConfigCharset.UTF_8;
+    String detectedCharset = EditorConfigCharset.UTF_8;
     /** The encoding the user chose (Reopen / Save with Encoding); outranks EditorConfig. Null = none. */
     @Nullable
     String userCharset;
@@ -622,8 +661,7 @@ public class EditorBuffer implements TabContent {
         completionActions.setAiCompletionEnabled(enabled);
     }
 
-    public void setCompletionDocResolver(
-            java.util.function.BiConsumer<Object, java.util.function.Consumer<String>> resolver) {
+    public void setCompletionDocResolver(BiConsumer<Object, Consumer<String>> resolver) {
         completionActions.setCompletionDocResolver(resolver);
     }
 
@@ -645,7 +683,7 @@ public class EditorBuffer implements TabContent {
      * <p>Focus stays in the editor — the popup is focus-less and this buffer's key filter drives it — which
      * is why the caret keeps blinking where the fix will land while the list is open.
      */
-    public void showCodeActions(List<CodeAction> actions, java.util.function.Consumer<CodeAction> onAccept) {
+    public void showCodeActions(List<CodeAction> actions, Consumer<CodeAction> onAccept) {
         completionActions.showCodeActions(actions, onAccept);
     }
 
@@ -666,16 +704,15 @@ public class EditorBuffer implements TabContent {
     }
 
     /** Opens the completion list with only what {@code filter} keeps of the server's items (Smart Type). */
-    public void triggerCompletion(java.util.function.UnaryOperator<List<com.editora.completion.Completion>> filter) {
+    public void triggerCompletion(UnaryOperator<List<Completion>> filter) {
         completionActions.triggerCompletion(filter);
     }
 
-    public void setLspCompletionSource(com.editora.completion.CompletionSource source) {
+    public void setLspCompletionSource(CompletionSource source) {
         completionActions.setLspCompletionSource(source);
     }
 
-    public void setLspCompletionProvider(
-            java.util.function.BiConsumer<int[], java.util.function.Consumer<java.util.List<Completion>>> provider) {
+    public void setLspCompletionProvider(BiConsumer<int[], Consumer<List<Completion>>> provider) {
         completionActions.setLspCompletionProvider(provider);
     }
 
@@ -714,7 +751,7 @@ public class EditorBuffer implements TabContent {
     /** Asks the language server whether the symbol at a 0-based line and UTF-16 column has a definition. */
     @FunctionalInterface
     public interface DefinitionProbe {
-        void probe(int line, int column, java.util.function.Consumer<Boolean> found);
+        void probe(int line, int column, Consumer<Boolean> found);
     }
 
     @Nullable
@@ -740,18 +777,17 @@ public class EditorBuffer implements TabContent {
         definitionLinking.setDefinitionProbe(probe);
     }
 
-    void probeDefinitionLink(
-            CodeArea a, int offset, java.util.function.Consumer<DefinitionLinks.@Nullable Span> answer) {
+    void probeDefinitionLink(CodeArea a, int offset, Consumer<DefinitionLinks.@Nullable Span> answer) {
         definitionLinking.probeDefinitionLink(a, offset, answer);
     }
 
     /** Injects the external-URL opener (controller's HostServices) used by Ctrl/Cmd-click + open-link. */
-    public void setOpenUrlHandler(java.util.function.Consumer<String> handler) {
+    public void setOpenUrlHandler(Consumer<String> handler) {
         completionActions.setLinkOpener(this.openUrlHandler = handler == null ? u -> {} : handler);
     }
 
     /** The external-URL opener injected by {@link #setOpenUrlHandler} (a no-op until then). */
-    public java.util.function.Consumer<String> openUrlHandler() {
+    public Consumer<String> openUrlHandler() {
         return openUrlHandler;
     }
 
@@ -759,7 +795,7 @@ public class EditorBuffer implements TabContent {
      * Opens the link under the caret externally once its destination, worked out off the FX thread, lands;
      * {@code done} hears false when the caret is not on a link.
      */
-    public void openLinkUnderCaret(java.util.function.Consumer<Boolean> done) {
+    public void openLinkUnderCaret(Consumer<Boolean> done) {
         markdownEditing.linkUnderCaret(url -> {
             if (url != null) {
                 openUrlHandler.accept(url);
@@ -789,15 +825,15 @@ public class EditorBuffer implements TabContent {
         return jumps;
     }
 
-    java.util.List<Integer> stickyScrollLines() {
+    List<Integer> stickyScrollLines() {
         return stickyHeaders.stickyScrollLines();
     }
 
-    javafx.scene.Node stickyScrollNode() {
+    Node stickyScrollNode() {
         return stickyHeaders.stickyScrollNode();
     }
 
-    java.util.List<Integer> stickyLines = java.util.List.of();
+    List<Integer> stickyLines = List.of();
 
     void stickyLinesFor(int firstVisible) {
         stickyHeaders.stickyLinesFor(firstVisible);
@@ -838,8 +874,7 @@ public class EditorBuffer implements TabContent {
     /** {@link com.editora.perf.BlockingSites} name of Toggle Comment's work, done off the FX thread. */
     public static final String COMMENT_SITE = "EditorBuffer.toggleComment";
 
-    public boolean toggleComment(
-            java.util.function.Consumer<@Nullable String> done, java.util.function.Function<String, String> whyNot) {
+    public boolean toggleComment(Consumer<@Nullable String> done, Function<String, String> whyNot) {
         return markup.toggleComment(done, whyNot);
     }
 
@@ -926,7 +961,7 @@ public class EditorBuffer implements TabContent {
         return markdownEditing.tableToCsv();
     }
 
-    public void setTableFileExporter(java.util.function.BiConsumer<String, String> exporter) {
+    public void setTableFileExporter(BiConsumer<String, String> exporter) {
         markdownEditing.setTableFileExporter(exporter);
     }
 
@@ -935,7 +970,7 @@ public class EditorBuffer implements TabContent {
     }
 
     /** Inserts or regenerates the table of contents; {@code done} hears whether there was one to write. */
-    public void insertOrUpdateToc(java.util.function.Consumer<Boolean> done) {
+    public void insertOrUpdateToc(Consumer<Boolean> done) {
         markdownEditing.insertOrUpdateToc(done);
     }
 
@@ -975,11 +1010,11 @@ public class EditorBuffer implements TabContent {
         area.requestFocus();
     }
 
-    public void setMenuContributor(java.util.function.Supplier<List<MenuItem>> contributor) {
+    public void setMenuContributor(Supplier<List<MenuItem>> contributor) {
         editorMenu.setMenuContributor(contributor);
     }
 
-    public void setDebugMenuContributor(java.util.function.Supplier<List<MenuItem>> contributor) {
+    public void setDebugMenuContributor(Supplier<List<MenuItem>> contributor) {
         editorMenu.setDebugMenuContributor(contributor);
     }
 
@@ -991,7 +1026,7 @@ public class EditorBuffer implements TabContent {
         return editorMenu.isSimpleMenu();
     }
 
-    public void setBuildMenuContributor(java.util.function.Supplier<List<MenuItem>> contributor) {
+    public void setBuildMenuContributor(Supplier<List<MenuItem>> contributor) {
         editorMenu.setBuildMenuContributor(contributor);
     }
 
@@ -1022,7 +1057,7 @@ public class EditorBuffer implements TabContent {
         return split == Split.NONE ? null : area2;
     }
 
-    public javafx.beans.property.ReadOnlyObjectProperty<CodeArea> focusedAreaProperty() {
+    public ReadOnlyObjectProperty<CodeArea> focusedAreaProperty() {
         return focusedView.getReadOnlyProperty();
     }
 
@@ -1043,7 +1078,7 @@ public class EditorBuffer implements TabContent {
         overlays.anchorOverText(overlay);
     }
 
-    <T extends javafx.scene.layout.Region> T attachLazyOverlay(T overlay, int layer) {
+    <T extends Region> T attachLazyOverlay(T overlay, int layer) {
         return overlays.attachLazyOverlay(overlay, layer);
     }
 
@@ -1119,7 +1154,7 @@ public class EditorBuffer implements TabContent {
         overlays.clearSearchMatches();
     }
 
-    public void setOccurrenceSpans(java.util.List<OccurrenceSpan> spans) {
+    public void setOccurrenceSpans(List<OccurrenceSpan> spans) {
         overlays.setOccurrenceSpans(spans);
     }
 
@@ -1134,7 +1169,7 @@ public class EditorBuffer implements TabContent {
         inlayDecor.setInlayHints(hints);
     }
 
-    public void setColorSwatches(java.util.@Nullable List<com.editora.text.ColorSwatch> swatches) {
+    public void setColorSwatches(java.util.@Nullable List<ColorSwatch> swatches) {
         inlayDecor.setColorSwatches(swatches);
     }
 
@@ -1145,11 +1180,11 @@ public class EditorBuffer implements TabContent {
         inlayDecor.setCodeLenses(lenses);
     }
 
-    public void setCodeLensHandler(java.util.function.BiConsumer<Integer, java.util.List<CodeLens>> handler) {
+    public void setCodeLensHandler(BiConsumer<Integer, List<CodeLens>> handler) {
         inlayDecor.setCodeLensHandler(handler);
     }
 
-    public java.util.List<CodeLens> codeLensesOn(int line) {
+    public List<CodeLens> codeLensesOn(int line) {
         return inlayDecor.codeLensesOn(line);
     }
 
@@ -1168,17 +1203,17 @@ public class EditorBuffer implements TabContent {
         inlayDecor.setReviewLenses(lenses);
     }
 
-    public void setReviewLensHandler(java.util.function.BiConsumer<Integer, java.util.List<ReviewLens>> handler) {
+    public void setReviewLensHandler(BiConsumer<Integer, List<ReviewLens>> handler) {
         inlayDecor.setReviewLensHandler(handler);
     }
 
     /** The review markers on {@code line} (0-based), as they are now (edits move them). */
-    public java.util.List<ReviewLens> reviewLensesOn(int line) {
+    public List<ReviewLens> reviewLensesOn(int line) {
         return inlayDecor.reviewLensesOn(line);
     }
 
     /** Every line that has a review marker now, in order. */
-    public java.util.NavigableSet<Integer> reviewLensLines() {
+    public NavigableSet<Integer> reviewLensLines() {
         return inlayDecor.reviewLensLines();
     }
 
@@ -1198,7 +1233,7 @@ public class EditorBuffer implements TabContent {
         todoMarker.setTodoMatcher(matcher);
     }
 
-    public java.util.List<TodoMark> todoMarks() {
+    public List<TodoMark> todoMarks() {
         return todoMarker.todoMarks();
     }
 
@@ -1335,7 +1370,7 @@ public class EditorBuffer implements TabContent {
      *  highlighting/LSP, but gains a rendered preview). */
     public boolean isSvg() {
         String name = path != null ? path.getFileName().toString() : (displayName == null ? "" : displayName);
-        return name.toLowerCase(java.util.Locale.ROOT).endsWith(".svg");
+        return name.toLowerCase(Locale.ROOT).endsWith(".svg");
     }
 
     public boolean hasSvgPreview() {
@@ -1361,7 +1396,7 @@ public class EditorBuffer implements TabContent {
     }
 
     /** Injects the typst {@code --root} resolver (file path → root dir); see {@link #typstRootResolver}. */
-    public void setTypstRootResolver(java.util.function.UnaryOperator<java.nio.file.Path> resolver) {
+    public void setTypstRootResolver(UnaryOperator<Path> resolver) {
         this.typstRootResolver = resolver;
     }
 
@@ -1382,7 +1417,7 @@ public class EditorBuffer implements TabContent {
     /** An XML document: not an {@code .svg}, which renders as an image, nor a DTD, which has no tree (C11). */
     public boolean isXml() {
         String name = path != null ? String.valueOf(path.getFileName()) : displayName;
-        return "xml".equals(language) && !isSvg() && !com.editora.structured.DtdDeclarations.isDtdFileName(name);
+        return "xml".equals(language) && !isSvg() && !DtdDeclarations.isDtdFileName(name);
     }
 
     public boolean hasXmlPreview() {
@@ -1508,11 +1543,7 @@ public class EditorBuffer implements TabContent {
         previewPanes.toggleStructuredView();
     }
 
-    public void setMermaidValidator(
-            java.util.function.BiConsumer<
-                            String,
-                            java.util.function.Consumer<java.util.List<com.editora.mermaid.MaidOutput.Diagnostic>>>
-                    validator) {
+    public void setMermaidValidator(BiConsumer<String, Consumer<List<MaidOutput.Diagnostic>>> validator) {
         lint.setMermaidValidator(validator);
     }
 
@@ -1526,9 +1557,7 @@ public class EditorBuffer implements TabContent {
 
     // --- Live Markdown linting -----------------------------------------------------------------------
 
-    public void setMarkdownLintValidator(
-            java.util.function.BiConsumer<String, java.util.function.Consumer<java.util.List<MarkdownLint.Diagnostic>>>
-                    validator) {
+    public void setMarkdownLintValidator(BiConsumer<String, Consumer<List<MarkdownLint.Diagnostic>>> validator) {
         lint.setMarkdownLintValidator(validator);
     }
 
@@ -1540,12 +1569,12 @@ public class EditorBuffer implements TabContent {
         lint.scheduleMarkdownLint();
     }
 
-    public java.util.List<MarkdownLint.Diagnostic> markdownLintDiagnostics() {
+    public List<MarkdownLint.Diagnostic> markdownLintDiagnostics() {
         return lint.markdownLintDiagnostics();
     }
 
     /** Injects the handler for image files dropped onto a Markdown buffer; null disables the drop affordance. */
-    public void setImageDropHandler(java.util.function.Consumer<java.util.List<java.io.File>> handler) {
+    public void setImageDropHandler(Consumer<List<File>> handler) {
         imageDrop.setImageDropHandler(handler);
     }
 
@@ -1554,12 +1583,12 @@ public class EditorBuffer implements TabContent {
      * the controller downloads/encodes it into {@code assets/} and inserts a link. Args: the dragged
      * {@code Image} (or null) and the image URL/data-URI (or null) — at least one is non-null.
      */
-    public void setWebImageDropHandler(java.util.function.BiConsumer<javafx.scene.image.Image, String> handler) {
+    public void setWebImageDropHandler(BiConsumer<Image, String> handler) {
         imageDrop.setWebImageDropHandler(handler);
     }
 
     /** A drop lands under the pointer, in the view it was dropped on — a window dragged into has no focus yet. */
-    private void caretToDrop(CodeArea a, javafx.scene.input.DragEvent e) {
+    private void caretToDrop(CodeArea a, DragEvent e) {
         focusedArea = a;
         focusedView.set(a);
         EditorMouse.moveCaretToDrop(a, e.getX(), e.getY());
@@ -1571,7 +1600,7 @@ public class EditorBuffer implements TabContent {
         return lsp.isLspLanguage();
     }
 
-    public void setLspChangeListener(java.util.function.Consumer<String> listener) {
+    public void setLspChangeListener(Consumer<String> listener) {
         lsp.setLspChangeListener(listener);
     }
 
@@ -1593,7 +1622,7 @@ public class EditorBuffer implements TabContent {
      * an empty list restores it. Keeps {@code editor} free of lsp4j — the caller maps the LSP response to
      * {@link FoldRegions.Region} first.
      */
-    public void setLspFoldingRegions(java.util.List<FoldRegions.Region> regions) {
+    public void setLspFoldingRegions(List<FoldRegions.Region> regions) {
         folds.setServerRegions(regions);
     }
 
@@ -1603,14 +1632,14 @@ public class EditorBuffer implements TabContent {
 
     /** Async on-type formatter (#740): the edits the server would apply after {@code ch} at a position. */
     public interface LspOnTypeFormatter {
-        void format(int line, int character, char ch, java.util.function.Consumer<java.util.List<LspTextEdit>> cb);
+        void format(int line, int character, char ch, Consumer<List<LspTextEdit>> cb);
     }
 
     public void setLspOnTypeFormatter(LspOnTypeFormatter formatter) {
         typingAids.setLspOnTypeFormatter(formatter);
     }
 
-    public void setLspOnTypeTriggers(java.util.Set<Character> chars) {
+    public void setLspOnTypeTriggers(Set<Character> chars) {
         typingAids.setLspOnTypeTriggers(chars);
     }
 
@@ -1619,14 +1648,14 @@ public class EditorBuffer implements TabContent {
     }
 
     /** Sets the completion trigger characters the server advertised (empty = none / not yet known). */
-    public void setLspTriggerChars(java.util.Set<Character> chars) {
-        this.lspTriggerChars = chars == null ? java.util.Set.of() : chars;
+    public void setLspTriggerChars(Set<Character> chars) {
+        this.lspTriggerChars = chars == null ? Set.of() : chars;
     }
 
     /** Sets the signature-help trigger characters the server advertised — typing one fires the injected
      *  requester (#674). Empty = none / not yet known. */
-    public void setLspSignatureTriggerChars(java.util.Set<Character> chars) {
-        this.lspSignatureTriggerChars = chars == null ? java.util.Set.of() : chars;
+    public void setLspSignatureTriggerChars(Set<Character> chars) {
+        this.lspSignatureTriggerChars = chars == null ? Set.of() : chars;
     }
 
     /**
@@ -1678,7 +1707,7 @@ public class EditorBuffer implements TabContent {
         httpRequests.setHttpEnabled(enabled);
     }
 
-    public void setHttpDebugHandler(java.util.function.IntConsumer handler) {
+    public void setHttpDebugHandler(IntConsumer handler) {
         runGutter.setHttpDebugHandler(handler);
     }
 
@@ -1701,7 +1730,7 @@ public class EditorBuffer implements TabContent {
     }
 
     /** The quick fixes for the unresolved-variable marks at {@code offset} of {@code view} ("Use environment dev"). */
-    public java.util.List<CodeAction> httpVariableFixesAt(@Nullable CodeArea view, int offset) {
+    public List<CodeAction> httpVariableFixesAt(@Nullable CodeArea view, int offset) {
         return HttpVariableFixes.at(httpVariableMarks, httpGutter.hooks(), view, offset);
     }
 
@@ -1710,7 +1739,7 @@ public class EditorBuffer implements TabContent {
     }
 
     /** The unresolved-variable marks shown in this {@code .http} buffer (empty while off). */
-    public java.util.List<MarkdownLint.Diagnostic> httpVariableDiagnostics() {
+    public List<MarkdownLint.Diagnostic> httpVariableDiagnostics() {
         return httpVariableMarks.diagnostics();
     }
 
@@ -1722,12 +1751,12 @@ public class EditorBuffer implements TabContent {
         httpRequests.setHttpRunning(index, requestLine);
     }
 
-    public void setHttpResults(java.util.List<HttpLineResult> results) {
+    public void setHttpResults(List<HttpLineResult> results) {
         httpRequests.setHttpResults(results);
     }
 
     /** The results shown after the request lines, by line. */
-    public java.util.List<HttpLineResult> httpResults() {
+    public List<HttpLineResult> httpResults() {
         return httpResults.all();
     }
 
@@ -1761,7 +1790,7 @@ public class EditorBuffer implements TabContent {
         return "makefile".equals(language);
     }
 
-    public void setMakeRunHandler(java.util.function.Consumer<String> handler) {
+    public void setMakeRunHandler(Consumer<String> handler) {
         runGutter.setMakeRunHandler(handler);
     }
 
@@ -1769,11 +1798,11 @@ public class EditorBuffer implements TabContent {
         runGutter.setTestGutterEnabled(enabled);
     }
 
-    public void setTestRunHandler(java.util.function.Consumer<com.editora.test.JavaTestScanner.TestTarget> handler) {
+    public void setTestRunHandler(Consumer<JavaTestScanner.TestTarget> handler) {
         runGutter.setTestRunHandler(handler);
     }
 
-    public void setTestDebugHandler(java.util.function.Consumer<com.editora.test.JavaTestScanner.TestTarget> handler) {
+    public void setTestDebugHandler(Consumer<JavaTestScanner.TestTarget> handler) {
         runGutter.setTestDebugHandler(handler);
     }
 
@@ -1791,23 +1820,23 @@ public class EditorBuffer implements TabContent {
         return runGutter.javaRelease();
     }
 
-    public void setMainRunHandler(java.util.function.Consumer<com.editora.run.MainMethodScanner.MainMethod> handler) {
+    public void setMainRunHandler(Consumer<MainMethodScanner.MainMethod> handler) {
         runGutter.setMainRunHandler(handler);
     }
 
-    public void setMainDebugHandler(java.util.function.Consumer<com.editora.run.MainMethodScanner.MainMethod> handler) {
+    public void setMainDebugHandler(Consumer<MainMethodScanner.MainMethod> handler) {
         runGutter.setMainDebugHandler(handler);
     }
 
-    public com.editora.run.MainMethodScanner.@Nullable MainMethod mainTargetAtCaret() {
+    public MainMethodScanner.@Nullable MainMethod mainTargetAtCaret() {
         return runGutter.mainTargetAtCaret();
     }
 
-    public com.editora.test.JavaTestScanner.@Nullable TestTarget testClassTarget() {
+    public JavaTestScanner.@Nullable TestTarget testClassTarget() {
         return runGutter.testClassTarget();
     }
 
-    public com.editora.test.JavaTestScanner.@Nullable TestTarget testTargetAtCaret(boolean classLevel) {
+    public JavaTestScanner.@Nullable TestTarget testTargetAtCaret(boolean classLevel) {
         return runGutter.testTargetAtCaret(classLevel);
     }
 
@@ -1849,7 +1878,7 @@ public class EditorBuffer implements TabContent {
         return lspActive;
     }
 
-    public void setLspDiagnostics(java.util.List<LspDiagnostic> diagnostics) {
+    public void setLspDiagnostics(List<LspDiagnostic> diagnostics) {
         lsp.setLspDiagnostics(diagnostics);
     }
 
@@ -1883,11 +1912,11 @@ public class EditorBuffer implements TabContent {
         return highlighter.semanticGen();
     }
 
-    public void setSemanticTokens(java.util.List<SemanticToken> tokens) {
+    public void setSemanticTokens(List<SemanticToken> tokens) {
         highlighter.setSemanticTokens(tokens);
     }
 
-    public void setSemanticTokens(java.util.List<SemanticToken> tokens, long requestGen) {
+    public void setSemanticTokens(List<SemanticToken> tokens, long requestGen) {
         highlighter.setSemanticTokens(tokens, requestGen);
     }
 
@@ -1927,7 +1956,7 @@ public class EditorBuffer implements TabContent {
                 gotoTypeDefinition);
     }
 
-    public void setLspCommandRunner(java.util.function.Consumer<String> run) {
+    public void setLspCommandRunner(Consumer<String> run) {
         editorMenu.setLspCommandRunner(run);
     }
 
@@ -1966,12 +1995,7 @@ public class EditorBuffer implements TabContent {
      *  before applying the async answer. Keeps {@code editor} free of lsp4j. */
     public interface LspPasteImportsRequester {
         void request(
-                int startLine,
-                int startChar,
-                int endLine,
-                int endChar,
-                String pastedText,
-                java.util.function.BooleanSupplier stillValid);
+                int startLine, int startChar, int endLine, int endChar, String pastedText, BooleanSupplier stillValid);
     }
 
     public void setLspPasteImportsRequester(LspPasteImportsRequester requester) {
@@ -1989,12 +2013,7 @@ public class EditorBuffer implements TabContent {
     /** Async range-formatter for Tab line re-indent: requests the edits the server would apply to a line
      *  range and delivers them on the FX thread. Keeps {@code editor} free of lsp4j. */
     public interface LspRangeFormatter {
-        void format(
-                int startLine,
-                int startChar,
-                int endLine,
-                int endChar,
-                java.util.function.Consumer<java.util.List<LspTextEdit>> callback);
+        void format(int startLine, int startChar, int endLine, int endChar, Consumer<List<LspTextEdit>> callback);
     }
 
     public void setLspRangeFormatter(LspRangeFormatter formatter) {
@@ -2005,7 +2024,7 @@ public class EditorBuffer implements TabContent {
         typingAids.setLspRangeFormatAvailable(available);
     }
 
-    public com.editora.http.HttpScriptLines.@Nullable Map httpScriptMap() {
+    public HttpScriptLines.@Nullable Map httpScriptMap() {
         return httpScriptLines.httpScriptMap();
     }
 
@@ -2013,7 +2032,7 @@ public class EditorBuffer implements TabContent {
         httpScriptLines.whenHttpScriptMap(then);
     }
 
-    com.editora.http.HttpScriptLines.@Nullable Map httpScripts;
+    HttpScriptLines.@Nullable Map httpScripts;
     /** Current document text (for an initial didOpen). */
     public String text() {
         return documentTextSnapshot();
@@ -2032,7 +2051,7 @@ public class EditorBuffer implements TabContent {
     }
 
     /** The values pinned to this buffer's lines. */
-    public com.editora.editor.debug.PinManager getPinManager() {
+    public PinManager getPinManager() {
         return pins;
     }
 
@@ -2040,7 +2059,7 @@ public class EditorBuffer implements TabContent {
         gutter.setBlame(lines);
     }
 
-    static java.util.Set<String> distinctBlameLabels(java.util.List<BlameInfo> lines) {
+    static Set<String> distinctBlameLabels(List<BlameInfo> lines) {
         return BufferGutter.distinctBlameLabels(lines);
     }
 
@@ -2069,8 +2088,7 @@ public class EditorBuffer implements TabContent {
     final DebugHover debugHover = new DebugHover();
 
     /** The DAP {@code evaluate} (context "hover") the value popup asks: expression → value (null/blank: none). */
-    public void setDebugHoverEvaluator(
-            java.util.function.BiConsumer<String, java.util.function.Consumer<String>> evaluator) {
+    public void setDebugHoverEvaluator(BiConsumer<String, Consumer<String>> evaluator) {
         debugHover.setEvaluator(evaluator);
     }
 
@@ -2187,7 +2205,7 @@ public class EditorBuffer implements TabContent {
         typingAids.setFillColumn(column);
     }
 
-    public void setAbbrevs(java.util.Map<String, String> table, boolean autoExpand) {
+    public void setAbbrevs(Map<String, String> table, boolean autoExpand) {
         snippetKeys.setAbbrevs(table, autoExpand);
     }
 
@@ -2218,9 +2236,9 @@ public class EditorBuffer implements TabContent {
         if (sel.getLength() == 0) {
             return false;
         }
-        int startLine = a.offsetToPosition(sel.getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                .getMajor();
-        var endPos = a.offsetToPosition(sel.getEnd(), org.fxmisc.richtext.model.TwoDimensional.Bias.Backward);
+        int startLine =
+                a.offsetToPosition(sel.getStart(), TwoDimensional.Bias.Forward).getMajor();
+        var endPos = a.offsetToPosition(sel.getEnd(), TwoDimensional.Bias.Backward);
         int endLine = endPos.getMajor();
         if (endPos.getMinor() == 0 && endLine > startLine) {
             endLine--; // a selection merely touching the next line's column 0 doesn't include it
@@ -2277,8 +2295,7 @@ public class EditorBuffer implements TabContent {
     }
 
     /** Shows a filter computed from {@link #logFilterSource()}; false (and no change) when it is stale. */
-    public boolean installLogFilter(
-            com.editora.logviewer.LogFilter.Run run, int epoch, @Nullable LogLevel minLevel, LogQuery text) {
+    public boolean installLogFilter(LogFilter.Run run, int epoch, @Nullable LogLevel minLevel, LogQuery text) {
         return logView.install(run, epoch, minLevel, text);
     }
 
@@ -2330,8 +2347,8 @@ public class EditorBuffer implements TabContent {
     }
 
     /** The charset the file was decoded with — what text read from its tail must be decoded with too. */
-    public java.nio.charset.Charset logCharset() {
-        return com.editora.editorconfig.EditorConfigCharset.charsetFor(detectedCharset);
+    public Charset logCharset() {
+        return EditorConfigCharset.charsetFor(detectedCharset);
     }
 
     /** Injects the debounced edit listener (fires the live-preview reload); {@code null} disables it. */
@@ -2431,17 +2448,17 @@ public class EditorBuffer implements TabContent {
      * Select All Occurrences: searched off the FX thread, then {@code placed} hears the carets placed (on the FX
      * thread, only if nothing moved meanwhile).
      */
-    public void selectAllOccurrences(java.util.function.IntConsumer placed) {
+    public void selectAllOccurrences(IntConsumer placed) {
         caretOps.selectAllOccurrences(placed);
     }
 
     /** Split into Lines / Add Cursors to Line Ends: worked out off the FX thread; {@code placed} hears the carets. */
-    public void splitSelectionIntoLines(boolean atLineEnds, java.util.function.IntConsumer placed) {
+    public void splitSelectionIntoLines(boolean atLineEnds, IntConsumer placed) {
         caretOps.splitSelectionIntoLines(atLineEnds, placed);
     }
 
     /** Skip Occurrence: searched off the FX thread; {@code moved} hears, on the FX thread, whether it moved. */
-    public void skipOccurrence(java.util.function.Consumer<Boolean> moved) {
+    public void skipOccurrence(Consumer<Boolean> moved) {
         caretOps.skipOccurrence(moved);
     }
 
@@ -2538,9 +2555,7 @@ public class EditorBuffer implements TabContent {
     }
 
     public void snapshotPreviewChunks(
-            String lightUaStylesheet,
-            java.util.function.BiConsumer<Integer, Integer> progress,
-            java.util.function.Consumer<PreviewSnapshots.Result> done) {
+            String lightUaStylesheet, BiConsumer<Integer, Integer> progress, Consumer<PreviewSnapshots.Result> done) {
         previewPanes.snapshotPreviewChunks(lightUaStylesheet, progress, done);
     }
 
@@ -2596,7 +2611,7 @@ public class EditorBuffer implements TabContent {
         rulerPlacement.setColumnRulerVisible(visible);
     }
 
-    public void setRulerColumns(List<Integer> global, java.util.Map<String, List<Integer>> perLanguage) {
+    public void setRulerColumns(List<Integer> global, Map<String, List<Integer>> perLanguage) {
         rulerPlacement.setRulerColumns(global, perLanguage);
     }
 
@@ -2727,7 +2742,7 @@ public class EditorBuffer implements TabContent {
         return bookmarks;
     }
 
-    public void setBookmarkToggleRequest(java.util.function.BiConsumer<EditorBuffer, Integer> handler) {
+    public void setBookmarkToggleRequest(BiConsumer<EditorBuffer, Integer> handler) {
         gutter.setBookmarkToggleRequest(handler);
     }
 
@@ -2748,7 +2763,7 @@ public class EditorBuffer implements TabContent {
         gutter.removeBookmark(line);
     }
 
-    public boolean applyBookmarks(List<com.editora.config.Bookmark> saved) {
+    public boolean applyBookmarks(List<Bookmark> saved) {
         return gutter.applyBookmarks(saved);
     }
 
@@ -2766,11 +2781,11 @@ public class EditorBuffer implements TabContent {
         return debugEnabled;
     }
 
-    public void setGutterBreakpointClick(java.util.function.BiConsumer<EditorBuffer, Integer> handler) {
+    public void setGutterBreakpointClick(BiConsumer<EditorBuffer, Integer> handler) {
         gutter.setGutterBreakpointClick(handler);
     }
 
-    public void setGutterLogpointClick(java.util.function.BiConsumer<EditorBuffer, Integer> handler) {
+    public void setGutterLogpointClick(BiConsumer<EditorBuffer, Integer> handler) {
         gutter.setGutterLogpointClick(handler);
     }
 
@@ -2787,8 +2802,7 @@ public class EditorBuffer implements TabContent {
         return gutter.toggleBreakpoint(line);
     }
 
-    public void setOnBreakpointRemoved(
-            java.util.function.BiConsumer<EditorBuffer, com.editora.config.Breakpoint> listener) {
+    public void setOnBreakpointRemoved(BiConsumer<EditorBuffer, Breakpoint> listener) {
         gutter.setOnBreakpointRemoved(listener);
     }
 
@@ -2796,11 +2810,11 @@ public class EditorBuffer implements TabContent {
         gutter.dropBreakpoint(line);
     }
 
-    public boolean restoreBreakpoint(com.editora.config.Breakpoint breakpoint) {
+    public boolean restoreBreakpoint(Breakpoint breakpoint) {
         return gutter.restoreBreakpoint(breakpoint);
     }
 
-    public boolean applyBreakpoints(List<com.editora.config.Breakpoint> saved) {
+    public boolean applyBreakpoints(List<Breakpoint> saved) {
         return gutter.applyBreakpoints(saved);
     }
 
@@ -2836,19 +2850,19 @@ public class EditorBuffer implements TabContent {
         return notes;
     }
 
-    public void setGutterBlameClick(java.util.function.BiConsumer<EditorBuffer, Integer> handler) {
+    public void setGutterBlameClick(BiConsumer<EditorBuffer, Integer> handler) {
         gutter.setGutterBlameClick(handler);
     }
 
     /** Sets the "Add Personal Note" context-menu handler (the controller prompts for the body + creates). */
-    public void setAddNoteHandler(java.util.function.Consumer<EditorBuffer> handler) {
+    public void setAddNoteHandler(Consumer<EditorBuffer> handler) {
         if (handler != null) {
             this.addNoteHandler = handler;
         }
     }
 
     /** Sets what the context menu's review rows do; until then the menu has none. */
-    public void setReviewCommentHandler(java.util.function.BiConsumer<EditorBuffer, Boolean> handler) {
+    public void setReviewCommentHandler(BiConsumer<EditorBuffer, Boolean> handler) {
         this.reviewCommentHandler = handler;
     }
 
@@ -2856,7 +2870,7 @@ public class EditorBuffer implements TabContent {
         runGutter.setRunHandler(handler);
     }
 
-    public void setDebugFileHandler(Runnable handler, java.util.function.BooleanSupplier shown) {
+    public void setDebugFileHandler(Runnable handler, BooleanSupplier shown) {
         runGutter.setDebugFileHandler(handler, shown);
     }
 
@@ -2870,12 +2884,11 @@ public class EditorBuffer implements TabContent {
         notes.setOnChanged(callback);
     }
 
-    public void applyNotes(List<com.editora.config.PersonalNote> saved) {
+    public void applyNotes(List<PersonalNote> saved) {
         noteMarks.applyNotes(saved);
     }
 
-    public void applyNotes(
-            List<com.editora.config.PersonalNote> saved, java.util.function.Consumer<Boolean> movedThen) {
+    public void applyNotes(List<PersonalNote> saved, Consumer<Boolean> movedThen) {
         noteMarks.applyNotes(saved, movedThen);
     }
 
@@ -2889,7 +2902,7 @@ public class EditorBuffer implements TabContent {
 
     /** Content-hash file identity of this buffer's file (for notes); {@code null} when the buffer is unsaved. */
     public com.editora.config.@Nullable FileIdentity fileIdentity() {
-        return path == null ? null : com.editora.config.FileIdentity.of(path);
+        return path == null ? null : FileIdentity.of(path);
     }
 
     /** Enables/disables the Personal Notes feature for this buffer (gates the "Add Note" menu items). */
@@ -2901,8 +2914,7 @@ public class EditorBuffer implements TabContent {
         noteMarks.setNoteIndicatorsVisible(on);
     }
 
-    public void setNoteMarkerClick(
-            java.util.function.BiConsumer<EditorBuffer, com.editora.config.PersonalNote> handler) {
+    public void setNoteMarkerClick(BiConsumer<EditorBuffer, PersonalNote> handler) {
         noteMarks.setNoteMarkerClick(handler);
     }
 
@@ -3113,11 +3125,11 @@ public class EditorBuffer implements TabContent {
         fileFormat.charsetSaved(charset);
     }
 
-    public void setEditorConfigProps(com.editora.editorconfig.EditorConfigProperties props) {
+    public void setEditorConfigProps(EditorConfigProperties props) {
         fileFormat.setEditorConfigProps(props);
     }
 
-    public com.editora.editorconfig.EditorConfigProperties getEditorConfigProps() {
+    public EditorConfigProperties getEditorConfigProps() {
         return fileFormat.getEditorConfigProps();
     }
 
@@ -3226,7 +3238,7 @@ public class EditorBuffer implements TabContent {
     }
 
     /** Injects how the View mode banner asks whether a local file may be written (see {@code BufferBanners}). */
-    public static void setWritableCheck(java.util.function.Predicate<java.nio.file.Path> check) {
+    public static void setWritableCheck(Predicate<Path> check) {
         BufferBanners.writableCheck = check;
     }
 
@@ -3282,7 +3294,7 @@ public class EditorBuffer implements TabContent {
         return banners.fileNoticeText();
     }
 
-    public void setSnippetProvider(java.util.function.BiFunction<String, String, Snippet> provider) {
+    public void setSnippetProvider(BiFunction<String, String, Snippet> provider) {
         snippetKeys.setSnippetProvider(provider);
     }
 
@@ -3291,7 +3303,7 @@ public class EditorBuffer implements TabContent {
         snippetKeys.setSnippetLoading(loading);
     }
 
-    public void setSnippetOfferProvider(java.util.function.BiFunction<String, String, Snippet> provider) {
+    public void setSnippetOfferProvider(BiFunction<String, String, Snippet> provider) {
         snippetKeys.setSnippetOfferProvider(provider);
     }
 
@@ -3304,8 +3316,7 @@ public class EditorBuffer implements TabContent {
         snippetKeys.setSnippetTabExpansion(on);
     }
 
-    public void setSnippetHooks(
-            java.util.function.UnaryOperator<@Nullable Path> root, java.util.function.Consumer<int[]> progress) {
+    public void setSnippetHooks(UnaryOperator<@Nullable Path> root, Consumer<int[]> progress) {
         snippetKeys.setSnippetHooks(root, progress);
     }
 
@@ -3321,7 +3332,7 @@ public class EditorBuffer implements TabContent {
 
     /** Async smart-semicolon lookup; delivers the target {@code {line, character}} or null on the FX thread. */
     public interface LspSmartSemicolonRequester {
-        void request(int line, int character, java.util.function.Consumer<int[]> callback);
+        void request(int line, int character, Consumer<int[]> callback);
     }
 
     public void setLspSmartSemicolonRequester(LspSmartSemicolonRequester requester) {
@@ -3336,7 +3347,7 @@ public class EditorBuffer implements TabContent {
         document.typeString(text);
     }
 
-    public boolean ownsKeyTarget(javafx.event.EventTarget target) {
+    public boolean ownsKeyTarget(EventTarget target) {
         return document.ownsKeyTarget(target);
     }
 
@@ -3378,7 +3389,7 @@ public class EditorBuffer implements TabContent {
      *  the FX thread (null/empty = nothing to show). Kept editor-neutral so {@code editor} stays free
      *  of {@code ai}/{@code ui}. */
     public interface AiCompletionProvider {
-        void complete(String language, String prefix, String suffix, java.util.function.Consumer<String> onResult);
+        void complete(String language, String prefix, String suffix, Consumer<String> onResult);
     }
 
     // ---- Completion documentation side-popup (IntelliJ "quick documentation") ----
@@ -3441,7 +3452,7 @@ public class EditorBuffer implements TabContent {
      * Emacs {@code pop-to-mark}: the position to move point to (cycling), given where the caret is now, or
      * empty when the ring holds no marks.
      */
-    public java.util.OptionalInt popMark(int currentPoint) {
+    public OptionalInt popMark(int currentPoint) {
         return markRing.pop(currentPoint);
     }
 
@@ -3449,23 +3460,23 @@ public class EditorBuffer implements TabContent {
         return markRing.size();
     }
 
-    public java.util.function.Consumer<java.util.List<LspTextEdit>> trackCompletionAdditionalEdits() {
+    public Consumer<List<LspTextEdit>> trackCompletionAdditionalEdits() {
         return lsp.trackCompletionAdditionalEdits();
     }
 
-    public void applyCompletionAdditionalEdits(java.util.List<LspTextEdit> edits) {
+    public void applyCompletionAdditionalEdits(List<LspTextEdit> edits) {
         lsp.applyCompletionAdditionalEdits(edits);
     }
 
-    public void applyLspEdits(java.util.List<LspTextEdit> edits) {
+    public void applyLspEdits(List<LspTextEdit> edits) {
         lsp.applyLspEdits(edits);
     }
 
-    public boolean applyLspEditsAtomically(java.util.List<LspTextEdit> edits) {
+    public boolean applyLspEditsAtomically(List<LspTextEdit> edits) {
         return lsp.applyLspEditsAtomically(edits);
     }
 
-    public boolean canPlaceLspEdits(java.util.List<LspTextEdit> edits) {
+    public boolean canPlaceLspEdits(List<LspTextEdit> edits) {
         return lsp.canPlaceLspEdits(edits);
     }
 
@@ -3632,11 +3643,11 @@ public class EditorBuffer implements TabContent {
         return document.applyPreparedWholeText(prepared, wholeText);
     }
 
-    public void replaceWholeDocumentLater(String text, java.util.function.Consumer<Boolean> done) {
+    public void replaceWholeDocumentLater(String text, Consumer<Boolean> done) {
         document.replaceWholeDocumentLater(text, done);
     }
 
-    public void replaceVisibleTextLater(CodeArea view, String text, java.util.function.Consumer<Boolean> done) {
+    public void replaceVisibleTextLater(CodeArea view, String text, Consumer<Boolean> done) {
         document.replaceVisibleTextLater(view, text, done);
     }
 

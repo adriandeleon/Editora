@@ -1,23 +1,44 @@
 package com.editora.ui;
 
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import javafx.animation.AnimationTimer;
+import javafx.event.Event;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
+import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.Pane;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
+import com.editora.App;
+import com.editora.Os;
+import com.editora.command.Command;
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.config.SharedConfig;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.plugin.PluginManager;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -142,8 +163,7 @@ class WindowManagerLaunchFxTest {
                     c.disposeWindow();
                     ((Stage) FxTestSupport.call(holder, "stage", new Class<?>[] {})).close();
                 }
-                FxTestSupport.<com.editora.plugin.PluginManager>field(wm, "pluginManager")
-                        .closeAll();
+                FxTestSupport.<PluginManager>field(wm, "pluginManager").closeAll();
             });
             FxTestSupport.drainFx();
             shared.shutdown();
@@ -479,8 +499,8 @@ class WindowManagerLaunchFxTest {
 
     /** What the single-instance listener does with the arguments another process handed over. */
     private static void forwarded(Launched app, String... args) throws Exception {
-        java.lang.reflect.Method apply = com.editora.App.class.getDeclaredMethod(
-                "openForwardedLaunch", WindowManager.class, SharedConfig.class, List.class);
+        Method apply =
+                App.class.getDeclaredMethod("openForwardedLaunch", WindowManager.class, SharedConfig.class, List.class);
         apply.setAccessible(true);
         FxTestSupport.runOnFx(() -> {
             try {
@@ -566,21 +586,20 @@ class WindowManagerLaunchFxTest {
 
     @Test
     void everyWindowsSceneGetsTheUiFontStylesheetOnceIncludingASceneSetLater() throws Exception {
-        java.lang.reflect.Method hook =
-                com.editora.App.class.getDeclaredMethod("hookWindowFont", javafx.stage.Window.class);
+        Method hook = App.class.getDeclaredMethod("hookWindowFont", Window.class);
         hook.setAccessible(true);
-        String css = com.editora.App.class.getResource("styles/ui-font.css").toExternalForm();
+        String css = App.class.getResource("styles/ui-font.css").toExternalForm();
         FxTestSupport.runOnFx(() -> {
             try {
                 Stage stage = new Stage();
-                javafx.scene.Scene first = new javafx.scene.Scene(new javafx.scene.layout.Pane());
+                Scene first = new Scene(new Pane());
                 stage.setScene(first);
                 hook.invoke(null, stage);
                 hook.invoke(null, stage); // a window seen twice still has the sheet once
                 assertEquals(
                         1, first.getStylesheets().stream().filter(css::equals).count());
 
-                javafx.scene.Scene second = new javafx.scene.Scene(new javafx.scene.layout.Pane());
+                Scene second = new Scene(new Pane());
                 stage.setScene(second);
                 assertEquals(
                         1, second.getStylesheets().stream().filter(css::equals).count());
@@ -609,11 +628,10 @@ class WindowManagerLaunchFxTest {
         Class<?> handlerClass = Class.forName("com.sun.glass.ui.Application$EventHandler");
         Object glass = FxTestSupport.callOnFx(
                 () -> glassClass.getMethod("GetApplication").invoke(null));
-        org.junit.jupiter.api.Assumptions.assumeTrue(glass != null, "no Glass application in this toolkit");
+        Assumptions.assumeTrue(glass != null, "no Glass application in this toolkit");
         Object original = FxTestSupport.callOnFx(
                 () -> glassClass.getMethod("getEventHandler").invoke(glass));
-        java.lang.reflect.Method install =
-                Class.forName("com.editora.MacOpenFiles").getDeclaredMethod("install", WindowManager.class);
+        Method install = Class.forName("com.editora.MacOpenFiles").getDeclaredMethod("install", WindowManager.class);
         install.setAccessible(true);
         try {
             Object installed = FxTestSupport.callOnFx(() -> {
@@ -621,7 +639,7 @@ class WindowManagerLaunchFxTest {
                 return glassClass.getMethod("getEventHandler").invoke(glass);
             });
             assertTrue(installed != original, "the open-files handler wraps the toolkit's own");
-            java.lang.reflect.Method openFiles =
+            Method openFiles =
                     installed.getClass().getMethod("handleOpenFilesAction", glassClass, long.class, String[].class);
             openFiles.setAccessible(true);
 
@@ -676,11 +694,11 @@ class WindowManagerLaunchFxTest {
         app = new Launched(config, shared -> {});
         app.launch(null, List.of(), null);
         MainController global = app.window("");
-        List<String> ran = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> ran = new CopyOnWriteArrayList<>();
         FxTestSupport.runOnFx(() -> {
             // Stand-ins that record instead of quitting the toolkit or opening windows.
             for (String id : List.of("app.quit", "help.about", "view.settings")) {
-                global.registry.register(com.editora.command.Command.of(id, () -> ran.add(id)));
+                global.registry.register(Command.of(id, () -> ran.add(id)));
             }
         });
 
@@ -688,19 +706,18 @@ class WindowManagerLaunchFxTest {
         Class<?> handlerClass = Class.forName("com.sun.glass.ui.Application$EventHandler");
         Object glass = FxTestSupport.callOnFx(
                 () -> glassClass.getMethod("GetApplication").invoke(null));
-        org.junit.jupiter.api.Assumptions.assumeTrue(glass != null, "no Glass application in this toolkit");
+        Assumptions.assumeTrue(glass != null, "no Glass application in this toolkit");
         Object original = FxTestSupport.callOnFx(
                 () -> glassClass.getMethod("getEventHandler").invoke(glass));
-        java.lang.reflect.Method install =
-                Class.forName("com.editora.MacOpenFiles").getDeclaredMethod("install", WindowManager.class);
+        Method install = Class.forName("com.editora.MacOpenFiles").getDeclaredMethod("install", WindowManager.class);
         install.setAccessible(true);
-        com.editora.Os.override(com.editora.Os.Kind.MAC);
+        Os.override(Os.Kind.MAC);
         try {
             Object installed = FxTestSupport.callOnFx(() -> {
                 install.invoke(null, app.wm);
                 return glassClass.getMethod("getEventHandler").invoke(glass);
             });
-            java.lang.reflect.Method quit = installed.getClass().getMethod("handleQuitAction", glassClass, long.class);
+            Method quit = installed.getClass().getMethod("handleQuitAction", glassClass, long.class);
             quit.setAccessible(true);
             FxTestSupport.runOnFx(() -> {
                 try {
@@ -720,19 +737,17 @@ class WindowManagerLaunchFxTest {
             assertEquals(
                     List.of("help.about", "view.settings"),
                     items.stream().map(MacAppMenu.Item::commandId).toList());
-            assertEquals(
-                    com.editora.i18n.Messages.tr("command.help.about"),
-                    items.get(0).title().get());
+            assertEquals(Messages.tr("command.help.about"), items.get(0).title().get());
             String chord = FxTestSupport.callOnFx(() -> app.wm.chordOf("view.settings"));
             assertEquals(
-                    MacAppMenu.settingsTitle(com.editora.i18n.Messages.tr("command.view.settings"), chord),
+                    MacAppMenu.settingsTitle(Messages.tr("command.view.settings"), chord),
                     items.get(1).title().get(),
                     "Settings shows the keymap's chord, written into its title (no key equivalent of its own)");
             ran.clear();
             FxTestSupport.runOnFx(() -> items.forEach(item -> app.wm.runFromApplicationMenu(item.commandId())));
             assertEquals(List.of("help.about", "view.settings"), ran, "About and Settings run the window's commands");
         } finally {
-            com.editora.Os.override(null);
+            Os.override(null);
             FxTestSupport.runOnFx(() -> {
                 try {
                     glassClass.getMethod("setEventHandler", handlerClass).invoke(glass, original);
@@ -741,13 +756,13 @@ class WindowManagerLaunchFxTest {
                 }
             });
         }
-        for (com.editora.Os.Kind other : List.of(com.editora.Os.Kind.LINUX, com.editora.Os.Kind.WINDOWS)) {
-            com.editora.Os.override(other);
+        for (Os.Kind other : List.of(Os.Kind.LINUX, Os.Kind.WINDOWS)) {
+            Os.override(other);
             try {
                 assertEquals(
                         "none (not macOS)", FxTestSupport.callOnFx(() -> MacAppMenu.install(app.wm)), other.name());
             } finally {
-                com.editora.Os.override(null);
+                Os.override(null);
             }
         }
     }
@@ -778,7 +793,7 @@ class WindowManagerLaunchFxTest {
         FxTestSupport.runOnFx(() -> {
             assertEquals(900, stage.getWidth(), 0.5);
             assertEquals(640, stage.getHeight(), 0.5);
-            if (!javafx.stage.Screen.getScreensForRectangle(40, 30, 900, 640).isEmpty()) {
+            if (!Screen.getScreensForRectangle(40, 30, 900, 640).isEmpty()) {
                 assertEquals(40, stage.getX(), 0.5);
                 assertEquals(30, stage.getY(), 0.5);
             }
@@ -851,21 +866,21 @@ class WindowManagerLaunchFxTest {
         Stage stage = stageOf(app, "");
         FxTestSupport.runOnFx(() -> {
             app.shared.getSettings().setFontZoom(1.0);
-            javafx.scene.Node root = stage.getScene().getRoot();
-            javafx.event.Event.fireEvent(root, wheel(40, true));
+            Node root = stage.getScene().getRoot();
+            Event.fireEvent(root, wheel(40, true));
             assertEquals(1.1, app.shared.getSettings().getFontZoom(), 1e-9);
-            javafx.event.Event.fireEvent(root, wheel(-40, true));
+            Event.fireEvent(root, wheel(-40, true));
             assertEquals(1.0, app.shared.getSettings().getFontZoom(), 1e-9);
-            javafx.event.Event.fireEvent(root, wheel(40, false)); // a plain wheel scrolls; it is not a zoom
-            javafx.event.Event.fireEvent(root, wheel(0, true)); // nor is a horizontal-only gesture
+            Event.fireEvent(root, wheel(40, false)); // a plain wheel scrolls; it is not a zoom
+            Event.fireEvent(root, wheel(0, true)); // nor is a horizontal-only gesture
             assertEquals(1.0, app.shared.getSettings().getFontZoom(), 1e-9);
         });
     }
 
     /** Returns once a whole pulse has run, so bounds set on a showing stage have been applied. */
     private static void awaitPulse() throws Exception {
-        java.util.concurrent.CountDownLatch pulsed = new java.util.concurrent.CountDownLatch(1);
-        FxTestSupport.runOnFx(() -> new javafx.animation.AnimationTimer() {
+        CountDownLatch pulsed = new CountDownLatch(1);
+        FxTestSupport.runOnFx(() -> new AnimationTimer() {
             private int frames;
 
             @Override
@@ -876,7 +891,7 @@ class WindowManagerLaunchFxTest {
                 }
             }
         }.start());
-        assertTrue(pulsed.await(10, java.util.concurrent.TimeUnit.SECONDS), "a pulse ran");
+        assertTrue(pulsed.await(10, TimeUnit.SECONDS), "a pulse ran");
     }
 
     /** Small enough that a cascade step stays on the (small) headless screen. */
@@ -885,9 +900,9 @@ class WindowManagerLaunchFxTest {
         stage.setHeight(240);
     }
 
-    private static javafx.scene.input.ScrollEvent wheel(double deltaY, boolean control) {
-        return new javafx.scene.input.ScrollEvent(
-                javafx.scene.input.ScrollEvent.SCROLL,
+    private static ScrollEvent wheel(double deltaY, boolean control) {
+        return new ScrollEvent(
+                ScrollEvent.SCROLL,
                 10,
                 10,
                 10,
@@ -902,9 +917,9 @@ class WindowManagerLaunchFxTest {
                 deltaY,
                 0,
                 deltaY,
-                javafx.scene.input.ScrollEvent.HorizontalTextScrollUnits.NONE,
+                ScrollEvent.HorizontalTextScrollUnits.NONE,
                 0,
-                javafx.scene.input.ScrollEvent.VerticalTextScrollUnits.NONE,
+                ScrollEvent.VerticalTextScrollUnits.NONE,
                 0,
                 0,
                 null);
@@ -919,11 +934,10 @@ class WindowManagerLaunchFxTest {
         app.launch(null, List.of(), null);
         FxTestSupport.drainFx(); // the report is deferred past the startup messages
         MainController global = app.window("");
-        String expected = com.editora.i18n.Messages.tr("status.config.saveFailed", "settings.json");
+        String expected = Messages.tr("status.config.saveFailed", "settings.json");
         SettingsRig.awaitFx("the report", () -> {
             StatusBar status = FxTestSupport.field(global, "statusBar");
-            return expected.equals(FxTestSupport.<javafx.scene.control.Label>field(status, "echo")
-                    .getText());
+            return expected.equals(FxTestSupport.<Label>field(status, "echo").getText());
         });
 
         // With a window open, a later failure is said at once.
@@ -932,9 +946,8 @@ class WindowManagerLaunchFxTest {
             FxTestSupport.invokeWith(app.wm, "notifyConfigWriteError", Path.class, config.resolve("notes.json"));
             StatusBar status = FxTestSupport.field(global, "statusBar");
             assertEquals(
-                    com.editora.i18n.Messages.tr("status.config.saveFailed", "notes.json"),
-                    FxTestSupport.<javafx.scene.control.Label>field(status, "echo")
-                            .getText());
+                    Messages.tr("status.config.saveFailed", "notes.json"),
+                    FxTestSupport.<Label>field(status, "echo").getText());
         });
     }
 
@@ -973,8 +986,7 @@ class WindowManagerLaunchFxTest {
 
             boolean[] quit = new boolean[1];
             List<SettingsRig.Shown> asked = SettingsRig.answering(
-                    javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE,
-                    () -> quit[0] = app.wm.confirmCloseAllWindows());
+                    ButtonBar.ButtonData.CANCEL_CLOSE, () -> quit[0] = app.wm.confirmCloseAllWindows());
             assertEquals(1, asked.size(), "the window with unsaved text asks");
             assertFalse(quit[0], "Cancel calls the quit off");
             assertEquals(2, FxTestSupport.<List<?>>field(app.wm, "windows").size(), "nothing was disposed");
@@ -983,7 +995,7 @@ class WindowManagerLaunchFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

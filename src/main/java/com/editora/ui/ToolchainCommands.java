@@ -1,20 +1,34 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.TextArea;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 
 import com.editora.config.ProjectSettingsFile;
+import com.editora.lsp.JavaRuntimes;
+import com.editora.process.BlockingTasks;
+import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.toolchain.JkitCli;
 import com.editora.toolchain.JkitInstalls;
+import com.editora.toolchain.ProjectFiles;
 import com.editora.toolchain.ProjectToolchain;
 import com.editora.toolchain.SdkmanIds;
 import com.editora.toolchain.SdkmanInstalls;
@@ -39,7 +53,7 @@ final class ToolchainCommands {
     private final Runnable reload;
 
     /** Where jkit and the disk scans run (a seam: a test runs them in place). */
-    Executor work = com.editora.process.BlockingTasks.named("toolchain");
+    Executor work = BlockingTasks.named("toolchain");
 
     ToolchainCommands(CoordinatorHost host, Supplier<ProjectScope> scope, Runnable reload) {
         this.host = host;
@@ -94,7 +108,7 @@ final class ToolchainCommands {
     /** Installs what the project's files pin with {@code jkit sync}, after a dry run says what it would do. */
     void syncProject() {
         Path root = scope.get().root();
-        if (root == null || !com.editora.process.ExecTargets.runsHere(root)) {
+        if (root == null || !ExecTargets.runsHere(root)) {
             host.setStatus(tr("toolchain.noProject"));
             return;
         }
@@ -168,7 +182,7 @@ final class ToolchainCommands {
      */
     void setProjectTool(String tool) {
         Path root = scope.get().root();
-        if (root == null || !com.editora.process.ExecTargets.runsHere(root)) {
+        if (root == null || !ExecTargets.runsHere(root)) {
             host.setStatus(tr("toolchain.noProject"));
             return;
         }
@@ -178,8 +192,8 @@ final class ToolchainCommands {
                     JkitInstalls.home(),
                     SdkmanInstalls.dir(),
                     ToolInstall.JDK.equals(tool) || ToolInstall.GRAALVM.equals(tool)
-                            ? com.editora.lsp.JavaRuntimes.discover().stream()
-                                    .map(com.editora.lsp.JavaRuntimes.Jdk::path)
+                            ? JavaRuntimes.discover().stream()
+                                    .map(JavaRuntimes.Jdk::path)
                                     .toList()
                             : List.of());
             Platform.runLater(() -> {
@@ -224,13 +238,13 @@ final class ToolchainCommands {
                     if (!SdkmanRc.read(root).isEmpty()) {
                         SdkmanRc.remove(root, SdkmanInstalls.candidate(tool));
                     }
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     Platform.runLater(() -> host.setError(tr("toolchain.writeFailed", e.getMessage())));
                 }
                 String jkit = JkitCli.locate();
                 if (jkit != null && hasJkitToml(root)) {
                     JkitCli.Outcome unpinned = JkitCli.run(
-                            jkit, root, List.of("unpin", tool, "--here"), java.time.Duration.ofSeconds(30), null, null);
+                            jkit, root, List.of("unpin", tool, "--here"), Duration.ofSeconds(30), null, null);
                     if (!unpinned.ok()) {
                         Platform.runLater(() -> host.setError(tr("toolchain.jkit.failed", unpinned.error())));
                     }
@@ -245,8 +259,7 @@ final class ToolchainCommands {
         String sdkmanId = ToolInstall.GRAALVM.equals(tool) ? null : sdkmanValue(install);
         work.execute(() -> {
             boolean jkitHere = JkitCli.locate() != null;
-            Where preferred = preferredWhere(
-                    hasJkitToml(root), java.nio.file.Files.isRegularFile(SdkmanRc.fileFor(root)), jkitHere);
+            Where preferred = preferredWhere(hasJkitToml(root), Files.isRegularFile(SdkmanRc.fileFor(root)), jkitHere);
             Platform.runLater(() -> {
                 Where where = askWhere(install, sdkmanId, jkitHere, preferred);
                 if (where != null) {
@@ -269,7 +282,7 @@ final class ToolchainCommands {
                         reload.run();
                         host.setStatus(tr("toolchain.setProject.done", install.label(), SdkmanRc.FILE));
                     });
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     Platform.runLater(() -> host.setError(tr("toolchain.writeFailed", e.getMessage())));
                 }
             });
@@ -286,8 +299,8 @@ final class ToolchainCommands {
     }
 
     private static boolean hasJkitToml(Path root) {
-        return java.nio.file.Files.isRegularFile(root.resolve(com.editora.toolchain.ProjectFiles.JKIT_TOML))
-                || java.nio.file.Files.isRegularFile(root.resolve(".jkit.toml"));
+        return Files.isRegularFile(root.resolve(ProjectFiles.JKIT_TOML))
+                || Files.isRegularFile(root.resolve(".jkit.toml"));
     }
 
     /**
@@ -315,7 +328,7 @@ final class ToolchainCommands {
                 jkit,
                 tr("toolchain.pin.running", install.label()),
                 cancel -> JkitCli.pin(jkit, root, pin, true),
-                tr("toolchain.setProject.done", install.label(), com.editora.toolchain.ProjectFiles.JKIT_TOML));
+                tr("toolchain.setProject.done", install.label(), ProjectFiles.JKIT_TOML));
         if (ok && !carried.isEmpty()) {
             Platform.runLater(() -> host.setStatus(tr("toolchain.pin.carried", String.join(", ", carried))));
         }
@@ -560,9 +573,9 @@ final class ToolchainCommands {
         Path root = scope.get().root();
         withJkit(jkit -> {
             String version = JkitCli.version(jkit);
-            Path dir = root != null && com.editora.process.ExecTargets.runsHere(root) ? root : null;
+            Path dir = root != null && ExecTargets.runsHere(root) ? root : null;
             JkitCli.Outcome status = dir == null
-                    ? JkitCli.run(jkit, List.of("status"), java.time.Duration.ofSeconds(30))
+                    ? JkitCli.run(jkit, List.of("status"), Duration.ofSeconds(30))
                     : JkitCli.status(jkit, dir);
             Platform.runLater(() -> {
                 if (!status.ok()) {
@@ -620,7 +633,7 @@ final class ToolchainCommands {
     void doctor(boolean network) {
         Path root = scope.get().root();
         withJkit(jkit -> {
-            Path dir = root != null && com.editora.process.ExecTargets.runsHere(root) ? root : null;
+            Path dir = root != null && ExecTargets.runsHere(root) ? root : null;
             JkitCli.Outcome out = JkitCli.doctor(jkit, dir, network);
             Platform.runLater(() -> {
                 List<JkitCli.DoctorCheck> checks = JkitCli.parseDoctor(out.doc());
@@ -704,7 +717,7 @@ final class ToolchainCommands {
     }
 
     static String megabytes(long bytes) {
-        return String.format(java.util.Locale.ROOT, "%.0f MB", bytes / (1024.0 * 1024.0));
+        return String.format(Locale.ROOT, "%.0f MB", bytes / (1024.0 * 1024.0));
     }
 
     /** Checks for a newer jkit and updates it: in place for an archive install, else says the package command. */
@@ -881,10 +894,9 @@ final class ToolchainCommands {
                                         cancel -> JkitCli.useGlobal(jkit, install),
                                         tr("toolchain.default.done", install.label())));
                             case "copy" -> {
-                                javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+                                ClipboardContent content = new ClipboardContent();
                                 content.putString(install.home().toString());
-                                javafx.scene.input.Clipboard.getSystemClipboard()
-                                        .setContent(content);
+                                Clipboard.getSystemClipboard().setContent(content);
                                 host.setStatus(tr(
                                         "toolchain.installs.copied",
                                         install.home().toString()));
@@ -933,8 +945,8 @@ final class ToolchainCommands {
     }
 
     /** Writes each changed jkit setting (key → value, "" to go back to jkit's default), off the FX thread. */
-    private void applyConfig(String jkit, java.util.Map<String, String> changes) {
-        for (java.util.Map.Entry<String, String> e : changes.entrySet()) {
+    private void applyConfig(String jkit, Map<String, String> changes) {
+        for (Map.Entry<String, String> e : changes.entrySet()) {
             String value = e.getValue().isEmpty() ? null : e.getValue();
             if (!runJkit(
                     jkit,
@@ -961,8 +973,8 @@ final class ToolchainCommands {
     }
 
     /** The selectable text of a {@link #report}, named by its header for a screen reader (ACC-01, Pauta 6.2.0). */
-    static javafx.scene.control.TextArea reportArea(String header, String text) {
-        javafx.scene.control.TextArea area = new javafx.scene.control.TextArea(text);
+    static TextArea reportArea(String header, String text) {
+        TextArea area = new TextArea(text);
         area.setEditable(false);
         area.setAccessibleText(header);
         area.setWrapText(true);
@@ -1033,12 +1045,9 @@ final class ToolchainCommands {
      * re-reads the project's toolchain. True when it succeeded.
      */
     private boolean runJkit(
-            String jkit,
-            String running,
-            java.util.function.Function<ProcessRunner.Cancellation, JkitCli.Outcome> command,
-            String done) {
+            String jkit, String running, Function<ProcessRunner.Cancellation, JkitCli.Outcome> command, String done) {
         ProcessRunner.Cancellation cancel = new ProcessRunner.Cancellation();
-        java.util.concurrent.CompletableFuture<AutoCloseable> task = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<AutoCloseable> task = new CompletableFuture<>();
         Platform.runLater(() -> {
             host.setStatus(running);
             task.complete(host.startBackgroundTask(running));

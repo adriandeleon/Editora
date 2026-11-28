@@ -4,8 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 
 import javafx.scene.control.Button;
+import javafx.scene.control.Tab;
 import javafx.util.Duration;
 
 import com.editora.editor.ControlNames;
@@ -137,7 +139,7 @@ class ToolbarStateFxTest {
                     ControlNames.TOOLTIP_DELAY,
                     ControlNames.builtTooltip(button).getShowDelay());
             // A tab's and a status bar segment's tooltip, made where `new Tooltip` used to be.
-            javafx.scene.control.Tab tab = new javafx.scene.control.Tab();
+            Tab tab = new Tab();
             TabHeaders.fileTooltip(tab, Path.of("a.txt"));
             assertEquals(
                     ControlNames.TOOLTIP_DELAY, ControlNames.builtTooltip(tab).getShowDelay());
@@ -145,7 +147,7 @@ class ToolbarStateFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

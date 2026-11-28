@@ -1,14 +1,21 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
+import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
+import com.editora.editorconfig.EditorConfig;
+import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.perf.OffFx;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -60,8 +67,7 @@ final class WindowFileOpens {
      * without the marks the next mark change would persist over them, and callers gate on the read-only pin.
      * {@code editorConfig} is the load's resolved {@code .editorconfig} result: no ancestor walk on FX again.
      */
-    private EditorBuffer attachBackground(
-            EditorBuffer buffer, com.editora.editorconfig.EditorConfigProperties editorConfig) {
+    private EditorBuffer attachBackground(EditorBuffer buffer, EditorConfigProperties editorConfig) {
         Tab tab = mc.addBuffer(buffer, false, editorConfig); // background: keep the caller's current tab focused
         mc.fileState.restorePerFileState(buffer);
         mc.previews.restoreMarkdownMode(buffer);
@@ -75,7 +81,7 @@ final class WindowFileOpens {
      * the FX thread is left with the document swap and the tab. The shell is disposed when the read fails, the
      * file is binary, or the file was opened by other means while the read ran.
      */
-    void openBackgroundBufferAsync(Path target, java.util.function.Consumer<@Nullable EditorBuffer> done) {
+    void openBackgroundBufferAsync(Path target, Consumer<@Nullable EditorBuffer> done) {
         EditorBuffer existing = mc.openBufferFor(target);
         if (existing != null) {
             done.accept(existing);
@@ -121,7 +127,7 @@ final class WindowFileOpens {
     void openPersonalDictionary() {
         Path file = mc.config.getDictionaryFile();
         // made when missing, off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.run(
+        OffFx.run(
                 "dictionary-open",
                 () -> {
                     if (!Files.exists(file)) {
@@ -141,13 +147,11 @@ final class WindowFileOpens {
      *  It's a classpath resource (inside the jar), so there's no on-disk path to open. */
     void openTechnicalDictionary() {
         // the bundled list is read off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "dictionary-open",
                 () -> {
                     try (var in = MainController.class.getResourceAsStream("/com/editora/dictionaries/technical.txt")) {
-                        return in == null
-                                ? null
-                                : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                        return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
                     }
                 },
                 read -> {
@@ -234,7 +238,7 @@ final class WindowFileOpens {
             if (mc.recentFiles != null) {
                 mc.recentFiles.add(load.file());
             }
-            mc.setStatus(tr("status.opened", com.editora.config.PathDisplay.of(load.file())));
+            mc.setStatus(tr("status.opened", PathDisplay.of(load.file())));
             return;
         }
         String note = mc.fileWorkflows.applyPreparedLoad(buffer, load);
@@ -255,7 +259,7 @@ final class WindowFileOpens {
         if (mc.recentFiles != null) {
             mc.recentFiles.add(load.file());
         }
-        mc.setStatus(note.isEmpty() ? tr("status.opened", com.editora.config.PathDisplay.of(load.file())) : note);
+        mc.setStatus(note.isEmpty() ? tr("status.opened", PathDisplay.of(load.file())) : note);
         clearLoading(buffer);
         mc.fileWorkflows.encryption().opened(buffer); // an encrypted file decrypts now; a public key offers Import
     }
@@ -300,8 +304,8 @@ final class WindowFileOpens {
      *  BOM check that overrides it lives in {@link com.editora.editorconfig.EditorConfigCharset#resolveName}. */
     @Nullable
     String editorConfigCharsetFor(@Nullable Path file) {
-        if (file != null && mc.editorSettings.editorConfigEnabled() && com.editora.vfs.Vfs.isLocal(file)) {
-            return com.editora.editorconfig.EditorConfig.resolveFor(file).charset();
+        if (file != null && mc.editorSettings.editorConfigEnabled() && Vfs.isLocal(file)) {
+            return EditorConfig.resolveFor(file).charset();
         }
         return null;
     }

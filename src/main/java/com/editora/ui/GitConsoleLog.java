@@ -9,6 +9,8 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 
 import com.editora.process.CommandLog;
+import com.editora.process.PacedDrain;
+import com.editora.process.ProcessRunner;
 
 /**
  * The {@link CommandLog} behind the Output window's Git tab: marshals what {@code GitService} reports on its
@@ -42,7 +44,7 @@ final class GitConsoleLog implements CommandLog {
      * it <em>starts</em>, to show its progress.) A command the user cancelled has nothing to explain. Pure.
      */
     static boolean raisesConsole(Entry entry) {
-        return entry.exitCode() != 0 && !com.editora.process.ProcessRunner.CANCELLED.equals(entry.err());
+        return entry.exitCode() != 0 && !ProcessRunner.CANCELLED.equals(entry.err());
     }
 
     @Override
@@ -62,7 +64,7 @@ final class GitConsoleLog implements CommandLog {
     }
 
     /** Hands the progress lines over a frame apart at most, however fast Git prints them. */
-    private final com.editora.process.PacedDrain progressDrain = new com.editora.process.PacedDrain(this::drain);
+    private final PacedDrain progressDrain = new PacedDrain(this::drain);
 
     @Override
     public void progress(String line, boolean transientLine) {

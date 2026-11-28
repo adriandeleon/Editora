@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -14,6 +15,7 @@ import com.editora.git.GitService;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.vfs.EmbeddedSftpFixture;
+import com.editora.vfs.Vfs;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,7 +80,7 @@ class GitRemoteWriteFxTest {
     }
 
     private static String git(Path dir, String... args) {
-        List<String> argv = new java.util.ArrayList<>(List.of("git"));
+        List<String> argv = new ArrayList<>(List.of("git"));
         argv.addAll(List.of(args));
         ProcessRunner.Result r = ProcessRunner.run(dir, Duration.ofSeconds(30), argv);
         assertTrue(r.ok(), String.join(" ", argv) + ": " + r.message());
@@ -190,7 +192,7 @@ class GitRemoteWriteFxTest {
         CloneDestination target = CloneDestination.resolve("~/src/x", sftp.remotePath("app"), "/home/ana");
 
         assertTrue(target.ok());
-        assertTrue(com.editora.vfs.Vfs.isRemote(target.path()), "a path on the host: " + target.path());
+        assertTrue(Vfs.isRemote(target.path()), "a path on the host: " + target.path());
         assertEquals("/home/ana/src/x", target.path().toString());
     }
 

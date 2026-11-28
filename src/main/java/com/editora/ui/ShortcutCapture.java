@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
@@ -53,8 +54,7 @@ final class ShortcutCapture {
      * receives the recorded sequence in keymap tokens on Enter; {@code onCancel} runs on Escape. A Save button
      * beside it commits {@link #recorded}.
      */
-    static TextField field(
-            java.util.function.UnaryOperator<String> display, Consumer<String> onCommit, Runnable onCancel) {
+    static TextField field(UnaryOperator<String> display, Consumer<String> onCommit, Runnable onCancel) {
         TextField capture = new TextField();
         capture.setEditable(false);
         capture.setPromptText(tr("settings.shortcuts.recording"));

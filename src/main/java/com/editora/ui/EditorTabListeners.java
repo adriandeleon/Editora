@@ -8,6 +8,7 @@ import java.util.List;
 import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
 import javafx.scene.control.Tab;
+import javafx.scene.input.MouseEvent;
 
 import com.editora.editor.EditorBuffer;
 
@@ -30,7 +31,7 @@ final class EditorTabListeners {
     /** Installs the listeners on the editor area; called once, from {@link MainController#init}. */
     void install() {
         // A mouse click in the editor area repositions the caret, which ends an Emacs mark session.
-        mc.editorArea.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> mc.editing.deactivateMark());
+        mc.editorArea.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> mc.editing.deactivateMark());
         TabFocus.install(mc.editorArea, mc::activeBuffer); // a tab header's click focuses its editor (AQ2)
         // A selected tab always has its buffer: a restore placeholder is built before any listener runs.
         mc.editorArea.setTabMaterializer(tab -> mc.sessions.materialize(tab, true));

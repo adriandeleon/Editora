@@ -5,11 +5,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
@@ -85,7 +90,7 @@ final class HttpVariableHints {
             return List.of();
         }
         String selected = source.environment(buffer);
-        java.util.Set<String> envs = new java.util.LinkedHashSet<>();
+        Set<String> envs = new LinkedHashSet<>();
         for (MarkdownLint.Diagnostic d : marks) {
             envs.addAll(HttpEnvChoice.fixesFor(d.code(), selected, defined));
         }
@@ -128,8 +133,7 @@ final class HttpVariableHints {
         worker.shutdownNow();
     }
 
-    private void check(
-            EditorBuffer buffer, String text, java.util.function.Consumer<List<MarkdownLint.Diagnostic>> done) {
+    private void check(EditorBuffer buffer, String text, Consumer<List<MarkdownLint.Diagnostic>> done) {
         String env = source.environment(buffer);
         Path envDir = source.envDir(buffer); // as last read: no file access here
         Path dir = folderOf(buffer);
@@ -146,8 +150,8 @@ final class HttpVariableHints {
             } catch (Throwable unexpected) { // also an Error (a StackOverflowError on a pathological file)
                 // Never leave the previous marks standing as if they were current: clear them instead (the
                 // completion keeps the context, if that much was read).
-                java.util.logging.Logger.getLogger(HttpVariableHints.class.getName())
-                        .log(java.util.logging.Level.WARNING, "{{variable}} check failed", unexpected);
+                Logger.getLogger(HttpVariableHints.class.getName())
+                        .log(Level.WARNING, "{{variable}} check failed", unexpected);
                 marks = List.of();
             }
             HttpVariableIndex.Context checked = ctx;

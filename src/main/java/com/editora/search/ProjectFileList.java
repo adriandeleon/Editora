@@ -9,17 +9,19 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The names of a project's files and folders, listed once and then kept current, for searches that filter them
- * in memory on every keystroke instead of walking the disk again (Project Map review 3 A3).
+ * in memory on every keystroke instead of walking the disk again.
  *
  * <p>A local root is walked once through {@link ProjectWalk}: names only, nothing read, {@code .gitignore}d and
  * dependency folders pruned before they are entered when the setting asks for it, the cap counting files only.
@@ -215,7 +217,7 @@ public final class ProjectFileList {
      * Checks the list against the disk by the folders' modification times — one stat per listed folder instead of
      * a walk with a stat per file — and looks again at the direct entries of each folder modified since the list
      * was last known to be current: what something outside the editor added or removed in a folder nobody watches
-     * (a focus regain, F4 of perf review 2026-11-23). A file rewritten in place changes no folder, and no name.
+     * (a focus regain). A file rewritten in place changes no folder, and no name.
      * Blocking: off the FX thread.
      */
     public Revalidation revalidate(BooleanSupplier cancelled) {
@@ -270,8 +272,8 @@ public final class ProjectFileList {
     private boolean relookFolder(String rel) {
         Path dir = rel.isEmpty() ? root : root.resolve(rel);
         String prefix = rel.isEmpty() ? "" : rel + "/";
-        Set<String> onDisk = new java.util.HashSet<>();
-        try (java.util.stream.Stream<Path> entries = Files.list(dir)) {
+        Set<String> onDisk = new HashSet<>();
+        try (Stream<Path> entries = Files.list(dir)) {
             entries.forEach(p -> onDisk.add(prefix + p.getFileName()));
         } catch (IOException | RuntimeException unreadable) {
             return false; // gone or unreadable: its parent's look, or the next listing, says so

@@ -1,23 +1,36 @@
 package com.editora.vfs;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import com.editora.process.ExecSpec;
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
+import com.editora.process.PortForward;
 import com.editora.process.PosixShell;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.process.RemoteProcess;
 import com.editora.testkit.Await;
+import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +40,7 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.testfx.api.FxToolkit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -57,7 +71,7 @@ class SshExecTargetFxTest {
     /** The remote engine posts its connect result to the FX thread, so the toolkit has to be running. */
     @BeforeAll
     static void bootToolkit() throws Exception {
-        org.testfx.api.FxToolkit.registerPrimaryStage();
+        FxToolkit.registerPrimaryStage();
     }
 
     @TempDir
@@ -249,8 +263,8 @@ class SshExecTargetFxTest {
                         Map.of(),
                         ExecSpec.Locale.USER)
                 .withLongLived(true));
-        long child = Long.parseLong(
-                new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))
+        long child =
+                Long.parseLong(new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))
                         .readLine()
                         .strip());
         long leader = ((RemoteProcess) p).remotePid();
@@ -277,10 +291,9 @@ class SshExecTargetFxTest {
 
     @Test
     void aForwardedPortReachesAServerOnTheHostUntilItIsClosed() throws Exception {
-        try (java.net.ServerSocket onTheHost =
-                new java.net.ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress())) {
+        try (ServerSocket onTheHost = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
             Thread.ofVirtual().start(() -> {
-                try (java.net.Socket peer = onTheHost.accept()) {
+                try (Socket peer = onTheHost.accept()) {
                     peer.getOutputStream().write("from the host\n".getBytes(StandardCharsets.UTF_8));
                 } catch (IOException closed) {
                     // the test ended first
@@ -288,23 +301,20 @@ class SshExecTargetFxTest {
             });
             ExecTarget target = ExecTargets.forPath(remoteDir);
 
-            com.editora.process.PortForward forward = target.forwardLocal("127.0.0.1", onTheHost.getLocalPort());
+            PortForward forward = target.forwardLocal("127.0.0.1", onTheHost.getLocalPort());
             int local = forward.localPort();
             assertTrue(local > 0 && local != onTheHost.getLocalPort(), "a port of its own on this machine");
-            try (java.net.Socket here = new java.net.Socket(java.net.InetAddress.getLoopbackAddress(), local)) {
+            try (Socket here = new Socket(InetAddress.getLoopbackAddress(), local)) {
                 here.setSoTimeout(10_000);
                 assertEquals(
                         "from the host",
-                        new java.io.BufferedReader(
-                                        new java.io.InputStreamReader(here.getInputStream(), StandardCharsets.UTF_8))
+                        new BufferedReader(new InputStreamReader(here.getInputStream(), StandardCharsets.UTF_8))
                                 .readLine());
             }
 
             forward.close();
             forward.close(); // harmless twice
-            assertThrows(
-                    IOException.class,
-                    () -> new java.net.Socket(java.net.InetAddress.getLoopbackAddress(), local).close());
+            assertThrows(IOException.class, () -> new Socket(InetAddress.getLoopbackAddress(), local).close());
         }
         assertEquals(
                 4321, ExecTargets.local().forwardLocal("127.0.0.1", 4321).localPort(), "nothing to forward locally");
@@ -312,7 +322,7 @@ class SshExecTargetFxTest {
 
     @Test
     void listenersHearAConnectionComeUpAndGoDown() throws Exception {
-        List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> heard = new CopyOnWriteArrayList<>();
         fixture.fileSystems().addConnectionListener((authority, up) -> heard.add(authority + (up ? " up" : " down")));
         String id = fixture.connection().id();
 
@@ -334,9 +344,9 @@ class SshExecTargetFxTest {
 
     @Test
     void keepAlivesDoNotEndAnIdleConnection() throws Exception {
-        try (org.apache.sshd.client.SshClient probe = org.apache.sshd.client.SshClient.setUpDefaultClient()) {
+        try (SshClient probe = SshClient.setUpDefaultClient()) {
             RemoteFileSystems.keepAlive(probe, Duration.ofMillis(100));
-            probe.setServerKeyVerifier(org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier.INSTANCE);
+            probe.setServerKeyVerifier(AcceptAllServerKeyVerifier.INSTANCE);
             probe.start();
             RemoteConnection conn = fixture.connection();
             try (var session = probe.connect(conn.user(), conn.host(), conn.port())
@@ -361,7 +371,7 @@ class SshExecTargetFxTest {
         ExecTarget target = ExecTargets.forPath(remoteDir);
         ExecSpec program = ExecSpec.of(List.of("sleep", "600"), remoteDir, Map.of(), ExecSpec.Locale.USER)
                 .withLongLived(true);
-        List<Process> running = new java.util.ArrayList<>();
+        List<Process> running = new ArrayList<>();
         try {
             for (int i = 0; i < SshExecTarget.MAX_LONG_LIVED; i++) {
                 running.add(target.start(program));
@@ -408,14 +418,14 @@ class SshExecTargetFxTest {
     }
 
     private static boolean gone(long pid) throws InterruptedException {
-        java.util.Optional<ProcessHandle> handle = ProcessHandle.of(pid);
+        Optional<ProcessHandle> handle = ProcessHandle.of(pid);
         if (handle.isEmpty()) {
             return true;
         }
         try {
-            handle.get().onExit().get(5, java.util.concurrent.TimeUnit.SECONDS);
+            handle.get().onExit().get(5, TimeUnit.SECONDS);
             return true;
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+        } catch (ExecutionException | TimeoutException e) {
             return !handle.get().isAlive();
         }
     }

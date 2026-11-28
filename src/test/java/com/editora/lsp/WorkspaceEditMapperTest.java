@@ -1,6 +1,7 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -9,6 +10,8 @@ import org.eclipse.lsp4j.CreateFile;
 import org.eclipse.lsp4j.DeleteFile;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.RenameFile;
+import org.eclipse.lsp4j.RenameFileOptions;
 import org.eclipse.lsp4j.ResourceOperation;
 import org.eclipse.lsp4j.SnippetTextEdit;
 import org.eclipse.lsp4j.StringValue;
@@ -135,7 +138,7 @@ class WorkspaceEditMapperTest {
         var deleteThenRename = new WorkspaceEdit(List.of(
                 Either.<TextDocumentEdit, ResourceOperation>forRight(new DeleteFile(uri("/tmp/A.java"))),
                 Either.<TextDocumentEdit, ResourceOperation>forRight(
-                        new org.eclipse.lsp4j.RenameFile(uri("/tmp/B.java"), uri("/tmp/C.java")))));
+                        new RenameFile(uri("/tmp/B.java"), uri("/tmp/C.java")))));
         var textThenCreate = new WorkspaceEdit(List.of(
                 Either.<TextDocumentEdit, ResourceOperation>forLeft(docEdit("/tmp/A.java", edit(0, 0, 0, 0, "text"))),
                 Either.<TextDocumentEdit, ResourceOperation>forRight(new CreateFile(uri("/tmp/A.java")))));
@@ -157,7 +160,7 @@ class WorkspaceEditMapperTest {
                         docEdit("/tmp/old/A.java", edit(0, 8, 0, 11, "neu"))),
                 Either.<TextDocumentEdit, ResourceOperation>forRight(new CreateFile(uri("/tmp/neu/.placeholder"))),
                 Either.<TextDocumentEdit, ResourceOperation>forRight(
-                        new org.eclipse.lsp4j.RenameFile(uri("/tmp/old/A.java"), uri("/tmp/neu/A.java"))),
+                        new RenameFile(uri("/tmp/old/A.java"), uri("/tmp/neu/A.java"))),
                 Either.<TextDocumentEdit, ResourceOperation>forRight(new DeleteFile(uri("/tmp/neu/.placeholder")))));
 
         WorkspaceEditMapper.Mapped mapped = WorkspaceEditMapper.map(packageRename);
@@ -173,7 +176,7 @@ class WorkspaceEditMapperTest {
     @Test
     void renameAfterTextEditsMaps() {
         // jdtls's class-rename shape: the references' text edits, then the RenameFile — supported.
-        org.eclipse.lsp4j.RenameFile rf = new org.eclipse.lsp4j.RenameFile(uri("/tmp/A.java"), uri("/tmp/B.java"));
+        RenameFile rf = new RenameFile(uri("/tmp/A.java"), uri("/tmp/B.java"));
         WorkspaceEdit we = new WorkspaceEdit(List.of(
                 Either.forLeft(docEdit("/tmp/A.java", edit(0, 0, 0, 1, "B"))),
                 Either.<TextDocumentEdit, ResourceOperation>forRight(rf)));
@@ -188,7 +191,7 @@ class WorkspaceEditMapperTest {
     void aTextEditAfterARenameRefusesTheWholeEdit() {
         // A text edit AFTER a rename addresses the post-rename world — path remapping mid-apply is not
         // supported, so the whole edit is refused rather than applied against the wrong file.
-        org.eclipse.lsp4j.RenameFile rf = new org.eclipse.lsp4j.RenameFile(uri("/tmp/A.java"), uri("/tmp/B.java"));
+        RenameFile rf = new RenameFile(uri("/tmp/A.java"), uri("/tmp/B.java"));
         WorkspaceEdit we = new WorkspaceEdit(List.of(
                 Either.<TextDocumentEdit, ResourceOperation>forRight(rf),
                 Either.forLeft(docEdit("/tmp/B.java", edit(0, 0, 0, 1, "x")))));
@@ -197,24 +200,24 @@ class WorkspaceEditMapperTest {
 
     @Test
     void renameOverwriteOptionIsCarried() {
-        org.eclipse.lsp4j.RenameFile rf = new org.eclipse.lsp4j.RenameFile(uri("/tmp/A.java"), uri("/tmp/B.java"));
-        rf.setOptions(new org.eclipse.lsp4j.RenameFileOptions(true, false));
+        RenameFile rf = new RenameFile(uri("/tmp/A.java"), uri("/tmp/B.java"));
+        rf.setOptions(new RenameFileOptions(true, false));
         WorkspaceEdit we = new WorkspaceEdit(List.of(Either.<TextDocumentEdit, ResourceOperation>forRight(rf)));
         assertTrue(WorkspaceEditMapper.map(we).renames().get(0).overwrite());
     }
 
     @Test
     void dependentRenameGraphsAreRefusedRatherThanAppliedAsSimultaneousMoves() {
-        var first = new org.eclipse.lsp4j.RenameFile(uri("/tmp/A.java"), uri("/tmp/B.java"));
-        var second = new org.eclipse.lsp4j.RenameFile(uri("/tmp/B.java"), uri("/tmp/C.java"));
+        var first = new RenameFile(uri("/tmp/A.java"), uri("/tmp/B.java"));
+        var second = new RenameFile(uri("/tmp/B.java"), uri("/tmp/C.java"));
         WorkspaceEdit chain = new WorkspaceEdit(List.of(
                 Either.<TextDocumentEdit, ResourceOperation>forRight(first),
                 Either.<TextDocumentEdit, ResourceOperation>forRight(second)));
         WorkspaceEdit swap = new WorkspaceEdit(List.of(
                 Either.<TextDocumentEdit, ResourceOperation>forRight(
-                        new org.eclipse.lsp4j.RenameFile(uri("/tmp/A.java"), uri("/tmp/B.java"))),
+                        new RenameFile(uri("/tmp/A.java"), uri("/tmp/B.java"))),
                 Either.<TextDocumentEdit, ResourceOperation>forRight(
-                        new org.eclipse.lsp4j.RenameFile(uri("/tmp/B.java"), uri("/tmp/A.java")))));
+                        new RenameFile(uri("/tmp/B.java"), uri("/tmp/A.java")))));
 
         assertNull(WorkspaceEditMapper.map(chain));
         assertNull(WorkspaceEditMapper.map(swap));
@@ -239,13 +242,13 @@ class WorkspaceEditMapperTest {
     /** An edit with no place in the document used to be left out while the rest was applied as "done". */
     @Test
     void anEditWithoutAUsableRangeRefusesTheWholeEdit() {
-        var missingRange = new org.eclipse.lsp4j.TextEdit(); // as Gson builds one from {"newText": "LOST"}
+        var missingRange = new TextEdit(); // as Gson builds one from {"newText": "LOST"}
         missingRange.setNewText("LOST");
         var negativeLine = edit(-1, 0, 0, 1, "N");
         var negativeColumn = edit(0, 0, 0, -1, "N");
-        var halfRange = new org.eclipse.lsp4j.Range();
-        halfRange.setStart(new org.eclipse.lsp4j.Position(0, 0));
-        var missingEnd = new org.eclipse.lsp4j.TextEdit(halfRange, "E");
+        var halfRange = new Range();
+        halfRange.setStart(new Position(0, 0));
+        var missingEnd = new TextEdit(halfRange, "E");
 
         for (var bad : List.of(missingRange, negativeLine, negativeColumn, missingEnd)) {
             assertNull(
@@ -253,7 +256,7 @@ class WorkspaceEditMapperTest {
                             new WorkspaceEdit(Map.of(uri("/tmp/A.java"), List.of(edit(0, 0, 0, 1, "kept"), bad)))),
                     "refused, not dropped: " + bad);
         }
-        var withNull = new java.util.ArrayList<org.eclipse.lsp4j.TextEdit>();
+        var withNull = new ArrayList<TextEdit>();
         withNull.add(edit(0, 0, 0, 1, "kept"));
         withNull.add(null);
         assertNull(WorkspaceEditMapper.map(new WorkspaceEdit(Map.of(uri("/tmp/A.java"), withNull))));

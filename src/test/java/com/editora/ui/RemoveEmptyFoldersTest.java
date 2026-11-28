@@ -9,7 +9,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Undoing Move ▸ New package takes back the folders it made, never one with something in it (third review BT4). */
+/** Undoing Move ▸ New package takes back the folders it made, never one with something in it. */
 class RemoveEmptyFoldersTest {
 
     @Test

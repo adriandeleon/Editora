@@ -8,6 +8,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 
 import javafx.animation.PauseTransition;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -24,8 +25,10 @@ import com.editora.editops.BraceMatcher;
 import com.editora.editops.PythonDefun;
 import com.editora.editops.SelectOccurrences;
 import com.editora.editops.SexpNav;
+import com.editora.editor.CaretLook;
 import com.editora.editor.UiZoom;
 import com.editora.editor.lsp.OccurrenceHighlightOverlay;
+import com.editora.perf.OffFx;
 import com.editora.text.LanguageRegistry;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
@@ -113,7 +116,7 @@ final class MapCardMoves {
             case GO_TO_LINE -> showLineBar();
             // Searched off the FX thread, the caret moved when it lands if nothing moved (PERF-01, Pauta 6.2.0).
             case MATCHING_BRACKET ->
-                com.editora.editor.CaretLook.then(
+                CaretLook.then(
                         MOVE_SITE,
                         editor,
                         at -> BraceMatcher.jumpTarget(at.text(), at.caret(), BraceMatcher.DEFAULT_MAX_SCAN),
@@ -121,8 +124,7 @@ final class MapCardMoves {
             default -> {
                 boolean python = python();
                 boolean end = END_OF_DEFUN.equals(commandId);
-                com.editora.editor.CaretLook.then(
-                        MOVE_SITE, editor, at -> defun(at.text(), at.caret(), python, end), this::moveTo);
+                CaretLook.then(MOVE_SITE, editor, at -> defun(at.text(), at.caret(), python, end), this::moveTo);
             }
         }
         return true;
@@ -184,7 +186,7 @@ final class MapCardMoves {
         lineBar.getChildren().setAll(lineField, lineRange, lineClose);
     }
 
-    private static final javafx.css.PseudoClass MISSING = javafx.css.PseudoClass.getPseudoClass("missing");
+    private static final PseudoClass MISSING = PseudoClass.getPseudoClass("missing");
 
     /** Whether the card's Go to Line bar is open. */
     boolean lineBarShown() {
@@ -312,7 +314,7 @@ final class MapCardMoves {
         int selectionStart = editor.getSelection().getStart();
         int selectionEnd = editor.getSelection().getEnd();
         long mine = ++usesGeneration;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 USES_SITE,
                 () -> usesOf(text, caret, selectionStart, selectionEnd, language, at -> true, MAX_USES),
                 a -> {

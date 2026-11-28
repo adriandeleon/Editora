@@ -1,5 +1,7 @@
 package com.editora.github;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -62,7 +64,7 @@ class GitHubRemoteTest {
     /** G14: when gh's hosts are known they decide — an Enterprise host needs no "github" in its name. */
     @Test
     void ghsOwnHostsDecideWhenKnown() {
-        java.util.List<String> hosts = java.util.List.of("git.corp.example", "github.com");
+        List<String> hosts = List.of("git.corp.example", "github.com");
 
         assertTrue(GitHubRemote.isGitHub("https://git.corp.example/team/app.git", hosts));
         assertTrue(GitHubRemote.isGitHub("git@GIT.corp.example:team/app.git", hosts));
@@ -73,33 +75,31 @@ class GitHubRemoteTest {
 
     @Test
     void theNameHeuristicDecidesWhenGhsHostsAreUnknown() {
-        assertTrue(GitHubRemote.isGitHub("https://github.mycorp.com/team/app.git", java.util.List.of()));
+        assertTrue(GitHubRemote.isGitHub("https://github.mycorp.com/team/app.git", List.of()));
         assertTrue(GitHubRemote.isGitHub("https://github.com/o/r", null));
-        assertFalse(GitHubRemote.isGitHub("https://git.corp.example/team/app.git", java.util.List.of()));
+        assertFalse(GitHubRemote.isGitHub("https://git.corp.example/team/app.git", List.of()));
     }
 
     /** G14: any remote counts, not only origin — a fork whose GitHub remote is "upstream". */
     @Test
     void anyRemoteOnGitHubMakesTheRepositoryAGitHubOne() {
-        java.util.List<String> hosts = java.util.List.of("github.com");
+        List<String> hosts = List.of("github.com");
 
-        assertTrue(GitHubRemote.anyGitHub(
-                java.util.List.of("https://gitlab.com/me/fork.git", "github.com:org/repo.git"), hosts));
-        assertFalse(GitHubRemote.anyGitHub(java.util.List.of("https://gitlab.com/me/fork.git", ""), hosts));
-        assertFalse(GitHubRemote.anyGitHub(java.util.List.of(), hosts));
+        assertTrue(GitHubRemote.anyGitHub(List.of("https://gitlab.com/me/fork.git", "github.com:org/repo.git"), hosts));
+        assertFalse(GitHubRemote.anyGitHub(List.of("https://gitlab.com/me/fork.git", ""), hosts));
+        assertFalse(GitHubRemote.anyGitHub(List.of(), hosts));
         assertFalse(GitHubRemote.anyGitHub(null, hosts));
     }
 
     /** G1: GitHub's SSH-over-443 endpoint is github.com when gh's hosts decide. */
     @Test
     void sshOver443IsGitHub() {
-        java.util.List<String> hosts = java.util.List.of("github.com");
+        List<String> hosts = List.of("github.com");
 
         assertTrue(GitHubRemote.isGitHub("ssh://git@ssh.github.com:443/o/r.git", hosts));
-        assertEquals(
-                "github.com", GitHubRemote.hostAmong(java.util.List.of("ssh://git@ssh.github.com:443/o/r"), hosts));
-        assertEquals("", GitHubRemote.hostAmong(java.util.List.of("https://gitlab.com/o/r"), hosts));
-        assertEquals("", GitHubRemote.hostAmong(java.util.List.of("https://github.com/o/r"), java.util.List.of()));
+        assertEquals("github.com", GitHubRemote.hostAmong(List.of("ssh://git@ssh.github.com:443/o/r"), hosts));
+        assertEquals("", GitHubRemote.hostAmong(List.of("https://gitlab.com/o/r"), hosts));
+        assertEquals("", GitHubRemote.hostAmong(List.of("https://github.com/o/r"), List.of()));
     }
 
     /**
@@ -108,31 +108,27 @@ class GitHubRemoteTest {
      */
     @Test
     void aRefusedHostStopsGhOnlyWhereGhWouldUseIt() {
-        java.util.List<String> hosts = java.util.List.of("github.com");
-        java.util.List<String> rejected = java.util.List.of("ghe.corp");
-        java.util.List<String> names = java.util.List.of("origin", "origin", "upstream", "upstream");
-        java.util.List<String> fork = java.util.List.of(
+        List<String> hosts = List.of("github.com");
+        List<String> rejected = List.of("ghe.corp");
+        List<String> names = List.of("origin", "origin", "upstream", "upstream");
+        List<String> fork = List.of(
                 "git@ghe.corp:me/r.git",
                 "git@ghe.corp:me/r.git",
                 "https://github.com/o/r.git",
                 "https://github.com/o/r.git");
         assertEquals("", GitHubRemote.refusedHost(names, fork, hosts, rejected), "gh uses upstream, on github.com");
-        java.util.List<String> swapped = java.util.List.of("upstream", "upstream", "origin", "origin");
+        List<String> swapped = List.of("upstream", "upstream", "origin", "origin");
         assertEquals("ghe.corp", GitHubRemote.refusedHost(swapped, fork, hosts, rejected), "gh would use upstream");
         assertEquals(
                 "ghe.corp",
-                GitHubRemote.refusedHost(
-                        java.util.List.of("origin"), java.util.List.of("git@ghe.corp:me/r.git"), hosts, rejected),
+                GitHubRemote.refusedHost(List.of("origin"), List.of("git@ghe.corp:me/r.git"), hosts, rejected),
                 "no remote on a signed-in host");
-        assertEquals(
-                "",
-                GitHubRemote.refusedHost(names, fork, hosts, java.util.List.of()),
-                "no refused host, nothing refused");
+        assertEquals("", GitHubRemote.refusedHost(names, fork, hosts, List.of()), "no refused host, nothing refused");
         assertEquals(
                 "",
                 GitHubRemote.refusedHost(
-                        java.util.List.of("origin", "mirror"),
-                        java.util.List.of("https://github.com/o/r.git", "git@ghe.corp:me/r.git"),
+                        List.of("origin", "mirror"),
+                        List.of("https://github.com/o/r.git", "git@ghe.corp:me/r.git"),
                         hosts,
                         rejected),
                 "origin comes before any other name");

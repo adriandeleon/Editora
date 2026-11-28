@@ -2,11 +2,16 @@ package com.editora.history;
 
 import java.lang.reflect.Field;
 import java.nio.file.Path;
+import java.util.AbstractMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
+import com.editora.config.HistoryRevision;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -90,18 +95,12 @@ class HistoryGcThrottleTest {
         HistoryService service = new HistoryService(new HistoryBlobStore(dir));
         try {
             var policy = new HistoryRetention.RetentionPolicy(50, 30L * 86_400_000L, 50L * 1024 * 1024);
-            java.util.Map<String, java.util.Map<String, java.util.List<com.editora.config.HistoryRevision>>> broken =
-                    new java.util.AbstractMap<>() {
-                        @Override
-                        public Set<
-                                        Entry<
-                                                String,
-                                                java.util.Map<
-                                                        String, java.util.List<com.editora.config.HistoryRevision>>>>
-                                entrySet() {
-                            throw new IllegalStateException("an index that cannot be walked");
-                        }
-                    };
+            Map<String, Map<String, List<HistoryRevision>>> broken = new AbstractMap<>() {
+                @Override
+                public Set<Entry<String, Map<String, List<HistoryRevision>>>> entrySet() {
+                    throw new IllegalStateException("an index that cannot be walked");
+                }
+            };
             assertTrue(service.claimSweep(policy));
             boolean[] called = new boolean[1];
             service.sweep(broken, policy, 0, evicted -> called[0] = true);
@@ -121,7 +120,7 @@ class HistoryGcThrottleTest {
         HistoryService service = new HistoryService(store, clock::get);
         try {
             int[] asked = new int[1];
-            java.util.function.Supplier<Set<String>> live = () -> {
+            Supplier<Set<String>> live = () -> {
                 asked[0]++;
                 return Set.of();
             };

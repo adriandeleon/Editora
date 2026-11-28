@@ -28,7 +28,7 @@ class MavenClasspathTest {
         assertTrue(argv.contains("-Dmdep.pathSeparator=" + File.pathSeparator));
     }
 
-    /** The executable is the caller's — the project's wrapper, or the Settings override as typed (review D3). */
+    /** The executable is the caller's — the project's wrapper, or the Settings override as typed. */
     @Test
     void theExecutableIsTheCallersArgvPrefix() {
         List<String> wrapper =
@@ -44,7 +44,7 @@ class MavenClasspathTest {
                 override.subList(0, 7));
     }
 
-    /** A program's classpath carries the runtime scope only; a test class gets the test scope (review D6). */
+    /** A program's classpath carries the runtime scope only; a test class gets the test scope. */
     @Test
     void theScopeChoosesThePhaseAndTheDependencyScope() {
         List<String> runtime = MavenClasspath.argv(MVN, Path.of("/tmp/cp.txt"), MavenClasspath.Scope.RUNTIME);
@@ -92,7 +92,7 @@ class MavenClasspathTest {
         assertTrue(argv.contains("-Dmdep.outputFile=" + out));
     }
 
-    /** The tasks tree's profiles and flags go along; its reactor switch does not — a launch picks its own module (review D13). */
+    /** The tasks tree's profiles and flags go along; its reactor switch does not — a launch picks its own module. */
     @Test
     void theToggleArgsKeepProfilesAndFlagsButNotTheReactorSelection() {
         List<String> toggles = List.of("-f", "/repo/pom.xml", "-pl", "app", "-am", "-Pdev,ci", "-o");

@@ -1,15 +1,25 @@
 package com.editora.ui;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntFunction;
+import java.util.stream.Collectors;
 
+import javafx.animation.AnimationTimer;
+import javafx.event.ActionEvent;
+import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -19,7 +29,10 @@ import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Paint;
 import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
@@ -27,10 +40,15 @@ import com.editora.config.Breakpoint;
 import com.editora.dap.DapClient;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
+import com.editora.dap.DapTestSettings;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.debug.BreakpointManager;
 import com.editora.editor.debug.BreakpointManager.LiveState;
+import org.eclipse.lsp4j.debug.BreakpointNotVerifiedReason;
+import org.eclipse.lsp4j.debug.ExceptionInfoResponse;
+import org.eclipse.lsp4j.debug.SetBreakpointsArguments;
+import org.eclipse.lsp4j.debug.SourceBreakpoint;
 import org.eclipse.lsp4j.debug.VariablesArguments;
 import org.eclipse.lsp4j.debug.VariablesArgumentsFilter;
 import org.fxmisc.richtext.CodeArea;
@@ -76,10 +94,10 @@ class DebugUiFlowFxTest {
         FxTestSupport.runOnFx(() -> {
             fx.shared.getSettings().setDebugSupport(true);
             fx.shared.getSettings().setPythonDebugEnabled(true);
-            com.editora.dap.DapTestSettings.set(manager, "enabled", true);
-            com.editora.dap.DapTestSettings.set(manager, "pythonEnabled", true);
-            com.editora.dap.DapTestSettings.set(manager, "pythonAvailable", true);
-            com.editora.dap.DapTestSettings.set(
+            DapTestSettings.set(manager, "enabled", true);
+            DapTestSettings.set(manager, "pythonEnabled", true);
+            DapTestSettings.set(manager, "pythonAvailable", true);
+            DapTestSettings.set(
                     manager,
                     "pythonCommand",
                     fx.configDir.resolve("no-such-python").toString());
@@ -397,7 +415,7 @@ class DebugUiFlowFxTest {
                     FakeDebugAdapter.Session.frame(2, "work", util.toString(), 3));
             List<Integer> tabCounts = new ArrayList<>();
             int before = FxTestSupport.callOnFx(() -> tabs().size());
-            javafx.animation.AnimationTimer watch = new javafx.animation.AnimationTimer() {
+            AnimationTimer watch = new AnimationTimer() {
                 @Override
                 public void handle(long now) {
                     tabCounts.add(tabs().size()); // every pulse: a tab that flashes open is seen
@@ -411,15 +429,15 @@ class DebugUiFlowFxTest {
                     () -> stack().getSelectionModel().getSelectedIndex() == 1);
             await("no execution line", () -> !execLines(b).isEmpty());
             assertEquals(List.of(2), execLines(b));
-            // A jdt:// frame is library code jdtls can show, not "no source" (review 2, B107).
+            // A jdt:// frame is library code jdtls can show, not "no source".
             assertEquals(tr("status.debug.stoppedInLibrary", "Thread.join"), status());
 
             // The frame itself stays selectable: its variables load, nothing is opened, nothing fails.
-            int scopes = java.util.Collections.frequency(session.requests, "scopes");
+            int scopes = Collections.frequency(session.requests, "scopes");
             FxTestSupport.runOnFx(() -> stack().getSelectionModel().select(0));
             await(
                     "the source-less frame's variables were not requested",
-                    () -> java.util.Collections.frequency(session.requests, "scopes") > scopes);
+                    () -> Collections.frequency(session.requests, "scopes") > scopes);
             // B5: a jdt:// frame asks jdtls for the class's source; with none to give (no jdtls here) it says so
             assertEquals(tr("status.lsp.libraryUnavailable"), status());
             assertEquals(List.of(), execLines(b), "the line of another frame is not where this one is");
@@ -475,7 +493,7 @@ class DebugUiFlowFxTest {
             TextField eval = FxTestSupport.field(panel, "evalInput");
             FxTestSupport.runOnFx(() -> {
                 eval.setText("bad + 1");
-                eval.fireEvent(new javafx.event.ActionEvent());
+                eval.fireEvent(new ActionEvent());
             });
             await("the evaluation error never arrived", () -> console().contains("Cannot evaluate"));
             assertTrue(console().contains("error: Cannot evaluate: bad + 1\n"), console());
@@ -667,7 +685,7 @@ class DebugUiFlowFxTest {
             FxTestSupport.runOnFx(manager::resume);
             awaitState(DapManager.State.RUNNING);
             assertEquals(List.of(), execLines(b));
-            int scopes = java.util.Collections.frequency(session.requests, "scopes");
+            int scopes = Collections.frequency(session.requests, "scopes");
             int variables = session.variableRequests.size();
             FxTestSupport.runOnFx(() -> {
                 stack().getSelectionModel().select(1);
@@ -679,7 +697,7 @@ class DebugUiFlowFxTest {
             session.awaitDelivered();
             FxTestSupport.drainFx();
             assertEquals(List.of(), execLines(b), "a running program is not 'here'");
-            assertEquals(scopes, java.util.Collections.frequency(session.requests, "scopes"));
+            assertEquals(scopes, Collections.frequency(session.requests, "scopes"));
             assertEquals(variables, session.variableRequests.size(), "a dead reference is not asked for");
         }
     }
@@ -730,7 +748,7 @@ class DebugUiFlowFxTest {
             Stage stage = FxTestSupport.field(fx.controller, "stage");
             Node focused = stage.getScene().getFocusOwner();
             assertTrue(focused instanceof TextField, "the form is open: " + focused);
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     focused, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
         });
         FxTestSupport.drainFx();
@@ -747,7 +765,7 @@ class DebugUiFlowFxTest {
             Stage stage = FxTestSupport.field(fx.controller, "stage");
             TextField condition = (TextField) stage.getScene().getFocusOwner();
             condition.setText("x > 1");
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     condition, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
         });
         await(
@@ -892,11 +910,11 @@ class DebugUiFlowFxTest {
             });
             FxTestSupport.drainFx();
             CodeArea area = FxTestSupport.field(panel, "console");
-            List<javafx.scene.paint.Paint> fills = FxTestSupport.callOnFx(() -> {
+            List<Paint> fills = FxTestSupport.callOnFx(() -> {
                 area.applyCss();
                 area.layout();
-                javafx.scene.paint.Paint plain = null;
-                javafx.scene.paint.Paint error = null;
+                Paint plain = null;
+                Paint error = null;
                 for (Node n : area.lookupAll(".text")) {
                     if (n instanceof Text t && t.getText().contains("line")) {
                         if (t.getStyleClass().contains("run-stderr")) {
@@ -906,7 +924,7 @@ class DebugUiFlowFxTest {
                         }
                     }
                 }
-                return java.util.Arrays.asList(plain, error);
+                return Arrays.asList(plain, error);
             });
             assertTrue(fills.get(0) != null && fills.get(1) != null, "both lines are on screen: " + fills);
             assertNotEquals(fills.get(0), fills.get(1), "stderr must not be drawn in the stdout ink");
@@ -916,16 +934,13 @@ class DebugUiFlowFxTest {
     @Test
     void thePanelSaysWhatItCannotDoInsteadOfIgnoringTheUser() throws Exception {
         List<String> evaluated = new ArrayList<>();
-        DebugPanel idle = FxTestSupport.callOnFx(() ->
-                new DebugPanel((DebugPanel.Actions) java.lang.reflect.Proxy.newProxyInstance(
-                        DebugPanel.Actions.class.getClassLoader(),
-                        new Class[] {DebugPanel.Actions.class},
-                        (p, m, a) -> {
-                            if (m.getName().equals("evaluate")) {
-                                evaluated.add((String) a[0]);
-                            }
-                            return null;
-                        })));
+        DebugPanel idle = FxTestSupport.callOnFx(() -> new DebugPanel((DebugPanel.Actions) Proxy.newProxyInstance(
+                DebugPanel.Actions.class.getClassLoader(), new Class[] {DebugPanel.Actions.class}, (p, m, a) -> {
+                    if (m.getName().equals("evaluate")) {
+                        evaluated.add((String) a[0]);
+                    }
+                    return null;
+                })));
         FxTestSupport.runOnFx(() -> {
             TreeView<DebugPanel.VarRow> variables = FxTestSupport.field(idle, "variables");
             CodeArea console = FxTestSupport.field(idle, "console");
@@ -947,8 +962,8 @@ class DebugUiFlowFxTest {
             // D3-8: Enter while the program runs evaluates nothing — and now says so, once.
             idle.setState(DapManager.State.RUNNING);
             eval.setText("hello");
-            eval.fireEvent(new javafx.event.ActionEvent());
-            eval.fireEvent(new javafx.event.ActionEvent());
+            eval.fireEvent(new ActionEvent());
+            eval.fireEvent(new ActionEvent());
             assertEquals(List.of(), evaluated);
             assertEquals(tr("debugpanel.evalNeedsPause") + "\n", console.getText());
             assertEquals("hello", eval.getText());
@@ -968,10 +983,9 @@ class DebugUiFlowFxTest {
     // --- D3-16: what the adapter says about a breakpoint -------------------------------------------------------
 
     private static List<org.eclipse.lsp4j.debug.Breakpoint> answer(
-            org.eclipse.lsp4j.debug.SetBreakpointsArguments args,
-            java.util.function.IntFunction<org.eclipse.lsp4j.debug.Breakpoint> forLine1) {
+            SetBreakpointsArguments args, IntFunction<org.eclipse.lsp4j.debug.Breakpoint> forLine1) {
         List<org.eclipse.lsp4j.debug.Breakpoint> out = new ArrayList<>();
-        for (org.eclipse.lsp4j.debug.SourceBreakpoint sb : args.getBreakpoints()) {
+        for (SourceBreakpoint sb : args.getBreakpoints()) {
             out.add(forLine1.apply(sb.getLine()));
         }
         return out;
@@ -998,13 +1012,13 @@ class DebugUiFlowFxTest {
             // every mark sits at the same height and the order is that of their glyphs' sizes.
             b.getNode().layout();
             List<Node> marks = new ArrayList<>(b.getNode().lookupAll(".breakpoint-marker"));
-            marks.sort(java.util.Comparator.comparingDouble(
+            marks.sort(Comparator.comparingDouble(
                     n -> n.localToScene(n.getBoundsInLocal()).getMinY()));
             return marks.stream()
                     .map(n -> n.getStyleClass().stream()
                             .filter(c -> c.startsWith("breakpoint-") && !c.equals("breakpoint-marker"))
                             .sorted()
-                            .collect(java.util.stream.Collectors.joining(" ")))
+                            .collect(Collectors.joining(" ")))
                     .toList();
         });
     }
@@ -1084,7 +1098,7 @@ class DebugUiFlowFxTest {
                         FakeDebugAdapter.Session.breakpoint(10 + line1, line1 != 5, line1, null);
                 if (line1 == 5) {
                     bp.setMessage("Breakpoint added to invalid line.");
-                    bp.setReason(org.eclipse.lsp4j.debug.BreakpointNotVerifiedReason.FAILED);
+                    bp.setReason(BreakpointNotVerifiedReason.FAILED);
                 }
                 return bp;
             });
@@ -1185,7 +1199,7 @@ class DebugUiFlowFxTest {
         Path util = file("util.py", UTIL);
         open(util);
         try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
-            org.eclipse.lsp4j.debug.ExceptionInfoResponse info = new org.eclipse.lsp4j.debug.ExceptionInfoResponse();
+            ExceptionInfoResponse info = new ExceptionInfoResponse();
             info.setExceptionId("java.lang.IllegalStateException");
             info.setDescription("\"java.lang.IllegalStateException: boom\""); // as java-debug 0.53 sends it
             adapter.exceptionInfo = info;
@@ -1252,18 +1266,18 @@ class DebugUiFlowFxTest {
     void variableRowsUseTheEditorsSyntaxColours() throws Exception {
         FxTestSupport.callOnFx(() -> {
             DebugPanel.VarRow row = new DebugPanel.VarRow("s", "'hi'", "str", 0, 1, DebugPanel.Kind.VARIABLE);
-            javafx.scene.text.TextFlow flow = (javafx.scene.text.TextFlow)
-                    FxTestSupport.call(panel, "renderRow", new Class[] {DebugPanel.VarRow.class}, row);
-            javafx.scene.text.Text string = new javafx.scene.text.Text("'x'");
+            TextFlow flow =
+                    (TextFlow) FxTestSupport.call(panel, "renderRow", new Class[] {DebugPanel.VarRow.class}, row);
+            Text string = new Text("'x'");
             string.getStyleClass().addAll("text", "string"); // what the editor draws a string in
-            javafx.scene.text.Text plain = new javafx.scene.text.Text("x");
+            Text plain = new Text("x");
             // A scene styled like the window's (the Debug window may be closed, or detached into its own).
-            javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(flow, string, plain);
+            VBox box = new VBox(flow, string, plain);
             box.getStyleClass().add("debug-panel");
             Stage stage = FxTestSupport.field(fx.controller, "stage");
-            new javafx.scene.Scene(box).getStylesheets().setAll(stage.getScene().getStylesheets());
+            new Scene(box).getStylesheets().setAll(stage.getScene().getStylesheets());
             box.applyCss();
-            List<javafx.scene.Node> runs = flow.getChildren();
+            List<Node> runs = flow.getChildren();
             assertEquals(
                     List.of("text", "variable", DebugPanel.TOKEN),
                     List.copyOf(runs.get(0).getStyleClass()));
@@ -1273,12 +1287,12 @@ class DebugUiFlowFxTest {
             assertEquals(
                     List.of("text", "type", DebugPanel.TOKEN),
                     List.copyOf(runs.get(3).getStyleClass()));
-            assertEquals(string.getFill(), ((javafx.scene.text.Text) runs.get(2)).getFill());
-            assertNotEquals(plain.getFill(), ((javafx.scene.text.Text) runs.get(2)).getFill());
+            assertEquals(string.getFill(), ((Text) runs.get(2)).getFill());
+            assertNotEquals(plain.getFill(), ((Text) runs.get(2)).getFill());
             // Review 2 C111: on a UI theme and an editor theme of opposite lightness the token colours give way.
             DebugPanel.setPlainValueColours(box, true);
             box.applyCss();
-            assertNotEquals(string.getFill(), ((javafx.scene.text.Text) runs.get(2)).getFill());
+            assertNotEquals(string.getFill(), ((Text) runs.get(2)).getFill());
             return null;
         });
     }
@@ -1286,8 +1300,8 @@ class DebugUiFlowFxTest {
     /** The style classes of the value part of a rendered variables row. */
     private List<String> valueClasses(DebugPanel.VarRow row) throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            javafx.scene.text.TextFlow flow = (javafx.scene.text.TextFlow)
-                    FxTestSupport.call(panel, "renderRow", new Class[] {DebugPanel.VarRow.class}, row);
+            TextFlow flow =
+                    (TextFlow) FxTestSupport.call(panel, "renderRow", new Class[] {DebugPanel.VarRow.class}, row);
             return List.copyOf(flow.getChildren().get(2).getStyleClass());
         });
     }

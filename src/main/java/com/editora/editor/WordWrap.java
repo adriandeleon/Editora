@@ -2,6 +2,7 @@ package com.editora.editor;
 
 import java.util.function.Consumer;
 
+import com.editora.config.Settings;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -104,7 +105,7 @@ public final class WordWrap {
 
     /** Markdown and plain text: the languages whose lines are paragraphs. */
     public static boolean isProse(@Nullable String language) {
-        return com.editora.config.Settings.isProseLanguage(language);
+        return Settings.isProseLanguage(language);
     }
 
     private void apply() {

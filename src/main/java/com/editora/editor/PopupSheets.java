@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * already inherits its owner's stylesheets (app, syntax and the editor-theme override), but a node's own
  * stylesheets win over its scene's: the hover card and the completion documentation pane added the light {@code
  * syntax.css} on their content, so in a dark theme the code in them took the light palette and plain identifiers
- * were drawn near-black on the dark card (JS review B107, seen in TypeScript hovers). The owner scene's other
+ * were drawn near-black on the dark card (seen in TypeScript hovers). The owner scene's other
  * stylesheets — the editor theme — go after the node's own, so they win again.
  */
 public final class PopupSheets {

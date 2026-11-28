@@ -87,7 +87,7 @@ interface JdtLanguageServer extends LanguageServer {
 
     /**
      * Links of a {@code type} from a position, {@code superImplementation} for Go to Super Method: a list of
-     * {@code {uri, range, displayName, kind}}. Undeclared, its answer reached the session as null (seventh review BR1).
+     * {@code {uri, range, displayName, kind}}. Undeclared, its answer reached the session as null.
      */
     @JsonRequest("java/findLinks")
     CompletableFuture<JsonElement> findLinks(Object params);

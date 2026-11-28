@@ -1,11 +1,14 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import javafx.collections.ObservableList;
@@ -17,17 +20,24 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
+import javafx.scene.text.Text;
 import javafx.stage.Stage;
 
+import com.editora.ai.AiProvider;
 import com.editora.build.BuildTool;
 import com.editora.config.Abbreviation;
 import com.editora.config.Settings;
+import com.editora.i18n.Messages;
 import com.editora.macro.Macro;
 import com.editora.macro.MacroService;
 import com.editora.macro.MacroStep;
 import com.editora.template.Template;
+import com.editora.template.TemplateRegistry;
 import com.editora.vfs.RemoteConnection;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -98,8 +108,8 @@ class SettingsFollowUpsFxTest {
     private static void delete(Path file) {
         try {
             Files.deleteIfExists(file);
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -109,8 +119,8 @@ class SettingsFollowUpsFxTest {
         }
         try (var st = Files.list(dir)) {
             return st.map(p -> p.getFileName().toString()).sorted().toList();
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -158,7 +168,7 @@ class SettingsFollowUpsFxTest {
             SettingsWindow w = FxTestSupport.callOnFx(() -> {
                 SettingsWindow shown = shown(fx.controller);
                 ComboBox<String> provider = SettingsRig.control(shown, "aiProviderCombo");
-                var ai = com.editora.ai.AiProvider.from(provider.getValue());
+                var ai = AiProvider.from(provider.getValue());
                 Map<BuildTool, TextField> buildTools = FxTestSupport.field(shown, "buildToolCommandFields");
                 fields.put("typst", SettingsRig.control(shown, "typstPathField"));
                 stored.put("typst", s::getTypstPath);
@@ -319,7 +329,7 @@ class SettingsFollowUpsFxTest {
                             FxTestSupport.field(FxTestSupport.field(w, "remoteSites"), "list");
                     siteList.getSelectionModel().select(0);
                     List<TextField> remote = all(
-                            all(page(w, "REMOTE"), javafx.scene.layout.GridPane.class, new ArrayList<>())
+                            all(page(w, "REMOTE"), GridPane.class, new ArrayList<>())
                                     .get(0),
                             TextField.class,
                             new ArrayList<>());
@@ -352,7 +362,7 @@ class SettingsFollowUpsFxTest {
                             "/var/www"));
                     assertEquals("staging.example.or", host.getText());
                     host.setText("staging.example.org");
-                    host.getOnAction().handle(new javafx.event.ActionEvent());
+                    host.getOnAction().handle(new ActionEvent());
                     RemoteConnection saved = fx.shared.getConnections().stream()
                             .filter(c -> "staging.example.org".equals(c.host()))
                             .findFirst()
@@ -370,7 +380,7 @@ class SettingsFollowUpsFxTest {
                     ObservableList<Abbreviation> abbrevs = editor.items;
                     ListView<Abbreviation> abbrevList = editor.list;
                     abbrevList.getSelectionModel().select(0);
-                    javafx.scene.control.TextArea expansion = editor.expansion;
+                    TextArea expansion = editor.expansion;
                     assertEquals("by the way", expansion.getText(), "precondition");
                     expansion.setText("by the way, ");
                     expansion.positionCaret(12);
@@ -387,7 +397,7 @@ class SettingsFollowUpsFxTest {
                             abbrevList.getSelectionModel().getSelectedItem().getAbbreviation());
                     assertEquals("by the way, ", expansion.getText(), "what was being typed is still there");
                     assertEquals(12, expansion.getCaretPosition());
-                    editor.abbrev.fireEvent(new javafx.event.ActionEvent()); // Enter applies the form
+                    editor.abbrev.fireEvent(new ActionEvent()); // Enter applies the form
                     assertTrue(fx.shared.getAbbreviations().stream()
                             .anyMatch(a -> a.getAbbreviation().equals("btw")
                                     && a.getExpansion().equals("by the way, ")));
@@ -415,11 +425,8 @@ class SettingsFollowUpsFxTest {
                     @SuppressWarnings("unchecked")
                     ListView<Template> list = (ListView<Template>)
                             all(pg, ListView.class, new ArrayList<>()).get(0);
-                    List<TextField> tfs = all(
-                            all(pg, javafx.scene.layout.GridPane.class, new ArrayList<>())
-                                    .get(0),
-                            TextField.class,
-                            new ArrayList<>());
+                    List<TextField> tfs =
+                            all(all(pg, GridPane.class, new ArrayList<>()).get(0), TextField.class, new ArrayList<>());
                     TextField name = tfs.get(1);
                     TextField description = tfs.get(2);
                     TextField language = tfs.get(3);
@@ -444,18 +451,17 @@ class SettingsFollowUpsFxTest {
                     language.setText(" java");
                     language.fireEvent(new ActionEvent()); // Enter applies it (there is no Save button)
                     assertEquals(List.of(), names(dir), "whitespace the save trims away is not an edit");
-                    java.util.Set<String> userIds = SettingsRig.control(w, "templateUserIds");
+                    Set<String> userIds = SettingsRig.control(w, "templateUserIds");
                     assertFalse(userIds.contains("two-line"), "still a bundled template");
 
                     name.setText("Two Lines");
                     name.fireEvent(new ActionEvent());
                     assertEquals(List.of("two-line.json"), names(dir), "a real edit makes the user override");
-                    Template saved = SettingsRig.<com.editora.template.TemplateRegistry>control(w, "templateRegistry")
-                            .userTemplates()
-                            .stream()
-                            .filter(t -> t.id().equals("two-line"))
-                            .findFirst()
-                            .orElseThrow();
+                    Template saved =
+                            SettingsRig.<TemplateRegistry>control(w, "templateRegistry").userTemplates().stream()
+                                    .filter(t -> t.id().equals("two-line"))
+                                    .findFirst()
+                                    .orElseThrow();
                     assertEquals("Two Lines", saved.name());
                     assertEquals(
                             "First line\nsecond line", saved.description(), "the untouched description is kept whole");
@@ -496,7 +502,7 @@ class SettingsFollowUpsFxTest {
         return (Label) macroKeybindingRow(w).getChildren().get(0);
     }
 
-    private static javafx.scene.layout.Pane macroKeybindingRow(SettingsWindow w) {
+    private static Pane macroKeybindingRow(SettingsWindow w) {
         MacroSettingsPane pane = SettingsRig.control(w, "macroPane");
         return pane.keybindingRow();
     }
@@ -568,7 +574,7 @@ class SettingsFollowUpsFxTest {
                             .findFirst()
                             .orElseThrow()
                             .fire();
-                    javafx.scene.layout.Pane row = macroKeybindingRow(w);
+                    Pane row = macroKeybindingRow(w);
                     Node capture = row.getChildren().get(0);
                     assertTrue(capture instanceof TextField);
                     ComboBox<String> keymap = SettingsRig.control(w, "keymapCombo");
@@ -693,8 +699,8 @@ class SettingsFollowUpsFxTest {
                             - search.getInsets().getRight();
                     assertTrue(room > 100, "the field was laid out: " + room);
                     for (String lang : List.of("en", "de", "es", "fr", "it", "pt")) {
-                        com.editora.i18n.Messages.init(lang);
-                        javafx.scene.text.Text prompt = new javafx.scene.text.Text(tr("settings.search.prompt"));
+                        Messages.init(lang);
+                        Text prompt = new Text(tr("settings.search.prompt"));
                         prompt.setFont(search.getFont());
                         double width = prompt.getLayoutBounds().getWidth();
                         // The prompt stays visible while the field has the focus, which it has when the window
@@ -704,7 +710,7 @@ class SettingsFollowUpsFxTest {
                                 lang + ": '" + prompt.getText() + "' is " + width + "px in a " + room + "px field");
                     }
                 } finally {
-                    com.editora.i18n.Messages.init("en");
+                    Messages.init("en");
                     hide(w);
                 }
             });
@@ -713,7 +719,7 @@ class SettingsFollowUpsFxTest {
 
     @Test
     void theRemoteKeyFileFieldKeepsAUsableWidthInGermanAtTheSmallestSize() throws Exception {
-        com.editora.i18n.Messages.init("de"); // the pages are built with the window, in the language of the moment
+        Messages.init("de"); // the pages are built with the window, in the language of the moment
         try (var fx = FxWindowFixture.create()) {
             SettingsWindow w = FxTestSupport.field(fx.controller, "settingsWindow");
             FxTestSupport.runOnFx(() -> {
@@ -763,7 +769,7 @@ class SettingsFollowUpsFxTest {
                 FxTestSupport.runOnFx(() -> hide(w));
             }
         } finally {
-            com.editora.i18n.Messages.init("en");
+            Messages.init("en");
         }
     }
     /**

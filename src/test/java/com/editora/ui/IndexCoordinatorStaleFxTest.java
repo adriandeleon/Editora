@@ -2,10 +2,13 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -29,10 +32,10 @@ class IndexCoordinatorStaleFxTest {
     }
 
     private static IndexCoordinator coordinator(Path root) throws Exception {
-        com.editora.config.Settings settings = new com.editora.config.Settings();
+        Settings settings = new Settings();
         CoordinatorHostStub host = new CoordinatorHostStub() {
             @Override
-            public com.editora.config.Settings settings() {
+            public Settings settings() {
                 return settings;
             }
         };
@@ -62,7 +65,7 @@ class IndexCoordinatorStaleFxTest {
 
     /** Lets the index worker finish what was queued, then the FX callback it posted. */
     private static void settle(IndexCoordinator c) throws Exception {
-        java.util.concurrent.ExecutorService worker = FxTestSupport.field(c, "worker");
+        ExecutorService worker = FxTestSupport.field(c, "worker");
         worker.submit(() -> {}).get(20, TimeUnit.SECONDS);
         FxTestSupport.drainFx();
     }
@@ -164,8 +167,7 @@ class IndexCoordinatorStaleFxTest {
     /** F5: a stale index re-walks by stamp, so a checkout costs a read of only the files it changed. */
     @Test
     void aStaleReWalkReadsOnlyTheChangedFiles(@TempDir Path root) throws Exception {
-        java.nio.file.attribute.FileTime old =
-                java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000);
+        FileTime old = FileTime.fromMillis(System.currentTimeMillis() - 60_000);
         for (String name : List.of("One", "Two", "Three")) {
             Files.setLastModifiedTime(Files.writeString(root.resolve(name + ".java"), "class " + name + " {}\n"), old);
         }

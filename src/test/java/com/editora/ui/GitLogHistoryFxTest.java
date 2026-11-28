@@ -2,17 +2,23 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Tab;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.layout.HBox;
 
 import com.editora.command.CommandRegistry;
+import com.editora.git.GitFormat;
 import com.editora.git.GitLog;
 import com.editora.git.GitService.CommitFile;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -180,12 +186,12 @@ class GitLogHistoryFxTest {
             // Eight commits in pages of three all fit on screen, so the end of the loaded rows is always in
             // view: the pages follow one another without a click until the history is exhausted.
             Log log = Log.open(async, repo, repo.root.resolve("work.txt"), 3, true);
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     FxTestSupport.unchecked(() -> {
                         log.settle();
                         return log.subjects().size() >= 8;
                     }),
-                    java.time.Duration.ofSeconds(5));
+                    Duration.ofSeconds(5));
             assertEquals(commitSubjects(8, 1), log.subjects());
             assertFalse(FxTestSupport.callOnFx(log.panel::hasMore));
         }
@@ -353,14 +359,14 @@ class GitLogHistoryFxTest {
     private static Object awaitTab(MainController controller, Class<?> type) throws Exception {
         EditorArea area = FxTestSupport.field(controller, "editorArea");
         Object[] found = {null};
-        com.editora.testkit.Await.holdsWithin(
+        Await.holdsWithin(
                 FxTestSupport.fxCondition(() -> {
                     Tab selected = area.selectedTab();
                     Object data = selected == null ? null : selected.getUserData();
                     found[0] = type.isInstance(data) ? data : null;
                     return found[0] != null;
                 }),
-                java.time.Duration.ofSeconds(6));
+                Duration.ofSeconds(6));
         return found[0];
     }
 
@@ -380,8 +386,8 @@ class GitLogHistoryFxTest {
                     () -> FxTestSupport.<Label>field(log.panel, "detailsHash").getText());
             String author = FxTestSupport.callOnFx(
                     () -> FxTestSupport.<Label>field(log.panel, "detailsAuthor").getText());
-            String message = FxTestSupport.callOnFx(
-                    () -> FxTestSupport.<javafx.scene.control.TextInputControl>field(log.panel, "detailsMessage")
+            String message =
+                    FxTestSupport.callOnFx(() -> FxTestSupport.<TextInputControl>field(log.panel, "detailsMessage")
                             .getText());
             assertEquals(head, hash, "the full hash");
             assertTrue(author.contains("Editora Test <editora-test@example.invalid>"), author);
@@ -390,11 +396,10 @@ class GitLogHistoryFxTest {
             assertEquals("Subject line\n\nBody paragraph\nsecond line.", message, "the whole message, not the subject");
 
             // The parent is a link to its row.
-            javafx.scene.layout.HBox parents =
-                    FxTestSupport.callOnFx(() -> FxTestSupport.field(log.panel, "detailsParents"));
+            HBox parents = FxTestSupport.callOnFx(() -> FxTestSupport.field(log.panel, "detailsParents"));
             log.onFx(() -> parents.getChildren().stream()
-                    .filter(n -> n instanceof javafx.scene.control.Hyperlink)
-                    .map(n -> (javafx.scene.control.Hyperlink) n)
+                    .filter(n -> n instanceof Hyperlink)
+                    .map(n -> (Hyperlink) n)
                     .findFirst()
                     .orElseThrow()
                     .fire());
@@ -429,7 +434,7 @@ class GitLogHistoryFxTest {
             DirectoryReviewPane review = (DirectoryReviewPane) awaitTab(log.fx.controller, DirectoryReviewPane.class);
             assertNotNull(review, "the commit opened as a review (status: " + log.echo() + ")");
             assertEquals(List.of("a.txt", "b.txt", "c.txt", "renamed.txt"), labels(review));
-            assertEquals(tr("diff.title.commitReview", com.editora.git.GitFormat.shortHash(second)), review.title());
+            assertEquals(tr("diff.title.commitReview", GitFormat.shortHash(second)), review.title());
 
             // The root commit has no parent: all additions, and it still opens.
             GitLogReloadFxTest.applyRepo(log.fx, repo.root);
@@ -451,10 +456,7 @@ class GitLogHistoryFxTest {
             assertNotNull(compare, "the comparison opened (status: " + log.echo() + ")");
             assertEquals(List.of("a.txt", "b.txt", "c.txt", "renamed.txt"), labels(compare));
             assertEquals(
-                    tr(
-                            "diff.title.commitCompare",
-                            com.editora.git.GitFormat.shortHash(first),
-                            com.editora.git.GitFormat.shortHash(third)),
+                    tr("diff.title.commitCompare", GitFormat.shortHash(first), GitFormat.shortHash(third)),
                     compare.title());
         }
     }
@@ -463,14 +465,14 @@ class GitLogHistoryFxTest {
             throws Exception {
         EditorArea area = FxTestSupport.field(controller, "editorArea");
         Object[] found = {null};
-        com.editora.testkit.Await.holdsWithin(
+        Await.holdsWithin(
                 FxTestSupport.fxCondition(() -> {
                     Tab selected = area.selectedTab();
                     Object data = selected == null ? null : selected.getUserData();
                     found[0] = data instanceof DirectoryReviewPane && data != previous ? data : null;
                     return found[0] != null;
                 }),
-                java.time.Duration.ofSeconds(6));
+                Duration.ofSeconds(6));
         return (DirectoryReviewPane) found[0];
     }
 

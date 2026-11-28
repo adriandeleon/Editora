@@ -2,10 +2,13 @@ package com.editora.editor;
 
 import java.util.OptionalInt;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
+import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.event.EventHandler;
 import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import javafx.scene.Cursor;
 import javafx.scene.Scene;
 import javafx.scene.input.KeyEvent;
@@ -51,7 +54,7 @@ public final class DefinitionLinks {
 
     private final CodeArea view;
     private final Probe probe;
-    private final java.util.function.Supplier<DefinitionLinkOverlay> overlay;
+    private final Supplier<DefinitionLinkOverlay> overlay;
     /** The overlay the underline was drawn on, once one has been: hiding needs no new one. */
     private @Nullable DefinitionLinkOverlay drawnOn;
 
@@ -71,7 +74,7 @@ public final class DefinitionLinks {
 
     private final EventHandler<KeyEvent> keys = this::onKey;
 
-    DefinitionLinks(CodeArea view, Probe probe, java.util.function.Supplier<DefinitionLinkOverlay> overlay) {
+    DefinitionLinks(CodeArea view, Probe probe, Supplier<DefinitionLinkOverlay> overlay) {
         this.view = view;
         this.probe = probe;
         this.overlay = overlay;
@@ -114,7 +117,7 @@ public final class DefinitionLinks {
 
     /** TEST SEAM — whether a question is waiting for the mouse to settle (the witness that none was asked). */
     boolean settlingForTest() {
-        return settle.getStatus() == javafx.animation.Animation.Status.RUNNING;
+        return settle.getStatus() == Animation.Status.RUNNING;
     }
 
     /** The span shown now, for tests. */
@@ -203,7 +206,7 @@ public final class DefinitionLinks {
 
     private int characterUnderMouse() {
         try {
-            javafx.geometry.Point2D local = view.screenToLocal(mouseScreenX, mouseScreenY);
+            Point2D local = view.screenToLocal(mouseScreenX, mouseScreenY);
             if (local == null) {
                 return -1;
             }

@@ -2,6 +2,7 @@ package com.editora.config;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -56,7 +57,7 @@ class MapTrailsReview4Test {
     void aTrailThisBuildWouldCutIsReadOnlyAndLeftAsItIs() throws Exception {
         Path folder = Files.createDirectories(MapTrails.folderFor(project));
         String many = "{\"version\": 1, \"title\": \"Long\", \"stops\": ["
-                + String.join(", ", java.util.Collections.nCopies(MapTrails.MAX_STOPS + 50, STOP)) + "]}";
+                + String.join(", ", Collections.nCopies(MapTrails.MAX_STOPS + 50, STOP)) + "]}";
         Path longFile = Files.writeString(folder.resolve("long.json"), many);
         Path authored = Files.writeString(
                 folder.resolve("authored.json"),

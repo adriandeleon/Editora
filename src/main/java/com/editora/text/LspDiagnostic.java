@@ -69,7 +69,7 @@ public record LspDiagnostic(
     /**
      * Whether this is only a tag carried as a hint — Pyright's "x is not accessed" / "f is deprecated", which a
      * client shows by fading or striking the code. Such hints are drawn in the editor but kept out of the
-     * Problems list, where an unused import would otherwise bury the real errors (review B3).
+     * Problems list, where an unused import would otherwise bury the real errors.
      */
     public boolean tagOnlyHint() {
         return severity == Severity.HINT && (unnecessary || deprecated);

@@ -1,12 +1,21 @@
 package com.editora.ui;
 
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
+import java.util.function.Function;
 
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
@@ -27,8 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * (or plain) block falls back to a plain {@code Label}.
  */
 @Tag("fx")
-@org.junit.jupiter.api.extension.ExtendWith(
-        com.editora.ui.OffFxInPlace.class) // work moved off FX (PERF-01) lands at once
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class) // work moved off FX (PERF-01) lands at once
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MarkdownRendererFxTest {
 
@@ -93,10 +101,10 @@ class MarkdownRendererFxTest {
                     .findFirst()
                     .orElseThrow(() -> new AssertionError(info + " renders as a highlightable code block"));
             // the tokens land from a background thread
-            OnFx.holdsWithin(() -> collect(flow, Text.class).size() > 1, java.time.Duration.ofSeconds(10));
+            OnFx.holdsWithin(() -> collect(flow, Text.class).size() > 1, Duration.ofSeconds(10));
             List<Text> runs = FxTestSupport.callOnFx(() -> collect(flow, Text.class));
             List<Text> found = runs;
-            java.util.function.Function<String, List<String>> classesOf = text -> found.stream()
+            Function<String, List<String>> classesOf = text -> found.stream()
                     .filter(t -> t.getText().equals(text))
                     .findFirst()
                     .map(t -> List.copyOf(t.getStyleClass()))
@@ -132,16 +140,16 @@ class MarkdownRendererFxTest {
                 .findFirst()
                 .orElseThrow();
         assertEquals(Cursor.HAND, link.getCursor(), "a clickable link shows the hand cursor");
-        javafx.scene.input.MouseButton menuButton = javafx.scene.input.MouseButton.SECONDARY;
+        MouseButton menuButton = MouseButton.SECONDARY;
         link.getOnMouseClicked().handle(click(menuButton));
         assertEquals(List.of(), clicked, "the secondary button opens the menu, not the link");
-        link.getOnMouseClicked().handle(click(javafx.scene.input.MouseButton.PRIMARY));
+        link.getOnMouseClicked().handle(click(MouseButton.PRIMARY));
         assertEquals(List.of("https://example.com"), clicked, "click fires with the link's raw destination");
     }
 
-    private static javafx.scene.input.MouseEvent click(javafx.scene.input.MouseButton button) {
-        return new javafx.scene.input.MouseEvent(
-                javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+    private static MouseEvent click(MouseButton button) {
+        return new MouseEvent(
+                MouseEvent.MOUSE_CLICKED,
                 0,
                 0,
                 0,
@@ -188,7 +196,7 @@ class MarkdownRendererFxTest {
         Node root = renderUntrusted("![logo](https://attacker.invalid/p.png?d=SECRET)\n\n"
                 + "text ![inline](http://attacker.invalid/i.png) more\n\n"
                 + "![local](file:///etc/passwd)\n");
-        assertTrue(collect(root, javafx.scene.image.ImageView.class).isEmpty(), "nothing is fetched");
+        assertTrue(collect(root, ImageView.class).isEmpty(), "nothing is fetched");
         List<String> labels =
                 collect(root, Label.class).stream().map(Label::getText).toList();
         assertTrue(labels.contains("[image: logo] https://attacker.invalid/p.png?d=SECRET"), labels.toString());
@@ -199,7 +207,7 @@ class MarkdownRendererFxTest {
     @Test
     void anUntrustedSurfaceStillShowsASelfContainedDataImage() throws Exception {
         Node root = renderUntrusted("![dot](" + PIXEL + ")\n");
-        assertEquals(1, collect(root, javafx.scene.image.ImageView.class).size());
+        assertEquals(1, collect(root, ImageView.class).size());
     }
 
     @Test
@@ -207,23 +215,22 @@ class MarkdownRendererFxTest {
         // The default overloads are the document policy: a file: image becomes an ImageView. The file is a
         // real one: a missing image is replaced by a placeholder as soon as its background load has failed,
         // which could happen before the tree was read here (and at once on a second attempt).
-        java.nio.file.Path png = java.nio.file.Files.createTempFile("editora-md-image", ".png");
+        Path png = Files.createTempFile("editora-md-image", ".png");
         try {
-            java.nio.file.Files.write(
-                    png, java.util.Base64.getDecoder().decode(PIXEL.substring(PIXEL.indexOf(',') + 1)));
+            Files.write(png, Base64.getDecoder().decode(PIXEL.substring(PIXEL.indexOf(',') + 1)));
             Node root = render("![pic](" + png.toUri() + ")\n");
-            assertEquals(1, collect(root, javafx.scene.image.ImageView.class).size());
+            assertEquals(1, collect(root, ImageView.class).size());
         } finally {
-            java.nio.file.Files.deleteIfExists(png);
+            Files.deleteIfExists(png);
         }
     }
 
     @Test
     void thePullRequestPaneRendersBodiesUnderTheDataOnlyPolicy() throws Exception {
-        java.lang.reflect.Method m = PrReviewPane.class.getDeclaredMethod("renderMarkdown", String.class);
+        Method m = PrReviewPane.class.getDeclaredMethod("renderMarkdown", String.class);
         m.setAccessible(true);
         Node root = FxTestSupport.callOnFx(
                 () -> (Node) m.invoke(null, "![x](https://attacker.invalid/p.png)\n\n![ok](" + PIXEL + ")\n"));
-        assertEquals(1, collect(root, javafx.scene.image.ImageView.class).size(), "only the data: image");
+        assertEquals(1, collect(root, ImageView.class).size(), "only the data: image");
     }
 }

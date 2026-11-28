@@ -76,7 +76,7 @@ class CommandTipsFxTest {
                 assertEquals(name, ControlNames.tipText(save));
                 assertEquals(name, save.getAccessibleText(), "a screen reader says what the tooltip shows");
                 assertEquals(
-                        com.editora.editor.ControlNames.TOOLTIP_DELAY,
+                        ControlNames.TOOLTIP_DELAY,
                         ControlNames.builtTooltip(save).getShowDelay(),
                         "the one delay every named control's tooltip has");
 

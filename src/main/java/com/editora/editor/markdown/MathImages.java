@@ -1,15 +1,23 @@
 package com.editora.editor.markdown;
 
+import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+import javax.imageio.ImageIO;
 
+import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.Pane;
 
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 import org.scilab.forge.jlatexmath.TeXConstants;
 import org.scilab.forge.jlatexmath.TeXFormula;
@@ -73,7 +81,7 @@ public final class MathImages {
             warmedFonts = true;
             // JLaTeXMath reads its bundled fonts and tables on first use: off the FX thread, once.
             Thread.ofVirtual().name("math-warm").start(() -> {
-                com.editora.perf.BlockingSites.enter(SITE);
+                BlockingSites.enter(SITE);
                 try {
                     rasterize("x", false, 16, false);
                 } catch (RuntimeException | LinkageError ignored) {
@@ -87,7 +95,7 @@ public final class MathImages {
         return enabled;
     }
 
-    private static final java.util.concurrent.atomic.AtomicLong EPOCH = new java.util.concurrent.atomic.AtomicLong();
+    private static final AtomicLong EPOCH = new AtomicLong();
 
     /** Changes when the feature switch or the app theme did: a formula node built before is out of date. */
     static long epoch() {
@@ -129,12 +137,12 @@ public final class MathImages {
         ImageView pending = new ImageView();
         pending.getStyleClass().add(display ? "md-math-block" : "md-math-inline");
         pending.setPreserveRatio(true);
-        com.editora.perf.OffFx.then(SITE, () -> rendered(latex, display, fontSize, dark), a -> {
+        OffFx.then(SITE, () -> rendered(latex, display, fontSize, dark), a -> {
             Image img = a.value() == null ? null : a.value().image();
             if (img != null) {
                 pending.setImage(img);
                 PreviewImageLoader.fit(pending, img.getWidth() / RENDER_SCALE);
-            } else if (pending.getParent() instanceof javafx.scene.layout.Pane parent) {
+            } else if (pending.getParent() instanceof Pane parent) {
                 int at = parent.getChildren().indexOf(pending);
                 if (at >= 0) {
                     parent.getChildren().set(at, error(latex, display));
@@ -146,7 +154,7 @@ public final class MathImages {
 
     private static boolean onFxThread() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
@@ -195,7 +203,7 @@ public final class MathImages {
         if (FAILED.containsKey(key)) {
             return new Rendered(null);
         }
-        com.editora.perf.BlockingSites.enter(SITE);
+        BlockingSites.enter(SITE);
         try {
             Image img = PreviewImageLoader.toFxImage(rasterize(latex, display, fontSize, dark));
             CACHE.put(key, img);
@@ -217,14 +225,14 @@ public final class MathImages {
     public static byte @Nullable [] renderPng(
             @Nullable String latex, boolean display, float pointSize, boolean darkTheme) {
         try {
-            java.awt.Color fg = darkTheme ? new java.awt.Color(0xD0, 0xD7, 0xDE) : new java.awt.Color(0x1F, 0x23, 0x28);
+            Color fg = darkTheme ? new Color(0xD0, 0xD7, 0xDE) : new Color(0x1F, 0x23, 0x28);
             int style = display ? TeXConstants.STYLE_DISPLAY : TeXConstants.STYLE_TEXT;
             BufferedImage bi;
             synchronized (RENDER_LOCK) {
                 bi = (BufferedImage) new TeXFormula(latex).createBufferedImage(style, pointSize, fg, null);
             }
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            javax.imageio.ImageIO.write(bi, "png", out);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(bi, "png", out);
             return out.toByteArray();
         } catch (Exception ex) {
             return null;
@@ -233,7 +241,7 @@ public final class MathImages {
 
     private static BufferedImage rasterize(String latex, boolean display, double fontSize, boolean dark) {
         float size = (float) (fontSize * RENDER_SCALE);
-        java.awt.Color fg = dark ? new java.awt.Color(0xD0, 0xD7, 0xDE) : new java.awt.Color(0x1F, 0x23, 0x28);
+        Color fg = dark ? new Color(0xD0, 0xD7, 0xDE) : new Color(0x1F, 0x23, 0x28);
         int style = display ? TeXConstants.STYLE_DISPLAY : TeXConstants.STYLE_TEXT;
         synchronized (RENDER_LOCK) {
             return (BufferedImage) new TeXFormula(latex).createBufferedImage(style, size, fg, null);

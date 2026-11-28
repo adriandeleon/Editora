@@ -1,5 +1,9 @@
 package com.editora.ui;
 
+import javafx.scene.control.TextField;
+import javafx.stage.Stage;
+
+import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Regression (r/JavaFX dry run, 2026-11-27): Go to File ({@code nav.gotoFile}, IntelliJ's Ctrl+Shift+N, VS Code's
+ * Regression: Go to File ({@code nav.gotoFile}, IntelliJ's Ctrl+Shift+N, VS Code's
  * Ctrl+P) opens Search Everywhere scoped to files in a project window, and the Find File prompt without one.
  */
 @Tag("fx")
@@ -46,11 +50,11 @@ class GoToFileFxTest {
     @Test
     void inAProjectItSearchesOnlyFilesWithTheCaretAfterTheSigil() throws Exception {
         fx.useProject();
-        javafx.stage.Stage stage = FxTestSupport.field(fx.controller, "stage");
+        Stage stage = FxTestSupport.field(fx.controller, "stage");
         FxTestSupport.runOnFxUnchecked(stage::requestFocus); // focused, so the field really gains focus
         run("nav.gotoFile");
         assertTrue(popup().isShown(), "Search Everywhere opens");
-        javafx.scene.control.TextField input = FxTestSupport.field(popup(), "input");
+        TextField input = FxTestSupport.field(popup(), "input");
         // Let the focus-gain land: a TextField selects all its text when it gains focus, a pulse or two later.
         for (int i = 0; i < 5; i++) {
             FxTestSupport.runOnFxUnchecked(() -> {});
@@ -73,8 +77,7 @@ class GoToFileFxTest {
     void withoutAProjectItIsTheFindFilePrompt() throws Exception {
         boolean[] findFile = {false};
         CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
-        FxTestSupport.runOnFxUnchecked(
-                () -> registry.register(com.editora.command.Command.of("file.find", () -> findFile[0] = true)));
+        FxTestSupport.runOnFxUnchecked(() -> registry.register(Command.of("file.find", () -> findFile[0] = true)));
         run("nav.gotoFile");
         assertFalse(popup().isShown(), "no project files to search");
         assertTrue(findFile[0], "falls back to Find File");

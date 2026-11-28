@@ -1,10 +1,15 @@
 package com.editora.ui;
 
+import java.net.URI;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.git.GitWorktrees;
+import com.editora.i18n.Messages;
 import com.editora.ui.BranchPopup.BranchRef;
 import org.junit.jupiter.api.Test;
 
@@ -96,8 +101,8 @@ class GitBranchRowActionsTest {
     @Test
     void aWorktreeOfARepositoryOnAnotherFileSystemStaysOnIt(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
-        java.net.URI zip = java.net.URI.create("jar:" + dir.resolve("host.zip").toUri());
-        try (java.nio.file.FileSystem host = java.nio.file.FileSystems.newFileSystem(zip, Map.of("create", "true"))) {
+        URI zip = URI.create("jar:" + dir.resolve("host.zip").toUri());
+        try (FileSystem host = FileSystems.newFileSystem(zip, Map.of("create", "true"))) {
             Path root = host.getPath("/srv/app");
             Path target = GitBranchCoordinator.worktreeTarget(root, "app-topic");
             assertEquals(host.getPath("/srv/app-topic"), target);
@@ -151,7 +156,7 @@ class GitBranchRowActionsTest {
     @Test
     void aFailedPageSaysWhy() {
         assertEquals(
-                com.editora.i18n.Messages.tr("status.git.log.loadMoreFailed", "fatal: bad object"),
+                Messages.tr("status.git.log.loadMoreFailed", "fatal: bad object"),
                 GitWindowCoordinator.loadMoreFailed("fatal: bad object\nmore"));
     }
 
@@ -163,8 +168,7 @@ class GitBranchRowActionsTest {
         assertEquals("0123456", GitLeaveDetachedHead.shown("0123456789abcdef0123456789abcdef01234567"));
     }
 
-    private static com.editora.git.GitWorktrees.Worktree tree(String path, String branch, boolean main) {
-        return new com.editora.git.GitWorktrees.Worktree(
-                path, "0123456", branch, main, false, branch.isEmpty(), false, false);
+    private static GitWorktrees.Worktree tree(String path, String branch, boolean main) {
+        return new GitWorktrees.Worktree(path, "0123456", branch, main, false, branch.isEmpty(), false, false);
     }
 }

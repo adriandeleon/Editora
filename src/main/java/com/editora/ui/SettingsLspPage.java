@@ -1,8 +1,17 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -14,7 +23,20 @@ import javafx.scene.layout.VBox;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
+import com.editora.doctor.DoctorProbes;
 import com.editora.editor.UiZoom;
+import com.editora.install.InstallCatalog;
+import com.editora.install.MavenServerInstall;
+import com.editora.install.PinnedVersions;
+import com.editora.install.XmlServerInstall;
+import com.editora.lsp.BashIdeConfig;
+import com.editora.lsp.HtmlServerSettings;
+import com.editora.lsp.LemminxMavenGuard;
+import com.editora.lsp.LspManager;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.TypeScriptServer;
+import com.editora.lsp.XmlServerSettings;
+import com.editora.perf.OffFx;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import org.jspecify.annotations.Nullable;
@@ -31,9 +53,9 @@ final class SettingsLspPage {
 
     private final SettingsWindow w;
     private final ConfigManager config;
-    private final com.editora.lsp.LspManager lspManager;
+    private final LspManager lspManager;
 
-    SettingsLspPage(SettingsWindow w, ConfigManager config, com.editora.lsp.LspManager lspManager) {
+    SettingsLspPage(SettingsWindow w, ConfigManager config, LspManager lspManager) {
         this.w = w;
         this.config = config;
         this.lspManager = lspManager;
@@ -78,10 +100,10 @@ final class SettingsLspPage {
 
     CheckBox lspCheck;
     /** Per-server LSP controls, keyed by server id (data-driven so adding a server is one descriptor). */
-    final java.util.Map<String, CheckBox> lspEnableChecks = new java.util.LinkedHashMap<>();
+    final Map<String, CheckBox> lspEnableChecks = new LinkedHashMap<>();
 
-    final java.util.Map<String, TextField> lspCommandFields = new java.util.LinkedHashMap<>();
-    private final java.util.Map<String, ToolStatusRow> lspStatusLabels = new java.util.LinkedHashMap<>();
+    final Map<String, TextField> lspCommandFields = new LinkedHashMap<>();
+    private final Map<String, ToolStatusRow> lspStatusLabels = new LinkedHashMap<>();
 
     /** Injected by MainController: runs {@code InstallCoordinator.installServer} for the given LSP server id. */
     private java.util.function.@Nullable Consumer<String> onInstallServer;
@@ -89,12 +111,12 @@ final class SettingsLspPage {
     /** Installs a pinned command-line tool (shellcheck/shfmt) from the Bash card's Install buttons. */
     private java.util.function.@Nullable Consumer<String> onInstallTool;
 
-    public void setInstallToolActions(java.util.function.Consumer<String> onInstallTool) {
+    public void setInstallToolActions(Consumer<String> onInstallTool) {
         this.onInstallTool = onInstallTool;
     }
 
     /** Wires the per-LSP-server Install buttons (json/bash/yaml/…) to {@code InstallCoordinator.installServer}. */
-    public void setInstallServerActions(java.util.function.Consumer<String> onInstallServer) {
+    public void setInstallServerActions(Consumer<String> onInstallServer) {
         this.onInstallServer = onInstallServer;
     }
 
@@ -169,13 +191,13 @@ final class SettingsLspPage {
             // The configured command names the row until the refresh has looked at Editora's own copies (off FX).
             ToolStatusRow status = new ToolStatusRow(lspToolName(
                     srv.id(),
-                    com.editora.lsp.LspServerRegistry.commandFor(
+                    LspServerRegistry.commandFor(
                             srv.id(), LspServerCommands.commandsForAllServers(config.getSettings()))));
             String langKey = installLangForServer(srv.id());
             if (langKey != null) {
                 w.installButtons.put(
                         langKey, status.install(() -> w.installSupport(langKey)).installButton());
-            } else if (com.editora.install.InstallCatalog.installableServerIds().contains(srv.id())) {
+            } else if (InstallCatalog.installableServerIds().contains(srv.id())) {
                 w.installButtons.put(
                         serverInstallKey(srv.id()),
                         status.install(() -> {
@@ -194,7 +216,7 @@ final class SettingsLspPage {
             project.managedProperty().bind(project.visibleProperty());
             lspProjectLabels.put(srv.id(), project);
             c.body().getChildren().add(project);
-            if (com.editora.lsp.LspServerRegistry.JAVA_SERVER_ID.equals(srv.id())) {
+            if (LspServerRegistry.JAVA_SERVER_ID.equals(srv.id())) {
                 w.checkRow( // every dependency's sources at import; a library tab offers them one at a time anyway
                         c,
                         Category.LSP,
@@ -203,8 +225,8 @@ final class SettingsLspPage {
                         "lsp java jdtls library sources download maven gradle dependencies decompiled network");
             }
             if (MAVEN_POM.equals(srv.id())) {
-                // What the server adds, what a pom gets without it, and which java runs it (review C17); and the
-                // Central-index choice that decides whether completion sees more than ~/.m2 (review C10).
+                // What the server adds, what a pom gets without it, and which java runs it; and the
+                // Central-index choice that decides whether completion sees more than ~/.m2.
                 Label hint = SettingsWindow.note(tr("settings.lsp.mavenPom.hint"));
                 hint.setWrapText(true);
                 w.cardRow(c, Category.LSP, hint, srv.keywords() + " hint jdk fallback xml artifact");
@@ -217,11 +239,11 @@ final class SettingsLspPage {
             }
             if ("bash".equals(srv.id())) {
                 SettingsBashRows.add(w, this, c);
-            } else if (com.editora.lsp.XmlServerSettings.SERVER_ID.equals(srv.id())) {
+            } else if (XmlServerSettings.SERVER_ID.equals(srv.id())) {
                 SettingsXmlRows.add(w, c);
-            } else if (com.editora.lsp.HtmlServerSettings.SERVER_ID.equals(srv.id())) {
-                SettingsHtmlRows.add(w, c); // the server's html.* settings (HTML review A4)
-            } else if (com.editora.lsp.TypeScriptServer.SERVER_ID.equals(srv.id())) {
+            } else if (HtmlServerSettings.SERVER_ID.equals(srv.id())) {
+                SettingsHtmlRows.add(w, c); // the server's html.* settings
+            } else if (TypeScriptServer.SERVER_ID.equals(srv.id())) {
                 typeScriptServerRows(c);
             } else if ("python".equals(srv.id())) {
                 // Its own card under the server's, not bound to the LSP switch: Run and Debug use the interpreter too.
@@ -232,7 +254,7 @@ final class SettingsLspPage {
     }
 
     /**
-     * The Python card (Python review 2, C101): the fallback interpreter, a way to the project's own pick and format on
+     * The Python card: the fallback interpreter, a way to the project's own pick and format on
      * save. It sat on the Debugging page's Python card, greyed out while debugging was off — the default — though Run
      * and Pyright use it too.
      */
@@ -290,11 +312,11 @@ final class SettingsLspPage {
                 Settings::isTypescriptTypeAcquisition,
                 Settings::setTypescriptTypeAcquisition,
                 words + "types npm automatic type acquisition download @types");
-        SettingsJsToolRows.add(w, c); // ESLint, Prettier/Biome and the actions on save (JS review F)
+        SettingsJsToolRows.add(w, c); // ESLint, Prettier/Biome and the actions on save
     }
 
     /** The ShellCheck / shfmt status lines on the Bash card, by tool id. */
-    private final Map<String, ToolStatusRow> bashToolStatusLabels = new java.util.LinkedHashMap<>();
+    private final Map<String, ToolStatusRow> bashToolStatusLabels = new LinkedHashMap<>();
 
     private static String toolInstallKey(String toolId) {
         return "tool:" + toolId;
@@ -308,20 +330,20 @@ final class SettingsLspPage {
         if (bashToolStatusLabels.isEmpty()) {
             return;
         }
-        // The window's own: a trusted project's tool paths are the ones that run (Bash review A10). Editora's copies
+        // The window's own: a trusted project's tool paths are the ones that run. Editora's copies
         // and the paths are looked at off the FX thread (PERF-01, Pauta 6.2.0); a later refresh wins.
         // Editora's installed copies are answered from memory here (InstallCatalog.installedToolIfPresent).
-        com.editora.lsp.BashIdeConfig tools = w.projectLsp != null
+        BashIdeConfig tools = w.projectLsp != null
                 ? w.projectLsp.bashIdeConfig()
                 : LspCoordinator.userBashIde(config.getSettings(), config.getConfigDir());
         List<String> ids = List.copyOf(bashToolStatusLabels.keySet());
         long gen = ++bashToolGen;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "lsp-status-look",
                 () -> {
-                    Map<String, String> found = new java.util.HashMap<>();
+                    Map<String, String> found = new HashMap<>();
                     for (String id : ids) {
-                        found.put(id, com.editora.doctor.DoctorProbes.lookAt(List.of(tools.toolCommand(id))));
+                        found.put(id, DoctorProbes.lookAt(List.of(tools.toolCommand(id))));
                     }
                     return found;
                 },
@@ -356,23 +378,17 @@ final class SettingsLspPage {
             boolean incomplete = !found && MAVEN_POM.equals(serverId) && mavenInstallIncomplete(argv);
             String outdated = found ? outdatedPin(serverId, argv, configDir) : null;
             String unknown = found ? unknownPin(serverId, argv, configDir) : null;
-            boolean lemminxMaven =
-                    found && "xml".equals(serverId) && com.editora.lsp.LemminxMavenGuard.loadsLemminxMaven(argv, true);
-            String where = found && !MAVEN_POM.equals(serverId) ? com.editora.doctor.DoctorProbes.lookAt(argv) : "";
-            where = com.editora.install.PinnedVersions.withVersion(serverId, argv, configDir, where);
-            String fallback = found && "xml".equals(serverId)
-                    ? com.editora.install.XmlServerInstall.javaFallbackVersion(argv, configDir)
-                    : null;
+            boolean lemminxMaven = found && "xml".equals(serverId) && LemminxMavenGuard.loadsLemminxMaven(argv, true);
+            String where = found && !MAVEN_POM.equals(serverId) ? DoctorProbes.lookAt(argv) : "";
+            where = PinnedVersions.withVersion(serverId, argv, configDir, where);
+            String fallback =
+                    found && "xml".equals(serverId) ? XmlServerInstall.javaFallbackVersion(argv, configDir) : null;
             return new StatusLook(incomplete, outdated, unknown, lemminxMaven, where, fallback);
         }
     }
 
     /** A path-with-Browse row for one of the Bash server's tools; blank = Editora's installed copy, else PATH. */
-    void bashPathRow(
-            Card c,
-            String key,
-            java.util.function.Function<Settings, String> get,
-            java.util.function.BiConsumer<Settings, String> set) {
+    void bashPathRow(Card c, String key, Function<Settings, String> get, BiConsumer<Settings, String> set) {
         TextField field = new TextField();
         field.setPromptText(tr("settings.lsp.bash." + key + ".prompt"));
         w.settingControls.put("lsp.bash." + key, field);
@@ -401,17 +417,17 @@ final class SettingsLspPage {
             String enableLabelKey,
             String commandLabelKey,
             String keywords,
-            java.util.function.Consumer<Boolean> setEnabled,
-            java.util.function.BooleanSupplier getEnabled,
-            java.util.function.Consumer<String> setCommand,
-            java.util.function.Supplier<String> getCommand) {}
+            Consumer<Boolean> setEnabled,
+            BooleanSupplier getEnabled,
+            Consumer<String> setCommand,
+            Supplier<String> getCommand) {}
 
     /** The six configurable LSP servers, in display order. Lambdas read/write the live {@code Settings}. */
-    private java.util.List<LspServerUi> lspServerUis() {
-        return java.util.List.of(
+    private List<LspServerUi> lspServerUis() {
+        return List.of(
                 new LspServerUi(
                         "java",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_JAVA_COMMAND,
+                        LspServerRegistry.DEFAULT_JAVA_COMMAND,
                         "settings.lsp.enableJava",
                         "settings.lsp.javaCommand",
                         "lsp java jdtls language server found installed not found command path executable",
@@ -421,7 +437,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getJavaLspCommand()),
                 new LspServerUi(
                         "typescript",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_TYPESCRIPT_COMMAND,
+                        LspServerRegistry.DEFAULT_TYPESCRIPT_COMMAND,
                         "settings.lsp.enableTypescript",
                         "settings.lsp.typescriptCommand",
                         "lsp typescript javascript language server found installed not found command path",
@@ -431,7 +447,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getTypescriptLspCommand()),
                 new LspServerUi(
                         "python",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_PYTHON_COMMAND,
+                        LspServerRegistry.DEFAULT_PYTHON_COMMAND,
                         "settings.lsp.enablePython",
                         "settings.lsp.pythonCommand",
                         "lsp python pyright language server found installed not found command path executable",
@@ -441,7 +457,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getPythonLspCommand()),
                 new LspServerUi(
                         "xml",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_XML_COMMAND,
+                        LspServerRegistry.DEFAULT_XML_COMMAND,
                         "settings.lsp.enableXml",
                         "settings.lsp.xmlCommand",
                         "lsp xml lemminx language server found installed not found command path executable",
@@ -449,10 +465,10 @@ final class SettingsLspPage {
                         () -> config.getSettings().isXmlLspEnabled(),
                         v -> config.getSettings().setXmlLspCommand(v),
                         () -> config.getSettings().getXmlLspCommand()),
-                // Right after XML: the pom.xml server replaces it for poms (Maven review C17).
+                // Right after XML: the pom.xml server replaces it for poms.
                 new LspServerUi(
-                        com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID,
-                        com.editora.lsp.LspServerRegistry.DEFAULT_MAVEN_POM_COMMAND,
+                        LspServerRegistry.MAVEN_POM_SERVER_ID,
+                        LspServerRegistry.DEFAULT_MAVEN_POM_COMMAND,
                         "settings.lsp.enableMavenPom",
                         "settings.lsp.mavenPomCommand",
                         "lsp maven pom.xml lemminx dependency completion language server found command path",
@@ -462,7 +478,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getMavenPomLspCommand()),
                 new LspServerUi(
                         "json",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_JSON_COMMAND,
+                        LspServerRegistry.DEFAULT_JSON_COMMAND,
                         "settings.lsp.enableJson",
                         "settings.lsp.jsonCommand",
                         "lsp json language server found installed not found command path executable",
@@ -472,7 +488,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getJsonLspCommand()),
                 new LspServerUi(
                         "bash",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_BASH_COMMAND,
+                        LspServerRegistry.DEFAULT_BASH_COMMAND,
                         "settings.lsp.enableBash",
                         "settings.lsp.bashCommand",
                         "lsp bash shell shellcheck language server found installed not found command path",
@@ -482,7 +498,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getBashLspCommand()),
                 new LspServerUi(
                         "yaml",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_YAML_COMMAND,
+                        LspServerRegistry.DEFAULT_YAML_COMMAND,
                         "settings.lsp.enableYaml",
                         "settings.lsp.yamlCommand",
                         "lsp yaml yml language server found installed not found command path executable",
@@ -492,7 +508,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getYamlLspCommand()),
                 new LspServerUi(
                         "go",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_GO_COMMAND,
+                        LspServerRegistry.DEFAULT_GO_COMMAND,
                         "settings.lsp.enableGo",
                         "settings.lsp.goCommand",
                         "lsp go golang gopls language server found installed not found command path",
@@ -502,7 +518,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getGoLspCommand()),
                 new LspServerUi(
                         "rust",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_RUST_COMMAND,
+                        LspServerRegistry.DEFAULT_RUST_COMMAND,
                         "settings.lsp.enableRust",
                         "settings.lsp.rustCommand",
                         "lsp rust rust-analyzer cargo language server found installed not found command path",
@@ -512,7 +528,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getRustLspCommand()),
                 new LspServerUi(
                         "php",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_PHP_COMMAND,
+                        LspServerRegistry.DEFAULT_PHP_COMMAND,
                         "settings.lsp.enablePhp",
                         "settings.lsp.phpCommand",
                         "lsp php phpactor intelephense language server found installed not found command path",
@@ -522,7 +538,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getPhpLspCommand()),
                 new LspServerUi(
                         "ruby",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_RUBY_COMMAND,
+                        LspServerRegistry.DEFAULT_RUBY_COMMAND,
                         "settings.lsp.enableRuby",
                         "settings.lsp.rubyCommand",
                         "lsp ruby ruby-lsp solargraph language server found installed not found command path",
@@ -532,7 +548,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getRubyLspCommand()),
                 new LspServerUi(
                         "clangd",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_CLANGD_COMMAND,
+                        LspServerRegistry.DEFAULT_CLANGD_COMMAND,
                         "settings.lsp.enableClangd",
                         "settings.lsp.clangdCommand",
                         "lsp c cpp c++ clangd language server found installed not found command path",
@@ -542,7 +558,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getClangdLspCommand()),
                 new LspServerUi(
                         "html",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_HTML_COMMAND,
+                        LspServerRegistry.DEFAULT_HTML_COMMAND,
                         "settings.lsp.enableHtml",
                         "settings.lsp.htmlCommand",
                         "lsp html language server found installed not found command path executable",
@@ -552,7 +568,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getHtmlLspCommand()),
                 new LspServerUi(
                         "css",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_CSS_COMMAND,
+                        LspServerRegistry.DEFAULT_CSS_COMMAND,
                         "settings.lsp.enableCss",
                         "settings.lsp.cssCommand",
                         "lsp css scss less language server found installed not found command path",
@@ -562,7 +578,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getCssLspCommand()),
                 new LspServerUi(
                         "kotlin",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_KOTLIN_COMMAND,
+                        LspServerRegistry.DEFAULT_KOTLIN_COMMAND,
                         "settings.lsp.enableKotlin",
                         "settings.lsp.kotlinCommand",
                         "lsp kotlin language server jetbrains kotlin-lsp intellij-server gradle found installed not found"
@@ -573,7 +589,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getKotlinLspCommand()),
                 new LspServerUi(
                         "groovy",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_GROOVY_COMMAND,
+                        LspServerRegistry.DEFAULT_GROOVY_COMMAND,
                         "settings.lsp.enableGroovy",
                         "settings.lsp.groovyCommand",
                         "lsp groovy gvy gls gradle jenkinsfile language server found installed not found command path"
@@ -584,7 +600,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getGroovyLspCommand()),
                 new LspServerUi(
                         "scala",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_SCALA_COMMAND,
+                        LspServerRegistry.DEFAULT_SCALA_COMMAND,
                         "settings.lsp.enableScala",
                         "settings.lsp.scalaCommand",
                         "lsp scala metals sbt mill scala-cli bloop bsp language server found installed not found"
@@ -595,7 +611,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getScalaLspCommand()),
                 new LspServerUi(
                         "clojure",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_CLOJURE_COMMAND,
+                        LspServerRegistry.DEFAULT_CLOJURE_COMMAND,
                         "settings.lsp.enableClojure",
                         "settings.lsp.clojureCommand",
                         "lsp clojure clojure-lsp clojurescript edn deps lein babashka language server found installed"
@@ -606,7 +622,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getClojureLspCommand()),
                 new LspServerUi(
                         "lua",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_LUA_COMMAND,
+                        LspServerRegistry.DEFAULT_LUA_COMMAND,
                         "settings.lsp.enableLua",
                         "settings.lsp.luaCommand",
                         "lsp lua language server found installed not found command path executable",
@@ -616,7 +632,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getLuaLspCommand()),
                 new LspServerUi(
                         "dart",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_DART_COMMAND,
+                        LspServerRegistry.DEFAULT_DART_COMMAND,
                         "settings.lsp.enableDart",
                         "settings.lsp.dartCommand",
                         "lsp dart flutter analysis server language server sdk found installed not found command path"
@@ -627,7 +643,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getDartLspCommand()),
                 new LspServerUi(
                         "elixir",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_ELIXIR_COMMAND,
+                        LspServerRegistry.DEFAULT_ELIXIR_COMMAND,
                         "settings.lsp.enableElixir",
                         "settings.lsp.elixirCommand",
                         "lsp elixir elixirls elixir-ls mix phoenix erlang language server found installed not found"
@@ -638,7 +654,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getElixirLspCommand()),
                 new LspServerUi(
                         "powershell",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_POWERSHELL_COMMAND,
+                        LspServerRegistry.DEFAULT_POWERSHELL_COMMAND,
                         "settings.lsp.enablePowershell",
                         "settings.lsp.powershellCommand",
                         "lsp powershell pwsh ps1 pses editor services psscriptanalyzer language server found installed"
@@ -649,7 +665,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getPowershellLspCommand()),
                 new LspServerUi(
                         "dockerfile",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_DOCKERFILE_COMMAND,
+                        LspServerRegistry.DEFAULT_DOCKERFILE_COMMAND,
                         "settings.lsp.enableDockerfile",
                         "settings.lsp.dockerfileCommand",
                         "lsp dockerfile docker language server found installed not found command path",
@@ -659,7 +675,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getDockerfileLspCommand()),
                 new LspServerUi(
                         "sql",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_SQL_COMMAND,
+                        LspServerRegistry.DEFAULT_SQL_COMMAND,
                         "settings.lsp.enableSql",
                         "settings.lsp.sqlCommand",
                         "lsp sql language server found installed not found command path executable",
@@ -669,7 +685,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getSqlLspCommand()),
                 new LspServerUi(
                         "terraform",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_TERRAFORM_COMMAND,
+                        LspServerRegistry.DEFAULT_TERRAFORM_COMMAND,
                         "settings.lsp.enableTerraform",
                         "settings.lsp.terraformCommand",
                         "lsp terraform hcl terraform-ls language server found installed not found command path",
@@ -679,7 +695,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getTerraformLspCommand()),
                 new LspServerUi(
                         "toml",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_TOML_COMMAND,
+                        LspServerRegistry.DEFAULT_TOML_COMMAND,
                         "settings.lsp.enableToml",
                         "settings.lsp.tomlCommand",
                         "lsp toml taplo language server found installed not found command path executable",
@@ -689,7 +705,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getTomlLspCommand()),
                 new LspServerUi(
                         "csharp",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_CSHARP_COMMAND,
+                        LspServerRegistry.DEFAULT_CSHARP_COMMAND,
                         "settings.lsp.enableCsharp",
                         "settings.lsp.csharpCommand",
                         "lsp c# csharp csharp-ls dotnet language server found installed not found command path",
@@ -699,7 +715,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getCsharpLspCommand()),
                 new LspServerUi(
                         "typst",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_TYPST_COMMAND,
+                        LspServerRegistry.DEFAULT_TYPST_COMMAND,
                         "settings.lsp.enableTypst",
                         "settings.lsp.typstCommand",
                         "lsp typst tinymist language server found installed not found command path executable",
@@ -709,7 +725,7 @@ final class SettingsLspPage {
                         () -> config.getSettings().getTypstLspCommand()),
                 new LspServerUi(
                         "astro",
-                        com.editora.lsp.LspServerRegistry.DEFAULT_ASTRO_COMMAND,
+                        LspServerRegistry.DEFAULT_ASTRO_COMMAND,
                         "settings.lsp.enableAstro",
                         "settings.lsp.astroCommand",
                         "lsp astro astro-ls web components language server found installed command path",
@@ -720,12 +736,12 @@ final class SettingsLspPage {
     }
 
     /** Per LSP server card: what this window's project file overrides (hidden when it overrides nothing). */
-    private final Map<String, Label> lspProjectLabels = new java.util.HashMap<>();
+    private final Map<String, Label> lspProjectLabels = new HashMap<>();
 
-    private java.util.function.Function<String, @Nullable String> lspProjectNotes = id -> null;
+    private Function<String, @Nullable String> lspProjectNotes = id -> null;
 
     /** Injected by MainController: the project-override line for a server id, or null. */
-    void setLspProjectNotes(java.util.function.Function<String, @Nullable String> notes) {
+    void setLspProjectNotes(Function<String, @Nullable String> notes) {
         this.lspProjectNotes = notes;
     }
 
@@ -745,21 +761,21 @@ final class SettingsLspPage {
         // copy is looked at off the FX thread (PERF-01, Pauta 6.2.0); the rows say "checking" until it lands.
         long gen = ++lspStatusGen;
         lspStatusLabels.values().forEach(ToolStatusRow::checking);
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "lsp-own-copies",
                 () -> LspServerCommands.launchCommandsForAllServers(config.getSettings(), config.getConfigDir()),
                 looked -> {
                     if (gen == lspStatusGen) {
-                        refreshLspStatus(looked.or(java.util.Map.of()), gen);
+                        refreshLspStatus(looked.or(Map.of()), gen);
                     }
                 });
     }
 
     /** {@link #refreshLspStatus()} once every server's launch command is known ({@code shown}). */
-    private void refreshLspStatus(java.util.Map<String, String> shown, long gen) {
+    private void refreshLspStatus(Map<String, String> shown, long gen) {
         TypeScriptSdkStatus.refresh(
                 typeScriptSdkStatus,
-                lspArgv(com.editora.lsp.TypeScriptServer.SERVER_ID, shown),
+                lspArgv(TypeScriptServer.SERVER_ID, shown),
                 config.getConfigDir(),
                 lspCheck.isSelected());
         for (LspServerUi srv : lspServerUis()) {
@@ -777,7 +793,7 @@ final class SettingsLspPage {
                         // Receipts, fingerprints and paths off the FX thread (PERF-01, Pauta 6.2.0); a later refresh
                         // wins.
                         Path configDir = config.getConfigDir();
-                        com.editora.perf.OffFx.then(
+                        OffFx.then(
                                 "lsp-status-look", () -> StatusLook.read(srv.id(), argv, configDir, found), answer -> {
                                     StatusLook look = answer.value();
                                     if (gen == lspStatusGen && look != null) {
@@ -793,12 +809,12 @@ final class SettingsLspPage {
             String serverId, List<String> argv, ToolStatusRow status, boolean found, StatusLook look) {
         if (look.mavenIncomplete()) {
             // The folder is there but lacks jars (the upstream bundle without the ones it leaves out, or a wiped
-            // install): not "not found" — "incomplete", with Install… to repair (Maven review C3).
+            // install): not "not found" — "incomplete", with Install… to repair.
             status.showProblem(tr("settings.lsp.mavenIncomplete", lspToolName(serverId, argv)), lspCheck.isSelected());
             return;
         }
         String outdated = look.outdated();
-        if (outdated != null) { // "Installed" over what Doctor offers to update (re-review D8)
+        if (outdated != null) { // "Installed" over what Doctor offers to update
             status.showProblem(
                     tr("settings.lsp.pinOutdated", lspToolName(serverId, argv), outdated), lspCheck.isSelected());
             return;
@@ -810,7 +826,7 @@ final class SettingsLspPage {
                     tr("settings.lsp.pinUnknownShort", name, unknown), tr("settings.lsp.pinUnknown", name, unknown));
             return;
         }
-        if (found && xmlRefused(serverId, look.loadsLemminxMaven())) { // not started at all (review 4, A32)
+        if (found && xmlRefused(serverId, look.loadsLemminxMaven())) { // not started at all
             status.showProblem(tr("settings.lsp.xmlLoadsMaven", lspToolName(serverId, argv)), lspCheck.isSelected());
             return;
         }
@@ -833,38 +849,33 @@ final class SettingsLspPage {
      * copy is older than it; else null. A copy from elsewhere is not one Install… replaces. File lookups only.
      */
     static @Nullable String outdatedPin(String serverId, List<String> argv, @Nullable Path configDir) {
-        return pinIs(serverId, argv, configDir, com.editora.install.PinnedVersions.Freshness.OUTDATED);
+        return pinIs(serverId, argv, configDir, PinnedVersions.Freshness.OUTDATED);
     }
 
     /**
      * The pinned release, as shown, when {@code argv} runs Editora's own copy of {@code serverId}'s server and that
      * copy was installed before Editora recorded versions, so which release it is cannot be told — what Doctor offers
-     * to Update (XML/pom review 2, A7); else null.
+     * to Update; else null.
      */
     static @Nullable String unknownPin(String serverId, List<String> argv, @Nullable Path configDir) {
-        return pinIs(serverId, argv, configDir, com.editora.install.PinnedVersions.Freshness.UNKNOWN);
+        return pinIs(serverId, argv, configDir, PinnedVersions.Freshness.UNKNOWN);
     }
 
     private static @Nullable String pinIs(
-            String serverId,
-            List<String> argv,
-            @Nullable Path configDir,
-            com.editora.install.PinnedVersions.Freshness freshness) {
-        var pin = com.editora.install.PinnedVersions.forServer(serverId).orElse(null);
+            String serverId, List<String> argv, @Nullable Path configDir, PinnedVersions.Freshness freshness) {
+        var pin = PinnedVersions.forServer(serverId).orElse(null);
         if (pin == null || configDir == null || argv.isEmpty()) {
             return null;
         }
-        List<String> tokens = new java.util.ArrayList<>(argv); // a classpath token names the Maven server's folder
-        tokens.add(com.editora.doctor.DoctorProbes.resolvedPath(argv));
-        boolean editoras = com.editora.install.PinnedVersions.anyInside(tokens, configDir.resolve(pin.destSubpath()));
-        return editoras && com.editora.install.PinnedVersions.installedFreshness(pin, configDir) == freshness
-                ? pin.label()
-                : null;
+        List<String> tokens = new ArrayList<>(argv); // a classpath token names the Maven server's folder
+        tokens.add(DoctorProbes.resolvedPath(argv));
+        boolean editoras = PinnedVersions.anyInside(tokens, configDir.resolve(pin.destSubpath()));
+        return editoras && PinnedVersions.installedFreshness(pin, configDir) == freshness ? pin.label() : null;
     }
 
     /**
      * Whether Editora will not start the XML command {@code argv} — it loads lemminx-maven — or this window's project
-     * command was refused for that (review 4, A32). File lookups only.
+     * command was refused for that. File lookups only.
      */
     private boolean xmlRefused(String serverId, boolean loadsLemminxMaven) {
         if (!"xml".equals(serverId)) {
@@ -876,23 +887,23 @@ final class SettingsLspPage {
 
     /** Whether the Maven server's {@code java -cp "<dir>/*"} folder exists but lacks required jars. Pure (file lookups). */
     static boolean mavenInstallIncomplete(List<String> argv) {
-        return com.editora.install.MavenServerInstall.classpathDir(argv)
-                .filter(java.nio.file.Files::isDirectory)
-                .map(dir -> !com.editora.install.MavenServerInstall.complete(dir))
+        return MavenServerInstall.classpathDir(argv)
+                .filter(Files::isDirectory)
+                .map(dir -> !MavenServerInstall.complete(dir))
                 .orElse(false);
     }
 
-    private static final String MAVEN_POM = com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID;
+    private static final String MAVEN_POM = LspServerRegistry.MAVEN_POM_SERVER_ID;
 
     /** The argv the LSP page shows for {@code serverId}: its global command, blank ⇒ the default. */
-    private static List<String> lspArgv(String serverId, java.util.Map<String, String> shown) {
-        return com.editora.lsp.LspServerRegistry.commandFor(serverId, shown);
+    private static List<String> lspArgv(String serverId, Map<String, String> shown) {
+        return LspServerRegistry.commandFor(serverId, shown);
     }
 
     /** The program a server runs, as its pill names it: the display-name table first (the pom.xml server runs
      *  through java; the native XML download is platform-suffixed — Maven review C14), else the command's name. */
     private static String lspToolName(String serverId, List<String> argv) {
-        String named = com.editora.lsp.LspServerRegistry.displayNameFor(serverId, argv); // `node …` names HTML (A15)
+        String named = LspServerRegistry.displayNameFor(serverId, argv); // `node …` names HTML (A15)
         return named != null ? named : ToolStatusRow.toolName(argv, serverId);
     }
 

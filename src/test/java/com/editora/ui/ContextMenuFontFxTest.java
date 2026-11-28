@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
@@ -8,6 +9,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
 
+import com.editora.editor.MenuChords;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -66,7 +68,7 @@ class ContextMenuFontFxTest {
         Node root = FxTestSupport.callOnFx(() ->
                 FxTestSupport.<Stage>field(fx.controller, "stage").getScene().getRoot());
         ContextMenu menu = FxTestSupport.callOnFx(() -> {
-            MenuItem save = com.editora.editor.MenuChords.tag(new MenuItem("Save"), "file.save");
+            MenuItem save = MenuChords.tag(new MenuItem("Save"), "file.save");
             ContextMenu result = new ContextMenu(save);
             result.show(root, 100, 100);
             return result;
@@ -77,7 +79,7 @@ class ContextMenuFontFxTest {
                 assertNotNull(save.getAccelerator(), "file.save is bound in every bundled keymap");
                 Node skin = menu.getSkin().getNode();
                 skin.applyCss();
-                if (skin instanceof javafx.scene.Parent parent) {
+                if (skin instanceof Parent parent) {
                     parent.layout();
                 }
                 Label chord = (Label) skin.lookup(".accelerator-text");
@@ -111,7 +113,7 @@ class ContextMenuFontFxTest {
             return FxTestSupport.callOnFx(() -> {
                 Node skin = menu.getSkin().getNode();
                 skin.applyCss();
-                if (skin instanceof javafx.scene.Parent parent) {
+                if (skin instanceof Parent parent) {
                     parent.layout();
                 }
                 return skin.lookupAll(".label").stream()

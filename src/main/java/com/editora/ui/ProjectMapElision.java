@@ -9,7 +9,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * How a Project Map row's name too long for its row is cut so that siblings stay apart (review 3 B10). Long Java and
+ * How a Project Map row's name too long for its row is cut so that siblings stay apart. Long Java and
  * Spring names share their start and their end with the names beside them ({@code AbstractRefreshable…
  * ApplicationContext.java}), and a cut in the middle kept exactly the parts they share, drawing two files alike. The
  * cut drops what a name shares with its siblings first and keeps the part that tells it apart, with its extension.

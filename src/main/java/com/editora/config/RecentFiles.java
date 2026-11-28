@@ -1,5 +1,6 @@
 package com.editora.config;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,6 +13,7 @@ import javafx.collections.ObservableList;
 import com.editora.config.migration.ConfigLoadProblem;
 import com.editora.config.migration.ConfigMigrations;
 import com.editora.config.migration.ConfigSchema;
+import com.editora.vfs.Vfs;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -105,7 +107,7 @@ public class RecentFiles {
         }
         // De-dupe by the storable string, not Path.equals — a remote (SFTP) Path.equals against a local
         // Path throws ProviderMismatchException, so a mixed local/remote list can't be compared directly.
-        String key = com.editora.vfs.Vfs.toStorableString(path);
+        String key = Vfs.toStorableString(path);
         stored.remove(key);
         stored.add(0, key);
         while (stored.size() > MAX_ENTRIES) {
@@ -119,7 +121,7 @@ public class RecentFiles {
         if (path == null) {
             return;
         }
-        if (stored.remove(com.editora.vfs.Vfs.toStorableString(path))) {
+        if (stored.remove(Vfs.toStorableString(path))) {
             publish(null, null);
             save();
         }
@@ -165,8 +167,8 @@ public class RecentFiles {
 
     private static @Nullable Path resolve(String entry) {
         try {
-            return com.editora.vfs.Vfs.parseStorable(entry);
-        } catch (java.nio.file.InvalidPathException notAPathHere) {
+            return Vfs.parseStorable(entry);
+        } catch (InvalidPathException notAPathHere) {
             return null; // e.g. written on another OS — keep it stored, just don't list it
         }
     }

@@ -6,6 +6,7 @@ import javafx.scene.control.Tab;
 import javafx.scene.layout.StackPane;
 
 import com.editora.editor.TabContent;
+import com.editora.i18n.Messages;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -85,7 +86,7 @@ final class TerminalEditorTab implements TabContent {
     @Override
     public String title() {
         String text = terminal.getText();
-        return text == null || text.isBlank() ? com.editora.i18n.Messages.tr("toolwindow.terminal") : text;
+        return text == null || text.isBlank() ? Messages.tr("toolwindow.terminal") : text;
     }
 
     @Override

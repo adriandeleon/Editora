@@ -1,6 +1,7 @@
 package com.editora.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,8 +53,6 @@ public final class OpenAiSse {
     }
 
     private static JsonNode choice(JsonNode data) {
-        return data == null
-                ? com.fasterxml.jackson.databind.node.MissingNode.getInstance()
-                : data.path("choices").path(0);
+        return data == null ? MissingNode.getInstance() : data.path("choices").path(0);
     }
 }

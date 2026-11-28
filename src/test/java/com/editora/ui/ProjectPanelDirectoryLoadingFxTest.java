@@ -3,11 +3,15 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javafx.application.Platform;
+import javafx.scene.control.TextField;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
@@ -68,7 +72,7 @@ class ProjectPanelDirectoryLoadingFxTest {
                     Duration.ofSeconds(5));
             assertEquals(newRoot, FxTestSupport.callOnFx(() -> tree.getRoot().getValue()));
             assertEquals(
-                    java.util.List.of(newRoot.resolve("new.txt")),
+                    List.of(newRoot.resolve("new.txt")),
                     FxTestSupport.callOnFx(() -> tree.getRoot().getChildren().stream()
                             .map(i -> i.getValue())
                             .toList()));
@@ -149,7 +153,7 @@ class ProjectPanelDirectoryLoadingFxTest {
         FxTestSupport.runOnFx(() -> {
             unloaded.getChildren(); // the first ask is what lists a folder
             unloaded.setExpanded(true);
-            javafx.scene.control.TextField filter = FxTestSupport.field(panel, "filterField");
+            TextField filter = FxTestSupport.field(panel, "filterField");
             filter.setText("inner");
             FxTestSupport.invoke(panel, "rebuildBody");
         });
@@ -163,7 +167,7 @@ class ProjectPanelDirectoryLoadingFxTest {
     }
 
     private static TreeItem<Path> awaitChild(TreeItem<Path> parent, Path path) throws Exception {
-        java.util.List<TreeItem<Path>> match = new java.util.ArrayList<>(java.util.Collections.singletonList(null));
+        List<TreeItem<Path>> match = new ArrayList<>(Collections.singletonList(null));
         PulseChecks.untilOnFx(
                 () -> {
                     match.set(

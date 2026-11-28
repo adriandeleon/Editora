@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -10,6 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.layout.Region;
@@ -119,7 +121,7 @@ class ProjectMapActivityReview4FxTest {
         FxTestSupport.runOnFx(() -> {
             ProjectMapOverviewCard card = map.view().overviewCard();
             try { // the narrowest the card goes
-                java.lang.reflect.Field width = ProjectMapOverviewCard.class.getDeclaredField("preferredWidth");
+                Field width = ProjectMapOverviewCard.class.getDeclaredField("preferredWidth");
                 width.setAccessible(true);
                 width.setDouble(card, ProjectMapOverviewCard.MIN_WIDTH);
             } catch (ReflectiveOperationException e) {
@@ -253,7 +255,7 @@ class ProjectMapActivityReview4FxTest {
         if (node instanceof Button button) {
             found.add(button);
         }
-        if (node instanceof javafx.scene.Parent parent) {
+        if (node instanceof Parent parent) {
             for (Node child : parent.getChildrenUnmodifiable()) {
                 found.addAll(links(child));
             }

@@ -113,7 +113,7 @@ class SpellModeTest {
                 + "raw blokk\n" // 10
                 + "</pre>\n" // 11
                 + "<prefix>not pre</prefix> <stylesheet>\n"; // 12
-        // Whole lines only where the code covers them; the tag lines are skipped by column (HTML review C13).
+        // Whole lines only where the code covers them; the tag lines are skipped by column.
         assertEquals(bits(2, 5, 10), codeLines(SpellMode.HTML, page));
         assertEquals(bits(1), codeLines(SpellMode.HTML, "<script>\nnever closed\n"), "runs to the end");
         SpellMode.Skips skips = SpellMode.HTML.skips(page);
@@ -148,7 +148,7 @@ class SpellModeTest {
 
     /**
      * Template expressions are not prose, in a {@code title} as much as in the text, and a tag named in a comment is
-     * not a word (HTML review 2 C113); a template comment's text still is.
+     * not a word; a template comment's text still is.
      */
     @Test
     void htmlProseBlanksTemplateExpressionsAndTagMentions() {
@@ -271,14 +271,14 @@ class SpellModeTest {
         for (SpellMode mode : List.of(SpellMode.PROSE, SpellMode.TYPST, SpellMode.CODE)) {
             assertEquals(line, mode.prose(line), mode.toString());
         }
-        // HTML blanks only its bare tags (a tag named in a comment, HTML review 2 C113): the rest is left as written.
+        // HTML blanks only its bare tags (a tag named in a comment): the rest is left as written.
         assertEquals("see [the text](https://example.com)    x    ", SpellMode.HTML.prose(line));
         assertEquals("plain words", SpellMode.MARKDOWN.prose("plain words"));
     }
 
     @Test
     void codeChecksTheTextOfJsxMarkup() {
-        assertTrue(SpellMode.CODE.eligible(java.util.List.of("jsx-text")), "<p>Welcome back</p> is page text");
-        assertFalse(SpellMode.CODE.eligible(java.util.List.of()), "plain code still is not");
+        assertTrue(SpellMode.CODE.eligible(List.of("jsx-text")), "<p>Welcome back</p> is page text");
+        assertFalse(SpellMode.CODE.eligible(List.of()), "plain code still is not");
     }
 }

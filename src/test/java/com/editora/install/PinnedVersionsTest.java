@@ -13,6 +13,7 @@ import com.editora.install.InstallCatalog.Lang;
 import com.editora.install.InstallCatalog.Step;
 import com.editora.install.PinnedVersions.Freshness;
 import com.editora.install.PinnedVersions.Pin;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -90,7 +91,7 @@ class PinnedVersionsTest {
                 PinnedVersions.forServer("maven-pom").orElseThrow().stepId());
         assertEquals("lemminx", PinnedVersions.forServer("xml").orElseThrow().stepId(), "XML review A3");
         for (String web : List.of("html", "css", "json")) {
-            // one package, one pin (HTML review A12)
+            // one package, one pin
             assertEquals(
                     InstallCatalog.WEB_LS_PACKAGE,
                     PinnedVersions.forServer(web).orElseThrow().stepId(),
@@ -104,7 +105,7 @@ class PinnedVersionsTest {
         assertTrue(PinnedVersions.forServer(null).isEmpty());
     }
 
-    /** lemminx is shown as the server it is, with the vscode-xml release it came from (XML review A3). */
+    /** lemminx is shown as the server it is, with the vscode-xml release it came from. */
     @Test
     void lemminxIsLabelledWithTheServerAndTheRelease() {
         assertEquals(
@@ -274,7 +275,7 @@ class PinnedVersionsTest {
         try {
             Files.createSymbolicLink(link, config.resolve("real"));
         } catch (IOException | UnsupportedOperationException e) {
-            org.junit.jupiter.api.Assumptions.abort("symbolic links are not available here: " + e);
+            Assumptions.abort("symbolic links are not available here: " + e);
         }
         Path viaLink = link.resolve("plugins/lsp/groovy");
 

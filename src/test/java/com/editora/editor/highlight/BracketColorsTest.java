@@ -1,8 +1,12 @@
 package com.editora.editor.highlight;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
+import org.eclipse.tm4e.core.grammar.IStateStack;
+import org.fxmisc.richtext.model.StyleSpans;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -159,7 +163,7 @@ class BracketColorsTest {
         assertEquals(3, spans.length());
     }
 
-    private static int spanCount(org.fxmisc.richtext.model.StyleSpans<java.util.Collection<String>> spans) {
+    private static int spanCount(StyleSpans<Collection<String>> spans) {
         int n = 0;
         for (var ignored : spans) {
             n++;
@@ -185,7 +189,7 @@ class BracketColorsTest {
         // looks like colorization silently not working for deeply nested code.
         String css = new String(
                 getClass().getResourceAsStream("/com/editora/styles/syntax.css").readAllBytes(),
-                java.nio.charset.StandardCharsets.UTF_8);
+                StandardCharsets.UTF_8);
         for (int i = 0; i < BracketColors.COLORS; i++) {
             assertTrue(css.contains(".text." + BracketColors.classFor(i) + " "), "syntax.css defines depth " + i);
         }
@@ -202,7 +206,7 @@ class BracketColorsTest {
                 + ")] stray\n";
         var java = GrammarRegistry.shared().forLanguageName("java");
         BracketColors.Scanner scanner = new BracketColors.Scanner(text, 0, 0, C);
-        List<Integer> depths = new java.util.ArrayList<>();
+        List<Integer> depths = new ArrayList<>();
         TextMateHighlighter.IncrementalAnalysis tokens =
                 TextMateHighlighter.analyzeFrom(text, java, 0, null, () -> false, new TextMateHighlighter.LineHook() {
                     @Override
@@ -211,7 +215,7 @@ class BracketColorsTest {
                     }
 
                     @Override
-                    public boolean lineDone(int line, int start, int end, org.eclipse.tm4e.core.grammar.IStateStack s) {
+                    public boolean lineDone(int line, int start, int end, IStateStack s) {
                         depths.add(scanner.depth());
                         return false;
                     }

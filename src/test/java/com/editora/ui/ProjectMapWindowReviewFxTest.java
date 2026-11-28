@@ -1,27 +1,44 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
+import javafx.event.Event;
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.NoteScope;
@@ -182,7 +199,7 @@ class ProjectMapWindowReviewFxTest {
                 assertFalse(running(mapView, "cardRefresh"), "nor refresh them");
             });
             // A positive sentinel instead of a fixed sleep: a timer of the poll's own interval, started after
-            // the close, has fired, so a poll that was still armed would have fired too (Map review 3 D11).
+            // the close, has fired, so a poll that was still armed would have fired too.
             awaitPollInterval();
             assertEquals(
                     "class Live {}\n// one\n",
@@ -230,7 +247,7 @@ class ProjectMapWindowReviewFxTest {
                 public void addPersonalNote(Path file) {}
 
                 @Override
-                public java.util.Collection<Path> markedPaths() {
+                public Collection<Path> markedPaths() {
                     return List.of(r.beta);
                 }
             };
@@ -259,7 +276,7 @@ class ProjectMapWindowReviewFxTest {
     /** Waits for a timer of the card poll's interval, started now on the FX thread, to fire. */
     private static void awaitPollInterval() throws Exception {
         javafx.util.Duration poll = MapCards.CARD_POLL_INTERVAL;
-        java.util.concurrent.CountDownLatch fired = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch fired = new CountDownLatch(1);
         FxTestSupport.runOnFx(() -> {
             PauseTransition sentinel = new PauseTransition(poll.add(javafx.util.Duration.millis(100)));
             sentinel.setOnFinished(event -> fired.countDown());
@@ -270,7 +287,7 @@ class ProjectMapWindowReviewFxTest {
     }
 
     private static boolean running(ProjectMapView view, String timer) {
-        Object cards = FxTestSupport.field(view, "cards"); // the card manager's timers (review 3, MapCards)
+        Object cards = FxTestSupport.field(view, "cards"); // the card manager's timers (MapCards)
         return FxTestSupport.<PauseTransition>field(cards, timer).getStatus() == Animation.Status.RUNNING;
     }
 
@@ -329,7 +346,7 @@ class ProjectMapWindowReviewFxTest {
             openMap(r);
             FxTestSupport.runOnFx(() -> {
                 Map<Path, ProjectMapModel.Entry> rows = FxTestSupport.field(surface(r.panel), "entryByPath");
-                java.util.function.Function<ProjectMapModel.Entry, ContextMenu> factory =
+                Function<ProjectMapModel.Entry, ContextMenu> factory =
                         FxTestSupport.field(surface(r.panel), "contextMenuFactory");
                 ContextMenu menu = factory.apply(rows.get(r.docs));
                 Menu newMenu = (Menu) menu.getItems().stream()
@@ -357,17 +374,9 @@ class ProjectMapWindowReviewFxTest {
             r.answerDialogs(ButtonBar.ButtonData.OK_DONE);
             FxTestSupport.runOnFx(() -> {
                 FxTestSupport.call(surface(r.panel), "select", new Class<?>[] {Path.class}, r.alpha);
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         surface(r.panel),
-                        new javafx.scene.input.KeyEvent(
-                                javafx.scene.input.KeyEvent.KEY_PRESSED,
-                                "",
-                                "",
-                                javafx.scene.input.KeyCode.F2,
-                                false,
-                                false,
-                                false,
-                                false));
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F2, false, false, false, false));
                 r.promptAccept.accept("beta.txt");
             });
             assertEquals(List.of(tr("project.newFolderExists", "beta.txt")), List.copyOf(r.dialogs));
@@ -377,7 +386,7 @@ class ProjectMapWindowReviewFxTest {
         Path link = dir.resolve("README.md");
         try {
             Files.createLink(link, a); // the same file under the other case, as a case-insensitive disk sees it
-        } catch (UnsupportedOperationException | java.io.IOException noLinks) {
+        } catch (UnsupportedOperationException | IOException noLinks) {
             return;
         }
         assertTrue(ProjectPanel.caseOnlyRename(a, link));
@@ -405,14 +414,13 @@ class ProjectMapWindowReviewFxTest {
             try {
                 assumeTrue(!Files.isReadable(locked), "running as a user who can read anything");
                 FxTestSupport.runOnFx(() -> map(r.panel).revealPath(locked.resolve("inside.txt")));
-                // In the Map window's own status line, not the editor window's (review 3 A2).
+                // In the Map window's own status line, not the editor window's.
                 r.await(
                         "the status line",
                         () -> tr("project.map.status.unreadable", locked.getFileName())
                                 .equals(r.panel.mapStatusLine().text()));
             } finally {
-                Files.setPosixFilePermissions(
-                        locked, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+                Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"));
             }
         }
     }
@@ -447,7 +455,7 @@ class ProjectMapWindowReviewFxTest {
                 r.panel.mapWindow().closeByUser();
                 r.panel.setActiveFile(null);
                 r.panel.revealActiveFileInMap();
-                // Said in the Map window, which the command brought forward (review 3 A2).
+                // Said in the Map window, which the command brought forward.
                 assertEquals(
                         tr("status.projectMap.noActiveFile"),
                         r.panel.mapStatusLine().text());
@@ -471,7 +479,7 @@ class ProjectMapWindowReviewFxTest {
     @Test
     void aCardsAddPersonalNotePromptsOverTheMapNamingTheFileAndLines(@TempDir Path dir) throws Exception {
         Path file = dir.resolve("App.java"); // written once the rig has counted its own rows
-        Map<String, List<PersonalNote>> store = new java.util.LinkedHashMap<>();
+        Map<String, List<PersonalNote>> store = new LinkedHashMap<>();
         Settings settings = new Settings();
         settings.setNotesSupport(true);
         OverlayHost editorOverlay = new OverlayHost();
@@ -490,7 +498,7 @@ class ProjectMapWindowReviewFxTest {
         try (ProjectPanelRig r = new ProjectPanelRig(dir)) {
             Files.writeString(file, "class App {\n  int x;\n  int y;\n}\n");
             FxTestSupport.runOnFx(() -> {
-                editorOverlay.install(new javafx.scene.layout.StackPane());
+                editorOverlay.install(new StackPane());
                 NotesCoordinator notes = new NotesCoordinator(host, ops);
                 r.panel.setMarkerActions(new ProjectPanel.MarkerActions() {
                     @Override
@@ -530,15 +538,15 @@ class ProjectMapWindowReviewFxTest {
                 OverlayHost mapOverlay = r.panel.mapWindow().overlayHost();
                 assertTrue(mapOverlay.isShowing(), "the prompt is over the Map, where the user clicked");
                 assertFalse(editorOverlay.isShowing(), "not in the editor window behind it");
-                javafx.scene.Node card = FxTestSupport.field(mapOverlay, "overlayRoot");
+                Node card = FxTestSupport.field(mapOverlay, "overlayRoot");
                 assertTrue(
                         textOf(card).contains(tr("dialog.note.titleForLines", "App.java", 2, 3)),
                         "the prompt names the file and lines");
                 TextArea editor = (TextArea) card.lookup(".text-area");
                 editor.setText("check the bounds");
-                javafx.scene.control.Button save = (javafx.scene.control.Button) card.lookupAll(".button").stream()
-                        .filter(node -> node instanceof javafx.scene.control.Button b
-                                && tr("dialog.save").equals(b.getText()))
+                Button save = (Button) card.lookupAll(".button").stream()
+                        .filter(node ->
+                                node instanceof Button b && tr("dialog.save").equals(b.getText()))
                         .findFirst()
                         .orElseThrow();
                 save.fire();
@@ -552,13 +560,13 @@ class ProjectMapWindowReviewFxTest {
                         Path.of("/p/A.java"), new NoteDraft(NoteScope.LINE, new TextAnchor(4, 0, 4, 0, "", "", ""))));
     }
 
-    private static String textOf(javafx.scene.Node node) {
+    private static String textOf(Node node) {
         StringBuilder text = new StringBuilder();
-        if (node instanceof javafx.scene.control.Labeled labeled) {
+        if (node instanceof Labeled labeled) {
             text.append(labeled.getText()).append('\n');
         }
-        if (node instanceof javafx.scene.Parent parent) {
-            for (javafx.scene.Node child : parent.getChildrenUnmodifiable()) {
+        if (node instanceof Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
                 text.append(textOf(child));
             }
         }
@@ -592,7 +600,7 @@ class ProjectMapWindowReviewFxTest {
             }
 
             @Override
-            public void installEmacsKeys(javafx.scene.control.TextInputControl control) {}
+            public void installEmacsKeys(TextInputControl control) {}
 
             @Override
             public void setToolWindowAvailable(boolean available) {}
@@ -627,11 +635,11 @@ class ProjectMapWindowReviewFxTest {
     @Test
     void theMapsPdfDialogBelongsToTheMapWindowAndThePageNoteCountsPages(@TempDir Path dir) throws Exception {
         try (ProjectPanelRig r = new ProjectPanelRig(dir)) {
-            List<javafx.stage.Window> owners = new ArrayList<>();
+            List<Window> owners = new ArrayList<>();
             List<ProjectMapOutput> outputs = new ArrayList<>();
             CoordinatorHostStub host = new CoordinatorHostStub() {
                 @Override
-                public javafx.stage.Window window() {
+                public Window window() {
                     return r.stage;
                 }
             };
@@ -699,14 +707,10 @@ class ProjectMapWindowReviewFxTest {
             for (String id : List.of("project.toggleMapView", "projectMap.revealActiveFile")) {
                 FxTestSupport.runOnFx(() -> {
                     StatusBar status = FxTestSupport.field(fx.controller, "statusBar");
-                    FxTestSupport.<javafx.scene.control.Label>field(status, "echo")
-                            .setText("");
+                    FxTestSupport.<Label>field(status, "echo").setText("");
                     registry.run(id);
                     assertEquals(
-                            expected,
-                            FxTestSupport.<javafx.scene.control.Label>field(status, "echo")
-                                    .getText(),
-                            id);
+                            expected, FxTestSupport.<Label>field(status, "echo").getText(), id);
                 });
             }
         }

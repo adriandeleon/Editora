@@ -1,9 +1,13 @@
 package com.editora.ui;
 
+import java.util.List;
+
 import javafx.event.ActionEvent;
 import javafx.scene.control.Spinner;
 
+import atlantafx.base.theme.Styles;
 import com.editora.editor.ControlNames;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -44,16 +48,16 @@ class IntSpinnersFxTest {
     void textThatIsNotAValueIsKeptMarkedAndNotCommittedAndTheSpinnerKeepsWorking() throws Exception {
         FxTestSupport.runOnFx(() -> {
             Spinner<Integer> spinner = IntSpinners.editable(1, 16, 4, 1);
-            var danger = atlantafx.base.theme.Styles.STATE_DANGER;
+            var danger = Styles.STATE_DANGER;
 
-            for (String typed : java.util.List.of("abc", "-5", "400", "99999999999", "1.5")) {
+            for (String typed : List.of("abc", "-5", "400", "99999999999", "1.5")) {
                 spinner.getEditor().setText(typed);
                 spinner.getEditor().fireEvent(new ActionEvent()); // Enter
                 assertEquals(4, spinner.getValue(), typed + " is not committed");
                 assertEquals(typed, spinner.getEditor().getText(), typed + " stays to be fixed");
                 assertTrue(spinner.getEditor().getPseudoClassStates().contains(danger), typed + " is marked");
                 assertEquals(
-                        com.editora.i18n.Messages.tr("settings.number.range", 1, 16),
+                        Messages.tr("settings.number.range", 1, 16),
                         ControlNames.tipText(spinner),
                         "the mark says what is taken");
             }

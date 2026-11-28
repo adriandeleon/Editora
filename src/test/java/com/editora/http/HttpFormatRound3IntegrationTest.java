@@ -13,6 +13,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.application.Platform;
+
 import com.editora.i18n.Messages;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -42,11 +44,11 @@ class HttpFormatRound3IntegrationTest {
     @BeforeAll
     static void bootFx() {
         try {
-            javafx.application.Platform.startup(() -> {});
+            Platform.startup(() -> {});
         } catch (IllegalStateException alreadyRunning) {
             // another test booted it
         }
-        javafx.application.Platform.setImplicitExit(false);
+        Platform.setImplicitExit(false);
         Messages.init("en");
     }
 

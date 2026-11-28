@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.net.ServerSocket;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
@@ -12,6 +13,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.i18n.Messages;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +35,7 @@ class DapClientSessionReviewTest {
 
     @BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static final Path FILE = Path.of("app.js").toAbsolutePath();
@@ -262,9 +265,9 @@ class DapClientSessionReviewTest {
             }
         });
         // An attempt in: the connect has failed once and waits before the next (QUAL-07: on that, not a fixed time).
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> connector.getState() == Thread.State.TIMED_WAITING
-                        && java.util.Arrays.stream(connector.getStackTrace())
+                        && Arrays.stream(connector.getStackTrace())
                                 .anyMatch(f -> f.getMethodName().equals("openWithRetry")),
                 "the connect to retry");
         client.dispose();

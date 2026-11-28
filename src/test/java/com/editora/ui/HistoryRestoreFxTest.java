@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -20,11 +21,13 @@ import com.editora.config.HistoryRevision;
 import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.TabContent;
 import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryService;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DelegatingFileOperations;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -85,10 +88,10 @@ class HistoryRestoreFxTest {
 
             String key = PathKeys.normalizedKey(file);
             // the record is written on the history worker, then indexed on FX
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     FxTestSupport.fxCondition(() ->
                             !harness.ops.history.getOrDefault(key, List.of()).isEmpty()),
-                    java.time.Duration.ofSeconds(4));
+                    Duration.ofSeconds(4));
             List<HistoryRevision> recorded =
                     FxTestSupport.callOnFx(() -> List.copyOf(harness.ops.history.getOrDefault(key, List.of())));
             assertEquals(1, recorded.size(), "the replaced content was recorded");
@@ -446,7 +449,7 @@ class HistoryRestoreFxTest {
         }
 
         @Override
-        public void addDiffTab(com.editora.editor.TabContent pane) {}
+        public void addDiffTab(TabContent pane) {}
 
         @Override
         public EditorBuffer openBufferFor(Path target) {

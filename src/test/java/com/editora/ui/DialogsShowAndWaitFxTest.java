@@ -4,13 +4,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
@@ -336,8 +340,7 @@ class DialogsShowAndWaitFxTest {
             List<String> typed = new ArrayList<>();
             FxTestSupport.runOnFx(() -> {
                 Dialogs.show(Dialogs.styled(new Alert(Alert.AlertType.ERROR, "It failed.", ButtonType.OK)));
-                javafx.scene.control.TextInputDialog prompt =
-                        Dialogs.styled(new javafx.scene.control.TextInputDialog("main"));
+                TextInputDialog prompt = Dialogs.styled(new TextInputDialog("main"));
                 answers.nowPressing(ButtonBar.ButtonData.OK_DONE);
                 Dialogs.show(prompt, typed::add);
             });
@@ -357,8 +360,7 @@ class DialogsShowAndWaitFxTest {
             assertTrue(q.alert().isShowing(), "shown, and the caller goes on");
             assertEquals(List.of(), results);
         });
-        FxTestSupport.runOnFx(
-                () -> ((javafx.scene.control.Button) q.alert().getDialogPane().lookupButton(q.discard())).fire());
+        FxTestSupport.runOnFx(() -> ((Button) q.alert().getDialogPane().lookupButton(q.discard())).fire());
         FxTestSupport.drainFx();
         assertFalse(FxTestSupport.callOnFx(() -> q.alert().isShowing()));
         assertEquals(1, results.size());
@@ -371,11 +373,11 @@ class DialogsShowAndWaitFxTest {
         return found;
     }
 
-    private static <T> void collect(javafx.scene.Node node, Class<T> type, List<T> into) {
+    private static <T> void collect(Node node, Class<T> type, List<T> into) {
         if (type.isInstance(node)) {
             into.add(type.cast(node));
         }
-        if (node instanceof javafx.scene.Parent parent) {
+        if (node instanceof Parent parent) {
             parent.getChildrenUnmodifiable().forEach(child -> collect(child, type, into));
         }
     }

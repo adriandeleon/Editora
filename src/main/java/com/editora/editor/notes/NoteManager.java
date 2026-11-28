@@ -1,12 +1,14 @@
 package com.editora.editor.notes;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import com.editora.config.NoteScope;
 import com.editora.config.NoteStatus;
@@ -14,6 +16,7 @@ import com.editora.config.PersonalNote;
 import com.editora.config.TextAnchor;
 import com.editora.editor.BookmarkManager;
 import com.editora.editor.LineMarks;
+import com.editora.perf.OffFx;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.PlainTextChange;
 import org.fxmisc.richtext.model.TwoDimensional.Bias;
@@ -255,7 +258,7 @@ public final class NoteManager implements LineMarks.Carrier {
     }
 
     /** As {@link #restore(List)}; {@code movedThen} hears, once the relocation lands, whether anything moved. */
-    public void restore(List<PersonalNote> saved, java.util.function.Consumer<Boolean> movedThen) {
+    public void restore(List<PersonalNote> saved, Consumer<Boolean> movedThen) {
         restoring = true;
         List<UUID> ids = new ArrayList<>();
         try {
@@ -299,7 +302,7 @@ public final class NoteManager implements LineMarks.Carrier {
      * anything moved. Text typed meanwhile has it worked out again, up to {@code tries} times; then the notes stay
      * where the edits carried them.
      */
-    private void relocateLater(List<UUID> ids, int tries, java.util.function.Consumer<Boolean> movedThen) {
+    private void relocateLater(List<UUID> ids, int tries, Consumer<Boolean> movedThen) {
         List<Ask> asks = new ArrayList<>();
         for (UUID id : ids) {
             Tracked t = tracked.get(id);
@@ -313,7 +316,7 @@ public final class NoteManager implements LineMarks.Carrier {
         }
         String document = area.getText();
         long version = edits;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 RELOCATE_SITE,
                 () -> {
                     List<int @Nullable []> found = new ArrayList<>();
@@ -413,7 +416,7 @@ public final class NoteManager implements LineMarks.Carrier {
     @Override
     public void narrow(int start, int end, Runnable swap) {
         runSwap(swap);
-        Map<UUID, int[]> outside = new java.util.HashMap<>();
+        Map<UUID, int[]> outside = new HashMap<>();
         for (Tracked t : tracked.values()) {
             if (!t.positioned()) {
                 continue;
@@ -513,7 +516,7 @@ public final class NoteManager implements LineMarks.Carrier {
      */
     private void followIntoReplacement(List<Replaced> replaced, int pos, String insertedText) {
         long version = edits;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 REPLACEMENT_SITE,
                 () -> {
                     List<int @Nullable []> found = new ArrayList<>();

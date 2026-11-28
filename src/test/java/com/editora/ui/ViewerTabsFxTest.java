@@ -1,11 +1,14 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import javax.imageio.ImageIO;
 
 import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
@@ -60,10 +63,9 @@ class ViewerTabsFxTest {
     }
 
     private static Path png(String name) throws Exception {
-        java.awt.image.BufferedImage bi =
-                new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        BufferedImage bi = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
         Path file = dir.resolve(name);
-        javax.imageio.ImageIO.write(bi, "png", file.toFile());
+        ImageIO.write(bi, "png", file.toFile());
         return file;
     }
 
@@ -253,7 +255,7 @@ class ViewerTabsFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

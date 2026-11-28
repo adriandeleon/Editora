@@ -1,5 +1,7 @@
 package com.editora.completion;
 
+import java.util.List;
+
 import com.editora.snippet.Snippet;
 import org.jspecify.annotations.Nullable;
 
@@ -69,7 +71,7 @@ public record Completion(
         }
 
         public Protocol {
-            commitCharacters = commitCharacters == null ? java.util.List.of() : java.util.List.copyOf(commitCharacters);
+            commitCharacters = commitCharacters == null ? List.of() : List.copyOf(commitCharacters);
         }
     }
 

@@ -2,13 +2,18 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 
 import com.editora.config.RunConfiguration;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ExecTargets;
 import com.editora.run.ProgramArgs;
 import com.editora.run.PythonRunPlan;
+import com.editora.run.RunConfigWorkingDirectory;
 import com.editora.run.ScriptRunCommand;
+import com.editora.test.JavaTestScanner;
 import com.editora.test.PytestScanner;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -41,7 +46,7 @@ final class PythonDebugLaunch {
                         PythonRunPlan.Request.file(
                                 file,
                                 rootOf(file),
-                                com.editora.process.ExecTargets.forPath(file).toTargetPath(file),
+                                ExecTargets.forPath(file).toTargetPath(file),
                                 List.of(),
                                 firstLine,
                                 d.ops.pythonInterpreterChoice(),
@@ -90,14 +95,14 @@ final class PythonDebugLaunch {
             return;
         }
         Path root = d.ops.projectRoot();
-        Path cwd = com.editora.run.RunConfigWorkingDirectory.resolve(cfg, root);
+        Path cwd = RunConfigWorkingDirectory.resolve(cfg, root);
         if (cwd == null) {
             d.host.setStatus(tr("status.run.configNeedsWorkingDir", cfg.name()));
             d.ops.editConfiguration(cfg.name());
             return;
         }
-        boolean remote = com.editora.vfs.Vfs.isRemote(cwd);
-        boolean elsewhere = !com.editora.process.ExecTargets.runsHere(cwd);
+        boolean remote = Vfs.isRemote(cwd);
+        boolean elsewhere = !ExecTargets.runsHere(cwd);
         d.planOffFx(
                 "debug-python-config-plan", () -> ScriptConfigPlan.of(cfg, root, root, cwd, remote, elsewhere), a -> {
                     if (a.value() != null) {
@@ -141,9 +146,8 @@ final class PythonDebugLaunch {
             d.host.setStatus(tr("status.run.busy"));
             return;
         }
-        String target = module
-                ? cfg.target().strip()
-                : com.editora.process.ExecTargets.forPath(anchor).toTargetPath(anchor);
+        String target =
+                module ? cfg.target().strip() : ExecTargets.forPath(anchor).toTargetPath(anchor);
         PythonRunPlan.Request request = new PythonRunPlan.Request(
                 anchor,
                 d.ops.projectRoot(),
@@ -182,8 +186,7 @@ final class PythonDebugLaunch {
         if (b == null
                 || b.getPath() == null
                 || !b.isPython()
-                || !com.editora.test.PytestScanner.isTestFile(
-                        b.getPath().getFileName().toString())) {
+                || !PytestScanner.isTestFile(b.getPath().getFileName().toString())) {
             return false;
         }
         int caret = b.getFocusedArea().getCurrentParagraph()
@@ -195,8 +198,7 @@ final class PythonDebugLaunch {
         }
         PytestScanner.TestTarget target = found.value();
         if (classLevel && target != null && target.className() != null) {
-            target = new com.editora.test.PytestScanner.TestTarget(
-                    target.line(), target.endLine(), target.className(), null);
+            target = new PytestScanner.TestTarget(target.line(), target.endLine(), target.className(), null);
         }
         debugPythonTest(b, target);
         return true;
@@ -208,7 +210,7 @@ final class PythonDebugLaunch {
      * interpreter. Without pytest, a {@code unittest.TestCase} test runs under {@code python -m unittest}
      * instead. Public for the per-test gutter ▶'s Debug entry ({@code TestNavigationCoordinator}).
      */
-    public void debugPythonTest(EditorBuffer b, com.editora.test.PytestScanner.@Nullable TestTarget target) {
+    public void debugPythonTest(EditorBuffer b, PytestScanner.@Nullable TestTarget target) {
         Path file = b == null ? null : b.getPath();
         if (file == null) {
             d.host.setStatus(tr("status.debug.saveFirst"));
@@ -228,8 +230,8 @@ final class PythonDebugLaunch {
         debugPythonTests(
                 file,
                 cwd,
-                List.of(com.editora.test.PytestScanner.nodeId(relative, target)),
-                java.util.Objects.requireNonNullElse(fallback.value(), List.of()),
+                List.of(PytestScanner.nodeId(relative, target)),
+                Objects.requireNonNullElse(fallback.value(), List.of()),
                 file.getFileName() + (target == null ? "" : " :: " + target.displayName()));
     }
 
@@ -238,21 +240,20 @@ final class PythonDebugLaunch {
      * com.editora.test.JavaTestScanner.TestTarget}s ({@code RunScan.pythonTestLines}): a class (method null), a
      * module-level function (class {@code ""}), or — class {@code ""} and no method — the whole file (null here).
      */
-    void debugPythonGlyph(EditorBuffer b, com.editora.test.JavaTestScanner.TestTarget glyph) {
+    void debugPythonGlyph(EditorBuffer b, JavaTestScanner.TestTarget glyph) {
         var found = d.scan(b, "glyph:" + glyph, t -> pytestTarget(t, glyph), () -> debugPythonGlyph(b, glyph));
         if (found != null) { // the test's end is found off the FX thread (PERF-01): asked again once it is
             debugPythonTest(b, found.value());
         }
     }
 
-    static com.editora.test.PytestScanner.@Nullable TestTarget pytestTarget(
-            String source, com.editora.test.JavaTestScanner.TestTarget glyph) {
+    static PytestScanner.@Nullable TestTarget pytestTarget(String source, JavaTestScanner.TestTarget glyph) {
         if (glyph == null || (glyph.className().isEmpty() && glyph.methodName() == null)) {
             return null;
         }
-        com.editora.test.PytestScanner.TestTarget found = com.editora.test.PytestScanner.atLine(source, glyph.line());
+        PytestScanner.TestTarget found = PytestScanner.atLine(source, glyph.line());
         int end = found == null ? glyph.line() : found.endLine();
-        return new com.editora.test.PytestScanner.TestTarget(
+        return new PytestScanner.TestTarget(
                 glyph.line(), end, glyph.className().isEmpty() ? null : glyph.className(), glyph.methodName());
     }
 
@@ -293,8 +294,7 @@ final class PythonDebugLaunch {
      * {@code unittest.TestCase} class (or a method of one), named as a dotted path from the folder it runs in;
      * empty when unittest cannot run it.
      */
-    static List<String> unittestFallback(
-            String source, String relative, com.editora.test.PytestScanner.@Nullable TestTarget target) {
+    static List<String> unittestFallback(String source, String relative, PytestScanner.@Nullable TestTarget target) {
         if (target == null || target.className() == null || !relative.endsWith(".py")) {
             return List.of();
         }

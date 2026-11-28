@@ -12,6 +12,8 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.ScrollEvent;
 
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,8 +40,8 @@ class PdfViewerWheelZoomFxTest {
 
     private PdfViewerPane openShown() throws Exception {
         Path pdf = tmp.resolve("page.pdf");
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = new org.apache.pdfbox.pdmodel.PDDocument()) {
-            doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+        try (PDDocument doc = new PDDocument()) {
+            doc.addPage(new PDPage());
             doc.save(pdf.toFile());
         }
         PdfViewerPane pane = FxTestSupport.callOnFx(() -> {

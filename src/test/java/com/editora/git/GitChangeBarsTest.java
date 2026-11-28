@@ -1,9 +1,12 @@
 package com.editora.git;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -58,14 +61,13 @@ class GitChangeBarsTest {
     @Test
     void shouldRediffSeesThroughASymlinkedProjectPath(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         // git reports the real root; the buffer keeps the path it was opened with.
-        Path real =
-                java.nio.file.Files.createDirectories(dir.resolve("repo/src")).getParent();
-        java.nio.file.Files.writeString(real.resolve("src/Foo.java"), "x");
+        Path real = Files.createDirectories(dir.resolve("repo/src")).getParent();
+        Files.writeString(real.resolve("src/Foo.java"), "x");
         Path link;
         try {
-            link = java.nio.file.Files.createSymbolicLink(dir.resolve("app-link"), real);
-        } catch (java.io.IOException | UnsupportedOperationException noSymlinks) {
-            org.junit.jupiter.api.Assumptions.abort("symbolic links are not available here");
+            link = Files.createSymbolicLink(dir.resolve("app-link"), real);
+        } catch (IOException | UnsupportedOperationException noSymlinks) {
+            Assumptions.abort("symbolic links are not available here");
             return;
         }
         assertTrue(GitChangeBars.shouldRediff(link.resolve("src/Foo.java"), real.toRealPath(), false, false));

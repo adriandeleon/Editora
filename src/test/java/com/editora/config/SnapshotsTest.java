@@ -1,12 +1,32 @@
 package com.editora.config;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.RecordComponent;
+import java.lang.reflect.Type;
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -93,13 +113,13 @@ class SnapshotsTest {
         mutable.names().add("c");
         assertEquals(List.of("a"), copied.names());
 
-        TreeMap<String, LinkedHashSet<String>> sorted = new TreeMap<>(java.util.Comparator.reverseOrder());
+        TreeMap<String, LinkedHashSet<String>> sorted = new TreeMap<>(Comparator.reverseOrder());
         sorted.put("a", new LinkedHashSet<>(List.of("1")));
         sorted.put("b", new LinkedHashSet<>(List.of("2")));
         TreeMap<String, LinkedHashSet<String>> sortedCopy = Snapshots.copy(sorted);
         assertEquals(List.of("b", "a"), List.copyOf(sortedCopy.keySet()), "the comparator comes along");
         sorted.get("a").add("3");
-        assertEquals(java.util.Set.of("1"), sortedCopy.get("a"));
+        assertEquals(Set.of("1"), sortedCopy.get("a"));
 
         ObjectNode tree = json.createObjectNode().put("k", 1);
         ObjectNode treeCopy = Snapshots.copy(tree);
@@ -111,7 +131,7 @@ class SnapshotsTest {
         numbers[0] = 9;
         assertEquals(1, numbersCopy[0]);
 
-        java.nio.file.Path path = java.nio.file.Path.of("/x");
+        Path path = Path.of("/x");
         assertSame(path, Snapshots.copy(path));
         List<Object> twice = new ArrayList<>();
         List<String> shared = new ArrayList<>(List.of("s"));
@@ -150,15 +170,12 @@ class SnapshotsTest {
                 new ProjectManager.Index()));
         for (Object store : stores) {
             populate(store, 0);
-            java.util.Set<Object> original = mutableReachable(store);
+            Set<Object> original = mutableReachable(store);
             assertTrue(original.size() > 1, store.getClass().getSimpleName() + " was populated: " + original.size());
             Object copy = Snapshots.copy(store);
-            java.util.Set<Object> copied = mutableReachable(copy);
+            Set<Object> copied = mutableReachable(copy);
             copied.retainAll(original);
-            assertEquals(
-                    java.util.Set.of(),
-                    copied,
-                    store.getClass().getSimpleName() + " shares what can change with its copy");
+            assertEquals(Set.of(), copied, store.getClass().getSimpleName() + " shares what can change with its copy");
             assertEquals(
                     json.writeValueAsString(store),
                     json.writeValueAsString(copy),
@@ -178,7 +195,7 @@ class SnapshotsTest {
     @Test
     void whatCannotBeCopiedIsRefusedNotShared() {
         assertThrows(RuntimeException.class, () -> Snapshots.copy(new NoDefault(new ArrayList<>())));
-        assertThrows(RuntimeException.class, () -> Snapshots.copy(new java.util.concurrent.atomic.AtomicInteger()));
+        assertThrows(RuntimeException.class, () -> Snapshots.copy(new AtomicInteger()));
         assertThrows(RuntimeException.class, () -> Snapshots.copy(List.of(new StringBuilder("a library mutable"))));
     }
 
@@ -188,10 +205,10 @@ class SnapshotsTest {
      * (whose components are walked in turn). Transient
      * fields are skipped: they hold runtime attachments, shared on purpose.
      */
-    private static java.util.Set<Object> mutableReachable(Object root) throws IllegalAccessException {
-        java.util.Set<Object> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        java.util.Set<Object> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        java.util.ArrayDeque<Object> todo = new java.util.ArrayDeque<>(List.of(root));
+    private static Set<Object> mutableReachable(Object root) throws IllegalAccessException {
+        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        ArrayDeque<Object> todo = new ArrayDeque<>(List.of(root));
         while (!todo.isEmpty()) {
             Object o = todo.pop();
             if (o == null || immutable(o.getClass()) || !visited.add(o)) {
@@ -199,9 +216,9 @@ class SnapshotsTest {
             }
             if (o.getClass().isRecord()) {
                 // A record cannot change; what it holds may: walked, not counted.
-                for (java.lang.reflect.RecordComponent part : o.getClass().getRecordComponents()) {
+                for (RecordComponent part : o.getClass().getRecordComponents()) {
                     try {
-                        java.lang.reflect.Method get = part.getAccessor();
+                        Method get = part.getAccessor();
                         get.setAccessible(true);
                         addIfPresent(todo, get.invoke(o));
                     } catch (ReflectiveOperationException e) {
@@ -216,20 +233,20 @@ class SnapshotsTest {
                     addIfPresent(todo, k);
                     addIfPresent(todo, v);
                 });
-            } else if (o instanceof java.util.Collection<?> c) {
+            } else if (o instanceof Collection<?> c) {
                 c.forEach(e -> addIfPresent(todo, e));
             } else if (o.getClass().isArray()
                     && !o.getClass().getComponentType().isPrimitive()) {
                 for (Object e : (Object[]) o) {
                     addIfPresent(todo, e);
                 }
-            } else if (o instanceof com.fasterxml.jackson.databind.JsonNode) {
+            } else if (o instanceof JsonNode) {
                 continue;
             } else if (!o.getClass().isArray()) {
                 for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                    for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                    for (Field f : c.getDeclaredFields()) {
                         int mod = f.getModifiers();
-                        if (java.lang.reflect.Modifier.isStatic(mod) || java.lang.reflect.Modifier.isTransient(mod)) {
+                        if (Modifier.isStatic(mod) || Modifier.isTransient(mod)) {
                             continue;
                         }
                         f.setAccessible(true);
@@ -241,7 +258,7 @@ class SnapshotsTest {
         return seen;
     }
 
-    private static void addIfPresent(java.util.ArrayDeque<Object> todo, Object o) {
+    private static void addIfPresent(ArrayDeque<Object> todo, Object o) {
         if (o != null) {
             todo.push(o);
         }
@@ -262,11 +279,11 @@ class SnapshotsTest {
                 || t == Short.class
                 || t == Byte.class
                 || t.getName().startsWith("java.time.")
-                || java.nio.file.Path.class.isAssignableFrom(t)
-                || t == java.net.URI.class
-                || t == java.util.UUID.class
-                || t == java.util.Locale.class
-                || t == java.util.regex.Pattern.class;
+                || Path.class.isAssignableFrom(t)
+                || t == URI.class
+                || t == UUID.class
+                || t == Locale.class
+                || t == Pattern.class;
     }
 
     /**
@@ -282,20 +299,20 @@ class SnapshotsTest {
             return;
         }
         for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+            for (Field f : c.getDeclaredFields()) {
                 int mod = f.getModifiers();
-                if (java.lang.reflect.Modifier.isStatic(mod) || java.lang.reflect.Modifier.isTransient(mod)) {
+                if (Modifier.isStatic(mod) || Modifier.isTransient(mod)) {
                     continue;
                 }
                 f.setAccessible(true);
                 Object v = f.get(o);
-                java.lang.reflect.Type g = f.getGenericType();
-                if (v == null && !java.lang.reflect.Modifier.isFinal(mod)) {
+                Type g = f.getGenericType();
+                if (v == null && !Modifier.isFinal(mod)) {
                     Object made = make(g, depth + 1);
                     if (made != null) {
                         f.set(o, made);
                     }
-                } else if (v instanceof java.util.Collection<?> col && col.isEmpty()) {
+                } else if (v instanceof Collection<?> col && col.isEmpty()) {
                     fillCollection(col, g, depth + 1);
                 } else if (v instanceof Map<?, ?> map && map.isEmpty()) {
                     fillMap(map, g, depth + 1);
@@ -307,12 +324,12 @@ class SnapshotsTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static void fillCollection(java.util.Collection<?> col, java.lang.reflect.Type g, int depth) {
-        if (g instanceof java.lang.reflect.ParameterizedType p) {
+    private static void fillCollection(Collection<?> col, Type g, int depth) {
+        if (g instanceof ParameterizedType p) {
             Object e = make(p.getActualTypeArguments()[0], depth);
             if (e != null) {
                 try {
-                    ((java.util.Collection<Object>) col).add(e);
+                    ((Collection<Object>) col).add(e);
                 } catch (UnsupportedOperationException fixed) {
                     // an unmodifiable default: left as it is
                 }
@@ -321,8 +338,8 @@ class SnapshotsTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static void fillMap(Map<?, ?> map, java.lang.reflect.Type g, int depth) {
-        if (g instanceof java.lang.reflect.ParameterizedType p) {
+    private static void fillMap(Map<?, ?> map, Type g, int depth) {
+        if (g instanceof ParameterizedType p) {
             Object k = make(p.getActualTypeArguments()[0], depth);
             Object v = make(p.getActualTypeArguments()[1], depth);
             if (k != null && v != null) {
@@ -336,13 +353,12 @@ class SnapshotsTest {
     }
 
     /** One value of type {@code t}, populated; null when the test does not know how to make one. */
-    private static Object make(java.lang.reflect.Type t, int depth) {
+    private static Object make(Type t, int depth) {
         if (depth > 5) {
             return null;
         }
-        Class<?> raw = t instanceof java.lang.reflect.ParameterizedType p
-                ? (Class<?>) p.getRawType()
-                : t instanceof Class<?> c ? c : null;
+        Class<?> raw =
+                t instanceof ParameterizedType p ? (Class<?>) p.getRawType() : t instanceof Class<?> c ? c : null;
         if (raw == null) {
             return null;
         }
@@ -365,12 +381,12 @@ class SnapshotsTest {
             if (raw.isEnum()) {
                 return raw.getEnumConstants()[0];
             }
-            if (java.util.List.class.isAssignableFrom(raw) || raw == java.util.Collection.class) {
+            if (List.class.isAssignableFrom(raw) || raw == Collection.class) {
                 ArrayList<Object> l = new ArrayList<>();
                 fillCollection(l, t, depth + 1);
                 return l;
             }
-            if (java.util.Set.class.isAssignableFrom(raw)) {
+            if (Set.class.isAssignableFrom(raw)) {
                 LinkedHashSet<Object> set = new LinkedHashSet<>();
                 fillCollection(set, t, depth + 1);
                 return set;
@@ -381,7 +397,7 @@ class SnapshotsTest {
                 return m;
             }
             if (raw.isRecord()) {
-                java.lang.reflect.RecordComponent[] parts = raw.getRecordComponents();
+                RecordComponent[] parts = raw.getRecordComponents();
                 Object[] args = new Object[parts.length];
                 Class<?>[] types = new Class<?>[parts.length];
                 for (int i = 0; i < parts.length; i++) {
@@ -389,12 +405,12 @@ class SnapshotsTest {
                     Object a = make(parts[i].getGenericType(), depth + 1);
                     args[i] = a != null ? a : types[i].isPrimitive() ? primitiveZero(types[i]) : null;
                 }
-                java.lang.reflect.Constructor<?> k = raw.getDeclaredConstructor(types);
+                Constructor<?> k = raw.getDeclaredConstructor(types);
                 k.setAccessible(true);
                 return k.newInstance(args);
             }
             if (raw.getName().startsWith("com.editora.")) {
-                java.lang.reflect.Constructor<?> k = raw.getDeclaredConstructor();
+                Constructor<?> k = raw.getDeclaredConstructor();
                 k.setAccessible(true);
                 Object o = k.newInstance();
                 populate(o, depth + 1);

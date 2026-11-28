@@ -1,21 +1,35 @@
 package com.editora.ui;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 import javafx.util.StringConverter;
 
+import com.editora.agent.AcpAgentRegistry;
+import com.editora.ai.AiProvider;
+import com.editora.config.ApiKeyVault;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.editor.UiZoom;
+import com.editora.process.BlockingTasks;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import com.editora.ui.SettingsWindow.McpActions;
@@ -73,8 +87,7 @@ final class SettingsAiPages {
             refreshAgentClientStatus(); // the pills turn red/neutral with the switch
         });
         agentClientCombo = new ComboBox<>();
-        com.editora.agent.AcpAgentRegistry.all()
-                .forEach(d -> agentClientCombo.getItems().add(d.id()));
+        AcpAgentRegistry.all().forEach(d -> agentClientCombo.getItems().add(d.id()));
         agentClientCombo.setConverter(new StringConverter<>() {
             @Override
             public String toString(String id) {
@@ -88,7 +101,7 @@ final class SettingsAiPages {
         });
         agentClientCombo.valueProperty().addListener((obs, was, now) -> {
             if (!w.loading && now != null && agentCoordinator != null) {
-                agentCoordinator.switchAgentClient(com.editora.agent.AcpAgentRegistry.from(now));
+                agentCoordinator.switchAgentClient(AcpAgentRegistry.from(now));
                 w.apply(); // run the standard settings-applied hook for consistency with the other rows
             }
         });
@@ -118,7 +131,7 @@ final class SettingsAiPages {
             scheduleAiStatus();
         });
         aiProviderCombo = new ComboBox<>();
-        aiProviderCombo.getItems().addAll(com.editora.ai.AiProvider.ids());
+        aiProviderCombo.getItems().addAll(AiProvider.ids());
         aiProviderCombo.setConverter(new StringConverter<>() {
             @Override
             public String toString(String id) {
@@ -135,7 +148,7 @@ final class SettingsAiPages {
                 if (was != null) {
                     // Text typed but not yet committed belongs to the provider it was typed for; the fields
                     // are about to be refilled with the new provider's values.
-                    commitAiFieldsFor(com.editora.ai.AiProvider.from(was));
+                    commitAiFieldsFor(AiProvider.from(was));
                 }
                 config.getSettings().setAiProvider(now);
                 // Keys are per-provider: show the newly-selected provider's key (never carry one provider's
@@ -161,7 +174,7 @@ final class SettingsAiPages {
             w.apply();
             scheduleAiStatus();
         });
-        aiApiKeyField = new javafx.scene.control.PasswordField();
+        aiApiKeyField = new PasswordField();
         aiApiKeyField.setPromptText(tr("settings.ai.apiKeyPrompt"));
         w.commitOnEnterOrBlur(aiApiKeyField, () -> config.getSettings().getApiKeyFor(selectedAiProvider()), now -> {
             // Store under the currently-selected provider so each provider keeps its own key.
@@ -194,8 +207,8 @@ final class SettingsAiPages {
     private CheckBox agentCheck;
     private @Nullable AgentCoordinator agentCoordinator; // injected; backs the AI Agent page's detection status rows
     private ComboBox<String> agentClientCombo;
-    private final java.util.Map<String, TextField> agentCommandFields = new java.util.LinkedHashMap<>();
-    private final java.util.Map<String, ToolStatusRow> agentStatusLabels = new java.util.LinkedHashMap<>();
+    private final Map<String, TextField> agentCommandFields = new LinkedHashMap<>();
+    private final Map<String, ToolStatusRow> agentStatusLabels = new LinkedHashMap<>();
     private CheckBox agentIncludeContextCheck;
     private CheckBox aiCheck;
     private TextField aiModelField;
@@ -207,14 +220,12 @@ final class SettingsAiPages {
     private @Nullable Label aiStatusLabel;
     /** Injected by MainController: runs a live connection check, delivering (ok, message) on the FX thread.
      *  (fresh, onResult): a fresh check, or the last one when it is recent (see AiCoordinator.checkConnection). */
-    private java.util.function.@Nullable BiConsumer<Boolean, java.util.function.BiConsumer<Boolean, String>>
-            aiConnectionProbe;
+    private java.util.function.@Nullable BiConsumer<Boolean, BiConsumer<Boolean, String>> aiConnectionProbe;
     /** Coalesces rapid field edits into a single connection check (~600 ms after the last keystroke). */
-    private final javafx.animation.PauseTransition aiStatusDebounce =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(600));
+    private final PauseTransition aiStatusDebounce = new PauseTransition(Duration.millis(600));
 
     /** Wires the security-notice confirm shown before the MCP checkbox enables the server. */
-    public void setMcpConfirm(java.util.function.BooleanSupplier confirm) {
+    public void setMcpConfirm(BooleanSupplier confirm) {
         this.mcpConfirm = confirm;
     }
 
@@ -419,16 +430,16 @@ final class SettingsAiPages {
             String defaultCommand,
             String commandLabelKey,
             String keywords,
-            java.util.function.Consumer<String> setCommand,
-            java.util.function.Supplier<String> getCommand) {}
+            Consumer<String> setCommand,
+            Supplier<String> getCommand) {}
 
-    private java.util.List<AgentClientUi> agentClientUis() {
+    private List<AgentClientUi> agentClientUis() {
         Settings s = config.getSettings();
-        return java.util.List.of(
+        return List.of(
                 new AgentClientUi(
                         "claude",
                         "Claude Code",
-                        com.editora.agent.AcpAgentRegistry.defaultCommandFor("claude"),
+                        AcpAgentRegistry.defaultCommandFor("claude"),
                         "settings.agent.command.claude",
                         "agent claude code acp command executable path",
                         s::setAgentCommand,
@@ -436,7 +447,7 @@ final class SettingsAiPages {
                 new AgentClientUi(
                         "gemini",
                         "Gemini CLI",
-                        com.editora.agent.AcpAgentRegistry.defaultCommandFor("gemini"),
+                        AcpAgentRegistry.defaultCommandFor("gemini"),
                         "settings.agent.command.gemini",
                         "agent gemini cli google acp command executable path",
                         s::setGeminiAgentCommand,
@@ -444,7 +455,7 @@ final class SettingsAiPages {
                 new AgentClientUi(
                         "copilot",
                         "GitHub Copilot CLI",
-                        com.editora.agent.AcpAgentRegistry.defaultCommandFor("copilot"),
+                        AcpAgentRegistry.defaultCommandFor("copilot"),
                         "settings.agent.command.copilot",
                         "agent copilot github cli acp command executable path",
                         s::setCopilotAgentCommand,
@@ -452,7 +463,7 @@ final class SettingsAiPages {
                 new AgentClientUi(
                         "codex",
                         "Codex CLI",
-                        com.editora.agent.AcpAgentRegistry.defaultCommandFor("codex"),
+                        AcpAgentRegistry.defaultCommandFor("codex"),
                         "settings.agent.command.codex",
                         "agent codex openai cli acp command executable path",
                         s::setCodexAgentCommand,
@@ -460,7 +471,7 @@ final class SettingsAiPages {
                 new AgentClientUi(
                         "qwen",
                         "Qwen Code",
-                        com.editora.agent.AcpAgentRegistry.defaultCommandFor("qwen"),
+                        AcpAgentRegistry.defaultCommandFor("qwen"),
                         "settings.agent.command.qwen",
                         "agent qwen code alibaba cli acp command executable path",
                         s::setQwenAgentCommand,
@@ -468,7 +479,7 @@ final class SettingsAiPages {
                 new AgentClientUi(
                         "opencode",
                         "OpenCode",
-                        com.editora.agent.AcpAgentRegistry.defaultCommandFor("opencode"),
+                        AcpAgentRegistry.defaultCommandFor("opencode"),
                         "settings.agent.command.opencode",
                         "agent opencode sst cli acp command executable path",
                         s::setOpencodeAgentCommand,
@@ -476,7 +487,7 @@ final class SettingsAiPages {
                 new AgentClientUi(
                         "lmstudio",
                         "LM Studio / Bionic (OpenCode)",
-                        com.editora.agent.AcpAgentRegistry.defaultCommandFor("lmstudio"),
+                        AcpAgentRegistry.defaultCommandFor("lmstudio"),
                         "settings.agent.command.lmstudio",
                         "agent lm studio bionic local opencode acp command executable path",
                         s::setLmstudioAgentCommand,
@@ -506,8 +517,7 @@ final class SettingsAiPages {
     }
 
     private static List<String> agentArgv(AgentClientUi a) {
-        return com.editora.agent.AcpAgentRegistry.commandFor(
-                a.id(), Map.of(a.id(), a.getCommand().get()));
+        return AcpAgentRegistry.commandFor(a.id(), Map.of(a.id(), a.getCommand().get()));
     }
 
     /** The program an agent client runs (claude-code-acp, gemini, codex-acp, …), as its pill names it. */
@@ -516,8 +526,7 @@ final class SettingsAiPages {
     }
 
     /** Injected by MainController: runs a live AI connection check (green/red status on the AI page). */
-    public void setAiConnectionProbe(
-            java.util.function.BiConsumer<Boolean, java.util.function.BiConsumer<Boolean, String>> probe) {
+    public void setAiConnectionProbe(BiConsumer<Boolean, BiConsumer<Boolean, String>> probe) {
         this.aiConnectionProbe = probe;
     }
 
@@ -555,14 +564,14 @@ final class SettingsAiPages {
         aiStatusLabel.setText(ok ? tr("settings.ai.connected") : tr("settings.ai.connectFailed", message));
     }
 
-    private com.editora.ai.AiProvider selectedAiProvider() {
-        return com.editora.ai.AiProvider.from(config.getSettings().getAiProvider());
+    private AiProvider selectedAiProvider() {
+        return AiProvider.from(config.getSettings().getAiProvider());
     }
 
     /** Stores what the four per-provider fields show under {@code provider} (the caller saves and applies). */
-    private void commitAiFieldsFor(com.editora.ai.AiProvider provider) {
+    private void commitAiFieldsFor(AiProvider provider) {
         Settings settings = config.getSettings();
-        if (provider != com.editora.ai.AiProvider.CODEX) { // disabled for Codex, which owns its own login
+        if (provider != AiProvider.CODEX) { // disabled for Codex, which owns its own login
             settings.setAiEndpointFor(provider, aiEndpointField.getText());
             settings.setApiKeyFor(provider, aiApiKeyField.getText());
             settings.setAiCompletionModelFor(provider, aiCompletionModelField.getText());
@@ -595,26 +604,25 @@ final class SettingsAiPages {
      * the key went, which a keychain or a file that refused has changed.
      */
     private void refreshKeyNoteAfterWrites() {
-        com.editora.config.ApiKeyVault vault = config.getSettings().apiKeyVault();
+        ApiKeyVault vault = config.getSettings().apiKeyVault();
         if (vault == null || aiKeyNote == null) {
             return;
         }
-        java.util.concurrent.CompletableFuture.runAsync(
-                        vault::awaitWrites, com.editora.process.BlockingTasks.named("api-key-note"))
+        CompletableFuture.runAsync(vault::awaitWrites, BlockingTasks.named("api-key-note"))
                 .thenRunAsync(
                         () -> {
                             if (aiKeyNote != null) {
                                 aiKeyNote.setText(apiKeyNote(config.getSettings()));
                             }
                         },
-                        javafx.application.Platform::runLater);
+                        Platform::runLater);
     }
 
     /** Says where the API keys are stored: the system keychain, the encrypted file, or this session only. */
     private @Nullable Label aiKeyNote;
 
     static String apiKeyNote(Settings settings) {
-        com.editora.config.ApiKeyVault vault = settings.apiKeyVault();
+        ApiKeyVault vault = settings.apiKeyVault();
         String file = vault == null ? "" : vault.filePath().toString();
         String where = switch (settings.apiKeyStorage()) {
             case KEYCHAIN -> tr("settings.ai.apiKeyInKeychain", settings.apiKeyStoreName());
@@ -637,9 +645,9 @@ final class SettingsAiPages {
 
     /** Codex owns its login/transport; inline completion remains available for HTTP providers. */
     private void updateAiProviderControls() {
-        var provider = com.editora.ai.AiProvider.from(aiProviderCombo.getValue());
-        boolean codex = provider == com.editora.ai.AiProvider.CODEX;
-        boolean anthropic = provider == com.editora.ai.AiProvider.ANTHROPIC;
+        var provider = AiProvider.from(aiProviderCombo.getValue());
+        boolean codex = provider == AiProvider.CODEX;
+        boolean anthropic = provider == AiProvider.ANTHROPIC;
         aiEndpointField.setDisable(codex);
         aiApiKeyField.setDisable(codex);
         aiInlineCheck.setDisable(codex);
@@ -652,7 +660,7 @@ final class SettingsAiPages {
                 anthropic
                         ? AiCoordinator.DEFAULT_COMPLETION_MODEL
                         : tr(
-                                provider == com.editora.ai.AiProvider.LMSTUDIO
+                                provider == AiProvider.LMSTUDIO
                                         ? "settings.ai.lmstudioCompletionPrompt"
                                         : codex ? "settings.ai.modelDefault" : "settings.ai.localModelPrompt"));
         aiApiKeyField.setPromptText(tr(anthropic ? "settings.ai.apiKeyPrompt" : "settings.ai.localApiKeyPrompt"));
@@ -685,8 +693,7 @@ final class SettingsAiPages {
         HBox status = UiZoom.spacing(new HBox(aiStatusLabel, test), 8);
         status.setAlignment(Pos.CENTER_LEFT);
         w.cardRow(mainCard, Category.AI, status, "ai connection status test green red working reachable");
-        p.parentProperty()
-                .addListener((o, was, now) -> javafx.application.Platform.runLater(() -> refreshAiStatus(false)));
+        p.parentProperty().addListener((o, was, now) -> Platform.runLater(() -> refreshAiStatus(false)));
         w.cardRow(
                 mainCard,
                 Category.AI,
@@ -750,8 +757,8 @@ final class SettingsAiPages {
         refreshMcpStatus();
         aiMasterCheck.setSelected(settings.isAiEnabled());
         agentCheck.setSelected(settings.isAgentSupport());
-        agentClientCombo.setValue(com.editora.agent.AcpAgentRegistry.from(settings.getAgentClient())
-                .id());
+        agentClientCombo.setValue(
+                AcpAgentRegistry.from(settings.getAgentClient()).id());
         for (AgentClientUi a : agentClientUis()) {
             TextField field = agentCommandFields.get(a.id());
             if (field != null) {
@@ -765,10 +772,9 @@ final class SettingsAiPages {
         agentIncludeContextCheck.setSelected(settings.isAgentIncludeContext());
         aiCheck.setSelected(settings.isAiSupport());
         aiInlineCheck.setSelected(settings.isAiInlineCompletion());
-        aiProviderCombo.setValue(
-                com.editora.ai.AiProvider.from(settings.getAiProvider()).id());
+        aiProviderCombo.setValue(AiProvider.from(settings.getAiProvider()).id());
         syncAiProviderFields();
-        javafx.application.Platform.runLater(() -> refreshAiStatus(false)); // only if the AI page is shown
+        Platform.runLater(() -> refreshAiStatus(false)); // only if the AI page is shown
     }
 
     void syncMcpCheck() {
@@ -788,8 +794,7 @@ final class SettingsAiPages {
         try {
             agentCheck.setSelected(config.getSettings().isAgentSupport());
             agentClientCombo.setValue(
-                    com.editora.agent.AcpAgentRegistry.from(config.getSettings().getAgentClient())
-                            .id());
+                    AcpAgentRegistry.from(config.getSettings().getAgentClient()).id());
         } finally {
             w.loading = prev;
         }
@@ -802,8 +807,7 @@ final class SettingsAiPages {
             aiCheck.setSelected(config.getSettings().isAiSupport());
             aiInlineCheck.setSelected(config.getSettings().isAiInlineCompletion());
             aiProviderCombo.setValue(
-                    com.editora.ai.AiProvider.from(config.getSettings().getAiProvider())
-                            .id());
+                    AiProvider.from(config.getSettings().getAiProvider()).id());
             syncAiProviderFields();
         } finally {
             w.loading = prev;

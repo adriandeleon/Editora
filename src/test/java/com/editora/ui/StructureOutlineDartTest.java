@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -16,7 +17,7 @@ class StructureOutlineDartTest {
 
     @BeforeAll
     static void messages() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static List<String> outline(String text) {

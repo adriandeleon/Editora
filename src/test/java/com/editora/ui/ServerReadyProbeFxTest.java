@@ -2,16 +2,20 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 import com.editora.config.SharedConfig;
+import com.editora.dap.BrowserLaunch;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.dap.LaunchJson;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
 import com.editora.web.Browsers;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -70,7 +74,7 @@ class ServerReadyProbeFxTest {
         FxTestSupport.bootToolkit();
         // As BrowserDebugProbeFxTest: the browser's first start on a fresh runner can outlast what js-debug waits for a
         // debugged browser, and js-debug then drops the launch without a word. CI failed so when this probe ran first.
-        String id = com.editora.dap.BrowserLaunch.pick(
+        String id = BrowserLaunch.pick(
                 Browsers.detect().stream().map(Browsers.Browser::id).toList(), null, null);
         if (optedIn() && id != null && Browsers.executable(id) != null) {
             BrowserDebugProbeFxTest.firstStart(Browsers.executable(id), profile);
@@ -82,7 +86,7 @@ class ServerReadyProbeFxTest {
     }
 
     private static String browser() {
-        String id = com.editora.dap.BrowserLaunch.pick(
+        String id = BrowserLaunch.pick(
                 Browsers.detect().stream().map(Browsers.Browser::id).toList(), null, null);
         assumeTrue(id != null && Browsers.executable(id) != null, "needs Chrome, Edge or another Chromium browser");
         return id;
@@ -203,16 +207,15 @@ class ServerReadyProbeFxTest {
     }
 
     private static String console(DebugSession session) {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(session.panel, "console")
-                .getText());
+        return call(
+                () -> FxTestSupport.<CodeArea>field(session.panel, "console").getText());
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
-    private static void await(
-            String what, int seconds, BooleanSupplier condition, java.util.function.Supplier<String> why)
+    private static void await(String what, int seconds, BooleanSupplier condition, Supplier<String> why)
             throws InterruptedException {
         try {
             await(what, seconds, condition);

@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -8,10 +9,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import javax.imageio.ImageIO;
+import javax.xml.parsers.DocumentBuilderFactory;
 
+import javafx.animation.AnimationTimer;
 import javafx.collections.ObservableList;
+import javafx.embed.swing.SwingFXUtils;
 import javafx.scene.AccessibleAction;
 import javafx.scene.AccessibleAttribute;
 import javafx.scene.AccessibleRole;
@@ -20,14 +26,24 @@ import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.TreeItem;
+import javafx.scene.image.Image;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.Os;
+import com.editora.pdf.ImagePdfWriter;
+import com.editora.perf.OffFx;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.w3c.dom.Document;
+import org.w3c.dom.NodeList;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -248,7 +264,7 @@ class ProjectMapCanvasExploreFxTest {
 
     @Test
     void aFiveThousandFileFolderIsListedWholeAndScrollsToItsLastRowWithNoMore() throws Exception {
-        com.editora.perf.OffFx.runnerForTest(null); // its tooltip reads off the FX thread: where the app reads it
+        OffFx.runnerForTest(null); // its tooltip reads off the FX thread: where the app reads it
         Path project = project();
         Path big = Files.createDirectory(project.resolve("big"));
         for (int i = 0; i < 5_000; i++) {
@@ -354,7 +370,7 @@ class ProjectMapCanvasExploreFxTest {
         Path project = project();
         Path src = Files.createDirectory(project.resolve("src"));
         // Markup characters in a name, escaped in the SVG; Windows forbids < and > in a file name.
-        String name = com.editora.Os.isWindows() ? "Main & 'Co'.java" : "Main & <Co>.java";
+        String name = Os.isWindows() ? "Main & 'Co'.java" : "Main & <Co>.java";
         Path main = Files.writeString(src.resolve(name), "class Main {}");
         Files.writeString(project.resolve("README.md"), "# r");
         Path png = temp.resolve("out/map.png");
@@ -378,17 +394,16 @@ class ProjectMapCanvasExploreFxTest {
             assertEquals(List.of(base + ".png", base + ".svg"), asked);
             waitForFx(() -> Files.exists(png) && Files.exists(svg));
 
-            java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(png.toFile());
+            BufferedImage image = ImageIO.read(png.toFile());
             double hostWidth = FxTestSupport.callOnFx(
                     () -> FxTestSupport.<Region>field(h.view(), "canvasHost").getWidth());
             assertEquals((int) Math.round(hostWidth * ProjectMapView.CANVAS_PNG_SCALE), image.getWidth(), 1);
 
             String text = Files.readString(svg);
-            org.w3c.dom.Document document = javax.xml.parsers.DocumentBuilderFactory.newInstance()
-                    .newDocumentBuilder()
-                    .parse(svg.toFile());
+            Document document =
+                    DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(svg.toFile());
             assertEquals("svg", document.getDocumentElement().getNodeName());
-            org.w3c.dom.NodeList texts = document.getElementsByTagName("text");
+            NodeList texts = document.getElementsByTagName("text");
             List<String> words = new ArrayList<>();
             for (int i = 0; i < texts.getLength(); i++) {
                 words.add(texts.item(i).getTextContent());
@@ -421,7 +436,7 @@ class ProjectMapCanvasExploreFxTest {
                     .map(ProjectMapOutput.Label::text)
                     .toList();
             assertTrue(names.contains("Main.java") && names.contains("src"), names.toString());
-            javafx.scene.image.Image page = rendered.pages().getFirst();
+            Image page = rendered.pages().getFirst();
             for (ProjectMapOutput.Label label : rendered.labels().getFirst()) {
                 assertTrue(label.x() >= 0
                         && label.y() >= 0
@@ -430,14 +445,14 @@ class ProjectMapCanvasExploreFxTest {
             }
 
             Path pdf = temp.resolve("map.pdf");
-            java.util.List<java.awt.image.BufferedImage> images = new ArrayList<>();
-            for (javafx.scene.image.Image image : rendered.pages()) {
-                images.add(javafx.embed.swing.SwingFXUtils.fromFXImage(image, null));
+            List<BufferedImage> images = new ArrayList<>();
+            for (Image image : rendered.pages()) {
+                images.add(SwingFXUtils.fromFXImage(image, null));
             }
-            com.editora.pdf.ImagePdfWriter.writePages(
+            ImagePdfWriter.writePages(
                     images, rendered.pointsPerPixel(), "A4", false, ExportCoordinator.projectMapTexts(rendered), pdf);
-            try (org.apache.pdfbox.pdmodel.PDDocument document = org.apache.pdfbox.Loader.loadPDF(pdf.toFile())) {
-                String extracted = new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+            try (PDDocument document = Loader.loadPDF(pdf.toFile())) {
+                String extracted = new PDFTextStripper().getText(document);
                 assertTrue(extracted.contains("Main.java"), extracted);
                 assertTrue(extracted.contains("src"), extracted);
             }
@@ -512,7 +527,7 @@ class ProjectMapCanvasExploreFxTest {
                 ContextMenu mapRow = (ContextMenu) FxTestSupport.call(
                         r.panel,
                         "contextMenuFor",
-                        new Class<?>[] {javafx.scene.control.TreeItem.class, boolean.class, boolean.class},
+                        new Class<?>[] {TreeItem.class, boolean.class, boolean.class},
                         mapRowItem(r.alpha),
                         false,
                         false);
@@ -529,12 +544,12 @@ class ProjectMapCanvasExploreFxTest {
     // --- helpers -----------------------------------------------------------------------------------------
 
     /** The tree item the panel builds a Map row's menu for (a private class of the panel). */
-    private static javafx.scene.control.TreeItem<?> mapRowItem(Path path) {
+    private static TreeItem<?> mapRowItem(Path path) {
         try {
             var constructor =
                     Class.forName("com.editora.ui.ProjectPanel$MapRowItem").getDeclaredConstructor(Path.class);
             constructor.setAccessible(true);
-            return (javafx.scene.control.TreeItem<?>) constructor.newInstance(path);
+            return (TreeItem<?>) constructor.newInstance(path);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
@@ -584,8 +599,8 @@ class ProjectMapCanvasExploreFxTest {
     }
 
     private static void awaitPulses(int count) throws Exception {
-        java.util.concurrent.CountDownLatch pulses = new java.util.concurrent.CountDownLatch(count);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        CountDownLatch pulses = new CountDownLatch(count);
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 pulses.countDown();

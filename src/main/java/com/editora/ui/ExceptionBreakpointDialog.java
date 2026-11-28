@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import javafx.application.Platform;
+import javafx.scene.Node;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
@@ -96,7 +97,7 @@ final class ExceptionBreakpointDialog {
             UiZoom.prefWidth(type, 360);
         }
 
-        private static Label label(String text, javafx.scene.Node field) {
+        private static Label label(String text, Node field) {
             Label l = new Label(text);
             l.setLabelFor(field);
             return l;

@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -300,8 +302,8 @@ class RemoteDocumentLifecycleFxTest {
 
     private static void awaitSave(AsyncTestScope async, FileWorkflowCoordinator workflows) throws Exception {
         // A remote file is written on its connection's own worker, a local one on the shared local worker.
-        java.util.Map<String, ExecutorService> remoteWorkers = FxTestSupport.field(workflows, "remoteSaveExecutors");
-        for (ExecutorService remoteWorker : java.util.List.copyOf(remoteWorkers.values())) {
+        Map<String, ExecutorService> remoteWorkers = FxTestSupport.field(workflows, "remoteSaveExecutors");
+        for (ExecutorService remoteWorker : List.copyOf(remoteWorkers.values())) {
             async.awaitWorker(remoteWorker);
         }
         ExecutorService saveWorker = FxTestSupport.field(workflows, "autoSaveExecutor");

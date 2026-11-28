@@ -9,6 +9,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javafx.animation.PauseTransition;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
@@ -350,8 +351,7 @@ class MapTextSearchFxTest {
     private static void search(ProjectPanel panel, String query) throws Exception {
         FxTestSupport.runOnFx(() -> {
             FxTestSupport.<TextField>field(panel, "mapFilterField").setText(query);
-            FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
             FxTestSupport.invoke(panel, "searchMap");
         });
     }

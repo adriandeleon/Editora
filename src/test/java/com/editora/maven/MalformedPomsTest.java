@@ -3,6 +3,7 @@ package com.editora.maven;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -16,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link MalformedPoms}: the poms that stop lemminx-maven's coordinate completion (review 2, E3), found by
- * lemminx-maven 0.12.0's own walk over the text on disk (review 3, E21, E22).
+ * {@link MalformedPoms}: the poms that stop lemminx-maven's coordinate completion, found by
+ * lemminx-maven 0.12.0's own walk over the text on disk.
  */
 class MalformedPomsTest {
 
@@ -163,7 +164,7 @@ class MalformedPomsTest {
         Path good = file("pom.xml", GOOD);
         Path broken = file("broken/pom.xml", BROKEN);
         Path dup = file("dup/pom.xml", "<project><artifactId>d</artifactId><artifactId>d</artifactId></project>");
-        Files.setLastModifiedTime(good, java.nio.file.attribute.FileTime.fromMillis(1_000_000));
+        Files.setLastModifiedTime(good, FileTime.fromMillis(1_000_000));
 
         MalformedPoms.Scan scan = MalformedPoms.scan(root);
 
@@ -176,8 +177,8 @@ class MalformedPomsTest {
         assertEquals(Set.of(good, broken, dup), scan.modified().keySet());
         assertEquals(1_000_000L, scan.modified().get(good));
         assertTrue(scan.changedAfter(1_000_000 - 1));
-        Files.setLastModifiedTime(broken, java.nio.file.attribute.FileTime.fromMillis(1_000_000));
-        Files.setLastModifiedTime(dup, java.nio.file.attribute.FileTime.fromMillis(1_000_000));
+        Files.setLastModifiedTime(broken, FileTime.fromMillis(1_000_000));
+        Files.setLastModifiedTime(dup, FileTime.fromMillis(1_000_000));
         assertFalse(MalformedPoms.scan(root).changedAfter(1_000_000), "nothing after the server's start");
     }
 }

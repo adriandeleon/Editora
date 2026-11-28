@@ -3,7 +3,9 @@ package com.editora.process;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
+import com.editora.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -134,19 +136,19 @@ public final class ElevatedSave {
                 .filter(line -> !line.contains(MARKER))
                 .map(String::strip)
                 .filter(line -> !line.isEmpty())
-                .collect(java.util.stream.Collectors.joining(" "));
+                .collect(Collectors.joining(" "));
     }
 
     /** True where a graphical elevation path exists — Linux (pkexec) or macOS (osascript); Windows: no. */
-    public static boolean supportedOnOs(com.editora.Os.Kind os) {
-        return os == com.editora.Os.Kind.LINUX || os == com.editora.Os.Kind.MAC;
+    public static boolean supportedOnOs(Os.Kind os) {
+        return os == Os.Kind.LINUX || os == Os.Kind.MAC;
     }
 
     /**
      * The elevated argv for {@code os}: macOS → {@link #osascriptArgv}, Linux → {@link #pkexecArgv},
      * else {@code null} (unsupported OS).
      */
-    public static @Nullable List<String> elevatedArgv(com.editora.Os.Kind os, String pkexec, Path source, Path target) {
+    public static @Nullable List<String> elevatedArgv(Os.Kind os, String pkexec, Path source, Path target) {
         return switch (os) {
             case MAC -> osascriptArgv(source, target);
             case LINUX -> pkexecArgv(pkexec, source, target);
@@ -198,8 +200,8 @@ public final class ElevatedSave {
      * macOS {@code osascript} exits non-zero with {@code -128}/"User canceled" in stderr; on Linux
      * {@code pkexec} returns 126 (dismissed / not authorized).
      */
-    public static boolean isCancellation(com.editora.Os.Kind os, int exit, String stderr) {
-        if (os == com.editora.Os.Kind.MAC) {
+    public static boolean isCancellation(Os.Kind os, int exit, String stderr) {
+        if (os == Os.Kind.MAC) {
             String e = stderr == null ? "" : stderr.toLowerCase(Locale.ROOT);
             return e.contains("-128") || e.contains("user canceled") || e.contains("user cancelled");
         }

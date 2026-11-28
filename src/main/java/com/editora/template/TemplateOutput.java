@@ -11,14 +11,17 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
 import com.editora.editorconfig.EditorConfigProperties;
 import com.editora.editorconfig.EditorConfigTransform;
 import com.editora.io.PathContainment;
+import com.editora.text.ShellScripts;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -129,13 +132,13 @@ public final class TemplateOutput {
     /** Works out every file the template would create in {@code r.dir()}. Reads the disk, writes nothing. */
     public static Plan plan(Request r) {
         Template t = r.template();
-        Path dir = java.util.Objects.requireNonNull(r.dir(), "a plan needs a folder; untitled() has none")
+        Path dir = Objects.requireNonNull(r.dir(), "a plan needs a folder; untitled() has none")
                 .toAbsolutePath()
                 .normalize();
         List<Target> targets = new ArrayList<>();
         if (t.isMultiFile()) {
             TemplateVariableResolver vars = resolver(r, "", null, "");
-            Set<Path> seen = new java.util.HashSet<>();
+            Set<Path> seen = new HashSet<>();
             for (TemplateFile f : t.filesOrEmpty()) {
                 Path target = TemplateEngine.resolveTargetPath(dir, f.path(), vars);
                 if (target == null) {
@@ -211,7 +214,7 @@ public final class TemplateOutput {
         if (rules != null
                 && rules.endOfLine() != null
                 && !"lf".equals(rules.endOfLine())
-                && com.editora.text.ShellScripts.isShellScript(
+                && ShellScripts.isShellScript(
                         target == null || target.getFileName() == null
                                 ? ""
                                 : target.getFileName().toString(),

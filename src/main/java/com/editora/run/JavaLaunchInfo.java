@@ -1,5 +1,6 @@
 package com.editora.run;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
@@ -29,7 +30,7 @@ public record JavaLaunchInfo(
         if (!enablePreview || args.contains("--enable-preview")) {
             return args;
         }
-        List<String> out = new java.util.ArrayList<>(args.size() + 1);
+        List<String> out = new ArrayList<>(args.size() + 1);
         out.add("--enable-preview");
         out.addAll(args);
         return out;

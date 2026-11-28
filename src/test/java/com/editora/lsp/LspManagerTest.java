@@ -1,14 +1,47 @@
 package com.editora.lsp;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.editora.install.InstallCatalog;
+import com.editora.run.ProgramArgs;
+import com.google.gson.JsonPrimitive;
+import org.eclipse.lsp4j.CodeActionOptions;
+import org.eclipse.lsp4j.CodeLens;
+import org.eclipse.lsp4j.Command;
+import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionOptions;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DocumentHighlightOptions;
+import org.eclipse.lsp4j.DocumentOnTypeFormattingOptions;
+import org.eclipse.lsp4j.ExecuteCommandOptions;
+import org.eclipse.lsp4j.FileChangeType;
+import org.eclipse.lsp4j.InlayHint;
+import org.eclipse.lsp4j.InlayHintLabelPart;
+import org.eclipse.lsp4j.InlayHintRegistrationOptions;
+import org.eclipse.lsp4j.MarkupContent;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
+import org.eclipse.lsp4j.PrepareRenameResult;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.RenameOptions;
 import org.eclipse.lsp4j.SemanticTokensLegend;
+import org.eclipse.lsp4j.SemanticTokensServerFull;
 import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions;
 import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.SignatureHelpOptions;
+import org.eclipse.lsp4j.TypeHierarchyRegistrationOptions;
+import org.eclipse.lsp4j.WorkspaceSymbolOptions;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.eclipse.lsp4j.jsonrpc.messages.Either3;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -24,7 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LspManagerTest {
 
     @TempDir
-    java.nio.file.Path tempDir;
+    Path tempDir;
 
     private static SemanticTokensWithRegistrationOptions stProvider(boolean withLegend, Boolean range, Boolean full) {
         var opts = new SemanticTokensWithRegistrationOptions(); // no-arg: legend stays null (ctor rejects null)
@@ -58,7 +91,7 @@ class LspManagerTest {
         off.setWorkspaceSymbolProvider(false);
         assertFalse(LspDocumentSymbols.workspaceSymbolProvider(off));
         ServerCapabilities opts = new ServerCapabilities();
-        opts.setWorkspaceSymbolProvider(new org.eclipse.lsp4j.WorkspaceSymbolOptions()); // options form → supported
+        opts.setWorkspaceSymbolProvider(new WorkspaceSymbolOptions()); // options form → supported
         assertTrue(LspDocumentSymbols.workspaceSymbolProvider(opts));
     }
 
@@ -112,7 +145,7 @@ class LspManagerTest {
 
     /**
      * The pom server is told the local repository Editora reads, so its {@code .lemminx-maven} store is the one Doctor
-     * shows even for a {@code ${env.…}} or relative {@code <localRepository>} (review 4, A34).
+     * shows even for a {@code ${env.…}} or relative {@code <localRepository>}.
      */
     @Test
     void thePomServersMavenObjectCarriesTheLocalRepository() {
@@ -135,7 +168,7 @@ class LspManagerTest {
         assertEquals(Map.of("semanticTokens", true), ServerInitOptions.initOptionsFor("go", List.of()));
         assertEquals(ServerInitOptions.javaInitOptions(List.of()), ServerInitOptions.initOptionsFor("java", List.of()));
         // maven-pom (lemminx-maven): turn the extension on with the heavy Central index disabled (local ~/.m2).
-        // It is lemminx too: the same protocol extensions as the XML server (review 2, D15).
+        // It is lemminx too: the same protocol extensions as the XML server.
         assertEquals(
                 Map.of(
                         "extendedClientCapabilities",
@@ -143,16 +176,16 @@ class LspManagerTest {
                         "settings",
                         Map.of("xml", Map.of("maven", Map.of("central", Map.of("skip", true))))),
                 ServerInitOptions.initOptionsFor("maven-pom", List.of()));
-        // Pyright publishes: pulled diagnostics covered the open files only (Python review 2, B105)
+        // Pyright publishes: pulled diagnostics covered the open files only
         assertEquals(Map.of("disablePullDiagnostics", true), ServerInitOptions.initOptionsFor("python", List.of()));
         assertNull(ServerInitOptions.initOptionsFor("typescript", List.of()));
         assertNull(ServerInitOptions.initOptionsFor(null, List.of()));
     }
 
-    private java.nio.file.Path typeScriptSdkIn(java.nio.file.Path dir, String marker) throws Exception {
+    private Path typeScriptSdkIn(Path dir, String marker) throws Exception {
         var sdk = dir.resolve("node_modules/typescript/lib");
-        java.nio.file.Files.createDirectories(sdk);
-        java.nio.file.Files.createFile(sdk.resolve(marker));
+        Files.createDirectories(sdk);
+        Files.createFile(sdk.resolve(marker));
         return sdk;
     }
 
@@ -172,11 +205,11 @@ class LspManagerTest {
     /** Editora's own TypeScript (never a global one npm -g replaced) serves astro-ls in an untrusted folder (B104). */
     @Test
     void editorasOwnTypescriptSdkServesAstroWhereTheFolderIsNotTrusted() throws Exception {
-        java.nio.file.Path folder = java.nio.file.Files.createDirectories(tempDir.resolve("site"));
-        java.nio.file.Path own = java.nio.file.Files.createDirectories(tempDir.resolve("own/lib"));
+        Path folder = Files.createDirectories(tempDir.resolve("site"));
+        Path own = Files.createDirectories(tempDir.resolve("own/lib"));
         assertEquals(own, NodeServerPaths.astroTypeScriptSdk(folder, null, List.of(), own));
         // a trusted folder's own SDK still comes first
-        java.nio.file.Path project = typeScriptSdkIn(folder, "typescript.js");
+        Path project = typeScriptSdkIn(folder, "typescript.js");
         assertEquals(project, NodeServerPaths.astroTypeScriptSdk(folder, folder, List.of(), own));
     }
 
@@ -229,8 +262,8 @@ class LspManagerTest {
     @Test
     void astroSdkDiscoveryFallsBackBesideGlobalServer() throws Exception {
         var server = tempDir.resolve("lib/node_modules/@astrojs/language-server/bin/nodeServer.js");
-        java.nio.file.Files.createDirectories(server.getParent());
-        java.nio.file.Files.createFile(server);
+        Files.createDirectories(server.getParent());
+        Files.createFile(server);
         var sdk = typeScriptSdkIn(tempDir.resolve("lib"), "typescript.js");
         var project = tempDir.resolve("project");
         typeScriptSdkIn(project, "typescript.js");
@@ -272,7 +305,7 @@ class LspManagerTest {
      */
     @Test
     void aSessionKeyIsMatchedByTheShutdownPrefixForItsServer() {
-        java.nio.file.Path root = java.nio.file.Path.of("/proj");
+        Path root = Path.of("/proj");
         String key = LspManager.sessionKey("json", root);
         assertTrue(
                 key.startsWith(LspManager.sessionKeyPrefix("json")),
@@ -282,7 +315,7 @@ class LspManagerTest {
     /** …and must not match a different server whose id merely starts the same. */
     @Test
     void theShutdownPrefixDoesNotMatchASimilarlyNamedServer() {
-        java.nio.file.Path root = java.nio.file.Path.of("/proj");
+        Path root = Path.of("/proj");
         assertFalse(LspManager.sessionKey("jsonx", root).startsWith(LspManager.sessionKeyPrefix("json")));
         assertFalse(LspManager.sessionKey("java", root).startsWith(LspManager.sessionKeyPrefix("javascript")));
     }
@@ -290,7 +323,7 @@ class LspManagerTest {
     /** The separator must be a character no server id or URI can contain, or the scan could match wrongly. */
     @Test
     void theSessionKeySeparatorCannotOccurInAnIdOrUri() {
-        String key = LspManager.sessionKey("json", java.nio.file.Path.of("/proj"));
+        String key = LspManager.sessionKey("json", Path.of("/proj"));
         assertEquals(1, key.chars().filter(c -> c == 0).count(), "exactly one separator in the key");
     }
 
@@ -301,7 +334,7 @@ class LspManagerTest {
         assertFalse(LspAssists.signatureHelpProvider(null));
         assertFalse(LspAssists.signatureHelpProvider(new ServerCapabilities()));
         ServerCapabilities caps = new ServerCapabilities();
-        var opts = new org.eclipse.lsp4j.SignatureHelpOptions(List.of("(", ","));
+        var opts = new SignatureHelpOptions(List.of("(", ","));
         opts.setRetriggerCharacters(List.of(")"));
         caps.setSignatureHelpProvider(opts);
         assertTrue(LspAssists.signatureHelpProvider(caps));
@@ -333,11 +366,11 @@ class LspManagerTest {
         assertFalse(SemanticTokenRequests.fullDeltaSupported(boolFull));
         var opts = new SemanticTokensWithRegistrationOptions();
         opts.setLegend(new SemanticTokensLegend(List.of("keyword"), List.of()));
-        var fullOpts = new org.eclipse.lsp4j.SemanticTokensServerFull(true); // delta=true
+        var fullOpts = new SemanticTokensServerFull(true); // delta=true
         opts.setFull(fullOpts);
         assertTrue(SemanticTokenRequests.fullDeltaSupported(opts));
         var noDelta = new SemanticTokensWithRegistrationOptions();
-        noDelta.setFull(new org.eclipse.lsp4j.SemanticTokensServerFull(false));
+        noDelta.setFull(new SemanticTokensServerFull(false));
         assertFalse(SemanticTokenRequests.fullDeltaSupported(noDelta));
     }
 
@@ -346,16 +379,16 @@ class LspManagerTest {
     @Test
     void eventsUnderRootFilterByPathContainmentAndMapKinds() {
         var changes = List.of(
-                new LspManager.WatchedFile(java.nio.file.Path.of("/proj/src/A.java"), LspManager.WatchedKind.CHANGED),
-                new LspManager.WatchedFile(java.nio.file.Path.of("/proj/pom.xml"), LspManager.WatchedKind.CREATED),
-                new LspManager.WatchedFile(java.nio.file.Path.of("/other/B.java"), LspManager.WatchedKind.DELETED),
+                new LspManager.WatchedFile(Path.of("/proj/src/A.java"), LspManager.WatchedKind.CHANGED),
+                new LspManager.WatchedFile(Path.of("/proj/pom.xml"), LspManager.WatchedKind.CREATED),
+                new LspManager.WatchedFile(Path.of("/other/B.java"), LspManager.WatchedKind.DELETED),
                 // /proj2 must NOT be contained by /proj (component containment, not string prefix)
-                new LspManager.WatchedFile(java.nio.file.Path.of("/proj2/C.java"), LspManager.WatchedKind.CHANGED));
-        var events = LspFileWatching.eventsUnderRoot(changes, java.nio.file.Path.of("/proj"));
+                new LspManager.WatchedFile(Path.of("/proj2/C.java"), LspManager.WatchedKind.CHANGED));
+        var events = LspFileWatching.eventsUnderRoot(changes, Path.of("/proj"));
         assertEquals(2, events.size());
-        assertEquals(org.eclipse.lsp4j.FileChangeType.Changed, events.get(0).getType());
+        assertEquals(FileChangeType.Changed, events.get(0).getType());
         assertTrue(events.get(0).getUri().endsWith("A.java"));
-        assertEquals(org.eclipse.lsp4j.FileChangeType.Created, events.get(1).getType());
+        assertEquals(FileChangeType.Created, events.get(1).getType());
     }
 
     // --- Inlay hints (#681) --------------------------------------------------------------------
@@ -368,20 +401,17 @@ class LspManagerTest {
         bool.setInlayHintProvider(true);
         assertTrue(LspInlineHints.inlayHintProvider(bool));
         ServerCapabilities opts = new ServerCapabilities();
-        opts.setInlayHintProvider(new org.eclipse.lsp4j.InlayHintRegistrationOptions());
+        opts.setInlayHintProvider(new InlayHintRegistrationOptions());
         assertTrue(LspInlineHints.inlayHintProvider(opts));
     }
 
     @Test
     void inlayLabelJoinsPartsAndStrips() {
-        var plain = new org.eclipse.lsp4j.InlayHint(
-                new org.eclipse.lsp4j.Position(0, 0), org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(" x: "));
+        var plain = new InlayHint(new Position(0, 0), Either.forLeft(" x: "));
         assertEquals("x:", LspInlineHints.inlayLabel(plain));
-        var parts = new org.eclipse.lsp4j.InlayHint(
-                new org.eclipse.lsp4j.Position(0, 0),
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(List.of(
-                        new org.eclipse.lsp4j.InlayHintLabelPart("a"),
-                        new org.eclipse.lsp4j.InlayHintLabelPart(": int"))));
+        var parts = new InlayHint(
+                new Position(0, 0),
+                Either.forRight(List.of(new InlayHintLabelPart("a"), new InlayHintLabelPart(": int"))));
         assertEquals("a: int", LspInlineHints.inlayLabel(parts));
     }
 
@@ -395,7 +425,7 @@ class LspManagerTest {
         calls.setCallHierarchyProvider(true);
         assertTrue(LspNavigationRequests.callHierarchyProvider(calls));
         ServerCapabilities types = new ServerCapabilities();
-        types.setTypeHierarchyProvider(new org.eclipse.lsp4j.TypeHierarchyRegistrationOptions());
+        types.setTypeHierarchyProvider(new TypeHierarchyRegistrationOptions());
         assertTrue(LspNavigationRequests.typeHierarchyProvider(types));
     }
 
@@ -409,29 +439,26 @@ class LspManagerTest {
         bool.setRenameProvider(true);
         assertTrue(LspRename.renameProvider(bool));
         ServerCapabilities opts = new ServerCapabilities();
-        opts.setRenameProvider(new org.eclipse.lsp4j.RenameOptions());
+        opts.setRenameProvider(new RenameOptions());
         assertTrue(LspRename.renameProvider(opts));
     }
 
     @Test
     void mapPrepareHandlesAllThreeShapesAndRefusal() {
         assertFalse(LspRename.mapPrepare(null).allowed(), "null response = rename not valid here");
-        var range =
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(1, 4), new org.eclipse.lsp4j.Position(1, 9));
-        var fromRange = LspRename.mapPrepare(org.eclipse.lsp4j.jsonrpc.messages.Either3.forFirst(range));
+        var range = new Range(new Position(1, 4), new Position(1, 9));
+        var fromRange = LspRename.mapPrepare(Either3.forFirst(range));
         assertTrue(fromRange.allowed());
         assertEquals(4, fromRange.startCol());
-        var prep = new org.eclipse.lsp4j.PrepareRenameResult(range, "oldName");
-        var fromPrep = LspRename.mapPrepare(org.eclipse.lsp4j.jsonrpc.messages.Either3.forSecond(prep));
+        var prep = new PrepareRenameResult(range, "oldName");
+        var fromPrep = LspRename.mapPrepare(Either3.forSecond(prep));
         assertTrue(fromPrep.allowed());
         assertEquals("oldName", fromPrep.placeholder());
-        var fromDefault = LspRename.mapPrepare(org.eclipse.lsp4j.jsonrpc.messages.Either3.forThird(
-                new org.eclipse.lsp4j.PrepareRenameDefaultBehavior(true)));
+        var fromDefault = LspRename.mapPrepare(Either3.forThird(new PrepareRenameDefaultBehavior(true)));
         assertTrue(fromDefault.allowed());
         assertEquals("", fromDefault.placeholder());
-        // lemminx on an attribute value (XML review B11): the server declines, as VS Code's client reads it.
-        assertFalse(LspRename.mapPrepare(org.eclipse.lsp4j.jsonrpc.messages.Either3.forThird(
-                        new org.eclipse.lsp4j.PrepareRenameDefaultBehavior(false)))
+        // lemminx on an attribute value: the server declines, as VS Code's client reads it.
+        assertFalse(LspRename.mapPrepare(Either3.forThird(new PrepareRenameDefaultBehavior(false)))
                 .allowed());
     }
 
@@ -448,7 +475,7 @@ class LspManagerTest {
         off.setDocumentHighlightProvider(false);
         assertFalse(LspAssists.documentHighlightProvider(off));
         ServerCapabilities opts = new ServerCapabilities();
-        opts.setDocumentHighlightProvider(new org.eclipse.lsp4j.DocumentHighlightOptions());
+        opts.setDocumentHighlightProvider(new DocumentHighlightOptions());
         assertTrue(LspAssists.documentHighlightProvider(opts));
     }
 
@@ -465,25 +492,23 @@ class LspManagerTest {
         off.setCodeActionProvider(false);
         assertFalse(LspManager.codeActionProvider(off));
         ServerCapabilities opts = new ServerCapabilities();
-        opts.setCodeActionProvider(new org.eclipse.lsp4j.CodeActionOptions()); // options form → supported
+        opts.setCodeActionProvider(new CodeActionOptions()); // options form → supported
         assertTrue(LspManager.codeActionProvider(opts));
     }
 
     @Test
     void diagnosticsOverlappingFiltersToTheRequestedRange() {
-        var inRange = new org.eclipse.lsp4j.Diagnostic(range(2, 0, 2, 10), "on the requested line");
-        var touchingEnd =
-                new org.eclipse.lsp4j.Diagnostic(range(0, 0, 2, 0), "multi-line, ends where the range starts");
-        var before = new org.eclipse.lsp4j.Diagnostic(range(0, 0, 1, 5), "entirely above");
-        var after = new org.eclipse.lsp4j.Diagnostic(range(5, 0, 6, 0), "entirely below");
-        var hits = LspCodeActions.diagnosticsOverlapping(
-                java.util.List.of(inRange, touchingEnd, before, after), range(2, 0, 3, 0));
-        assertEquals(java.util.List.of(inRange, touchingEnd), hits);
+        var inRange = new Diagnostic(range(2, 0, 2, 10), "on the requested line");
+        var touchingEnd = new Diagnostic(range(0, 0, 2, 0), "multi-line, ends where the range starts");
+        var before = new Diagnostic(range(0, 0, 1, 5), "entirely above");
+        var after = new Diagnostic(range(5, 0, 6, 0), "entirely below");
+        var hits =
+                LspCodeActions.diagnosticsOverlapping(List.of(inRange, touchingEnd, before, after), range(2, 0, 3, 0));
+        assertEquals(List.of(inRange, touchingEnd), hits);
     }
 
-    private static org.eclipse.lsp4j.Range range(int sl, int sc, int el, int ec) {
-        return new org.eclipse.lsp4j.Range(
-                new org.eclipse.lsp4j.Position(sl, sc), new org.eclipse.lsp4j.Position(el, ec));
+    private static Range range(int sl, int sc, int el, int ec) {
+        return new Range(new Position(sl, sc), new Position(el, ec));
     }
 
     // --- jdt:// class-file navigation (#665) ---------------------------------------------------
@@ -503,8 +528,8 @@ class LspManagerTest {
     @Test
     void rawStringResultAcceptsStringAndGsonStringPrimitiveOnly() {
         assertEquals("src", JdtlsCommands.rawStringResult("src"));
-        assertEquals("src", JdtlsCommands.rawStringResult(new com.google.gson.JsonPrimitive("src")));
-        assertNull(JdtlsCommands.rawStringResult(new com.google.gson.JsonPrimitive(42)));
+        assertEquals("src", JdtlsCommands.rawStringResult(new JsonPrimitive("src")));
+        assertNull(JdtlsCommands.rawStringResult(new JsonPrimitive(42)));
         assertNull(JdtlsCommands.rawStringResult(null));
         assertNull(JdtlsCommands.rawStringResult(List.of()));
     }
@@ -548,7 +573,7 @@ class LspManagerTest {
         // A jdtls that ships the java-debug plugin (e.g. Homebrew's) lists its commands here — that's the
         // only signal available when there is no locally-located plugin jar to inject.
         ServerCapabilities caps = new ServerCapabilities();
-        caps.setExecuteCommandProvider(new org.eclipse.lsp4j.ExecuteCommandOptions(List.of(
+        caps.setExecuteCommandProvider(new ExecuteCommandOptions(List.of(
                 "java.project.refreshDiagnostics", LspManager.JAVA_DEBUG_COMMAND, "java.edit.organizeImports")));
         assertTrue(LspManager.providesJavaDebug(caps));
     }
@@ -556,8 +581,7 @@ class LspManagerTest {
     @Test
     void doesNotProvideJavaDebugWithoutThatCommand() {
         ServerCapabilities caps = new ServerCapabilities();
-        caps.setExecuteCommandProvider(
-                new org.eclipse.lsp4j.ExecuteCommandOptions(List.of("java.edit.organizeImports")));
+        caps.setExecuteCommandProvider(new ExecuteCommandOptions(List.of("java.edit.organizeImports")));
         assertFalse(LspManager.providesJavaDebug(caps));
     }
 
@@ -566,7 +590,7 @@ class LspManagerTest {
         assertFalse(LspManager.providesJavaDebug(null)); // no capabilities yet (server still initializing)
         assertFalse(LspManager.providesJavaDebug(new ServerCapabilities())); // no executeCommandProvider
         ServerCapabilities nullCommands = new ServerCapabilities();
-        nullCommands.setExecuteCommandProvider(new org.eclipse.lsp4j.ExecuteCommandOptions());
+        nullCommands.setExecuteCommandProvider(new ExecuteCommandOptions());
         assertFalse(LspManager.providesJavaDebug(nullCommands)); // provider present, command list null
     }
 
@@ -580,18 +604,17 @@ class LspManagerTest {
     @Test
     void onTypeTriggersCombinesTheFirstAndTheMoreCharacters() {
         ServerCapabilities caps = new ServerCapabilities();
-        caps.setDocumentOnTypeFormattingProvider(
-                new org.eclipse.lsp4j.DocumentOnTypeFormattingOptions(";", List.of("\n", "}")));
+        caps.setDocumentOnTypeFormattingProvider(new DocumentOnTypeFormattingOptions(";", List.of("\n", "}")));
 
-        assertEquals(java.util.Set.of(';', '\n', '}'), LspFormatting.onTypeTriggersOf(caps));
+        assertEquals(Set.of(';', '\n', '}'), LspFormatting.onTypeTriggersOf(caps));
     }
 
     @Test
     void onTypeTriggersHandlesAProviderWithNoExtraCharacters() {
         ServerCapabilities caps = new ServerCapabilities();
-        caps.setDocumentOnTypeFormattingProvider(new org.eclipse.lsp4j.DocumentOnTypeFormattingOptions(";"));
+        caps.setDocumentOnTypeFormattingProvider(new DocumentOnTypeFormattingOptions(";"));
 
-        assertEquals(java.util.Set.of(';'), LspFormatting.onTypeTriggersOf(caps));
+        assertEquals(Set.of(';'), LspFormatting.onTypeTriggersOf(caps));
     }
 
     /** No provider means the feature stays inert for that server — an empty set, never a null or a throw. */
@@ -604,11 +627,11 @@ class LspManagerTest {
     @Test
     void onTypeTriggersIgnoresBlankEntries() {
         ServerCapabilities caps = new ServerCapabilities();
-        var options = new org.eclipse.lsp4j.DocumentOnTypeFormattingOptions("");
-        options.setMoreTriggerCharacter(java.util.Arrays.asList(null, "", "}"));
+        var options = new DocumentOnTypeFormattingOptions("");
+        options.setMoreTriggerCharacter(Arrays.asList(null, "", "}"));
         caps.setDocumentOnTypeFormattingProvider(options);
 
-        assertEquals(java.util.Set.of('}'), LspFormatting.onTypeTriggersOf(caps));
+        assertEquals(Set.of('}'), LspFormatting.onTypeTriggersOf(caps));
     }
 
     // --- jdtls extendedClientCapabilities (#741) ----------------------------------------------------
@@ -667,7 +690,7 @@ class LspManagerTest {
     /**
      * Extract at a bare caret (the expression picker over {@code java/inferSelection}), Introduce Parameter
      * through {@code java/getRefactorEdit}, and the move confirmation are driven by {@code LspCoordinator}
-     * (Java review D7, D11).
+     *.
      */
     @Test
     void theInferredSelectionAndMoveConfirmationFlowsAreDeclared() {
@@ -694,7 +717,7 @@ class LspManagerTest {
     /**
      * jdtls reads its preferences by dotted key ({@code java.signatureHelp.description.enabled}), walking the
      * nested maps. A value placed one level too high resolves to no key at all, which is how the signature
-     * Javadoc stayed off (Java review A2) — so these are checked by their flattened names, in both channels.
+     * Javadoc stayed off — so these are checked by their flattened names, in both channels.
      */
     @SuppressWarnings("unchecked")
     @Test
@@ -729,7 +752,7 @@ class LspManagerTest {
         assertEquals(Boolean.FALSE, flatten("java", init).get("java.autobuild.enabled"), "init keeps autobuild off");
     }
 
-    /** Gradle runs on the projects' default JDK, the user's (Java review C4), not on what jdtls runs on. */
+    /** Gradle runs on the projects' default JDK, the user's, not on what jdtls runs on. */
     @SuppressWarnings("unchecked")
     @Test
     void gradleRunsOnTheDefaultRuntime() {
@@ -747,7 +770,7 @@ class LspManagerTest {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> flatten(String prefix, Map<String, Object> map) {
-        Map<String, Object> out = new java.util.HashMap<>();
+        Map<String, Object> out = new HashMap<>();
         map.forEach((k, v) -> {
             if (v instanceof Map<?, ?> nested) {
                 out.putAll(flatten(prefix + "." + k, (Map<String, Object>) nested));
@@ -772,35 +795,31 @@ class LspManagerTest {
 
     // --- code lenses ---------------------------------------------------------------------------------
 
-    private static org.eclipse.lsp4j.CodeLens lens(int line, int col, String title, String command) {
-        var range = new org.eclipse.lsp4j.Range(
-                new org.eclipse.lsp4j.Position(line, col), new org.eclipse.lsp4j.Position(line, col + 3));
-        return new org.eclipse.lsp4j.CodeLens(
-                range, command == null ? null : new org.eclipse.lsp4j.Command(title, command), null);
+    private static CodeLens lens(int line, int col, String title, String command) {
+        var range = new Range(new Position(line, col), new Position(line, col + 3));
+        return new CodeLens(range, command == null ? null : new Command(title, command), null);
     }
 
     @Test
     void aLensIsClassifiedByItsCommand() {
         assertEquals(
                 LspManager.CodeLensKind.REFERENCES,
-                LspInlineHints.codeLensKind(new org.eclipse.lsp4j.Command("2 references", "java.show.references")));
+                LspInlineHints.codeLensKind(new Command("2 references", "java.show.references")));
         assertEquals(
                 LspManager.CodeLensKind.IMPLEMENTATIONS,
-                LspInlineHints.codeLensKind(
-                        new org.eclipse.lsp4j.Command("1 implementation", "java.show.implementations")));
+                LspInlineHints.codeLensKind(new Command("1 implementation", "java.show.implementations")));
         assertEquals(
                 LspManager.CodeLensKind.REFERENCES,
-                LspInlineHints.codeLensKind(
-                        new org.eclipse.lsp4j.Command("3 references", "editor.action.showReferences")));
+                LspInlineHints.codeLensKind(new Command("3 references", "editor.action.showReferences")));
         assertNull(
-                LspInlineHints.codeLensKind(new org.eclipse.lsp4j.Command("Run", "rust-analyzer.runSingle")),
+                LspInlineHints.codeLensKind(new Command("Run", "rust-analyzer.runSingle")),
                 "a lens that runs something is the server's own editor integration");
         assertNull(LspInlineHints.codeLensKind(null));
     }
 
     @Test
     void onlyCountingLensesBecomeSpansInLineOrder() {
-        var spans = LspInlineHints.codeLensSpans(java.util.Arrays.asList(
+        var spans = LspInlineHints.codeLensSpans(Arrays.asList(
                 lens(9, 4, "1 implementation", "java.show.implementations"),
                 lens(9, 4, "2 references", "java.show.references"),
                 lens(3, 13, " 5 references ", "java.show.references"),
@@ -832,7 +851,7 @@ class LspManagerTest {
         var deleted = LspManager.WatchedKind.DELETED;
         assertEquals(created, LspManager.mergeWatched(created, changed));
         assertEquals(created, LspManager.mergeWatched(null, created));
-        org.junit.jupiter.api.Assertions.assertNull(LspManager.mergeWatched(created, deleted), "never existed");
+        Assertions.assertNull(LspManager.mergeWatched(created, deleted), "never existed");
         assertEquals(changed, LspManager.mergeWatched(deleted, created), "an atomic save");
         assertEquals(deleted, LspManager.mergeWatched(changed, deleted));
         assertEquals(changed, LspManager.mergeWatched(changed, changed));
@@ -840,19 +859,18 @@ class LspManagerTest {
 
     /**
      * For the Maven pom.xml server "the executable resolves" is only "java is there": the folder its
-     * {@code -cp "<dir>/*"} names must hold every jar too (Maven review C3). Other servers keep the plain check.
+     * {@code -cp "<dir>/*"} names must hold every jar too. Other servers keep the plain check.
      */
     @Test
-    void theMavenServerIsAvailableOnlyWithACompleteInstallFolder(
-            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        java.nio.file.Path javaExe = dir.resolve("java");
-        java.nio.file.Files.writeString(javaExe, "#!/bin/sh\nexit 0\n");
-        org.junit.jupiter.api.Assumptions.assumeTrue(javaExe.toFile().setExecutable(true), "needs an executable bit");
-        java.nio.file.Path maven = java.nio.file.Files.createDirectories(dir.resolve("maven"));
-        java.util.List<String> argv =
-                com.editora.run.ProgramArgs.commandLine(com.editora.install.InstallCatalog.jvmClasspathCommand(
-                        maven, com.editora.install.InstallCatalog.LEMMINX_MAIN_CLASS));
-        argv = new java.util.ArrayList<>(argv);
+    void theMavenServerIsAvailableOnlyWithACompleteInstallFolder(@org.junit.jupiter.api.io.TempDir Path dir)
+            throws Exception {
+        Path javaExe = dir.resolve("java");
+        Files.writeString(javaExe, "#!/bin/sh\nexit 0\n");
+        Assumptions.assumeTrue(javaExe.toFile().setExecutable(true), "needs an executable bit");
+        Path maven = Files.createDirectories(dir.resolve("maven"));
+        List<String> argv =
+                ProgramArgs.commandLine(InstallCatalog.jvmClasspathCommand(maven, InstallCatalog.LEMMINX_MAIN_CLASS));
+        argv = new ArrayList<>(argv);
         argv.set(0, javaExe.toString());
 
         assertTrue(LspManager.available(argv), "the plain check: java is there");
@@ -860,42 +878,34 @@ class LspManagerTest {
                 LspManager.available(LspServerRegistry.MAVEN_POM_SERVER_ID, argv), "an empty folder is not an install");
         assertTrue(LspManager.available("xml", argv), "another server with the same shape keeps the plain check");
 
-        for (String name : java.util.List.of(
+        for (String name : List.of(
                 "org.eclipse.lemminx-0.30.1.jar",
                 "lemminx-maven-0.12.0.jar",
                 "guava-33.7.2-jre.jar",
                 "commons-lang3-3.21.0.jar")) {
-            java.nio.file.Files.writeString(maven.resolve(name), "");
+            Files.writeString(maven.resolve(name), "");
         }
         assertFalse(LspManager.available(LspServerRegistry.MAVEN_POM_SERVER_ID, argv), "jsoup still missing");
-        java.nio.file.Files.writeString(maven.resolve("jsoup-1.14.3.jar"), "");
+        Files.writeString(maven.resolve("jsoup-1.14.3.jar"), "");
         assertTrue(LspManager.available(LspServerRegistry.MAVEN_POM_SERVER_ID, argv));
 
-        java.util.List<String> script = java.util.List.of(javaExe.toString());
+        List<String> script = List.of(javaExe.toString());
         assertTrue(
                 LspManager.available(LspServerRegistry.MAVEN_POM_SERVER_ID, script),
                 "a user's own launcher has no folder to check");
-        assertFalse(LspManager.available(LspServerRegistry.MAVEN_POM_SERVER_ID, java.util.List.of()));
+        assertFalse(LspManager.available(LspServerRegistry.MAVEN_POM_SERVER_ID, List.of()));
     }
 
     /** A bare caret on no squiggle carries the diagnostics of its line, or quick fixes vanish off the token (A5). */
     @Test
     void aCaretOffTheSquiggleStillCarriesItsLinesDiagnostics() {
-        var onLine = new org.eclipse.lsp4j.Diagnostic(
-                new org.eclipse.lsp4j.Range(
-                        new org.eclipse.lsp4j.Position(4, 8), new org.eclipse.lsp4j.Position(4, 23)),
-                "Unhandled exception");
-        var elsewhere = new org.eclipse.lsp4j.Diagnostic(
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(9, 0), new org.eclipse.lsp4j.Position(9, 3)),
-                "Other");
-        var caret =
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(4, 0), new org.eclipse.lsp4j.Position(4, 0));
+        var onLine = new Diagnostic(new Range(new Position(4, 8), new Position(4, 23)), "Unhandled exception");
+        var elsewhere = new Diagnostic(new Range(new Position(9, 0), new Position(9, 3)), "Other");
+        var caret = new Range(new Position(4, 0), new Position(4, 0));
         assertEquals(List.of(onLine), LspCodeActions.contextDiagnostics(List.of(onLine, elsewhere), caret));
-        var onToken = new org.eclipse.lsp4j.Range(
-                new org.eclipse.lsp4j.Position(4, 10), new org.eclipse.lsp4j.Position(4, 10));
+        var onToken = new Range(new Position(4, 10), new Position(4, 10));
         assertEquals(List.of(onLine), LspCodeActions.contextDiagnostics(List.of(onLine, elsewhere), onToken));
-        var selection =
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(4, 0), new org.eclipse.lsp4j.Position(4, 2));
+        var selection = new Range(new Position(4, 0), new Position(4, 2));
         assertEquals(
                 List.of(),
                 LspCodeActions.contextDiagnostics(List.of(onLine, elsewhere), selection),
@@ -935,47 +945,46 @@ class LspManagerTest {
 
     @Test
     void repeatedCallsToOneMemberAreOneRowWithTheirCount() {
-        java.nio.file.Path a = java.nio.file.Path.of("/p/A.java");
+        Path a = Path.of("/p/A.java");
         var append = new LspManager.HierarchyNode("append(String)", "StringBuilder", "method", null, 90, 4, "x1");
         var appendAgain =
                 new LspManager.HierarchyNode("append(String)", "StringBuilder", "method", null, 90, 4, "x2", 2);
         var report = new LspManager.HierarchyNode("report()", "demo.A", "method", a, 3, 8, "x3");
-        var merged = LspNavigationRequests.mergeCalls(java.util.List.of(append, report, appendAgain));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of("append(String)x3", "report()x1"),
+        var merged = LspNavigationRequests.mergeCalls(List.of(append, report, appendAgain));
+        Assertions.assertEquals(
+                List.of("append(String)x3", "report()x1"),
                 merged.stream().map(n -> n.name() + "x" + n.calls()).toList(),
                 "first-seen order; the call sites add up (Java review B19)");
-        org.junit.jupiter.api.Assertions.assertSame(append.raw(), merged.get(0).raw(), "the first item expands");
+        Assertions.assertSame(append.raw(), merged.get(0).raw(), "the first item expands");
     }
 
     /** A package named build, out or target is walked; a module's output folder beside its build file is not (BR3). */
     @org.junit.jupiter.api.Test
-    void aBuildPackageHoldsJavaButAModulesOutputIsSkipped(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path tools = java.nio.file.Files.createDirectories(dir.resolve("src/tools/build"));
-        java.nio.file.Files.writeString(tools.resolve("Builder.java"), "package tools.build;");
-        org.junit.jupiter.api.Assertions.assertTrue(LspRename.holdsJava(dir.resolve("src/tools")));
+    void aBuildPackageHoldsJavaButAModulesOutputIsSkipped(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path tools = Files.createDirectories(dir.resolve("src/tools/build"));
+        Files.writeString(tools.resolve("Builder.java"), "package tools.build;");
+        Assertions.assertTrue(LspRename.holdsJava(dir.resolve("src/tools")));
 
-        java.nio.file.Path module = java.nio.file.Files.createDirectories(dir.resolve("lib"));
-        java.nio.file.Files.writeString(module.resolve("pom.xml"), "<project/>");
-        java.nio.file.Files.createDirectories(module.resolve("target/gen"));
-        java.nio.file.Files.writeString(module.resolve("target/gen/Gen.java"), "class Gen {}");
-        org.junit.jupiter.api.Assertions.assertFalse(LspRename.holdsJava(module), "only the build output has Java");
+        Path module = Files.createDirectories(dir.resolve("lib"));
+        Files.writeString(module.resolve("pom.xml"), "<project/>");
+        Files.createDirectories(module.resolve("target/gen"));
+        Files.writeString(module.resolve("target/gen/Gen.java"), "class Gen {}");
+        Assertions.assertFalse(LspRename.holdsJava(module), "only the build output has Java");
     }
 
-    /** A completion's docs: Markdown as sent, plain text escaped so it reads as written (HTML review D7). */
+    /** A completion's docs: Markdown as sent, plain text escaped so it reads as written. */
     @Test
     void completionDocumentationKeepsMarkdownAndEscapesPlainText() {
-        var item = new org.eclipse.lsp4j.CompletionItem("section");
+        var item = new CompletionItem("section");
         assertNull(LspAssists.documentationOf(item));
-        item.setDocumentation(new org.eclipse.lsp4j.MarkupContent(
+        item.setDocumentation(new MarkupContent(
                 "markdown", "The `<section>` element.\n\n[MDN Reference](https://developer.mozilla.org/x)"));
         assertEquals(
                 "The `<section>` element.\n\n[MDN Reference](https://developer.mozilla.org/x)",
                 LspAssists.documentationOf(item));
-        item.setDocumentation(new org.eclipse.lsp4j.MarkupContent("plaintext", "a *b* <c>"));
+        item.setDocumentation(new MarkupContent("plaintext", "a *b* <c>"));
         assertEquals("a \\*b\\* \\<c\\>", LspAssists.documentationOf(item));
-        item.setDocumentation(new org.eclipse.lsp4j.MarkupContent("plaintext", "  "));
+        item.setDocumentation(new MarkupContent("plaintext", "  "));
         assertNull(LspAssists.documentationOf(item));
         item.setDocumentation("**bare** string");
         assertEquals("**bare** string", LspAssists.documentationOf(item), "a bare string is left as it came");
@@ -986,12 +995,12 @@ class LspManagerTest {
         // HTML review 2 A103: a project's .nvmrc pinning an old Node.js must not run Editora's own npm servers.
         Path home = tmp.resolve("home");
         Path oldBin = home.resolve(".nvm/versions/node/v12.22.12/bin");
-        java.nio.file.Files.createDirectories(oldBin);
-        java.nio.file.Files.writeString(oldBin.resolve("node"), "");
+        Files.createDirectories(oldBin);
+        Files.writeString(oldBin.resolve("node"), "");
         Path root = tmp.resolve("legacy");
-        java.nio.file.Files.createDirectories(root);
-        java.nio.file.Files.writeString(root.resolve(".nvmrc"), "12\n");
-        java.nio.file.Files.writeString(root.resolve("package.json"), "{}");
+        Files.createDirectories(root);
+        Files.writeString(root.resolve(".nvmrc"), "12\n");
+        Files.writeString(root.resolve("package.json"), "{}");
         String saved = System.getProperty("user.home");
         System.setProperty("user.home", home.toString());
         try {

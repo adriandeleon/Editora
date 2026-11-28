@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.util.List;
 
 import javafx.scene.input.KeyCode;
@@ -7,6 +8,7 @@ import javafx.scene.input.KeyEvent;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.Abbreviation;
+import com.editora.editops.KillRing;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -97,7 +99,7 @@ class EditingPromptsFxTest {
     }
 
     private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field f = EditingCoordinator.class.getDeclaredField(name);
+        Field f = EditingCoordinator.class.getDeclaredField(name);
         f.setAccessible(true);
         FxTestSupport.runOnFxUnchecked(() -> {
             try {
@@ -301,8 +303,8 @@ class EditingPromptsFxTest {
     @Test
     void theKillRingPickerInsertsAnyPastKillOverTheSelection() throws Exception {
         EditorBuffer b = buffer("first\nsecond\nthird");
-        FxTestSupport.runOnFx(() -> FxTestSupport.<com.editora.editops.KillRing>field(editing, "killRing")
-                .clear());
+        FxTestSupport.runOnFx(
+                () -> FxTestSupport.<KillRing>field(editing, "killRing").clear());
         run("edit.yankFromRing");
         assertEquals(tr("status.yankPop.ringEmpty"), status());
         assertFalse(prompting());

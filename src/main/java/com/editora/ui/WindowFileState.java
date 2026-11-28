@@ -6,6 +6,8 @@ import java.util.List;
 import javafx.scene.control.Tab;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.fold.ManualFolds;
+import com.editora.vfs.Vfs;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -36,8 +38,7 @@ final class WindowFileState {
         } else {
             map.put(file.toString(), lines);
         }
-        List<Integer> manual = com.editora.editor.fold.ManualFolds.toFlat(
-                buffer.getFoldManager().manualRegions());
+        List<Integer> manual = ManualFolds.toFlat(buffer.getFoldManager().manualRegions());
         var manualMap = mc.config.getWorkspaceState().getManualFoldRegions();
         if (manual.isEmpty()) {
             manualMap.remove(file.toString());
@@ -66,8 +67,7 @@ final class WindowFileState {
         List<Integer> manual =
                 mc.config.getWorkspaceState().getManualFoldRegions().get(file.toString());
         List<Integer> saved = mc.config.getWorkspaceState().getFoldedRegions().getOrDefault(file.toString(), List.of());
-        buffer.getFoldManager()
-                .restore(manual == null ? List.of() : com.editora.editor.fold.ManualFolds.fromFlat(manual), saved);
+        buffer.getFoldManager().restore(manual == null ? List.of() : ManualFolds.fromFlat(manual), saved);
     }
 
     /**
@@ -145,8 +145,8 @@ final class WindowFileState {
         // Log files open in View mode by default — the log viewer is for reading, and follow-tail still
         // appends programmatically while read-only — but the "Enable Editing" banner lets the user opt in.
         boolean logDefault = mc.logViewer.isEnabled() && buffer.isLog();
-        boolean writable = com.editora.vfs.Vfs.isWritableOnDisk(file);
-        buffer.setWritableOnDisk(com.editora.vfs.Vfs.isRemote(file) ? writable : null); // the banner cannot ask
+        boolean writable = Vfs.isWritableOnDisk(file);
+        buffer.setWritableOnDisk(Vfs.isRemote(file) ? writable : null); // the banner cannot ask
         if (shouldOpenReadOnly(persisted, writable) || logDefault) {
             buffer.setViewMode(true);
         }

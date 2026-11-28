@@ -1,27 +1,55 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntPredicate;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
+import com.editora.editops.IdentifierChars;
 import com.editora.editor.EditorBuffer;
 import com.editora.index.DeclarationScanner;
+import com.editora.index.JsLocals;
 import com.editora.index.Symbol;
 import com.editora.index.SymbolIndex;
+import com.editora.index.SymbolKind;
 import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.search.DependencyDirs;
+import com.editora.search.FuzzyMatch;
 import com.editora.search.GitignoreFilter;
 import com.editora.search.ProjectWalk;
 import com.editora.search.RemoteFiles;
+import com.editora.search.SearchEverywhere;
 import com.editora.text.LanguageRegistry;
+import com.editora.text.Shebang;
 import com.editora.vfs.Vfs;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -66,7 +94,7 @@ final class IndexCoordinator {
         boolean respectGitignore();
 
         /** Keeps {@code content}, a closed file's text, in Local History before a bulk edit rewrites it. */
-        default void recordHistory(Path file, String content, java.util.function.Consumer<Boolean> done) {
+        default void recordHistory(Path file, String content, Consumer<Boolean> done) {
             done.accept(true);
         }
     }
@@ -79,9 +107,9 @@ final class IndexCoordinator {
 
     /** Builds the production adapter without another long anonymous class in {@link MainController}. */
     static Ops ops(
-            java.util.function.Supplier<Path> projectRoot,
+            Supplier<Path> projectRoot,
             Opener opener,
-            java.util.function.BooleanSupplier respectGitignore,
+            BooleanSupplier respectGitignore,
             MarkdownLinkUpdater.HistoryRecorder history) {
         return new Ops() {
             @Override
@@ -100,7 +128,7 @@ final class IndexCoordinator {
             }
 
             @Override
-            public void recordHistory(Path file, String content, java.util.function.Consumer<Boolean> done) {
+            public void recordHistory(Path file, String content, Consumer<Boolean> done) {
                 history.record(file, content, done);
             }
         };
@@ -126,10 +154,10 @@ final class IndexCoordinator {
 
     /**
      * What each file the last walk read looked like on disk when it was read, so the next walk of the same project
-     * reads only the files that changed since (perf review F5): a branch switch marks the whole index stale, and
+     * reads only the files that changed since: a branch switch marks the whole index stale, and
      * re-reading up to {@link #MAX_VISIT} files to find the few that changed made the next symbol search wait.
      */
-    private java.util.Map<Path, Stamp> stamps = java.util.Map.of();
+    private Map<Path, Stamp> stamps = Map.of();
 
     /** How many files the last walk took from the index it replaced instead of reading them. A test's. */
     int lastReused;
@@ -220,7 +248,7 @@ final class IndexCoordinator {
             projectFiles = List.of();
             projectRelPaths = List.of();
             indexedRoot = null;
-            stamps = java.util.Map.of();
+            stamps = Map.of();
             truncated = false;
         }
     }
@@ -234,7 +262,7 @@ final class IndexCoordinator {
         projectFiles = List.of();
         projectRelPaths = List.of();
         indexedRoot = null;
-        stamps = java.util.Map.of();
+        stamps = Map.of();
     }
 
     /**
@@ -265,7 +293,7 @@ final class IndexCoordinator {
                 List<Symbol> symbols = DeclarationScanner.scan(text, language);
                 Platform.runLater(() -> applySaved(gen, root, file, symbols));
             });
-        } catch (java.util.concurrent.RejectedExecutionException closed) {
+        } catch (RejectedExecutionException closed) {
             // the window is closing: nothing to keep the symbols for
         }
     }
@@ -324,7 +352,7 @@ final class IndexCoordinator {
             return;
         }
         List<Path> touched = new ArrayList<>();
-        java.util.Set<Path> created = new java.util.HashSet<>();
+        Set<Path> created = new HashSet<>();
         for (ProjectPanel.FsChange change : changes) {
             Path path = change.path();
             if (path == null || !Vfs.isLocal(path) || !path.startsWith(root)) {
@@ -354,10 +382,8 @@ final class IndexCoordinator {
             boolean directory = false;
             for (Path file : touched) {
                 try {
-                    java.nio.file.attribute.BasicFileAttributes attrs = Files.readAttributes(
-                            file,
-                            java.nio.file.attribute.BasicFileAttributes.class,
-                            java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                    BasicFileAttributes attrs =
+                            Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                     if (attrs.isDirectory()) {
                         if (created.contains(file)) {
                             directory = true; // a new folder: nobody reported what is inside it
@@ -373,7 +399,7 @@ final class IndexCoordinator {
                         continue;
                     }
                     rescanned.add(new Scanned(file, scanFile(file)));
-                } catch (java.nio.file.NoSuchFileException e) {
+                } catch (NoSuchFileException e) {
                     gone.add(file); // created and removed again before we looked
                 } catch (IOException | RuntimeException e) {
                     // unreadable: leave whatever the index holds for it
@@ -390,7 +416,7 @@ final class IndexCoordinator {
                 }
                 gone.forEach(this::onFileDeleted);
                 List<Path> files = null;
-                java.util.Set<Path> known = null;
+                Set<Path> known = null;
                 for (Scanned s : rescanned) {
                     if (s.symbols().isEmpty()) {
                         index.remove(s.file());
@@ -398,7 +424,7 @@ final class IndexCoordinator {
                         index.put(s.file(), s.symbols());
                     }
                     if (known == null) {
-                        known = new java.util.HashSet<>(projectFiles);
+                        known = new HashSet<>(projectFiles);
                     }
                     if (known.add(s.file())) {
                         if (files == null) {
@@ -436,14 +462,14 @@ final class IndexCoordinator {
             return language;
         }
         byte[] head;
-        try (java.io.InputStream in = Files.newInputStream(file)) {
+        try (InputStream in = Files.newInputStream(file)) {
             head = in.readNBytes(256);
         } catch (IOException | RuntimeException e) {
             return language;
         }
-        String text = new String(head, java.nio.charset.StandardCharsets.ISO_8859_1);
+        String text = new String(head, StandardCharsets.ISO_8859_1);
         int nl = text.indexOf('\n');
-        String extension = com.editora.text.Shebang.extension(nl < 0 ? text : text.substring(0, nl));
+        String extension = Shebang.extension(nl < 0 ? text : text.substring(0, nl));
         return extension == null ? language : LanguageRegistry.forFileName("shebang." + extension);
     }
 
@@ -495,7 +521,7 @@ final class IndexCoordinator {
         projectFiles = List.of();
         projectRelPaths = List.of();
         indexedRoot = null;
-        stamps = java.util.Map.of(); // asked for by name: every file is read again
+        stamps = Map.of(); // asked for by name: every file is read again
         build(() -> host.setStatus(tr("status.index.built", index.symbolCount(), index.fileCount())));
     }
 
@@ -510,7 +536,7 @@ final class IndexCoordinator {
         if (b == null || !DeclarationScanner.supports(b.getLanguage())) {
             return false;
         }
-        org.fxmisc.richtext.CodeArea a = b.getFocusedArea() != null ? b.getFocusedArea() : b.getArea();
+        CodeArea a = b.getFocusedArea() != null ? b.getFocusedArea() : b.getArea();
         String name = nameAt(a.getParagraph(a.getCurrentParagraph()).getText(), a.getCaretColumn(), b.getLanguage());
         if (name == null) {
             host.setStatus(tr("status.definition.noName"));
@@ -528,12 +554,12 @@ final class IndexCoordinator {
         int caret = a.getCaretPosition();
         int paragraph = a.getCurrentParagraph();
         long version = b.docVersion();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 DEFINITION_SITE,
                 () -> {
                     // JavaScript/TypeScript: a parameter or local in an enclosing scope first, as a reader resolves
                     // it (A105).
-                    int scoped = com.editora.index.JsLocals.declarationOf(text, caret, name, language);
+                    int scoped = JsLocals.declarationOf(text, caret, name, language);
                     return scoped >= 0
                             ? localSymbol(text, scoped, name)
                             : nearestDeclaration(DeclarationScanner.scan(text, language), name, paragraph);
@@ -552,7 +578,7 @@ final class IndexCoordinator {
     private boolean definitionBusy;
 
     /** The buffer's own declaration of {@code name} when there is one, else the project index's. */
-    private void definitionFound(EditorBuffer b, org.fxmisc.richtext.CodeArea a, String name, @Nullable Symbol local) {
+    private void definitionFound(EditorBuffer b, CodeArea a, String name, @Nullable Symbol local) {
         if (local != null) {
             if (b.getPath() != null) {
                 ops.openAndGoto(b.getPath(), local.line(), local.column());
@@ -569,11 +595,11 @@ final class IndexCoordinator {
         }
         if (staleButUsable()) {
             // A stale index answers now, each hit checked against its file as it is on disk, while the re-walk runs
-            // behind it (perf review F5). Only "not found" waits for the re-walk: the name may have just arrived.
+            // behind it. Only "not found" waits for the re-walk: the name may have just arrived.
             Corpus corpus = corpus();
             refreshInBackground();
             definitionBusy = true;
-            com.editora.perf.OffFx.then(SEARCH_SITE, () -> recheck(exactHits(corpus, name), name), answer -> {
+            OffFx.then(SEARCH_SITE, () -> recheck(exactHits(corpus, name), name), answer -> {
                 definitionBusy = false;
                 List<SymbolIndex.Hit> exact = answer.or(List.of());
                 if (exact.isEmpty()) {
@@ -592,7 +618,7 @@ final class IndexCoordinator {
         ensureBuilt(() -> {
             Corpus corpus = corpus();
             definitionBusy = true;
-            com.editora.perf.OffFx.then(SEARCH_SITE, () -> exactHits(corpus, name), answer -> {
+            OffFx.then(SEARCH_SITE, () -> exactHits(corpus, name), answer -> {
                 definitionBusy = false;
                 List<SymbolIndex.Hit> exact = answer.or(List.of());
                 if (exact.isEmpty()) {
@@ -631,7 +657,7 @@ final class IndexCoordinator {
      * the hits span more than {@link #RECHECK_FILES} files, so the caller waits for the re-walk. Blocking: off FX.
      */
     static List<SymbolIndex.Hit> recheck(List<SymbolIndex.Hit> hits, String name) {
-        java.util.LinkedHashSet<Path> files = new java.util.LinkedHashSet<>();
+        LinkedHashSet<Path> files = new LinkedHashSet<>();
         for (SymbolIndex.Hit hit : hits) {
             files.add(hit.file());
         }
@@ -676,7 +702,7 @@ final class IndexCoordinator {
             line++;
             lineStart = i + 1;
         }
-        return new Symbol(name, com.editora.index.SymbolKind.VARIABLE, line, offset - lineStart, "");
+        return new Symbol(name, SymbolKind.VARIABLE, line, offset - lineStart, "");
     }
 
     /**
@@ -706,9 +732,9 @@ final class IndexCoordinator {
      */
     static @Nullable String nameAt(String line, int column, String language) {
         boolean shell = "shell".equals(language);
-        boolean dollar = com.editora.editops.IdentifierChars.dollarIdentifiers(language); // `$el`, `#count` in JS
-        java.util.function.IntPredicate part = c -> com.editora.editops.IdentifierChars.isPart((char) c, dollar)
-                || (shell && (c == '.' || c == ':' || c == '-'));
+        boolean dollar = IdentifierChars.dollarIdentifiers(language); // `$el`, `#count` in JS
+        IntPredicate part =
+                c -> IdentifierChars.isPart((char) c, dollar) || (shell && (c == '.' || c == ':' || c == '-'));
         int start = Math.min(column, line.length());
         while (start > 0 && part.test(line.charAt(start - 1))) {
             start--;
@@ -791,13 +817,13 @@ final class IndexCoordinator {
                 }
                 index.clear(); // a re-walk of a stale index replaces it; entries of vanished files must go
                 stale = marks != staleMarks; // changed again while this walk ran: it may have missed it
-                java.util.Map<Path, Stamp> kept = new java.util.HashMap<>(walked.stamps());
+                Map<Path, Stamp> kept = new HashMap<>(walked.stamps());
                 for (Scanned s : walked.scanned()) {
                     if (!index.put(s.file(), s.symbols())) {
                         kept.remove(s.file()); // a cap refused it: the next walk must not take "nothing" as its answer
                     }
                 }
-                stamps = java.util.Map.copyOf(kept);
+                stamps = Map.copyOf(kept);
                 lastReused = walked.reused();
                 projectFiles = walked.files();
                 projectRelPaths = relativize(root, projectFiles);
@@ -820,10 +846,9 @@ final class IndexCoordinator {
      * One walk's yield: the files it saw, the symbols it found in them, whether the cap cut it short, the
      * {@link Stamp} of each file it read or reused, and how many it reused.
      */
-    record Walked(
-            List<Path> files, List<Scanned> scanned, boolean truncated, java.util.Map<Path, Stamp> stamps, int reused) {
+    record Walked(List<Path> files, List<Scanned> scanned, boolean truncated, Map<Path, Stamp> stamps, int reused) {
         Walked(List<Path> files, List<Scanned> scanned, boolean truncated) {
-            this(files, scanned, truncated, java.util.Map.of(), 0);
+            this(files, scanned, truncated, Map.of(), 0);
         }
     }
 
@@ -831,7 +856,7 @@ final class IndexCoordinator {
      * A file as it was on disk when its declarations were read: its modification time, its size, and the language
      * it was read as. An equal stamp on the next walk means the symbols from last time still stand.
      */
-    record Stamp(java.nio.file.attribute.FileTime modified, long size, String language) {}
+    record Stamp(FileTime modified, long size, String language) {}
 
     /**
      * A file modified this close to the moment it was read may change again within the file system's clock
@@ -841,8 +866,8 @@ final class IndexCoordinator {
     static final long SETTLE_MILLIS = 2_000;
 
     /** The index a re-walk replaces: the stamps it recorded and the symbols it holds, both unchanging. */
-    record Prior(java.util.Map<Path, Stamp> stamps, SymbolIndex.Frozen symbols) {
-        static final Prior NONE = new Prior(java.util.Map.of(), SymbolIndex.Frozen.EMPTY);
+    record Prior(Map<Path, Stamp> stamps, SymbolIndex.Frozen symbols) {
+        static final Prior NONE = new Prior(Map.of(), SymbolIndex.Frozen.EMPTY);
 
         /** {@code file}'s symbols from last time when it is unchanged since, else null: read it again. */
         @Nullable
@@ -855,7 +880,7 @@ final class IndexCoordinator {
     record Scanned(Path file, List<Symbol> symbols) {}
 
     /** The blocking half — runs on {@link #worker}, touches nothing that belongs to the FX thread. */
-    private Walked walk(Path root, java.util.function.BooleanSupplier superseded, Prior prior) {
+    private Walked walk(Path root, BooleanSupplier superseded, Prior prior) {
         if (superseded.getAsBoolean()) {
             return new Walked(List.of(), List.of(), false);
         }
@@ -880,7 +905,7 @@ final class IndexCoordinator {
      * As above, ending early once {@code superseded}: a project switch or a rebuild has already discarded
      * this walk's result, and the walk that replaces it is waiting for the same single thread.
      */
-    static Walked walk(Path root, GitignoreFilter ignore, int maxFiles, java.util.function.BooleanSupplier superseded) {
+    static Walked walk(Path root, GitignoreFilter ignore, int maxFiles, BooleanSupplier superseded) {
         return walk(root, ignore, maxFiles, superseded, Prior.NONE);
     }
 
@@ -888,14 +913,9 @@ final class IndexCoordinator {
      * As above, taking from {@code prior} the symbols of every file whose {@link Stamp} is unchanged instead of
      * reading it again: a re-walk after a branch switch costs a stat per file plus a read of the ones that changed.
      */
-    static Walked walk(
-            Path root,
-            GitignoreFilter ignore,
-            int maxFiles,
-            java.util.function.BooleanSupplier superseded,
-            Prior prior) {
+    static Walked walk(Path root, GitignoreFilter ignore, int maxFiles, BooleanSupplier superseded, Prior prior) {
         List<Scanned> out = new ArrayList<>();
-        java.util.Map<Path, Stamp> stamps = new java.util.HashMap<>();
+        Map<Path, Stamp> stamps = new HashMap<>();
         int[] reused = {0};
         // Every file the walk sees, not only the ones with symbols: Search Everywhere needs to offer
         // files too, and this walk is already paying for the traversal. Doing it separately would mean a
@@ -916,9 +936,8 @@ final class IndexCoordinator {
             }
             try {
                 // Of the target, when p is a link: the walk's attributes describe the link itself.
-                java.nio.file.attribute.BasicFileAttributes target = attrs.isRegularFile()
-                        ? attrs
-                        : Files.readAttributes(p, java.nio.file.attribute.BasicFileAttributes.class);
+                BasicFileAttributes target =
+                        attrs.isRegularFile() ? attrs : Files.readAttributes(p, BasicFileAttributes.class);
                 if (target.size() > MAX_FILE_BYTES) {
                     return ProjectWalk.Verdict.ACCEPT;
                 }
@@ -955,13 +974,13 @@ final class IndexCoordinator {
                 new ProjectWalk.Options(Integer.MAX_VALUE, maxFiles, ignore, superseded),
                 new ProjectWalk.Visitor() {
                     @Override
-                    public ProjectWalk.Verdict file(Path p, String rel, java.nio.file.attribute.BasicFileAttributes a) {
+                    public ProjectWalk.Verdict file(Path p, String rel, BasicFileAttributes a) {
                         return scan.file(p, rel, a);
                     }
 
                     @Override
                     public boolean enter(Path dir, String rel) {
-                        return !com.editora.search.DependencyDirs.isDependencyDir(rel);
+                        return !DependencyDirs.isDependencyDir(rel);
                     }
                 });
         if (own.truncated() || superseded.getAsBoolean()) {
@@ -970,9 +989,8 @@ final class IndexCoordinator {
         ProjectWalk.Outcome deps = ProjectWalk.walk(
                 root,
                 new ProjectWalk.Options(Integer.MAX_VALUE, maxFiles - own.accepted(), ignore, superseded),
-                (p, rel, attrs) -> com.editora.search.DependencyDirs.inDependencyDir(rel)
-                        ? scan.file(p, rel, attrs)
-                        : ProjectWalk.Verdict.SKIP);
+                (p, rel, attrs) ->
+                        DependencyDirs.inDependencyDir(rel) ? scan.file(p, rel, attrs) : ProjectWalk.Verdict.SKIP);
         return new Walked(List.copyOf(files), out, deps.truncated(), stamps, reused[0]);
     }
 
@@ -1022,15 +1040,14 @@ final class IndexCoordinator {
             // Searched off the FX thread (PERF-01, Pauta 6.2.0) on the index as it is now; the picker opens when the
             // answer lands.
             Corpus corpus = corpus();
-            com.editora.perf.OffFx.then(
-                    SEARCH_SITE, () -> corpus.searchSymbols(query, SymbolIndex.DEFAULT_LIMIT), answer -> {
-                        lastResults = answer.or(List.of());
-                        if (lastResults.isEmpty()) {
-                            host.setStatus(tr("status.index.noMatch", query));
-                            return;
-                        }
-                        picker.show(host.window());
-                    });
+            OffFx.then(SEARCH_SITE, () -> corpus.searchSymbols(query, SymbolIndex.DEFAULT_LIMIT), answer -> {
+                lastResults = answer.or(List.of());
+                if (lastResults.isEmpty()) {
+                    host.setStatus(tr("status.index.noMatch", query));
+                    return;
+                }
+                picker.show(host.window());
+            });
         });
     }
 
@@ -1140,7 +1157,7 @@ final class IndexCoordinator {
             @Nullable ProjectIndex fileIndex) {
 
         /** Search Everywhere's file rows for {@code query}: the name, then its folder relative to the root. */
-        List<com.editora.search.SearchEverywhere.Item> fileItems(String query) {
+        List<SearchEverywhere.Item> fileItems(String query) {
             BlockingSites.enter(SEARCH_SITE);
             ProjectIndex listed = fileIndex;
             if (listed != null) {
@@ -1150,27 +1167,26 @@ final class IndexCoordinator {
                         : IndexCoordinator.fileItems(
                                 listed.searchListed(root, query, ProjectIndex.Kinds.FILES, FILE_ROWS * 2), query);
             }
-            List<com.editora.search.SearchEverywhere.Item> out = new ArrayList<>();
-            for (FileHit hit : com.editora.search.ProjectWalk.sourcesFirst(
-                    searchFiles(query, FILE_ROWS * 2), FileHit::relativePath, FILE_ROWS)) {
+            List<SearchEverywhere.Item> out = new ArrayList<>();
+            for (FileHit hit :
+                    ProjectWalk.sourcesFirst(searchFiles(query, FILE_ROWS * 2), FileHit::relativePath, FILE_ROWS)) {
                 String name = hit.file().getFileName().toString();
                 String parent = hit.relativePath().contains("/")
                         ? hit.relativePath().substring(0, hit.relativePath().lastIndexOf('/'))
                         : "";
-                out.add(new com.editora.search.SearchEverywhere.Item(
-                        com.editora.search.SearchEverywhere.Kind.FILE, name, parent, hit.score(), hit.file()));
+                out.add(new SearchEverywhere.Item(SearchEverywhere.Kind.FILE, name, parent, hit.score(), hit.file()));
             }
             return out;
         }
 
         /** Search Everywhere's symbol rows for {@code query}: the name, then its container and place. */
-        List<com.editora.search.SearchEverywhere.Item> symbolItems(String query) {
-            List<com.editora.search.SearchEverywhere.Item> out = new ArrayList<>();
+        List<SearchEverywhere.Item> symbolItems(String query) {
+            List<SearchEverywhere.Item> out = new ArrayList<>();
             for (SymbolIndex.Hit hit : searchSymbols(query, 40)) {
                 String container = hit.symbol().container();
                 String where = hit.file().getFileName() + ":" + (hit.symbol().line() + 1);
-                out.add(new com.editora.search.SearchEverywhere.Item(
-                        com.editora.search.SearchEverywhere.Kind.SYMBOL,
+                out.add(new SearchEverywhere.Item(
+                        SearchEverywhere.Kind.SYMBOL,
                         hit.symbol().name(),
                         container.isEmpty() ? where : container + " — " + where,
                         hit.score() + SymbolRanking.exactNameBonus(hit.symbol().name(), query), // as library rows
@@ -1205,8 +1221,8 @@ final class IndexCoordinator {
                 String rel = relPaths.get(i);
                 // scoreOfPath, not ofPath: a FileHit carries only a score, and the picker re-derives the
                 // highlight at render time for the rows it draws.
-                int score = com.editora.search.FuzzyMatch.scoreOfPath(rel, query);
-                if (score == com.editora.search.FuzzyMatch.NO_SCORE) {
+                int score = FuzzyMatch.scoreOfPath(rel, query);
+                if (score == FuzzyMatch.NO_SCORE) {
                     continue;
                 }
                 if (keep.size() == limit) {
@@ -1227,9 +1243,9 @@ final class IndexCoordinator {
 
         /**
          * The indexed project files {@code keep} accepts, at most {@code limit}, in walk order — Related File's pages
-         * that may link a stylesheet (HTML review C16). Empty while the index is off or not built.
+         * that may link a stylesheet. Empty while the index is off or not built.
          */
-        List<Path> filesMatching(java.util.function.Predicate<Path> keep, int limit) {
+        List<Path> filesMatching(Predicate<Path> keep, int limit) {
             BlockingSites.enter(SEARCH_SITE);
             if (!enabled || indexedRoot == null) {
                 return List.of();
@@ -1252,21 +1268,21 @@ final class IndexCoordinator {
      * group ({@link com.editora.search.SearchEverywhere#merge} sorts by score): the group competes with commands and
      * symbols on the best fuzzy score of its paths, as it did, and each row after the first scores one less.
      */
-    static List<com.editora.search.SearchEverywhere.Item> fileItems(ProjectMapSearchResult found, String query) {
+    static List<SearchEverywhere.Item> fileItems(ProjectMapSearchResult found, String query) {
         // Build output after the sources (asked for twice the rows so it cannot crowd them out of the cut).
-        List<ProjectMapSearchResult.Match> matches = com.editora.search.ProjectWalk.sourcesFirst(
-                found.matches(), ProjectMapSearchResult.Match::relativePath, FILE_ROWS);
-        int best = com.editora.search.FuzzyMatch.NO_SCORE;
+        List<ProjectMapSearchResult.Match> matches =
+                ProjectWalk.sourcesFirst(found.matches(), ProjectMapSearchResult.Match::relativePath, FILE_ROWS);
+        int best = FuzzyMatch.NO_SCORE;
         for (ProjectMapSearchResult.Match match : matches) {
-            best = Math.max(best, com.editora.search.FuzzyMatch.scoreOfPath(match.relativePath(), query));
+            best = Math.max(best, FuzzyMatch.scoreOfPath(match.relativePath(), query));
         }
-        int top = best == com.editora.search.FuzzyMatch.NO_SCORE ? 0 : best;
-        List<com.editora.search.SearchEverywhere.Item> out = new ArrayList<>();
+        int top = best == FuzzyMatch.NO_SCORE ? 0 : best;
+        List<SearchEverywhere.Item> out = new ArrayList<>();
         for (ProjectMapSearchResult.Match match : matches) {
             String rel = match.relativePath();
             int slash = rel.lastIndexOf('/');
-            out.add(new com.editora.search.SearchEverywhere.Item(
-                    com.editora.search.SearchEverywhere.Kind.FILE,
+            out.add(new SearchEverywhere.Item(
+                    SearchEverywhere.Kind.FILE,
                     match.label(),
                     slash < 0 ? "" : rel.substring(0, slash),
                     top - out.size(),
@@ -1276,12 +1292,12 @@ final class IndexCoordinator {
     }
 
     /** As {@link Corpus#fileItems} on the index as it is now. A test's; the app searches a corpus off FX. */
-    List<com.editora.search.SearchEverywhere.Item> fileItems(String query) {
+    List<SearchEverywhere.Item> fileItems(String query) {
         return corpus().fileItems(query);
     }
 
     /** As {@link Corpus#symbolItems} on the index as it is now. A test's; the app searches a corpus off FX. */
-    List<com.editora.search.SearchEverywhere.Item> symbolItems(String query) {
+    List<SearchEverywhere.Item> symbolItems(String query) {
         return corpus().symbolItems(query);
     }
 
@@ -1305,14 +1321,14 @@ final class IndexCoordinator {
     static final int FILE_ROWS = 40;
 
     /** Display order for file hits: best score first, then path, which together are already total. */
-    private static final java.util.Comparator<FileHit> FILE_RANK =
-            java.util.Comparator.comparingInt(FileHit::score).reversed().thenComparing(FileHit::relativePath);
+    private static final Comparator<FileHit> FILE_RANK =
+            Comparator.comparingInt(FileHit::score).reversed().thenComparing(FileHit::relativePath);
 
     /** The root-relative display form of each file, in the same order. */
     private static List<String> relativize(Path root, List<Path> files) {
         List<String> rels = new ArrayList<>(files.size());
         for (Path f : files) {
-            rels.add(root.relativize(f).toString().replace(java.io.File.separatorChar, '/'));
+            rels.add(root.relativize(f).toString().replace(File.separatorChar, '/'));
         }
         return List.copyOf(rels);
     }

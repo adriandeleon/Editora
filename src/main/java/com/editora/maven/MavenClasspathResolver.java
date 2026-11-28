@@ -1,10 +1,13 @@
 package com.editora.maven;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.editora.process.ExecTarget;
@@ -21,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * reads the classpath the command wrote. A project on a remote host plans the same way — Maven runs there,
  * with the host's paths and separator, and writes the classpath into the host's temp folder when Editora can
  * read it back from there (else the module's {@code target/}) — so its build streams into the Run console too
- * (review D10). {@link #resolve} runs a plan silently, for callers without a console.
+ *. {@link #resolve} runs a plan silently, for callers without a console.
  */
 public final class MavenClasspathResolver {
 
@@ -54,7 +57,7 @@ public final class MavenClasspathResolver {
 
         /**
          * The same resolution run in the module alone — the retry when Maven answered that its reactor does
-         * not hold the selected module ({@link MavenReactor#isNotInReactor}; review D5). Shares the scratch
+         * not hold the selected module ({@link MavenReactor#isNotInReactor}). Shares the scratch
          * file.
          */
         public Plan singleModule() {
@@ -66,7 +69,7 @@ public final class MavenClasspathResolver {
             List<String> argv = MavenClasspath.argv(
                     executable,
                     onHost ? target.toTargetPath(outputFile) : outputFile.toString(),
-                    onHost ? ":" : java.io.File.pathSeparator,
+                    onHost ? ":" : File.pathSeparator,
                     scope);
             return new Plan(
                     root,
@@ -109,7 +112,7 @@ public final class MavenClasspathResolver {
         ExecTarget target = ExecTargets.forPath(root);
         Path output = onHost ? hostScratchFile(target, root) : Files.createTempFile("editora-cp", ".txt");
         String outputName = onHost ? target.toTargetPath(output) : output.toString();
-        String separator = onHost ? ":" : java.io.File.pathSeparator;
+        String separator = onHost ? ":" : File.pathSeparator;
         Path workingDirectory = reactor != null ? reactor.root() : root;
         List<String> argv = reactor != null
                 ? MavenClasspath.reactorArgv(executable, outputName, reactor.moduleSelector(), separator, scope)
@@ -161,7 +164,7 @@ public final class MavenClasspathResolver {
             List<String> cp = MavenClasspath.assemble(
                     dependencyClasspath, target.toTargetPath(targetOut.resolve("classes")), ":");
             if (plan.scope() == MavenClasspath.Scope.TEST) {
-                List<String> withTests = new java.util.ArrayList<>(cp.size() + 1);
+                List<String> withTests = new ArrayList<>(cp.size() + 1);
                 withTests.add(target.toTargetPath(targetOut.resolve("test-classes")));
                 withTests.addAll(cp);
                 return withTests;
@@ -205,10 +208,8 @@ public final class MavenClasspathResolver {
         }
         boolean onHost = plan.onHost();
         try {
-            java.util.Map<String, String> env = onHost
-                    ? (jdkHome == null || jdkHome.isBlank()
-                            ? java.util.Map.of()
-                            : java.util.Map.of("JAVA_HOME", jdkHome))
+            Map<String, String> env = onHost
+                    ? (jdkHome == null || jdkHome.isBlank() ? Map.of() : Map.of("JAVA_HOME", jdkHome))
                     : JdkToolchain.environment(jdkHome, ProcessRunner.augmentedPath());
             // Maven is a JVM handed the user's paths: the C locale would make it decode them as ASCII.
             ProcessRunner.Result result = ProcessRunner.runInUserLocale(

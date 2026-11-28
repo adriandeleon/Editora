@@ -3,6 +3,10 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import javafx.event.Event;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+
 import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
@@ -56,17 +60,9 @@ class AutoRenameTagWindowFxTest {
             FxTestSupport.runOnFx(() -> {
                 CodeArea area = buffer.getFocusedArea();
                 area.moveTo(4);
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         area,
-                        new javafx.scene.input.KeyEvent(
-                                javafx.scene.input.KeyEvent.KEY_TYPED,
-                                "x",
-                                "x",
-                                javafx.scene.input.KeyCode.UNDEFINED,
-                                false,
-                                false,
-                                false,
-                                false));
+                        new KeyEvent(KeyEvent.KEY_TYPED, "x", "x", KeyCode.UNDEFINED, false, false, false, false));
             });
             // The paired tag is found by a lex off the FX thread and renamed when it lands (PERF-01, Pauta 6.2.0).
             OffFxTracked.awaitIdle();

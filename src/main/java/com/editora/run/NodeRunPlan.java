@@ -2,6 +2,7 @@ package com.editora.run;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -47,7 +48,7 @@ public record NodeRunPlan(
 
     /**
      * A test run's two reporters: TAP on stdout, which Test Results reads, and node's readable spec report on
-     * stderr, which the Run console shows instead of TAP's YAML (review C108).
+     * stderr, which the Run console shows instead of TAP's YAML.
      */
     public static final List<String> TEST_REPORTERS = List.of(
             "--test-reporter=tap",
@@ -239,7 +240,7 @@ public record NodeRunPlan(
         }
         env.putAll(shebang.env());
         env.putAll(r.userEnv());
-        return new NodeRunPlan(List.copyOf(argv), java.util.Collections.unmodifiableMap(env), shebang.chdir(), null);
+        return new NodeRunPlan(List.copyOf(argv), Collections.unmodifiableMap(env), shebang.chdir(), null);
     }
 
     /** Whether an interpreter name or path is Node itself ({@code node}, {@code nodejs}, {@code node.exe}). */

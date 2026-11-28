@@ -1,10 +1,18 @@
 package com.editora.lsp;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 import javafx.application.Platform;
 
@@ -14,7 +22,15 @@ import com.editora.lsp.LspManager.WatchedFile;
 import com.editora.lsp.LspManager.WatchedKind;
 import com.editora.lsp.WorkspaceEditDrafts.EditBasis;
 import com.editora.lsp.WorkspaceEditDrafts.EditPlan;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.process.BlockingTasks;
+import com.editora.search.DependencyDirs;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
+import org.eclipse.lsp4j.PrepareRenameResult;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.jsonrpc.messages.Either3;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -71,12 +87,7 @@ final class LspRename {
     }
 
     /** Pure: maps a {@code prepareRename} response (any of its three shapes; null = refused). */
-    static RenamePrep mapPrepare(
-            org.eclipse.lsp4j.jsonrpc.messages.Either3<
-                            org.eclipse.lsp4j.Range,
-                            org.eclipse.lsp4j.PrepareRenameResult,
-                            org.eclipse.lsp4j.PrepareRenameDefaultBehavior>
-                    r) {
+    static RenamePrep mapPrepare(Either3<Range, PrepareRenameResult, PrepareRenameDefaultBehavior> r) {
         if (r == null) {
             return RenamePrep.REFUSED; // per spec: null/undefined ⇒ rename not valid at this position
         }
@@ -104,7 +115,7 @@ final class LspRename {
         if (r.isThird() && r.getThird() != null) {
             // {defaultBehavior: true}: rename the word at the caret. lemminx answers {defaultBehavior: false} where
             // nothing can be renamed (an attribute value), which VS Code's client reports as "can't be renamed"
-            // instead of opening a dialog that leads nowhere (XML review B11).
+            // instead of opening a dialog that leads nowhere.
             return r.getThird().isDefaultBehavior() ? new RenamePrep(true, "", 0, 0, 0, 0) : RenamePrep.REFUSED;
         }
         return RenamePrep.REFUSED;
@@ -126,7 +137,7 @@ final class LspRename {
             int line,
             int character,
             String newName,
-            java.util.function.BiConsumer<WorkspaceEditMapper.@Nullable Mapped, @Nullable String> cb) {
+            BiConsumer<WorkspaceEditMapper.@Nullable Mapped, @Nullable String> cb) {
         LanguageServerSession s = m.sessionFor(file);
         if (s == null) {
             Platform.runLater(() -> cb.accept(null, null));
@@ -170,21 +181,20 @@ final class LspRename {
      * project for the edits that go with it ({@code workspace/willRenameFiles} — the class renamed with its
      * {@code .java} file, the package declarations and imports of a moved folder) and applies them, then calls
      * {@code proceed} on the FX thread with whether the edits are in. With no Java server, or none it wants
-     * made, {@code proceed} runs at once with true (Java review B15).
+     * made, {@code proceed} runs at once with true.
      */
     public void willRenameFile(Path from, Path to, Consumer<Boolean> proceed) {
         willRenameFile(from, to, proceed, (f, t, answered) -> true);
     }
 
-    private static final java.util.regex.Pattern PACKAGE_LINE =
-            java.util.regex.Pattern.compile("^\\s*package\\s+([\\w.]+)\\s*;", java.util.regex.Pattern.MULTILINE);
+    private static final Pattern PACKAGE_LINE = Pattern.compile("^\\s*package\\s+([\\w.]+)\\s*;", Pattern.MULTILINE);
 
     /** Whether {@code file}'s {@code package} line is what the folder {@code into} implies: it ends with the package. */
     static boolean packageFits(Path file, Path into) {
         String text;
         try (var in = Files.newInputStream(file)) {
-            text = new String(in.readNBytes(16_384), java.nio.charset.StandardCharsets.UTF_8);
-        } catch (java.io.IOException | RuntimeException e) {
+            text = new String(in.readNBytes(16_384), StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
             return false;
         }
         var m = PACKAGE_LINE.matcher(text);
@@ -197,7 +207,7 @@ final class LspRename {
 
     /**
      * Whether {@code dir} is a folder with a {@code .java} file in it, at any depth. Build output, dependency and VCS
-     * folders are not walked: a 40,000-file {@code node_modules} took 61 ms (sixth review BV5).
+     * folders are not walked: a 40,000-file {@code node_modules} took 61 ms.
      */
     static boolean holdsJava(Path dir) {
         return holdsJava(dir, Integer.MAX_VALUE);
@@ -205,7 +215,7 @@ final class LspRename {
 
     /**
      * {@link #holdsJava}, fast enough for the UI thread: after 5,000 entries it stops and says yes. A
-     * drag's question counted a folder of text files as a Java item (eighth review BV3).
+     * drag's question counted a folder of text files as a Java item.
      */
     public static boolean mayHoldJava(Path dir) {
         return holdsJava(dir, QUICK_WALK);
@@ -220,32 +230,30 @@ final class LspRename {
         boolean[] found = {false};
         int[] seen = {0};
         try {
-            Files.walkFileTree(dir, java.util.Set.of(), 32, new java.nio.file.SimpleFileVisitor<>() {
+            Files.walkFileTree(dir, Set.of(), 32, new SimpleFileVisitor<>() {
                 @Override
-                public java.nio.file.FileVisitResult preVisitDirectory(
-                        Path d, java.nio.file.attribute.BasicFileAttributes attrs) {
+                public FileVisitResult preVisitDirectory(Path d, BasicFileAttributes attrs) {
                     String name = d.getFileName() == null ? "" : d.getFileName().toString();
                     return !d.equals(dir) && notSources(d, name)
-                            ? java.nio.file.FileVisitResult.SKIP_SUBTREE
-                            : java.nio.file.FileVisitResult.CONTINUE;
+                            ? FileVisitResult.SKIP_SUBTREE
+                            : FileVisitResult.CONTINUE;
                 }
 
                 @Override
-                public java.nio.file.FileVisitResult visitFile(
-                        Path f, java.nio.file.attribute.BasicFileAttributes attrs) {
+                public FileVisitResult visitFile(Path f, BasicFileAttributes attrs) {
                     if (f.toString().endsWith(".java") || ++seen[0] >= maxEntries) {
                         found[0] = true;
-                        return java.nio.file.FileVisitResult.TERMINATE;
+                        return FileVisitResult.TERMINATE;
                     }
-                    return java.nio.file.FileVisitResult.CONTINUE;
+                    return FileVisitResult.CONTINUE;
                 }
 
                 @Override
-                public java.nio.file.FileVisitResult visitFileFailed(Path f, java.io.IOException e) {
-                    return java.nio.file.FileVisitResult.CONTINUE;
+                public FileVisitResult visitFileFailed(Path f, IOException e) {
+                    return FileVisitResult.CONTINUE;
                 }
             });
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return found[0];
         }
         return found[0];
@@ -267,7 +275,7 @@ final class LspRename {
     public void willRenameFile(Path from, Path to, Consumer<Boolean> proceed, RenameFallback fallback) {
         // What the item is, and whether a moved .java file's package line fits where it goes, are looked at off the
         // FX thread (PERF-01, Pauta 6.2.0); the servers are asked from the FX thread, as before.
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "lsp-rename-look",
                 () -> RenameLook.of(from, to),
                 looked -> willRenameFile(from, to, proceed, fallback, looked.or(RenameLook.NONE)));
@@ -278,7 +286,7 @@ final class LspRename {
         static final RenameLook NONE = new RenameLook(false, false, false, true);
 
         static RenameLook of(Path from, Path to) {
-            com.editora.perf.BlockingSites.enter("LspRename.look");
+            BlockingSites.enter("LspRename.look");
             Path into = to.getParent();
             boolean javaMovedAway = into != null
                     && !into.equals(from.getParent())
@@ -298,7 +306,7 @@ final class LspRename {
                 ? m.serverSessionFor(TypeScriptServer.SERVER_ID, from)
                 : null;
         if (ts != null && ts.isInitialized() && ts.capabilities() != null && willRenameAdvertised(ts)) {
-            // the imports of a moved or renamed .ts/.js file (or folder) follow it (JS review B105)
+            // the imports of a moved or renamed .ts/.js file (or folder) follow it
             EditBasis expected = WorkspaceEditDrafts.editBasis(ts);
             ts.willRenameFiles(ts.uris().toWire(LspManager.uri(from)), ts.uris().toWire(LspManager.uri(to)))
                     .whenComplete((edit, e) -> Platform.runLater(() -> {
@@ -311,15 +319,14 @@ final class LspRename {
             return;
         }
         LanguageServerSession s = m.javaSessionFor(from);
-        // No Java server for the folder: nothing to ask, and no folder walked (fifth review BV5)
+        // No Java server for the folder: nothing to ask, and no folder walked
         if (s == null || (!from.toString().endsWith(".java") && !look.folder())) {
             Platform.runLater(() -> proceed.accept(true));
             return;
         }
         if (look.folder()) {
             // A folder is walked for .java files off the UI thread: the drop no longer waits on it (sixth BV5)
-            CompletableFuture.supplyAsync(
-                            () -> holdsJava(from), com.editora.process.BlockingTasks.named("lsp-rename-folder-scan"))
+            CompletableFuture.supplyAsync(() -> holdsJava(from), BlockingTasks.named("lsp-rename-folder-scan"))
                     .whenComplete((java, e) -> Platform.runLater(() -> {
                         if (Boolean.TRUE.equals(java)) {
                             askWillRename(s, from, to, proceed, fallback, look);
@@ -350,14 +357,14 @@ final class LspRename {
         Path into = to.getParent();
         if (into != null && !into.equals(from.getParent()) && look.intoIsFolder()) {
             // jdtls answers null for a package it has not heard of: a folder made a moment ago, before the
-            // watcher's batch reached it, or any new folder of an SSH project (fourth review DF3). Saying it
+            // watcher's batch reached it, or any new folder of an SSH project. Saying it
             // exists is idempotent, and goes out before the request on the same channel.
             s.didChangeWatchedFiles(LspFileWatching.eventsUnderRoot(
                     List.of(new WatchedFile(into, WatchedKind.CREATED)), s.root(), s.uris()));
         }
         // A .java file moved to another folder whose package line does not fit it: the case where an empty answer
         // means jdtls left it wrong. Moved main → test in the same package, or back by Undo Move, nothing is wrong
-        // (fifth review BV4).
+        // .
         boolean moved = into != null
                 && !into.equals(from.getParent())
                 && from.toString().endsWith(".java")
@@ -376,9 +383,8 @@ final class LspRename {
     }
 
     /** Folders that hold no Java sources a move could need edits for, whatever their place. */
-    private static final java.util.Set<String> NOT_SOURCES =
-            com.editora.search.DependencyDirs.with(".git", ".svn", ".hg", ".gradle", ".idea");
+    private static final Set<String> NOT_SOURCES = DependencyDirs.with(".git", ".svn", ".hg", ".gradle", ".idea");
 
-    /** Build output folders, skipped only beside a build file: elsewhere they are packages (seventh review BR3). */
-    private static final java.util.Set<String> BUILD_OUTPUTS = java.util.Set.of("target", "build", "out");
+    /** Build output folders, skipped only beside a build file: elsewhere they are packages. */
+    private static final Set<String> BUILD_OUTPUTS = Set.of("target", "build", "out");
 }

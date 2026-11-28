@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -15,6 +16,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
@@ -129,7 +131,7 @@ class NotesCoordinatorFxTest {
         }
 
         @Override
-        public void installEmacsKeys(javafx.scene.control.TextInputControl control) {}
+        public void installEmacsKeys(TextInputControl control) {}
 
         @Override
         public void setToolWindowAvailable(boolean available) {
@@ -222,7 +224,7 @@ class NotesCoordinatorFxTest {
 
     /** Answers every {@link Confirm} question from here on with {@code answer}; returns what gets asked. */
     private static List<String> answering(boolean answer) {
-        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> asked = new CopyOnWriteArrayList<>();
         Confirm.answerWith(question -> {
             asked.add(question.message() + " [" + question.action() + "]");
             return answer;

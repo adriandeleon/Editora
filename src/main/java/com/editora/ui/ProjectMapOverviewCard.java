@@ -2,15 +2,23 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.text.NumberFormat;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
 
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -26,14 +34,16 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.transform.Scale;
 
+import com.editora.command.KeyDispatcher;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.git.GitRecentChanges;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The Project Map's Overview card (review 3 B4, E6): what a stranger to the project wants first — its README, build
+ * The Project Map's Overview card: what a stranger to the project wants first — its README, build
  * systems and modules, languages, how the top-level folders divide the files, likely entry points, and where the
  * tests and docs are — with every folder and file one press from the map. It floats over the map like the code and
  * note cards ({@link MapCards}), opens by itself on a project's first Map open and from ⋯ → Project overview.
@@ -63,7 +73,7 @@ final class ProjectMapOverviewCard extends StackPane {
     private Runnable onEscape = () -> onClose.run();
     private Consumer<Path> onReveal = path -> {};
     private Consumer<Path> onOpen = path -> {};
-    private java.util.function.DoubleConsumer onTextZoomed = zoom -> {};
+    private DoubleConsumer onTextZoomed = zoom -> {};
     /** The sections' text zoom (−/+), as a code card's: 1.0 at {@link #TEXT_SIZE}. */
     private double textZoom = 1.0;
 
@@ -138,7 +148,7 @@ final class ProjectMapOverviewCard extends StackPane {
             }
         });
         addEventFilter(ScrollEvent.SCROLL, event -> onActivate.run());
-        getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, ProjectMapPreview.GEOMETRY_KEYS);
+        getProperties().put(KeyDispatcher.CLAIMED_KEYS, ProjectMapPreview.GEOMETRY_KEYS);
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             double[] step = ProjectMapPreview.geometryStep(event);
             if (step != null) {
@@ -212,11 +222,11 @@ final class ProjectMapOverviewCard extends StackPane {
         return links;
     }
 
-    private static void collectLinks(javafx.scene.Parent parent, List<String> links) {
+    private static void collectLinks(Parent parent, List<String> links) {
         for (Node child : parent.getChildrenUnmodifiable()) {
             if (child instanceof Button button) {
                 links.add(button.getText());
-            } else if (child instanceof javafx.scene.Parent inner) {
+            } else if (child instanceof Parent inner) {
                 collectLinks(inner, links);
             }
         }
@@ -245,7 +255,7 @@ final class ProjectMapOverviewCard extends StackPane {
     }
 
     /** What −/+ tell the owner, so the next Overview opens at the same text zoom. */
-    void setOnTextZoomed(java.util.function.DoubleConsumer action) {
+    void setOnTextZoomed(DoubleConsumer action) {
         onTextZoomed = action == null ? zoom -> {} : action;
     }
 
@@ -275,12 +285,12 @@ final class ProjectMapOverviewCard extends StackPane {
         (first == null ? close : first).requestFocus();
     }
 
-    private static @Nullable Button firstButton(javafx.scene.Parent parent) {
+    private static @Nullable Button firstButton(Parent parent) {
         for (Node child : parent.getChildrenUnmodifiable()) {
             if (child instanceof Button button) {
                 return button;
             }
-            if (child instanceof javafx.scene.Parent inner) {
+            if (child instanceof Parent inner) {
                 Button found = firstButton(inner);
                 if (found != null) {
                     return found;
@@ -338,11 +348,11 @@ final class ProjectMapOverviewCard extends StackPane {
         return texts;
     }
 
-    private static void activityTexts(javafx.scene.Parent parent, List<String> texts) {
+    private static void activityTexts(Parent parent, List<String> texts) {
         for (Node child : parent.getChildrenUnmodifiable()) {
-            if (child instanceof javafx.scene.control.Labeled labeled) {
+            if (child instanceof Labeled labeled) {
                 texts.add(labeled.getText());
-            } else if (child instanceof javafx.scene.Parent inner) {
+            } else if (child instanceof Parent inner) {
                 activityTexts(inner, texts);
             }
         }
@@ -364,7 +374,7 @@ final class ProjectMapOverviewCard extends StackPane {
 
     private void activityMostChanged(List<Node> content, ProjectMapActivity.Summary summary) {
         content.add(heading(tr("project.map.activity.mostChanged")));
-        com.editora.git.GitRecentChanges.Result changes = summary.changes();
+        GitRecentChanges.Result changes = summary.changes();
         if (summary.reading()) {
             content.add(text(tr("project.map.activity.reading"), "project-map-overview-muted"));
             return;
@@ -387,7 +397,7 @@ final class ProjectMapOverviewCard extends StackPane {
         VBox rows = UiZoom.spacing(new VBox(), 1);
         for (ProjectMapActivity.Hot hot : summary.mostChanged()) {
             Button link = link(hot.folder() + "/", base == null ? null : base.resolve(hot.folder()));
-            link.setTextOverrun(javafx.scene.control.OverrunStyle.LEADING_ELLIPSIS); // a deep folder keeps its name
+            link.setTextOverrun(OverrunStyle.LEADING_ELLIPSIS); // a deep folder keeps its name
             Label meta = text(
                     tr(
                             "project.map.activity.mostChangedOwn", // its own files, not its tooltip's total (B10)
@@ -418,11 +428,11 @@ final class ProjectMapOverviewCard extends StackPane {
                 name = text(tr("project.map.activity.project"), "project-map-overview-text");
             } else {
                 Button link = link(owned.folder() + "/", base == null ? null : base.resolve(owned.folder()));
-                link.setTextOverrun(javafx.scene.control.OverrunStyle.LEADING_ELLIPSIS);
+                link.setTextOverrun(OverrunStyle.LEADING_ELLIPSIS);
                 name = link;
             }
             Label meta = text(
-                    owned.owners().approvers().isEmpty() // reviewers are not owners (Map review 4 B3)
+                    owned.owners().approvers().isEmpty() // reviewers are not owners
                             ? tr(
                                     "project.map.activity.reviewers",
                                     ProjectMapActivity.names(owned.owners().reviewers()))
@@ -438,9 +448,9 @@ final class ProjectMapOverviewCard extends StackPane {
 
     /** A commit time as the user's locale writes a date. */
     static String activityDate(long epochSeconds) {
-        return java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)
+        return DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
                 .withLocale(FileHistoryPanel.locale())
-                .format(java.time.Instant.ofEpochSecond(epochSeconds).atZone(java.time.ZoneId.systemDefault()));
+                .format(Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()));
     }
 
     // --- sections -------------------------------------------------------------------------------------------
@@ -555,7 +565,7 @@ final class ProjectMapOverviewCard extends StackPane {
 
     private Button link(String label, @Nullable Path target) {
         Button link = new Button(label);
-        link.setMnemonicParsing(false); // snake_case names keep their first underscore (review 3 E4)
+        link.setMnemonicParsing(false); // snake_case names keep their first underscore
         link.getStyleClass().addAll("flat", "project-map-overview-link");
         ControlNames.tip(link, tr("project.map.overview.reveal"));
         if (target != null) {

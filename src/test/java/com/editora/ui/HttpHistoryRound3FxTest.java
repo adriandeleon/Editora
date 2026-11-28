@@ -1,15 +1,19 @@
 package com.editora.ui;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -22,6 +26,7 @@ import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.http.HttpClientService;
 import com.editora.http.ResponseRedirects;
+import com.editora.testkit.Await;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -73,7 +78,7 @@ class HttpHistoryRound3FxTest {
     @BeforeEach
     void setUp() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -108,7 +113,7 @@ class HttpHistoryRound3FxTest {
             try {
                 ex.sendResponseHeaders(200, out.length);
                 ex.getResponseBody().write(out);
-            } catch (java.io.IOException gone) {
+            } catch (IOException gone) {
                 // the client went away
             }
             ex.close();
@@ -162,8 +167,8 @@ class HttpHistoryRound3FxTest {
         return b;
     }
 
-    private static void await(java.util.concurrent.Callable<Boolean> check) throws Exception {
-        FxTestSupport.awaitFxCondition(check, "the condition", java.time.Duration.ofSeconds(WAIT_SECONDS));
+    private static void await(Callable<Boolean> check) throws Exception {
+        FxTestSupport.awaitFxCondition(check, "the condition", Duration.ofSeconds(WAIT_SECONDS));
     }
 
     private void run(HttpClientCoordinator c, EditorBuffer b, int line) throws Exception {
@@ -174,8 +179,8 @@ class HttpHistoryRound3FxTest {
     }
 
     private void awaitHit(String prefix) throws Exception {
-        boolean held = com.editora.testkit.Await.holdsWithin(
-                () -> hits.stream().anyMatch(h -> h.startsWith(prefix)), java.time.Duration.ofSeconds(WAIT_SECONDS));
+        boolean held = Await.holdsWithin(
+                () -> hits.stream().anyMatch(h -> h.startsWith(prefix)), Duration.ofSeconds(WAIT_SECONDS));
         assertTrue(held, "the server never got " + prefix + ": " + hits);
     }
 
@@ -280,8 +285,7 @@ class HttpHistoryRound3FxTest {
         host.statuses.clear();
         FxTestSupport.runOnFx(() -> c.runRequest(b, 1));
         String wanted = tr("status.http.cancelledTooLate");
-        boolean held = com.editora.testkit.Await.holdsWithin(
-                () -> host.all.contains(wanted), java.time.Duration.ofSeconds(WAIT_SECONDS));
+        boolean held = Await.holdsWithin(() -> host.all.contains(wanted), Duration.ofSeconds(WAIT_SECONDS));
         assertTrue(held, host.all.toString());
         assertEquals("ORIGINAL", Files.readString(work.resolve("keep.json")));
     }

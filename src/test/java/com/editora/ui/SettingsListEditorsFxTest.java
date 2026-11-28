@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiPredicate;
+import java.util.stream.Stream;
 
 import javafx.application.Platform;
 import javafx.collections.ObservableList;
@@ -20,13 +22,18 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import atlantafx.base.theme.Styles;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.Abbreviation;
+import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
 import com.editora.externaltool.ExternalTool;
@@ -37,6 +44,7 @@ import com.editora.template.TemplateRegistry;
 import com.editora.todo.TodoPattern;
 import com.editora.vfs.RemoteConnection;
 import org.fxmisc.richtext.CodeArea;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -87,7 +95,7 @@ class SettingsListEditorsFxTest {
     }
 
     /** The Abbreviations form: the key field and the (multi-line) expansion. */
-    private static List<javafx.scene.control.TextInputControl> abbrevFields(SettingsWindow w) {
+    private static List<TextInputControl> abbrevFields(SettingsWindow w) {
         AbbreviationsEditor editor = FxTestSupport.field(w, "abbreviationsEditor");
         return List.of(editor.abbrev, editor.expansion);
     }
@@ -97,7 +105,7 @@ class SettingsListEditorsFxTest {
         try {
             var f = SettingsWindow.class.getDeclaredField("confirmLoss");
             f.setAccessible(true);
-            f.set(w, (java.util.function.BiPredicate<String, String>) (title, body) -> yes);
+            f.set(w, (BiPredicate<String, String>) (title, body) -> yes);
         } catch (ReflectiveOperationException e) {
             throw new RuntimeException(e);
         }
@@ -137,8 +145,8 @@ class SettingsListEditorsFxTest {
     }
 
     /** Whether any keymap's stored bindings, shared or the Mac's own, name {@code commandId}. */
-    private static boolean hasBinding(com.editora.config.Settings settings, String commandId) {
-        return java.util.stream.Stream.of(settings.getKeyBindings(), settings.getKeyBindingsMacOnly())
+    private static boolean hasBinding(Settings settings, String commandId) {
+        return Stream.of(settings.getKeyBindings(), settings.getKeyBindingsMacOnly())
                 .flatMap(byKeymap -> byKeymap.values().stream())
                 .anyMatch(bindings -> bindings.containsKey(commandId));
     }
@@ -277,7 +285,7 @@ class SettingsListEditorsFxTest {
                 SettingsWindow w = shown(fx);
                 Region pg = page(w, "ABBREVIATIONS");
                 button(pg, tr("settings.abbrev.add")).fire();
-                List<javafx.scene.control.TextInputControl> tfs = abbrevFields(w);
+                List<TextInputControl> tfs = abbrevFields(w);
                 tfs.get(0).setText("omw");
                 tfs.get(1).setText("on my way");
                 tfs.get(0).fireEvent(new ActionEvent()); // Enter applies the form
@@ -307,7 +315,7 @@ class SettingsListEditorsFxTest {
                 w.showAbbreviations(FxTestSupport.<Stage>field(w, "stage").getOwner()); // the page is on screen
                 Region pg = page(w, "ABBREVIATIONS");
                 button(pg, tr("settings.abbrev.add")).fire();
-                List<javafx.scene.control.TextInputControl> tfs = abbrevFields(w);
+                List<TextInputControl> tfs = abbrevFields(w);
                 tfs.get(0).setText("omw");
                 tfs.get(1).requestFocus();
                 assertTrue(tfs.get(1).isFocused());
@@ -330,7 +338,7 @@ class SettingsListEditorsFxTest {
             FxTestSupport.runOnFx(() -> {
                 SettingsWindow w = shown(fx);
                 w.showAbbreviations(FxTestSupport.<Stage>field(w, "stage").getOwner());
-                List<javafx.scene.control.TextInputControl> tfs = abbrevFields(w);
+                List<TextInputControl> tfs = abbrevFields(w);
                 assertEquals(
                         "Best regards,\nAdrian", tfs.get(1).getText(), "the expansion is shown with its line break");
                 tfs.get(1).requestFocus();
@@ -344,7 +352,7 @@ class SettingsListEditorsFxTest {
 
             FxTestSupport.runOnFx(() -> {
                 SettingsWindow w = shown(fx);
-                List<javafx.scene.control.TextInputControl> tfs = abbrevFields(w);
+                List<TextInputControl> tfs = abbrevFields(w);
                 tfs.get(1).setText("Best regards,\nAdrian\nEditora");
                 tfs.get(0).fireEvent(new ActionEvent()); // Enter applies the form
                 assertEquals(
@@ -367,8 +375,8 @@ class SettingsListEditorsFxTest {
                     ListView<Template> list = (ListView<Template>)
                             all(pg, ListView.class, new ArrayList<>()).get(0);
                     // The page's first text field is the author name; the editor's own fields are in its form.
-                    List<TextField> tfs = fields(all(pg, javafx.scene.layout.GridPane.class, new ArrayList<>())
-                            .get(0));
+                    List<TextField> tfs =
+                            fields(all(pg, GridPane.class, new ArrayList<>()).get(0));
                     TextField id = tfs.get(0);
                     TextField name = tfs.get(1);
                     CodeArea body = all(pg, CodeArea.class, new ArrayList<>()).get(0);
@@ -469,9 +477,8 @@ class SettingsListEditorsFxTest {
                     // Changing a bundled snippet's trigger changes that snippet: the old trigger is gone.
                     prefix.setText("floop, fl");
                     save.run();
-                    org.junit.jupiter.api.Assertions.assertNotNull(manager.byPrefix("java", "floop"));
-                    org.junit.jupiter.api.Assertions.assertNotNull(
-                            manager.byPrefix("java", "fl"), "several triggers, comma-separated");
+                    Assertions.assertNotNull(manager.byPrefix("java", "floop"));
+                    Assertions.assertNotNull(manager.byPrefix("java", "fl"), "several triggers, comma-separated");
                     assertNull(manager.byPrefix("java", "fori"), "N6: fori and floop used to both expand");
 
                     // Switching it off and on again.
@@ -479,19 +486,18 @@ class SettingsListEditorsFxTest {
                     assertNull(manager.byPrefix("java", "floop"));
                     assertEquals(tr("settings.snippet.enable"), toggle.getText());
                     toggle.fire();
-                    org.junit.jupiter.api.Assertions.assertNotNull(manager.byPrefix("java", "floop"));
+                    Assertions.assertNotNull(manager.byPrefix("java", "floop"));
 
                     // A second snippet on a trigger another one has is allowed, and said.
                     filter.clear();
                     add.fire();
                     prefix.setText("fl");
                     save.run();
-                    javafx.scene.control.Label clash =
-                            all(pg, javafx.scene.control.Label.class, new ArrayList<>()).stream()
-                                    .filter(l -> l.getText().contains("\"fl\""))
-                                    .findFirst()
-                                    .orElse(null);
-                    org.junit.jupiter.api.Assertions.assertNotNull(clash, "N14: a shared trigger is pointed out");
+                    Label clash = all(pg, Label.class, new ArrayList<>()).stream()
+                            .filter(l -> l.getText().contains("\"fl\""))
+                            .findFirst()
+                            .orElse(null);
+                    Assertions.assertNotNull(clash, "N14: a shared trigger is pointed out");
                     assertTrue(clash.isVisible());
 
                     // A file that cannot be parsed is never written: Add says so by being disabled.
@@ -501,12 +507,11 @@ class SettingsListEditorsFxTest {
                     lang.setValue("go");
                     assertTrue(add.isDisabled(), "N9: Add used to stay enabled and do nothing");
                     assertTrue(toggle.isDisabled());
-                    javafx.scene.control.Label problem =
-                            all(pg, javafx.scene.control.Label.class, new ArrayList<>()).stream()
-                                    .filter(l -> l.isVisible() && l.getText().contains("go.json"))
-                                    .findFirst()
-                                    .orElse(null);
-                    org.junit.jupiter.api.Assertions.assertNotNull(problem, "the file is named");
+                    Label problem = all(pg, Label.class, new ArrayList<>()).stream()
+                            .filter(l -> l.isVisible() && l.getText().contains("go.json"))
+                            .findFirst()
+                            .orElse(null);
+                    Assertions.assertNotNull(problem, "the file is named");
                     assertFalse(problem.getText().contains("java.")
                             || problem.getText().contains("jackson"));
                     assertEquals(
@@ -681,8 +686,7 @@ class SettingsListEditorsFxTest {
         try (var fx = FxWindowFixture.create()) {
             FxTestSupport.runOnFx(() -> {
                 SettingsWindow w = shown(fx);
-                javafx.scene.layout.VBox rows =
-                        FxTestSupport.field(FxTestSupport.<Object>field(w, "todoSettings"), "patternsBox");
+                VBox rows = FxTestSupport.field(FxTestSupport.<Object>field(w, "todoSettings"), "patternsBox");
                 List<TextField> tfs = all(rows.getChildren().get(0), TextField.class, new ArrayList<>());
                 TextField name = tfs.get(0);
                 TextField regex = tfs.get(1);
@@ -695,7 +699,7 @@ class SettingsListEditorsFxTest {
                 TodoPattern stored = fx.shared.getSettings().getTodoPatterns().get(0);
                 assertEquals(before, stored.getPattern(), "a pattern that cannot compile is not saved");
                 assertEquals("RENAMED", stored.getName(), "the row's other fields still save");
-                assertTrue(regex.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
+                assertTrue(regex.getPseudoClassStates().contains(Styles.STATE_DANGER));
                 assertTrue(ControlNames.tipText(regex) != null);
 
                 regex.setText("\\bTODO:");
@@ -703,7 +707,7 @@ class SettingsListEditorsFxTest {
                 assertEquals(
                         "\\bTODO:",
                         fx.shared.getSettings().getTodoPatterns().get(0).getPattern());
-                assertFalse(regex.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
+                assertFalse(regex.getPseudoClassStates().contains(Styles.STATE_DANGER));
                 FxTestSupport.<Stage>field(w, "stage").hide();
             });
         }

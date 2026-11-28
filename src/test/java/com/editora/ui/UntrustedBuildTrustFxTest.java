@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -119,10 +120,10 @@ class UntrustedBuildTrustFxTest {
             coordinator.setServerAvailableForTest("rust", true);
             trust = FxTestSupport.field(coordinator, "xmlTrust");
         });
-        java.lang.reflect.Field applied = LspCoordinator.class.getDeclaredField("appliedProjectRoot");
+        Field applied = LspCoordinator.class.getDeclaredField("appliedProjectRoot");
         applied.setAccessible(true);
         applied.set(coordinator, project);
-        java.lang.reflect.Field overrides = LspCoordinator.class.getDeclaredField("appliedProjectOverrides");
+        Field overrides = LspCoordinator.class.getDeclaredField("appliedProjectOverrides");
         overrides.setAccessible(true);
         overrides.set(
                 coordinator,
@@ -174,7 +175,7 @@ class UntrustedBuildTrustFxTest {
     }
 
     /**
-     * Regression (r/JavaFX dry run, 2026-11-27): the notice's Trust Folder was followed by the trust question, two
+     * Regression: the notice's Trust Folder was followed by the trust question, two
      * steps for one decision. The button trusts at once; its "What does trusting allow?" link asks the question.
      */
     @Test

@@ -1,34 +1,59 @@
 package com.editora.editor.markdown;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javafx.application.Platform;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
+import javafx.scene.AccessibleRole;
+import javafx.scene.Cursor;
+import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Separator;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.SVGPath;
 import javafx.scene.text.Text;
+import javafx.scene.text.TextAlignment;
 import javafx.scene.text.TextFlow;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.LazyTooltip;
+import com.editora.editor.PressableBox;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
 import com.editora.i18n.Messages;
@@ -38,6 +63,9 @@ import com.editora.markdown.MarkdownEmoji;
 import com.editora.markdown.MarkdownMarks;
 import com.editora.markdown.MarkdownMath;
 import com.editora.markdown.MarkdownWikiLinks;
+import com.editora.perf.Looked;
+import com.editora.perf.OffFx;
+import org.commonmark.Extension;
 import org.commonmark.ext.autolink.AutolinkExtension;
 import org.commonmark.ext.footnotes.FootnoteDefinition;
 import org.commonmark.ext.footnotes.FootnoteReference;
@@ -50,31 +78,37 @@ import org.commonmark.ext.gfm.strikethrough.Strikethrough;
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
 import org.commonmark.ext.gfm.tables.TableBlock;
 import org.commonmark.ext.gfm.tables.TableCell;
+import org.commonmark.ext.gfm.tables.TableHead;
 import org.commonmark.ext.gfm.tables.TableRow;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.ext.ins.Ins;
 import org.commonmark.ext.ins.InsExtension;
 import org.commonmark.ext.task.list.items.TaskListItemMarker;
 import org.commonmark.ext.task.list.items.TaskListItemsExtension;
+import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.BlockQuote;
 import org.commonmark.node.BulletList;
 import org.commonmark.node.Code;
+import org.commonmark.node.CustomNode;
 import org.commonmark.node.Emphasis;
 import org.commonmark.node.FencedCodeBlock;
 import org.commonmark.node.HardLineBreak;
 import org.commonmark.node.Heading;
 import org.commonmark.node.HtmlBlock;
 import org.commonmark.node.HtmlInline;
+import org.commonmark.node.Image;
 import org.commonmark.node.IndentedCodeBlock;
 import org.commonmark.node.Link;
 import org.commonmark.node.ListItem;
 import org.commonmark.node.OrderedList;
 import org.commonmark.node.Paragraph;
 import org.commonmark.node.SoftLineBreak;
+import org.commonmark.node.SourceSpan;
 import org.commonmark.node.StrongEmphasis;
 import org.commonmark.node.ThematicBreak;
 import org.commonmark.parser.IncludeSourceSpans;
 import org.commonmark.parser.Parser;
+import org.commonmark.renderer.text.TextContentRenderer;
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.fxmisc.richtext.model.StyleSpan;
 import org.fxmisc.richtext.model.StyleSpans;
@@ -105,7 +139,7 @@ public final class MarkdownRenderer {
     /** Parser/text extensions, shared so the AST and the plain-text rendering stay in sync. (The
      *  heading-anchor extension is renderer-only — it's added to the HTML renderer in {@code
      *  MarkdownHtmlExport}, not here.) */
-    static final List<org.commonmark.Extension> EXTENSIONS = List.of(
+    static final List<Extension> EXTENSIONS = List.of(
             TablesExtension.create(),
             StrikethroughExtension.create(),
             TaskListItemsExtension.create(),
@@ -147,14 +181,14 @@ public final class MarkdownRenderer {
      * The extensions of {@link #parseForRender}: what a renderer of that parse (the HTML export's) must be
      * built with to know its nodes.
      */
-    public static List<org.commonmark.Extension> renderExtensions(boolean math) {
+    public static List<Extension> renderExtensions(boolean math) {
         return renderExtensions(math, wikiLinks());
     }
 
     /** {@link #renderExtensions(boolean)} with wiki links recognised or not, whatever the switch says. */
-    public static List<org.commonmark.Extension> renderExtensions(boolean math, boolean wiki) {
-        List<org.commonmark.Extension> ext = new ArrayList<>();
-        for (org.commonmark.Extension e : EXTENSIONS) {
+    public static List<Extension> renderExtensions(boolean math, boolean wiki) {
+        List<Extension> ext = new ArrayList<>();
+        for (Extension e : EXTENSIONS) {
             if (!(e instanceof FootnotesExtension) && !(e instanceof StrikethroughExtension)) {
                 ext.add(e);
             }
@@ -187,10 +221,8 @@ public final class MarkdownRenderer {
     }
 
     /** Renders the same AST to plain text (markup stripped) — "what you see" in the preview, for copy. */
-    private static final org.commonmark.renderer.text.TextContentRenderer TEXT_RENDERER =
-            org.commonmark.renderer.text.TextContentRenderer.builder()
-                    .extensions(EXTENSIONS)
-                    .build();
+    private static final TextContentRenderer TEXT_RENDERER =
+            TextContentRenderer.builder().extensions(EXTENSIONS).build();
 
     private MarkdownRenderer() {}
 
@@ -211,7 +243,7 @@ public final class MarkdownRenderer {
      * only: the threads that parse a document for the preview, a popup or the agent panel call it after the parse.
      */
     public static void warmMath(org.commonmark.node.@Nullable Node ast, @Nullable Boolean dark) {
-        if (ast == null || !MathImages.isEnabled() || javafx.application.Platform.isFxApplicationThread()) {
+        if (ast == null || !MathImages.isEnabled() || Platform.isFxApplicationThread()) {
             return; // on the FX thread the nodes rasterize off it themselves
         }
         forEachFormula(ast, (latex, display) -> {
@@ -223,8 +255,8 @@ public final class MarkdownRenderer {
     }
 
     /** Each closed formula of {@code ast}: its LaTeX and whether it is written as a display formula. */
-    static void forEachFormula(org.commonmark.node.Node ast, java.util.function.BiConsumer<String, Boolean> each) {
-        java.util.ArrayDeque<org.commonmark.node.Node> todo = new java.util.ArrayDeque<>();
+    static void forEachFormula(org.commonmark.node.Node ast, BiConsumer<String, Boolean> each) {
+        ArrayDeque<org.commonmark.node.Node> todo = new ArrayDeque<>();
         todo.push(ast);
         while (!todo.isEmpty()) {
             org.commonmark.node.Node n = todo.pop();
@@ -247,9 +279,8 @@ public final class MarkdownRenderer {
      * it could not be parsed, to {@code onFx} on the FX thread. The caller checks there that its popup still wants
      * it.
      */
-    public static void parseLater(
-            String markdown, java.util.function.Consumer<org.commonmark.node.@Nullable Node> onFx) {
-        com.editora.perf.OffFx.then(
+    public static void parseLater(String markdown, Consumer<org.commonmark.node.@Nullable Node> onFx) {
+        OffFx.then(
                 POPUP_PARSE_SITE,
                 () -> {
                     org.commonmark.node.Node ast = parseForRender(markdown);
@@ -264,8 +295,7 @@ public final class MarkdownRenderer {
      * FX thread lands ({@link #parseLater}); {@code render} builds the rendering from the AST on the FX thread. A
      * rendering that fails leaves the plain text.
      */
-    public static Node renderedLater(
-            String markdown, java.util.function.Function<org.commonmark.node.Node, Node> render) {
+    public static Node renderedLater(String markdown, Function<org.commonmark.node.Node, Node> render) {
         Label plain = new Label(markdown);
         plain.setWrapText(true);
         StackPane holder = new StackPane(plain);
@@ -399,7 +429,7 @@ public final class MarkdownRenderer {
      * link follows it, but nothing in it is a Tab stop. A JavaFX popup takes the owner window's key events first,
      * and its first focus-traversable node becomes its focus owner, so a link there took the Enter or Tab meant for
      * the completion list (it opened MDN instead of accepting {@code <button>}), and the popup opened scrolled to
-     * that link at its bottom (HTML review B1/B8). Images as {@code images} allows; text from a language server
+     * that link at its bottom. Images as {@code images} allows; text from a language server
      * passes {@link ImagePolicy#DATA_ONLY}.
      */
     public static Node renderPopup(
@@ -487,7 +517,7 @@ public final class MarkdownRenderer {
      *  (the light/dark toggle), or null to follow the app theme. */
     static RenderContext previewContext(
             @Nullable Path baseDir,
-            java.util.function.Consumer<String> onLinkClick,
+            Consumer<String> onLinkClick,
             @Nullable Boolean dark,
             Map<String, Integer> footnotes,
             Live live) {
@@ -498,7 +528,7 @@ public final class MarkdownRenderer {
      *  by {@code diagramKeys} (see {@link RenderContext#diagramKey}). */
     static RenderContext previewContext(
             @Nullable Path baseDir,
-            java.util.function.Consumer<String> onLinkClick,
+            Consumer<String> onLinkClick,
             @Nullable Boolean dark,
             Map<String, Integer> footnotes,
             Live live,
@@ -523,8 +553,8 @@ public final class MarkdownRenderer {
      * that opens enlarged ({@code onEnlarge}), and the reader's choice to leave front matter out.
      */
     record Live(
-            java.util.function.Predicate<CheckBox> onTask,
-            java.util.function.Consumer<Node> onEnlarge,
+            Predicate<CheckBox> onTask,
+            Consumer<Node> onEnlarge,
             boolean hideFrontMatter,
             boolean remoteGranted,
             boolean diagrams) {
@@ -542,12 +572,11 @@ public final class MarkdownRenderer {
 
     /** The first source line of {@code block}, or -1 when the parse recorded none. */
     static int lineOf(org.commonmark.node.Node block) {
-        List<org.commonmark.node.SourceSpan> spans = block.getSourceSpans();
+        List<SourceSpan> spans = block.getSourceSpans();
         return spans.isEmpty() ? -1 : spans.get(0).getLineIndex();
     }
 
-    private static final java.util.regex.Pattern TASK_BOX =
-            java.util.regex.Pattern.compile("^\\s*(?:>\\s*)*(?:[-*+]|\\d{1,9}[.)])\\s+\\[([ xX])\\]");
+    private static final Pattern TASK_BOX = Pattern.compile("^\\s*(?:>\\s*)*(?:[-*+]|\\d{1,9}[.)])\\s+\\[([ xX])\\]");
 
     /** The offset in {@code line} of the character inside a task item's {@code [ ]} / {@code [x]}, or -1 when
      *  the line is not a task item. Pure. */
@@ -555,7 +584,7 @@ public final class MarkdownRenderer {
         if (line == null) {
             return -1;
         }
-        java.util.regex.Matcher m = TASK_BOX.matcher(line);
+        Matcher m = TASK_BOX.matcher(line);
         return m.find() ? m.start(1) : -1;
     }
 
@@ -565,10 +594,10 @@ public final class MarkdownRenderer {
      * refers to has no number. Pure.
      */
     static Map<String, Integer> footnoteNumbers(org.commonmark.node.Node ast) {
-        Map<String, Integer> numbers = new java.util.LinkedHashMap<>();
-        ast.accept(new org.commonmark.node.AbstractVisitor() {
+        Map<String, Integer> numbers = new LinkedHashMap<>();
+        ast.accept(new AbstractVisitor() {
             @Override
-            public void visit(org.commonmark.node.CustomNode node) {
+            public void visit(CustomNode node) {
                 if (node instanceof FootnoteReference ref && ref.getLabel() != null) {
                     numbers.putIfAbsent(footnoteKey(ref.getLabel()), numbers.size() + 1);
                 }
@@ -637,7 +666,7 @@ public final class MarkdownRenderer {
 
         Node blockMath(String latex) {
             if (textOnly) {
-                return new javafx.scene.layout.Region();
+                return new Region();
             }
             Boolean d = glyphsDark();
             MathImages.Rendered printed = // print: rasterized with its other assets, off the FX thread
@@ -652,7 +681,7 @@ public final class MarkdownRenderer {
 
         Node inlineMath(String latex) {
             if (textOnly) {
-                return new javafx.scene.layout.Region();
+                return new Region();
             }
             Boolean d = glyphsDark();
             MathImages.Rendered printed =
@@ -738,7 +767,7 @@ public final class MarkdownRenderer {
         if (node instanceof Heading h) {
             TextFlow tf = inlineFlow(h, ctx);
             tf.getStyleClass().add("md-h" + Math.min(6, Math.max(1, h.getLevel())));
-            tf.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
+            tf.setAccessibleRole(AccessibleRole.TEXT);
             tf.setAccessibleText(textOf(tf));
             return tf;
         }
@@ -757,7 +786,7 @@ public final class MarkdownRenderer {
                 return displayMath(m.getLatex(), ctx);
             }
             // A paragraph that is just an image renders as a block image (not squeezed into a TextFlow).
-            if (p.getFirstChild() instanceof org.commonmark.node.Image img && img.getNext() == null) {
+            if (p.getFirstChild() instanceof Image img && img.getNext() == null) {
                 // Fits a pane narrower than the image instead of widening the whole column.
                 return new ShrinkToFit(imageNode(img, ctx));
             }
@@ -794,7 +823,7 @@ public final class MarkdownRenderer {
         if (node instanceof FencedCodeBlock f) {
             if (ctx.streaming() && f.getClosingFenceLength() == null && !ctx.print()) {
                 // Still arriving: plain code until it closes — no diagram and no tokenizing of a block that
-                // grows at every render of the stream (perf review P1, P5).
+                // grows at every render of the stream.
                 return codeCorner(codeBlock(f.getLiteral()), f.getInfo(), ctx);
             }
             // An encrypted file's diagrams stay code: rendering one hands its source to mmdc in a file.
@@ -802,7 +831,7 @@ public final class MarkdownRenderer {
                     && MermaidImages.isEnabled()
                     && (ctx.live() == null || ctx.live().diagrams())) {
                 if (textOnly) {
-                    return new javafx.scene.layout.Region();
+                    return new Region();
                 }
                 if (ctx.assets() != null) { // print: already rendered (light), so its size is final now
                     return new ShrinkToFit(MermaidImages.printNode(
@@ -892,16 +921,16 @@ public final class MarkdownRenderer {
      */
     private static Node alertBlock(MarkdownAlerts.Alert alert, RenderContext ctx) {
         MarkdownAlerts.Kind kind = alert.getKind();
-        javafx.scene.shape.SVGPath glyph = new javafx.scene.shape.SVGPath();
+        SVGPath glyph = new SVGPath();
         glyph.setContent(ALERT_ICONS.get(kind));
         glyph.getStyleClass().add("md-alert-icon");
         glyph.setScaleX(0.7);
         glyph.setScaleY(0.7);
-        Label title = new Label(Messages.tr("markdown.alert." + kind.slug()), new javafx.scene.Group(glyph));
+        Label title = new Label(Messages.tr("markdown.alert." + kind.slug()), new Group(glyph));
         title.getStyleClass().add("md-alert-title");
         VBox box = new VBox(title);
         box.getStyleClass().addAll("md-alert", "md-alert-" + kind.slug());
-        box.setAccessibleRole(javafx.scene.AccessibleRole.TEXT);
+        box.setAccessibleRole(AccessibleRole.TEXT);
         box.setAccessibleText(title.getText());
         appendBlocks(alert, box, ctx);
         return box;
@@ -1040,7 +1069,7 @@ public final class MarkdownRenderer {
                 }
                 flow.getStyleClass().add(heading > 0 ? "md-h" + heading : "md-paragraph");
                 if (center) {
-                    flow.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+                    flow.setTextAlignment(TextAlignment.CENTER);
                 }
             }
             return flow;
@@ -1119,7 +1148,7 @@ public final class MarkdownRenderer {
         Label arrow = new Label();
         arrow.getStyleClass().add("md-details-arrow");
         // A popup's keys belong to the editor (renderPopup): there the summary is no Tab stop.
-        com.editora.editor.PressableBox header = new com.editora.editor.PressableBox(() -> {}, !ctx.popup());
+        PressableBox header = new PressableBox(() -> {}, !ctx.popup());
         header.getChildren().addAll(arrow, title);
         header.getStyleClass().add("md-details-summary");
         HBox.setHgrow(title, Priority.ALWAYS);
@@ -1146,7 +1175,7 @@ public final class MarkdownRenderer {
             body.setManaged(on);
             apply.run();
         };
-        header.setCursor(javafx.scene.Cursor.HAND);
+        header.setCursor(Cursor.HAND);
         header.setAction(toggle); // a click, Enter or Space, or a screen reader's press (ACC-02)
         return box;
     }
@@ -1184,7 +1213,7 @@ public final class MarkdownRenderer {
                 if (ctx.live() instanceof Live live && live.onTask() != null && line >= 0) {
                     // Ticking it edits the source; when the source refuses (read-only), the box goes back.
                     cb.getProperties().put(TASK_LINE, line);
-                    cb.setCursor(javafx.scene.Cursor.HAND);
+                    cb.setCursor(Cursor.HAND);
                     cb.setOnAction(e -> {
                         if (!live.onTask().test(cb)) {
                             cb.setSelected(!cb.isSelected());
@@ -1231,7 +1260,7 @@ public final class MarkdownRenderer {
         List<Integer> colWords = new ArrayList<>();
         int row = 0;
         for (org.commonmark.node.Node section = tb.getFirstChild(); section != null; section = section.getNext()) {
-            boolean header = section instanceof org.commonmark.ext.gfm.tables.TableHead;
+            boolean header = section instanceof TableHead;
             for (org.commonmark.node.Node r = section.getFirstChild(); r != null; r = r.getNext()) {
                 if (!(r instanceof TableRow)) {
                     continue;
@@ -1245,9 +1274,9 @@ public final class MarkdownRenderer {
                     tf.getStyleClass().add(header ? "md-table-header" : "md-table-cell");
                     tf.setMaxWidth(Double.MAX_VALUE);
                     if (cell.getAlignment() == TableCell.Alignment.CENTER) {
-                        tf.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+                        tf.setTextAlignment(TextAlignment.CENTER);
                     } else if (cell.getAlignment() == TableCell.Alignment.RIGHT) {
-                        tf.setTextAlignment(javafx.scene.text.TextAlignment.RIGHT);
+                        tf.setTextAlignment(TextAlignment.RIGHT);
                     }
                     grid.add(tf, col, row);
                     int len = cellTextLength(cell);
@@ -1439,8 +1468,8 @@ public final class MarkdownRenderer {
      * A code block on screen keeps its lines: it is as wide as its longest line and scrolls sideways in a
      * narrower column ({@link SideScroll}) rather than wrapping, which misstates a diff, a log or Python.
      */
-    private static Node sideScrollingCode(javafx.scene.layout.Region block, String code) {
-        block.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+    private static Node sideScrollingCode(Region block, String code) {
+        block.setMinWidth(Region.USE_PREF_SIZE);
         SideScroll scroll = new SideScroll(block);
         scroll.getProperties().put(CODE_KEY, code);
         return scroll;
@@ -1538,7 +1567,7 @@ public final class MarkdownRenderer {
     /** A character-bounded LRU of token runs. Thread-safe: filled on the highlight worker, read on FX. */
     static final class TokenCache {
         private final int maxChars;
-        private final java.util.LinkedHashMap<String, List<Run>> map = new java.util.LinkedHashMap<>(64, 0.75f, true);
+        private final LinkedHashMap<String, List<Run>> map = new LinkedHashMap<>(64, 0.75f, true);
         private long chars;
 
         TokenCache(int maxChars) {
@@ -1701,12 +1730,12 @@ public final class MarkdownRenderer {
             if (n instanceof YamlFrontMatterNode meta) {
                 Label key = new Label(meta.getKey());
                 key.getStyleClass().add("md-frontmatter-key");
-                key.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+                key.setMinWidth(Region.USE_PREF_SIZE);
                 Label value = new Label(String.join("\n", meta.getValues()));
                 value.getStyleClass().add("md-frontmatter-value");
                 value.setWrapText(true);
-                GridPane.setValignment(key, javafx.geometry.VPos.TOP);
-                GridPane.setHgrow(value, javafx.scene.layout.Priority.ALWAYS);
+                GridPane.setValignment(key, VPos.TOP);
+                GridPane.setHgrow(value, Priority.ALWAYS);
                 grid.addRow(row++, key, value);
             }
         }
@@ -1732,7 +1761,7 @@ public final class MarkdownRenderer {
         corner.getStyleClass().add("md-code-corner");
         corner.setAlignment(Pos.CENTER_RIGHT);
         corner.setPickOnBounds(false); // between the button and the label, a press still selects the code
-        corner.setMaxSize(javafx.scene.layout.Region.USE_PREF_SIZE, javafx.scene.layout.Region.USE_PREF_SIZE);
+        corner.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         StackPane wrap = new StackPane(block, corner);
         wrap.getStyleClass().add("md-code-wrap");
         StackPane.setAlignment(corner, Pos.TOP_RIGHT);
@@ -1767,11 +1796,11 @@ public final class MarkdownRenderer {
         if (ctx.live() == null || ctx.live().onEnlarge() == null) {
             return picture;
         }
-        java.util.function.Consumer<Node> open = ctx.live().onEnlarge();
+        Consumer<Node> open = ctx.live().onEnlarge();
         picture.getProperties().put(ENLARGE_KEY, Boolean.TRUE);
-        picture.setCursor(javafx.scene.Cursor.HAND);
+        picture.setCursor(Cursor.HAND);
         picture.setOnMouseClicked(e -> {
-            if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY && e.isStillSincePress()) {
+            if (e.getButton() == MouseButton.PRIMARY && e.isStillSincePress()) {
                 open.accept(picture);
                 e.consume();
             }
@@ -1779,11 +1808,10 @@ public final class MarkdownRenderer {
         // The keyboard's way in: a Tab stop, opened with Enter or Space (Esc closes what opens).
         picture.setFocusTraversable(true);
         picture.getStyleClass().add("md-enlargeable");
-        picture.setAccessibleRole(javafx.scene.AccessibleRole.BUTTON);
+        picture.setAccessibleRole(AccessibleRole.BUTTON);
         picture.setAccessibleHelp(Messages.tr("previewmenu.enlarge"));
-        picture.addEventHandler(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
-            boolean opens =
-                    e.getCode() == javafx.scene.input.KeyCode.ENTER || e.getCode() == javafx.scene.input.KeyCode.SPACE;
+        picture.addEventHandler(KeyEvent.KEY_PRESSED, e -> {
+            boolean opens = e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE;
             if (opens && !picture.getProperties().containsKey(LINK_KEY)) { // a linked picture: the link's key
                 open.accept(picture);
                 e.consume();
@@ -1970,7 +1998,7 @@ public final class MarkdownRenderer {
             }
         } else if (n instanceof MarkdownWikiLinks.WikiLink wiki) {
             appendWikiLink(wiki, flow, styles, ctx);
-        } else if (n instanceof org.commonmark.node.Image img) {
+        } else if (n instanceof Image img) {
             flow.getChildren().add(imageNode(img, ctx));
         } else if (n instanceof SoftLineBreak) {
             flow.getChildren().add(new Text(" "));
@@ -2099,7 +2127,7 @@ public final class MarkdownRenderer {
                 sb.append(t.getLiteral());
             } else if (c instanceof Code code) {
                 sb.append(code.getLiteral());
-            } else if (!(c instanceof org.commonmark.node.Image)) {
+            } else if (!(c instanceof Image)) {
                 sb.append(linkText(c));
             }
         }
@@ -2118,7 +2146,7 @@ public final class MarkdownRenderer {
             return null;
         }
         String dest = destination.strip();
-        String lower = dest.toLowerCase(java.util.Locale.ROOT);
+        String lower = dest.toLowerCase(Locale.ROOT);
         String shown;
         if (lower.startsWith("mailto:")) {
             shown = dest.substring("mailto:".length());
@@ -2179,7 +2207,7 @@ public final class MarkdownRenderer {
             return;
         }
         Tooltip tip = ControlNames.tooltip(says);
-        java.util.function.Consumer<String> onLinkClick = ctx.onLinkClick();
+        Consumer<String> onLinkClick = ctx.onLinkClick();
         boolean first = true;
         for (int i = from; i < flow.getChildren().size(); i++) {
             Node child = flow.getChildren().get(i);
@@ -2188,7 +2216,7 @@ public final class MarkdownRenderer {
             if (onLinkClick == null) {
                 continue; // print / popups: shown as a link, not followed
             }
-            child.setCursor(javafx.scene.Cursor.HAND);
+            child.setCursor(Cursor.HAND);
             child.setOnMouseClicked(e -> {
                 if (followsLink(e.getButton(), e.isStillSincePress())) {
                     onLinkClick.accept(dest);
@@ -2197,11 +2225,10 @@ public final class MarkdownRenderer {
             if (first && !ctx.popup()) { // a popup's links are clicked, never focused (renderPopup)
                 // One Tab stop per link, on its first run.
                 child.setFocusTraversable(true);
-                child.setAccessibleRole(javafx.scene.AccessibleRole.HYPERLINK);
+                child.setAccessibleRole(AccessibleRole.HYPERLINK);
                 child.setAccessibleText(says);
                 child.setOnKeyPressed(e -> {
-                    if (e.getCode() == javafx.scene.input.KeyCode.ENTER
-                            || e.getCode() == javafx.scene.input.KeyCode.SPACE) {
+                    if (e.getCode() == KeyCode.ENTER || e.getCode() == KeyCode.SPACE) {
                         onLinkClick.accept(dest);
                         e.consume();
                     }
@@ -2225,16 +2252,16 @@ public final class MarkdownRenderer {
     /** Puts {@code text} on the system clipboard as plain text (nothing when null). FX thread. */
     public static void copyToClipboard(@Nullable String text) {
         if (text != null) {
-            javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+            ClipboardContent content = new ClipboardContent();
             content.putString(text);
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+            Clipboard.getSystemClipboard().setContent(content);
         }
     }
 
     /** A link is followed by a plain primary click only: not by the secondary button (that opens the menu,
      *  it must not also open the browser) and not by the release that ends a drag. Pure. */
-    static boolean followsLink(javafx.scene.input.MouseButton button, boolean stillSincePress) {
-        return button == javafx.scene.input.MouseButton.PRIMARY && stillSincePress;
+    static boolean followsLink(MouseButton button, boolean stillSincePress) {
+        return button == MouseButton.PRIMARY && stillSincePress;
     }
 
     /** A link's tooltip: its title when it has one, then its destination. Pure. */
@@ -2242,7 +2269,7 @@ public final class MarkdownRenderer {
         return title == null || title.isBlank() ? dest : title.strip() + "\n" + dest;
     }
 
-    private static Node imageNode(org.commonmark.node.Image img, RenderContext ctx) {
+    private static Node imageNode(Image img, RenderContext ctx) {
         return imageNode(img.getDestination(), imageAlt(img), img.getTitle(), -1, ctx);
     }
 
@@ -2274,7 +2301,7 @@ public final class MarkdownRenderer {
             return inlineCode(imagePlaceholder(alt, dest)); // shown, never fetched
         }
         if (textOnly) {
-            return new javafx.scene.layout.Region();
+            return new Region();
         }
         ImageView view = new ImageView();
         view.getStyleClass().add("md-image");
@@ -2297,7 +2324,7 @@ public final class MarkdownRenderer {
         StackPane slot = new StackPane(view);
         slot.getStyleClass().add("md-image-slot");
         slot.setAlignment(Pos.BOTTOM_LEFT);
-        slot.setMaxSize(javafx.scene.layout.Region.USE_PREF_SIZE, javafx.scene.layout.Region.USE_PREF_SIZE);
+        slot.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         PreviewImageLoader.loadInto(view, url, max, width > 0, () -> {
             Label missing = inlineCode(imagePlaceholder(alt, null));
             missing.getStyleClass().add("md-image-missing");
@@ -2329,7 +2356,7 @@ public final class MarkdownRenderer {
     }
 
     /** The alt text of an image: all the text inside its brackets, whatever inline markup wraps it. */
-    private static String imageAlt(org.commonmark.node.Image img) {
+    private static String imageAlt(Image img) {
         return linkText(img);
     }
 
@@ -2341,21 +2368,20 @@ public final class MarkdownRenderer {
      * document that holds it. Looked at off the FX thread as the preview plans its blocks, answered from memory as an
      * image node is built (PERF-01, Pauta 6.2.0). Null when nowhere: the path from the document's folder is kept.
      */
-    private static final com.editora.perf.Looked<Rooted, Path> ROOTED =
-            new com.editora.perf.Looked<>("MarkdownRenderer.resolveUrl", rooted -> {
-                Path target = rooted.baseDir().resolve(rooted.path()).normalize();
-                if (java.nio.file.Files.exists(target)) {
-                    return target;
-                }
-                String rel = rooted.path().replaceFirst("^/+", "");
-                for (Path dir = rooted.baseDir(); dir != null && !rel.isEmpty(); dir = dir.getParent()) {
-                    Path candidate = dir.resolve(rel).normalize();
-                    if (java.nio.file.Files.isRegularFile(candidate)) {
-                        return candidate;
-                    }
-                }
-                return null;
-            });
+    private static final Looked<Rooted, Path> ROOTED = new Looked<>("MarkdownRenderer.resolveUrl", rooted -> {
+        Path target = rooted.baseDir().resolve(rooted.path()).normalize();
+        if (Files.exists(target)) {
+            return target;
+        }
+        String rel = rooted.path().replaceFirst("^/+", "");
+        for (Path dir = rooted.baseDir(); dir != null && !rel.isEmpty(); dir = dir.getParent()) {
+            Path candidate = dir.resolve(rel).normalize();
+            if (Files.isRegularFile(candidate)) {
+                return candidate;
+            }
+        }
+        return null;
+    });
 
     /**
      * The URL an image destination is loaded from: an {@code http(s)}/{@code file}/{@code data} URL as it is,
@@ -2381,9 +2407,9 @@ public final class MarkdownRenderer {
                 return null;
             }
             Path target = baseDir.resolve(path).normalize();
-            if (path.startsWith("/") && baseDir.getFileSystem() == java.nio.file.FileSystems.getDefault()) {
+            if (path.startsWith("/") && baseDir.getFileSystem() == FileSystems.getDefault()) {
                 Rooted key = new Rooted(baseDir.toAbsolutePath(), path);
-                if (javafx.application.Platform.isFxApplicationThread() && !ROOTED.knows(key)) {
+                if (Platform.isFxApplicationThread() && !ROOTED.knows(key)) {
                     // Never looked up the folders on the FX thread (PERF-01, Pauta 6.2.0): a note's hover asks
                     // here; it shows the path as written, and the next render finds the looked-up one.
                     Thread.ofVirtual().name("markdown-rooted-look").start(() -> ROOTED.lookAgain(key));
@@ -2415,8 +2441,8 @@ public final class MarkdownRenderer {
         if (s.indexOf('%') < 0) {
             return s;
         }
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(s.length());
-        byte[] bytes = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        ByteArrayOutputStream out = new ByteArrayOutputStream(s.length());
+        byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
         for (int i = 0; i < bytes.length; i++) {
             int hi = i + 2 < bytes.length ? Character.digit(bytes[i + 1], 16) : -1;
             int lo = i + 2 < bytes.length ? Character.digit(bytes[i + 2], 16) : -1;
@@ -2427,7 +2453,7 @@ public final class MarkdownRenderer {
                 out.write(bytes[i]);
             }
         }
-        return out.toString(java.nio.charset.StandardCharsets.UTF_8);
+        return out.toString(StandardCharsets.UTF_8);
     }
 
     private static @Nullable TaskListItemMarker firstTaskMarker(org.commonmark.node.Node listItem) {

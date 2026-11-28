@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -50,14 +51,14 @@ class GitMappedTargetFxTest {
     private GitService service;
 
     private void git(String... args) {
-        List<String> argv = new java.util.ArrayList<>(List.of("git"));
+        List<String> argv = new ArrayList<>(List.of("git"));
         argv.addAll(List.of(args));
         ProcessRunner.Result r = ProcessRunner.run(null, Duration.ofSeconds(30), prepend("-C", repo.toString(), argv));
         assertTrue(r.ok(), String.join(" ", argv) + ": " + r.message());
     }
 
     private static List<String> prepend(String flag, String value, List<String> argv) {
-        List<String> all = new java.util.ArrayList<>(List.of(argv.get(0), flag, value));
+        List<String> all = new ArrayList<>(List.of(argv.get(0), flag, value));
         all.addAll(argv.subList(1, argv.size()));
         return all;
     }

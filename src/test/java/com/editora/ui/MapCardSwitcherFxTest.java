@@ -16,6 +16,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -31,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The Map's card switcher (Map code browser round 2): Recent Files or Switch File typed on the Map lists its open cards,
+ * The Map's card switcher: Recent Files or Switch File typed on the Map lists its open cards,
  * the most recently used first, starting on the one before the card the keyboard is in.
  */
 @Tag("fx")
@@ -46,7 +47,7 @@ class MapCardSwitcherFxTest {
     @BeforeAll
     static void startToolkit() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     @BeforeEach

@@ -1,14 +1,33 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
+import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 
+import com.editora.AppInfo;
+import com.editora.ai.AiProvider;
+import com.editora.build.BuildTool;
+import com.editora.config.ApiKeyVault;
+import com.editora.install.InstallCatalog;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.perf.OffFx;
+import com.editora.secrets.FakeSecretStore;
+import com.editora.web.Browsers;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -68,7 +87,7 @@ class SettingsLangsPagesFxTest {
 
             CheckBox lsp = rig.control("lspCheck");
             Map<String, TextField> lspCommands = rig.control("lspCommandFields");
-            Map<String, javafx.scene.control.Button> installs = rig.control("installButtons");
+            Map<String, Button> installs = rig.control("installButtons");
             Region lspPage = rig.page("LSP");
             assertTrue(lspCommands.get("rust").isDisabled(), "server command");
             assertTrue(installs.get("server:rust").isDisabled(), "Install button");
@@ -98,14 +117,14 @@ class SettingsLangsPagesFxTest {
     void eachDebugAdapterCardOffersItsInstall() throws Exception {
         FxTestSupport.runOnFx(() -> {
             rig.settings.setDebugSupport(true);
-            java.util.List<String> asked = new java.util.ArrayList<>();
+            List<String> asked = new ArrayList<>();
             rig.window.setInstallActions(asked::add);
             rig.show();
-            Map<String, javafx.scene.control.Button> installs = rig.control("installButtons");
+            Map<String, Button> installs = rig.control("installButtons");
             installs.get("debug:python").fire();
             installs.get("debug:javascript").fire();
-            // The JavaScript card installs vscode-js-debug alone, not the TypeScript server too (JS/TS review D111).
-            org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("python", "js-debug"), asked);
+            // The JavaScript card installs vscode-js-debug alone, not the TypeScript server too.
+            Assertions.assertEquals(List.of("python", "js-debug"), asked);
             assertFalse(tr("settings.debug.note").contains("scripts/"), "no repository folder in the hint");
         });
     }
@@ -121,10 +140,10 @@ class SettingsLangsPagesFxTest {
             rig.settings.setAgentClient("codex");
             rig.show();
             Region page = rig.page("AGENT");
-            java.util.List<Label> inUse = SettingsRig.all(page, Label.class).stream()
+            List<Label> inUse = SettingsRig.all(page, Label.class).stream()
                     .filter(l -> tr("settings.agent.active").equals(l.getText()) && l.isVisible())
                     .toList();
-            org.junit.jupiter.api.Assertions.assertEquals(1, inUse.size(), "one card says In use");
+            Assertions.assertEquals(1, inUse.size(), "one card says In use");
             Map<String, TextField> commands = rig.control("agentCommandFields");
             assertTrue(isUnder(inUse.get(0), cardOf(commands.get("codex"))), "the Codex card");
             assertTrue(
@@ -133,9 +152,9 @@ class SettingsLangsPagesFxTest {
                     "Codex's setup note is on its card");
 
             Map<String, TextField> lsp = rig.control("lspCommandFields");
-            org.junit.jupiter.api.Assertions.assertEquals(
+            Assertions.assertEquals(
                     tr("settings.lsp.installedPrompt"), lsp.get("maven-pom").getPromptText());
-            for (String name : java.util.List.of("Typst", "Astro", "pom.xml")) {
+            for (String name : List.of("Typst", "Astro", "pom.xml")) {
                 assertTrue(tr("settings.lsp.hint").contains(name), name);
             }
         });
@@ -150,9 +169,8 @@ class SettingsLangsPagesFxTest {
         FxTestSupport.runOnFx(() -> {
             rig.show();
             Region page = rig.page("MARKDOWN");
-            assertTrue(
-                    SettingsRig.all(page, javafx.scene.control.ScrollPane.class).isEmpty(), "no nested scroller");
-            java.util.List<String> titles = SettingsRig.all(page, Label.class).stream()
+            assertTrue(SettingsRig.all(page, ScrollPane.class).isEmpty(), "no nested scroller");
+            List<String> titles = SettingsRig.all(page, Label.class).stream()
                     .filter(l -> l.getStyleClass().contains("settings-row-title"))
                     .map(Label::getText)
                     .toList();
@@ -183,20 +201,19 @@ class SettingsLangsPagesFxTest {
                 // Java's is on whenever debugging is: its card has no switch of its own.
                 assertTrue(b.id().equals("java") || switches.containsKey(b.id()), b.id() + " has a switch");
             }
-            org.junit.jupiter.api.Assertions.assertEquals(
+            Assertions.assertEquals(
                     tr("settings.debug.enable.bash"), switches.get("bash").getText());
             assertFalse(switches.get("bash").getText().startsWith("settings."), "a real label");
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    "bashDebug.js", paths.get("bash").getPromptText());
+            Assertions.assertEquals("bashDebug.js", paths.get("bash").getPromptText());
         });
     }
 
     /** A tool missing for a feature that is off gets the neutral pill; red is for a feature that is on. */
     @Test
     void aMissingToolIsRedOnlyWhileItsFeatureIsOn() throws Exception {
-        org.junit.jupiter.api.Assertions.assertEquals("settings-git-found", SettingsWindow.pillClass(true, false));
-        org.junit.jupiter.api.Assertions.assertEquals("settings-git-neutral", SettingsWindow.pillClass(false, false));
-        org.junit.jupiter.api.Assertions.assertEquals("settings-git-missing", SettingsWindow.pillClass(false, true));
+        Assertions.assertEquals("settings-git-found", SettingsWindow.pillClass(true, false));
+        Assertions.assertEquals("settings-git-neutral", SettingsWindow.pillClass(false, false));
+        Assertions.assertEquals("settings-git-missing", SettingsWindow.pillClass(false, true));
         FxTestSupport.runOnFx(() -> {
             rig.settings.setDebugSupport(false);
             rig.show();
@@ -212,31 +229,29 @@ class SettingsLangsPagesFxTest {
         });
     }
 
-    /** The Maven pill: a folder that exists but lacks required jars is "incomplete" (Maven review C3), not "not found". */
+    /** The Maven pill: a folder that exists but lacks required jars is "incomplete", not "not found". */
     @Test
-    void theMavenServerPillTellsAnIncompleteFolderFromAMissingOne(
-            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        java.nio.file.Path maven = java.nio.file.Files.createDirectories(dir.resolve("maven"));
-        java.util.List<String> argv =
-                com.editora.lsp.LspServerRegistry.tokenize(com.editora.install.InstallCatalog.jvmClasspathCommand(
-                        maven, com.editora.install.InstallCatalog.LEMMINX_MAIN_CLASS));
+    void theMavenServerPillTellsAnIncompleteFolderFromAMissingOne(@org.junit.jupiter.api.io.TempDir Path dir)
+            throws Exception {
+        Path maven = Files.createDirectories(dir.resolve("maven"));
+        List<String> argv = LspServerRegistry.tokenize(
+                InstallCatalog.jvmClasspathCommand(maven, InstallCatalog.LEMMINX_MAIN_CLASS));
         assertTrue(SettingsLspPage.mavenInstallIncomplete(argv), "an empty folder is incomplete");
-        for (String name : java.util.List.of(
+        for (String name : List.of(
                 "org.eclipse.lemminx-0.30.1.jar",
                 "lemminx-maven-0.12.0.jar",
                 "guava-33.7.2-jre.jar",
                 "commons-lang3-3.21.0.jar",
                 "jsoup-1.14.3.jar")) {
-            java.nio.file.Files.writeString(maven.resolve(name), "");
+            Files.writeString(maven.resolve(name), "");
         }
         assertFalse(SettingsLspPage.mavenInstallIncomplete(argv), "complete");
-        java.util.List<String> gone =
-                com.editora.lsp.LspServerRegistry.tokenize(com.editora.install.InstallCatalog.jvmClasspathCommand(
-                        dir.resolve("never-installed"), com.editora.install.InstallCatalog.LEMMINX_MAIN_CLASS));
+        List<String> gone = LspServerRegistry.tokenize(
+                InstallCatalog.jvmClasspathCommand(dir.resolve("never-installed"), InstallCatalog.LEMMINX_MAIN_CLASS));
         assertFalse(
                 SettingsLspPage.mavenInstallIncomplete(gone), "no folder at all is \"not found\", not \"incomplete\"");
         assertFalse(
-                SettingsLspPage.mavenInstallIncomplete(java.util.List.of("/home/me/lemminx-maven.sh")),
+                SettingsLspPage.mavenInstallIncomplete(List.of("/home/me/lemminx-maven.sh")),
                 "a launcher script has no folder");
     }
 
@@ -261,27 +276,26 @@ class SettingsLangsPagesFxTest {
             FxTestSupport.drainFx();
         }
         FxTestSupport.runOnFx(() -> {
-            org.junit.jupiter.api.Assertions.assertEquals(com.editora.web.Browsers.SYSTEM_DEFAULT, browser.getValue());
-            browser.setValue(com.editora.web.Browsers.SYSTEM_DEFAULT + "-other");
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    com.editora.web.Browsers.SYSTEM_DEFAULT + "-other", rig.settings.getHtmlPreviewBrowser());
+            Assertions.assertEquals(Browsers.SYSTEM_DEFAULT, browser.getValue());
+            browser.setValue(Browsers.SYSTEM_DEFAULT + "-other");
+            Assertions.assertEquals(Browsers.SYSTEM_DEFAULT + "-other", rig.settings.getHtmlPreviewBrowser());
 
             // Whether a command is there is looked at off the FX thread (PERF-01); here in place, so it lands now.
-            com.editora.perf.OffFx.runnerForTest((name, task) -> task.run());
+            OffFx.runnerForTest((name, task) -> task.run());
             SettingsRig.typeAndEnter(rig.control("httpNodeField"), "/no/such/dir/node");
             Label node = rig.<ToolStatusRow>control("httpNodeStatus").pill();
-            org.junit.jupiter.api.Assertions.assertEquals(tr("settings.tool.notFound", "node"), node.getText());
+            Assertions.assertEquals(tr("settings.tool.notFound", "node"), node.getText());
             assertTrue(node.getStyleClass().contains("settings-git-missing"));
 
-            Map<com.editora.build.BuildTool, TextField> overrides = rig.control("buildToolCommandFields");
-            TextField maven = overrides.get(com.editora.build.BuildTool.MAVEN);
-            Map<com.editora.build.BuildTool, ToolStatusRow> commands = rig.control("buildToolCommandStatus");
-            Label mvn = commands.get(com.editora.build.BuildTool.MAVEN).pill();
+            Map<BuildTool, TextField> overrides = rig.control("buildToolCommandFields");
+            TextField maven = overrides.get(BuildTool.MAVEN);
+            Map<BuildTool, ToolStatusRow> commands = rig.control("buildToolCommandStatus");
+            Label mvn = commands.get(BuildTool.MAVEN).pill();
             SettingsRig.typeAndEnter(maven, "/no/such/dir/mvnx");
-            org.junit.jupiter.api.Assertions.assertEquals(tr("settings.tool.notFound", "mvnx"), mvn.getText());
+            Assertions.assertEquals(tr("settings.tool.notFound", "mvnx"), mvn.getText());
             SettingsRig.typeAndEnter(maven, "");
             assertTrue(mvn.getText().startsWith("mvn"), "back to the default command: " + mvn.getText());
-            com.editora.perf.OffFx.runnerForTest(null);
+            OffFx.runnerForTest(null);
         });
     }
 
@@ -291,40 +305,35 @@ class SettingsLangsPagesFxTest {
      */
     @Test
     void everyToolRowIsWordedAndBuiltTheSameWay() throws Exception {
-        org.junit.jupiter.api.Assertions.assertEquals(
-                "dot: found (/usr/bin/dot)", ToolStatusRow.text("dot", true, "/usr/bin/dot"));
-        org.junit.jupiter.api.Assertions.assertEquals("dot: found", ToolStatusRow.text("dot", true, ""));
-        org.junit.jupiter.api.Assertions.assertEquals("dot: not found", ToolStatusRow.text("dot", false, "/x"));
-        java.util.List<String> opened = new java.util.ArrayList<>();
+        Assertions.assertEquals("dot: found (/usr/bin/dot)", ToolStatusRow.text("dot", true, "/usr/bin/dot"));
+        Assertions.assertEquals("dot: found", ToolStatusRow.text("dot", true, ""));
+        Assertions.assertEquals("dot: not found", ToolStatusRow.text("dot", false, "/x"));
+        List<String> opened = new ArrayList<>();
         FxTestSupport.runOnFx(() -> {
             rig.window.setOpenUrl(opened::add);
             rig.show();
-            for (String page :
-                    java.util.List.of("LSP", "DEBUG", "MERMAID", "DIAGRAMS", "TYPST", "BUILD_TOOLS", "WEB", "AGENT")) {
+            for (String page : List.of("LSP", "DEBUG", "MERMAID", "DIAGRAMS", "TYPST", "BUILD_TOOLS", "WEB", "AGENT")) {
                 assertFalse(
-                        SettingsRig.all(rig.page(page), javafx.scene.layout.HBox.class).stream()
+                        SettingsRig.all(rig.page(page), HBox.class).stream()
                                 .noneMatch(h -> h.getStyleClass().contains("settings-tool-status")),
                         page + " has the kit's tool row");
             }
-            java.util.Map<String, ToolStatusRow> debug = rig.control("debugStatusLabels");
-            org.junit.jupiter.api.Assertions.assertEquals(
+            Map<String, ToolStatusRow> debug = rig.control("debugStatusLabels");
+            Assertions.assertEquals(
                     tr("settings.tool.notFound", "debugpy"),
                     debug.get("python").pill().getText());
             Region diagrams = rig.page("DIAGRAMS");
             assertTrue(
-                    SettingsRig.all(diagrams, javafx.scene.control.Button.class).stream()
+                    SettingsRig.all(diagrams, Button.class).stream()
                             .noneMatch(b -> tr("settings.install.button").equals(b.getText())),
                     "no installer to offer");
             SettingsRig.button(diagrams, tr("settings.diagram.howToInstall")).fire();
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    java.util.List.of(com.editora.AppInfo.HOMEPAGE + "/features/diagrams/"), opened);
+            Assertions.assertEquals(List.of(AppInfo.HOMEPAGE + "/features/diagrams/"), opened);
             ToolStatusRow dot = rig.control("dotStatus");
             dot.show(true, "/usr/bin/dot", true);
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    "dot: found (/usr/bin/dot)", dot.pill().getText());
+            Assertions.assertEquals("dot: found (/usr/bin/dot)", dot.pill().getText());
             assertTrue(
-                    SettingsRig.all(dot.node(), javafx.scene.control.Hyperlink.class).stream()
-                            .noneMatch(javafx.scene.Node::isVisible),
+                    SettingsRig.all(dot.node(), Hyperlink.class).stream().noneMatch(Node::isVisible),
                     "the docs link goes once dot is found");
         });
     }
@@ -336,38 +345,36 @@ class SettingsLangsPagesFxTest {
      */
     @Test
     void theAiPageSaysWhereTheKeyIsKept() throws Exception {
-        com.editora.secrets.FakeSecretStore store = new com.editora.secrets.FakeSecretStore();
+        FakeSecretStore store = new FakeSecretStore();
         FxTestSupport.runOnFx(() -> {
-            rig.settings.setApiKeyFor(com.editora.ai.AiProvider.ANTHROPIC, "sk-ant-FAKE");
+            rig.settings.setApiKeyFor(AiProvider.ANTHROPIC, "sk-ant-FAKE");
             rig.config.shared().useSecretStore(store);
             rig.settings.setAiEnabled(true);
             rig.show();
             Label note = rig.control("aiKeyNote");
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    tr("settings.ai.apiKeyInKeychain", "Fake Keychain"), note.getText());
+            Assertions.assertEquals(tr("settings.ai.apiKeyInKeychain", "Fake Keychain"), note.getText());
             TextField key = rig.control("aiApiKeyField");
-            org.junit.jupiter.api.Assertions.assertEquals("sk-ant-FAKE", key.getText());
+            Assertions.assertEquals("sk-ant-FAKE", key.getText());
             SettingsRig.typeAndEnter(key, "sk-ant-TYPED");
-            org.junit.jupiter.api.Assertions.assertEquals("", rig.settings.getAiApiKey(), "not in settings.json");
+            Assertions.assertEquals("", rig.settings.getAiApiKey(), "not in settings.json");
         });
         // The vault writes the keychain on its own thread (never the FX thread): wait for it, then look.
-        com.editora.config.ApiKeyVault vault = rig.config.shared().apiKeyVault();
+        ApiKeyVault vault = rig.config.shared().apiKeyVault();
         assertTrue(vault != null && vault.awaitWrites(), "the key was written");
-        org.junit.jupiter.api.Assertions.assertEquals("sk-ant-TYPED", store.items.get("ai-api-key.anthropic"));
+        Assertions.assertEquals("sk-ant-TYPED", store.items.get("ai-api-key.anthropic"));
     }
 
     @Test
     void withoutAKeychainTheAiPageSaysTheKeyIsInTheEncryptedFile() throws Exception {
-        com.editora.secrets.FakeSecretStore store = new com.editora.secrets.FakeSecretStore();
+        FakeSecretStore store = new FakeSecretStore();
         store.available = false;
         FxTestSupport.runOnFx(() -> {
             rig.config.shared().useSecretStore(store);
             rig.show();
             Label note = rig.control("aiKeyNote");
             String file = rig.config.shared().apiKeyVault().filePath().toString();
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    tr("settings.ai.apiKeyInEncryptedFile", file), note.getText());
-            org.junit.jupiter.api.Assertions.assertFalse(note.getText().contains("plain text"));
+            Assertions.assertEquals(tr("settings.ai.apiKeyInEncryptedFile", file), note.getText());
+            Assertions.assertFalse(note.getText().contains("plain text"));
         });
     }
 
@@ -376,30 +383,30 @@ class SettingsLangsPagesFxTest {
     void codexKeepsItsOwnModel() throws Exception {
         FxTestSupport.runOnFx(() -> {
             rig.settings.setAiEnabled(true);
-            rig.settings.setAiModelFor(com.editora.ai.AiProvider.ANTHROPIC, "claude-x");
-            rig.settings.setAiModelFor(com.editora.ai.AiProvider.CODEX, "gpt-x");
+            rig.settings.setAiModelFor(AiProvider.ANTHROPIC, "claude-x");
+            rig.settings.setAiModelFor(AiProvider.CODEX, "gpt-x");
             rig.show();
             ComboBox<String> provider = rig.control("aiProviderCombo");
             TextField model = rig.control("aiModelField");
             provider.setValue("codex");
-            org.junit.jupiter.api.Assertions.assertEquals("gpt-x", model.getText());
+            Assertions.assertEquals("gpt-x", model.getText());
             SettingsRig.typeAndEnter(model, "gpt-y");
             provider.setValue("anthropic");
-            org.junit.jupiter.api.Assertions.assertEquals("claude-x", model.getText(), "Anthropic kept its model");
-            org.junit.jupiter.api.Assertions.assertEquals("gpt-y", rig.settings.getAiModelCodex());
+            Assertions.assertEquals("claude-x", model.getText(), "Anthropic kept its model");
+            Assertions.assertEquals("gpt-y", rig.settings.getAiModelCodex());
         });
     }
 
-    private static javafx.scene.Node cardOf(javafx.scene.Node n) {
-        javafx.scene.Node c = n;
+    private static Node cardOf(Node n) {
+        Node c = n;
         while (c != null && !c.getStyleClass().contains("settings-card")) {
             c = c.getParent();
         }
         return c;
     }
 
-    private static boolean isUnder(javafx.scene.Node n, javafx.scene.Node ancestor) {
-        for (javafx.scene.Node c = n; c != null; c = c.getParent()) {
+    private static boolean isUnder(Node n, Node ancestor) {
+        for (Node c = n; c != null; c = c.getParent()) {
             if (c == ancestor) {
                 return true;
             }

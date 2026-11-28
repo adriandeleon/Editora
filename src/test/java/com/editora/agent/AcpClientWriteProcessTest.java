@@ -2,6 +2,7 @@ package com.editora.agent;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -10,7 +11,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Pattern;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -44,7 +47,7 @@ class AcpClientWriteProcessTest {
                 String line;
                 while ((line = in.readLine()) != null) {
                     // Only what identifies the message: its position in the stream is what the test checks.
-                    var id = java.util.regex.Pattern.compile("\"id\":(\\d+)").matcher(line);
+                    var id = Pattern.compile("\"id\":(\\d+)").matcher(line);
                     log.write(line.contains("session/cancel") ? "cancel" : id.find() ? "id " + id.group(1) : "?");
                     log.newLine();
                     log.flush();
@@ -118,9 +121,9 @@ class AcpClientWriteProcessTest {
             }
             client.cancel("session");
 
-            List<String> read = new java.util.ArrayList<>();
+            List<String> read = new ArrayList<>();
             // The other process writes the file: nothing in this JVM announces a line.
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         try {
                             read.clear();
@@ -128,11 +131,11 @@ class AcpClientWriteProcessTest {
                                 read.addAll(Files.readAllLines(log));
                             }
                             return read.size() > prompts;
-                        } catch (java.io.IOException e) {
+                        } catch (IOException e) {
                             return false; // look again
                         }
                     },
-                    java.time.Duration.ofSeconds(30));
+                    Duration.ofSeconds(30));
             List<String> received = List.copyOf(read);
 
             assertEquals(prompts + 1, received.size(), "every message arrives");

@@ -1,5 +1,8 @@
 package com.editora.text;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 
 /** Pure checks over a server's {@link LspTextEdit}s against the text they were computed for. */
@@ -10,9 +13,9 @@ public final class LspTextEdits {
     /**
      * Whether applying {@code edits} to {@code text} would leave it as it is: every edit replaces its range with
      * the text already there. bash-language-server answers Format Document with one whole-file edit even when shfmt
-     * changed nothing, and Editora said "Document formatted" over an untouched file (Bash review B14). Edits that
+     * changed nothing, and Editora said "Document formatted" over an untouched file. Edits that
      * change nothing together count too: the HTML server answered an already formatted page with its text less the
-     * final line break, then that line break inserted (HTML review 3, A205). An edit outside the text, or edits that
+     * final line break, then that line break inserted. An edit outside the text, or edits that
      * overlap, count as a change, so a doubtful answer is applied as before.
      */
     public static boolean changesNothing(String text, List<LspTextEdit> edits) {
@@ -38,9 +41,9 @@ public final class LspTextEdits {
     /** Whether {@code edits}, at their {@code spans} ({@code from, to, index}), leave {@code text} as it is. */
     private static boolean appliedEquals(String text, List<LspTextEdit> edits, int[][] spans) {
         // in document order; edits at one position in the order the server sent them (as the protocol applies them)
-        java.util.Arrays.sort(
+        Arrays.sort(
                 spans,
-                java.util.Comparator.<int[]>comparingInt(s -> s[0])
+                Comparator.<int[]>comparingInt(s -> s[0])
                         .thenComparingInt(s -> s[1])
                         .thenComparingInt(s -> s[2]));
         StringBuilder out = new StringBuilder(text.length());
@@ -63,7 +66,7 @@ public final class LspTextEdits {
      * {@code edits} (a format of {@code text}) made to leave the text ending with a line break when {@code want} is
      * true, and without one when it is false. The HTML server is told never to add the final newline itself — its
      * option also reached the CSS beautifier of every {@code <style>}, which put a blank line before each
-     * {@code </style>} (HTML review 2, B104) — so Editora keeps it: the edit reaching the end of the text gets the
+     * {@code </style>} — so Editora keeps it: the edit reaching the end of the text gets the
      * line break added to (or taken off) its new text; when no edit reaches the end, one is added there if
      * {@code whole} (a Format Document; a Format Selection that stops short of the end leaves the end alone). No
      * edits, or an edit outside the text, leave {@code edits} as they are.
@@ -89,7 +92,7 @@ public final class LspTextEdits {
                 last = i;
             }
         }
-        List<LspTextEdit> out = new java.util.ArrayList<>(edits);
+        List<LspTextEdit> out = new ArrayList<>(edits);
         if (last >= 0) {
             LspTextEdit e = edits.get(last);
             String newText = e.newText() == null ? "" : e.newText();
@@ -118,7 +121,7 @@ public final class LspTextEdits {
                 from--;
             }
             if (from >= reach) { // no other edit touches the line breaks
-                int line = java.util.Arrays.binarySearch(starts, from);
+                int line = Arrays.binarySearch(starts, from);
                 line = line >= 0 ? line : -line - 2;
                 out.add(new LspTextEdit(line, from - starts[line], lastLine, lastCol, ""));
             }

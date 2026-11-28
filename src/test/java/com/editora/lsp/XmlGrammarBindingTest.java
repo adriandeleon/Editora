@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** An XML document's existing grammar binding and its root element (XML review 2 C7, C8). */
+/** An XML document's existing grammar binding and its root element. */
 class XmlGrammarBindingTest {
 
     @Test

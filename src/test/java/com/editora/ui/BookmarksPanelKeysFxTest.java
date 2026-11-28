@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 
 import javafx.event.Event;
+import javafx.event.EventHandler;
+import javafx.event.EventType;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ContextMenu;
@@ -171,7 +173,7 @@ class BookmarksPanelKeysFxTest {
     private boolean press(KeyCode code, boolean ctrl, boolean alt) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             boolean[] reachedTree = {false};
-            javafx.event.EventHandler<KeyEvent> probe = e -> reachedTree[0] = true;
+            EventHandler<KeyEvent> probe = e -> reachedTree[0] = true;
             tree().addEventFilter(KeyEvent.KEY_PRESSED, probe);
             try {
                 Event.fireEvent(tree(), key(code, ctrl, alt));
@@ -208,7 +210,7 @@ class BookmarksPanelKeysFxTest {
         f.set(panel, item);
     }
 
-    private static DragEvent drag(javafx.event.EventType<DragEvent> type, double y) {
+    private static DragEvent drag(EventType<DragEvent> type, double y) {
         return new DragEvent(type, null, 0, y, 0, y, TransferMode.MOVE, null, null, null);
     }
 

@@ -2,6 +2,7 @@ package com.editora.dap;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 
 import com.editora.config.StopFilters;
 import org.jspecify.annotations.Nullable;
@@ -282,7 +283,7 @@ public final class DapModels {
     }
 
     /**
-     * Why a variable shows only {@code Type@id} (Java debugging review 3, B201/B202): its {@code toString()} was
+     * Why a variable shows only {@code Type@id}: its {@code toString()} was
      * not run within the stop's time budget (a click loads it), cannot run after Pause, or failed.
      */
     public enum ValueNote {
@@ -479,7 +480,7 @@ public final class DapModels {
          * that were running when the code changed go on with their old code until they return.
          */
         public boolean obsoleteMethods() {
-            return error.toLowerCase(java.util.Locale.ROOT).contains("obsolete methods");
+            return error.toLowerCase(Locale.ROOT).contains("obsolete methods");
         }
     }
 

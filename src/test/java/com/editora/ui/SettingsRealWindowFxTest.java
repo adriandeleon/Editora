@@ -1,8 +1,11 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -13,10 +16,12 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
+import com.editora.agent.AcpAgentRegistry;
 import com.editora.config.Settings;
 import com.editora.template.Template;
 import com.editora.toolbar.ToolbarCatalog;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -70,7 +75,7 @@ class SettingsRealWindowFxTest {
                 .findFirst()
                 .orElseThrow();
         sidebar.getSelectionModel().select(category);
-        java.util.Map<Object, Region> pages = FxTestSupport.field(window, "pages");
+        Map<Object, Region> pages = FxTestSupport.field(window, "pages");
         return pages.get(category);
     }
 
@@ -175,7 +180,7 @@ class SettingsRealWindowFxTest {
             // And back by the command instead: the combo follows without switching again.
             settings.setAgentClient(before);
             window.syncAgentCheck();
-            assertEquals(com.editora.agent.AcpAgentRegistry.from(before).id(), client.getValue());
+            assertEquals(AcpAgentRegistry.from(before).id(), client.getValue());
         });
     }
 
@@ -233,17 +238,16 @@ class SettingsRealWindowFxTest {
 
     @Test
     void resetToDefaultsIsNotDoneWhenTheBackupCannotBeWritten() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win"));
+        Assumptions.assumeFalse(
+                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"));
         open(null);
         FxTestSupport.runOnFx(() -> settings.setTabSize(7));
         fx.shared.flushWrites();
         // The backup is written beside settings.json: with the folder read-only it cannot be.
-        java.io.File folder = fx.configDir.toFile();
-        org.junit.jupiter.api.Assumptions.assumeTrue(folder.setWritable(false), "the folder can be made read-only");
+        File folder = fx.configDir.toFile();
+        Assumptions.assumeTrue(folder.setWritable(false), "the folder can be made read-only");
         try {
-            org.junit.jupiter.api.Assumptions.assumeFalse(
+            Assumptions.assumeFalse(
                     Files.isWritable(fx.configDir), "running as a user the read-only bit does not stop");
             FxTestSupport.runOnFx(() -> {
                 Region advanced = page("ADVANCED");

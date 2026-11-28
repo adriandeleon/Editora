@@ -81,7 +81,7 @@ class XmlParserTest {
         assertNull(p.root());
     }
 
-    /** A parse error says where (XML review C15): the tree preview used to give the message alone. */
+    /** A parse error says where: the tree preview used to give the message alone. */
     @Test
     void aParseErrorCarriesItsLineAndColumn() {
         XmlParser.Parsed bad = XmlParser.parse("<?xml version=\"1.0\"?>\n<note>\n  <to>Tove</from>\n</note>\n");

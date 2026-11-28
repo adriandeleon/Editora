@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
+import org.eclipse.lsp4j.MessageType;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,8 +28,7 @@ public interface LspClientUi {
      * Asks {@code serverId}'s question {@code message} with {@code actions} as its buttons; completes with the
      * chosen action's title, or null when the user closed it.
      */
-    CompletableFuture<String> chooseAction(
-            String serverId, org.eclipse.lsp4j.MessageType type, String message, List<String> actions);
+    CompletableFuture<String> chooseAction(String serverId, MessageType type, String message, List<String> actions);
 
     /** Asks for a line of text ({@code metals/inputBox}); completes with it, or null when cancelled. */
     CompletableFuture<String> inputBox(

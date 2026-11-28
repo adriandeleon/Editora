@@ -3,8 +3,13 @@ package com.editora.ui;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -12,6 +17,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.SelectionMode;
+import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
@@ -20,6 +26,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
@@ -51,10 +59,9 @@ public final class MessageLogPopup {
 
     private final ListView<MessageLog.Entry> list = new ListView<>();
     /** Master list; {@link #list} renders a filtered view of it so filtering keeps row identity. */
-    private final javafx.collections.ObservableList<MessageLog.Entry> allEntries =
-            javafx.collections.FXCollections.observableArrayList();
+    private final ObservableList<MessageLog.Entry> allEntries = FXCollections.observableArrayList();
 
-    private final javafx.scene.control.TextField filter = new javafx.scene.control.TextField();
+    private final TextField filter = new TextField();
     private final Button doctor = new Button(tr("messagelog.doctor"));
     private @Nullable Runnable onOpenDoctor;
     private final VBox root;
@@ -140,7 +147,7 @@ public final class MessageLogPopup {
         clear.setFocusTraversable(false);
         clear.setOnAction(e -> clear());
         // A message about a missing tool or a server that would not start is where Doctor helps, and messages
-        // carry no actions of their own, so the log offers it (review C4).
+        // carry no actions of their own, so the log offers it.
         doctor.setGraphic(Icons.doctor());
         doctor.getStyleClass().addAll("flat", "message-log-doctor");
         doctor.setFocusTraversable(false);
@@ -186,8 +193,7 @@ public final class MessageLogPopup {
             // Copy the selected message(s) on the platform's copy shortcut (⌘C / Ctrl+C) in every keymap, and
             // on the chord the active keymap binds to copy as well (M-w in Emacs).
             if (copies(
-                    e.getCode() == KeyCode.C && e.isShortcutDown(),
-                    keymapCommand(e, com.editora.command.TextInputKeymap.sharedKeymap()))) {
+                    e.getCode() == KeyCode.C && e.isShortcutDown(), keymapCommand(e, TextInputKeymap.sharedKeymap()))) {
                 copySelection();
                 e.consume();
             }
@@ -196,7 +202,7 @@ public final class MessageLogPopup {
 
     /** The command the active keymap binds to this key press, or null (no keymap, a bare modifier, unbound). */
     static @Nullable String keymapCommand(KeyEvent e, com.editora.command.@Nullable KeymapManager keymap) {
-        String chord = com.editora.command.KeyDispatcher.chord(e);
+        String chord = KeyDispatcher.chord(e);
         return keymap == null || chord == null ? null : keymap.commandFor(chord);
     }
 
@@ -241,7 +247,7 @@ public final class MessageLogPopup {
             return false;
         }
         String text = list.getSelectionModel().getSelectedItems().stream()
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .map(MessageLog.Entry::text)
                 .collect(Collectors.joining("\n"));
         return RowMenus.copy(text);
@@ -276,7 +282,7 @@ public final class MessageLogPopup {
     }
 
     private void refreshItems() {
-        allEntries.setAll(log == null ? java.util.List.of() : log.entries());
+        allEntries.setAll(log == null ? List.of() : log.entries());
         applyFilter();
     }
 
@@ -286,7 +292,7 @@ public final class MessageLogPopup {
      * replaced wholesale on every refresh, and a bound FilteredList would have to be rebuilt alongside it.
      */
     private void applyFilter() {
-        String q = filter.getText() == null ? "" : filter.getText().trim().toLowerCase(java.util.Locale.ROOT);
+        String q = filter.getText() == null ? "" : filter.getText().trim().toLowerCase(Locale.ROOT);
         if (q.isEmpty()) {
             list.getItems().setAll(allEntries);
             return;
@@ -294,7 +300,7 @@ public final class MessageLogPopup {
         list.getItems()
                 .setAll(allEntries.stream()
                         .filter(e -> e.text() != null
-                                && e.text().toLowerCase(java.util.Locale.ROOT).contains(q))
+                                && e.text().toLowerCase(Locale.ROOT).contains(q))
                         .toList());
     }
 

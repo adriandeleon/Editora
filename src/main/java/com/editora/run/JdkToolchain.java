@@ -6,6 +6,8 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.editora.Os;
+import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 
 /** Resolves a configured JDK home into the launcher and environment used by Java run/debug flows. */
@@ -32,7 +34,7 @@ public final class JdkToolchain {
 
     /**
      * Whether {@code jdkHome} names a JDK whose {@code java} is not there — removed or moved since it was chosen: a
-     * launch then falls back to PATH's java and says why (Java debug review 3, A206). False for none chosen.
+     * launch then falls back to PATH's java and says why. False for none chosen.
      */
     public static boolean isGone(@Nullable String jdkHome) {
         String home = clean(jdkHome);
@@ -43,11 +45,11 @@ public final class JdkToolchain {
     }
 
     /** The stat of a JDK's {@code java}: off the FX thread by a launch's plan, from memory on it (PERF-01). */
-    private static final com.editora.perf.Looked<String, Boolean> GONE = new com.editora.perf.Looked<>(
+    private static final Looked<String, Boolean> GONE = new Looked<>(
             "JdkToolchain.isGone",
             home -> {
                 try {
-                    return !java.nio.file.Files.isRegularFile(Path.of(javaExecutable(home)));
+                    return !Files.isRegularFile(Path.of(javaExecutable(home)));
                 } catch (RuntimeException e) {
                     return false; // not a path this machine reads: left to the launch
                 }
@@ -55,7 +57,7 @@ public final class JdkToolchain {
             Boolean.FALSE); // never looked at on the FX thread: left to the launch, which says when it cannot start
 
     /**
-     * The {@code java} a launch uses with no JDK selected (review D18): {@code $JAVA_HOME/bin/java} when
+     * The {@code java} a launch uses with no JDK selected: {@code $JAVA_HOME/bin/java} when
      * {@code environment} (this process's, which a Maven build inherits and compiles with) names a
      * {@code JAVA_HOME} whose launcher exists, else blank — PATH's {@code java}, which may be another version
      * than the one Maven compiled with.
@@ -70,7 +72,7 @@ public final class JdkToolchain {
     }
 
     /** {@code $JAVA_HOME/bin/java} when it is there: off the FX thread by a plan, from memory on it (PERF-01). */
-    private static final com.editora.perf.Looked<String, String> INHERITED = new com.editora.perf.Looked<>(
+    private static final Looked<String, String> INHERITED = new Looked<>(
             "JdkToolchain.inheritedJavaExecutable",
             home -> {
                 try {
@@ -186,6 +188,6 @@ public final class JdkToolchain {
     }
 
     private static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 }

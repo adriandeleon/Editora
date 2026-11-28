@@ -7,8 +7,14 @@ import java.util.List;
 
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.TextInputControl;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
+import com.editora.build.BuildTool;
+import com.editora.build.BuildTrust;
+import com.editora.build.SpringBoot;
 import com.editora.command.Command;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
@@ -66,7 +72,7 @@ class WindowOpsFxTest {
         try {
             FxTestSupport.runOnFx(() -> {
                 SettingsWindow window = FxTestSupport.field(controller, "settingsWindow");
-                javafx.stage.Window shown = window.stageIfShowing(); // null when the test never opened Settings
+                Window shown = window.stageIfShowing(); // null when the test never opened Settings
                 if (shown != null) {
                     shown.hide();
                 }
@@ -365,7 +371,7 @@ class WindowOpsFxTest {
     }
 
     private String readGradle(Path root) {
-        return com.editora.build.SpringBoot.readGradleBuildFile(root); // the window's Ops delegate to it
+        return SpringBoot.readGradleBuildFile(root); // the window's Ops delegate to it
     }
 
     @Test
@@ -506,8 +512,7 @@ class WindowOpsFxTest {
             GitPanel panel = FxTestSupport.field(controller, "gitPanel");
             assertEquals(
                     "fix: handle the empty case",
-                    FxTestSupport.<javafx.scene.control.TextInputControl>field(panel, "message")
-                            .getText());
+                    FxTestSupport.<TextInputControl>field(panel, "message").getText());
 
             EditorBuffer explained = new EditorBuffer();
             explained.setContent("An explanation.\n");
@@ -543,7 +548,7 @@ class WindowOpsFxTest {
             doctor.openSettingsFor("debug");
             SettingsWindow window = FxTestSupport.field(controller, "settingsWindow");
             assertTrue(FxTestSupport.<Stage>field(window, "stage").isShowing());
-            javafx.scene.control.ListView<Object> sidebar = FxTestSupport.field(window, "sidebar");
+            ListView<Object> sidebar = FxTestSupport.field(window, "sidebar");
             assertEquals("DEBUG", ((Enum<?>) sidebar.getSelectionModel().getSelectedItem()).name());
         });
     }
@@ -558,8 +563,7 @@ class WindowOpsFxTest {
             assertFalse(build.isTrusted(root));
 
             boolean[] answer = new boolean[1];
-            com.editora.build.BuildTrust.Summary summary =
-                    com.editora.build.BuildTrust.describe(com.editora.build.BuildTool.MAVEN, root, wrapper, "");
+            BuildTrust.Summary summary = BuildTrust.describe(BuildTool.MAVEN, root, wrapper, "");
             List<SettingsRig.Shown> asked = SettingsRig.answering(
                     ButtonBar.ButtonData.CANCEL_CLOSE, () -> answer[0] = build.confirmTrust(root, summary));
             assertEquals(1, asked.size());

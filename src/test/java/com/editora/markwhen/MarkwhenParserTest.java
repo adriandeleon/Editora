@@ -1,5 +1,6 @@
 package com.editora.markwhen;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -63,7 +64,7 @@ class MarkwhenParserTest {
         assertEquals(MwDate.Granularity.YEAR, dash.start().granularity());
         MwNode.Event slash = event(t.nodes().get(2));
         assertNotNull(slash.end());
-        assertEquals(java.time.LocalDate.of(2026, 10, 24), slash.end().start());
+        assertEquals(LocalDate.of(2026, 10, 24), slash.end().start());
     }
 
     @Test
@@ -71,7 +72,7 @@ class MarkwhenParserTest {
         // "2023-04-09" must stay one date (internal '-' has no surrounding spaces).
         MwNode.Event e = event(MarkwhenParser.parse("2023-04-09: x\n").nodes().get(0));
         assertNull(e.end());
-        assertEquals(java.time.LocalDate.of(2023, 4, 9), e.start().start());
+        assertEquals(LocalDate.of(2023, 4, 9), e.start().start());
     }
 
     @Test

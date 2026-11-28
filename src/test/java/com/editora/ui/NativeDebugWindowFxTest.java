@@ -1,18 +1,28 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import javafx.scene.control.Label;
+
 import com.editora.command.CommandRegistry;
+import com.editora.config.RunConfiguration;
 import com.editora.dap.DapManager;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.dap.LocalProcesses;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -48,10 +58,9 @@ class NativeDebugWindowFxTest {
     void setUp() throws Exception {
         // Debug's plans read in place: these tests read what a command said as soon as it returns.
         DebugPlanning.planner = (name, task) -> task.run();
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
         assumeTrue(
-                Path.of(com.editora.process.ProcessRunner.resolveExecutable(List.of("make"))
-                                .getFirst())
+                Path.of(ProcessRunner.resolveExecutable(List.of("make")).getFirst())
                         .isAbsolute(),
                 "needs make");
         FxTestSupport.bootToolkit();
@@ -130,7 +139,7 @@ class NativeDebugWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 
@@ -142,8 +151,8 @@ class NativeDebugWindowFxTest {
 
     /** The Debug console's text. */
     private String console() {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                .getText());
+        return call(
+                () -> FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
     }
 
     /**
@@ -166,7 +175,7 @@ class NativeDebugWindowFxTest {
      * temporary folder's path and the adapter's port, random numbers that hold "143" about one run in fifty.
      */
     private static String launchersSigterm() {
-        return com.editora.i18n.Messages.tr("run.exited", 143);
+        return Messages.tr("run.exited", 143);
     }
 
     /**
@@ -182,14 +191,14 @@ class NativeDebugWindowFxTest {
         run("debug.start");
         FakeDebugAdapter.Session session = next("launch");
         session.runInTerminal(root.toString(), List.of(launcher.toString(), "--connect=127.0.0.1:1"), Map.of())
-                .get(20, java.util.concurrent.TimeUnit.SECONDS);
+                .get(20, TimeUnit.SECONDS);
         await("the program's output", () -> console().contains("tally: 5 items"));
         session.exited(0);
         Files.createFile(release);
         await("the session's end", () -> !call(manager::isActive));
-        assertTrue(console().contains(com.editora.i18n.Messages.tr("run.exited", 0)), console());
+        assertTrue(console().contains(Messages.tr("run.exited", 0)), console());
         assertFalse(console().contains(launchersSigterm()), console());
-        assertEquals(com.editora.i18n.Messages.tr("run.exited", 0), status());
+        assertEquals(Messages.tr("run.exited", 0), status());
     }
 
     /** Without the adapter's exited event the launcher's end still ends the session, saying only that it ended. */
@@ -201,11 +210,11 @@ class NativeDebugWindowFxTest {
         run("debug.start");
         FakeDebugAdapter.Session session = next("launch");
         session.runInTerminal(root.toString(), List.of(launcher.toString()), Map.of())
-                .get(20, java.util.concurrent.TimeUnit.SECONDS);
+                .get(20, TimeUnit.SECONDS);
         await("the program's output", () -> console().contains("tally: 5 items"));
         Files.createFile(release);
         await("the session's end", () -> !call(manager::isActive));
-        assertTrue(console().contains(com.editora.i18n.Messages.tr("debug.console.programEnded")), console());
+        assertTrue(console().contains(Messages.tr("debug.console.programEnded")), console());
         assertFalse(console().contains(launchersSigterm()), console());
     }
 
@@ -228,7 +237,7 @@ class NativeDebugWindowFxTest {
         await(
                 "C++'s throw stop sent",
                 () -> session.exceptionBreakpoints.stream()
-                        .anyMatch(a -> java.util.Arrays.asList(a.getFilters()).contains("cpp_throw")));
+                        .anyMatch(a -> Arrays.asList(a.getFilters()).contains("cpp_throw")));
 
         FxTestSupport.runOnFx(debug::restart);
         FakeDebugAdapter.Session again = next("launch");
@@ -244,7 +253,7 @@ class NativeDebugWindowFxTest {
     void aCConfigurationDebugsItsFileWithItsArgumentsVariablesAndFolder() throws Exception {
         Path data = Files.createDirectories(root.resolve("data"));
         Path stepRan = root.resolve("step.ran");
-        var cfg = new com.editora.config.RunConfiguration(
+        var cfg = new RunConfiguration(
                 "Shelf",
                 "c",
                 root.resolve("shelf.c").toString(),
@@ -269,12 +278,12 @@ class NativeDebugWindowFxTest {
         FxTestSupport.runOnFx(manager::stop);
         await("stopped", () -> !call(manager::isActive));
 
-        var gone = new com.editora.config.RunConfiguration(
+        var gone = new RunConfiguration(
                 "Gone", "cpp", root.resolve("gone.cpp").toString(), "", "", "", "", "", "", "", "");
         int before = adapter.sessionCount();
         // The guard takes the user to the configuration. The real editor is a window that would stay open
         // behind the tests that follow, so the seam records the call instead.
-        List<String> edited = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> edited = new CopyOnWriteArrayList<>();
         FxTestSupport.runOnFx(() -> fx.controller.setRunConfigEditorForTest(edited::add));
         try {
             FxTestSupport.runOnFx(() -> debug.debugConfig(gone));

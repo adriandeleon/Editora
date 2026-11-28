@@ -5,20 +5,25 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javafx.application.Platform;
 
@@ -67,10 +72,10 @@ public final class SearchService {
     /** The channel of the plain {@code search(...)} overloads (the Find-in-Files tool window). */
     private final Channel main = new Channel();
 
-    private final List<Channel> channels = new java.util.concurrent.CopyOnWriteArrayList<>(List.of(main));
+    private final List<Channel> channels = new CopyOnWriteArrayList<>(List.of(main));
 
     /** Every search still owed an answer, so {@link #shutdown} can tell each one it will not get a result. */
-    private final Set<Pending> owed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<Pending> owed = ConcurrentHashMap.newKeySet();
 
     private volatile boolean closed;
 
@@ -183,8 +188,7 @@ public final class SearchService {
         // with a remote tab among the open buffers the search threw before it was even submitted.
         List<Map.Entry<Path, String>> open = new ArrayList<>();
         if (openContents != null) {
-            openContents.forEach(
-                    (path, text) -> open.add(new java.util.AbstractMap.SimpleImmutableEntry<>(path, text)));
+            openContents.forEach((path, text) -> open.add(new AbstractMap.SimpleImmutableEntry<>(path, text)));
         }
         List<String> inc = include == null ? List.of() : List.copyOf(include);
         List<String> exc = exclude == null ? List.of() : List.copyOf(exclude);
@@ -214,7 +218,7 @@ public final class SearchService {
                     });
                 }
             });
-        } catch (java.util.concurrent.RejectedExecutionException shutDown) {
+        } catch (RejectedExecutionException shutDown) {
             drop(pending);
         }
     }
@@ -357,7 +361,7 @@ public final class SearchService {
     static boolean rematch(
             List<FileResult> files,
             SearchQuery query,
-            java.util.function.Function<Path, ? extends @Nullable String> reader,
+            Function<Path, ? extends @Nullable String> reader,
             int limit,
             BooleanSupplier cancelled) {
         List<FileResult> rematched = new ArrayList<>();
@@ -508,7 +512,7 @@ public final class SearchService {
     /**
      * The first {@code max} matches of {@code sorted}, and whether any were left out. A match left out in a
      * later file counts as much as one cut from the current file: stopping when the budget filled exactly at a
-     * file boundary used to drop the rest without saying so (review E2). Pure.
+     * file boundary used to drop the rest without saying so. Pure.
      */
     static Outcome cap(List<FileResult> sorted, int max, boolean sourceTruncated) {
         List<FileResult> results = new ArrayList<>();
@@ -552,7 +556,7 @@ public final class SearchService {
      * Collects the on-disk candidates through the shared pruned walk; true when the tree was not fully covered
      * (the file cap, or a folder that could not be read). A file over {@link #MAX_FILE_BYTES} is skipped without
      * counting as a cut: ripgrep's {@code --max-filesize} skips it the same way, and a built {@code dist/*.min.js}
-     * made every walker search in a JavaScript project end "(truncated)" with nothing left out (JS review E106).
+     * made every walker search in a JavaScript project end "(truncated)" with nothing left out.
      */
     static boolean collect(
             Path root,

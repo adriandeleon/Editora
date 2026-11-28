@@ -3,10 +3,17 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.beans.value.ObservableValue;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Control;
 import javafx.scene.control.Labeled;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.cell.CheckBoxListCell;
 import javafx.scene.text.Text;
+import javafx.util.Callback;
 
 import org.jspecify.annotations.Nullable;
 
@@ -33,13 +40,12 @@ final class CellNames {
      * {@code CheckBoxListCell.forListView}, with each row's check box named after the row: the box is a control
      * of its own inside the row, and JavaFX gives it no name.
      */
-    static <T> javafx.util.Callback<javafx.scene.control.ListView<T>, javafx.scene.control.ListCell<T>> checkBoxes(
-            javafx.util.Callback<T, javafx.beans.value.ObservableValue<Boolean>> selected) {
-        return list -> new javafx.scene.control.cell.CheckBoxListCell<>(selected) {
+    static <T> Callback<ListView<T>, ListCell<T>> checkBoxes(Callback<T, ObservableValue<Boolean>> selected) {
+        return list -> new CheckBoxListCell<>(selected) {
             @Override
             public void updateItem(T item, boolean empty) {
                 super.updateItem(item, empty);
-                if (getGraphic() instanceof javafx.scene.control.CheckBox box) {
+                if (getGraphic() instanceof CheckBox box) {
                     box.setAccessibleText(empty ? null : getText());
                 }
             }
@@ -63,7 +69,7 @@ final class CellNames {
         }
         if (node instanceof Labeled labeled) {
             collect(labeled.getGraphic(), parts);
-        } else if (node instanceof Parent parent && !(node instanceof javafx.scene.control.Control)) {
+        } else if (node instanceof Parent parent && !(node instanceof Control)) {
             for (Node child : parent.getChildrenUnmodifiable()) {
                 collect(child, parts);
             }

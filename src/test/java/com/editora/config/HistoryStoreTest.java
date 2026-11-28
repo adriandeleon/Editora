@@ -1,7 +1,17 @@
 package com.editora.config;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
+import com.editora.config.migration.ConfigLoadProblem;
+import com.editora.config.migration.ConfigMigrations;
+import com.editora.config.migration.ConfigSchema;
+import com.editora.history.HistoryMoves;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
@@ -72,7 +82,7 @@ class HistoryStoreTest {
                 && rows.get(0).has("bom")
                 && rows.get(0).has("lineEnding"));
         assertEquals(
-                java.util.Set.of("path", "timestamp", "sizeBytes", "sha256", "reason", "label"),
+                Set.of("path", "timestamp", "sizeBytes", "sha256", "reason", "label"),
                 fieldNames(rows.get(1)),
                 "a row without the metadata is written exactly as schema 2 wrote it");
     }
@@ -84,24 +94,24 @@ class HistoryStoreTest {
         assertEquals("utf-8-bom", deleted.withLabel("keep").charset());
         assertTrue(deleted.withLabel("keep").bom());
         assertEquals("keep", deleted.withLabel("keep").label());
-        HistoryRevision moved = com.editora.history.HistoryMoves.at("/tmp/b.reg", deleted);
+        HistoryRevision moved = HistoryMoves.at("/tmp/b.reg", deleted);
         assertEquals("/tmp/b.reg", moved.path());
         assertEquals(deleted.withPath("/tmp/b.reg"), moved);
         assertTrue(moved.hasEncoding());
     }
 
     @Test
-    void aSchemaTwoIndexIsReadByTheMigrationPathAndStampedCurrent(
-            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        java.nio.file.Path index = dir.resolve("index.json");
-        java.nio.file.Files.writeString(
+    void aSchemaTwoIndexIsReadByTheMigrationPathAndStampedCurrent(@org.junit.jupiter.api.io.TempDir Path dir)
+            throws Exception {
+        Path index = dir.resolve("index.json");
+        Files.writeString(
                 index,
                 "{\"schemaVersion\":2,\"byProject\":{\"\":{\"/tmp/a.txt\":[{\"path\":\"/tmp/a.txt\",\"timestamp\":5,"
                         + "\"sizeBytes\":3,\"sha256\":\"sha\",\"reason\":\"DELETE\",\"label\":\"\"}]}}}");
-        java.util.List<com.editora.config.migration.ConfigLoadProblem> problems = new java.util.ArrayList<>();
+        List<ConfigLoadProblem> problems = new ArrayList<>();
 
-        HistoryStore read = com.editora.config.migration.ConfigMigrations.readVersioned(
-                index, mapper, new HistoryStore(), com.editora.config.migration.ConfigSchema.HISTORY, problems::add);
+        HistoryStore read =
+                ConfigMigrations.readVersioned(index, mapper, new HistoryStore(), ConfigSchema.HISTORY, problems::add);
 
         assertEquals(List.of(), problems);
         assertEquals(4, HistoryStore.SCHEMA_VERSION);
@@ -114,13 +124,11 @@ class HistoryStoreTest {
         assertEquals(false, row.hasEncoding(), "an older row keeps today's restore behaviour");
         assertEquals(
                 List.of(),
-                List.copyOf(java.nio.file.Files.list(dir)
-                        .filter(p -> !p.equals(index))
-                        .toList()));
+                List.copyOf(Files.list(dir).filter(p -> !p.equals(index)).toList()));
     }
 
-    private static java.util.Set<String> fieldNames(com.fasterxml.jackson.databind.JsonNode node) {
-        java.util.Set<String> names = new java.util.HashSet<>();
+    private static Set<String> fieldNames(JsonNode node) {
+        Set<String> names = new HashSet<>();
         node.fieldNames().forEachRemaining(names::add);
         return names;
     }

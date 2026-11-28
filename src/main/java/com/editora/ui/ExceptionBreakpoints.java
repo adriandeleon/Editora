@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -9,7 +10,9 @@ import java.util.Set;
 
 import com.editora.config.ExceptionBreakpoint;
 import com.editora.dap.DapModels;
+import com.editora.dap.DebugLanguages;
 import com.editora.dap.ExceptionFilterCatalog;
+import com.editora.dap.PythonExceptionTypes;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -125,19 +128,19 @@ final class ExceptionBreakpoints {
     /**
      * The exception types each language's adapter can be told to stop on in place of its thrown-exception filter
      * ({@code language → types}), so that it does not stop on every exception the program throws for Editora to check
-     * (perf review 2026-11-23, D1): debugpy's {@code exceptionOptions}, when every enabled Python exception breakpoint
+     *: debugpy's {@code exceptionOptions}, when every enabled Python exception breakpoint
      * names builtin types only ({@link com.editora.dap.PythonExceptionTypes#typesOf}). The check after each stop stays
      * (an exact type, a condition, an excluded type). Other adapters cannot be told a type: java-debug reads no
      * {@code exceptionOptions}, and its own type list (a global debug setting) narrows the Uncaught choice too.
      */
     static Map<String, List<String>> adapterTypes(List<ExceptionBreakpoint> all) {
         Map<String, List<String>> out = new LinkedHashMap<>();
-        Set<String> cannot = new java.util.HashSet<>();
+        Set<String> cannot = new HashSet<>();
         for (ExceptionBreakpoint b : all) {
             if (!b.enabled() || !PYTHON.equals(b.language()) || cannot.contains(b.language())) {
                 continue;
             }
-            List<String> types = com.editora.dap.PythonExceptionTypes.typesOf(b.type());
+            List<String> types = PythonExceptionTypes.typesOf(b.type());
             if (types == null) {
                 cannot.add(b.language());
                 out.remove(b.language());
@@ -151,7 +154,7 @@ final class ExceptionBreakpoints {
     }
 
     /** The language whose adapter (debugpy) is told exception types. */
-    private static final String PYTHON = com.editora.dap.DebugLanguages.PYTHON.id();
+    private static final String PYTHON = DebugLanguages.PYTHON.id();
 
     /** A picker row's text: the type (any, when blank) and the condition, if there is one. */
     static String label(ExceptionBreakpoint b, String anyType) {

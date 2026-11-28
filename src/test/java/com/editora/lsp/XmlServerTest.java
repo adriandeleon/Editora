@@ -1,14 +1,25 @@
 package com.editora.lsp;
 
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
+import com.google.gson.JsonParser;
+import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.DocumentLink;
+import org.eclipse.lsp4j.DocumentLinkOptions;
+import org.eclipse.lsp4j.Location;
+import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.ServerCapabilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -18,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The pure parts of {@link XmlServer} (XML review A7, A8, A10, B5, B10, D6). */
+/** The pure parts of {@link XmlServer}. */
 class XmlServerTest {
 
     @TempDir
@@ -88,7 +99,7 @@ class XmlServerTest {
         var xml = LanguageServerSession.clientCapabilities("xml").getWorkspace().getExecuteCommand();
         assertNotNull(xml);
         assertEquals(Boolean.TRUE, xml.getDynamicRegistration());
-        // the pom server is lemminx too: without it "XML: Revalidate File" could not run on a pom (review 2, D15)
+        // the pom server is lemminx too: without it "XML: Revalidate File" could not run on a pom
         var pom = LanguageServerSession.clientCapabilities("maven-pom")
                 .getWorkspace()
                 .getExecuteCommand();
@@ -109,10 +120,9 @@ class XmlServerTest {
 
     @Test
     void theAssociateCommandsTextDocumentEditBecomesAWorkspaceEdit() {
-        var json =
-                com.google.gson.JsonParser.parseString("{\"textDocument\":{\"version\":1,\"uri\":\"file:///p/n.xml\"},"
-                        + "\"edits\":[{\"range\":{\"start\":{\"line\":1,\"character\":7},\"end\":{\"line\":1,\"character\":7}},"
-                        + "\"newText\":\" xsi:noNamespaceSchemaLocation=\\\"note.xsd\\\"\"}]}");
+        var json = JsonParser.parseString("{\"textDocument\":{\"version\":1,\"uri\":\"file:///p/n.xml\"},"
+                + "\"edits\":[{\"range\":{\"start\":{\"line\":1,\"character\":7},\"end\":{\"line\":1,\"character\":7}},"
+                + "\"newText\":\" xsi:noNamespaceSchemaLocation=\\\"note.xsd\\\"\"}]}");
         var edit = XmlServer.associateEdit(json);
         assertNotNull(edit);
         var change = edit.getDocumentChanges().get(0).getLeft();
@@ -122,7 +132,7 @@ class XmlServerTest {
                 " xsi:noNamespaceSchemaLocation=\"note.xsd\"",
                 change.getEdits().get(0).getLeft().getNewText());
         assertNull(XmlServer.associateEdit(null));
-        assertNull(XmlServer.associateEdit(com.google.gson.JsonParser.parseString("{\"x\":1}")));
+        assertNull(XmlServer.associateEdit(JsonParser.parseString("{\"x\":1}")));
     }
 
     @Test
@@ -184,7 +194,7 @@ class XmlServerTest {
         Files.writeString(base, "<xsl:stylesheet/>");
         String doc = dir.resolve("main.xsl").toUri().toString();
         String target = XmlServer.resolveInclude(doc, "common/base file.xsl", WireUris.LOCAL);
-        assertEquals(base.toUri(), java.net.URI.create(target));
+        assertEquals(base.toUri(), URI.create(target));
         assertNull(XmlServer.resolveInclude(doc, "common/missing.xsl", WireUris.LOCAL), "no such file");
         assertNull(XmlServer.resolveInclude(doc, "https://example.com/a.xsl", WireUris.LOCAL), "a web address");
     }
@@ -199,22 +209,20 @@ class XmlServerTest {
         Files.writeString(lib, "<xsl:stylesheet/>");
         Path chap = Files.writeString(dir.resolve("chap.xml"), "<chapter/>");
         String doc = dir.resolve("main.xsl").toUri().toString();
-        assertEquals(
-                lib.toUri(), java.net.URI.create(XmlServer.resolveInclude(doc, "sub%20dir/lib.xsl", WireUris.LOCAL)));
-        assertEquals(
-                lib.toUri(), java.net.URI.create(XmlServer.resolveInclude(doc, "sub dir/lib.xsl", WireUris.LOCAL)));
+        assertEquals(lib.toUri(), URI.create(XmlServer.resolveInclude(doc, "sub%20dir/lib.xsl", WireUris.LOCAL)));
+        assertEquals(lib.toUri(), URI.create(XmlServer.resolveInclude(doc, "sub dir/lib.xsl", WireUris.LOCAL)));
         assertEquals(
                 lib.toUri(),
-                java.net.URI.create(XmlServer.resolveInclude(doc, lib.toUri().toString(), WireUris.LOCAL)),
+                URI.create(XmlServer.resolveInclude(doc, lib.toUri().toString(), WireUris.LOCAL)),
                 "a file: URI");
         assertEquals(
                 chap.toUri(),
-                java.net.URI.create(XmlServer.resolveInclude(doc, "chap.xml#xpointer(/chapter)", WireUris.LOCAL)),
+                URI.create(XmlServer.resolveInclude(doc, "chap.xml#xpointer(/chapter)", WireUris.LOCAL)),
                 "without its fragment");
         assertNull(XmlServer.resolveInclude(doc, "http://example.com/lib.xsl", WireUris.LOCAL));
         assertNull(XmlServer.resolveInclude(doc, "file:lib.xsl", WireUris.LOCAL), "an opaque file: URI");
         assertNull(XmlServer.resolveInclude(doc, "missing.xsl", WireUris.LOCAL));
-        assertEquals(dir.resolve("missing.xsl").toUri(), java.net.URI.create(XmlServer.includeUri(doc, "missing.xsl")));
+        assertEquals(dir.resolve("missing.xsl").toUri(), URI.create(XmlServer.includeUri(doc, "missing.xsl")));
 
         String book = "<book>\n  <include xmlns=\"http://www.w3.org/2001/XInclude\" href=\"chap.xml\"/>\n"
                 + "  <include href=\"other.xml\"/>\n</book>\n";
@@ -233,31 +241,29 @@ class XmlServerTest {
         assertEquals("xml", d.getSource());
         assertEquals(root, d.getRange());
 
-        var generate =
-                new org.eclipse.lsp4j.CodeAction("Generate 'config.xsd' and bind with xsi:noNamespaceSchemaLocation");
+        var generate = new CodeAction("Generate 'config.xsd' and bind with xsi:noNamespaceSchemaLocation");
         generate.setDiagnostics(List.of(d));
         assertTrue(XmlServer.generatesGrammar(generate));
-        var wizard = new org.eclipse.lsp4j.CodeAction("Bind to existing grammar/schema");
+        var wizard = new CodeAction("Bind to existing grammar/schema");
         wizard.setDiagnostics(List.of(d));
-        wizard.setCommand(new org.eclipse.lsp4j.Command("Bind", XmlServer.BINDING_WIZARD));
+        wizard.setCommand(new Command("Bind", XmlServer.BINDING_WIZARD));
         assertFalse(XmlServer.generatesGrammar(wizard));
-        assertFalse(XmlServer.generatesGrammar(new org.eclipse.lsp4j.CodeAction("Minify XML")));
-        assertFalse(XmlServer.generatesGrammar(new org.eclipse.lsp4j.Command("x", "y")));
+        assertFalse(XmlServer.generatesGrammar(new CodeAction("Minify XML")));
+        assertFalse(XmlServer.generatesGrammar(new Command("x", "y")));
     }
 
     /** XML/pom review 3, C24: the generate fix that binds with a DOCTYPE, by lemminx's resolver id or its title. */
     @Test
     void theDoctypeGenerateFixIsKnownByItsResolverOrTitle() {
-        var unresolved = new org.eclipse.lsp4j.CodeAction("Generate 'a.dtd' and bind with DOCTYPE");
+        var unresolved = new CodeAction("Generate 'a.dtd' and bind with DOCTYPE");
         assertTrue(XmlServer.bindsWithDoctype(unresolved));
-        var byData = new org.eclipse.lsp4j.CodeAction("Generate");
-        byData.setData(java.util.Map.of(
+        var byData = new CodeAction("Generate");
+        byData.setData(Map.of(
                 "participantId",
                 "org.eclipse.lemminx.extensions.contentmodel.participants.codeactions.nogrammarconstraints"
                         + ".GenerateDocTypeCodeActionResolver"));
         assertTrue(XmlServer.bindsWithDoctype(byData));
-        assertFalse(XmlServer.bindsWithDoctype(
-                new org.eclipse.lsp4j.CodeAction("Generate 'a.dtd' and bind with xml-model")));
+        assertFalse(XmlServer.bindsWithDoctype(new CodeAction("Generate 'a.dtd' and bind with xml-model")));
         assertFalse(XmlServer.bindsWithDoctype(null));
     }
 
@@ -283,7 +289,7 @@ class XmlServerTest {
         Path there = Files.writeString(dir.resolve("note.xsd"), "<xs:schema/>");
         var found = XmlServer.linkTarget(there.toUri().toString(), WireUris.LOCAL);
         assertNotNull(found.location());
-        assertEquals(there.toUri(), java.net.URI.create(found.location().getUri()));
+        assertEquals(there.toUri(), URI.create(found.location().getUri()));
         var missing = XmlServer.linkTarget(dir.resolve("inc/nochap.xml").toUri().toString(), WireUris.LOCAL);
         assertNull(missing.location());
         assertEquals("nochap.xml", missing.missing());
@@ -303,16 +309,13 @@ class XmlServerTest {
         String abs = lib.toAbsolutePath().toString().replace('\\', '/');
         assertEquals(
                 lib.toUri(),
-                java.net.URI.create(XmlServer.resolveInclude(
+                URI.create(XmlServer.resolveInclude(
                         doc, "file://localhost" + (abs.startsWith("/") ? "" : "/") + abs, WireUris.LOCAL)),
                 "RFC 8089's local host");
+        assertEquals(lib.toUri(), URI.create(XmlServer.resolveInclude(doc, "lib.xsl?v=1", WireUris.LOCAL)), "a query");
         assertEquals(
                 lib.toUri(),
-                java.net.URI.create(XmlServer.resolveInclude(doc, "lib.xsl?v=1", WireUris.LOCAL)),
-                "a query");
-        assertEquals(
-                lib.toUri(),
-                java.net.URI.create(XmlServer.resolveInclude(doc, "lib.xsl?v=1#frag", WireUris.LOCAL)),
+                URI.create(XmlServer.resolveInclude(doc, "lib.xsl?v=1#frag", WireUris.LOCAL)),
                 "a query and a fragment");
 
         String xi = "<doc xmlns:xi=\"http://www.w3.org/2001/XInclude\">\n"
@@ -323,9 +326,9 @@ class XmlServerTest {
     /** XML/pom review 4, C33: the XSD generate fixes, and a root element in a namespace. */
     @Test
     void theXsdGenerateFixesAreLeftOutForANamespacedRoot() {
-        var xsi = new org.eclipse.lsp4j.CodeAction("Generate 'note.xsd' and bind with xsi:noNamespaceSchemaLocation");
-        var model = new org.eclipse.lsp4j.CodeAction("Generate 'note.xsd' and bind with xml-model");
-        var byData = new org.eclipse.lsp4j.CodeAction("Generate");
+        var xsi = new CodeAction("Generate 'note.xsd' and bind with xsi:noNamespaceSchemaLocation");
+        var model = new CodeAction("Generate 'note.xsd' and bind with xml-model");
+        var byData = new CodeAction("Generate");
         byData.setData(Map.of(
                 "participantId",
                 "org.eclipse.lemminx.extensions.contentmodel.participants.codeactions.nogrammarconstraints"
@@ -333,10 +336,8 @@ class XmlServerTest {
         assertTrue(XmlServer.generatesXsd(xsi));
         assertTrue(XmlServer.generatesXsd(model));
         assertTrue(XmlServer.generatesXsd(byData));
-        assertFalse(
-                XmlServer.generatesXsd(new org.eclipse.lsp4j.CodeAction("Generate 'note.dtd' and bind with DOCTYPE")));
-        assertFalse(
-                XmlServer.generatesXsd(new org.eclipse.lsp4j.CodeAction("Generate 'note.rng' and bind with RelaxNG")));
+        assertFalse(XmlServer.generatesXsd(new CodeAction("Generate 'note.dtd' and bind with DOCTYPE")));
+        assertFalse(XmlServer.generatesXsd(new CodeAction("Generate 'note.rng' and bind with RelaxNG")));
         assertFalse(XmlServer.generatesXsd(null));
 
         assertTrue(rootNs("<?xml version=\"1.0\"?>\n<note xmlns=\"urn:example:note\">\n  <to/>\n</note>"));
@@ -360,7 +361,7 @@ class XmlServerTest {
         Path dtd = dir.resolve("gone.dtd");
         Path xml = dir.resolve("note.xml");
         Path closed = dir.resolve("closed.rng");
-        var open = java.util.Set.of(LspManager.uri(xsd), LspManager.uri(dtd), LspManager.uri(xml));
+        var open = Set.of(LspManager.uri(xsd), LspManager.uri(dtd), LspManager.uri(xml));
         var picked = LspFileWatching.openGrammarChanges(
                 List.of(
                         new LspManager.WatchedFile(xsd, LspManager.WatchedKind.CHANGED),
@@ -376,8 +377,8 @@ class XmlServerTest {
     private record Served(LanguageServerSession session, FakeLanguageServer fake, String uri) {}
 
     private static Served served(Path file, String text) {
-        var caps = new org.eclipse.lsp4j.ServerCapabilities();
-        caps.setDocumentLinkProvider(new org.eclipse.lsp4j.DocumentLinkOptions(false));
+        var caps = new ServerCapabilities();
+        caps.setDocumentLinkProvider(new DocumentLinkOptions(false));
         var spec = new LspServerRegistry.ServerSpec(XmlServer.SERVER_ID, List.of("lemminx"), List.of());
         var session = new LanguageServerSession(spec, file.getParent(), d -> {}, (type, message) -> {});
         var fake = new FakeLanguageServer();
@@ -387,10 +388,10 @@ class XmlServerTest {
         return new Served(session, fake, uri);
     }
 
-    private static List<? extends org.eclipse.lsp4j.Location> definitionAt(Served s, Position pos, List<String> missing)
+    private static List<? extends Location> definitionAt(Served s, Position pos, List<String> missing)
             throws Exception {
-        var found = XmlServer.definition(s.session(), s.uri(), pos, missing::add)
-                .get(30, java.util.concurrent.TimeUnit.SECONDS);
+        var found =
+                XmlServer.definition(s.session(), s.uri(), pos, missing::add).get(30, TimeUnit.SECONDS);
         assertTrue(found.isLeft(), "answered as locations");
         return found.getLeft();
     }
@@ -402,9 +403,8 @@ class XmlServerTest {
     @Test
     void aLinkToTheElementsOtherTagFallsToTheGrammarDeclaration(@TempDir Path dir) throws Exception {
         Served s = served(dir.resolve("doc.xml"), "<root>\n</root>\n");
-        s.fake().definitionLinksResponse =
-                List.of(new org.eclipse.lsp4j.LocationLink(s.uri(), range(1, 0, 7), range(1, 2, 6)));
-        var declared = new org.eclipse.lsp4j.Location("file:///schemas/doc.xsd", range(3, 0, 0));
+        s.fake().definitionLinksResponse = List.of(new LocationLink(s.uri(), range(1, 0, 7), range(1, 2, 6)));
+        var declared = new Location("file:///schemas/doc.xsd", range(3, 0, 0));
         s.fake().typeDefinitionResponse = List.of(declared);
 
         assertEquals(List.of(declared), definitionAt(s, new Position(0, 2), new ArrayList<>()));
@@ -414,13 +414,13 @@ class XmlServerTest {
     @Test
     void aLinkElsewhereOrWithoutASelectionRangeIsTheAnswer(@TempDir Path dir) throws Exception {
         Served s = served(dir.resolve("doc.xml"), "<root>\n</root>\n");
-        var elsewhere = new org.eclipse.lsp4j.LocationLink();
+        var elsewhere = new LocationLink();
         elsewhere.setTargetUri("file:///schemas/doc.xsd");
         elsewhere.setTargetRange(range(4, 0, 9));
-        s.fake().definitionLinksResponse = new ArrayList<>(java.util.Arrays.asList(elsewhere, null));
+        s.fake().definitionLinksResponse = new ArrayList<>(Arrays.asList(elsewhere, null));
 
         var found = XmlServer.definition(s.session(), s.uri(), new Position(0, 2), m -> {})
-                .get(30, java.util.concurrent.TimeUnit.SECONDS);
+                .get(30, TimeUnit.SECONDS);
 
         assertTrue(found.isRight(), "the server's own answer stands");
         assertEquals(elsewhere, found.getRight().get(0));
@@ -430,11 +430,11 @@ class XmlServerTest {
     @Test
     void aLocationWithoutARangeIsNotTheOtherTag(@TempDir Path dir) throws Exception {
         Served s = served(dir.resolve("doc.xml"), "<root>\n</root>\n");
-        var noRange = new org.eclipse.lsp4j.Location();
+        var noRange = new Location();
         noRange.setUri(s.uri());
-        var noUri = new org.eclipse.lsp4j.Location();
+        var noUri = new Location();
         noUri.setRange(range(1, 2, 6));
-        s.fake().definitionResponse = new ArrayList<>(java.util.Arrays.asList(noRange, noUri, null));
+        s.fake().definitionResponse = new ArrayList<>(Arrays.asList(noRange, noUri, null));
 
         assertEquals(3, definitionAt(s, new Position(0, 2), new ArrayList<>()).size());
         assertTrue(s.fake().typeDefinitions.isEmpty(), "a target in no known document is no paired tag");
@@ -481,7 +481,7 @@ class XmlServerTest {
         var found = definitionAt(s, new Position(1, 22), new ArrayList<>());
 
         assertEquals(1, found.size());
-        assertEquals(lib, Path.of(java.net.URI.create(found.get(0).getUri())));
+        assertEquals(lib, Path.of(URI.create(found.get(0).getUri())));
         assertNull(XmlServer.missingInclude(s.session(), s.uri(), new Position(1, 22)), "it exists");
     }
 

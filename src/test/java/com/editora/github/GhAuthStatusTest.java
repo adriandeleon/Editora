@@ -1,6 +1,7 @@
 package com.editora.github;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +21,7 @@ class GhAuthStatusTest {
         assertEquals(GhAuthStatus.State.SIGNED_IN, p.state());
         assertEquals(List.of("github.com"), p.hosts());
         assertEquals("", p.detail());
-        assertEquals(java.util.Map.of("github.com", "octocat"), p.accounts(), "the login gh uses there");
+        assertEquals(Map.of("github.com", "octocat"), p.accounts(), "the login gh uses there");
     }
 
     /** G1: with no network gh still knows the account; that is "could not check", not "not logged in". */
@@ -72,7 +73,7 @@ class GhAuthStatusTest {
 
         assertEquals(GhAuthStatus.State.SIGNED_IN, p.state());
         assertEquals(List.of("ghe.corp.example"), p.hosts());
-        assertEquals(java.util.Map.of(), p.accounts(), "gh named no login: none is made up");
+        assertEquals(Map.of(), p.accounts(), "gh named no login: none is made up");
         // G10: the refused host is remembered, so a repository on it is told to refresh gh's token there.
         assertEquals(List.of("github.com"), p.rejected());
     }

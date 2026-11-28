@@ -1,19 +1,30 @@
 package com.editora.ui;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.ProviderMismatchException;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 
+import com.editora.search.Globs;
+import com.editora.search.Ripgrep;
 import com.editora.search.SearchQuery;
 import com.editora.search.SearchService;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,7 +47,7 @@ class SearchServiceLifecycleFxTest {
         SearchService service = new SearchService();
         try {
             CountDownLatch delivered = new CountDownLatch(1);
-            var outcome = new java.util.concurrent.atomic.AtomicReference<SearchService.Outcome>();
+            var outcome = new AtomicReference<SearchService.Outcome>();
             service.search(
                     new SearchQuery("hit", false, false, false),
                     null,
@@ -115,7 +126,7 @@ class SearchServiceLifecycleFxTest {
         service.setBackend(false, List.of(), false);
         try {
             CountDownLatch delivered = new CountDownLatch(1);
-            var outcome = new java.util.concurrent.atomic.AtomicReference<SearchService.Outcome>();
+            var outcome = new AtomicReference<SearchService.Outcome>();
             service.search(new SearchQuery("needle", false, false, false), dir, Map.of(first, "no matches"), result -> {
                 outcome.set(result);
                 delivered.countDown();
@@ -160,7 +171,7 @@ class SearchServiceLifecycleFxTest {
 
     /**
      * A file over 2 MB is skipped, as ripgrep's {@code --max-filesize} skips it, without marking the result cut:
-     * a built bundle made every walker search in a JavaScript project end "(truncated)" (JS review E106).
+     * a built bundle made every walker search in a JavaScript project end "(truncated)".
      */
     @Test
     void skippedOversizeFileLeavesTheResultComplete(@TempDir Path dir) throws Exception {
@@ -169,7 +180,7 @@ class SearchServiceLifecycleFxTest {
         service.setBackend(false, List.of(), false);
         try {
             CountDownLatch delivered = new CountDownLatch(1);
-            var outcome = new java.util.concurrent.atomic.AtomicReference<SearchService.Outcome>();
+            var outcome = new AtomicReference<SearchService.Outcome>();
             service.search(new SearchQuery("needle", false, false, false), dir, Map.of(), result -> {
                 outcome.set(result);
                 delivered.countDown();
@@ -189,7 +200,7 @@ class SearchServiceLifecycleFxTest {
         service.setBackend(false, List.of(), false);
         try {
             CountDownLatch delivered = new CountDownLatch(1);
-            var outcome = new java.util.concurrent.atomic.AtomicReference<SearchService.Outcome>();
+            var outcome = new AtomicReference<SearchService.Outcome>();
             service.search(new SearchQuery("needle", false, false, false), dir, Map.of(file, "needle"), result -> {
                 outcome.set(result);
                 delivered.countDown();
@@ -293,13 +304,13 @@ class SearchServiceLifecycleFxTest {
         service.setBackend(false, List.of(), false); // the Java walker, .gitignore off: only the globs prune
         try {
             CountDownLatch delivered = new CountDownLatch(1);
-            var outcome = new java.util.concurrent.atomic.AtomicReference<SearchService.Outcome>();
+            var outcome = new AtomicReference<SearchService.Outcome>();
             service.search(
                     new SearchQuery("needle", false, false, false),
                     dir,
                     Map.of(openUnderTarget, "needle"),
                     List.of(),
-                    com.editora.search.Globs.split("target, node_modules"),
+                    Globs.split("target, node_modules"),
                     result -> {
                         outcome.set(result);
                         delivered.countDown();
@@ -325,12 +336,12 @@ class SearchServiceLifecycleFxTest {
         service.setBackend(false, List.of(), false);
         try {
             CountDownLatch delivered = new CountDownLatch(1);
-            var outcome = new java.util.concurrent.atomic.AtomicReference<SearchService.Outcome>();
+            var outcome = new AtomicReference<SearchService.Outcome>();
             service.search(
                     new SearchQuery("needle", false, false, false),
                     dir,
                     Map.of(),
-                    com.editora.search.Globs.split("*.{js,ts}"),
+                    Globs.split("*.{js,ts}"),
                     List.of(),
                     result -> {
                         outcome.set(result);
@@ -349,7 +360,7 @@ class SearchServiceLifecycleFxTest {
         SearchService service = new SearchService();
         try {
             CountDownLatch delivered = new CountDownLatch(1);
-            var outcome = new java.util.concurrent.atomic.AtomicReference<SearchService.Outcome>();
+            var outcome = new AtomicReference<SearchService.Outcome>();
             service.search(
                     new SearchQuery("\\w+", true, true, false), null, Map.of(Path.of("a.txt"), "café"), result -> {
                         outcome.set(result);
@@ -375,7 +386,7 @@ class SearchServiceLifecycleFxTest {
     private static SearchService.Outcome searchAndWait(
             SearchService service, SearchQuery query, Path root, Map<Path, String> open) throws Exception {
         CountDownLatch delivered = new CountDownLatch(1);
-        var outcome = new java.util.concurrent.atomic.AtomicReference<SearchService.Outcome>();
+        var outcome = new AtomicReference<SearchService.Outcome>();
         Platform.runLater(() -> service.search(query, root, open, result -> {
             outcome.set(result);
             delivered.countDown();
@@ -387,19 +398,17 @@ class SearchServiceLifecycleFxTest {
     /** A12-15: rg exits 2 for one unreadable directory although it searched everything else. */
     @Test
     void ripgrepsResultSurvivesAnUnreadableDirectory(@TempDir Path root) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                com.editora.search.Ripgrep.detect(List.of("rg")), "ripgrep is not installed");
+        Assumptions.assumeTrue(Ripgrep.detect(List.of("rg")), "ripgrep is not installed");
         // Only ripgrep reads a .ignore file, so whether skipped.txt is listed says which backend answered.
         Files.writeString(root.resolve("a.txt"), "needle\n");
         Files.writeString(root.resolve("skipped.txt"), "needle\n");
         Files.writeString(root.resolve(".ignore"), "skipped.txt\n");
         Path locked = Files.createDirectories(root.resolve("locked"));
         Files.writeString(locked.resolve("b.txt"), "needle\n");
-        java.nio.file.attribute.PosixFileAttributeView view =
-                Files.getFileAttributeView(locked, java.nio.file.attribute.PosixFileAttributeView.class);
-        org.junit.jupiter.api.Assumptions.assumeTrue(view != null, "POSIX permissions");
-        view.setPermissions(java.util.Set.of());
-        org.junit.jupiter.api.Assumptions.assumeTrue(!Files.isReadable(locked), "running as root");
+        PosixFileAttributeView view = Files.getFileAttributeView(locked, PosixFileAttributeView.class);
+        Assumptions.assumeTrue(view != null, "POSIX permissions");
+        view.setPermissions(Set.of());
+        Assumptions.assumeTrue(!Files.isReadable(locked), "running as root");
         SearchService service = new SearchService();
         try {
             service.setBackend(true, List.of("rg"), true);
@@ -409,13 +418,13 @@ class SearchServiceLifecycleFxTest {
             assertTrue(outcome.truncated(), "and the result is flagged partial");
         } finally {
             service.shutdown();
-            view.setPermissions(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+            view.setPermissions(PosixFilePermissions.fromString("rwx------"));
         }
     }
 
     /** A path from another provider whose {@code equals} refuses a local path, as an SFTP path's does. */
     private static Path foreignPath(String shown, int hash) {
-        return (Path) java.lang.reflect.Proxy.newProxyInstance(
+        return (Path) Proxy.newProxyInstance(
                 Path.class.getClassLoader(),
                 new Class<?>[] {Path.class},
                 (proxy, method, args) -> switch (method.getName()) {
@@ -425,11 +434,11 @@ class SearchServiceLifecycleFxTest {
                         if (args[0] == proxy) {
                             yield true;
                         }
-                        throw new java.nio.file.ProviderMismatchException();
+                        throw new ProviderMismatchException();
                     }
                     case "getFileSystem" -> null; // anything but the default file system
                     case "toAbsolutePath", "normalize" -> proxy;
-                    case "relativize", "compareTo", "startsWith" -> throw new java.nio.file.ProviderMismatchException();
+                    case "relativize", "compareTo", "startsWith" -> throw new ProviderMismatchException();
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }
@@ -440,7 +449,7 @@ class SearchServiceLifecycleFxTest {
         Path local = root.resolve("a.txt");
         Files.writeString(local, "needle on disk\n");
         // Ordered by name and never hashed here, so the keys only meet inside the service.
-        Map<Path, String> open = new java.util.TreeMap<>(java.util.Comparator.comparing(Path::toString));
+        Map<Path, String> open = new TreeMap<>(Comparator.comparing(Path::toString));
         open.put(local, "needle in memory\n");
         // The same hash as the local key: the slot an immutable map probes, and so the equals it calls.
         open.put(foreignPath("sftp://host/remote.txt", local.hashCode()), "remote needle\n");

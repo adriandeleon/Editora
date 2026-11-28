@@ -1,6 +1,8 @@
 package com.editora.test;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -212,10 +214,10 @@ class JavaTestScannerTest {
                     void test_ログイン() {}
                 }
                 """;
-        java.util.List<JavaTestScanner.TestTarget> targets = JavaTestScanner.scan(src);
+        List<JavaTestScanner.TestTarget> targets = JavaTestScanner.scan(src);
         assertEquals("demo.GrößeTest", targets.get(0).className());
         assertEquals(
-                java.util.List.of("plainAscii", "größeIstKorrekt", "正常系_ログインできる", "test_ログイン"),
+                List.of("plainAscii", "größeIstKorrekt", "正常系_ログインできる", "test_ログイン"),
                 targets.stream()
                         .skip(1)
                         .map(JavaTestScanner.TestTarget::methodName)
@@ -268,7 +270,7 @@ class JavaTestScannerTest {
     }
 
     private static String at(int line) {
-        java.util.Map<Integer, JavaTestScanner.TestTarget> byLine = new java.util.HashMap<>();
+        Map<Integer, JavaTestScanner.TestTarget> byLine = new HashMap<>();
         for (JavaTestScanner.TestTarget t : JavaTestScanner.scan(MORE)) {
             byLine.putIfAbsent(t.line(), t);
         }
@@ -296,6 +298,6 @@ class JavaTestScannerTest {
         assertEquals("com.example.shelf.MoreTest", at(lineOf("class MoreTest")));
         assertEquals("com.example.shelf.MoreTest", at(lineOf("class MoreTest") + 1), "before the first test");
         assertNull(at(lineOf("import org.junit.jupiter.api.Test")), "outside the class");
-        assertNull(JavaTestScanner.targetAt(MORE, java.util.Map.of(), 3));
+        assertNull(JavaTestScanner.targetAt(MORE, Map.of(), 3));
     }
 }

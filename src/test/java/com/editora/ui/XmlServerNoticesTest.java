@@ -3,9 +3,11 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Supplier;
 
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorStatus;
+import com.editora.i18n.Messages;
 import com.editora.lsp.XmlSchemaCache;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Test;
@@ -19,14 +21,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * What lemminx says that only VS Code could act on, said the Editora way (XML review A13, B2), and the Doctor row
+ * What lemminx says that only VS Code could act on, said the Editora way, and the Doctor row
  * for its schema cache (D4).
  */
 class XmlServerNoticesTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static LspDiagnostic diagnostic(String code) {
@@ -63,7 +65,7 @@ class XmlServerNoticesTest {
     @Test
     void aBlockedDownloadIsSaidOnceUntilTheSettingsAreAppliedAgain() {
         XmlServerNotices notices = new XmlServerNotices();
-        java.util.function.Supplier<String> said = () -> "the file's own words";
+        Supplier<String> said = () -> "the file's own words";
         assertNull(notices.onDiagnostics(List.of(diagnostic("cvc-elt.1.a")), said));
         assertEquals(
                 "the file's own words",

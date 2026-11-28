@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -16,8 +17,12 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import javafx.animation.PauseTransition;
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.geometry.Point2D;
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
@@ -26,10 +31,13 @@ import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeCell;
+import javafx.scene.control.TreeView;
 import javafx.scene.image.Image;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ContextMenuEvent;
@@ -39,9 +47,12 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
@@ -57,6 +68,7 @@ import com.editora.editor.notes.NoteDraft;
 import com.editora.pdf.PdfExportService;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -167,7 +179,7 @@ class ProjectMapViewFxTest {
                 assertEquals(1, noteAdds.get());
 
                 @SuppressWarnings("unchecked")
-                TreeCell<Path> cell = ((javafx.scene.control.TreeView<Path>) FxTestSupport.field(panel, "tree"))
+                TreeCell<Path> cell = ((TreeView<Path>) FxTestSupport.field(panel, "tree"))
                         .getCellFactory()
                         .call(FxTestSupport.field(panel, "tree"));
                 FxTestSupport.call(cell, "updateItem", new Class<?>[] {Path.class, boolean.class}, readme, false);
@@ -220,8 +232,7 @@ class ProjectMapViewFxTest {
 
                 TextField filter = FxTestSupport.field(panel, "mapFilterField");
                 filter.setText("FileResult.java");
-                FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                        .stop();
+                FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
                 FxTestSupport.invoke(panel, "searchMap");
             });
 
@@ -245,8 +256,7 @@ class ProjectMapViewFxTest {
 
                 TextField filter = FxTestSupport.field(panel, "mapFilterField");
                 filter.clear();
-                FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                        .stop();
+                FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
                 FxTestSupport.invoke(panel, "searchMap");
             });
             // Review 3 B2: clearing keeps the place: the match stays selected and the folders that lead to it open.
@@ -260,7 +270,7 @@ class ProjectMapViewFxTest {
 
     /** Styles and sizes the open Map window as the app would, and lays it out. */
     private static void sizeMapWindow(ProjectPanel panel, double width, double height) {
-        javafx.stage.Stage window = panel.mapWindow().stage();
+        Stage window = panel.mapWindow().stage();
         window.getScene()
                 .getStylesheets()
                 .add(ProjectMapViewFxTest.class
@@ -276,14 +286,14 @@ class ProjectMapViewFxTest {
         PulseChecks.untilOnFx(condition, "timed out waiting for the FX state", Duration.ofSeconds(5));
     }
 
-    private static boolean hasStyleClass(javafx.scene.Node node, String styleClass) {
+    private static boolean hasStyleClass(Node node, String styleClass) {
         if (node == null) {
             return false;
         }
         if (node.getStyleClass().contains(styleClass)) {
             return true;
         }
-        return node instanceof javafx.scene.Parent parent
+        return node instanceof Parent parent
                 && parent.getChildrenUnmodifiable().stream().anyMatch(child -> hasStyleClass(child, styleClass));
     }
 
@@ -368,7 +378,7 @@ class ProjectMapViewFxTest {
                 mapView.resize(600, 320);
                 mapView.layout();
                 mapView.setRememberedFlow("LEFT_TO_RIGHT", ignored -> {});
-                List<Boolean> remembered = new java.util.ArrayList<>();
+                List<Boolean> remembered = new ArrayList<>();
                 mapView.setRememberedHideUnmatched(false, remembered::add);
 
                 Region surface = FxTestSupport.field(mapView, "surface");
@@ -456,8 +466,8 @@ class ProjectMapViewFxTest {
                 mapView.applyCss();
                 mapView.layout();
 
-                javafx.scene.shape.Rectangle probe = FxTestSupport.field(surface, "onAccentProbe");
-                assertEquals(javafx.scene.paint.Color.web("#ff00ff"), probe.getFill());
+                Rectangle probe = FxTestSupport.field(surface, "onAccentProbe");
+                assertEquals(Color.web("#ff00ff"), probe.getFill());
                 Object box = boxFor(surface, javaFile);
                 Image shot = surface.snapshot(null, null);
                 int x0 = (int) ((Number) FxTestSupport.call(box, "x", new Class<?>[] {})).doubleValue();
@@ -468,7 +478,7 @@ class ProjectMapViewFxTest {
                 boolean white = false;
                 for (int y = Math.max(0, y0); y < Math.min(shot.getHeight(), y0 + h); y++) {
                     for (int x = Math.max(0, x0 + 28); x < Math.min(shot.getWidth(), x0 + w); x++) {
-                        javafx.scene.paint.Color c = shot.getPixelReader().getColor(x, y);
+                        Color c = shot.getPixelReader().getColor(x, y);
                         ink |= c.getRed() > 0.85 && c.getGreen() < 0.3 && c.getBlue() > 0.85;
                         white |= c.getRed() > 0.97 && c.getGreen() > 0.97 && c.getBlue() > 0.97;
                     }
@@ -522,8 +532,8 @@ class ProjectMapViewFxTest {
                         .anyMatch(button -> "src".equals(button.getText())));
                 back.fire();
                 @SuppressWarnings("unchecked")
-                java.util.Optional<ProjectMapModel.Entry> selected = (java.util.Optional<ProjectMapModel.Entry>)
-                        FxTestSupport.call(surface, "selectedEntry", new Class<?>[0]);
+                Optional<ProjectMapModel.Entry> selected =
+                        (Optional<ProjectMapModel.Entry>) FxTestSupport.call(surface, "selectedEntry", new Class<?>[0]);
                 assertEquals(project, selected.orElseThrow().path());
 
                 // A click on the open folder's row only selects it; its chevron (the row's trailing edge)
@@ -1031,8 +1041,7 @@ class ProjectMapViewFxTest {
                         "the connector should meet the nearest preview edge");
                 assertEquals(file, preview.path());
                 assertTrue(preview.editor().getText().contains("value = 8"), "open-buffer content should win");
-                org.fxmisc.flowless.VirtualizedScrollPane<?> editorScroll =
-                        FxTestSupport.field(preview, "editorScroll");
+                VirtualizedScrollPane<?> editorScroll = FxTestSupport.field(preview, "editorScroll");
                 double contentWidth = editorScroll.totalWidthEstimateProperty().getValue();
                 assertTrue(
                         contentWidth <= editorScroll.getWidth(),
@@ -1040,20 +1049,20 @@ class ProjectMapViewFxTest {
                                 + contentWidth
                                 + " > "
                                 + editorScroll.getWidth());
-                // As tall as it can be where it covers least (review C7): here a little less than its 420.
+                // As tall as it can be where it covers least: here a little less than its 420.
                 assertTrue(
                         preview.getHeight() >= ProjectMapPreview.MIN_HEIGHT && preview.getHeight() <= 420,
                         () -> "height " + preview.getHeight());
-                javafx.scene.layout.BorderPane frame = FxTestSupport.field(preview, "frame");
+                BorderPane frame = FxTestSupport.field(preview, "frame");
                 assertSame(
                         FxTestSupport.field(preview, "textPane"),
                         frame.getCenter(),
                         "the text (with its note marks over it) rather than an image");
-                assertTrue(FxTestSupport.<javafx.scene.layout.StackPane>field(preview, "textPane")
+                assertTrue(FxTestSupport.<StackPane>field(preview, "textPane")
                         .getChildren()
                         .contains(editorScroll));
-                javafx.scene.control.Label readOnly = FxTestSupport.field(preview, "readOnly");
-                // A lock, named for screen readers and in its tooltip (review 3, C11), saying what a card is for: a
+                Label readOnly = FxTestSupport.field(preview, "readOnly");
+                // A lock, named for screen readers and in its tooltip, saying what a card is for: a
                 // glance, with Open to edit (Map explore round, position 12).
                 assertEquals(tr("project.map.preview.glance"), readOnly.getAccessibleText());
                 assertEquals(tr("project.map.preview.glance"), ControlNames.tipText(readOnly));
@@ -1062,7 +1071,7 @@ class ProjectMapViewFxTest {
                 assertTrue((double) FxTestSupport.field(preview, "contentZoom") > 1.0);
 
                 preview.relocate(40, 40);
-                mapView.layout(); // connectors are drawn once per pulse, at its layout pass (review 3, D5)
+                mapView.layout(); // connectors are drawn once per pulse, at its layout pass
                 Object movedConnector = connectors.get(file);
                 assertTrue(
                         Math.abs((double) FxTestSupport.call(movedConnector, "endX", new Class<?>[0]) - initialEndX)
@@ -1242,9 +1251,9 @@ class ProjectMapViewFxTest {
                 Region grip = FxTestSupport.field(card, "resizeGrip");
                 assertEquals(18, grip.getWidth(), 0.001, "the resize handle must not cover the editable note body");
                 assertEquals(18, grip.getHeight(), 0.001, "the resize handle must only occupy the lower corner");
-                javafx.scene.layout.VBox notes = FxTestSupport.field(card, "notes");
-                javafx.scene.control.TextArea editor = (javafx.scene.control.TextArea) notes.getChildren().stream()
-                        .filter(javafx.scene.control.TextArea.class::isInstance) // after its heading (review C14)
+                VBox notes = FxTestSupport.field(card, "notes");
+                TextArea editor = (TextArea) notes.getChildren().stream()
+                        .filter(TextArea.class::isInstance) // after its heading
                         .findFirst()
                         .orElseThrow();
                 assertTrue(editor.isEditable());
@@ -1349,8 +1358,7 @@ class ProjectMapViewFxTest {
 
                     if (flow == ProjectMapView.FlowDirection.TOP_TO_BOTTOM
                             || flow == ProjectMapView.FlowDirection.BOTTOM_TO_TOP) {
-                        org.fxmisc.flowless.VirtualizedScrollPane<?> editorScroll =
-                                FxTestSupport.field(preview, "editorScroll");
+                        VirtualizedScrollPane<?> editorScroll = FxTestSupport.field(preview, "editorScroll");
                         double contentWidth =
                                 editorScroll.totalWidthEstimateProperty().getValue();
                         assertTrue(
@@ -1422,7 +1430,7 @@ class ProjectMapViewFxTest {
                                 tr("project.map.preview.pin.menu"), // pin it
                                 tr("project.map.preview.moveToFreeSpace")),
                         ProjectMapPreview.flatten(menu.getItems()).stream()
-                                .filter(item -> !(item instanceof javafx.scene.control.SeparatorMenuItem))
+                                .filter(item -> !(item instanceof SeparatorMenuItem))
                                 .map(MenuItem::getText)
                                 .toList());
                 menuItem(menu, tr("editmenu.addBookmark")).fire();
@@ -2062,8 +2070,7 @@ class ProjectMapViewFxTest {
 
     @SuppressWarnings("unchecked")
     private static Path selectedPath(Region surface) {
-        return ((java.util.Optional<ProjectMapModel.Entry>)
-                        FxTestSupport.call(surface, "selectedEntry", new Class<?>[0]))
+        return ((Optional<ProjectMapModel.Entry>) FxTestSupport.call(surface, "selectedEntry", new Class<?>[0]))
                 .orElseThrow()
                 .path();
     }
@@ -2186,7 +2193,7 @@ class ProjectMapViewFxTest {
         target.fireEvent(mouse(target, MouseEvent.MOUSE_RELEASED, toX, toY));
     }
 
-    private static MouseEvent mouse(Region target, javafx.event.EventType<MouseEvent> type, double x, double y) {
+    private static MouseEvent mouse(Region target, EventType<MouseEvent> type, double x, double y) {
         return new MouseEvent(
                 type,
                 x,

@@ -1,11 +1,14 @@
 package com.editora.ui;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * Says why java-debug refused a hot code replace when it gives no reason (Java debug review 2, B102). The JVM
+ * Says why java-debug refused a hot code replace when it gives no reason. The JVM
  * refuses classes compiled for a newer Java than its own, and java-debug passes that on as "Failed to redefine
  * classes: null". When the program's Java and the one the code was built for are known and differ, that is the
  * reason, and it is said so. Pure.
@@ -34,16 +37,15 @@ final class CodeReplaceJdk {
 
     /**
      * The major version of a runtime chip's label ({@code Java 25.0.1 (Corretto)} → 25), or null. A Java 8 chip reads
-     * {@code Java 1.8.0_402}: its major is the 8, not the 1 (review 3, C209).
+     * {@code Java 1.8.0_402}: its major is the 8, not the 1.
      */
     static @Nullable Integer programMajor(@Nullable String chip) {
         if (chip == null) {
             return null;
         }
-        java.util.regex.Matcher m = CHIP.matcher(chip);
+        Matcher m = CHIP.matcher(chip);
         return m.find() ? Integer.valueOf(m.group(1) != null ? m.group(1) : m.group(2)) : null;
     }
 
-    private static final java.util.regex.Pattern CHIP =
-            java.util.regex.Pattern.compile("^Java (?:1\\.(\\d{1,2})(?![\\d])|(\\d{1,3})(?![\\d]))");
+    private static final Pattern CHIP = Pattern.compile("^Java (?:1\\.(\\d{1,2})(?![\\d])|(\\d{1,3})(?![\\d]))");
 }

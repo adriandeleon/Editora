@@ -2,8 +2,20 @@ package com.editora;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.CodeSource;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
+import com.editora.perf.BlockingSites;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -93,7 +105,7 @@ public final class AppInfo {
      * the edition and the build time are in memory before the FX thread asks.
      */
     private static Properties readBuildInfo() {
-        com.editora.perf.BlockingSites.enter("AppInfo build-info");
+        BlockingSites.enter("AppInfo build-info");
         Properties props = new Properties();
         try (InputStream in = AppInfo.class.getResourceAsStream("/com/editora/build-info.properties")) {
             if (in != null) {
@@ -147,8 +159,7 @@ public final class AppInfo {
 
     /** Pure form of {@link #isSnapshot()}, for tests. */
     static boolean isSnapshot(String version) {
-        return version != null
-                && version.strip().toUpperCase(java.util.Locale.ROOT).endsWith(SNAPSHOT_SUFFIX);
+        return version != null && version.strip().toUpperCase(Locale.ROOT).endsWith(SNAPSHOT_SUFFIX);
     }
 
     /**
@@ -177,7 +188,7 @@ public final class AppInfo {
     // --- git identity of a development build ----------------------------------------------------------
 
     /** Hard cap on one {@code git rev-parse}; a wedged git must not stall the lookup thread for long. */
-    private static final java.time.Duration GIT_TIMEOUT = java.time.Duration.ofSeconds(2);
+    private static final Duration GIT_TIMEOUT = Duration.ofSeconds(2);
 
     private static final Object GIT_LOCK = new Object();
     private static java.util.concurrent.@Nullable CompletableFuture<String> gitCommit;
@@ -197,7 +208,7 @@ public final class AppInfo {
     }
 
     /** The lookup behind {@link #gitCommit()}: started once, on a daemon thread, and cached. Never fails. */
-    public static java.util.concurrent.CompletableFuture<String> gitCommitAsync() {
+    public static CompletableFuture<String> gitCommitAsync() {
         synchronized (GIT_LOCK) {
             if (gitCommit == null) {
                 gitCommit = lookup(() -> commitFrom(git("rev-parse", "--short", "HEAD")));
@@ -217,7 +228,7 @@ public final class AppInfo {
     }
 
     /** The lookup behind {@link #gitBranch()}: started once, on a daemon thread, and cached. Never fails. */
-    public static java.util.concurrent.CompletableFuture<String> gitBranchAsync() {
+    public static CompletableFuture<String> gitBranchAsync() {
         synchronized (GIT_LOCK) {
             if (gitBranch == null) {
                 gitBranch = lookup(() -> branchFrom(git("rev-parse", "--abbrev-ref", "HEAD")));
@@ -234,8 +245,8 @@ public final class AppInfo {
      * {@code git} inline on the FX thread, and read its output to EOF <em>before</em> the {@code waitFor}
      * that carried the timeout, so a git that never exited froze the window for good.
      */
-    static java.util.concurrent.CompletableFuture<String> lookup(java.util.function.Supplier<String> query) {
-        java.util.concurrent.CompletableFuture<String> future = new java.util.concurrent.CompletableFuture<>();
+    static CompletableFuture<String> lookup(Supplier<String> query) {
+        CompletableFuture<String> future = new CompletableFuture<>();
         Thread t = new Thread(
                 () -> {
                     try {
@@ -256,21 +267,20 @@ public final class AppInfo {
      * com.editora.process.ProcessRunner} (augmented PATH, parse-stable locale, closed stdin, an enforced
      * timeout). {@code null} when the build has no directory to ask about.
      */
-    private static com.editora.process.ProcessRunner.@Nullable Result git(String... args) {
-        java.nio.file.Path dir = checkoutDir(codeSource(), System.getProperty("java.home"));
+    private static ProcessRunner.@Nullable Result git(String... args) {
+        Path dir = checkoutDir(codeSource(), System.getProperty("java.home"));
         if (dir == null) {
             return null;
         }
-        java.util.List<String> argv = new java.util.ArrayList<>();
+        List<String> argv = new ArrayList<>();
         argv.add("git");
-        argv.addAll(java.util.List.of(args));
-        return com.editora.process.ProcessRunner.run(dir, GIT_TIMEOUT, argv);
+        argv.addAll(List.of(args));
+        return ProcessRunner.run(dir, GIT_TIMEOUT, argv);
     }
 
     private static java.net.@Nullable URL codeSource() {
         try {
-            java.security.CodeSource source =
-                    AppInfo.class.getProtectionDomain().getCodeSource();
+            CodeSource source = AppInfo.class.getProtectionDomain().getCodeSource();
             return source == null ? null : source.getLocation();
         } catch (RuntimeException e) {
             return null;
@@ -290,22 +300,22 @@ public final class AppInfo {
     static java.nio.file.@Nullable Path checkoutDir(java.net.@Nullable URL codeSource, String javaHome) {
         if (codeSource != null && "file".equalsIgnoreCase(codeSource.getProtocol())) {
             try {
-                java.nio.file.Path location = java.nio.file.Path.of(codeSource.toURI());
-                if (java.nio.file.Files.isDirectory(location)) {
+                Path location = Path.of(codeSource.toURI());
+                if (Files.isDirectory(location)) {
                     return location;
                 }
-                java.nio.file.Path parent = location.toAbsolutePath().getParent();
-                if (parent != null && java.nio.file.Files.isDirectory(parent)) {
+                Path parent = location.toAbsolutePath().getParent();
+                if (parent != null && Files.isDirectory(parent)) {
                     return parent;
                 }
-            } catch (java.net.URISyntaxException | RuntimeException e) {
+            } catch (URISyntaxException | RuntimeException e) {
                 // fall through to the runtime directory
             }
         }
         if (javaHome != null && !javaHome.isBlank()) {
             try {
-                java.nio.file.Path home = java.nio.file.Path.of(javaHome);
-                if (java.nio.file.Files.isDirectory(home)) {
+                Path home = Path.of(javaHome);
+                if (Files.isDirectory(home)) {
                     return home;
                 }
             } catch (RuntimeException e) {
@@ -316,7 +326,7 @@ public final class AppInfo {
     }
 
     /** The short hash in a {@code git rev-parse --short HEAD} result, or {@code ""}. Pure; unit-tested. */
-    static String commitFrom(com.editora.process.ProcessRunner.@Nullable Result result) {
+    static String commitFrom(ProcessRunner.@Nullable Result result) {
         if (result == null || !result.ok() || result.out() == null) {
             return "";
         }
@@ -326,7 +336,7 @@ public final class AppInfo {
     }
 
     /** The branch in a {@code git rev-parse --abbrev-ref HEAD} result, or {@code ""}. Pure; unit-tested. */
-    static String branchFrom(com.editora.process.ProcessRunner.@Nullable Result result) {
+    static String branchFrom(ProcessRunner.@Nullable Result result) {
         if (result == null || !result.ok() || result.out() == null) {
             return "";
         }

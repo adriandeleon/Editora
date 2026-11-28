@@ -1,7 +1,11 @@
 package com.editora.editorconfig;
 
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -51,10 +55,10 @@ class EditorConfigCharsetTest {
     void decodeKeepsContentWhenBomCharsetButNoBomOnDisk() {
         // .editorconfig may declare charset=utf-8-bom for a file that doesn't actually have a BOM yet.
         // decode must NOT strip the first 3 bytes in that case (that silently truncated real content).
-        byte[] noBom = "héllo".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] noBom = "héllo".getBytes(StandardCharsets.UTF_8);
         assertEquals("héllo", EditorConfigCharset.decode(noBom, "utf-8-bom"));
         // utf-16 declared but bytes are bare (no FF FE / FE FF) — first char must survive.
-        byte[] le = "A".getBytes(java.nio.charset.StandardCharsets.UTF_16LE);
+        byte[] le = "A".getBytes(StandardCharsets.UTF_16LE);
         assertEquals("A", EditorConfigCharset.decode(le, "utf-16le"));
     }
 
@@ -77,10 +81,10 @@ class EditorConfigCharsetTest {
     @Test
     void resolveNameThenDecodeRecoversLatin1WhereUtf8Mojibakes() {
         // The #435 core: a latin1-committed blob decoded as UTF-8 is mojibake; via resolveName+decode it's real.
-        byte[] bytes = "café".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        byte[] bytes = "café".getBytes(StandardCharsets.ISO_8859_1);
         String correct = EditorConfigCharset.decode(bytes, EditorConfigCharset.resolveName(bytes, "latin1"));
         assertEquals("café", correct);
-        String forcedUtf8 = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+        String forcedUtf8 = new String(bytes, StandardCharsets.UTF_8);
         assertFalse(forcedUtf8.contains("café"), "UTF-8 force-decode should mojibake: " + forcedUtf8);
     }
 
@@ -100,9 +104,7 @@ class EditorConfigCharsetTest {
         assertEquals(
                 "windows-1251", EditorConfigCharset.charsetFor("windows-1251").name());
         assertEquals("Shift_JIS", EditorConfigCharset.displayName("Shift_JIS"));
-        assertEquals(
-                "日本語",
-                new String(EditorConfigCharset.encode("日本語", "Shift_JIS"), java.nio.charset.Charset.forName("SJIS")));
+        assertEquals("日本語", new String(EditorConfigCharset.encode("日本語", "Shift_JIS"), Charset.forName("SJIS")));
         assertFalse(EditorConfigCharset.writesBom("Shift_JIS"));
         assertTrue(EditorConfigCharset.canEncode("Привет", "windows-1251"));
         assertFalse(EditorConfigCharset.canEncode("日本", "windows-1251"));
@@ -144,7 +146,7 @@ class EditorConfigCharsetTest {
     // --- lossless decode -----------------------------------------------------------------------------
 
     private static byte[] hex(String hex) {
-        return java.util.HexFormat.of().parseHex(hex);
+        return HexFormat.of().parseHex(hex);
     }
 
     private static void assertRoundTrips(byte[] bytes, String editorConfigCharset) {
@@ -157,7 +159,7 @@ class EditorConfigCharsetTest {
 
     @Test
     void validUtf8IsDecodedAsDeclared() {
-        byte[] bytes = "año café — 日本語\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] bytes = "año café — 日本語\n".getBytes(StandardCharsets.UTF_8);
         EditorConfigCharset.Decoded decoded = EditorConfigCharset.decodeLossless(bytes, null);
         assertEquals("año café — 日本語\n", decoded.text());
         assertEquals("utf-8", decoded.charset());
@@ -264,9 +266,8 @@ class EditorConfigCharsetTest {
 
     @Test
     void strictDecodeReportsMalformedInputInsteadOfReplacingIt() {
-        org.junit.jupiter.api.Assertions.assertThrows(
-                java.nio.charset.CharacterCodingException.class,
-                () -> EditorConfigCharset.decodeStrict(hex("61f16f"), "utf-8"));
+        Assertions.assertThrows(
+                CharacterCodingException.class, () -> EditorConfigCharset.decodeStrict(hex("61f16f"), "utf-8"));
     }
 
     @Test

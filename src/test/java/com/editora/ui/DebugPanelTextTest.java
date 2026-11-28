@@ -1,16 +1,22 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 import javafx.scene.input.KeyCode;
 
 import com.editora.dap.DapModels;
+import com.editora.i18n.Messages;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** The Debug panel's pure text and key decisions (review C2, C7, C15–C18, C20, C21). */
+/** The Debug panel's pure text and key decisions (C15–C18, C20, C21). */
 class DebugPanelTextTest {
 
     @Test
@@ -27,16 +33,15 @@ class DebugPanelTextTest {
 
     @Test
     void aFrameWithNoLineShowsNoLineNumber() {
-        java.nio.file.Path file = java.nio.file.Path.of("lib", "libc.so.6");
+        Path file = Path.of("lib", "libc.so.6");
         DapModels.StackFrameInfo nativeFrame = new DapModels.StackFrameInfo(1, "read", file, -1, 0);
-        DapModels.StackFrameInfo own =
-                new DapModels.StackFrameInfo(2, "main", java.nio.file.Path.of("Main.java"), 11, 1);
+        DapModels.StackFrameInfo own = new DapModels.StackFrameInfo(2, "main", Path.of("Main.java"), 11, 1);
         assertEquals("", DebugPanelText.lineSuffix(-1));
         assertEquals(":12", DebugPanelText.lineSuffix(11));
         assertEquals("libc.so.6", MapCallStack.where(nativeFrame), "not libc.so.6:0");
         assertEquals("Main.java:12", MapCallStack.where(own));
         DebugHistory history = new DebugHistory();
-        DebugHistory.Stop stop = history.newStop("breakpoint", java.time.LocalTime.NOON, 1, List.of(nativeFrame), 0);
+        DebugHistory.Stop stop = history.newStop("breakpoint", LocalTime.NOON, 1, List.of(nativeFrame), 0);
         assertEquals(false, DebugPanelText.historyEntry(stop).contains(":0"), DebugPanelText.historyEntry(stop));
         assertEquals(false, DebugPanelText.historyWhere(stop).contains(":0"), DebugPanelText.historyWhere(stop));
         assertEquals(false, DebugPanelText.historyBanner(stop).contains(":0)"), DebugPanelText.historyBanner(stop));
@@ -98,7 +103,7 @@ class DebugPanelTextTest {
     @Test
     void aStackTraceLineIsStyledAsALink() {
         var spans = DebugConsoleStyle.spans("hello\n\tat Main.main(Main.java:22)\n", "run-stderr");
-        List<String> styles = new java.util.ArrayList<>();
+        List<String> styles = new ArrayList<>();
         spans.forEach(s -> styles.add(s.getStyle() + "×" + s.getLength()));
         assertEquals(
                 List.of("[run-stderr]×7", "[run-stderr, console-link]×27"),
@@ -110,17 +115,13 @@ class DebugPanelTextTest {
     /** Review D109: the package manager an npm-script debug starts from is not listed beside the script. */
     @Test
     void thePackageManagerProcessIsNotListedBesideTheScript() {
-        var npm = new com.editora.dap.DapModels.ThreadInfo(0, "npm [95039]");
-        var srv = new com.editora.dap.DapModels.ThreadInfo(1, "srv.js [95077]");
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of(srv), DebugPanelText.visibleThreads(java.util.List.of(srv, npm), 1));
+        var npm = new DapModels.ThreadInfo(0, "npm [95039]");
+        var srv = new DapModels.ThreadInfo(1, "srv.js [95077]");
+        Assertions.assertEquals(List.of(srv), DebugPanelText.visibleThreads(List.of(srv, npm), 1));
         // Alone, or stopped in, it stays.
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of(npm), DebugPanelText.visibleThreads(java.util.List.of(npm), -1));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of(npm, srv), DebugPanelText.visibleThreads(java.util.List.of(srv, npm), 0));
-        org.junit.jupiter.api.Assertions.assertFalse(
-                DebugPanelText.isPackageManagerThread(new com.editora.dap.DapModels.ThreadInfo(2, "npm-check.js [7]")));
+        Assertions.assertEquals(List.of(npm), DebugPanelText.visibleThreads(List.of(npm), -1));
+        Assertions.assertEquals(List.of(npm, srv), DebugPanelText.visibleThreads(List.of(srv, npm), 0));
+        Assertions.assertFalse(DebugPanelText.isPackageManagerThread(new DapModels.ThreadInfo(2, "npm-check.js [7]")));
     }
 
     /** Review 2 C104: the one exception button says in its tooltip which exceptions stop the program. */
@@ -128,29 +129,25 @@ class DebugPanelTextTest {
     void theExceptionButtonTooltipNamesWhatStops() {
         String tr = "debugpanel.exceptions.tip";
         assertEquals(
-                com.editora.i18n.Messages.tr(tr, com.editora.i18n.Messages.tr("debugpanel.exceptions.off")),
-                DebugPanelText.exceptionsTip(false, false));
+                Messages.tr(tr, Messages.tr("debugpanel.exceptions.off")), DebugPanelText.exceptionsTip(false, false));
         assertEquals(
-                com.editora.i18n.Messages.tr(tr, com.editora.i18n.Messages.tr("debugpanel.exceptions.uncaught")),
+                Messages.tr(tr, Messages.tr("debugpanel.exceptions.uncaught")),
                 DebugPanelText.exceptionsTip(false, true));
         assertEquals(
-                com.editora.i18n.Messages.tr(tr, com.editora.i18n.Messages.tr("debugpanel.exceptions.caught")),
+                Messages.tr(tr, Messages.tr("debugpanel.exceptions.caught")),
                 DebugPanelText.exceptionsTip(true, false));
         assertEquals(
-                com.editora.i18n.Messages.tr(tr, com.editora.i18n.Messages.tr("debugpanel.exceptions.both")),
-                DebugPanelText.exceptionsTip(true, true));
+                Messages.tr(tr, Messages.tr("debugpanel.exceptions.both")), DebugPanelText.exceptionsTip(true, true));
     }
 
     @Test
     void aCallStackIsCopiedAsAJavaStackTraceReads() {
-        java.util.List<com.editora.dap.DapModels.StackFrameInfo> frames = java.util.List.of(
-                new com.editora.dap.DapModels.StackFrameInfo(
-                        1, "Main.work", java.nio.file.Path.of("/p/Main.java"), 11, 1),
-                new com.editora.dap.DapModels.StackFrameInfo(2, "Native.call", null, -1, 0),
-                new com.editora.dap.DapModels.StackFrameInfo(
-                        3, "Main.main", java.nio.file.Path.of("/p/Main.java"), 3, 1));
+        List<DapModels.StackFrameInfo> frames = List.of(
+                new DapModels.StackFrameInfo(1, "Main.work", Path.of("/p/Main.java"), 11, 1),
+                new DapModels.StackFrameInfo(2, "Native.call", null, -1, 0),
+                new DapModels.StackFrameInfo(3, "Main.main", Path.of("/p/Main.java"), 3, 1));
         assertEquals(
-                com.editora.i18n.Messages.tr("debugpanel.copiedStackThread", "main") + "\n"
+                Messages.tr("debugpanel.copiedStackThread", "main") + "\n"
                         + "    at Main.work(Main.java:12)\n"
                         + "    at Native.call\n"
                         + "    at Main.main(Main.java:4)\n",
@@ -175,8 +172,8 @@ class DebugPanelTextTest {
 
     @Test
     void aThreadsStateSaysWhyItIsSuspended() {
-        java.util.function.Function<String, String> key = reason ->
-                DebugPanelText.threadStateKey(new com.editora.dap.DapModels.ThreadStatus(1, "t", true, reason, false));
+        Function<String, String> key =
+                reason -> DebugPanelText.threadStateKey(new DapModels.ThreadStatus(1, "t", true, reason, false));
         assertEquals("debugpanel.thread.breakpoint", key.apply("breakpoint"));
         assertEquals("debugpanel.thread.method", key.apply("function breakpoint"));
         assertEquals("debugpanel.thread.field", key.apply("data breakpoint"));
@@ -184,18 +181,17 @@ class DebugPanelTextTest {
         assertEquals("debugpanel.thread.suspended", key.apply("goto"));
         assertEquals(
                 "debugpanel.thread.running",
-                DebugPanelText.threadStateKey(new com.editora.dap.DapModels.ThreadStatus(1, "t", false, "", false)));
+                DebugPanelText.threadStateKey(new DapModels.ThreadStatus(1, "t", false, "", false)));
     }
 
     @Test
     void aSuspendedJvmThreadIsListedAndARunningOneIsNot() {
         var rows = DebugPanelText.visibleThreadStatuses(List.of(
-                new com.editora.dap.DapModels.ThreadStatus(1, "main", false, "", false),
-                new com.editora.dap.DapModels.ThreadStatus(2, "Finalizer", false, "", false),
-                new com.editora.dap.DapModels.ThreadStatus(3, "Signal Dispatcher", true, "pause", false)));
+                new DapModels.ThreadStatus(1, "main", false, "", false),
+                new DapModels.ThreadStatus(2, "Finalizer", false, "", false),
+                new DapModels.ThreadStatus(3, "Signal Dispatcher", true, "pause", false)));
         assertEquals(
-                List.of(1, 3),
-                rows.stream().map(com.editora.dap.DapModels.ThreadStatus::id).toList());
+                List.of(1, 3), rows.stream().map(DapModels.ThreadStatus::id).toList());
     }
 
     @Test

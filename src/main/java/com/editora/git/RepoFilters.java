@@ -1,5 +1,6 @@
 package com.editora.git;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -8,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import com.editora.config.TrustStore;
 import com.editora.process.ProcessRunner;
@@ -18,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * The filter drivers a repository's own config defines, emptied in Git's background commands while its folder is
  * not trusted (see {@link GitSafety}). A {@code .git/config} that came with an extracted archive or a USB stick can
  * name any program as {@code filter.<name>.process}, and {@code .gitattributes} selects it: the gutter diff of a
- * changed file ran it (HN dry run, 2026-11-27). The user's global filters (Git LFS) are not touched, nor is a
+ * changed file ran it. The user's global filters (Git LFS) are not touched, nor is a
  * trusted folder's.
  *
  * <p>The names are read with {@code git config} (which runs nothing) once per repository and kept until its
@@ -75,10 +77,8 @@ final class RepoFilters {
                             GitService.commandFor(dir), "config", "--name-only", "--get-regexp", "^filter\\."),
                     GitSafety.BACKGROUND_ENV);
             return old.ok()
-                    ? Set.copyOf(GitSafety.localFilterNames(old.out()
-                            .lines()
-                            .map(l -> "local\t" + l)
-                            .collect(java.util.stream.Collectors.joining("\n"))))
+                    ? Set.copyOf(GitSafety.localFilterNames(
+                            old.out().lines().map(l -> "local\t" + l).collect(Collectors.joining("\n"))))
                     : Set.of();
         }
         return Set.of();
@@ -96,7 +96,7 @@ final class RepoFilters {
                             ? "/" + Files.getLastModifiedTime(worktree).toMillis()
                             : "";
                     return a.lastModifiedTime().toMillis() + ":" + a.size() + wt;
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     return "";
                 }
             }

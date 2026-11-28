@@ -1,5 +1,6 @@
 package com.editora.dap;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,7 @@ class MainClassParseTest {
         m.put("mainClass", mainClass);
         m.put("projectName", projectName);
         m.put("filePath", filePath);
-        return new java.util.ArrayList<>(List.of(m));
+        return new ArrayList<>(List.of(m));
     }
 
     @Test
@@ -82,7 +83,7 @@ class MainClassParseTest {
 
     @Test
     void severalMainClassesAreAllReturned() {
-        Object res = new java.util.ArrayList<>(List.of(
+        Object res = new ArrayList<>(List.of(
                 Map.of("mainClass", "demo.A", "projectName", "p", "filePath", "/p/A.java"),
                 Map.of("mainClass", "demo.B", "projectName", "p", "filePath", "/p/B.java")));
         assertEquals(
@@ -95,7 +96,7 @@ class MainClassParseTest {
     /** A missing field is null rather than a crash — the caller matches on mainClass and tolerates the rest. */
     @Test
     void aReplyMissingFieldsDoesNotThrow() {
-        Object res = new java.util.ArrayList<>(List.of(Map.of("mainClass", "demo.App")));
+        Object res = new ArrayList<>(List.of(Map.of("mainClass", "demo.App")));
         List<DapManager.MainClassOption> out = FxlessAccess.parseMainClasses(res);
         assertEquals("demo.App", out.get(0).mainClass());
         assertEquals(null, out.get(0).filePath());

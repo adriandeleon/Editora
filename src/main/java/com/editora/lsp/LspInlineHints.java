@@ -2,7 +2,9 @@ package com.editora.lsp;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
@@ -10,7 +12,12 @@ import javafx.application.Platform;
 import com.editora.lsp.LspManager.CodeLensKind;
 import com.editora.lsp.LspManager.CodeLensSpan;
 import com.editora.lsp.LspManager.InlayHintSpan;
+import org.eclipse.lsp4j.CodeLens;
+import org.eclipse.lsp4j.Command;
+import org.eclipse.lsp4j.InlayHint;
+import org.eclipse.lsp4j.InlayHintKind;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -37,10 +44,10 @@ final class LspInlineHints {
      * does something else (a "Run | Debug" lens), which is not shown: its command is the server's own
      * editor integration and nothing here could carry it out.
      */
-    static @Nullable CodeLensKind codeLensKind(org.eclipse.lsp4j.Command command) {
+    static @Nullable CodeLensKind codeLensKind(Command command) {
         String id = command == null || command.getCommand() == null
                 ? ""
-                : command.getCommand().toLowerCase(java.util.Locale.ROOT);
+                : command.getCommand().toLowerCase(Locale.ROOT);
         if (id.contains("implementation")) {
             return CodeLensKind.IMPLEMENTATIONS;
         }
@@ -48,12 +55,12 @@ final class LspInlineHints {
     }
 
     /** Pure: the lenses worth showing, as neutral spans in line order. */
-    static List<CodeLensSpan> codeLensSpans(List<org.eclipse.lsp4j.CodeLens> lenses) {
+    static List<CodeLensSpan> codeLensSpans(List<CodeLens> lenses) {
         List<CodeLensSpan> out = new ArrayList<>();
         if (lenses == null) {
             return out;
         }
-        for (org.eclipse.lsp4j.CodeLens lens : lenses) {
+        for (CodeLens lens : lenses) {
             if (lens == null || lens.getRange() == null || lens.getCommand() == null) {
                 continue;
             }
@@ -69,7 +76,7 @@ final class LspInlineHints {
                 out.add(new CodeLensSpan(start.getLine(), start.getCharacter(), title.strip(), kind));
             }
         }
-        out.sort(java.util.Comparator.comparingInt(CodeLensSpan::line).thenComparing(CodeLensSpan::kind));
+        out.sort(Comparator.comparingInt(CodeLensSpan::line).thenComparing(CodeLensSpan::kind));
         return out;
     }
 
@@ -126,14 +133,14 @@ final class LspInlineHints {
      * <p>So when {@code endLine + 1} would leave the document, the end becomes the true document end —
      * {@code Position(lastLine, lastLineLength)} — which still covers the last line in full.
      */
-    static org.eclipse.lsp4j.Range inclusiveLineRange(int startLine, int endLine, int lineCount, int lastLineLength) {
+    static Range inclusiveLineRange(int startLine, int endLine, int lineCount, int lastLineLength) {
         int lastLine = Math.max(0, lineCount - 1);
         int start = Math.min(Math.max(0, startLine), lastLine);
         int endExclusive = Math.max(start, Math.max(0, endLine)) + 1;
         Position end = endExclusive <= lastLine
                 ? new Position(endExclusive, 0)
                 : new Position(lastLine, Math.max(0, lastLineLength));
-        return new org.eclipse.lsp4j.Range(new Position(start, 0), end);
+        return new Range(new Position(start, 0), end);
     }
 
     /**
@@ -195,11 +202,11 @@ final class LspInlineHints {
      * {@code ...args:}); anything else is a type — jdtls, which sends no kind, labels a {@code var} with
      * {@code : int} and a lambda parameter with a bare {@code String}.
      */
-    static boolean isParameterHint(org.eclipse.lsp4j.InlayHintKind kind, String label) {
-        if (kind == org.eclipse.lsp4j.InlayHintKind.Parameter) {
+    static boolean isParameterHint(InlayHintKind kind, String label) {
+        if (kind == InlayHintKind.Parameter) {
             return true;
         }
-        if (kind == org.eclipse.lsp4j.InlayHintKind.Type) {
+        if (kind == InlayHintKind.Type) {
             return false;
         }
         String l = label == null ? "" : label.strip();
@@ -207,7 +214,7 @@ final class LspInlineHints {
     }
 
     /** Pure: an inlay hint's display label — the plain string, or its label parts joined. */
-    static String inlayLabel(org.eclipse.lsp4j.InlayHint h) {
+    static String inlayLabel(InlayHint h) {
         if (h.getLabel() == null) {
             return "";
         }

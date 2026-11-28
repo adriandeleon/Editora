@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
 import java.util.stream.Stream;
@@ -25,9 +26,9 @@ class ProjectMapMessagesTest {
      * Keys the code builds rather than spells out. The Map code navigation's are built from each {@code
      * MapCardLinks.Kind}'s stem; {@code ProjectMapNavigationTest} checks every kind's texts are in the catalog.
      */
-    private static final List<String> BUILT_FROM_A_PREFIX = java.util.stream.Stream.concat(
+    private static final List<String> BUILT_FROM_A_PREFIX = Stream.concat(
                     Stream.of("project.map.help.", "project.map.type.", "project.map.flow."),
-                    java.util.Arrays.stream(MapCardLinks.Kind.values())
+                    Arrays.stream(MapCardLinks.Kind.values())
                             .filter(kind -> kind != MapCardLinks.Kind.REFERENCES && kind != MapCardLinks.Kind.CALLERS)
                             .map(kind -> "project.map.links." + kind.stem + "."))
             .toList();

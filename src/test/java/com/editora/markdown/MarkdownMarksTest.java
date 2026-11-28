@@ -2,12 +2,14 @@ package com.editora.markdown;
 
 import java.util.List;
 
+import org.commonmark.Extension;
 import org.commonmark.ext.footnotes.FootnotesExtension;
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.html.HtmlRenderer;
 import org.commonmark.renderer.text.TextContentRenderer;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class MarkdownMarksTest {
 
     /** The parser the preview and the exports use for these marks: two-tilde strikethrough + the marks. */
-    private static final List<org.commonmark.Extension> EXT = List.of(
+    private static final List<Extension> EXT = List.of(
             StrikethroughExtension.builder().requireTwoTildes(true).build(),
             MarkdownMarks.extension(),
             MarkdownMath.extension(),
@@ -31,7 +33,7 @@ class MarkdownMarksTest {
             HtmlRenderer.builder().extensions(EXT).build();
 
     /** What documents rendered as before this extension existed: GFM strikethrough, one tilde allowed. */
-    private static final List<org.commonmark.Extension> BEFORE = List.of(StrikethroughExtension.create());
+    private static final List<Extension> BEFORE = List.of(StrikethroughExtension.create());
 
     private static String html(String md) {
         return HTML.render(PARSER.parse(md)).strip();
@@ -112,7 +114,7 @@ class MarkdownMarksTest {
 
     @Test
     void theOtherSyntaxAroundThemIsUntouched() {
-        org.junit.jupiter.api.Assertions.assertTrue(
+        Assertions.assertTrue(
                 html("text^[an inline note]").contains("class=\"footnote-ref\""),
                 "an inline footnote is not a superscript");
         assertEquals(

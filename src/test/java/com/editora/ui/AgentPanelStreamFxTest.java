@@ -9,6 +9,7 @@ import javafx.scene.control.Labeled;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 
 import com.editora.editor.markdown.MarkdownRenderer;
 import org.junit.jupiter.api.BeforeAll;
@@ -226,7 +227,7 @@ class AgentPanelStreamFxTest {
 
     /**
      * The finished message shows what one whole render shows, but keeps the blocks the stream settled and
-     * builds only the rest again (perf review P10).
+     * builds only the rest again.
      */
     @Test
     void theFinishedMessageKeepsItsSettledBlocksAndItsClickablePaths() throws Exception {
@@ -337,7 +338,7 @@ class AgentPanelStreamFxTest {
 
     /**
      * A code fence still streaming is plain code, with no highlighting job queued at every render of the stream
-     * (perf review P5); once it closes it is highlighted like any other.
+     *; once it closes it is highlighted like any other.
      */
     @Test
     void anOpenFenceStreamsAsPlainCodeAndIsHighlightedOnceClosed() throws Exception {
@@ -360,7 +361,7 @@ class AgentPanelStreamFxTest {
         assertEquals(1, open.size());
         assertTrue(open.get(0) instanceof Labeled, "plain while open: " + open.get(0));
         assertEquals(1, closed.size());
-        assertTrue(closed.get(0) instanceof javafx.scene.text.TextFlow, "highlighted once closed: " + closed.get(0));
+        assertTrue(closed.get(0) instanceof TextFlow, "highlighted once closed: " + closed.get(0));
     }
 
     @Test

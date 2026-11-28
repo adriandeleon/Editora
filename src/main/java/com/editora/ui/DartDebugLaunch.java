@@ -11,6 +11,7 @@ import com.editora.dap.DartLaunch;
 import com.editora.dap.DartTests;
 import com.editora.dap.DebugLanguages;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.BlockingSites;
 import com.editora.run.DartRun;
 import org.jspecify.annotations.Nullable;
 
@@ -57,7 +58,7 @@ final class DartDebugLaunch {
         d.planOffFx(
                 "debug-dart-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("DartLaunch.plan");
+                    BlockingSites.enter("DartLaunch.plan");
                     Path root = DartRun.packageRoot(file, Files::isRegularFile);
                     String pubspec = root == null ? null : Files.readString(root.resolve(DartRun.PUBSPEC));
                     return new Read(root, pubspec);
@@ -90,7 +91,7 @@ final class DartDebugLaunch {
         d.planOffFx(
                 "debug-dart-test-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("DartLaunch.testPlan");
+                    BlockingSites.enter("DartLaunch.testPlan");
                     Path root = DartRun.packageRoot(file, Files::isRegularFile);
                     String pubspec = root == null ? null : Files.readString(root.resolve(DartRun.PUBSPEC));
                     return new TestRead(new Read(root, pubspec), DartTests.at(text, caret));

@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import javafx.css.PseudoClass;
 import javafx.scene.Node;
@@ -60,7 +62,7 @@ final class SettingsSearch {
      * A list inside one row whose items are searched on their own (they are not part of the row's text): when
      * {@code matches} accepts the query, the row holding {@code inside} stays visible and its page counts as a hit.
      */
-    record ListSource(Object page, Node inside, java.util.function.Supplier<Predicate<String>> matcher) {
+    record ListSource(Object page, Node inside, Supplier<Predicate<String>> matcher) {
 
         /** Whether the list holds a match of {@code query}. */
         boolean matches(String query) {
@@ -357,7 +359,7 @@ final class SettingsSearch {
      * row filter says are taken here, scored on a picker thread, and shown when the latest query's answer lands.
      * {@code done} gets the result (null for a blank query) and whether the shortcut list holds a match.
      */
-    void filterLater(String query, java.util.function.BiConsumer<@Nullable Result, Boolean> done) {
+    void filterLater(String query, BiConsumer<@Nullable Result, Boolean> done) {
         Prepared prepared = prepare(query);
         if (prepared == null) {
             scoring.cancel();

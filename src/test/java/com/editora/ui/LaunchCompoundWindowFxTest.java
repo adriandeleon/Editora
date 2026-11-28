@@ -1,9 +1,11 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import com.editora.dap.DapManager;
@@ -11,6 +13,7 @@ import com.editora.dap.FakeDebugAdapter;
 import com.editora.dap.LaunchJson;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -39,7 +42,7 @@ class LaunchCompoundWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -107,8 +110,7 @@ class LaunchCompoundWindowFxTest {
     }
 
     private static String console(DebugPanel panel) {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(panel, "console")
-                .getText());
+        return call(() -> FxTestSupport.<CodeArea>field(panel, "console").getText());
     }
 
     @Test
@@ -140,8 +142,8 @@ class LaunchCompoundWindowFxTest {
         await("both running", () -> call(() -> both.stream().allMatch(s -> s.dap.state() == DapManager.State.RUNNING)));
 
         FxTestSupport.runOnFx(() -> debug.inSession(both.getLast(), debug::stop)); // Stop in the client
-        assertTrue(client.disconnected.await(10, java.util.concurrent.TimeUnit.SECONDS));
-        assertTrue(server.disconnected.await(10, java.util.concurrent.TimeUnit.SECONDS), "stopAll: the server too");
+        assertTrue(client.disconnected.await(10, TimeUnit.SECONDS));
+        assertTrue(server.disconnected.await(10, TimeUnit.SECONDS), "stopAll: the server too");
         await("both ended", () -> call(() -> both.stream().noneMatch(s -> s.dap.isActive())));
 
         // A configuration started while a session runs goes beside it, as in VS Code.
@@ -160,7 +162,7 @@ class LaunchCompoundWindowFxTest {
         assertNotSame(reused, call(() -> debug.sessions().focused()), "beside the running one");
         assertEquals(1, again.disconnected.getCount(), "which goes on");
         FxTestSupport.runOnFx(debug::stopAll);
-        assertTrue(again.disconnected.await(10, java.util.concurrent.TimeUnit.SECONDS));
-        assertTrue(beside.disconnected.await(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(again.disconnected.await(10, TimeUnit.SECONDS));
+        assertTrue(beside.disconnected.await(10, TimeUnit.SECONDS));
     }
 }

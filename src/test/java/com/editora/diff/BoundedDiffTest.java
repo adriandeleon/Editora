@@ -1,5 +1,6 @@
 package com.editora.diff;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -12,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
-/** The budgeted Myers diff and its coarse fallback (perf review 2026-11-23, P7). */
+/** The budgeted Myers diff and its coarse fallback. */
 class BoundedDiffTest {
 
     /** {@code n} lines with nothing in common between the two sides, framed by a shared head and tail. */
@@ -41,7 +42,7 @@ class BoundedDiffTest {
     void textsPastTheBudgetGetOneChangedMiddleQuickly() throws Exception {
         List<List<String>> sides = farApart(30_000); // 60,000 edits: tens of seconds unbounded
         Patch<String> patch = assertTimeoutPreemptively(
-                java.time.Duration.ofSeconds(5), () -> BoundedDiff.orChangedMiddle(sides.get(0), sides.get(1)));
+                Duration.ofSeconds(5), () -> BoundedDiff.orChangedMiddle(sides.get(0), sides.get(1)));
         assertEquals(1, patch.getDeltas().size());
         AbstractDelta<String> delta = patch.getDeltas().get(0);
         assertEquals(DeltaType.CHANGE, delta.getType());

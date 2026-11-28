@@ -2,10 +2,12 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import javafx.application.Platform;
+import javafx.geometry.Insets;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -148,7 +150,7 @@ final class MarkdownBacklinks {
         Path source = null;
         int header = -1;
         List<MarkdownLinkIndex.Backlink> links = new ArrayList<>(index.incoming(file));
-        links.sort(java.util.Comparator.comparing((MarkdownLinkIndex.Backlink b) -> rel(root, b.source()))
+        links.sort(Comparator.comparing((MarkdownLinkIndex.Backlink b) -> rel(root, b.source()))
                 .thenComparingInt(MarkdownLinkIndex.Backlink::line));
         for (MarkdownLinkIndex.Backlink link : links) {
             if (!link.source().equals(source)) {
@@ -183,7 +185,7 @@ final class MarkdownBacklinks {
             getStyleClass().add("backlinks-panel");
             list.setAccessibleText(tr("toolwindow.backlinks"));
             title.getStyleClass().add("tool-window-subtitle");
-            title.setPadding(new javafx.geometry.Insets(4, 8, 4, 8));
+            title.setPadding(new Insets(4, 8, 4, 8));
             empty.getStyleClass().add("settings-hint");
             list.setPlaceholder(empty);
             list.setCellFactory(view -> new ListCell<>() {

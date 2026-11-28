@@ -2,18 +2,27 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import javafx.application.Platform;
+
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CodeActionKind;
 import org.eclipse.lsp4j.ConfigurationItem;
 import org.eclipse.lsp4j.ConfigurationParams;
+import org.eclipse.lsp4j.FileChangeType;
+import org.eclipse.lsp4j.FileEvent;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ServerCapabilities;
@@ -35,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * What a Python language server is told and asked (Python review B1, B5): the interpreter it analyses with
+ * What a Python language server is told and asked: the interpreter it analyses with
  * ({@code python.pythonPath}), pushed again when the project's pick changes, and Organize Imports sent the
  * way Pyright does it instead of jdtls's request.
  */
@@ -83,9 +92,9 @@ class PythonLspFxTest {
         return fakes.get(0);
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> task) throws Exception {
-        var f = new java.util.concurrent.CompletableFuture<T>();
-        javafx.application.Platform.runLater(() -> {
+    private static <T> T onFx(Callable<T> task) throws Exception {
+        var f = new CompletableFuture<T>();
+        Platform.runLater(() -> {
             try {
                 f.complete(task.call());
             } catch (Exception e) {
@@ -96,7 +105,7 @@ class PythonLspFxTest {
     }
 
     private static List<Object> ask(LanguageServerSession session, String... sections) {
-        var items = java.util.Arrays.stream(sections)
+        var items = Arrays.stream(sections)
                 .map(section -> {
                     var item = new ConfigurationItem();
                     item.setSection(section);
@@ -109,7 +118,7 @@ class PythonLspFxTest {
     private <T> T await(Consumer<Consumer<T>> request) throws Exception {
         var result = new AtomicReference<T>();
         var latch = new CountDownLatch(1);
-        javafx.application.Platform.runLater(() -> request.accept(v -> {
+        Platform.runLater(() -> request.accept(v -> {
             result.set(v);
             latch.countDown();
         }));
@@ -138,8 +147,7 @@ class PythonLspFxTest {
         int before = fake.configurations.size();
         interpreter = "/other/env/bin/python";
         manager.refreshPythonInterpreters();
-        com.editora.testkit.Await.holdsWithin(
-                () -> fake.configurations.size() != before, java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> fake.configurations.size() != before, Duration.ofSeconds(10));
         assertTrue(fake.configurations.size() > before, "nothing was pushed");
         var settings = (Map<String, Object>) fake.configurations.getLast().getSettings();
         var python = (Map<String, Object>) settings.get("python");
@@ -214,7 +222,7 @@ class PythonLspFxTest {
                 LspOrganizeImports.pyrightOrganizeCommand(List.of("basedpyright-langserver", "--stdio")));
         assertEquals(
                 "pyright.organizeimports", LspOrganizeImports.pyrightOrganizeCommand(List.of("pyright-langserver")));
-        // whichever word names it (Python review 2, D110)
+        // whichever word names it
         assertEquals(
                 "basedpyright.organizeimports",
                 LspOrganizeImports.pyrightOrganizeCommand(List.of("npx", "basedpyright-langserver", "--stdio")));
@@ -248,7 +256,7 @@ class PythonLspFxTest {
 
     /**
      * The TypeScript server organizes through its own command, which removes unused imports too; its code
-     * action only sorts (Node review B5). No edit sent back: already organized.
+     * action only sorts. No edit sent back: already organized.
      */
     @Test
     void typescriptOrganizesThroughItsOwnCommand() throws Exception {
@@ -269,7 +277,7 @@ class PythonLspFxTest {
 
     /**
      * With no project the Project panel's watcher is not there, and nothing told the server that git or a
-     * terminal created a module: it stayed unresolved until a restart (review B7). The server root is watched.
+     * terminal created a module: it stayed unresolved until a restart. The server root is watched.
      */
     @Test
     void aModuleCreatedOnDiskReachesTheServerWithoutAProject() throws Exception {
@@ -277,11 +285,10 @@ class PythonLspFxTest {
         Files.createDirectories(root.resolve(".venv"));
         Path module = Files.writeString(root.resolve("newmod.py"), "def nm() -> int:\n    return 2\n");
         String uri = module.toUri().toString();
-        boolean seen = com.editora.testkit.Await.holdsWithin(
+        boolean seen = Await.holdsWithin(
                 () -> watched(fake).stream()
-                        .anyMatch(
-                                e -> e.getUri().equals(uri) && e.getType() == org.eclipse.lsp4j.FileChangeType.Created),
-                java.time.Duration.ofSeconds(15));
+                        .anyMatch(e -> e.getUri().equals(uri) && e.getType() == FileChangeType.Created),
+                Duration.ofSeconds(15));
         assertTrue(seen, "a Created event for the new module: " + fake.watchedFiles);
         assertTrue(manager.watchedRoots().contains(root.toAbsolutePath().normalize()));
         manager.close();
@@ -310,7 +317,7 @@ class PythonLspFxTest {
     }
 
     /** The watched-file events the fake has heard, read on the FX thread. */
-    private static List<org.eclipse.lsp4j.FileEvent> watched(FakeLanguageServer fake) {
+    private static List<FileEvent> watched(FakeLanguageServer fake) {
         try {
             return onFx(() -> List.copyOf(fake.watchedFiles)).stream()
                     .flatMap(p -> p.getChanges().stream())
@@ -323,8 +330,7 @@ class PythonLspFxTest {
     /** Waits for a configuration push after the first {@code before}; returns its {@code python} object. */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> nextPush(FakeLanguageServer fake, int before) throws Exception {
-        com.editora.testkit.Await.holdsWithin(
-                () -> fake.configurations.size() > before, java.time.Duration.ofSeconds(15));
+        Await.holdsWithin(() -> fake.configurations.size() > before, Duration.ofSeconds(15));
         assertTrue(fake.configurations.size() > before, "nothing was pushed");
         var settings = (Map<String, Object>) fake.configurations.getLast().getSettings();
         return (Map<String, Object>) settings.get("python");
@@ -332,7 +338,7 @@ class PythonLspFxTest {
 
     /**
      * {@code python -m venv .venv} after the server started: the environment folder's event makes the window
-     * resolve the interpreter again, and the server is told the new one (Python review 2, B103).
+     * resolve the interpreter again, and the server is told the new one.
      */
     @Test
     void anEnvironmentCreatedAfterStartIsToldToTheServer() throws Exception {
@@ -349,7 +355,7 @@ class PythonLspFxTest {
 
     /**
      * {@code pip install} into the server's environment: the new package folder in {@code site-packages} is
-     * reported to the server, which watches nothing itself (Python review 2, B102).
+     * reported to the server, which watches nothing itself.
      */
     @Test
     void aPackageInstalledIntoTheEnvironmentReachesTheServer() throws Exception {
@@ -363,11 +369,11 @@ class PythonLspFxTest {
         assertEquals(1, manager.pythonLibraryWatchesForTest(sessions.get(0)));
         Path pkg = Files.createDirectories(sitePackages.resolve("requests"));
         String uri = pkg.toUri().toString().replaceAll("/$", "");
-        boolean seen = com.editora.testkit.Await.holdsWithin(
+        boolean seen = Await.holdsWithin(
                 () -> watched(fake).stream()
-                        .anyMatch(e -> e.getUri().replaceAll("/$", "").equals(uri)
-                                && e.getType() == org.eclipse.lsp4j.FileChangeType.Created),
-                java.time.Duration.ofSeconds(15));
+                        .anyMatch(e ->
+                                e.getUri().replaceAll("/$", "").equals(uri) && e.getType() == FileChangeType.Created),
+                Duration.ofSeconds(15));
         assertTrue(seen, "a Created event for the installed package: " + fake.fileEvents());
         manager.close();
         assertEquals(0, manager.pythonLibraryWatchesForTest(sessions.get(0)), "closed with the window");
@@ -375,7 +381,7 @@ class PythonLspFxTest {
 
     /**
      * Problems → Whole project: Pyright is told to check every file, and the open ones again when it is turned
-     * off; it publishes (pulled diagnostics covered the open files only) (Python review 2, B105).
+     * off; it publishes (pulled diagnostics covered the open files only).
      */
     @SuppressWarnings("unchecked")
     @Test

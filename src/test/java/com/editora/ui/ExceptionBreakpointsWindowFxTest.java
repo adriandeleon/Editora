@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -17,6 +18,7 @@ import com.editora.testkit.Await;
 import org.eclipse.lsp4j.debug.ExceptionBreakMode;
 import org.eclipse.lsp4j.debug.ExceptionDetails;
 import org.eclipse.lsp4j.debug.ExceptionInfoResponse;
+import org.eclipse.lsp4j.debug.Source;
 import org.eclipse.lsp4j.debug.StackFrame;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -50,7 +52,7 @@ class ExceptionBreakpointsWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         adapter.exceptionInfo = exception("KeyError", ExceptionBreakMode.ALWAYS); // advertised from initialize on
@@ -143,7 +145,7 @@ class ExceptionBreakpointsWindowFxTest {
         f.setId(id);
         f.setName(name);
         f.setLine(line + 1);
-        org.eclipse.lsp4j.debug.Source source = new org.eclipse.lsp4j.debug.Source();
+        Source source = new Source();
         source.setPath(path);
         f.setSource(source);
         return f;

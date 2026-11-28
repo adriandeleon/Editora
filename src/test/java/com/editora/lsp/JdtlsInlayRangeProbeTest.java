@@ -4,6 +4,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.lsp4j.ClientCapabilities;
@@ -39,6 +41,8 @@ import org.eclipse.lsp4j.WorkspaceFolder;
 import org.eclipse.lsp4j.launch.LSPLauncher;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.LanguageServer;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -74,9 +78,9 @@ class JdtlsInlayRangeProbeTest {
 
     @Test
     void outOfRangeEndYieldsNothingWhileTheClampedRangeWorks() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isExecutable(Path.of(JDTLS)), "needs a local jdtls");
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isDirectory(PROJECT), "needs the local fixture project");
+        Assumptions.assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
+        Assumptions.assumeTrue(Files.isExecutable(Path.of(JDTLS)), "needs a local jdtls");
+        Assumptions.assumeTrue(Files.isDirectory(PROJECT), "needs the local fixture project");
 
         Path file = PROJECT.resolve("src/main/java/demo/App.java");
         String text = Files.readString(file);
@@ -107,8 +111,7 @@ class JdtlsInlayRangeProbeTest {
                 .didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "java", 1, text)));
 
         System.out.println("waiting for the project import…");
-        org.junit.jupiter.api.Assertions.assertTrue(
-                client.ready.await(180, TimeUnit.SECONDS), "jdtls never said the project was imported");
+        Assertions.assertTrue(client.ready.await(180, TimeUnit.SECONDS), "jdtls never said the project was imported");
         server.getWorkspaceService()
                 .didChangeConfiguration(new DidChangeConfigurationParams(
                         Map.of("java", Map.of("signatureHelp", Map.of("enabled", true, "description", true)))));
@@ -183,10 +186,10 @@ class JdtlsInlayRangeProbeTest {
     private static final class ProbeClient implements LanguageClient {
 
         /** Counted down when jdtls says the project is imported ({@code language/status} ServiceReady). */
-        final java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+        final CountDownLatch ready = new CountDownLatch(1);
 
         @org.eclipse.lsp4j.jsonrpc.services.JsonNotification("language/status")
-        public void languageStatus(java.util.Map<String, Object> status) {
+        public void languageStatus(Map<String, Object> status) {
             if ("ServiceReady".equals(status.get("type"))) {
                 ready.countDown();
             }
@@ -202,17 +205,16 @@ class JdtlsInlayRangeProbeTest {
         public void showMessage(MessageParams p) {}
 
         @Override
-        public java.util.concurrent.CompletableFuture<MessageActionItem> showMessageRequest(
-                ShowMessageRequestParams p) {
-            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        public CompletableFuture<MessageActionItem> showMessageRequest(ShowMessageRequestParams p) {
+            return CompletableFuture.completedFuture(null);
         }
 
         @Override
         public void logMessage(MessageParams p) {}
 
         @Override
-        public java.util.concurrent.CompletableFuture<Void> createProgress(WorkDoneProgressCreateParams p) {
-            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        public CompletableFuture<Void> createProgress(WorkDoneProgressCreateParams p) {
+            return CompletableFuture.completedFuture(null);
         }
 
         @Override

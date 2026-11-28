@@ -9,6 +9,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -123,7 +124,7 @@ class AiClientIdleTimeoutTest {
         // deadline: a gap of 0.75 to 1.5 s, under the deadline). Total span (five gaps, at least 3.75 s) > one idle
         // period, so this only passes if each received line resets the watchdog's clock. The gaps are counted in
         // the watchdog's own checks, not slept.
-        java.util.concurrent.Semaphore checks = new java.util.concurrent.Semaphore(0);
+        Semaphore checks = new Semaphore(0);
         AiClient.idleCheckedForTest = checks::release;
         try (ServerSocket server = startServer((s, out) -> {
             for (int i = 0; i < 4; i++) {

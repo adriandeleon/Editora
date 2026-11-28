@@ -1,9 +1,11 @@
 package com.editora.dap;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.IntFunction;
 
 import org.junit.jupiter.api.Test;
 
@@ -61,7 +63,7 @@ class JavaDebugValuesReview2Test {
         Map<Integer, List<DapModels.VariableInfo>> children = Map.of(
                 7, List.of(new DapModels.VariableInfo("", "LocalDate@7 \"2026-11-04\"", "", 70)),
                 8, List.of(new DapModels.VariableInfo("", "a", "", 0), new DapModels.VariableInfo("", "b", "", 0)));
-        java.util.function.IntFunction<CompletableFuture<List<DapModels.VariableInfo>>> fetch = ref -> {
+        IntFunction<CompletableFuture<List<DapModels.VariableInfo>>> fetch = ref -> {
             asked.add(ref);
             return CompletableFuture.completedFuture(children.getOrDefault(ref, List.of()));
         };
@@ -158,7 +160,7 @@ class JavaDebugValuesReview2Test {
     void muteSendsNoExceptionFiltersAndKeepsTheChoiceForAfter() throws Exception {
         DapManager dap = new DapManager(null);
         dap.setExceptionFilters("java", List.of("caught", "uncaught"));
-        java.lang.reflect.Method filtersFor = DapManager.class.getDeclaredMethod("filtersFor", String.class);
+        Method filtersFor = DapManager.class.getDeclaredMethod("filtersFor", String.class);
         filtersFor.setAccessible(true);
         assertEquals(List.of("caught", "uncaught"), filtersFor.invoke(dap, "java"));
         dap.setExceptionsMuted(true);

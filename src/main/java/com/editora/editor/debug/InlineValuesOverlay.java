@@ -1,7 +1,11 @@
 package com.editora.editor.debug;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 
 import javafx.geometry.Bounds;
 import javafx.geometry.VPos;
@@ -11,6 +15,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontPosture;
+import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
 
 import com.editora.editor.AfterLayoutPaint;
@@ -321,9 +326,9 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
             int p,
             int frameLine,
             int frameHeader,
-            java.util.Set<String> names,
-            java.util.function.IntPredicate notCode,
-            java.util.function.IntFunction<String> lineAt) {
+            Set<String> names,
+            IntPredicate notCode,
+            IntFunction<String> lineAt) {
         if (frameLine >= 0 && p > frameLine) {
             return List.of();
         }
@@ -334,7 +339,7 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
         return found.isEmpty() || !InlineValueScope.sameScope(lineAt, frameLine, p) ? List.of() : found;
     }
 
-    private static boolean isCode(java.util.Collection<String> style) {
+    private static boolean isCode(Collection<String> style) {
         return style == null || !(style.contains("comment") || style.contains("string"));
     }
 
@@ -354,7 +359,7 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
     /** Leads a pinned value's text, telling it from the values the editor infers. */
     static final String PIN_MARK = "◆ ";
 
-    private final javafx.scene.text.Text measure = new javafx.scene.text.Text();
+    private final Text measure = new Text();
 
     private double textWidth(String text) {
         measure.setFont(font);

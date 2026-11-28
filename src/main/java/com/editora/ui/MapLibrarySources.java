@@ -1,10 +1,12 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -60,7 +62,7 @@ final class MapLibrarySources {
         String[] decoded = new String[3];
         for (int i = 0; i < 3; i++) {
             try {
-                decoded[i] = java.net.URLDecoder.decode(segments[i].replace("+", "%2B"), StandardCharsets.UTF_8);
+                decoded[i] = URLDecoder.decode(segments[i].replace("+", "%2B"), StandardCharsets.UTF_8);
             } catch (IllegalArgumentException notEncoded) {
                 decoded[i] = segments[i];
             }
@@ -118,7 +120,7 @@ final class MapLibrarySources {
             }
             file = file.toAbsolutePath().normalize();
             byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
-            if (!Files.isRegularFile(file) || !java.util.Arrays.equals(Files.readAllBytes(file), bytes)) {
+            if (!Files.isRegularFile(file) || !Arrays.equals(Files.readAllBytes(file), bytes)) {
                 Files.createDirectories(file.getParent());
                 if (Files.exists(file)) {
                     file.toFile().setWritable(true); // its sources were attached since: written again

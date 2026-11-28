@@ -1,11 +1,28 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NavigableSet;
+import java.util.TreeSet;
+import java.util.function.BiConsumer;
+import java.util.function.IntFunction;
+
+import javafx.css.PseudoClass;
+import javafx.geometry.Point2D;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
 
+import com.editora.text.ColorSwatch;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.Inlay;
+import org.fxmisc.richtext.model.PlainTextChange;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,7 +40,7 @@ final class BufferInlays {
     }
 
     /** 0-based line → the hints on it. Read live by the areas' inlay factory. */
-    private java.util.Map<Integer, java.util.List<org.fxmisc.richtext.Inlay>> inlayHintsByLine = java.util.Map.of();
+    private Map<Integer, List<Inlay>> inlayHintsByLine = Map.of();
 
     boolean inlayFactoryInstalled;
     private final ColorSwatchInlays swatchInlays = new ColorSwatchInlays(); // colour literals' swatches (D9)
@@ -38,15 +55,14 @@ final class BufferInlays {
     void setInlayHints(java.util.@Nullable List<EditorBuffer.InlayHint> hints) {
         if (b.largeFile || hints == null || hints.isEmpty()) {
             if (!inlayHintsByLine.isEmpty()) {
-                inlayHintsByLine = java.util.Map.of();
+                inlayHintsByLine = Map.of();
                 refreshInlayAreas();
             }
             return;
         }
-        java.util.Map<Integer, java.util.List<org.fxmisc.richtext.Inlay>> byLine = new java.util.HashMap<>();
+        Map<Integer, List<Inlay>> byLine = new HashMap<>();
         for (EditorBuffer.InlayHint h : hints) {
-            byLine.computeIfAbsent(h.line(), k -> new java.util.ArrayList<>())
-                    .add(new org.fxmisc.richtext.Inlay(h.col(), h.label(), "inlay-hint"));
+            byLine.computeIfAbsent(h.line(), k -> new ArrayList<>()).add(new Inlay(h.col(), h.label(), "inlay-hint"));
         }
         if (byLine.equals(inlayHintsByLine)) {
             return; // the server answered what is shown (each typing pause asks again): re-laying the lines out is
@@ -67,7 +83,7 @@ final class BufferInlays {
             return;
         }
         inlayFactoryInstalled = true;
-        java.util.function.IntFunction<java.util.List<org.fxmisc.richtext.Inlay>> factory = this::inlaysOn;
+        IntFunction<List<Inlay>> factory = this::inlaysOn;
         b.area.setInlayFactory(factory);
         if (b.area2 != null) {
             b.area2.setInlayFactory(factory);
@@ -75,8 +91,8 @@ final class BufferInlays {
     }
 
     /** The inlays of one line: its hints, its code lens, then a {@code .http} request's last result. */
-    java.util.@Nullable List<org.fxmisc.richtext.Inlay> inlaysOn(int line) {
-        java.util.List<org.fxmisc.richtext.Inlay> lsp = lspInlaysOn(line);
+    java.util.@Nullable List<Inlay> inlaysOn(int line) {
+        List<Inlay> lsp = lspInlaysOn(line);
         return b.httpResults.isEmpty()
                         || line < 0
                         || line >= b.area.getParagraphs().size()
@@ -88,17 +104,17 @@ final class BufferInlays {
      * The LSP inlays of one line: its colour swatches and hints, then — after the last character — its code lens,
      * then its review threads.
      */
-    private java.util.@Nullable List<org.fxmisc.richtext.Inlay> lspInlaysOn(int line) {
-        java.util.List<org.fxmisc.richtext.Inlay> hints = swatchInlays.merged(line, inlayHintsByLine.get(line));
+    private java.util.@Nullable List<Inlay> lspInlaysOn(int line) {
+        List<Inlay> hints = swatchInlays.merged(line, inlayHintsByLine.get(line));
         if (line < 0 || line >= b.area.getParagraphs().size()) {
             return hints;
         }
-        java.util.List<EditorBuffer.CodeLens> lenses = codeLensByLine.get(line);
+        List<EditorBuffer.CodeLens> lenses = codeLensByLine.get(line);
         if (lenses != null) {
             hints = CodeLensShift.withLens(
                     hints, lenses, EditorBuffer.CodeLens::label, b.area.getParagraphLength(line), CODE_LENS_STYLE);
         }
-        java.util.List<EditorBuffer.ReviewLens> reviews = reviewLensByLine.get(line);
+        List<EditorBuffer.ReviewLens> reviews = reviewLensByLine.get(line);
         if (reviews != null) {
             hints = CodeLensShift.withLens(
                     hints, reviews, EditorBuffer.ReviewLens::label, b.area.getParagraphLength(line), REVIEW_LENS_STYLE);
@@ -109,50 +125,48 @@ final class BufferInlays {
     private static final String REVIEW_LENS_STYLE = "review-lens";
 
     /** 0-based line → the review threads whose last line it is. Read live by the areas' inlay factory. */
-    private java.util.Map<Integer, java.util.List<EditorBuffer.ReviewLens>> reviewLensByLine = java.util.Map.of();
+    private Map<Integer, List<EditorBuffer.ReviewLens>> reviewLensByLine = Map.of();
 
-    private java.util.function.BiConsumer<Integer, java.util.List<EditorBuffer.ReviewLens>> reviewLensHandler =
-            (line, lenses) -> {};
+    private BiConsumer<Integer, List<EditorBuffer.ReviewLens>> reviewLensHandler = (line, lenses) -> {};
 
     /** Sets the review threads' markers, each drawn after its thread's last line. Null or empty clears them. */
     void setReviewLenses(java.util.@Nullable List<EditorBuffer.ReviewLens> lenses) {
-        java.util.Map<Integer, java.util.List<EditorBuffer.ReviewLens>> byLine =
+        Map<Integer, List<EditorBuffer.ReviewLens>> byLine =
                 CodeLensShift.byLine(lenses, EditorBuffer.ReviewLens::line);
         if (byLine.equals(reviewLensByLine)) {
             return;
         }
-        reviewLensByLine = byLine.isEmpty() ? java.util.Map.of() : byLine;
+        reviewLensByLine = byLine.isEmpty() ? Map.of() : byLine;
         ensureInlayFactory();
         refreshInlayAreas();
     }
 
     /** What a click on a review marker does: gets the line as it is now, and the threads ending on it. */
-    void setReviewLensHandler(java.util.function.BiConsumer<Integer, java.util.List<EditorBuffer.ReviewLens>> handler) {
+    void setReviewLensHandler(BiConsumer<Integer, List<EditorBuffer.ReviewLens>> handler) {
         this.reviewLensHandler = handler == null ? (line, lenses) -> {} : handler;
     }
 
     /** The review markers on {@code line} (0-based), empty when it has none. */
-    java.util.List<EditorBuffer.ReviewLens> reviewLensesOn(int line) {
-        return reviewLensByLine.getOrDefault(line, java.util.List.of());
+    List<EditorBuffer.ReviewLens> reviewLensesOn(int line) {
+        return reviewLensByLine.getOrDefault(line, List.of());
     }
 
     /** Every line with a review marker, in order. */
-    java.util.NavigableSet<Integer> reviewLensLines() {
-        return new java.util.TreeSet<>(reviewLensByLine.keySet());
+    NavigableSet<Integer> reviewLensLines() {
+        return new TreeSet<>(reviewLensByLine.keySet());
     }
 
     /** Runs the click action of the review markers on {@code line}, as a click on them does. */
     void activateReviewLens(int line) {
-        java.util.List<EditorBuffer.ReviewLens> lenses = reviewLensByLine.get(line);
+        List<EditorBuffer.ReviewLens> lenses = reviewLensByLine.get(line);
         if (lenses != null) {
             reviewLensHandler.accept(line, lenses);
         }
     }
 
-    /** Draws the server's colour swatches (HTML review D9) before their literals; null or empty clears them. */
-    void setColorSwatches(java.util.@Nullable List<com.editora.text.ColorSwatch> swatches) {
-        java.util.List<javafx.scene.Parent> hosts =
-                b.area2 == null ? java.util.List.of(b.area) : java.util.List.of(b.area, b.area2);
+    /** Draws the server's colour swatches before their literals; null or empty clears them. */
+    void setColorSwatches(java.util.@Nullable List<ColorSwatch> swatches) {
+        List<Parent> hosts = b.area2 == null ? List.of(b.area) : List.of(b.area, b.area2);
         if (swatchInlays.set(b.largeFile ? null : swatches, hosts)) {
             ensureInlayFactory();
             refreshInlayAreas();
@@ -160,17 +174,16 @@ final class BufferInlays {
     }
 
     /** The split view's area opened: it paints the swatches the first area does. */
-    void attachSwatches(javafx.scene.Parent area2) {
+    void attachSwatches(Parent area2) {
         swatchInlays.attach(area2);
     }
 
     private static final String CODE_LENS_STYLE = "code-lens";
 
     /** 0-based line → the lenses drawn after it, joined. Read live by the areas' inlay factory. */
-    private java.util.Map<Integer, java.util.List<EditorBuffer.CodeLens>> codeLensByLine = java.util.Map.of();
+    private Map<Integer, List<EditorBuffer.CodeLens>> codeLensByLine = Map.of();
 
-    private java.util.function.BiConsumer<Integer, java.util.List<EditorBuffer.CodeLens>> codeLensHandler =
-            (line, lenses) -> {};
+    private BiConsumer<Integer, List<EditorBuffer.CodeLens>> codeLensHandler = (line, lenses) -> {};
 
     /**
      * Sets the code lenses, each drawn after the end of its line through the same inlay mechanism as the
@@ -178,36 +191,35 @@ final class BufferInlays {
      * empty clears them.
      */
     void setCodeLenses(java.util.@Nullable List<EditorBuffer.CodeLens> lenses) {
-        java.util.Map<Integer, java.util.List<EditorBuffer.CodeLens>> byLine =
-                CodeLensShift.byLine(lenses, EditorBuffer.CodeLens::line);
+        Map<Integer, List<EditorBuffer.CodeLens>> byLine = CodeLensShift.byLine(lenses, EditorBuffer.CodeLens::line);
         if (byLine.equals(codeLensByLine)) {
             return;
         }
-        codeLensByLine = byLine.isEmpty() ? java.util.Map.of() : byLine;
+        codeLensByLine = byLine.isEmpty() ? Map.of() : byLine;
         ensureInlayFactory();
         refreshInlayAreas();
     }
 
     /** What a click on a line's code lens does: gets the line as it is now, and the lenses on it. */
-    void setCodeLensHandler(java.util.function.BiConsumer<Integer, java.util.List<EditorBuffer.CodeLens>> handler) {
+    void setCodeLensHandler(BiConsumer<Integer, List<EditorBuffer.CodeLens>> handler) {
         this.codeLensHandler = handler == null ? (line, lenses) -> {} : handler;
     }
 
     /** The lenses on {@code line} (0-based) — empty when it has none. */
-    java.util.List<EditorBuffer.CodeLens> codeLensesOn(int line) {
-        return codeLensByLine.getOrDefault(line, java.util.List.of());
+    List<EditorBuffer.CodeLens> codeLensesOn(int line) {
+        return codeLensByLine.getOrDefault(line, List.of());
     }
 
     /** Runs the click action of the lenses on {@code line}, as a click on them does. */
     void activateCodeLens(int line) {
-        java.util.List<EditorBuffer.CodeLens> lenses = codeLensByLine.get(line);
+        List<EditorBuffer.CodeLens> lenses = codeLensByLine.get(line);
         if (lenses != null) {
             codeLensHandler.accept(line, lenses);
         }
     }
 
     /** Keeps the lenses on their declarations until the next answer arrives ({@link CodeLensShift}). */
-    void shiftCodeLenses(java.util.List<org.fxmisc.richtext.model.PlainTextChange> changes) {
+    void shiftCodeLenses(List<PlainTextChange> changes) {
         var moved = CodeLensShift.afterChanges(codeLensByLine, changes, b.area);
         var movedReviews = CodeLensShift.afterChanges(reviewLensByLine, changes, b.area);
         if (moved != null) {
@@ -221,7 +233,7 @@ final class BufferInlays {
         }
     }
 
-    private static final javafx.css.PseudoClass LENS_HOVER = javafx.css.PseudoClass.getPseudoClass("lens-hover");
+    private static final PseudoClass LENS_HOVER = PseudoClass.getPseudoClass("lens-hover");
 
     /** The lens label under the pointer, lit and given the hand cursor; null when there is none. */
     private @Nullable Node hoveredLens;
@@ -262,8 +274,7 @@ final class BufferInlays {
     private static int lensLineAt(CodeArea a, MouseEvent e) {
         var hit = a.hit(e.getX(), e.getY());
         int offset = hit.getCharacterIndex().orElse(hit.getInsertionIndex());
-        return a.offsetToPosition(offset, org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
-                .getMajor();
+        return a.offsetToPosition(offset, TwoDimensional.Bias.Backward).getMajor();
     }
 
     /** The review marker the pointer is over, or null. Looks for one only on a line that has markers. */
@@ -286,10 +297,10 @@ final class BufferInlays {
      * The node of style class {@code styleClass} under the scene point, past its left inset (the gap that sets a
      * lens apart from the code: a click there places the caret), or null. Descends only into nodes whose bounds
      * hold the point: a {@code lookupAll} walked every Text node of every visible line on each mouse move over a
-     * lens's line (perf review 2026-11-23 L8).
+     * lens's line.
      */
     static @Nullable Node labelAt(Node n, double sceneX, double sceneY, String styleClass) {
-        javafx.geometry.Point2D at = n.sceneToLocal(sceneX, sceneY);
+        Point2D at = n.sceneToLocal(sceneX, sceneY);
         if (at == null || !n.getBoundsInLocal().contains(at)) {
             return null; // a parent's bounds hold its children's, so nothing under it can be at the point
         }
@@ -299,7 +310,7 @@ final class BufferInlays {
                 return n;
             }
         }
-        if (n instanceof javafx.scene.Parent p) {
+        if (n instanceof Parent p) {
             for (Node child : p.getChildrenUnmodifiable()) {
                 Node found = labelAt(child, sceneX, sceneY, styleClass);
                 if (found != null) {
@@ -321,7 +332,7 @@ final class BufferInlays {
         if (lens != null) {
             lens.pseudoClassStateChanged(LENS_HOVER, true);
             cursorBeforeLens = a.getCursor();
-            a.setCursor(javafx.scene.Cursor.HAND);
+            a.setCursor(Cursor.HAND);
         }
         hoveredLens = lens;
     }
@@ -330,7 +341,7 @@ final class BufferInlays {
      * Has every visible line ask the factory again. A new factory object rather than {@code refreshInlays()}, which
      * sets the factory to null and back: the null clears every hinted line and the real one rebuilds it, two text-run
      * rebuilds per line per answer. With one change each line compares its new list with the old one and only those
-     * that differ rebuild (perf review 2026-11-23 E6).
+     * that differ rebuild.
      */
     void refreshInlayAreas() {
         if (!inlayFactoryInstalled) {

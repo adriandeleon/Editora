@@ -3,14 +3,17 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import com.editora.diff.BlobRewrite;
+import com.editora.git.BlameParser;
 import com.editora.git.GitService;
 import com.editora.git.GitService.CommitFile;
+import com.editora.git.StashParser;
 import com.editora.process.ProcessRunner;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -110,15 +113,11 @@ class GitServiceHardeningFxTest {
                     call(
                                     async,
                                     "blame",
-                                    (Consumer<List<com.editora.git.BlameParser.BlameLine>> cb) ->
-                                            service.blame(repo.root, file, cb))
+                                    (Consumer<List<BlameParser.BlameLine>> cb) -> service.blame(repo.root, file, cb))
                             .size());
             call(async, "branches", (Consumer<GitService.Branches> cb) -> service.branches(repo.root, cb));
             call(async, "tags", (Consumer<List<String>> cb) -> service.tags(repo.root, cb));
-            call(
-                    async,
-                    "stash list",
-                    (Consumer<List<com.editora.git.StashParser.StashEntry>> cb) -> service.stashList(repo.root, cb));
+            call(async, "stash list", (Consumer<List<StashParser.StashEntry>> cb) -> service.stashList(repo.root, cb));
             String head = repo.git("rev-parse", "HEAD").text().strip();
             assertFalse(call(
                             async,
@@ -195,11 +194,7 @@ class GitServiceHardeningFxTest {
                                 "show",
                                 (Consumer<byte[]> cb) -> service.showBytes(repo.root, "HEAD:notes.txt", cb)),
                         "the absent blob reads as not found");
-                call(
-                        async,
-                        "blame",
-                        (Consumer<List<com.editora.git.BlameParser.BlameLine>> cb) ->
-                                service.blame(repo.root, file, cb));
+                call(async, "blame", (Consumer<List<BlameParser.BlameLine>> cb) -> service.blame(repo.root, file, cb));
                 call(async, "log", (Consumer<List<GitService.Commit>> cb) -> service.log(repo.root, file, 10, cb));
                 String head = repo.git("rev-parse", "HEAD").text().strip();
                 call(
@@ -470,7 +465,7 @@ class GitServiceHardeningFxTest {
         GitTestRepo repo = GitTestRepo.init(dir);
         byte[] committed = "one\r\ntwo\r\nthree\r\n".getBytes(StandardCharsets.UTF_8);
         Path file = repo.write("win.txt", committed);
-        Files.setPosixFilePermissions(file, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-xr-x"));
         repo.commitAll("init");
         repo.write("win.txt", "ONE\r\ntwo\r\nTHREE\r\n");
 

@@ -11,6 +11,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -429,8 +430,7 @@ class RecipientPickerFxTest {
     void theImportLinkHidesTheCardAndImports() throws Exception {
         FxTestSupport.runOnFx(() -> {
             Shown s = show(request(List.of(ME), Set.of(), EncryptionState.Mode.PUBLIC_KEY, false, false, null));
-            javafx.scene.control.Hyperlink link =
-                    (javafx.scene.control.Hyperlink) s.card().lookup(".hyperlink");
+            Hyperlink link = (Hyperlink) s.card().lookup(".hyperlink");
             link.fire();
             assertEquals(1, s.imports()[0]);
             assertFalse(s.host().isShowing());

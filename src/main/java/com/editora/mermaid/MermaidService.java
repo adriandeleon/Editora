@@ -1,10 +1,14 @@
 package com.editora.mermaid;
 
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -45,10 +49,9 @@ public final class MermaidService {
 
     public static final String DEFAULT_MAID = "npx -y @probelabs/maid";
 
-    private final java.util.concurrent.atomic.AtomicLong validateGen = new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong validateGen = new AtomicLong();
     /** The latest validate request of each requester; weak keys, so a closed buffer is not kept alive. */
-    private final java.util.Map<Object, Long> latestValidate =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private final Map<Object, Long> latestValidate = Collections.synchronizedMap(new WeakHashMap<>());
 
     private volatile String mmdcPath = "";
     private volatile String maidPath = "";

@@ -1,5 +1,7 @@
 package com.editora.editor.git;
 
+import java.util.Arrays;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -72,11 +74,11 @@ class DiskLineMapTest {
         DiskLineMap map = new DiskLineMap();
         map.edit(1, false, "", "\n");
         map.edit(1, false, "\n", "");
-        assertEquals("[0, 1, 2, 3, 4]", java.util.Arrays.toString(diskLines(map, 5)));
+        assertEquals("[0, 1, 2, 3, 4]", Arrays.toString(diskLines(map, 5)));
 
         map.edit(3, true, "", "\n");
         map.edit(3, true, "\n", "");
-        assertEquals("[0, 1, 2, 3, 4]", java.util.Arrays.toString(diskLines(map, 5)));
+        assertEquals("[0, 1, 2, 3, 4]", Arrays.toString(diskLines(map, 5)));
     }
 
     /**
@@ -97,7 +99,7 @@ class DiskLineMapTest {
     void pastingWholeLinesAtALineStartKeepsThatLineBelowThePaste() {
         DiskLineMap map = new DiskLineMap();
         map.edit(1, true, "", "a\nb\n");
-        assertEquals("[0, -1, -1, 1, 2]", java.util.Arrays.toString(diskLines(map, 5)));
+        assertEquals("[0, -1, -1, 1, 2]", Arrays.toString(diskLines(map, 5)));
     }
 
     @Test
@@ -106,7 +108,7 @@ class DiskLineMapTest {
         map.edit(5, false, "", "\n"); // 0..5, new, 6..
         map.edit(0, true, "zero\n", ""); // drop line 0
         // Buffer: 1,2,3,4,5,new,6,7
-        assertEquals("[1, 2, 3, 4, 5, -1, 6, 7]", java.util.Arrays.toString(diskLines(map, 8)));
+        assertEquals("[1, 2, 3, 4, 5, -1, 6, 7]", Arrays.toString(diskLines(map, 8)));
         map.reset();
         assertTrue(map.identity());
         assertEquals(6, map.diskLine(6));

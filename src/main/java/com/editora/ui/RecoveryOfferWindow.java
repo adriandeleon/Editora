@@ -9,18 +9,21 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.collections.ListChangeListener;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.SelectionMode;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.config.PathDisplay;
 import com.editora.editor.UiZoom;
 import com.editora.recovery.RecoveryStore;
 import org.jspecify.annotations.Nullable;
@@ -158,9 +161,8 @@ final class RecoveryOfferWindow {
 
         list.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         list.setCellFactory(view -> new EntryCell());
-        list.getSelectionModel()
-                .getSelectedItems()
-                .addListener((javafx.collections.ListChangeListener<RecoveryStore.Entry>) change -> updateButtons());
+        list.getSelectionModel().getSelectedItems().addListener((ListChangeListener<RecoveryStore.Entry>)
+                change -> updateButtons());
         VBox.setVgrow(list, Priority.ALWAYS);
 
         restoreSelected.setOnAction(e -> onRestore.accept(selection()));
@@ -175,7 +177,7 @@ final class RecoveryOfferWindow {
                 ListRowCommands.copyRow(
                         list,
                         () -> ListRowCommands.selectedText(list, e -> e.record().title())),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(list, ListRowCommands.REMOVE, discardSelected, null)));
         // Enter takes the action that cannot lose anything; Escape keeps everything exactly as it is.
         restoreAll.setDefaultButton(true);
@@ -193,7 +195,7 @@ final class RecoveryOfferWindow {
         UiZoom.padding(root, 14);
         Scene scene = new Scene(root, UiZoom.px(720), UiZoom.px(460));
         scene.getStylesheets()
-                .add(com.editora.editor.UiZoom.sheet(RecoveryOfferWindow.class
+                .add(UiZoom.sheet(RecoveryOfferWindow.class
                         .getResource("/com/editora/styles/app.css")
                         .toExternalForm()));
         stage.setScene(scene);
@@ -215,7 +217,7 @@ final class RecoveryOfferWindow {
     /** The second line of a row: where the buffer belongs and when its copy was taken. */
     static String detail(RecoveryStore.Entry entry) {
         String path = entry.record().path(); // null exactly when untitled()
-        String where = path == null ? tr("recovery.item.untitled") : com.editora.config.PathDisplay.collapseHome(path);
+        String where = path == null ? tr("recovery.item.untitled") : PathDisplay.collapseHome(path);
         String when = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
                 .withZone(ZoneId.systemDefault())
                 .format(Instant.ofEpochMilli(entry.record().savedAtMillis()));

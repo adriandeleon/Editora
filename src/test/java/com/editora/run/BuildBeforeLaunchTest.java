@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.build.BuildTool;
+import com.editora.maven.MavenReactor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -13,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The build before a launch (review D2) and the symbolic before-launch step (review D3), as pure decisions. */
+/** The build before a launch and the symbolic before-launch step, as pure decisions. */
 class BuildBeforeLaunchTest {
 
     @Test
@@ -66,8 +67,7 @@ class BuildBeforeLaunchTest {
     @Test
     void aMavenCompileAppendsTheReactorSelectionAndTheToggles() {
         Path repo = Path.of("/repo").toAbsolutePath().normalize();
-        com.editora.maven.MavenReactor.Reactor reactor =
-                new com.editora.maven.MavenReactor.Reactor(repo, repo.resolve("pom.xml"), "modules/b");
+        MavenReactor.Reactor reactor = new MavenReactor.Reactor(repo, repo.resolve("pom.xml"), "modules/b");
         List<String> extra = BuildBeforeLaunch.mavenExtraArgs(
                 reactor, null, List.of("-f", "/elsewhere/pom.xml", "-pl", "app", "-am", "-Pdev", "-o"));
         assertEquals(

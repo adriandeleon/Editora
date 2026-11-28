@@ -10,6 +10,8 @@ import com.editora.config.TrustStore;
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorService;
 import com.editora.jstools.JsTools;
+import com.editora.lsp.TypeScriptServer;
+import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -22,8 +24,8 @@ final class JsToolDoctorRows {
     private JsToolDoctorRows() {}
 
     /** Whether the project has a {@code package.json}: looked at off the FX thread before a run ({@link #lookAt}). */
-    private static final com.editora.perf.Looked<Path, Boolean> PACKAGE_JSON = new com.editora.perf.Looked<>(
-            "JsToolDoctorRows.packageJson", Files::isRegularFile, Boolean.FALSE); // the Doctor looks first
+    private static final Looked<Path, Boolean> PACKAGE_JSON =
+            new Looked<>("JsToolDoctorRows.packageJson", Files::isRegularFile, Boolean.FALSE); // the Doctor looks first
 
     /** Looks at {@code project}'s {@code package.json} now, on this thread (off the FX thread), for {@link #rows}. */
     static void lookAt(@Nullable Path project) {
@@ -82,7 +84,7 @@ final class JsToolDoctorRows {
 
     private static DoctorCheck row(JsTools.Kind kind) {
         return DoctorCheck.checking("js." + kind.binName(), "format", kind.displayName(), kind.binName())
-                .withSettings("lsp:" + com.editora.lsp.TypeScriptServer.SERVER_ID); // the TypeScript card has them
+                .withSettings("lsp:" + TypeScriptServer.SERVER_ID); // the TypeScript card has them
     }
 
     /** A configured tool's row: its version and path, or why it cannot run. */

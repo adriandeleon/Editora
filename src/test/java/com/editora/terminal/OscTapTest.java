@@ -2,6 +2,7 @@ package com.editora.terminal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
@@ -126,7 +127,7 @@ class OscTapTest {
         inner.emit("vim says \u001b");
         char[] buf = new char[64];
         StringBuilder got = new StringBuilder();
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (got.indexOf("\u001b") < 0 && System.nanoTime() < deadline) {
             int n = tapped.read(buf, 0, buf.length);
             if (n < 0) break;

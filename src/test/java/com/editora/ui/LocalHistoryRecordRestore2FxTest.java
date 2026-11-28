@@ -1,19 +1,26 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 
 import javafx.scene.control.Tab;
+import javafx.scene.control.TreeView;
 
 import com.editora.config.HistoryRevision;
 import com.editora.config.PathKeys;
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryService;
+import com.editora.testkit.UnwritableDirs;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -78,7 +85,7 @@ class LocalHistoryRecordRestore2FxTest {
         for (var bucket : win.w().fx.shared.historyByProject().values()) {
             out.addAll(bucket.getOrDefault(PathKeys.normalizedKey(file), List.of()));
         }
-        out.sort(java.util.Comparator.comparingLong(HistoryRevision::timestamp).reversed());
+        out.sort(Comparator.comparingLong(HistoryRevision::timestamp).reversed());
         return out;
     }
 
@@ -96,8 +103,7 @@ class LocalHistoryRecordRestore2FxTest {
 
     /** Lets a record travel FX → history worker → FX → index writer. */
     private static void settle(AsyncTestScope async, Window win) throws Exception {
-        java.util.concurrent.ExecutorService worker =
-                FxTestSupport.field(win.w().fx.shared.historyService(), "exec");
+        ExecutorService worker = FxTestSupport.field(win.w().fx.shared.historyService(), "exec");
         for (int round = 0; round < 3; round++) {
             async.awaitFx();
             async.awaitWorker(worker);
@@ -124,7 +130,7 @@ class LocalHistoryRecordRestore2FxTest {
                 Files.delete(
                         folder ? Files.createTempDirectory(dir, "probe") : Files.createTempFile(dir, "probe", ".tmp"));
                 return true;
-            } catch (java.io.IOException refused) {
+            } catch (IOException refused) {
                 // locked for this kind
             }
         }
@@ -133,7 +139,7 @@ class LocalHistoryRecordRestore2FxTest {
 
     /** Makes every write to the revision store fail, until the returned action is run (see the first suite). */
     private static Runnable breakStore(AsyncTestScope async, Window win) throws Exception {
-        com.editora.history.HistoryService service = win.w().fx.shared.historyService();
+        HistoryService service = win.w().fx.shared.historyService();
         win.w().fx.shared.flushWrites();
         OverlayTestKit.await(
                 async,
@@ -146,7 +152,7 @@ class LocalHistoryRecordRestore2FxTest {
         try (var walk = Files.walk(blobs)) {
             dirs = walk.filter(Files::isDirectory).toList();
         }
-        Runnable unlock = com.editora.testkit.UnwritableDirs.lock(dirs);
+        Runnable unlock = UnwritableDirs.lock(dirs);
         Assumptions.assumeFalse(canAddTo(blobs), "running with rights that ignore permissions");
         return unlock;
     }
@@ -367,8 +373,8 @@ class LocalHistoryRecordRestore2FxTest {
                     .orElseThrow();
             assertEquals("now\n", body(win, before), "a BOM-less UTF-16 file is text, kept before the restore");
             assertEquals(
-                    java.util.Arrays.toString("then\n".getBytes(StandardCharsets.UTF_16LE)),
-                    java.util.Arrays.toString(Files.readAllBytes(file)),
+                    Arrays.toString("then\n".getBytes(StandardCharsets.UTF_16LE)),
+                    Arrays.toString(Files.readAllBytes(file)),
                     "and the restored text is written as the file was: UTF-16, no mark");
         }
     }
@@ -524,7 +530,7 @@ class LocalHistoryRecordRestore2FxTest {
             FxTestSupport.runOnFx(
                     () -> FxTestSupport.invokeWith(win.history(), "openRecentChange", HistoryRevision.class, picked));
             OverlayTestKit.await(async, "the folder's listing", () -> folder.equals(panel.folderShown()));
-            javafx.scene.control.TreeView<Object> tree = FxTestSupport.field(panel, "folderTree");
+            TreeView<Object> tree = FxTestSupport.field(panel, "folderTree");
             OverlayTestKit.await(async, "the picked row selected", () -> {
                 var selected = tree.getSelectionModel().getSelectedItem();
                 return selected != null

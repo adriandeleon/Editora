@@ -17,6 +17,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.transform.Scale;
 
+import com.editora.command.KeyDispatcher;
 import com.editora.editor.UiZoom;
 
 /**
@@ -100,7 +101,7 @@ abstract class MapFloatingCard extends StackPane {
             }
         });
         addEventFilter(ScrollEvent.SCROLL, event -> onActivate.run());
-        getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, ProjectMapPreview.GEOMETRY_KEYS);
+        getProperties().put(KeyDispatcher.CLAIMED_KEYS, ProjectMapPreview.GEOMETRY_KEYS);
         addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             double[] step = ProjectMapPreview.geometryStep(event);
             if (step != null) {

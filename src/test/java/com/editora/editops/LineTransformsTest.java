@@ -1,6 +1,7 @@
 package com.editora.editops;
 
 import java.util.Random;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 
@@ -114,7 +115,7 @@ class LineTransformsTest {
 
     @Test
     void keepAndRemoveLinesByRegularExpression() {
-        java.util.regex.Pattern todo = java.util.regex.Pattern.compile("TODO|FIXME");
+        Pattern todo = Pattern.compile("TODO|FIXME");
         String text = "a TODO\nb\nc FIXME\nd\n";
         assertEquals("a TODO\nc FIXME\n", LineTransforms.keepMatching(text, todo));
         assertEquals("b\nd\n", LineTransforms.removeMatching(text, todo));

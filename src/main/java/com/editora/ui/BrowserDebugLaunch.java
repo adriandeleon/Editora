@@ -2,14 +2,23 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
 import com.editora.config.Settings;
+import com.editora.dap.BrowserLaunch;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.FirefoxLaunch;
+import com.editora.dap.JsLaunch;
 import com.editora.editor.EditorBuffer;
+import com.editora.web.Browsers;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -53,11 +62,11 @@ final class BrowserDebugLaunch {
      * a Firefox attached to — Editora's Firefox profile and the workspace as its {@code webRoot} unless it says
      * otherwise ({@link FirefoxLaunch#configured}).
      */
-    void startConfigured(Path workspace, String name, Path anchor, java.util.Map<String, Object> body) {
+    void startConfigured(Path workspace, String name, Path anchor, Map<String, Object> body) {
         if (!firefoxReady()) {
             return;
         }
-        java.util.Map<String, Object> request = FirefoxLaunch.configured(
+        Map<String, Object> request = FirefoxLaunch.configured(
                 body, workspace, browserProfile(FirefoxLaunch.TYPE), ElectronDebugLaunch.freePort());
         d.ops.openToolWindow();
         d.nameSession(name);
@@ -66,12 +75,11 @@ final class BrowserDebugLaunch {
     }
 
     /** The browsers found on this machine, by {@link com.editora.web.Browsers} id (run off the FX thread). */
-    java.util.function.Supplier<List<String>> browserIds = () -> com.editora.web.Browsers.detect().stream()
-            .map(com.editora.web.Browsers.Browser::id)
-            .toList();
+    Supplier<List<String>> browserIds =
+            () -> Browsers.detect().stream().map(Browsers.Browser::id).toList();
 
     /** A browser's program, for the debugger to start ({@link com.editora.web.Browsers#executable}). */
-    java.util.function.Function<String, @Nullable String> browserExecutable = com.editora.web.Browsers::executable;
+    Function<String, @Nullable String> browserExecutable = Browsers::executable;
 
     /** More command-line arguments for a debugged browser (a test runs it headless). */
     List<String> browserArgs = List.of();
@@ -80,7 +88,7 @@ final class BrowserDebugLaunch {
     List<String> firefoxArgs = List.of();
 
     /** More of vscode-firefox-debug's launch options (a test's {@code log}, to see what it did). */
-    java.util.Map<String, Object> firefoxOptions = java.util.Map.of();
+    Map<String, Object> firefoxOptions = Map.of();
 
     /** The Debug in Browser picker's row for the active HTML file (no URL can look like it). */
     private static final String THIS_PAGE_ROW = "\u0000page";
@@ -110,7 +118,7 @@ final class BrowserDebugLaunch {
         }
         rows.addAll(earlier);
         rows.add(""); // "Another page…"
-        String name = b == null ? "" : java.util.Objects.requireNonNullElse(b.getDisplayName(), "");
+        String name = b == null ? "" : Objects.requireNonNullElse(b.getDisplayName(), "");
         QuickOpen<String> picker = new QuickOpen<>(
                 tr("debug.browser.title"),
                 tr("debug.browser.pickPrompt"),
@@ -145,7 +153,7 @@ final class BrowserDebugLaunch {
                     if (input == null) {
                         return; // cancelled
                     }
-                    java.util.Optional<String> url = com.editora.dap.BrowserLaunch.url(input);
+                    Optional<String> url = BrowserLaunch.url(input);
                     if (url.isEmpty()) {
                         d.host.setStatus(tr("status.debug.badUrl", input.strip()));
                         return;
@@ -195,7 +203,7 @@ final class BrowserDebugLaunch {
             } catch (RuntimeException e) {
                 found = List.of();
             }
-            String id = com.editora.dap.BrowserLaunch.pick(found, chosen, preview);
+            String id = BrowserLaunch.pick(found, chosen, preview);
             String exe = id == null ? null : browserExecutable.apply(id);
             Platform.runLater(() -> launchBrowser(url, servedRoot, pageFile, chosen, id, exe));
         });
@@ -208,7 +216,7 @@ final class BrowserDebugLaunch {
             String chosen,
             @Nullable String id,
             @Nullable String exe) {
-        String type = id == null ? null : com.editora.dap.BrowserLaunch.typeFor(id);
+        String type = id == null ? null : BrowserLaunch.typeFor(id);
         if (id == null || type == null) {
             d.host.setError(tr("status.debug.noBrowser"));
             return;
@@ -217,31 +225,30 @@ final class BrowserDebugLaunch {
         Path webRoot = servedRoot != null
                 ? servedRoot
                 : project != null ? project : pageFile != null ? pageFile.getParent() : null;
-        com.editora.dap.BrowserLaunch.Served served = servedRoot == null
+        BrowserLaunch.Served served = servedRoot == null
                 ? null
-                : com.editora.dap.BrowserLaunch.Served.of(url, servedRoot).orElse(null);
+                : BrowserLaunch.Served.of(url, servedRoot).orElse(null);
         boolean firefox = FirefoxLaunch.TYPE.equals(type);
         if (firefox && !firefoxReady()) {
             return; // said why
         }
-        java.util.Map<String, Object> planned = firefox
+        Map<String, Object> planned = firefox
                 ? FirefoxLaunch.launch(
                         url, webRoot, served, exe, browserProfile(id), firefoxArgs, ElectronDebugLaunch.freePort())
-                : com.editora.dap.BrowserLaunch.launch(
-                        type, url, webRoot, served, exe, browserProfile(id), browserArgs);
-        java.util.Map<String, Object> request = new java.util.LinkedHashMap<>(planned);
+                : BrowserLaunch.launch(type, url, webRoot, served, exe, browserProfile(id), browserArgs);
+        Map<String, Object> request = new LinkedHashMap<>(planned);
         if (firefox) {
             request.putAll(firefoxOptions);
         }
         if (pageFile == null) {
             d.ops.persistDebugBrowserUrls(DebugAttach.rememberAttachTarget(d.ops.debugBrowserUrls(), url));
         }
-        String browser = com.editora.web.Browsers.knownName(id);
+        String browser = Browsers.knownName(id);
         d.ops.openToolWindow();
-        d.nameSession(tr("debug.browser.session", browser, com.editora.dap.BrowserLaunch.label(url, pageFile)));
+        d.nameSession(tr("debug.browser.session", browser, BrowserLaunch.label(url, pageFile)));
         d.s().relaunch = null; // Restart opens the same page again
         if (!chosen.isBlank() && !chosen.equals(id)) {
-            d.host.setStatus(tr("status.debug.browserFallback", com.editora.web.Browsers.knownName(chosen), browser));
+            d.host.setStatus(tr("status.debug.browserFallback", Browsers.knownName(chosen), browser));
         } else {
             d.host.setStatus(tr("status.debug.browserOpening", browser));
         }
@@ -284,23 +291,23 @@ final class BrowserDebugLaunch {
         d.host.promptText(
                 tr("debug.browser.attachTitle"),
                 tr(firefox ? "debug.browser.firefoxAttachPrompt" : "debug.browser.attachPrompt"),
-                "localhost:" + (firefox ? FirefoxLaunch.DEFAULT_PORT : com.editora.dap.BrowserLaunch.DEFAULT_PORT),
+                "localhost:" + (firefox ? FirefoxLaunch.DEFAULT_PORT : BrowserLaunch.DEFAULT_PORT),
                 input -> {
                     if (input == null) {
                         return;
                     }
-                    var address = com.editora.dap.JsLaunch.parseAddress(input);
+                    var address = JsLaunch.parseAddress(input);
                     if (address.isEmpty()) {
                         d.host.setStatus(tr("status.debug.badAddress", input.strip()));
                         return;
                     }
                     String label = address.get().host() + ":" + address.get().port();
                     Path root = d.ops.projectRoot();
-                    java.util.Map<String, Object> request = firefox
+                    Map<String, Object> request = firefox
                             ? FirefoxLaunch.attach(
                                     address.get().host(), address.get().port(), root)
-                            : com.editora.dap.BrowserLaunch.attach(
-                                    com.editora.dap.BrowserLaunch.CHROME,
+                            : BrowserLaunch.attach(
+                                    BrowserLaunch.CHROME,
                                     address.get().host(),
                                     address.get().port(),
                                     root);

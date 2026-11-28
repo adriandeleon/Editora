@@ -6,12 +6,16 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import javafx.application.Platform;
 
+import com.editora.process.OutputPump;
 import com.editora.run.RunService;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -197,13 +201,12 @@ class RunServiceBackpressureFxTest {
                 pieces.stream().anyMatch(piece -> piece.endsWith("[line truncated]")),
                 "the piece that reached the cap says the line was cut");
         long delivered = pieces.stream()
-                .mapToLong(piece -> piece.replace(com.editora.process.OutputPump.LINE_TRUNCATED, "")
-                        .length())
+                .mapToLong(piece -> piece.replace(OutputPump.LINE_TRUNCATED, "").length())
                 .sum();
         assertTrue(delivered < 2_000_000 / 2, "the excess is dropped, not delivered in slices: " + delivered);
         assertTrue(
                 pieces.stream()
-                        .allMatch(piece -> piece.replace(com.editora.process.OutputPump.LINE_TRUNCATED, "")
+                        .allMatch(piece -> piece.replace(OutputPump.LINE_TRUNCATED, "")
                                 .chars()
                                 .allMatch(c -> c == 'x')),
                 "nothing but the program's own output and the marker");
@@ -287,11 +290,11 @@ class RunServiceBackpressureFxTest {
     @Test
     void afterAFloodTheNewestConsolefulIsContiguous() throws Exception {
         RunService service = new RunService();
-        List<String> lines = java.util.Collections.synchronizedList(new ArrayList<>());
+        List<String> lines = Collections.synchronizedList(new ArrayList<>());
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch exited = new CountDownLatch(1);
         CountDownLatch releaseFx = new CountDownLatch(1);
-        java.util.Set<Thread> waitersBefore = runWaiters();
+        Set<Thread> waitersBefore = runWaiters();
         String java = Path.of(System.getProperty("java.home"), "bin", isWindows() ? "java.exe" : "java")
                 .toString();
         List<String> command =
@@ -338,7 +341,7 @@ class RunServiceBackpressureFxTest {
         assertTrue(started.await(1, TimeUnit.SECONDS));
 
         List<String> all = new ArrayList<>(lines);
-        assertTrue(all.contains(com.editora.process.OutputPump.OUTPUT_DROPPED), "the flood did overflow");
+        assertTrue(all.contains(OutputPump.OUTPUT_DROPPED), "the flood did overflow");
         int chars = 0;
         int expected = 39_999;
         for (int i = all.size() - 1; i >= 0 && chars < 200_000; i--) {
@@ -355,8 +358,8 @@ class RunServiceBackpressureFxTest {
     }
 
     /** The live threads that wait for a run's process and then for its output ({@code RunService}'s "run-wait"). */
-    private static java.util.Set<Thread> runWaiters() {
-        java.util.Set<Thread> out = new java.util.HashSet<>();
+    private static Set<Thread> runWaiters() {
+        Set<Thread> out = new HashSet<>();
         for (Thread t : Thread.getAllStackTraces().keySet()) {
             if (t.getName().equals("run-wait") && t.isAlive()) {
                 out.add(t);
@@ -366,8 +369,6 @@ class RunServiceBackpressureFxTest {
     }
 
     private static boolean isWindows() {
-        return System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 }

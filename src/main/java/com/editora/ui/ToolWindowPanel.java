@@ -12,6 +12,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
+import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
 
 import static com.editora.i18n.Messages.tr;
@@ -99,9 +100,9 @@ final class ToolWindowPanel extends BorderPane {
         hideItem.setOnAction(e -> onClose.run());
         // The chords are the commands that do the same to the tool window with the keyboard, as a tab's menu
         // shows the chords for the active tab.
-        com.editora.editor.MenuChords.tag(floatItem, "view.floatToolWindow");
-        com.editora.editor.MenuChords.tag(maximizeItem, "view.maximizeToolWindow");
-        com.editora.editor.MenuChords.tag(hideItem, "view.closeFocusedToolWindow");
+        MenuChords.tag(floatItem, "view.floatToolWindow");
+        MenuChords.tag(maximizeItem, "view.maximizeToolWindow");
+        MenuChords.tag(hideItem, "view.closeFocusedToolWindow");
 
         ContextMenu menu = new ContextMenu(floatItem, maximizeItem, hideItem);
         header.setOnContextMenuRequested(e -> {

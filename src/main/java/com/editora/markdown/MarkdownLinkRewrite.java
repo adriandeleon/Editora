@@ -1,9 +1,16 @@
 package com.editora.markdown;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -62,9 +69,9 @@ public final class MarkdownLinkRewrite {
         HTML
     }
 
-    private static final java.util.regex.Pattern HTML_TARGET = java.util.regex.Pattern.compile(
+    private static final Pattern HTML_TARGET = Pattern.compile(
             "<(?:img|a|source|video|audio)\\b[^<>]*?\\b(?:src|href)\\s*=\\s*(?:\"([^\"<>]*)\"|'([^'<>]*)')",
-            java.util.regex.Pattern.CASE_INSENSITIVE);
+            Pattern.CASE_INSENSITIVE);
 
     /** The rewritten document and how many destinations changed; {@code text} is the input when none did. */
     public record Result(String text, int count) {}
@@ -110,7 +117,7 @@ public final class MarkdownLinkRewrite {
                     out.set(k, new Link(l.start(), l.end(), l.destination(), l.angle(), l.kind(), n));
                 }
                 if (out.size() - before > 1) {
-                    out.subList(before, out.size()).sort(java.util.Comparator.comparingInt(Link::start));
+                    out.subList(before, out.size()).sort(Comparator.comparingInt(Link::start));
                 }
             }
             int newline = text.indexOf('\n', offset);
@@ -130,7 +137,7 @@ public final class MarkdownLinkRewrite {
      * {@code [note]: …} — the parser's rule; such an entry is taken out again.
      */
     private static void dropDefinedReferences(String text, List<Link> out) {
-        java.util.Set<String> labels = null;
+        Set<String> labels = null;
         for (Link link : out) {
             if (link.kind() == Kind.DEFINITION) {
                 int lineStart = text.lastIndexOf('\n', link.start() - 1) + 1;
@@ -138,19 +145,19 @@ public final class MarkdownLinkRewrite {
                 int close = text.indexOf("]:", open);
                 if (open >= 0 && close > open && close < link.start()) {
                     if (labels == null) {
-                        labels = new java.util.HashSet<>();
+                        labels = new HashSet<>();
                     }
                     labels.add(text.substring(open + 1, close)
                             .strip()
                             .replaceAll("\\s+", " ")
-                            .toLowerCase(java.util.Locale.ROOT));
+                            .toLowerCase(Locale.ROOT));
                 }
             }
         }
         if (labels == null) {
             return;
         }
-        java.util.Set<String> defined = labels;
+        Set<String> defined = labels;
         out.removeIf(link -> {
             if (!link.isWiki()) {
                 return false;
@@ -162,7 +169,7 @@ public final class MarkdownLinkRewrite {
                     && defined.contains(text.substring(open + 2, close)
                             .strip()
                             .replaceAll("\\s+", " ")
-                            .toLowerCase(java.util.Locale.ROOT));
+                            .toLowerCase(Locale.ROOT));
         });
     }
 
@@ -243,7 +250,7 @@ public final class MarkdownLinkRewrite {
 
     /** The {@code src} / {@code href} values of raw HTML on a line (outside code spans on a text line). */
     private static void scanHtml(String line, int offset, boolean text, List<Link> out) {
-        java.util.regex.Matcher m = HTML_TARGET.matcher(line);
+        Matcher m = HTML_TARGET.matcher(line);
         int[] code = text ? MarkdownBlocks.codeSpans(line) : null;
         while (m.find()) {
             int group = m.group(1) != null ? 1 : 2;
@@ -569,7 +576,7 @@ public final class MarkdownLinkRewrite {
         if (s.indexOf('%') < 0) {
             return s;
         }
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream(s.length());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(s.length());
         int i = 0;
         while (i < s.length()) {
             char c = s.charAt(i);

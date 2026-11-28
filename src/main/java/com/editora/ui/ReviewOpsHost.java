@@ -3,6 +3,11 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.function.Consumer;
 
+import javafx.scene.control.TextInputControl;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
@@ -53,9 +58,9 @@ final class ReviewOpsHost implements ReviewCoordinator.Ops {
 
     @Override
     public void copyText(String text) {
-        javafx.scene.input.ClipboardContent c = new javafx.scene.input.ClipboardContent();
+        ClipboardContent c = new ClipboardContent();
         c.putString(text);
-        javafx.scene.input.Clipboard.getSystemClipboard().setContent(c);
+        Clipboard.getSystemClipboard().setContent(c);
     }
 
     @Override
@@ -64,7 +69,7 @@ final class ReviewOpsHost implements ReviewCoordinator.Ops {
     }
 
     @Override
-    public void installEmacsKeys(javafx.scene.control.TextInputControl control) {
-        com.editora.command.TextInputKeymap.install(control, mc.keymap);
+    public void installEmacsKeys(TextInputControl control) {
+        TextInputKeymap.install(control, mc.keymap);
     }
 }

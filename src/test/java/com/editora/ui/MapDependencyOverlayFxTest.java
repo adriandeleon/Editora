@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The Project Map's dependency overlay (Map code browser round 2): with ⋯ "Show dependencies of the selection" on, the
+ * The Project Map's dependency overlay: with ⋯ "Show dependencies of the selection" on, the
  * rows the selected file or folder uses and those that use it are tinted, said in their tooltips and on the status
  * line.
  */

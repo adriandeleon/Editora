@@ -1,28 +1,46 @@
 package com.editora.ui;
 
+import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.event.ActionEvent;
 import javafx.event.Event;
+import javafx.event.EventTarget;
 import javafx.geometry.Bounds;
+import javafx.geometry.Rectangle2D;
 import javafx.print.PageLayout;
 import javafx.print.PageOrientation;
 import javafx.print.PageRange;
 import javafx.print.Paper;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
+import javafx.scene.text.Text;
+import javafx.stage.Modality;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
+import com.editora.editor.UiZoom;
 import com.editora.pdf.PdfText;
 import com.editora.print.CodePrintLayout;
 import com.editora.print.PrintService;
@@ -214,7 +232,7 @@ class PrintPreviewFxTest {
     private void press(KeyCode code) throws Exception {
         FxTestSupport.runOnFx(() -> {
             Scene scene = stage().getScene();
-            javafx.event.EventTarget target = scene.getFocusOwner() != null ? scene.getFocusOwner() : scene;
+            EventTarget target = scene.getFocusOwner() != null ? scene.getFocusOwner() : scene;
             Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
         });
     }
@@ -331,7 +349,7 @@ class PrintPreviewFxTest {
             assertEquals(tr("print.preview.next"), next.getAccessibleText());
             assertEquals(tr("print.preview.previous"), ControlNames.tipText(prev));
             assertEquals(tr("print.preview.next"), ControlNames.tipText(next));
-            assertEquals(javafx.stage.Modality.WINDOW_MODAL, stage().getModality());
+            assertEquals(Modality.WINDOW_MODAL, stage().getModality());
             assertTrue(stage().getMinWidth() >= 400 && stage().getMinHeight() >= 300, "a minimum size is set");
         });
     }
@@ -537,14 +555,14 @@ class PrintPreviewFxTest {
         List<List<PdfText.Run>> out = new ArrayList<>();
         for (int i = 0; i < lines; i++) {
             String text = i % 7 == 0 ? "x".repeat(300) : "line " + i; // every 7th line wraps
-            out.add(List.of(new PdfText.Run(text, java.awt.Color.BLACK, false, false)));
+            out.add(List.of(new PdfText.Run(text, Color.BLACK, false, false)));
         }
         return out;
     }
 
     private static List<String> rows(Node page) {
         List<String> rows = new ArrayList<>();
-        for (Node row : ((javafx.scene.layout.Pane) page).getChildren()) {
+        for (Node row : ((Pane) page).getChildren()) {
             StringBuilder sb = new StringBuilder();
             collectText(row, sb);
             rows.add(sb.toString());
@@ -553,9 +571,9 @@ class PrintPreviewFxTest {
     }
 
     private static void collectText(Node node, StringBuilder sb) {
-        if (node instanceof javafx.scene.text.Text t) {
+        if (node instanceof Text t) {
             sb.append(t.getText()).append('|');
-        } else if (node instanceof javafx.scene.Parent p) {
+        } else if (node instanceof Parent p) {
             p.getChildrenUnmodifiable().forEach(c -> collectText(c, sb));
         }
     }
@@ -598,7 +616,7 @@ class PrintPreviewFxTest {
         FxTestSupport.runOnFx(() -> {
             Font mono = Font.font("JetBrains Mono", CodePrintLayout.FONT_SIZE);
             List<List<PdfText.Run>> lines = new ArrayList<>();
-            List<PdfText.Run> one = List.of(new PdfText.Run("int x = 0;", java.awt.Color.BLACK, false, false));
+            List<PdfText.Run> one = List.of(new PdfText.Run("int x = 0;", Color.BLACK, false, false));
             for (int i = 0; i < 60_000; i++) {
                 lines.add(one);
             }
@@ -628,7 +646,7 @@ class PrintPreviewFxTest {
     private void press(KeyCode code, boolean control) throws Exception {
         FxTestSupport.runOnFx(() -> {
             Scene scene = stage().getScene();
-            javafx.event.EventTarget target = scene.getFocusOwner() != null ? scene.getFocusOwner() : scene;
+            EventTarget target = scene.getFocusOwner() != null ? scene.getFocusOwner() : scene;
             Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, control, false, false));
         });
         settle();
@@ -639,8 +657,8 @@ class PrintPreviewFxTest {
             ScrollPane scroll = part("scroll");
             Event.fireEvent(
                     scroll,
-                    new javafx.scene.input.ScrollEvent(
-                            javafx.scene.input.ScrollEvent.SCROLL,
+                    new ScrollEvent(
+                            ScrollEvent.SCROLL,
                             10,
                             10,
                             10,
@@ -655,9 +673,9 @@ class PrintPreviewFxTest {
                             deltaY,
                             0,
                             deltaY,
-                            javafx.scene.input.ScrollEvent.HorizontalTextScrollUnits.NONE,
+                            ScrollEvent.HorizontalTextScrollUnits.NONE,
                             0,
-                            javafx.scene.input.ScrollEvent.VerticalTextScrollUnits.NONE,
+                            ScrollEvent.VerticalTextScrollUnits.NONE,
                             0,
                             0,
                             null));
@@ -679,7 +697,7 @@ class PrintPreviewFxTest {
             assertEquals(ScrollPane.ScrollBarPolicy.NEVER, scroll.getVbarPolicy());
             assertEquals(
                     PrintZoom.percentOf(preview.zoomFactor()) + "%",
-                    this.<javafx.scene.control.MenuButton>part("zoomMenu").getText(),
+                    this.<MenuButton>part("zoomMenu").getText(),
                     "the zoom button shows the scale in effect");
         });
     }
@@ -715,8 +733,7 @@ class PrintPreviewFxTest {
         assertEquals(1.25, factor(), 1e-9);
         assertEquals(
                 "125%",
-                FxTestSupport.callOnFx(() ->
-                        this.<javafx.scene.control.MenuButton>part("zoomMenu").getText()));
+                FxTestSupport.callOnFx(() -> this.<MenuButton>part("zoomMenu").getText()));
         fire("zoomOut");
         fire("zoomOut");
         assertEquals(0.75, factor(), 1e-9);
@@ -742,8 +759,8 @@ class PrintPreviewFxTest {
         assertEquals(0.75, factor(), 1e-9, "a plain wheel only scrolls");
 
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.MenuButton menu = part("zoomMenu");
-            javafx.scene.control.MenuItem twoHundred = menu.getItems().stream()
+            MenuButton menu = part("zoomMenu");
+            MenuItem twoHundred = menu.getItems().stream()
                     .filter(i -> "200%".equals(i.getText()))
                     .findFirst()
                     .orElseThrow();
@@ -752,16 +769,13 @@ class PrintPreviewFxTest {
         settle();
         assertEquals(2.0, factor(), 1e-9);
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.MenuButton menu = part("zoomMenu");
+            MenuButton menu = part("zoomMenu");
             assertEquals(
                     List.of(tr("print.preview.fitPage"), tr("print.preview.fitWidth")),
-                    menu.getItems().stream()
-                            .limit(2)
-                            .map(javafx.scene.control.MenuItem::getText)
-                            .toList());
+                    menu.getItems().stream().limit(2).map(MenuItem::getText).toList());
             assertTrue(
                     menu.getItems().stream()
-                            .filter(i -> i instanceof javafx.scene.control.RadioMenuItem r && r.isSelected())
+                            .filter(i -> i instanceof RadioMenuItem r && r.isSelected())
                             .allMatch(i -> "200%".equals(i.getText())),
                     "the menu marks the zoom in effect");
         });
@@ -776,17 +790,16 @@ class PrintPreviewFxTest {
 
     private void typePage(String text) throws Exception {
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.TextField field = part("pageField");
+            TextField field = part("pageField");
             field.requestFocus();
             field.setText(text);
-            field.fireEvent(new javafx.event.ActionEvent());
+            field.fireEvent(new ActionEvent());
         });
         settle();
     }
 
     private String pageFieldText() throws Exception {
-        return FxTestSupport.callOnFx(
-                () -> this.<javafx.scene.control.TextField>part("pageField").getText());
+        return FxTestSupport.callOnFx(() -> this.<TextField>part("pageField").getText());
     }
 
     @Test
@@ -826,16 +839,14 @@ class PrintPreviewFxTest {
     @Test
     void thePageKeysDoNotTurnThePageWhileTypingInThePageField() throws Exception {
         open(new FakeJob(letter()), new FakePaginator(5));
-        FxTestSupport.runOnFx(
-                () -> this.<javafx.scene.control.TextField>part("pageField").requestFocus());
+        FxTestSupport.runOnFx(() -> this.<TextField>part("pageField").requestFocus());
         settle();
         for (KeyCode code : List.of(KeyCode.RIGHT, KeyCode.END, KeyCode.DOWN, KeyCode.PAGE_DOWN)) {
             press(code);
         }
         assertEquals(page(1, 5), pageText());
         // Escape in the field puts the number back and returns to the page; it does not close the window.
-        FxTestSupport.runOnFx(
-                () -> this.<javafx.scene.control.TextField>part("pageField").setText("4"));
+        FxTestSupport.runOnFx(() -> this.<TextField>part("pageField").setText("4"));
         press(KeyCode.ESCAPE);
         settle();
         assertTrue(FxTestSupport.callOnFx(() -> stage().isShowing()), "Escape left the field, not the preview");
@@ -848,8 +859,8 @@ class PrintPreviewFxTest {
     void theBarFitsAtTheMinimumWidth() throws Exception {
         open(new FakeJob(letter()), new FakePaginator(1189));
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.layout.HBox top = part("barTop");
-            javafx.scene.layout.HBox actions = part("actions");
+            HBox top = part("barTop");
+            HBox actions = part("actions");
             assertSame(top, actions.getParent(), "at the default width the bar is one row");
             stage().setWidth(stage().getMinWidth());
             stage().setHeight(stage().getMinHeight());
@@ -857,11 +868,11 @@ class PrintPreviewFxTest {
         settle();
         FxTestSupport.runOnFx(() -> {
             double width = stage().getScene().getWidth();
-            javafx.scene.layout.HBox bottom = part("barBottom");
-            javafx.scene.layout.HBox actions = part("actions");
+            HBox bottom = part("barBottom");
+            HBox actions = part("actions");
             assertSame(bottom, actions.getParent(), "at the minimum width the actions wrap");
             for (String name : List.of("prev", "next", "zoomOut", "zoomIn", "setup", "print", "close", "pageField")) {
-                javafx.scene.layout.Region control = part(name);
+                Region control = part(name);
                 assertTrue(
                         control.getWidth() >= Math.floor(control.prefWidth(-1)),
                         name + " has its full width: " + control.getWidth() + " of " + control.prefWidth(-1));
@@ -957,8 +968,7 @@ class PrintPreviewFxTest {
         });
         settle();
         FxTestSupport.runOnFx(() -> {
-            javafx.geometry.Rectangle2D screen =
-                    javafx.stage.Screen.getPrimary().getVisualBounds();
+            Rectangle2D screen = Screen.getPrimary().getVisualBounds();
             assertTrue(stage().getWidth() <= screen.getWidth(), "clamped to the screen: " + stage().getWidth());
             assertTrue(stage().getHeight() <= screen.getHeight());
         });
@@ -981,7 +991,7 @@ class PrintPreviewFxTest {
         @Override
         public List<Node> paginate(PageLayout layout) {
             Label text = new Label("Printed text");
-            javafx.scene.layout.VBox page = new javafx.scene.layout.VBox(text);
+            VBox page = new VBox(text);
             page.setPrefSize(layout.getPrintableWidth(), layout.getPrintableHeight());
             return List.of(page);
         }
@@ -990,7 +1000,7 @@ class PrintPreviewFxTest {
     /** Opens a preview at a UI zoom of {@code percent} with the page at "100%", measures it, prints and closes. */
     private Measured measureAt(int percent) throws Exception {
         FxTestSupport.runOnFx(() -> {
-            com.editora.editor.UiZoom.install();
+            UiZoom.install();
             Themes.applyUiZoom(percent);
         });
         FakeJob job = new FakeJob(letter());
@@ -999,24 +1009,22 @@ class PrintPreviewFxTest {
         Measured measured = FxTestSupport.callOnFx(() -> {
             stage().getScene().getRoot().applyCss();
             StackPane sheet = part("sheet");
-            javafx.scene.layout.VBox page =
-                    (javafx.scene.layout.VBox) sheet.getChildren().get(0);
+            VBox page = (VBox) sheet.getChildren().get(0);
             page.applyCss();
             Label text = (Label) page.getChildren().get(0);
             return new Measured(
                     this.<Label>part("pageBefore").getFont().getSize(),
-                    this.<javafx.scene.layout.HBox>part("barTop").getSpacing(),
+                    this.<HBox>part("barTop").getSpacing(),
                     stage().getMinWidth(),
                     preview.zoomFactor(),
                     preview.paperZoom(),
-                    this.<javafx.scene.control.MenuButton>part("zoomMenu").getText(),
+                    this.<MenuButton>part("zoomMenu").getText(),
                     text.getFont().getSize(),
                     page.prefWidth(-1),
                     Double.NaN);
         });
         fire("print");
-        Label printed = (Label)
-                ((javafx.scene.layout.VBox) job.printed.get(0)).getChildren().get(0);
+        Label printed = (Label) ((VBox) job.printed.get(0)).getChildren().get(0);
         double printedFont = FxTestSupport.callOnFx(() -> printed.getFont().getSize());
         FxTestSupport.runOnFx(() -> {
             if (stage().isShowing()) {
@@ -1059,7 +1067,7 @@ class PrintPreviewFxTest {
             assertEquals(at100.printedFont(), at150.printedFont(), 1e-9, "and it prints at the same size");
             assertEquals(at100.pageFont(), at100.printedFont(), 1e-9);
         } finally {
-            FxTestSupport.runOnFx(() -> Themes.applyUiZoom(com.editora.config.Settings.DEFAULT_UI_ZOOM));
+            FxTestSupport.runOnFx(() -> Themes.applyUiZoom(Settings.DEFAULT_UI_ZOOM));
         }
     }
 
@@ -1068,32 +1076,30 @@ class PrintPreviewFxTest {
     void aUiZoomChangeReachesAnOpenPreview() throws Exception {
         try {
             FxTestSupport.runOnFx(() -> {
-                com.editora.editor.UiZoom.install();
+                UiZoom.install();
                 Themes.applyUiZoom(100);
             });
             open(new FakeJob(letter()), new TextPaginator());
             zoomTo(PrintZoom.Setting.percent(1));
-            double gap = FxTestSupport.callOnFx(
-                    () -> this.<javafx.scene.layout.HBox>part("barTop").getSpacing());
+            double gap = FxTestSupport.callOnFx(() -> this.<HBox>part("barTop").getSpacing());
             FxTestSupport.runOnFx(() -> Themes.applyUiZoom(120));
             settle();
             assertEquals(1.2, factor(), 1e-9, "the page at \"100%\" follows");
             assertEquals(
                     gap * 1.2,
-                    FxTestSupport.callOnFx(
-                            () -> this.<javafx.scene.layout.HBox>part("barTop").getSpacing()),
+                    FxTestSupport.callOnFx(() -> this.<HBox>part("barTop").getSpacing()),
                     1e-9);
             assertEquals(
                     List.of(),
                     FxTestSupport.callOnFx(() -> stage().getScene().getStylesheets().stream()
-                            .filter(sheet -> sheet.equals(com.editora.editor.UiZoom.base(sheet)))
+                            .filter(sheet -> sheet.equals(UiZoom.base(sheet)))
                             .filter(sheet -> sheet.endsWith("app.css"))
                             .toList()),
                     "the window's app.css is the zoomed copy");
             fire("zoomIn");
             assertEquals(PrintZoom.Setting.percent(1.25), setting(), "the steps are of the page's own size");
         } finally {
-            FxTestSupport.runOnFx(() -> Themes.applyUiZoom(com.editora.config.Settings.DEFAULT_UI_ZOOM));
+            FxTestSupport.runOnFx(() -> Themes.applyUiZoom(Settings.DEFAULT_UI_ZOOM));
         }
     }
 }

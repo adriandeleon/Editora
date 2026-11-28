@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Workspace schema v28 (Project Map review 3): what the Project Map keeps of an exploration across restarts (B6),
+ * Workspace schema v28: what the Project Map keeps of an exploration across restarts (B6),
  * and three ⋯ options of the Map — Compact rows, Hide ignored and generated, and whether the Overview card was
  * shown. A v27 file gains the defaults and keeps the rest.
  */

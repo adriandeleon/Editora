@@ -12,11 +12,17 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
+import com.editora.command.CommandRegistry;
+import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
+import com.editora.dap.DebugLanguage;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.ScriptLaunch;
+import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -105,8 +111,8 @@ class PhpDebugProbeFxTest {
                 Path.of(ProcessRunner.resolveExecutable(List.of("node")).getFirst())
                         .isAbsolute(),
                 "needs node");
-        ProcessRunner.Result modules = ProcessRunner.run(
-                null, java.time.Duration.ofSeconds(30), ProcessRunner.resolveExecutable(List.of("php", "-m")));
+        ProcessRunner.Result modules =
+                ProcessRunner.run(null, Duration.ofSeconds(30), ProcessRunner.resolveExecutable(List.of("php", "-m")));
         assumeTrue(modules.out().contains("Xdebug"), "needs PHP's Xdebug extension");
         String configured = System.getProperty("phpdebug.path", "");
         assumeTrue(DapManager.locateExternal(DebugLanguages.PHP, configured) != null, "needs vscode-php-debug");
@@ -116,20 +122,17 @@ class PhpDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
-    private static <T> T onFx(java.util.function.Consumer<java.util.function.Consumer<T>> ask) throws Exception {
+    private static <T> T onFx(Consumer<Consumer<T>> ask) throws Exception {
         CompletableFuture<T> f = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> ask.accept(f::complete));
         return f.get(60, TimeUnit.SECONDS);
     }
 
     private static DapManager manager(
-            Session session,
-            com.editora.dap.DebugLanguage language,
-            String configured,
-            List<DapModels.FileBreakpoints> bps)
+            Session session, DebugLanguage language, String configured, List<DapModels.FileBreakpoints> bps)
             throws Exception {
         DapManager manager = new DapManager(null);
         manager.setListener(session);
@@ -201,7 +204,7 @@ class PhpDebugProbeFxTest {
         Path script = Files.writeString(
                 Files.createDirectory(dir.resolve("shelf")).toRealPath().resolve("shelf.php"), SCRIPT);
         Path configDir = Files.createDirectory(dir.resolve("config"));
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         seed.getSettings().setPhpDebugPath(configured);
@@ -214,11 +217,10 @@ class PhpDebugProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await("PHP debugging available", 60, () -> call(() -> debug.debugEffectiveFor("php")));
-            com.editora.editor.EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             assertTrue(call(b::isBreakpointsEnabled), "a PHP file has the breakpoint gutter");
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(6));
-            FxTestSupport.runOnFx(() ->
-                    ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
             awaitStop(dap, debug, 6);
             FxTestSupport.runOnFx(dap::stop);
             await("stopped", 30, () -> !call(dap::isActive));

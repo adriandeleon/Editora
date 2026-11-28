@@ -1,6 +1,7 @@
 package com.editora.config;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -242,7 +243,7 @@ public final class StoreMerge {
         if (array == null) {
             return byKey;
         }
-        Map<JsonNode, Integer> seen = new java.util.HashMap<>();
+        Map<JsonNode, Integer> seen = new HashMap<>();
         for (JsonNode entry : array) {
             JsonNode key = keyOf(entry, entryKey);
             if (key == null) {

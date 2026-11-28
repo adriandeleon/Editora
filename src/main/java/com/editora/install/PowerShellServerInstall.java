@@ -6,8 +6,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
+import com.editora.Os;
 import com.editora.dap.InstalledAdapter;
 import com.editora.dap.PowerShellLaunch;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,10 +37,9 @@ public final class PowerShellServerInstall {
                 home.isBlank() ? null : Path.of(home),
                 Path.of(System.getProperty("java.io.tmpdir")),
                 ProcessHandle.current().pid(),
-                name -> Path.of(com.editora.process.ProcessRunner.resolveExecutable(List.of(name))
-                                .getFirst())
+                name -> Path.of(ProcessRunner.resolveExecutable(List.of(name)).getFirst())
                         .isAbsolute(),
-                com.editora.Os.isWindows());
+                Os.isWindows());
     }
 
     /** {@link #effectiveCommand(String, Path)} with the folders, the PATH and the OS given. Pure but for files. */
@@ -50,8 +52,8 @@ public final class PowerShellServerInstall {
             Predicate<String> onPath,
             boolean windows) {
         String raw = configured == null ? "" : configured;
-        String normalized = String.join(" ", com.editora.lsp.LspServerRegistry.tokenize(raw));
-        if (!raw.isBlank() && !normalized.equals(com.editora.lsp.LspServerRegistry.defaultCommandFor(SERVER_ID))) {
+        String normalized = String.join(" ", LspServerRegistry.tokenize(raw));
+        if (!raw.isBlank() && !normalized.equals(LspServerRegistry.defaultCommandFor(SERVER_ID))) {
             return raw;
         }
         Path start = startScript(configDir, home);

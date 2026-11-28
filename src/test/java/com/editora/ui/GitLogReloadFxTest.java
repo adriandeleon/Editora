@@ -1,7 +1,10 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -13,6 +16,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.git.GitLog;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -54,8 +58,8 @@ class GitLogReloadFxTest {
                 buffer.setDiskSnapshot(Files.getLastModifiedTime(file).toMillis(), Files.size(file));
                 FxTestSupport.call(
                         controller, "addBuffer", new Class<?>[] {EditorBuffer.class, boolean.class}, buffer, true);
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
         });
     }
@@ -69,7 +73,7 @@ class GitLogReloadFxTest {
     }
 
     private static void awaitSubjects(FxWindowFixture fx, List<String> expected) throws Exception {
-        com.editora.testkit.Await.holdsWithin(
+        Await.holdsWithin(
                 () -> {
                     try {
                         return expected.equals(subjects(fx));
@@ -77,7 +81,7 @@ class GitLogReloadFxTest {
                         throw new RuntimeException(e);
                     }
                 },
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         assertEquals(expected, subjects(fx));
     }
 

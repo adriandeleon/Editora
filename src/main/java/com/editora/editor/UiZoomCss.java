@@ -4,6 +4,8 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Scales a stylesheet for the UI zoom: every length the sheet fixes (a font size, a padding, a radius, a
@@ -143,11 +145,9 @@ final class UiZoomCss {
     }
 
     /** A rule that draws its shape unscaled, at the size the path's own numbers give it. */
-    private static final java.util.regex.Pattern FIXED_SHAPE =
-            java.util.regex.Pattern.compile("-fx-scale-shape\\s*:\\s*false");
+    private static final Pattern FIXED_SHAPE = Pattern.compile("-fx-scale-shape\\s*:\\s*false");
 
-    private static final java.util.regex.Pattern PATH_NUMBER =
-            java.util.regex.Pattern.compile("[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?");
+    private static final Pattern PATH_NUMBER = Pattern.compile("[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?");
 
     /** The index of the {@code }} that closes the block opening at {@code open}, or the end of the text. */
     private static int endOfBlock(String css, int open) {
@@ -184,7 +184,7 @@ final class UiZoomCss {
      */
     static String scalePath(String path, double factor) {
         StringBuilder out = new StringBuilder(path.length() + 16);
-        java.util.regex.Matcher number = PATH_NUMBER.matcher(path);
+        Matcher number = PATH_NUMBER.matcher(path);
         char command = ' ';
         int parameter = 0;
         int i = 0;

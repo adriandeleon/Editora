@@ -1,13 +1,26 @@
 package com.editora.dap;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 import com.editora.process.BusyExecutable;
+import com.editora.process.ExecSpec;
+import com.editora.process.ExecTarget;
+import com.editora.process.ExecTargets;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
+import com.editora.run.PythonRunPlan;
+import com.editora.run.PythonWebApps;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -100,15 +113,14 @@ final class PythonSessions {
     }
 
     /** Hands each subprocess debugpy asks for to the window ({@link DapManager.Listener#onChildSession}), while it is current. */
-    private java.util.function.Function<Map<String, Object>, java.util.concurrent.CompletableFuture<Void>>
-            childSessions(long epoch, DapClient c) {
+    private Function<Map<String, Object>, CompletableFuture<Void>> childSessions(long epoch, DapClient c) {
         return configuration -> {
             dap.fx(() -> {
                 if (dap.isCurrent(epoch, c)) {
                     dap.listener.onChildSession(configuration);
                 }
             });
-            return java.util.concurrent.CompletableFuture.completedFuture(null);
+            return CompletableFuture.completedFuture(null);
         };
     }
 
@@ -138,7 +150,7 @@ final class PythonSessions {
         dap.setState(DapManager.State.STARTING);
         List<DapModels.FileBreakpoints> bps = dap.shared.breakpointsSupplier.get();
         List<String> filters = dap.filtersFor("python");
-        Map<String, Object> attach = new java.util.LinkedHashMap<>(configuration);
+        Map<String, Object> attach = new LinkedHashMap<>(configuration);
         dap.startupTask = dap.io.submit(() -> {
             try {
                 if (!dap.isCurrent(epoch)) {
@@ -189,9 +201,7 @@ final class PythonSessions {
      */
     void startPythonTest(Path anchor, List<String> pytestArgs, List<String> unittestArgs, Path cwd) {
         Path dir = cwd != null ? cwd : anchor.getParent();
-        String where = dir == null
-                ? null
-                : com.editora.process.ExecTargets.forPath(dir).toTargetPath(dir);
+        String where = dir == null ? null : ExecTargets.forPath(dir).toTargetPath(dir);
         PythonLaunch.Target unittest = unittestArgs == null || unittestArgs.isEmpty()
                 ? null
                 : PythonLaunch.Target.module("unittest", unittestArgs, where);
@@ -207,9 +217,7 @@ final class PythonSessions {
      */
     void startPythonModule(Path anchor, String module, List<String> args, Path cwd) {
         Path dir = cwd != null ? cwd : anchor.getParent();
-        String where = dir == null
-                ? null
-                : com.editora.process.ExecTargets.forPath(dir).toTargetPath(dir);
+        String where = dir == null ? null : ExecTargets.forPath(dir).toTargetPath(dir);
         dap.startProgram(anchor, "python", PythonLaunch.Target.module(module, args, where));
     }
 
@@ -218,7 +226,7 @@ final class PythonSessions {
      * interpreter {@link DapManager#setPythonPlan} planned. Restart repeats it.
      */
     void startPythonScript(Path script, List<String> args, Path cwd) {
-        var exec = com.editora.process.ExecTargets.forPath(script);
+        var exec = ExecTargets.forPath(script);
         String where = cwd == null ? null : exec.toTargetPath(cwd);
         dap.startProgram(script, "python", PythonLaunch.Target.script(exec.toTargetPath(script), args, where));
     }
@@ -237,7 +245,7 @@ final class PythonSessions {
             PythonLaunch.@Nullable Target module,
             @Nullable Map<String, Object> configured)
             throws Exception {
-        DapManager.HostPython program = planProgram(file, com.editora.process.ExecTargets.forPath(file), true);
+        DapManager.HostPython program = planProgram(file, ExecTargets.forPath(file), true);
         DapManager.HostPython adapter = AdapterDetection.probe(
                         program.argv(List.of("-c", "import debugpy")), dap.shared.debugpyDir, program.env())
                 ? program
@@ -283,10 +291,7 @@ final class PythonSessions {
      * session ended saying which interpreter lacks pytest.
      */
     private PythonLaunch.@Nullable Target pytestOrFallback(
-            PythonLaunch.Target pytest,
-            DapManager.HostPython program,
-            long epoch,
-            java.util.function.Predicate<List<String>> runs) {
+            PythonLaunch.Target pytest, DapManager.HostPython program, long epoch, Predicate<List<String>> runs) {
         if (!"pytest".equals(pytest.module()) || runs.test(program.argv(List.of("-c", "import pytest")))) {
             return pytest;
         }
@@ -305,14 +310,14 @@ final class PythonSessions {
      * PYTHONPATH}. Taken apart as debugpy takes it ({@code python}, {@code pythonArgs}, {@code env}). Off the FX
      * thread: elsewhere the lookups are network round trips.
      */
-    private DapManager.HostPython planProgram(Path file, com.editora.process.ExecTarget target, boolean local) {
-        com.editora.run.PythonRunPlan.Request asked = dap.pythonRequest;
+    private DapManager.HostPython planProgram(Path file, ExecTarget target, boolean local) {
+        PythonRunPlan.Request asked = dap.pythonRequest;
         String firstLine = asked != null ? asked.firstLine() : null;
         if (com.editora.run.PythonLaunch.isRunner(com.editora.run.PythonLaunch.shebang(firstLine))) {
             firstLine = null; // debugpy needs an interpreter, not `uv run --script`: the project's Python runs it
         }
         // A run configuration's Interpreter, its options and its variables (Debug of a configuration) are kept.
-        com.editora.run.PythonRunPlan.Request request = new com.editora.run.PythonRunPlan.Request(
+        PythonRunPlan.Request request = new PythonRunPlan.Request(
                 file,
                 asked != null ? asked.projectRoot() : pythonRootFor(file),
                 target.toTargetPath(file),
@@ -323,24 +328,20 @@ final class PythonSessions {
                 asked != null ? asked.interpreterOptions() : List.of(),
                 asked != null ? asked.projectChoice() : dap.pythonProjectChoice,
                 asked != null ? asked.setting() : local ? dap.shared.pythonCommand : "",
-                asked != null ? asked.userEnv() : java.util.Map.of());
-        com.editora.run.PythonRunPlan.Host host = dap.pythonHost != null
+                asked != null ? asked.userEnv() : Map.of());
+        PythonRunPlan.Host host = dap.pythonHost != null
                 ? dap.pythonHost
-                : local
-                        ? com.editora.run.PythonRunPlan.Host.here()
-                        : com.editora.run.PythonRunPlan.Host.elsewhere(target::toTargetPath);
-        com.editora.run.PythonRunPlan plan;
+                : local ? PythonRunPlan.Host.here() : PythonRunPlan.Host.elsewhere(target::toTargetPath);
+        PythonRunPlan plan;
         try {
-            plan = com.editora.run.PythonRunPlan.plan(request, host);
+            plan = PythonRunPlan.plan(request, host);
         } catch (RuntimeException e) {
             if (host.local()) {
                 throw e;
             }
             // A lookup over a dropped connection: the host's own python3, as Run does.
-            plan = com.editora.run.PythonRunPlan.plan(
-                    request,
-                    com.editora.run.PythonRunPlan.Host.elsewhere(host.toTarget())
-                            .withoutLookups());
+            plan = PythonRunPlan.plan(
+                    request, PythonRunPlan.Host.elsewhere(host.toTarget()).withoutLookups());
         }
         List<String> command = plan.argv().subList(0, plan.argv().size() - 1); // the plan's argv ends in the script
         // debugpy is handed a local interpreter by path: the adapter's PATH is not the one it was found on.
@@ -383,7 +384,7 @@ final class PythonSessions {
             boolean runsDebuggee,
             @Nullable AdapterStderr stderr) {
         if (!dap.isCurrent(epoch)) {
-            com.editora.process.ProcessRegistry.killTree(proc);
+            ProcessRegistry.killTree(proc);
             return;
         }
         DapClient c = new DapClient(dap.sessionHost(epoch));
@@ -396,7 +397,7 @@ final class PythonSessions {
             c.setChildSessions(childSessions(epoch, c));
         }
         if (!dap.publishClient(epoch, c)) {
-            com.editora.process.ProcessRegistry.killTree(proc);
+            ProcessRegistry.killTree(proc);
             c.dispose();
             return;
         }
@@ -435,10 +436,10 @@ final class PythonSessions {
      */
     static String launchFailure(Throwable error, Map<String, Object> launch) {
         Throwable t = error;
-        while (t.getCause() != null && !(t instanceof java.util.concurrent.TimeoutException)) {
+        while (t.getCause() != null && !(t instanceof TimeoutException)) {
             t = t.getCause();
         }
-        if (t instanceof java.util.concurrent.TimeoutException) {
+        if (t instanceof TimeoutException) {
             return tr(
                     "debug.error.debugpyNoStart",
                     String.valueOf(DapClient.requestTimeoutSeconds()),
@@ -453,7 +454,7 @@ final class PythonSessions {
      * {@code python3}.
      */
     private List<String> remotePython(Path file) {
-        String tool = com.editora.process.ExecTargets.remoteTool(file, "dap.python");
+        String tool = ExecTargets.remoteTool(file, "dap.python");
         if (tool != null && !tool.isBlank()) {
             return DapServerRegistry.tokenize(tool);
         }
@@ -475,12 +476,11 @@ final class PythonSessions {
             long epoch,
             PythonLaunch.@Nullable Target module)
             throws Exception {
-        var target = com.editora.process.ExecTargets.forPath(file);
+        var target = ExecTargets.forPath(file);
         Path dir = file.getParent();
         DapManager.HostPython python = DapManager.HostPython.parse(remotePython(file));
         List<String> probe = python.argv(List.of("-c", "import debugpy"));
-        if (!ProcessRunner.run(dir, java.time.Duration.ofSeconds(20), probe, python.env())
-                .ok()) {
+        if (!ProcessRunner.run(dir, Duration.ofSeconds(20), probe, python.env()).ok()) {
             dap.fail(epoch, tr("debug.error.remoteDebugpyMissing", python.executable(), target.id()));
             return;
         }
@@ -495,7 +495,7 @@ final class PythonSessions {
                     module,
                     program,
                     epoch,
-                    run -> ProcessRunner.run(dir, java.time.Duration.ofSeconds(20), run, program.env())
+                    run -> ProcessRunner.run(dir, Duration.ofSeconds(20), run, program.env())
                             .ok());
             if (module == null) {
                 return; // reported
@@ -505,10 +505,9 @@ final class PythonSessions {
             return;
         }
         List<String> argv = python.argv(spec.adapterArgs()); // -m debugpy.adapter
-        Process proc = target.start(
-                com.editora.process.ExecSpec.of(argv, dir, python.env(), com.editora.process.ExecSpec.Locale.USER)
-                        .withLongLived(true)
-                        .withDiscardedOutput(false, true));
+        Process proc = target.start(ExecSpec.of(argv, dir, python.env(), ExecSpec.Locale.USER)
+                .withLongLived(true)
+                .withDiscardedOutput(false, true));
         // A web server's reloader serves from a child process, which a host's launch does not follow: it is off.
         PythonLaunch.Target what = module != null
                 ? withoutReload(module)
@@ -525,9 +524,9 @@ final class PythonSessions {
      * with {@code args}. Paths as the machine the program runs on names them ({@code local}: this one).
      */
     static PythonLaunch.Target webOrScript(Path file, @Nullable String content, List<String> args, boolean local) {
-        var exec = com.editora.process.ExecTargets.forPath(file);
-        com.editora.run.PythonWebApps.Server web = com.editora.run.PythonWebApps.serve(
-                file, content, args, d -> java.nio.file.Files.isRegularFile(d.resolve("__init__.py")));
+        var exec = ExecTargets.forPath(file);
+        PythonWebApps.Server web =
+                PythonWebApps.serve(file, content, args, d -> Files.isRegularFile(d.resolve("__init__.py")));
         String program = local ? file.toString() : exec.toTargetPath(file);
         Path dir = file.getParent();
         String cwd = dir == null ? null : local ? DapManager.cwdOf(file) : exec.toTargetPath(dir);
@@ -548,11 +547,11 @@ final class PythonSessions {
      */
     static boolean servesWeb(
             PythonLaunch.Target target, @Nullable String content, @Nullable Map<String, Object> configured) {
-        if (com.editora.run.PythonWebApps.servesWeb(target.module(), target.program())) {
+        if (PythonWebApps.servesWeb(target.module(), target.program())) {
             return true;
         }
         if (configured != null
-                && com.editora.run.PythonWebApps.servesWeb(
+                && PythonWebApps.servesWeb(
                         configured.get("module") instanceof String m ? m : null,
                         configured.get("program") instanceof String p ? p : null)) {
             return true;
@@ -561,13 +560,12 @@ final class PythonSessions {
             return false;
         }
         Path name = Path.of(target.program()).getFileName();
-        return com.editora.run.PythonWebApps.framework(name == null ? null : name.toString(), content) != null;
+        return PythonWebApps.framework(name == null ? null : name.toString(), content) != null;
     }
 
     /** {@code target} with its web server's reloader off ({@link com.editora.run.PythonWebApps#withoutReload}). */
     static PythonLaunch.Target withoutReload(PythonLaunch.Target target) {
-        List<String> args =
-                com.editora.run.PythonWebApps.withoutReload(target.module(), target.program(), target.args());
+        List<String> args = PythonWebApps.withoutReload(target.module(), target.program(), target.args());
         return new PythonLaunch.Target(target.program(), target.module(), args, target.cwd(), target.fallback());
     }
 
@@ -589,7 +587,7 @@ final class PythonSessions {
         if (!(env instanceof Map<?, ?> m)) {
             return Map.of();
         }
-        Map<String, String> out = new java.util.LinkedHashMap<>();
+        Map<String, String> out = new LinkedHashMap<>();
         m.forEach((k, v) -> out.put(String.valueOf(k), v == null ? null : String.valueOf(v)));
         return out;
     }

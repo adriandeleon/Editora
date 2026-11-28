@@ -1,26 +1,42 @@
 package com.editora.dap;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.net.ServerSocket;
+import java.net.SocketException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import javafx.application.Platform;
 
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.google.gson.JsonObject;
 import org.eclipse.lsp4j.ExecuteCommandParams;
+import org.eclipse.lsp4j.debug.SetBreakpointsArguments;
+import org.eclipse.lsp4j.debug.SourceBreakpoint;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -46,7 +62,7 @@ class DapManagerSessionFxTest {
 
     @BeforeAll
     static void bootToolkit() throws Exception {
-        com.editora.i18n.Messages.init("en"); // the adapter's errors are shown in the UI's language
+        Messages.init("en"); // the adapter's errors are shown in the UI's language
         FxToolkit.registerPrimaryStage();
     }
 
@@ -58,13 +74,13 @@ class DapManagerSessionFxTest {
     private FakeDebugAdapter adapter;
     private List<FakeLanguageServer> fakes;
     private final List<String> errors = new CopyOnWriteArrayList<>();
-    private final List<String> output = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<String> output = new CopyOnWriteArrayList<>();
     /** States, stops, notices and breakpoint answers, in the order the listener saw them. */
     private final List<String> events = new ArrayList<>();
 
     private final List<List<DapModels.StackFrameInfo>> stops = new CopyOnWriteArrayList<>();
     private final List<ExecuteCommandParams> commands = new CopyOnWriteArrayList<>();
-    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new java.util.HashMap<>();
+    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new HashMap<>();
     private volatile List<DapModels.FileBreakpoints> breakpoints = List.of();
     private final List<List<DapManager.MainClassOption>> picked = new CopyOnWriteArrayList<>();
 
@@ -137,14 +153,14 @@ class DapManagerSessionFxTest {
     }
 
     private int count(String event) {
-        return java.util.Collections.frequency(events(), event);
+        return Collections.frequency(events(), event);
     }
 
     private String lastState() {
         List<String> all = events();
         for (int i = all.size() - 1; i >= 0; i--) {
             String e = all.get(i);
-            if (e.equals(e.toUpperCase(java.util.Locale.ROOT)) && !e.contains(":")) {
+            if (e.equals(e.toUpperCase(Locale.ROOT)) && !e.contains(":")) {
                 return e;
             }
         }
@@ -167,7 +183,7 @@ class DapManagerSessionFxTest {
     }
 
     private void awaitEvents(String event, int times) throws InterruptedException {
-        await(times + " x " + event, () -> java.util.Collections.frequency(events, event) >= times);
+        await(times + " x " + event, () -> Collections.frequency(events, event) >= times);
     }
 
     private static void onFx(Runnable action) throws Exception {
@@ -256,9 +272,9 @@ class DapManagerSessionFxTest {
         awaitEvents("stopped:" + threadId + ":breakpoint", before + 1);
     }
 
-    private static List<Integer> lines(org.eclipse.lsp4j.debug.SetBreakpointsArguments args) {
+    private static List<Integer> lines(SetBreakpointsArguments args) {
         List<Integer> out = new ArrayList<>();
-        for (org.eclipse.lsp4j.debug.SourceBreakpoint b : args.getBreakpoints()) {
+        for (SourceBreakpoint b : args.getBreakpoints()) {
             out.add(b.getLine());
         }
         return out;
@@ -498,7 +514,7 @@ class DapManagerSessionFxTest {
 
     @Test
     void mainClassRepliesAreReadFromGsonObjectsToo() {
-        com.google.gson.JsonObject entry = new com.google.gson.JsonObject();
+        JsonObject entry = new JsonObject();
         entry.addProperty("mainClass", "demo.App");
         entry.addProperty("projectName", "proj");
         List<Object> mixed = new ArrayList<>();
@@ -681,12 +697,12 @@ class DapManagerSessionFxTest {
 
     @Test
     void theManagersOwnMessagesAreInTheUiLanguage() throws Exception {
-        com.editora.i18n.Messages.init("de");
+        Messages.init("de");
         try {
             onFx(() -> dap.startLaunch(dir.resolve("notes.txt"), "plaintext", noPicker));
             onFx(() -> dap.startLaunch(null, "java", noPicker));
         } finally {
-            com.editora.i18n.Messages.init("en");
+            Messages.init("en");
         }
         assertEquals(
                 List.of(
@@ -774,8 +790,7 @@ class DapManagerSessionFxTest {
 
     /** The Threads view's rows as {@code "id name running"} / {@code "id name paused:reason [shown]"}. */
     private List<String> threadRows() throws Exception {
-        java.util.concurrent.CompletableFuture<List<DapModels.ThreadStatus>> got =
-                new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<List<DapModels.ThreadStatus>> got = new CompletableFuture<>();
         onFx(() -> dap.threadStatuses(got::complete));
         return got.get(10, TimeUnit.SECONDS).stream()
                 .map(t -> t.id() + " " + t.name() + " "
@@ -846,13 +861,13 @@ class DapManagerSessionFxTest {
                         new DapModels.ThreadStatus(1, "main", true, "", true),
                         new DapModels.ThreadStatus(2, "worker", true, "breakpoint", false),
                         new DapModels.ThreadStatus(3, "pool", false, "", false)),
-                DapManager.threadStatuses(threads, Map.of(2, "breakpoint"), false, java.util.Set.of(), 1));
+                DapManager.threadStatuses(threads, Map.of(2, "breakpoint"), false, Set.of(), 1));
         assertEquals(
                 List.of(
                         new DapModels.ThreadStatus(1, "main", true, "pause", false),
                         new DapModels.ThreadStatus(2, "worker", false, "", false),
                         new DapModels.ThreadStatus(3, "pool", true, "pause", false)),
-                DapManager.threadStatuses(threads, Map.of(), true, java.util.Set.of(2), -1),
+                DapManager.threadStatuses(threads, Map.of(), true, Set.of(2), -1),
                 "the whole program suspended: all but the one resumed on its own");
     }
 
@@ -877,8 +892,8 @@ class DapManagerSessionFxTest {
     void aPythonListeningOnAnotherHostIsAttachedToThere() throws Exception {
         // A debugpy listening on an address that is not this machine's loopback: a container's, another machine's.
         // The attach used to connect to 127.0.0.1 whatever the host, and so never reached it.
-        java.net.InetAddress elsewhere = nonLoopbackAddress();
-        org.junit.jupiter.api.Assumptions.assumeTrue(elsewhere != null, "needs a network address besides loopback");
+        InetAddress elsewhere = nonLoopbackAddress();
+        Assumptions.assumeTrue(elsewhere != null, "needs a network address besides loopback");
         try (FakeDebugAdapter remote = new FakeDebugAdapter(false, elsewhere)) {
             String host = elsewhere.getHostAddress();
             onFx(() -> dap.startPythonAttach(dir, host, remote.port()));
@@ -891,15 +906,13 @@ class DapManagerSessionFxTest {
     }
 
     /** An IPv4 address of an interface that is up and not loopback; null when the machine has none. */
-    private static java.net.@org.jspecify.annotations.Nullable InetAddress nonLoopbackAddress()
-            throws java.net.SocketException {
-        for (java.net.NetworkInterface nic :
-                java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+    private static java.net.@org.jspecify.annotations.Nullable InetAddress nonLoopbackAddress() throws SocketException {
+        for (NetworkInterface nic : Collections.list(NetworkInterface.getNetworkInterfaces())) {
             if (!nic.isUp() || nic.isLoopback()) {
                 continue;
             }
-            for (java.net.InetAddress a : java.util.Collections.list(nic.getInetAddresses())) {
-                if (a instanceof java.net.Inet4Address && !a.isLoopbackAddress() && !a.isLinkLocalAddress()) {
+            for (InetAddress a : Collections.list(nic.getInetAddresses())) {
+                if (a instanceof Inet4Address && !a.isLoopbackAddress() && !a.isLinkLocalAddress()) {
                     return a;
                 }
             }
@@ -1221,7 +1234,7 @@ class DapManagerSessionFxTest {
         project();
         FakeDebugAdapter.Session session = launchAndStop();
         List<String> shown = new ArrayList<>();
-        java.util.function.Consumer<String> show = value -> {
+        Consumer<String> show = value -> {
             synchronized (shown) {
                 shown.add(value);
             }
@@ -1233,7 +1246,7 @@ class DapManagerSessionFxTest {
         onFx(() -> dap.evaluateHover("badName", 1, show));
         awaitEvents("hover", 2);
 
-        assertEquals(java.util.Arrays.asList("val(count)", null), shown, "a keyword or a type name shows nothing");
+        assertEquals(Arrays.asList("val(count)", null), shown, "a keyword or a type name shows nothing");
         assertEquals("hover", session.evaluateRequests.get(0).getContext().toString());
         assertEquals(List.of(), errors);
     }
@@ -1284,9 +1297,7 @@ class DapManagerSessionFxTest {
             dap.jumpToLine(dir.resolve("A.java"), 1, answers::add);
         });
 
-        assertEquals(
-                java.util.Arrays.asList(List.of(), List.of(), List.of(), List.of(), "", "/false", null, List.of()),
-                answers);
+        assertEquals(Arrays.asList(List.of(), List.of(), List.of(), List.of(), "", "/false", null, List.of()), answers);
         assertEquals(List.of(), errors);
         assertEquals(List.of(), events(), "no state change was announced");
         onFx(() -> {
@@ -1412,7 +1423,7 @@ class DapManagerSessionFxTest {
 
         await("the failure", () -> !errors.isEmpty());
         assertEquals(
-                com.editora.i18n.Messages.tr("debug.error.adapterDied", DebugLanguages.PYTHON.displayName())
+                Messages.tr("debug.error.adapterDied", DebugLanguages.PYTHON.displayName())
                         + "\nInterpreter dap unrecognized",
                 errors.get(0));
         await("the session to end", () -> "INACTIVE".equals(lastState()));
@@ -1428,7 +1439,7 @@ class DapManagerSessionFxTest {
         session.dropConnection();
         await("the failure", () -> !errors.isEmpty());
         assertEquals(
-                List.of(com.editora.i18n.Messages.tr("debug.error.adapterDied", DebugLanguages.JAVA.displayName())),
+                List.of(Messages.tr("debug.error.adapterDied", DebugLanguages.JAVA.displayName())),
                 errors,
                 "the Python adapter's stderr is not this session's");
     }
@@ -1615,7 +1626,7 @@ class DapManagerSessionFxTest {
         for (DapModels.StackFrameInfo frame : stops.get(0)) {
             shown.add(frame.file());
         }
-        assertEquals(java.util.Arrays.asList(script, script, script, null, dir.resolve("Other.java")), shown);
+        assertEquals(Arrays.asList(script, script, script, null, dir.resolve("Other.java")), shown);
 
         // A breakpoint toggled mid-session goes to the copy as well.
         onFx(() -> dap.updateBreakpoints(
@@ -1657,7 +1668,7 @@ class DapManagerSessionFxTest {
         assertTrue(
                 seen.isEmpty(),
                 () -> "the FX thread was seen " + seen.size() + " times waiting on the adapter in DapClient."
-                        + new java.util.LinkedHashSet<>(seen));
+                        + new LinkedHashSet<>(seen));
         assertTrue(session.disconnected.await(10, TimeUnit.SECONDS), "the adapter was still told to disconnect");
     }
 

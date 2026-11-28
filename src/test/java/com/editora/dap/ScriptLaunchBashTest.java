@@ -1,6 +1,7 @@
 package com.editora.dap;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -48,7 +49,7 @@ class ScriptLaunchBashTest {
         assertEquals("/usr/bin/mkfifo", tools.get("pathMkfifo"));
         assertEquals("/usr/bin/pkill", tools.get("pathPkill"));
 
-        Map<String, Object> own = new java.util.LinkedHashMap<>(launch);
+        Map<String, Object> own = new LinkedHashMap<>(launch);
         own.put("pathBash", "/opt/bash5/bin/bash");
         assertEquals(
                 "/opt/bash5/bin/bash",

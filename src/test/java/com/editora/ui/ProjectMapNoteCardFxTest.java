@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -84,7 +86,7 @@ class ProjectMapNoteCardFxTest {
         }
 
         void saveWithShortcut(TextArea editor) {
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     editor, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, true, false, true));
         }
 
@@ -94,7 +96,7 @@ class ProjectMapNoteCardFxTest {
     }
 
     private static MouseEvent mouse(
-            javafx.event.EventType<MouseEvent> type, MouseButton button, double screenX, double screenY, boolean down) {
+            EventType<MouseEvent> type, MouseButton button, double screenX, double screenY, boolean down) {
         return new MouseEvent(
                 type, 0, 0, screenX, screenY, button, 1, false, false, false, false, down, false, false, true, false,
                 false, null);
@@ -159,8 +161,7 @@ class ProjectMapNoteCardFxTest {
             a.requestFocus(); // leaving the note saves it
             assertEquals(List.of(first.id() + "=first, revised", second.id() + "=second, revised"), r.saved);
 
-            javafx.event.Event.fireEvent(
-                    a, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            Event.fireEvent(a, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
             assertEquals(2, r.saved.size(), "a plain Enter is a new line, not a save");
             r.dispose();
         });
@@ -251,17 +252,17 @@ class ProjectMapNoteCardFxTest {
             r.card.setOnClose(() -> r.calls.add("close"));
             TextArea editor = r.editors().get(0);
 
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     editor, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, true, false, false, false));
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     editor, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, true, false, false));
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     editor, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, true, false));
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     editor, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, true));
             assertTrue(r.calls.isEmpty(), "Escape with a modifier is somebody else's chord");
 
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     editor, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
             FxTestSupport.<Button>field(r.card, "close").fire();
             assertEquals(List.of("escape", "close"), r.calls);
@@ -271,7 +272,7 @@ class ProjectMapNoteCardFxTest {
             r.card.setOnActivate(null);
             r.card.setOnTouch(null);
             r.card.setOnBlankRejected(null);
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     editor, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
             assertFalse(r.card.isVisible(), "with no owner Escape simply hides the card");
             r.dispose();
@@ -288,35 +289,35 @@ class ProjectMapNoteCardFxTest {
             Region grip = FxTestSupport.field(r.card, "resizeGrip");
             double margin = ProjectMapPreview.EDGE_MARGIN;
 
-            javafx.event.Event.fireEvent(bar, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.SECONDARY, 300, 300, false));
-            javafx.event.Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.SECONDARY, 400, 400, false));
+            Event.fireEvent(bar, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.SECONDARY, 300, 300, false));
+            Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.SECONDARY, 400, 400, false));
             assertEquals(100, r.card.getLayoutX(), "only the primary button drags");
             assertTrue(r.calls.contains("activate"), "any press brings the card forward");
 
-            javafx.event.Event.fireEvent(bar, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 300, 300, true));
-            javafx.event.Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 340, 320, true));
+            Event.fireEvent(bar, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 300, 300, true));
+            Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 340, 320, true));
             assertEquals(140, r.card.getLayoutX());
             assertEquals(100, r.card.getLayoutY());
-            javafx.event.Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 9000, 9000, true));
+            Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 9000, 9000, true));
             assertEquals(8800, r.card.getLayoutX(), "past the panel's edge, as a column can be");
             assertEquals(8780, r.card.getLayoutY());
-            javafx.event.Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 0, 0, true));
+            Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 0, 0, true));
             assertEquals(-200, r.card.getLayoutX());
             assertEquals(-220, r.card.getLayoutY());
-            javafx.event.Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 300, 300, true));
+            Event.fireEvent(bar, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 300, 300, true));
 
-            javafx.event.Event.fireEvent(grip, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.SECONDARY, 0, 0, false));
-            javafx.event.Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.SECONDARY, 50, 50, false));
+            Event.fireEvent(grip, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.SECONDARY, 0, 0, false));
+            Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.SECONDARY, 50, 50, false));
             assertEquals(420, r.card.getWidth(), "only the primary button resizes");
 
-            javafx.event.Event.fireEvent(grip, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 500, 400, true));
-            javafx.event.Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 560, 430, true));
+            Event.fireEvent(grip, mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY, 500, 400, true));
+            Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 560, 430, true));
             assertEquals(480, r.card.getWidth());
             assertEquals(330, r.card.getHeight());
-            javafx.event.Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, -900, -900, true));
+            Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, -900, -900, true));
             assertEquals(ProjectMapNotePreview.MIN_WIDTH, r.card.getWidth());
             assertEquals(ProjectMapNotePreview.MIN_HEIGHT, r.card.getHeight());
-            javafx.event.Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 9000, 9000, true));
+            Event.fireEvent(grip, mouse(MouseEvent.MOUSE_DRAGGED, MouseButton.PRIMARY, 9000, 9000, true));
             assertEquals(HOST_W - 2 * margin, r.card.getWidth(), "up to the panel's edge");
 
             r.card.constrainTo(400, 300);

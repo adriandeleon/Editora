@@ -7,6 +7,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.application.Platform;
+
+import com.editora.i18n.Messages;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -28,14 +31,14 @@ class HttpHeaderDropIntegrationTest {
 
     @BeforeAll
     static void bootFx() {
-        com.editora.i18n.Messages.init("en"); // the warnings are read in English, whichever test ran before
+        Messages.init("en"); // the warnings are read in English, whichever test ran before
         // HttpClientService.run posts its result via Platform.runLater, so the toolkit must be up.
         try {
-            javafx.application.Platform.startup(() -> {});
+            Platform.startup(() -> {});
         } catch (IllegalStateException alreadyRunning) {
             // another test booted it
         }
-        javafx.application.Platform.setImplicitExit(false);
+        Platform.setImplicitExit(false);
     }
 
     /** A server that records an auth header of the one request it serves, then replies 200. */

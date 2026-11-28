@@ -1,13 +1,19 @@
 package com.editora.config;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.macro.Macro;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,8 +44,8 @@ class StoresQueuedTest {
 
     /** Waits until {@code saver} has queued its write and waits for it (a caller off the FX thread does). */
     private static void awaitQueued(Thread saver) throws InterruptedException {
-        com.editora.testkit.Await.until(
-                () -> java.util.Arrays.stream(saver.getStackTrace())
+        Await.until(
+                () -> Arrays.stream(saver.getStackTrace())
                         .anyMatch(f -> f.getClassName().endsWith("ConfigWriter")
                                 && f.getMethodName().equals("awaitQueued")),
                 "the save to be queued");
@@ -97,7 +103,7 @@ class StoresQueuedTest {
         Path macros = config.shared().getMacrosFile();
         Files.deleteIfExists(macros);
         Files.createDirectories(macros); // nothing can be written in its place
-        config.getMacroStore().put(new com.editora.macro.Macro("m1", "Kept", List.of()));
+        config.getMacroStore().put(new Macro("m1", "Kept", List.of()));
         config.saveMacros();
         assertEquals(List.of("macros.json"), reported);
         assertTrue(config.shared().hasUnsavedStores());
@@ -156,10 +162,10 @@ class StoresQueuedTest {
         assertEquals(2, toFx.size());
 
         toFx.get(0).run(); // made from the set before "newer": dropped
-        assertEquals(java.util.Set.of("mine", "newer"), config.getUserDictionary());
+        assertEquals(Set.of("mine", "newer"), config.getUserDictionary());
         assertEquals(0, told[0]);
         toFx.get(1).run(); // the newest: applied, in place, and the windows are told
-        assertEquals(java.util.Set.of("fromelsewhere", "mine", "newer"), config.getUserDictionary());
+        assertEquals(Set.of("fromelsewhere", "mine", "newer"), config.getUserDictionary());
         assertEquals(1, told[0]);
         assertEquals(List.of("fromelsewhere", "mine", "newer"), Files.readAllLines(config.getUserDictionaryFile()));
         config.shared().shutdown();
@@ -205,7 +211,7 @@ class StoresQueuedTest {
         config.shared()
                 .afterWrites(
                         () -> {
-                            throw new java.io.IOException("refused");
+                            throw new IOException("refused");
                         },
                         (text, e) -> failures.add(e));
         assertEquals("refused", failures.get(0).getMessage());
@@ -222,7 +228,7 @@ class StoresQueuedTest {
         shared.agentSessions(h -> order.add("first"));
         shared.agentSessions(h -> order.add("second"));
         shared.readAgentSessionsAhead().get(10, TimeUnit.SECONDS);
-        com.editora.testkit.Await.holdsWithin(() -> !toFx.isEmpty(), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> !toFx.isEmpty(), Duration.ofSeconds(10));
         toFx.forEach(Runnable::run);
         assertEquals(List.of("first", "second"), order);
         shared.agentSessions(h -> order.add("third")); // read: at once

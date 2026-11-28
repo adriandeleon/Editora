@@ -2,6 +2,8 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -9,7 +11,10 @@ import java.util.function.Consumer;
 
 import com.editora.git.CommitMessages;
 import com.editora.git.GitNumstat;
+import com.editora.git.GitOperation;
 import com.editora.git.GitService;
+import com.editora.git.GitStatus;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -47,7 +52,7 @@ final class GitCommitCoordinator {
     /** The last repository applied (never null once one was): a switch away from it moves its draft aside. */
     private @Nullable Path appliedRoot;
     /** The message typed in the box for each repository the window left, put back when it returns. */
-    private final Map<Path, String> drafts = new java.util.HashMap<>();
+    private final Map<Path, String> drafts = new HashMap<>();
 
     GitCommitCoordinator(CoordinatorHost host, GitCoordinator git, GitCoordinator.WindowOps ops) {
         this.host = host;
@@ -296,8 +301,8 @@ final class GitCommitCoordinator {
         if (status == null) {
             return List.of();
         }
-        java.util.LinkedHashSet<String> paths = new java.util.LinkedHashSet<>();
-        for (com.editora.git.GitStatus.FileEntry entry : status.files()) {
+        LinkedHashSet<String> paths = new LinkedHashSet<>();
+        for (GitStatus.FileEntry entry : status.files()) {
             if (entry.staged() && entry.path() != null) {
                 paths.add(entry.path());
             }
@@ -312,7 +317,7 @@ final class GitCommitCoordinator {
         // A save of any other file, made while a slow hook ran, is the user's and is kept.
         boolean[] committed = {false};
         // A commit that concludes a merge started with --autostash applies the stashed changes back.
-        com.editora.git.GitOperation.Kind concluding = git.operation().kind();
+        GitOperation.Kind concluding = git.operation().kind();
         git.aroundWorkingTreeMutation(
                 root,
                 staged,
@@ -401,7 +406,7 @@ final class GitCommitCoordinator {
      * Whether {@code update-ref} refused because the ref is no longer at {@code expected}: git says "is at X but
      * expected Y" (or names the expected value as missing). Pure.
      */
-    static boolean movedFrom(com.editora.process.ProcessRunner.Result result, String expected) {
+    static boolean movedFrom(ProcessRunner.Result result, String expected) {
         String text = (result.err() + "\n" + result.out());
         return !result.ok() && text.contains(expected) && (text.contains("but expected") || text.contains("is at"));
     }
@@ -471,7 +476,7 @@ final class GitCommitCoordinator {
     }
 
     /** The ref an undo moves: the branch {@code symbolic-ref -q HEAD} named, or {@code HEAD} when detached. Pure. */
-    static String undoRef(com.editora.process.ProcessRunner.@Nullable Result symbolic) {
+    static String undoRef(ProcessRunner.@Nullable Result symbolic) {
         String ref = symbolic != null && symbolic.ok() ? symbolic.out().strip() : "";
         return ref.startsWith("refs/heads/") ? ref : "HEAD";
     }

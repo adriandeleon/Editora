@@ -4,13 +4,16 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javafx.geometry.Side;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
 
@@ -163,7 +166,7 @@ class HttpEnvPillFxTest {
     }
 
     private static void await(BooleanSupplier done) throws Exception {
-        FxTestSupport.awaitFxCondition(done::getAsBoolean, "the condition", java.time.Duration.ofSeconds(20));
+        FxTestSupport.awaitFxCondition(done::getAsBoolean, "the condition", Duration.ofSeconds(20));
     }
 
     @Test
@@ -211,7 +214,7 @@ class HttpEnvPillFxTest {
         assertTrue(shown.endsWith(tr("httppanel.envNote", "dev")), "the response names its environment: " + shown);
 
         // The menu (the pill's, the status bar's, the command's): pick staging.
-        FxTestSupport.runOnFx(() -> coordinator.showEnvironmentMenu(b, pill, javafx.geometry.Side.BOTTOM));
+        FxTestSupport.runOnFx(() -> coordinator.showEnvironmentMenu(b, pill, Side.BOTTOM));
         List<MenuItem> items = FxTestSupport.callOnFx(
                 () -> List.copyOf(coordinator.environmentMenuForTest().getItems()));
         List<RadioMenuItem> radios = items.stream()
@@ -247,7 +250,7 @@ class HttpEnvPillFxTest {
         envFile(dir);
         EditorBuffer b = open(dir.resolve("modes.http"), "GET {{host}}/x\n");
         HttpEnvPill pill = FxTestSupport.callOnFx(() -> coordinator.envPillForTest(b));
-        FxTestSupport.runOnFx(() -> new javafx.scene.Scene(b.getNode(), 900, 600)); // a Split's skin mounts its panes
+        FxTestSupport.runOnFx(() -> new Scene(b.getNode(), 900, 600)); // a Split's skin mounts its panes
         for (EditorBuffer.MarkdownViewMode mode : List.of(
                 EditorBuffer.MarkdownViewMode.SPLIT,
                 EditorBuffer.MarkdownViewMode.PREVIEW,
@@ -274,7 +277,7 @@ class HttpEnvPillFxTest {
         EditorBuffer b = open(dir.resolve("plain.http"), "GET " + url("/x") + "\nX-T: {{token}}\n");
         HttpEnvPill pill = FxTestSupport.callOnFx(() -> coordinator.envPillForTest(b));
         assertNotNull(pill, "shown even without env files, so environments can be discovered");
-        FxTestSupport.runOnFx(() -> coordinator.showEnvironmentMenu(b, pill, javafx.geometry.Side.BOTTOM));
+        FxTestSupport.runOnFx(() -> coordinator.showEnvironmentMenu(b, pill, Side.BOTTOM));
         List<String> texts = FxTestSupport.callOnFx(() -> coordinator.environmentMenuForTest().getItems().stream()
                 .map(MenuItem::getText)
                 .toList());

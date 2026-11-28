@@ -1,5 +1,6 @@
 package com.editora;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -7,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -78,10 +80,10 @@ public final class Relaunch {
             ProcessBuilder pb = new ProcessBuilder(line)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(ProcessBuilder.Redirect.DISCARD);
-            com.editora.process.ProcessRunner.applyUserEnv(pb); // the editor runs in the user's own locale
+            ProcessRunner.applyUserEnv(pb); // the editor runs in the user's own locale
             pb.environment().put(WAIT_FOR, Long.toString(ProcessHandle.current().pid()));
             pb.start();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             LOG.log(Level.WARNING, "Could not start Editora again", e);
         }
     }

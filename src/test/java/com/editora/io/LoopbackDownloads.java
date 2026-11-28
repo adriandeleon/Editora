@@ -23,6 +23,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 
@@ -54,8 +55,7 @@ public final class LoopbackDownloads implements AutoCloseable {
     });
     private final Map<String, Route> routes = new ConcurrentHashMap<>();
     private final List<String> requests = new CopyOnWriteArrayList<>();
-    private final java.util.concurrent.atomic.AtomicInteger notModified =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private final AtomicInteger notModified = new AtomicInteger();
 
     public LoopbackDownloads() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

@@ -1,10 +1,12 @@
 package com.editora.lsp;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import com.editora.i18n.Messages;
 import org.eclipse.lsp4j.CodeAction;
@@ -32,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Pyright 1.1.411 offers no quick fix at all: Code Actions on {@code "Path" is not defined}, an unused import or a
- * type error were empty (Python review 2 E102). These are the ones Editora adds.
+ * type error were empty. These are the ones Editora adds.
  */
 class PythonCodeActionsTest {
 
@@ -230,7 +232,7 @@ class PythonCodeActionsTest {
         caps.setCompletionProvider(new CompletionOptions(true, List.of()));
         var spec =
                 new LspServerRegistry.ServerSpec(PythonCodeActions.SERVER_ID, List.of("pyright-langserver"), List.of());
-        var session = new LanguageServerSession(spec, java.nio.file.Path.of("/p"), d -> {}, (type, message) -> {});
+        var session = new LanguageServerSession(spec, Path.of("/p"), d -> {}, (type, message) -> {});
         var fake = new FakeLanguageServer();
         session.attachForTest(fake, caps);
         session.didOpen(URI, "python", text);
@@ -273,7 +275,7 @@ class PythonCodeActionsTest {
             Served s, List<Diagnostic> context, List<String> only, List<LspManager.CodeActionItem> items)
             throws Exception {
         return PythonCodeActions.withQuickFixes(s.session(), URI, items, context, only, Map.of(), 42L)
-                .get(30, java.util.concurrent.TimeUnit.SECONDS);
+                .get(30, TimeUnit.SECONDS);
     }
 
     private static List<String> titles(List<LspManager.CodeActionItem> items) {
@@ -374,7 +376,7 @@ class PythonCodeActionsTest {
     void atMostThreeNamesAreAskedAboutEachOnce() throws Exception {
         String text = "a = Alpha + Beta + Gamma + Delta + Alpha\n";
         Served s = served(text);
-        List<Diagnostic> context = new java.util.ArrayList<>();
+        List<Diagnostic> context = new ArrayList<>();
         for (String name : List.of("Alpha", "Beta", "Alpha", "Gamma", "Delta")) {
             context.add(undefined(0, text.indexOf(name), name));
         }
@@ -389,7 +391,7 @@ class PythonCodeActionsTest {
         assertEquals(List.of(), PythonCodeActions.localFixes(URI, null, List.of(unused("import os\n", 0, "os"))));
         Diagnostic noRange = new Diagnostic();
         noRange.setMessage("\"os\" is not accessed");
-        List<Diagnostic> context = new java.util.ArrayList<>();
+        List<Diagnostic> context = new ArrayList<>();
         context.add(null);
         context.add(noRange);
         context.add(unused("import os\n", 0, "os"));
@@ -417,7 +419,7 @@ class PythonCodeActionsTest {
 
     @Test
     void importCandidatesSkipWhatCannotImportAndStopAtTheLimit() {
-        List<CompletionItem> items = new java.util.ArrayList<>();
+        List<CompletionItem> items = new ArrayList<>();
         items.add(null);
         items.add(candidate("Path", null, false)); // no edit, no module: nothing to import from
         items.add(candidate("Path", "  ", false)); // a blank module is none

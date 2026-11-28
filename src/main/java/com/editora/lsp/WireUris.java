@@ -1,7 +1,13 @@
 package com.editora.lsp;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.function.Supplier;
 
+import com.editora.process.ExecTarget;
+import com.editora.process.ExecTargets;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -45,8 +51,8 @@ interface WireUris {
                     return key;
                 }
                 try {
-                    return new java.net.URI("file", "", key.substring(prefix.length()), null, null).toASCIIString();
-                } catch (java.net.URISyntaxException notAPath) {
+                    return new URI("file", "", key.substring(prefix.length()), null, null).toASCIIString();
+                } catch (URISyntaxException notAPath) {
                     return key;
                 }
             }
@@ -57,7 +63,7 @@ interface WireUris {
                     return wireUri;
                 }
                 try {
-                    String path = java.net.URI.create(wireUri).getPath();
+                    String path = URI.create(wireUri).getPath();
                     return path == null || !path.startsWith("/") ? wireUri : prefix + path;
                 } catch (IllegalArgumentException notAUri) {
                     return wireUri;
@@ -72,7 +78,7 @@ interface WireUris {
      * ({@link com.editora.process.ExecTarget#toTargetPath}). A file outside the folders the target maps, and a
      * URI of another scheme, pass through unchanged.
      */
-    static WireUris mapped(com.editora.process.ExecTarget target) {
+    static WireUris mapped(ExecTarget target) {
         String id = target.id();
         return new WireUris() {
             @Override
@@ -81,9 +87,7 @@ interface WireUris {
                     return key;
                 }
                 Path local = DocumentUris.toPath(key);
-                if (local == null
-                        || !id.equals(
-                                com.editora.process.ExecTargets.forPath(local).id())) {
+                if (local == null || !id.equals(ExecTargets.forPath(local).id())) {
                     return key;
                 }
                 try {
@@ -91,9 +95,8 @@ interface WireUris {
                     if (key.endsWith("/") && !there.endsWith("/")) {
                         there += "/"; // a folder stays a folder (DocumentUris.ofDirectory)
                     }
-                    return new java.net.URI("file", "", there.startsWith("/") ? there : "/" + there, null, null)
-                            .toASCIIString();
-                } catch (java.net.URISyntaxException | RuntimeException notAPath) {
+                    return new URI("file", "", there.startsWith("/") ? there : "/" + there, null, null).toASCIIString();
+                } catch (URISyntaxException | RuntimeException notAPath) {
                     return key;
                 }
             }
@@ -104,14 +107,12 @@ interface WireUris {
                     return wireUri;
                 }
                 try {
-                    String there = java.net.URI.create(wireUri).getPath();
+                    String there = URI.create(wireUri).getPath();
                     if (there == null) {
                         return wireUri;
                     }
                     Path local = target.toPath(there);
-                    if (local == null
-                            || !id.equals(com.editora.process.ExecTargets.forPath(local)
-                                    .id())) {
+                    if (local == null || !id.equals(ExecTargets.forPath(local).id())) {
                         return wireUri;
                     }
                     return wireUri.endsWith("/") ? DocumentUris.ofDirectory(local) : DocumentUris.of(local);
@@ -128,7 +129,7 @@ interface WireUris {
      * anything the server sends — however it spells the URI — reads back as the document. {@code base} is
      * asked each time, since a session settles its own only once it starts.
      */
-    static WireUris aliasing(java.util.function.Supplier<WireUris> base, java.util.Map<String, String> aliases) {
+    static WireUris aliasing(Supplier<WireUris> base, Map<String, String> aliases) {
         return new WireUris() {
             @Override
             public String toWire(String key) {

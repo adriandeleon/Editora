@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
@@ -13,7 +15,12 @@ import com.editora.lsp.LspManager.CodeActionItem;
 import com.editora.lsp.WorkspaceEditDrafts.EditBasis;
 import com.editora.lsp.WorkspaceEditDrafts.EditDraft;
 import com.editora.lsp.WorkspaceEditDrafts.EditPlan;
+import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.Command;
+import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.WorkspaceEdit;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -49,7 +56,7 @@ final class LspCodeActions {
 
     /**
      * As above, asking only for actions of the {@code only} kinds (null: all): the gutter lightbulb wants quick fixes
-     * and quick assists, and every rest computed jdtls's generators and refactorings too (fifth review AV7).
+     * and quick assists, and every rest computed jdtls's generators and refactorings too.
      */
     public void codeActions(
             Path file,
@@ -59,22 +66,22 @@ final class LspCodeActions {
             int endChar,
             @Nullable List<String> only,
             Consumer<List<CodeActionItem>> cb) {
-        var range = new org.eclipse.lsp4j.Range(new Position(startLine, startChar), new Position(endLine, endChar));
+        var range = new Range(new Position(startLine, startChar), new Position(endLine, endChar));
         requestCodeActions(file, range, contextDiagnostics(m.rawDiagnosticsFor(file), range), only, cb);
     }
 
     /**
      * The code actions for {@code diagnostic} alone, at its range, as if the server had reported it: lemminx's
-     * generate-a-grammar fixes for a diagnostic its settings keep it from reporting (XML review 2 C8).
+     * generate-a-grammar fixes for a diagnostic its settings keep it from reporting.
      */
-    public void codeActionsFor(Path file, org.eclipse.lsp4j.Diagnostic diagnostic, Consumer<List<CodeActionItem>> cb) {
+    public void codeActionsFor(Path file, Diagnostic diagnostic, Consumer<List<CodeActionItem>> cb) {
         requestCodeActions(file, diagnostic.getRange(), List.of(diagnostic), null, cb);
     }
 
     private void requestCodeActions(
             Path file,
-            org.eclipse.lsp4j.Range range,
-            List<org.eclipse.lsp4j.Diagnostic> context,
+            Range range,
+            List<Diagnostic> context,
             @Nullable List<String> only,
             Consumer<List<CodeActionItem>> cb) {
         LanguageServerSession s = m.sessionFor(file);
@@ -134,16 +141,15 @@ final class LspCodeActions {
      * Pure: what a code-action request at {@code range} carries as its context — the diagnostics overlapping it,
      * or, for a bare caret on no squiggle, those on the caret's line. The quick fixes come from the context's
      * diagnostics, so with the caret at the start of a line, after its {@code ;} or on the next word, there were
-     * none (Java review A5).
+     * none.
      */
-    static List<org.eclipse.lsp4j.Diagnostic> contextDiagnostics(
-            List<org.eclipse.lsp4j.Diagnostic> all, org.eclipse.lsp4j.Range range) {
-        List<org.eclipse.lsp4j.Diagnostic> overlapping = diagnosticsOverlapping(all, range);
+    static List<Diagnostic> contextDiagnostics(List<Diagnostic> all, Range range) {
+        List<Diagnostic> overlapping = diagnosticsOverlapping(all, range);
         if (!overlapping.isEmpty() || !range.getStart().equals(range.getEnd())) {
             return overlapping;
         }
         int line = range.getStart().getLine();
-        List<org.eclipse.lsp4j.Diagnostic> out = new ArrayList<>();
+        List<Diagnostic> out = new ArrayList<>();
         for (var d : all) {
             if (d != null
                     && d.getRange() != null
@@ -156,9 +162,8 @@ final class LspCodeActions {
     }
 
     /** Pure: the diagnostics whose range overlaps {@code range} (what a code-action context should carry). */
-    static List<org.eclipse.lsp4j.Diagnostic> diagnosticsOverlapping(
-            List<org.eclipse.lsp4j.Diagnostic> all, org.eclipse.lsp4j.Range range) {
-        List<org.eclipse.lsp4j.Diagnostic> out = new ArrayList<>();
+    static List<Diagnostic> diagnosticsOverlapping(List<Diagnostic> all, Range range) {
+        List<Diagnostic> out = new ArrayList<>();
         for (var d : all) {
             if (d != null && d.getRange() != null && rangesOverlap(d.getRange(), range)) {
                 out.add(d);
@@ -167,7 +172,7 @@ final class LspCodeActions {
         return out;
     }
 
-    private static boolean rangesOverlap(org.eclipse.lsp4j.Range a, org.eclipse.lsp4j.Range b) {
+    private static boolean rangesOverlap(Range a, Range b) {
         return comparePositions(a.getStart(), b.getEnd()) <= 0 && comparePositions(b.getStart(), a.getEnd()) <= 0;
     }
 
@@ -192,11 +197,11 @@ final class LspCodeActions {
         // so nothing can show a closed file is still what the server saw.
         EditBasis expected =
                 s == null ? EditBasis.UNKNOWN : new EditBasis(WorkspaceEditDrafts.expectedDocuments(s), 0, s.uris());
-        if (raw instanceof org.eclipse.lsp4j.Command cmd) {
+        if (raw instanceof Command cmd) {
             executeCommandExpectingEdit(file, cmd, expected, cb);
             return;
         }
-        if (!(raw instanceof org.eclipse.lsp4j.CodeAction action)) {
+        if (!(raw instanceof CodeAction action)) {
             Platform.runLater(() -> cb.accept(false));
             return;
         }
@@ -212,27 +217,25 @@ final class LspCodeActions {
             if (error != null) {
                 lastCodeActionFailure = LspManager.failureReason(error);
             }
-            org.eclipse.lsp4j.CodeAction use = error == null && resolved != null ? resolved : action;
+            CodeAction use = error == null && resolved != null ? resolved : action;
             Platform.runLater(() -> finishCodeAction(file, use, use.getEdit(), expected, cb));
         });
     }
 
     /** Request-time snapshots and eventual apply result for one command-driven edit per session. */
-    record PendingApply(EditBasis expected, java.util.concurrent.atomic.AtomicReference<Boolean> applied) {}
+    record PendingApply(EditBasis expected, AtomicReference<Boolean> applied) {}
 
     final Map<LanguageServerSession, PendingApply> pendingApplyExpected = new ConcurrentHashMap<>();
 
-    private void executeCommandExpectingEdit(
-            Path file, org.eclipse.lsp4j.Command command, EditBasis expected, Consumer<Boolean> cb) {
+    private void executeCommandExpectingEdit(Path file, Command command, EditBasis expected, Consumer<Boolean> cb) {
         LanguageServerSession session = m.sessionFor(file);
         if (session == null) {
             Platform.runLater(() -> cb.accept(false));
             return;
         }
         // The server computes this edit while it runs the command, so closed files are judged against now.
-        PendingApply pending = new PendingApply(
-                (expected == null ? EditBasis.UNKNOWN : expected).sentNow(),
-                new java.util.concurrent.atomic.AtomicReference<>());
+        PendingApply pending =
+                new PendingApply((expected == null ? EditBasis.UNKNOWN : expected).sentNow(), new AtomicReference<>());
         if (pendingApplyExpected.putIfAbsent(session, pending) != null) {
             Platform.runLater(() -> cb.accept(false));
             return; // do not let concurrent commands share or overwrite each other's stale-edit guard
@@ -258,7 +261,7 @@ final class LspCodeActions {
     /** A URI naming no placeable file in the last refused server edit (lemminx's relative paths), or null. */
     private volatile @Nullable String lastEditUnresolvedUri;
 
-    /** Why the last code action's edit was refused when it named a file this client cannot place (XML review B1). */
+    /** Why the last code action's edit was refused when it named a file this client cannot place. */
     public @Nullable String lastEditUnresolvedUri() {
         return lastEditUnresolvedUri;
     }
@@ -282,11 +285,11 @@ final class LspCodeActions {
         Object raw = item.raw();
         LanguageServerSession owner = m.sessionFor(file);
         EditBasis basis = item.basis(owner == null ? WireUris.LOCAL : owner.uris());
-        if (raw instanceof org.eclipse.lsp4j.Command cmd) {
+        if (raw instanceof Command cmd) {
             executeCommandExpectingEdit(file, cmd, basis, cb);
             return;
         }
-        if (!(raw instanceof org.eclipse.lsp4j.CodeAction action)) {
+        if (!(raw instanceof CodeAction action)) {
             Platform.runLater(() -> cb.accept(false));
             return;
         }
@@ -303,18 +306,14 @@ final class LspCodeActions {
             if (error != null) {
                 lastCodeActionFailure = LspManager.failureReason(error);
             }
-            org.eclipse.lsp4j.CodeAction use = error == null && resolved != null ? resolved : action;
+            CodeAction use = error == null && resolved != null ? resolved : action;
             Platform.runLater(() -> finishCodeAction(file, use, use.getEdit(), basis, cb));
         });
     }
 
     /** FX thread: applies {@code edit} (if any), then runs the action's trailing {@code command} (if any). */
     private void finishCodeAction(
-            Path file,
-            org.eclipse.lsp4j.CodeAction action,
-            org.eclipse.lsp4j.WorkspaceEdit edit,
-            EditBasis expected,
-            Consumer<Boolean> cb) {
+            Path file, CodeAction action, WorkspaceEdit edit, EditBasis expected, Consumer<Boolean> cb) {
         if (edit != null) {
             applyWorkspaceEdit(
                     edit, expected, editOk -> finishCodeActionAfterEdit(file, action, expected, cb, true, editOk));
@@ -325,7 +324,7 @@ final class LspCodeActions {
 
     private void finishCodeActionAfterEdit(
             Path file,
-            org.eclipse.lsp4j.CodeAction action,
+            CodeAction action,
             EditBasis expected,
             Consumer<Boolean> cb,
             boolean editPresent,
@@ -351,11 +350,10 @@ final class LspCodeActions {
 
     /** UI-side workspace-edit applier (set by the coordinator; runs on the FX thread): applies each file's
      *  batch through an undoable buffer, then the trailing file renames — all-or-nothing. Default: refuse. */
-    private volatile java.util.function.BiConsumer<WorkspaceEditMapper.Mapped, Consumer<Boolean>> applyEditHandler =
+    private volatile BiConsumer<WorkspaceEditMapper.Mapped, Consumer<Boolean>> applyEditHandler =
             (edits, done) -> done.accept(false);
 
-    public void setApplyEditHandler(
-            java.util.function.BiConsumer<WorkspaceEditMapper.Mapped, Consumer<Boolean>> handler) {
+    public void setApplyEditHandler(BiConsumer<WorkspaceEditMapper.Mapped, Consumer<Boolean>> handler) {
         this.applyEditHandler = handler == null ? (edits, done) -> done.accept(false) : handler;
     }
 
@@ -365,7 +363,7 @@ final class LspCodeActions {
      * closed file needs that file's modification time, so the check runs on a virtual thread and the apply
      * returns to the FX thread — no file I/O happens here.
      */
-    void applyWorkspaceEdit(org.eclipse.lsp4j.WorkspaceEdit edit, EditBasis basis, Consumer<Boolean> done) {
+    void applyWorkspaceEdit(WorkspaceEdit edit, EditBasis basis, Consumer<Boolean> done) {
         applyWorkspaceEdit(edit, basis, null, done);
     }
 
@@ -374,7 +372,7 @@ final class LspCodeActions {
      * the user kept), or never answers when the user cancels.
      */
     void applyWorkspaceEdit(
-            org.eclipse.lsp4j.WorkspaceEdit edit,
+            WorkspaceEdit edit,
             EditBasis basis,
             java.util.function.@Nullable BiConsumer<WorkspaceEditMapper.Mapped, Consumer<WorkspaceEditMapper.Mapped>>
                     preview,
@@ -407,8 +405,7 @@ final class LspCodeActions {
     }
 
     /** A server-initiated {@code workspace/applyEdit} (from any session): apply on FX, answer the server. */
-    void onServerApplyEdit(
-            LanguageServerSession session, org.eclipse.lsp4j.WorkspaceEdit edit, Consumer<Boolean> respond) {
+    void onServerApplyEdit(LanguageServerSession session, WorkspaceEdit edit, Consumer<Boolean> respond) {
         PendingApply pending = pendingApplyExpected.get(session);
         EditBasis expected = pending == null ? WorkspaceEditDrafts.versionedBasis(session, edit) : pending.expected();
         Platform.runLater(() -> applyWorkspaceEdit(edit, expected, applied -> {

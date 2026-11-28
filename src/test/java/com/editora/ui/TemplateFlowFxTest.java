@@ -16,6 +16,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 
+import com.editora.config.PathDisplay;
 import com.editora.config.Project;
 import com.editora.editor.EditorBuffer;
 import com.editora.template.NewFileCatalog;
@@ -77,7 +78,7 @@ class TemplateFlowFxTest {
     }
 
     private static String collapsed(Path path) {
-        return com.editora.config.PathDisplay.collapseHome(path.toString());
+        return PathDisplay.collapseHome(path.toString());
     }
 
     private static EditorBuffer active() {
@@ -566,7 +567,7 @@ class TemplateFlowFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

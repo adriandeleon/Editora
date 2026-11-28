@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import javafx.scene.control.ContextMenu;
@@ -44,7 +45,7 @@ class NamedControlsSweepFxTest {
 
     @Test
     // Over 3,000 commands in two windows: 260 to 300 s on a CI runner, past the suite's 5-minute default.
-    @org.junit.jupiter.api.Timeout(value = 15, unit = java.util.concurrent.TimeUnit.MINUTES)
+    @org.junit.jupiter.api.Timeout(value = 15, unit = TimeUnit.MINUTES)
     void everyControlInEveryWindowHasAName(@TempDir Path dir) throws Exception {
         AccessibleNames names = new AccessibleNames();
         int[] settingsPages = {0};

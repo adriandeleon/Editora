@@ -1,7 +1,12 @@
 package com.editora.editor;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.animation.AnimationTimer;
+import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
 
 import com.editora.config.RulerColumns;
@@ -26,7 +31,7 @@ final class BufferRuler {
     /** The ruler columns from Settings (see {@link RulerColumns#resolve}): the global list and per-language lists. */
     private List<Integer> rulerColumns = List.of(80);
 
-    java.util.Map<String, List<Integer>> languageRulers = java.util.Map.of();
+    Map<String, List<Integer>> languageRulers = Map.of();
     /** Whether the user enabled the 80-column ruler. The line is only actually shown when a visible
      *  line reaches column 80 (see {@link #measureAndPlaceRuler}). */
     private boolean rulerVisible;
@@ -60,10 +65,9 @@ final class BufferRuler {
      * language. An {@code .editorconfig} {@code max_line_length} still replaces the first (see
      * {@link RulerColumns#resolve}). Re-measures only when they changed.
      */
-    void setRulerColumns(List<Integer> global, java.util.Map<String, List<Integer>> perLanguage) {
+    void setRulerColumns(List<Integer> global, Map<String, List<Integer>> perLanguage) {
         List<Integer> g = global == null ? List.of() : List.copyOf(global);
-        java.util.Map<String, List<Integer>> l =
-                perLanguage == null ? java.util.Map.of() : java.util.Map.copyOf(perLanguage);
+        Map<String, List<Integer>> l = perLanguage == null ? Map.of() : Map.copyOf(perLanguage);
         if (g.equals(rulerColumns) && l.equals(languageRulers)) {
             return; // runs for every buffer on every settings apply
         }
@@ -138,8 +142,7 @@ final class BufferRuler {
      * subscription would be invisible — the ruler would still land in the right place, just far more often.
      * See {@code ColumnRulerFxTest}.
      */
-    static final java.util.concurrent.atomic.AtomicInteger RULER_MEASURES_FOR_TEST =
-            new java.util.concurrent.atomic.AtomicInteger();
+    static final AtomicInteger RULER_MEASURES_FOR_TEST = new AtomicInteger();
 
     /**
      * Positions the rulers at their columns (80 unless Settings or {@code .editorconfig} say otherwise), drawn
@@ -184,7 +187,7 @@ final class BufferRuler {
         if (rulerConfirm != null) {
             return;
         }
-        rulerConfirm = new javafx.animation.AnimationTimer() {
+        rulerConfirm = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 if (++rulerConfirmFrames < 2) {
@@ -255,9 +258,7 @@ final class BufferRuler {
             screen = b.area.getCharacterBoundsOnScreen(abs, abs + 1).orElse(null);
         } else if (len > 0) {
             Bounds last = b.area.getCharacterBoundsOnScreen(abs - 1, abs).orElse(null);
-            screen = last == null
-                    ? null
-                    : new javafx.geometry.BoundingBox(last.getMaxX(), last.getMinY(), 0, last.getHeight());
+            screen = last == null ? null : new BoundingBox(last.getMaxX(), last.getMinY(), 0, last.getHeight());
         } else {
             return null; // empty paragraph: nothing to measure an advance from
         }
@@ -266,7 +267,7 @@ final class BufferRuler {
 
     /** The ruler column (EditorConfig {@code max_line_length}); null = default, OFF = hide; re-measures. */
     void setRulerColumn(@Nullable Integer column) {
-        if (java.util.Objects.equals(column, rulerColumnOverride)) {
+        if (Objects.equals(column, rulerColumnOverride)) {
             return; // unchanged: this runs for every buffer on every settings apply (applyEditorConfig)
         }
         this.rulerColumnOverride = column;

@@ -27,7 +27,7 @@ class BeforeLaunchStepArgvTest {
         assertEquals(List.of(), BeforeLaunchStep.argvFor(with(null), tool -> List.of("never")));
     }
 
-    /** {@code maven:compile} runs the Maven the tasks tree runs: wrapper, override or PATH command (review D3). */
+    /** {@code maven:compile} runs the Maven the tasks tree runs: wrapper, override or PATH command. */
     @Test
     void aSymbolicStepRunsThroughTheToolsExecutable() {
         assertEquals(
@@ -46,7 +46,7 @@ class BeforeLaunchStepArgvTest {
         assertNull(BeforeLaunchStep.argvFor(with("maven:compile"), tool -> null));
     }
 
-    /** Maven's first {@code [ERROR]} line says what went wrong; its last only says where to read more (review D4). */
+    /** Maven's first {@code [ERROR]} line says what went wrong; its last only says where to read more. */
     @Test
     void theFailureDetailPrefersTheFirstErrorLine() {
         assertEquals(

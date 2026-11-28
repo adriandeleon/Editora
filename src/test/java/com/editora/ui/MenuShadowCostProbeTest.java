@@ -12,6 +12,7 @@ import javafx.scene.image.WritableImage;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -56,7 +57,7 @@ class MenuShadowCostProbeTest {
 
     @Test
     void measure() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(Boolean.getBoolean("ui.probe"), "opt-in: -Dui.probe=true");
+        Assumptions.assumeTrue(Boolean.getBoolean("ui.probe"), "opt-in: -Dui.probe=true");
 
         // The shipped rule: dropshadow(gaussian, rgba(27,30,42,0.28), 44, 0.16, 0, 18)
         DropShadow shipped = shadow(44, 0.16, 18);

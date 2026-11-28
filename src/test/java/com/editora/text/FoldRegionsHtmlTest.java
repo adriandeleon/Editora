@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** HTML folding without the server: names in any case, raw-text content not read as tags (HTML review C11). */
+/** HTML folding without the server: names in any case, raw-text content not read as tags. */
 class FoldRegionsHtmlTest {
 
     @Test

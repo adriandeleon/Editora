@@ -1,5 +1,6 @@
 package com.editora.run;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
 
@@ -71,7 +72,7 @@ public final class MissingProgram {
             exe = interpreter.strip(); // one word: taken as written (a Windows path's backslashes are not escapes)
         } else {
             try {
-                java.util.List<String> tokens = ProgramArgs.commandLine(interpreter.strip());
+                List<String> tokens = ProgramArgs.commandLine(interpreter.strip());
                 exe = tokens.isEmpty() ? "" : tokens.get(0);
             } catch (IllegalArgumentException e) {
                 exe = interpreter.strip();

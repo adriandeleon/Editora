@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
+import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -17,8 +19,14 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.stage.Window;
 import javafx.util.Callback;
 
+import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -150,7 +158,7 @@ final class Dialogs {
      * has returned, so what the caller does next (returns the dialog or a future, records that it asked) still
      * comes before the answer, and a callback that asks the next question does not nest inside this one.
      */
-    static <R> void show(Dialog<R> dialog, java.util.function.Consumer<@Nullable R> onResult) {
+    static <R> void show(Dialog<R> dialog, Consumer<@Nullable R> onResult) {
         Function<Asked, @Nullable Answer> answer = answerer;
         if (answer == null) {
             dialog.setOnHidden(hidden -> onResult.accept(dialog.getResult()));
@@ -160,7 +168,7 @@ final class Dialogs {
             return;
         }
         R result = answered(dialog, answer);
-        javafx.application.Platform.runLater(() -> onResult.accept(result));
+        Platform.runLater(() -> onResult.accept(result));
     }
 
     /**
@@ -172,7 +180,7 @@ final class Dialogs {
         if (dialog.getOwner() != null || dialog.isShowing()) {
             return;
         }
-        javafx.stage.Window owner = WindowPlacement.frontWindow();
+        Window owner = WindowPlacement.frontWindow();
         if (owner == null) {
             return;
         }
@@ -196,7 +204,7 @@ final class Dialogs {
         if (pane.getContent() != null || header == null || header.isBlank() || text != null && !text.isBlank()) {
             return;
         }
-        javafx.scene.layout.Region none = new javafx.scene.layout.Region();
+        Region none = new Region();
         none.setMinSize(0, 0);
         none.setPrefSize(0, 0);
         none.setMaxSize(0, 0);
@@ -304,12 +312,12 @@ final class Dialogs {
      * Keeps a form's first column — its field labels — as wide as its widest label: a label shrinks to "Ty…" before a
      * field that grows gives up any width, so a dialog narrower than its form cut them (Customize Rendering…).
      */
-    static <G extends javafx.scene.layout.GridPane> G labelColumn(G grid) {
-        javafx.scene.layout.ColumnConstraints labels = new javafx.scene.layout.ColumnConstraints();
-        labels.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
-        labels.setHgrow(javafx.scene.layout.Priority.NEVER);
-        javafx.scene.layout.ColumnConstraints fields = new javafx.scene.layout.ColumnConstraints();
-        fields.setHgrow(javafx.scene.layout.Priority.ALWAYS);
+    static <G extends GridPane> G labelColumn(G grid) {
+        ColumnConstraints labels = new ColumnConstraints();
+        labels.setMinWidth(Region.USE_PREF_SIZE);
+        labels.setHgrow(Priority.NEVER);
+        ColumnConstraints fields = new ColumnConstraints();
+        fields.setHgrow(Priority.ALWAYS);
         grid.getColumnConstraints().setAll(labels, fields);
         return grid;
     }
@@ -319,7 +327,7 @@ final class Dialogs {
         DialogPane pane = dialog.getDialogPane();
         var css = Dialogs.class.getResource(APP_CSS);
         if (css != null) {
-            String url = com.editora.editor.UiZoom.sheet(css.toExternalForm());
+            String url = UiZoom.sheet(css.toExternalForm());
             var sheets = pane.getStylesheets();
             if (!sheets.contains(url)) {
                 sheets.add(url);

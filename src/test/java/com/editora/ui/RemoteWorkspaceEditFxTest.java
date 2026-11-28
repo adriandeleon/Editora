@@ -1,11 +1,19 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import javafx.application.Platform;
 
 import com.editora.lsp.LspManager;
 import com.editora.lsp.WorkspaceEditJournal;
@@ -109,13 +117,13 @@ class RemoteWorkspaceEditFxTest {
 
     /** Reads the disk like the real operations, and remembers each remote path read on the FX thread. */
     private static final class FxReadRecorder implements LspCoordinator.WorkspaceFileOperations {
-        final List<String> onFx = new java.util.concurrent.CopyOnWriteArrayList<>();
-        final java.util.concurrent.atomic.AtomicInteger offFx = new java.util.concurrent.atomic.AtomicInteger();
+        final List<String> onFx = new CopyOnWriteArrayList<>();
+        final AtomicInteger offFx = new AtomicInteger();
         private final LspCoordinator.WorkspaceFileOperations live = LspCoordinator.WorkspaceFileOperations.SYSTEM;
 
         private void read(String what, Path path) {
-            if (com.editora.vfs.Vfs.isRemote(path)) {
-                if (javafx.application.Platform.isFxApplicationThread()) {
+            if (Vfs.isRemote(path)) {
+                if (Platform.isFxApplicationThread()) {
                     onFx.add(what + " " + path);
                 } else {
                     offFx.incrementAndGet();
@@ -142,50 +150,50 @@ class RemoteWorkspaceEditFxTest {
         }
 
         @Override
-        public long size(Path path) throws java.io.IOException {
+        public long size(Path path) throws IOException {
             read("size", path);
             return live.size(path);
         }
 
         @Override
-        public LspCoordinator.WorkspaceFileIdentity identity(Path path) throws java.io.IOException {
+        public LspCoordinator.WorkspaceFileIdentity identity(Path path) throws IOException {
             read("identity", path);
             return live.identity(path);
         }
 
         @Override
-        public void createDirectories(Path path) throws java.io.IOException {
+        public void createDirectories(Path path) throws IOException {
             live.createDirectories(path);
         }
 
         @Override
-        public void createFile(Path path) throws java.io.IOException {
+        public void createFile(Path path) throws IOException {
             live.createFile(path);
         }
 
         @Override
-        public void move(Path from, Path to, java.nio.file.CopyOption... options) throws java.io.IOException {
+        public void move(Path from, Path to, CopyOption... options) throws IOException {
             live.move(from, to, options);
         }
 
         @Override
-        public Path createTempFile(Path directory, String prefix, String suffix) throws java.io.IOException {
+        public Path createTempFile(Path directory, String prefix, String suffix) throws IOException {
             return live.createTempFile(directory, prefix, suffix);
         }
 
         @Override
-        public boolean deleteIfExists(Path path) throws java.io.IOException {
+        public boolean deleteIfExists(Path path) throws IOException {
             return live.deleteIfExists(path);
         }
 
         @Override
-        public List<Path> list(Path path) throws java.io.IOException {
+        public List<Path> list(Path path) throws IOException {
             read("list", path);
             return live.list(path);
         }
 
         @Override
-        public List<Path> walk(Path path) throws java.io.IOException {
+        public List<Path> walk(Path path) throws IOException {
             read("walk", path);
             return live.walk(path);
         }
@@ -211,7 +219,7 @@ class RemoteWorkspaceEditFxTest {
         ops.projectRoot = root;
         LspManager manager = new LspManager((f, d) -> {}, (t, m) -> {});
         FxReadRecorder disk = new FxReadRecorder();
-        java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        ExecutorService worker = Executors.newSingleThreadExecutor();
         try {
             LspCoordinator coordinator = FxTestSupport.callOnFx(() -> {
                 LspCoordinator c = new LspCoordinator(host, manager, ops, disk, worker);

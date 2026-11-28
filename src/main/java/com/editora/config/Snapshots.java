@@ -4,8 +4,13 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.net.URI;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -17,12 +22,17 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.jspecify.annotations.Nullable;
@@ -121,17 +131,17 @@ public final class Snapshots {
                 || type == Float.class
                 || type == Short.class
                 || type == Byte.class
-                || type == java.math.BigDecimal.class
-                || type == java.math.BigInteger.class) {
+                || type == BigDecimal.class
+                || type == BigInteger.class) {
             return true;
         }
         String name = type.getName();
         return name.startsWith("java.time.")
-                || java.nio.file.Path.class.isAssignableFrom(type)
-                || type == java.net.URI.class
-                || type == java.util.UUID.class
-                || type == java.util.Locale.class
-                || type == java.util.regex.Pattern.class;
+                || Path.class.isAssignableFrom(type)
+                || type == URI.class
+                || type == UUID.class
+                || type == Locale.class
+                || type == Pattern.class;
     }
 
     /** Whether {@code type} is one of this application's own classes, copied field by field. */
@@ -145,7 +155,7 @@ public final class Snapshots {
 
         @SuppressWarnings("unchecked")
         <T> T copy(T value) {
-            return (T) java.util.Objects.requireNonNull(copyAny(value));
+            return (T) Objects.requireNonNull(copyAny(value));
         }
 
         private @Nullable Object copyAny(@Nullable Object value) {
@@ -216,8 +226,8 @@ public final class Snapshots {
                 copy = new LinkedHashMap<>(Math.max(16, map.size() * 2));
             } else if (map instanceof HashMap<?, ?>) {
                 copy = new HashMap<>(Math.max(16, map.size() * 2));
-            } else if (map instanceof java.util.concurrent.ConcurrentHashMap<?, ?>) {
-                copy = new java.util.concurrent.ConcurrentHashMap<>();
+            } else if (map instanceof ConcurrentHashMap<?, ?>) {
+                copy = new ConcurrentHashMap<>();
             } else {
                 copy = new LinkedHashMap<>(Math.max(16, map.size() * 2)); // keeps the order serialization saw
             }
@@ -261,7 +271,7 @@ public final class Snapshots {
             boolean same = true;
             try {
                 for (int i = 0; i < components.length; i++) {
-                    java.lang.reflect.Method accessor = components[i].getAccessor();
+                    Method accessor = components[i].getAccessor();
                     accessor.setAccessible(true);
                     Object original = accessor.invoke(record);
                     values[i] = copyAny(original);

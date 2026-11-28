@@ -1,26 +1,59 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+import javafx.animation.PauseTransition;
+import javafx.beans.binding.Bindings;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
+import javafx.scene.Node;
+import javafx.scene.TraversalDirection;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
+import com.editora.command.KeymapManager;
+import com.editora.command.TextInputKeymap;
 import com.editora.config.ConfigManager;
 import com.editora.editor.UiZoom;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
+import com.editora.perf.OffFx;
+import com.editora.snippet.SnippetManager;
+import com.editora.template.Template;
+import com.editora.template.TemplateRegistry;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.StyleSpans;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -63,30 +96,28 @@ final class SettingsSnippetPages {
     /** Shared template registry (injected after construction); backs the Templates management page. */
     private com.editora.template.@Nullable TemplateRegistry templateRegistry;
     /** Working copy of the templates (bundled + user) shown on the Templates page. */
-    private final javafx.collections.ObservableList<com.editora.template.Template> templateItems =
-            javafx.collections.FXCollections.observableArrayList();
+    private final ObservableList<Template> templateItems = FXCollections.observableArrayList();
     /** Ids of the shown templates that are user-owned (writable / removable); the rest are read-only bundled. */
-    private final java.util.Set<String> templateUserIds = new java.util.HashSet<>();
+    private final Set<String> templateUserIds = new HashSet<>();
 
     private boolean loadingTemplate = false;
 
     TextField templateAuthorField;
 
     /** Injects the shared {@link com.editora.snippet.SnippetManager} backing the Snippets management page. */
-    void setSnippetManager(com.editora.snippet.SnippetManager snippetManager) {
+    void setSnippetManager(SnippetManager snippetManager) {
         this.snippetManager = snippetManager;
     }
 
     /** Injects the shared {@link com.editora.template.TemplateRegistry} backing the Templates page. */
-    void setTemplateRegistry(com.editora.template.TemplateRegistry registry) {
+    void setTemplateRegistry(TemplateRegistry registry) {
         this.templateRegistry = registry;
     }
 
     /** Asks before Templates → Remove deletes a user template file. Replaceable so a test can answer. */
-    private java.util.function.Predicate<com.editora.template.Template> confirmTemplateRemoval =
-            this::confirmTemplateRemovalDialog;
+    private Predicate<Template> confirmTemplateRemoval = this::confirmTemplateRemovalDialog;
 
-    private boolean confirmTemplateRemovalDialog(com.editora.template.Template t) {
+    private boolean confirmTemplateRemovalDialog(Template t) {
         return w.askBeforeLoss(removeTemplateQuestion(t.name(), t.id()));
     }
 
@@ -178,8 +209,8 @@ final class SettingsSnippetPages {
     }
 
     /** Master-detail editor: the templates (bundled + user) on the left, a form for the selected one. */
-    private javafx.scene.Node templatesEditor() {
-        ListView<com.editora.template.Template> list = new ListView<>(templateItems);
+    private Node templatesEditor() {
+        ListView<Template> list = new ListView<>(templateItems);
         list.setAccessibleText(tr("settings.cat.templates"));
         UiZoom.prefSize(list, 250, 420); // "Java Compact Source" + the bundled tag
         VBox.setVgrow(list, Priority.ALWAYS); // grow the list to fill the page height
@@ -194,7 +225,7 @@ final class SettingsSnippetPages {
             }
 
             @Override
-            protected void updateItem(com.editora.template.Template t, boolean empty) {
+            protected void updateItem(Template t, boolean empty) {
                 super.updateItem(t, empty);
                 if (empty || t == null) {
                     setText(null);
@@ -209,7 +240,7 @@ final class SettingsSnippetPages {
                 if (!templateUserIds.contains(t.id())) {
                     // Not the user's own file: say whose it is (editing it saves a user copy that overrides it).
                     Label tag = new Label(tr(
-                            t.origin() == com.editora.template.Template.Origin.PLUGIN
+                            t.origin() == Template.Origin.PLUGIN
                                     ? "settings.template.pluginTag"
                                     : "settings.template.bundledTag"));
                     tag.getStyleClass().add("snippet-bundled-tag");
@@ -241,7 +272,7 @@ final class SettingsSnippetPages {
         // Re-highlight when the template's language changes (even without a body edit).
         language.textProperty().addListener((o, a, b) -> highlightSnippetBodySoon(body, language.getText()));
 
-        javafx.scene.layout.GridPane form = new javafx.scene.layout.GridPane();
+        GridPane form = new GridPane();
         UiZoom.gaps(form, 8, 6);
         formRow(form, 0, tr("settings.template.id"), id);
         formRow(form, 1, tr("settings.template.name"), name);
@@ -255,8 +286,8 @@ final class SettingsSnippetPages {
         form.add(bodyLabel, 0, 5, 2, 1);
         form.add(body, 0, 6, 2, 1);
         UiZoom.minWidth(body, SettingRowPane.FIELD_MIN_WIDTH);
-        javafx.scene.layout.GridPane.setHgrow(body, Priority.ALWAYS);
-        javafx.scene.layout.GridPane.setVgrow(body, Priority.ALWAYS);
+        GridPane.setHgrow(body, Priority.ALWAYS);
+        GridPane.setVgrow(body, Priority.ALWAYS);
         form.setDisable(true);
 
         Label multiFileNote = SettingsWindow.note(tr("settings.template.multiFileNote"));
@@ -268,21 +299,20 @@ final class SettingsSnippetPages {
         HBox.setHgrow(right, Priority.ALWAYS);
 
         // The form's texts now, and as they were when the selected row was loaded (or last committed).
-        java.util.function.Supplier<java.util.List<String>> templateFormText = () -> java.util.Arrays.asList(
+        Supplier<List<String>> templateFormText = () -> Arrays.asList(
                 id.getText(),
                 name.getText(),
                 description.getText(),
                 language.getText(),
                 fileName.getText(),
                 body.getText());
-        java.util.concurrent.atomic.AtomicReference<java.util.List<String>> templateFormLoaded =
-                new java.util.concurrent.atomic.AtomicReference<>(templateFormText.get());
+        AtomicReference<List<String>> templateFormLoaded = new AtomicReference<>(templateFormText.get());
         Runnable commit = () -> {
             int i = list.getSelectionModel().getSelectedIndex();
             if (i < 0 || loadingTemplate) {
                 return;
             }
-            com.editora.template.Template cur = templateItems.get(i);
+            Template cur = templateItems.get(i);
             if (cur.isMultiFile()) {
                 return; // multi-file templates are read-only here
             }
@@ -297,12 +327,12 @@ final class SettingsSnippetPages {
                 // The id is the file stem: one that is not a plain file name would write outside the
                 // templates folder, and one another row uses would overwrite that template's file.
                 String problem = null;
-                if (com.editora.template.TemplateRegistry.isReservedId(newId)) {
+                if (TemplateRegistry.isReservedId(newId)) {
                     problem = tr("settings.template.idReserved", newId); // index.json is the bundled list
-                } else if (!com.editora.template.TemplateRegistry.isValidId(newId)) {
+                } else if (!TemplateRegistry.isValidId(newId)) {
                     problem = tr("settings.template.idInvalid", newId);
                 } else {
-                    for (com.editora.template.Template other : templateItems) {
+                    for (Template other : templateItems) {
                         if (other != cur && newId.equals(other.id())) {
                             problem = tr("settings.template.idExists", newId);
                             break;
@@ -317,14 +347,14 @@ final class SettingsSnippetPages {
             }
             // A field the user did not touch keeps the template's own value: the single-line description field
             // shows a multi-line bundled description flattened, and saving that back would flatten the file.
-            java.util.List<String> loaded = templateFormLoaded.get();
-            java.util.List<String> typed = templateFormText.get();
-            java.util.function.BiFunction<Integer, String, String> value =
+            List<String> loaded = templateFormLoaded.get();
+            List<String> typed = templateFormText.get();
+            BiFunction<Integer, String, String> value =
                     (k, original) -> typed.get(k).equals(loaded.get(k)) && original != null
                             ? original
                             : typed.get(k).trim();
             templateFormLoaded.set(typed);
-            com.editora.template.Template updated = new com.editora.template.Template(
+            Template updated = new Template(
                     newId,
                     value.apply(1, cur.name()),
                     value.apply(2, cur.description()),
@@ -332,14 +362,14 @@ final class SettingsSnippetPages {
                     value.apply(4, cur.fileName()),
                     body.getText(),
                     null);
-            if (updated.equals(new com.editora.template.Template(
+            if (updated.equals(new Template(
                     cur.id(), cur.name(), cur.description(), cur.language(), cur.fileName(), cur.body(), null))) {
                 return; // only whitespace the commit trims away: not an edit, so not a user override either
             }
             String oldId = cur.id();
             // Save under the new id first: a rename that deleted the old file and then failed to write the
             // new one lost the template. The wizard labels are not in this form, so they are carried over.
-            com.editora.template.Template toSave = updated.withLabels(cur.labels());
+            Template toSave = updated.withLabels(cur.labels());
             // The row shows the edit at once; the file is written on the template thread (PERF-01, Pauta 6.2.0).
             templateUserIds.add(newId); // editing a bundled or plugin template makes it a user override
             loadingTemplate = true;
@@ -361,7 +391,7 @@ final class SettingsSnippetPages {
                     }
                     return;
                 }
-                com.editora.template.TemplateRegistry registry = templateRegistry;
+                TemplateRegistry registry = templateRegistry;
                 if (renamedOverride && registry != null) {
                     // renamed: drop the old override file, best-effort (the template is safe under its new id)
                     registry.later(
@@ -377,7 +407,7 @@ final class SettingsSnippetPages {
                 }
             });
         };
-        java.util.function.Consumer<TextField> wire = tf -> {
+        Consumer<TextField> wire = tf -> {
             tf.setOnAction(e -> commit.run());
             tf.focusedProperty().addListener((o, was, now) -> {
                 if (!now) {
@@ -409,7 +439,7 @@ final class SettingsSnippetPages {
 
         list.getSelectionModel().selectedIndexProperty().addListener((o, was, now) -> {
             int i = now == null ? -1 : now.intValue();
-            com.editora.template.Template t = i >= 0 && i < templateItems.size() ? templateItems.get(i) : null;
+            Template t = i >= 0 && i < templateItems.size() ? templateItems.get(i) : null;
             boolean multi = t != null && t.isMultiFile();
             loadingTemplate = true;
             try {
@@ -429,7 +459,7 @@ final class SettingsSnippetPages {
         });
 
         // Read on the template thread (PERF-01, Pauta 6.2.0); the list fills when it lands, then {@code after} runs.
-        java.util.function.Consumer<Runnable> loadTemplatesThen = after -> readTemplates(merged -> {
+        Consumer<Runnable> loadTemplatesThen = after -> readTemplates(merged -> {
             loadingTemplate = true;
             try {
                 templateItems.setAll(merged);
@@ -447,10 +477,10 @@ final class SettingsSnippetPages {
         Runnable loadTemplates = () -> loadTemplatesThen.accept(() -> {});
 
         reloadTemplates = () -> { // another window's Settings may have added or removed a template
-            com.editora.template.Template sel = list.getSelectionModel().getSelectedItem();
+            Template sel = list.getSelectionModel().getSelectedItem();
             loadTemplatesThen.accept(() -> {
                 for (int k = 0; sel != null && k < templateItems.size(); k++) {
-                    if (java.util.Objects.equals(sel.id(), templateItems.get(k).id())) {
+                    if (Objects.equals(sel.id(), templateItems.get(k).id())) {
                         list.getSelectionModel().select(k);
                         break;
                     }
@@ -460,8 +490,8 @@ final class SettingsSnippetPages {
 
         Button add = FocusCommands.press(new Button(tr("settings.template.add")), "settings.addTemplate");
         add.setOnAction(e -> {
-            java.util.Set<String> existing = new java.util.HashSet<>();
-            for (com.editora.template.Template t : templateItems) {
+            Set<String> existing = new HashSet<>();
+            for (Template t : templateItems) {
                 existing.add(t.id());
             }
             String base = "new-template";
@@ -469,8 +499,7 @@ final class SettingsSnippetPages {
             for (int n = 2; existing.contains(nid); n++) {
                 nid = base + "-" + n;
             }
-            com.editora.template.Template t = new com.editora.template.Template(
-                    nid, tr("settings.template.newName"), "", "", "${name}.txt", "${cursor}", null);
+            Template t = new Template(nid, tr("settings.template.newName"), "", "", "${name}.txt", "${cursor}", null);
             templateUserIds.add(nid);
             templateItems.add(t);
             saveTemplate(t, saved -> {});
@@ -481,19 +510,18 @@ final class SettingsSnippetPages {
         Button remove = new Button(tr("settings.template.remove"));
         // Only user templates/overrides can be removed; a pristine bundled template can't be deleted.
         remove.disableProperty()
-                .bind(javafx.beans.binding.Bindings.createBooleanBinding(
+                .bind(Bindings.createBooleanBinding(
                         () -> {
-                            com.editora.template.Template t =
-                                    list.getSelectionModel().getSelectedItem();
+                            Template t = list.getSelectionModel().getSelectedItem();
                             return t == null || !templateUserIds.contains(t.id());
                         },
                         list.getSelectionModel().selectedItemProperty()));
         ListRowCommands.because(remove, () -> {
-            com.editora.template.Template t = list.getSelectionModel().getSelectedItem();
+            Template t = list.getSelectionModel().getSelectedItem();
             return t != null && !templateUserIds.contains(t.id()) ? "row.unavailable.bundledTemplate" : null;
         });
         remove.setOnAction(e -> {
-            com.editora.template.Template t = list.getSelectionModel().getSelectedItem();
+            Template t = list.getSelectionModel().getSelectedItem();
             if (t == null || !templateUserIds.contains(t.id()) || templateRegistry == null) {
                 return;
             }
@@ -529,7 +557,7 @@ final class SettingsSnippetPages {
                         list,
                         () -> ListRowCommands.selectedText(
                                 list, t -> t.name() == null || t.name().isBlank() ? t.id() : t.name())),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(list, ListRowCommands.REMOVE, remove, null)));
         HBox buttons = UiZoom.spacing(new HBox(add, remove), 6);
         VBox left = UiZoom.spacing(new VBox(list, buttons), 6);
@@ -550,51 +578,46 @@ final class SettingsSnippetPages {
      * both. Rebuilds {@link #templateUserIds} (the ids that are user-owned: writable and removable); every
      * other row is tagged with where it comes from.
      */
-    private void readTemplates(java.util.function.Consumer<java.util.List<com.editora.template.Template>> then) {
-        com.editora.template.TemplateRegistry registry = templateRegistry;
+    private void readTemplates(Consumer<List<Template>> then) {
+        TemplateRegistry registry = templateRegistry;
         if (registry == null) {
             templateUserIds.clear();
-            then.accept(java.util.List.of());
+            then.accept(List.of());
             return;
         }
         registry.later(
                 r -> new TemplateSources(r.userTemplates(), r.bundledTemplates(), r.pluginTemplates()),
                 (sources, failure) -> then.accept(mergedTemplates(
-                        sources == null
-                                ? new TemplateSources(java.util.List.of(), java.util.List.of(), java.util.List.of())
-                                : sources)));
+                        sources == null ? new TemplateSources(List.of(), List.of(), List.of()) : sources)));
     }
 
     /** The three sources the Templates page shows, as read on the template thread. */
-    private record TemplateSources(
-            java.util.List<com.editora.template.Template> user,
-            java.util.List<com.editora.template.Template> bundled,
-            java.util.List<com.editora.template.Template> plugin) {}
+    private record TemplateSources(List<Template> user, List<Template> bundled, List<Template> plugin) {}
 
-    private java.util.List<com.editora.template.Template> mergedTemplates(TemplateSources sources) {
+    private List<Template> mergedTemplates(TemplateSources sources) {
         templateUserIds.clear();
-        java.util.LinkedHashMap<String, com.editora.template.Template> userById = new java.util.LinkedHashMap<>();
-        for (com.editora.template.Template u : sources.user()) {
+        LinkedHashMap<String, Template> userById = new LinkedHashMap<>();
+        for (Template u : sources.user()) {
             userById.put(u.id(), u);
             templateUserIds.add(u.id());
         }
-        java.util.LinkedHashMap<String, com.editora.template.Template> merged = new java.util.LinkedHashMap<>();
-        for (com.editora.template.Template b : sources.bundled()) {
+        LinkedHashMap<String, Template> merged = new LinkedHashMap<>();
+        for (Template b : sources.bundled()) {
             merged.put(b.id(), b);
         }
-        for (com.editora.template.Template plugin : sources.plugin()) {
+        for (Template plugin : sources.plugin()) {
             merged.put(plugin.id(), plugin);
         }
         merged.putAll(userById); // the user's own file always wins
-        return new java.util.ArrayList<>(merged.values());
+        return new ArrayList<>(merged.values());
     }
 
     /**
      * Writes {@code t} to the user's templates folder on the template thread (PERF-01, Pauta 6.2.0), then tells
      * {@code then} whether it was written; says why when it was not.
      */
-    private void saveTemplate(com.editora.template.Template t, java.util.function.Consumer<Boolean> then) {
-        com.editora.template.TemplateRegistry registry = templateRegistry;
+    private void saveTemplate(Template t, Consumer<Boolean> then) {
+        TemplateRegistry registry = templateRegistry;
         if (registry == null) {
             then.accept(false);
             return;
@@ -620,7 +643,7 @@ final class SettingsSnippetPages {
                 });
     }
 
-    private void formRow(javafx.scene.layout.GridPane form, int rowIndex, String labelText, javafx.scene.Node field) {
+    private void formRow(GridPane form, int rowIndex, String labelText, Node field) {
         Label l = new Label(labelText);
         // A Label's computed min width is just an ellipsis, so a tight GridPane collapses it to "…".
         // Pin its min to its preferred (text) width so the field-row labels stay readable.
@@ -628,12 +651,12 @@ final class SettingsSnippetPages {
         l.setLabelFor(field);
         form.add(l, 0, rowIndex);
         form.add(field, 1, rowIndex);
-        if (field instanceof javafx.scene.layout.Region r) {
+        if (field instanceof Region r) {
             UiZoom.minWidth(r, SettingRowPane.FIELD_MIN_WIDTH);
         }
         // A tall multi-line body would otherwise centre its label; align it to the top of the field instead.
         if (field instanceof CodeArea) {
-            javafx.scene.layout.GridPane.setValignment(l, javafx.geometry.VPos.TOP);
+            GridPane.setValignment(l, VPos.TOP);
         }
     }
 
@@ -648,8 +671,7 @@ final class SettingsSnippetPages {
 
     /** One body's highlighting: the pause typing waits for, and the generation of the latest ask. */
     private static final class BodyHighlight {
-        final javafx.animation.PauseTransition pause =
-                new javafx.animation.PauseTransition(javafx.util.Duration.millis(HIGHLIGHT_PAUSE_MS));
+        final PauseTransition pause = new PauseTransition(Duration.millis(HIGHLIGHT_PAUSE_MS));
         long generation;
     }
 
@@ -682,14 +704,14 @@ final class SettingsSnippetPages {
             }
             return;
         }
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 SNIPPET_HIGHLIGHT_SITE,
                 () -> {
                     IGrammar g = GrammarRegistry.shared().forLanguageName(languageName);
                     return g == null ? null : TextMateHighlighter.compute(text, g);
                 },
                 answer -> {
-                    org.fxmisc.richtext.model.StyleSpans<java.util.Collection<String>> spans = answer.value();
+                    StyleSpans<Collection<String>> spans = answer.value();
                     if (mine != state.generation || area.getLength() != text.length()) {
                         return; // a later ask (or an edit) supersedes it
                     }
@@ -712,9 +734,9 @@ final class SettingsSnippetPages {
      *  guarded so the key is always consumed (no fall-through to the default behaviour) even at a boundary. */
     static void installEmacsKeys(CodeArea area) {
         installFocusEscape(area);
-        area.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
-            com.editora.command.KeymapManager keymap = com.editora.command.TextInputKeymap.sharedKeymap();
-            if (keymap != null && !com.editora.command.KeymapManager.DEFAULT.equals(keymap.activeName())) {
+        area.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            KeymapManager keymap = TextInputKeymap.sharedKeymap();
+            if (keymap != null && !KeymapManager.DEFAULT.equals(keymap.activeName())) {
                 return; // Emacs keys under the Emacs keymap only: under CUA, Ctrl+A selects all, Ctrl+D is not delete
             }
             boolean ctrl = e.isControlDown() && !e.isAltDown() && !e.isMetaDown() && !e.isShiftDown();
@@ -772,8 +794,8 @@ final class SettingsSnippetPages {
      * JavaFX {@code TextArea}: Shift+Tab goes back, Ctrl+Tab goes on (Ctrl+Shift+Tab back).
      */
     private static void installFocusEscape(CodeArea area) {
-        area.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
-            javafx.scene.TraversalDirection direction =
+        area.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            TraversalDirection direction =
                     focusEscape(e.getCode(), e.isShiftDown(), e.isControlDown(), e.isAltDown() || e.isMetaDown());
             if (direction != null) {
                 e.consume();
@@ -784,14 +806,14 @@ final class SettingsSnippetPages {
 
     /** Where a key takes the focus out of a body editor, or {@code null} when the editor keeps the key. Pure. */
     static javafx.scene.@Nullable TraversalDirection focusEscape(
-            javafx.scene.input.KeyCode code, boolean shift, boolean ctrl, boolean otherModifier) {
-        if (code != javafx.scene.input.KeyCode.TAB || otherModifier || (!shift && !ctrl)) {
+            KeyCode code, boolean shift, boolean ctrl, boolean otherModifier) {
+        if (code != KeyCode.TAB || otherModifier || (!shift && !ctrl)) {
             return null;
         }
-        return shift ? javafx.scene.TraversalDirection.PREVIOUS : javafx.scene.TraversalDirection.NEXT;
+        return shift ? TraversalDirection.PREVIOUS : TraversalDirection.NEXT;
     }
 
-    private static void consume(javafx.scene.input.KeyEvent e, Runnable action) {
+    private static void consume(KeyEvent e, Runnable action) {
         try {
             action.run();
         } catch (RuntimeException ignored) {

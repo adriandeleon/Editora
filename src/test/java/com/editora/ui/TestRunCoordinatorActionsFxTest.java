@@ -8,8 +8,11 @@ import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
@@ -29,6 +32,8 @@ import com.editora.build.BuildTool;
 import com.editora.config.Settings;
 import com.editora.run.StackTraceLinks;
 import com.editora.test.JavaTestScanner;
+import com.editora.test.JdwpAttachRetry;
+import com.editora.test.TestDebug;
 import com.editora.test.TestNode;
 import com.editora.test.TestNodeKind;
 import com.editora.test.TestRun;
@@ -219,7 +224,7 @@ class TestRunCoordinatorActionsFxTest {
 
     /**
      * A Gradle debug run of {@code tests}: an init script that debugs the test task's JVMs on ports the system
-     * picks, where {@code --debug-jvm} always used 5005 (follow-up to review A15).
+     * picks, where {@code --debug-jvm} always used 5005.
      */
     private static void assertGradleDebugRun(String tests, String call) throws Exception {
         String prefix = "run GRADLE [test, --tests, " + tests + ", --init-script, ";
@@ -373,8 +378,8 @@ class TestRunCoordinatorActionsFxTest {
         assertEquals(List.of(), statuses);
         // The row menu offers Debug for this run although Java debugging is not set up (debugAvailable false):
         // it was the Java debugger's availability that decided, so a Python user never saw the item.
-        assertTrue(FxTestSupport.callOnFx(
-                () -> FxTestSupport.<java.util.function.BooleanSupplier>field(coordinator.panel(), "debugAvailable")
+        assertTrue(
+                FxTestSupport.callOnFx(() -> FxTestSupport.<BooleanSupplier>field(coordinator.panel(), "debugAvailable")
                         .getAsBoolean()));
     }
 
@@ -531,7 +536,7 @@ class TestRunCoordinatorActionsFxTest {
             coordinator.onTestOutput("> Task :test", false);
             coordinator.onTestOutput(JDWP_BANNER, false);
             coordinator.onTestOutput(JDWP_BANNER, false); // printed again for the same port: already attached
-            // Another fork on a port of its own waits suspended too: it is attached as well (review D11).
+            // Another fork on a port of its own waits suspended too: it is attached as well.
             coordinator.onTestOutput("Listening for transport dt_socket at address: 43117", false);
         });
         assertEquals(
@@ -679,22 +684,22 @@ class TestRunCoordinatorActionsFxTest {
         assertEquals(List.of(), launched);
 
         statuses.clear();
-        int port = com.editora.test.JdwpAttachRetry.freeLoopbackPort();
+        int port = JdwpAttachRetry.freeLoopbackPort();
         coordinator.debugPortPicker = () -> port;
         FxTestSupport.runOnFx(() -> coordinator.debugSingleTest(BuildTool.MAVEN, target, args -> {
             launched.add(args);
             coordinator.onTestRunStart(BuildTool.MAVEN, dir, args, List.of(), List.of("mvn"));
         }));
-        // The waiting status is set a pulse after the run starts, once the build has said its own (review D14): the
+        // The waiting status is set a pulse after the run starts, once the build has said its own: the
         // run may start after the launch returns (its build is planned off the FX thread).
         FxTestSupport.drainFx();
         assertEquals(List.of(tr("status.testrunner.debugWaiting")), statuses);
         assertEquals("test", launched.get(0).get(0));
         assertEquals("-Dtest=CalcTest#adds", launched.get(0).get(1));
-        // The fork's port is Editora's choice (review D1), not the system's: Surefire 3 only prints the banner
+        // The fork's port is Editora's choice, not the system's: Surefire 3 only prints the banner
         // that would announce a system-picked one after the suspended JVM has run.
         assertEquals(
-                com.editora.test.TestDebug.mavenDebugArg(port),
+                TestDebug.mavenDebugArg(port),
                 launched.get(0).get(launched.get(0).size() - 1));
 
         // The chosen port belongs to the attach loop: Surefire 3 surfaces the banner naming it only after the
@@ -732,7 +737,7 @@ class TestRunCoordinatorActionsFxTest {
         assertEquals(List.of(), attaches());
     }
 
-    // --- Debug Test on Maven: the chosen port is polled, since Surefire 3 withholds the banner (review D1) ---
+    // --- Debug Test on Maven: the chosen port is polled, since Surefire 3 withholds the banner ---
 
     /**
      * The fake fork never accepts, so every probe stays in its queue. With a backlog of 1, macOS queues one
@@ -743,10 +748,10 @@ class TestRunCoordinatorActionsFxTest {
     @Test
     void aMavenTestJvmIsAttachedWhenTheChosenPortListensWithoutAnyBanner() throws Exception {
         debugAvailable = true;
-        int port = com.editora.test.JdwpAttachRetry.freeLoopbackPort();
+        int port = JdwpAttachRetry.freeLoopbackPort();
         coordinator.debugPortPicker = () -> port;
         // What the poller saw, in order: "ACCEPTING ATTACH", "REFUSED KEEP_WAITING", …
-        List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> heard = new CopyOnWriteArrayList<>();
         coordinator.attachProbeHeardForTest = (probe, decision) -> heard.add(probe + " " + decision);
         JavaTestScanner.TestTarget target = new JavaTestScanner.TestTarget(4, "demo.CalcTest", "adds", false);
         FxTestSupport.runOnFx(() -> coordinator.debugSingleTest(
@@ -802,7 +807,7 @@ class TestRunCoordinatorActionsFxTest {
     @Test
     void aMavenTestJvmThatNeverListensIsReportedAfterTheDeadline() throws Exception {
         debugAvailable = true;
-        int port = com.editora.test.JdwpAttachRetry.freeLoopbackPort();
+        int port = JdwpAttachRetry.freeLoopbackPort();
         coordinator.debugPortPicker = () -> port;
         coordinator.attachDeadlineMs = 400;
         JavaTestScanner.TestTarget target = new JavaTestScanner.TestTarget(4, "demo.CalcTest", "adds", false);
@@ -929,7 +934,7 @@ class TestRunCoordinatorActionsFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

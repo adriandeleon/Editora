@@ -1,6 +1,8 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -22,7 +24,7 @@ class RenamePreviewTest {
     }
 
     private static WorkspaceEditMapper.FileEdit fileEdit(Path p, int n) {
-        return new WorkspaceEditMapper.FileEdit(p, java.util.Collections.nCopies(n, edit()));
+        return new WorkspaceEditMapper.FileEdit(p, Collections.nCopies(n, edit()));
     }
 
     private static WorkspaceEditMapper.Mapped mapped(
@@ -195,7 +197,7 @@ class RenamePreviewTest {
     @Test
     void anUntickedDeleteOrOverwriteIsDropped() {
         var m = destructive();
-        Set<Path> listed = new java.util.LinkedHashSet<>();
+        Set<Path> listed = new LinkedHashSet<>();
         RenamePreview.summarise(m, DISK).forEach(row -> listed.add(row.file()));
 
         var kept = RenamePreview.filter(m, Set.of(Path.of("/w/p/A.java"), IN_DIR), listed);
@@ -208,7 +210,7 @@ class RenamePreviewTest {
     @Test
     void aTickedDeleteThatCoversAnUntickedFileIsReported() {
         var m = destructive();
-        Set<Path> listed = new java.util.LinkedHashSet<>();
+        Set<Path> listed = new LinkedHashSet<>();
         RenamePreview.summarise(m, DISK).forEach(row -> listed.add(row.file()));
         Set<Path> keep = Set.of(Path.of("/w/p/A.java"), C, DIR); // B.java unticked: it stays in /w/p
 

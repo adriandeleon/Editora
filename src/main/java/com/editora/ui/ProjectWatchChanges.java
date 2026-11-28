@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
+import com.editora.search.GitignoreFilter;
 import com.editora.ui.ProjectPanel.FsChange;
 import com.editora.ui.ProjectPanel.FsKind;
 import org.jspecify.annotations.Nullable;
@@ -63,7 +64,7 @@ final class ProjectWatchChanges {
      * counts. Conservative: no rules, a path outside the root or a batch that could not name everything count.
      */
     static boolean mayChangeGitStatus(
-            List<FsChange> changes, boolean complete, @Nullable Path root, com.editora.search.GitignoreFilter ignore) {
+            List<FsChange> changes, boolean complete, @Nullable Path root, GitignoreFilter ignore) {
         if (!complete || root == null || ignore.isEmpty() || changes.isEmpty()) {
             return true;
         }
@@ -76,7 +77,7 @@ final class ProjectWatchChanges {
         return false;
     }
 
-    private static boolean ignoredForGit(Path path, Path top, com.editora.search.GitignoreFilter ignore) {
+    private static boolean ignoredForGit(Path path, Path top, GitignoreFilter ignore) {
         Path abs = path.toAbsolutePath().normalize();
         if (!abs.startsWith(top) || abs.equals(top)) {
             return false;

@@ -2,6 +2,8 @@ package com.editora.editor;
 
 import javafx.scene.input.KeyEvent;
 
+import com.editora.Os;
+
 /**
  * Whether a {@code KEY_TYPED} event is text the editor will insert — RichTextFX's own rule
  * ({@code GenericStyledAreaBehavior.controlKeysFilter}), which the typing assists must share. They used to
@@ -11,7 +13,7 @@ import javafx.scene.input.KeyEvent;
  */
 final class TypedText {
 
-    private static final boolean WINDOWS = com.editora.Os.isWindows();
+    private static final boolean WINDOWS = Os.isWindows();
 
     private TypedText() {}
 

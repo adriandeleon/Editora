@@ -1,7 +1,9 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -9,6 +11,7 @@ import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -18,13 +21,16 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -36,7 +42,9 @@ import com.editora.config.RunConfiguration;
 import com.editora.deploy.DeployExcludes;
 import com.editora.deploy.DeployRoot;
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.run.RunConfigDefaults;
 import com.editora.vfs.RemoteConnection;
 import org.jspecify.annotations.Nullable;
 
@@ -206,7 +214,7 @@ public final class DeploymentsWindow {
                     problem == null || problem == DeployRoot.Problem.EMPTY
                             ? ""
                             : tr(
-                                    "deploy.root." + problem.name().toLowerCase(java.util.Locale.ROOT),
+                                    "deploy.root." + problem.name().toLowerCase(Locale.ROOT),
                                     remoteRoot.getText().strip()));
         };
         Supplier<Deployment> fromForm = () -> {
@@ -251,8 +259,7 @@ public final class DeploymentsWindow {
         for (CheckBox box : List.of(gitignore, deleteRemoved, uploadOnSave)) {
             box.selectedProperty().addListener((o, was, now) -> commit.run());
         }
-        for (javafx.scene.control.TextInputControl value :
-                List.of(name, hostField, port, user, keyPath, remoteRoot, excludes)) {
+        for (TextInputControl value : List.of(name, hostField, port, user, keyPath, remoteRoot, excludes)) {
             if (value instanceof TextField tf) {
                 tf.setOnAction(e -> commit.run());
             }
@@ -282,18 +289,18 @@ public final class DeploymentsWindow {
                 fromSite.getItems().add(item);
             }
             if (fromSite.getItems().isEmpty()) {
-                MenuItem none = com.editora.editor.RowReasons.placeholder(new MenuItem(tr("deploy.field.noSites")));
+                MenuItem none = RowReasons.placeholder(new MenuItem(tr("deploy.field.noSites")));
                 fromSite.getItems().add(none);
             }
         });
         keyBrowse.setOnAction(e -> {
-            javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+            FileChooser chooser = new FileChooser();
             chooser.setTitle(tr("remote.key"));
-            java.io.File ssh = new java.io.File(System.getProperty("user.home"), ".ssh");
+            File ssh = new File(System.getProperty("user.home"), ".ssh");
             if (ssh.isDirectory()) {
                 chooser.setInitialDirectory(ssh);
             }
-            java.io.File chosen = chooser.showOpenDialog(stage);
+            File chosen = chooser.showOpenDialog(stage);
             if (chosen != null) {
                 keyPath.setText(chosen.getAbsolutePath());
                 commit.run();
@@ -339,8 +346,7 @@ public final class DeploymentsWindow {
         add.setId("deploy-add");
         add.setOnAction(e -> {
             List<String> taken = items.stream().map(Deployment::name).toList();
-            Deployment value =
-                    Deployment.named(com.editora.run.RunConfigDefaults.uniqueName(tr("deploy.newName"), taken));
+            Deployment value = Deployment.named(RunConfigDefaults.uniqueName(tr("deploy.newName"), taken));
             items.add(value);
             persist(null, null);
             list.getSelectionModel().select(value);
@@ -378,7 +384,7 @@ public final class DeploymentsWindow {
                 list,
                 ListRowCommands.buttonRow(list, ListRowCommands.OPEN, deploy, null),
                 ListRowCommands.copyRow(list, () -> ListRowCommands.selectedText(list, Deployment::name)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(list, ListRowCommands.REMOVE, remove, null)));
 
         VBox left = UiZoom.spacing(new VBox(list), 8);
@@ -397,7 +403,7 @@ public final class DeploymentsWindow {
 
         Scene scene = new Scene(root, UiZoom.px(WIDTH), UiZoom.px(HEIGHT));
         scene.getStylesheets()
-                .add(com.editora.editor.UiZoom.sheet(DeploymentsWindow.class
+                .add(UiZoom.sheet(DeploymentsWindow.class
                         .getResource("/com/editora/styles/app.css")
                         .toExternalForm()));
         stage.setScene(scene);
@@ -414,7 +420,7 @@ public final class DeploymentsWindow {
         return field;
     }
 
-    private static void row(GridPane form, int row, String labelKey, javafx.scene.Node control) {
+    private static void row(GridPane form, int row, String labelKey, Node control) {
         Label label = new Label(tr(labelKey));
         label.setMinWidth(Region.USE_PREF_SIZE);
         label.setLabelFor(SettingsWindow.labelTarget(control));

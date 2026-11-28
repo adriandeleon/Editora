@@ -9,15 +9,20 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.editora.git.GitOutcome;
 import com.editora.git.GitSafety;
 import com.editora.git.QuietGit;
 import com.editora.process.ProcessRunner;
+import com.fasterxml.jackson.core.util.DefaultIndenter;
+import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -92,12 +97,12 @@ public final class SyncEngine {
         if (url == null) {
             return false;
         }
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*([A-Za-z][A-Za-z0-9+.-]*)://([^/@?#]*)@")
-                .matcher(url);
+        Matcher m =
+                Pattern.compile("^\\s*([A-Za-z][A-Za-z0-9+.-]*)://([^/@?#]*)@").matcher(url);
         if (!m.find()) {
             return false; // no scheme (scp-like git@host:path) or no user-info
         }
-        String scheme = m.group(1).toLowerCase(java.util.Locale.ROOT);
+        String scheme = m.group(1).toLowerCase(Locale.ROOT);
         String userInfo = m.group(2);
         int colon = userInfo.indexOf(':');
         if (colon >= 0) {
@@ -116,8 +121,8 @@ public final class SyncEngine {
         if (!hasCredentials(url)) {
             return url;
         }
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\s*[A-Za-z][A-Za-z0-9+.-]*://)([^/@?#]*)@")
-                .matcher(url);
+        Matcher m =
+                Pattern.compile("^(\\s*[A-Za-z][A-Za-z0-9+.-]*://)([^/@?#]*)@").matcher(url);
         m.find(); // hasCredentials matched the same prefix
         String userInfo = m.group(2);
         int colon = userInfo.indexOf(':');
@@ -460,8 +465,7 @@ public final class SyncEngine {
 
     /** {@value #FORMAT_FILE}'s text: {@code formatVersion}, written through Jackson (PLAT-14, Pauta 6.2.0). */
     static String formatFileText() throws IOException {
-        return MAPPER.writer(new com.fasterxml.jackson.core.util.DefaultPrettyPrinter()
-                                .withObjectIndenter(new com.fasterxml.jackson.core.util.DefaultIndenter("  ", "\n")))
+        return MAPPER.writer(new DefaultPrettyPrinter().withObjectIndenter(new DefaultIndenter("  ", "\n")))
                         .writeValueAsString(Map.of("formatVersion", FORMAT_VERSION))
                 + "\n";
     }

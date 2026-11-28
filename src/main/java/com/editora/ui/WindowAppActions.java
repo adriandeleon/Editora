@@ -1,7 +1,13 @@
 package com.editora.ui;
 
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
+
+import com.editora.AppInfo;
+import com.editora.process.BlockingTasks;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -27,13 +33,13 @@ final class WindowAppActions {
      */
     void openDocumentation() {
         // The link opener sends it to the copy bundled with this build when there is one (AppDocs).
-        mc.openExternalUrl(com.editora.AppInfo.docsUrl());
+        mc.openExternalUrl(AppInfo.docsUrl());
     }
 
     /** {@code help.onlineDocumentation}: this version's docs on the website, even when the build carries a copy. */
     void openOnlineDocumentation() {
         if (mc.hostServices != null) {
-            mc.hostServices.showDocument(com.editora.AppInfo.docsUrl());
+            mc.hostServices.showDocument(AppInfo.docsUrl());
         }
     }
 
@@ -44,7 +50,7 @@ final class WindowAppActions {
                 mc.fileWorkflows::openPath,
                 mc::openExternalUrl,
                 mc.registry::run,
-                mc.config.isDev() ? com.editora.AppInfo.gitCommit() : "", // build commit shown only in --dev
+                mc.config.isDev() ? AppInfo.gitCommit() : "", // build commit shown only in --dev
                 mc.updates); // what the last update check found, and "Check now"
     }
 
@@ -63,16 +69,16 @@ final class WindowAppActions {
         // never exported. Whether there are any is a listing of the config folder: made off the FX thread, the
         // question asked when it lands.
         var shared = mc.config.shared();
-        java.util.concurrent.CompletableFuture.supplyAsync(
+        CompletableFuture.supplyAsync(
                         () -> new boolean[] {shared.hasHttpHistory(), shared.hasPluginData()},
-                        com.editora.process.BlockingTasks.named("export-config-scan"))
+                        BlockingTasks.named("export-config-scan"))
                 .thenAcceptAsync(found -> exportConfig(found[0], found[1]), Platform::runLater);
     }
 
     void exportConfig(boolean askHttp, boolean askPluginData) {
         var choice = askHttp || askPluginData
                 ? ExportConfigDialog.ask(mc.stage, askHttp, askPluginData)
-                : java.util.Optional.of(new ExportConfigDialog.Choice(false, false));
+                : Optional.of(new ExportConfigDialog.Choice(false, false));
         if (choice.isEmpty()) {
             return;
         }

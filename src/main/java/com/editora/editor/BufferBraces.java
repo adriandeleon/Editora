@@ -1,5 +1,9 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
 import javafx.application.Platform;
 
 import com.editora.editops.BraceMatcher;
@@ -71,7 +75,7 @@ final class BufferBraces {
         long version = b.docVersion;
         OffFx.then(
                 EditorBuffer.BRACE_SCAN_SITE,
-                () -> java.util.Optional.ofNullable(BraceMatcher.match(window, caret - winStart, max)),
+                () -> Optional.ofNullable(BraceMatcher.match(window, caret - winStart, max)),
                 found -> {
                     int[] far = found.value() == null ? null : found.value().orElse(null);
                     if (far != null
@@ -129,7 +133,7 @@ final class BufferBraces {
         if (pos < 0 || pos >= b.area.getLength()) {
             return;
         }
-        java.util.List<String> style = new java.util.ArrayList<>(b.area.getStyleOfChar(pos));
+        List<String> style = new ArrayList<>(b.area.getStyleOfChar(pos));
         if (!style.contains("brace-match")) {
             style.add("brace-match");
             b.area.setStyle(pos, pos + 1, style);
@@ -140,7 +144,7 @@ final class BufferBraces {
         if (pos < 0 || pos >= b.area.getLength()) {
             return;
         }
-        java.util.List<String> style = new java.util.ArrayList<>(b.area.getStyleOfChar(pos));
+        List<String> style = new ArrayList<>(b.area.getStyleOfChar(pos));
         if (style.remove("brace-match")) {
             b.area.setStyle(pos, pos + 1, style);
         }

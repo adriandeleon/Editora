@@ -6,10 +6,15 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
+import javafx.scene.control.Label;
+
+import com.editora.build.BuildTool;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
+import com.editora.i18n.Messages;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -84,11 +89,10 @@ class MavenDebugTestProbeFxTest {
             copyTree(sample, root);
             MainController c = fx.controller;
             // What the status bar says, as it says it: jdtls's ready line ends its import of the Maven project.
-            List<String> said = new java.util.concurrent.CopyOnWriteArrayList<>();
-            FxTestSupport.runOnFx(
-                    () -> FxTestSupport.<javafx.scene.control.Label>field(FxTestSupport.field(c, "statusBar"), "echo")
-                            .textProperty()
-                            .addListener((o, was, now) -> said.add(String.valueOf(now))));
+            List<String> said = new CopyOnWriteArrayList<>();
+            FxTestSupport.runOnFx(() -> FxTestSupport.<Label>field(FxTestSupport.field(c, "statusBar"), "echo")
+                    .textProperty()
+                    .addListener((o, was, now) -> said.add(String.valueOf(now))));
             Path test = root.resolve("src/test/java/com/example/shelf/ShelfTest.java");
             FxTestSupport.runOnFx(() -> c.openAndNavigate(test, 22)); // the assertEquals of checkoutStopsAtTheLimit
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
@@ -96,8 +100,7 @@ class MavenDebugTestProbeFxTest {
                     debug::debugEffective,
                     "Java debugging to become available (jdtls + java-debug)",
                     Duration.ofSeconds(60));
-            String ready =
-                    com.editora.i18n.Messages.tr("status.lsp.ready", "\u0000").split("\u0000", -1)[1];
+            String ready = Messages.tr("status.lsp.ready", "\u0000").split("\u0000", -1)[1];
             Await.until(
                     () -> said.stream().anyMatch(line -> line.endsWith(ready)),
                     "jdtls to import the Maven project",
@@ -123,11 +126,10 @@ class MavenDebugTestProbeFxTest {
                     "the suspended Surefire fork is attached through the chosen port and stops at the breakpoint");
 
             // Debug ▸ Stop ends the session and the Maven run that forked its JVM.
-            BuildCoordinator maven =
-                    FxTestSupport.<java.util.List<BuildCoordinator>>field(c, "buildCoordinators").stream()
-                            .filter(b -> b.tool() == com.editora.build.BuildTool.MAVEN)
-                            .findFirst()
-                            .orElseThrow();
+            BuildCoordinator maven = FxTestSupport.<List<BuildCoordinator>>field(c, "buildCoordinators").stream()
+                    .filter(b -> b.tool() == BuildTool.MAVEN)
+                    .findFirst()
+                    .orElseThrow();
             FxTestSupport.runOnFx(debug::stop);
             OnFx.holdsWithin(() -> !dap.isActive() && !maven.isRunning(), Duration.ofSeconds(30));
             boolean running = FxTestSupport.callOnFx(() -> dap.isActive() || maven.isRunning());

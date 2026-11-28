@@ -1,14 +1,31 @@
 package com.editora.ui;
 
+import java.lang.management.GarbageCollectorMXBean;
+import java.lang.management.ManagementFactory;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
+import javafx.event.Event;
 import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.StackPane;
+import javafx.stage.Stage;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.lsp.CodeAction;
+import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -121,8 +138,7 @@ class TypingLatencyBenchmarkTest {
                 b.getFocusedArea().moveTo(10);
             });
             FxPulses.await(8); // the deferred passes run on pulses: let that many go by
-            List<com.editora.editor.lsp.CodeAction> actions =
-                    List.of(new com.editora.editor.lsp.CodeAction("Fix it", "quickfix", true, null));
+            List<CodeAction> actions = List.of(new CodeAction("Fix it", "quickfix", true, null));
 
             // Open once before the baseline: the first open builds the popup and its cells, whose own
             // one-off nodes would otherwise be counted as a leak.
@@ -179,7 +195,7 @@ class TypingLatencyBenchmarkTest {
             // Wait for the scroll to land rather than for a fixed time: on a loaded machine the file's
             // deferred work (highlighting, Git gutter, minimap) can outlast any sleep chosen here.
             FxPulses.await(8);
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         try {
                             return FxTestSupport.callOnFx(() -> {
@@ -195,12 +211,11 @@ class TypingLatencyBenchmarkTest {
                             throw new IllegalStateException(e);
                         }
                     },
-                    java.time.Duration.ofSeconds(3));
+                    Duration.ofSeconds(3));
             FxTestSupport.runOnFx(b::startAceJumpLine);
             FxTestSupport.runOnFx(() -> {});
             Object overlay = FxTestSupport.callOnFx(() -> FxTestSupport.field(b, "aceJump"));
-            java.util.Map<String, Integer> targets =
-                    FxTestSupport.callOnFx(() -> FxTestSupport.field(overlay, "labelToOffset"));
+            Map<String, Integer> targets = FxTestSupport.callOnFx(() -> FxTestSupport.field(overlay, "labelToOffset"));
             int length = FxTestSupport.callOnFx(() -> b.getFocusedArea().getLength());
             assertTrue(
                     FxTestSupport.callOnFx(() -> targets.containsValue(length)),
@@ -237,8 +252,8 @@ class TypingLatencyBenchmarkTest {
             CodeArea bare = FxTestSupport.callOnFx(() -> {
                 CodeArea a = new CodeArea();
                 a.replaceText(text);
-                javafx.stage.Stage st = new javafx.stage.Stage();
-                st.setScene(new javafx.scene.Scene(new javafx.scene.layout.StackPane(a), 1200, 800));
+                Stage st = new Stage();
+                st.setScene(new Scene(new StackPane(a), 1200, 800));
                 st.show();
                 a.moveTo(a.getLength() / 2);
                 return a;
@@ -251,7 +266,7 @@ class TypingLatencyBenchmarkTest {
                 us.add(fireInto(bare, (char) ('a' + (i % 26))));
             }
             report("BARE " + lines + " lines", us);
-            FxTestSupport.runOnFx(() -> ((javafx.stage.Stage) bare.getScene().getWindow()).close());
+            FxTestSupport.runOnFx(() -> ((Stage) bare.getScene().getWindow()).close());
         }
     }
 
@@ -274,7 +289,7 @@ class TypingLatencyBenchmarkTest {
         CodeArea bare = FxTestSupport.callOnFx(() -> {
             CodeArea a = new CodeArea();
             a.replaceText(text);
-            showIn(new javafx.scene.layout.StackPane(a), false);
+            showIn(new StackPane(a), false);
             a.moveTo(a.getLength() / 2);
             return a;
         });
@@ -285,7 +300,7 @@ class TypingLatencyBenchmarkTest {
                 EditorBuffer b = new EditorBuffer();
                 b.setContent(text);
                 b.setLanguageOverride("java");
-                showIn(new javafx.scene.layout.StackPane(b.getNode()), css);
+                showIn(new StackPane(b.getNode()), css);
                 b.getArea().moveTo(b.getArea().getLength() / 2);
                 return b;
             });
@@ -293,8 +308,8 @@ class TypingLatencyBenchmarkTest {
         }
     }
 
-    private static void showIn(javafx.scene.Parent root, boolean css) {
-        javafx.scene.Scene sc = new javafx.scene.Scene(root, 1200, 800);
+    private static void showIn(Parent root, boolean css) {
+        Scene sc = new Scene(root, 1200, 800);
         if (css) {
             sc.getStylesheets()
                     .addAll(
@@ -305,12 +320,12 @@ class TypingLatencyBenchmarkTest {
                                     .getResource("/com/editora/styles/syntax.css")
                                     .toExternalForm());
         }
-        javafx.stage.Stage st = new javafx.stage.Stage();
+        Stage st = new Stage();
         st.setScene(sc);
         st.show();
     }
 
-    private void measure(String label, java.util.function.Supplier<CodeArea> area) throws Exception {
+    private void measure(String label, Supplier<CodeArea> area) throws Exception {
         FxPulses.await(10); // the deferred passes run on pulses: let that many go by
         for (int i = 0; i < 200; i++) {
             fireInto(area.get(), 'x');
@@ -421,7 +436,7 @@ class TypingLatencyBenchmarkTest {
         CodeArea bare = FxTestSupport.callOnFx(() -> {
             CodeArea a = new CodeArea();
             a.replaceText(text);
-            showIn(new javafx.scene.layout.StackPane(a), false);
+            showIn(new StackPane(a), false);
             a.moveTo(a.getLength() / 2);
             return a;
         });
@@ -431,7 +446,7 @@ class TypingLatencyBenchmarkTest {
             EditorBuffer b = new EditorBuffer();
             b.setContent(text);
             b.setLanguageOverride("java");
-            showIn(new javafx.scene.layout.StackPane(b.getNode()), true);
+            showIn(new StackPane(b.getNode()), true);
             b.getArea().moveTo(b.getArea().getLength() / 2);
             return b;
         });
@@ -450,7 +465,7 @@ class TypingLatencyBenchmarkTest {
         }
     }
 
-    private void leakRun(String label, java.util.function.Supplier<CodeArea> area) throws Exception {
+    private void leakRun(String label, Supplier<CodeArea> area) throws Exception {
         // CRITICAL: an UNFOCUSED caret does not blink, so an unfocused control cannot leak blink timers.
         // Without this the comparison is meaningless — it would just be measuring which areas had focus.
         FxTestSupport.runOnFx(() -> area.get().requestFocus());
@@ -563,10 +578,7 @@ class TypingLatencyBenchmarkTest {
                         pulseReceiverCount(),
                         gcCount() - gc0,
                         gcMillis() - gcms0,
-                        java.lang.management.ManagementFactory.getMemoryMXBean()
-                                        .getHeapMemoryUsage()
-                                        .getUsed()
-                                / (1024 * 1024));
+                        ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed() / (1024 * 1024));
             }
         } finally {
             Files.deleteIfExists(first);
@@ -582,14 +594,14 @@ class TypingLatencyBenchmarkTest {
      * every timer restart in the ACTIVE buffer pays for every OTHER open buffer.
      */
     private static long gcCount() {
-        return java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().stream()
-                .mapToLong(java.lang.management.GarbageCollectorMXBean::getCollectionCount)
+        return ManagementFactory.getGarbageCollectorMXBeans().stream()
+                .mapToLong(GarbageCollectorMXBean::getCollectionCount)
                 .sum();
     }
 
     private static long gcMillis() {
-        return java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().stream()
-                .mapToLong(java.lang.management.GarbageCollectorMXBean::getCollectionTime)
+        return ManagementFactory.getGarbageCollectorMXBeans().stream()
+                .mapToLong(GarbageCollectorMXBean::getCollectionTime)
                 .sum();
     }
 
@@ -604,29 +616,29 @@ class TypingLatencyBenchmarkTest {
             while (c != null && !c.getName().endsWith("AbstractPrimaryTimer")) {
                 c = c.getSuperclass();
             }
-            java.lang.reflect.Field f = c.getDeclaredField("receivers");
+            Field f = c.getDeclaredField("receivers");
             f.setAccessible(true);
-            java.lang.reflect.Field n = c.getDeclaredField("receiversLength");
+            Field n = c.getDeclaredField("receiversLength");
             n.setAccessible(true);
             Object[] arr = (Object[]) f.get(primary);
             int len = (int) n.get(primary);
-            java.util.Map<String, Integer> hist = new java.util.TreeMap<>();
+            Map<String, Integer> hist = new TreeMap<>();
             for (int i = 0; i < len && i < arr.length; i++) {
                 Object rec = arr[i];
                 if (rec == null) {
                     continue;
                 }
                 String key = "?";
-                for (java.lang.reflect.Field ff : rec.getClass().getDeclaredFields()) {
+                for (Field ff : rec.getClass().getDeclaredFields()) {
                     ff.setAccessible(true);
                     Object v = ff.get(rec);
                     if (v == null) {
                         continue;
                     }
-                    for (java.lang.reflect.Field gf : v.getClass().getDeclaredFields()) {
+                    for (Field gf : v.getClass().getDeclaredFields()) {
                         gf.setAccessible(true);
                         Object w = gf.get(v);
-                        if (w instanceof javafx.animation.Timeline tl) {
+                        if (w instanceof Timeline tl) {
                             StringBuilder sb = new StringBuilder();
                             sb.append("Timeline cycles=")
                                     .append(tl.getCycleCount())
@@ -634,7 +646,7 @@ class TypingLatencyBenchmarkTest {
                                     .append(tl.getStatus())
                                     .append(" frames=")
                                     .append(tl.getKeyFrames().size());
-                            for (javafx.animation.KeyFrame kf : tl.getKeyFrames()) {
+                            for (KeyFrame kf : tl.getKeyFrames()) {
                                 sb.append(" | ")
                                         .append(kf.getTime())
                                         .append(" onFinished=")
@@ -655,7 +667,7 @@ class TypingLatencyBenchmarkTest {
                     .sorted((a, b) -> b.getValue() - a.getValue())
                     .limit(6)
                     .map(e -> e.getValue() + "x " + e.getKey())
-                    .collect(java.util.stream.Collectors.joining("\n              "));
+                    .collect(Collectors.joining("\n              "));
         } catch (Throwable t) {
             return "unavailable: " + t;
         }
@@ -674,10 +686,10 @@ class TypingLatencyBenchmarkTest {
             if (c == null) {
                 return -1;
             }
-            java.lang.reflect.Field f = c.getDeclaredField("receivers");
+            Field f = c.getDeclaredField("receivers");
             f.setAccessible(true);
             Object arr = f.get(primary);
-            java.lang.reflect.Field n = c.getDeclaredField("receiversLength");
+            Field n = c.getDeclaredField("receiversLength");
             n.setAccessible(true);
             return (int) n.get(primary);
         } catch (Throwable t) {
@@ -688,7 +700,7 @@ class TypingLatencyBenchmarkTest {
     private double fireInto(CodeArea area, char ch) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             long t0 = System.nanoTime();
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     area, new KeyEvent(KeyEvent.KEY_TYPED, String.valueOf(ch), "", null, false, false, false, false));
             return (System.nanoTime() - t0) / 1000.0;
         });
@@ -756,7 +768,7 @@ class TypingLatencyBenchmarkTest {
         String only = System.getProperty("bench.case", "");
         String[][] cases = only.isEmpty()
                 ? all
-                : java.util.Arrays.stream(all).filter(c -> c[0].equals(only)).toArray(String[][]::new);
+                : Arrays.stream(all).filter(c -> c[0].equals(only)).toArray(String[][]::new);
         String text = sample(2_000);
         for (String[] c : cases) {
             Path dir = Files.createTempDirectory("editora-bisect");
@@ -846,7 +858,7 @@ class TypingLatencyBenchmarkTest {
         return FxTestSupport.callOnFx(() -> {
             CodeArea area = buffer.getFocusedArea();
             long t0 = System.nanoTime();
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     area, new KeyEvent(KeyEvent.KEY_TYPED, String.valueOf(ch), "", null, false, false, false, false));
             if (layout) {
                 Parent root = area.getScene() != null ? area.getScene().getRoot() : null;

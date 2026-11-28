@@ -1,6 +1,10 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
@@ -13,6 +17,10 @@ import com.editora.editor.fold.FoldManager;
 import com.editora.editor.http.HttpVariableFixes;
 import com.editora.editor.markdown.MarkdownMenus;
 import com.editora.editor.markdown.PreviewMenu;
+import com.editora.http.HttpScriptLines;
+import com.editora.run.MainMethodScanner;
+import com.editora.test.JavaTestScanner;
+import com.editora.test.TestSourceLocator;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -38,7 +46,7 @@ final class BufferContextMenu {
     Runnable lspFindReferencesAction = () -> {};
     Runnable lspHoverAction = () -> {};
     Runnable lspFormatAction = () -> {};
-    private java.util.function.Consumer<String> lspCommand = id -> {}; // runs a command id (Refactor, Generate)
+    private Consumer<String> lspCommand = id -> {}; // runs a command id (Refactor, Generate)
     Runnable lspRenameAction = () -> {};
     Runnable lspGotoImplementationAction = () -> {};
     Runnable lspGotoTypeDefinitionAction = () -> {};
@@ -59,7 +67,7 @@ final class BufferContextMenu {
     private java.util.function.@Nullable Supplier<List<MenuItem>> menuContributor;
     /** Build-tool actions for this file, shown next to the LSP submenu rather than at the menu's foot. */
     private java.util.function.@Nullable Supplier<List<MenuItem>> buildMenuContributor;
-    /** Debugger actions at the click (breakpoint, Run to Cursor, Show Value…); null = none (review C10). */
+    /** Debugger actions at the click (breakpoint, Run to Cursor, Show Value…); null = none. */
     private java.util.function.@Nullable Supplier<List<MenuItem>> debugMenuContributor;
 
     /** Simple UI mode: the right-click menu keeps the editing actions only — see {@link #setSimpleMenu}. */
@@ -78,7 +86,7 @@ final class BufferContextMenu {
             ContextMenu contextMenu = contextMenu();
             menuView = a;
             a.requestFocus(); // "at the caret" items read the focused view
-            List<MenuItem> items = new java.util.ArrayList<>();
+            List<MenuItem> items = new ArrayList<>();
             // First, and for every item below: one position the menu is about (and the caret moved to a
             // right-click outside the selection), so Paste, Run Test, the LSP items and Add Bookmark agree.
             ContextMenuTarget at = ContextMenuTarget.resolve(a, e, b::collapseCarets);
@@ -90,8 +98,7 @@ final class BufferContextMenu {
             // rather than offering generic "Run File"; anything else runnable keeps that generic action.
             // Simple UI mode keeps the editing actions only: no Run/Debug, language-server, build, AI, markup,
             // bookmark or note items, as the Simple menu bar keeps none of them.
-            com.editora.test.JavaTestScanner.TestTarget testTarget =
-                    simpleMenu ? null : b.runGutter.testTargetAt(at.line(), false);
+            JavaTestScanner.TestTarget testTarget = simpleMenu ? null : b.runGutter.testTargetAt(at.line(), false);
             if (testTarget != null) {
                 boolean method = testTarget.methodName() != null;
                 MenuItem runTests = MenuChords.tag(
@@ -104,7 +111,7 @@ final class BufferContextMenu {
                 debugTest.setGraphic(MenuIcons.debug());
                 MenuChords.tag(debugTest, method ? "test.debugAtCaret" : "test.debugClassAtCaret");
                 debugTest.setOnAction(ev -> b.runGutter.testDebugHandler.accept(testTarget));
-                items.addAll(java.util.List.of(runTests, debugTest));
+                items.addAll(List.of(runTests, debugTest));
                 items.add(new SeparatorMenuItem());
             } else if (!simpleMenu && b.httpFeatureEnabled && b.isHttpFile() && b.runGutter.runnable) {
                 // A .http file runs requests, never "Run File" (which launched `java requests.http`).
@@ -113,13 +120,13 @@ final class BufferContextMenu {
                 runRequest.setOnAction(ev -> b.httpGutter.hooks().run().accept(at.line()));
                 MenuItem runAll = MenuChords.tag(new MenuItem(tr("editmenu.runHttpFile")), "http.runFile");
                 runAll.setOnAction(ev -> b.httpGutter.hooks().runAll().run());
-                items.addAll(java.util.List.of(runRequest, runAll));
+                items.addAll(List.of(runRequest, runAll));
                 if (b.runGutter.httpDebugHandler != null && scriptsOrUnknown(b, at.line())) {
                     MenuItem debugRequest =
                             MenuChords.tag(new MenuItem(tr("editmenu.debugHttpRequest")), "http.debugRequest");
                     debugRequest.setGraphic(MenuIcons.debug());
                     debugRequest.setOnAction(ev -> {
-                        java.util.function.IntConsumer handler = b.runGutter.httpDebugHandler;
+                        IntConsumer handler = b.runGutter.httpDebugHandler;
                         if (handler != null) {
                             handler.accept(at.line());
                         }
@@ -153,9 +160,9 @@ final class BufferContextMenu {
                 items.add(new SeparatorMenuItem());
             } else if (!simpleMenu) {
                 // A Java class with a project main() gets Run/Debug Main Class items (green ▶ + bug icon).
-                com.editora.run.MainMethodScanner.MainMethod mainTarget = b.runGutter.mainTargetAt(at.line());
+                MainMethodScanner.MainMethod mainTarget = b.runGutter.mainTargetAt(at.line());
                 if (mainTarget != null) {
-                    String simple = com.editora.test.TestSourceLocator.simpleName(mainTarget.fqn());
+                    String simple = TestSourceLocator.simpleName(mainTarget.fqn());
                     // Run Context Configuration runs the main at the caret when no test is there, as here.
                     MenuItem runMain = MenuChords.tag(new MenuItem(tr("editmenu.runMainClass", simple)), "run.context");
                     runMain.setGraphic(FoldManager.runGlyph());
@@ -271,7 +278,7 @@ final class BufferContextMenu {
      * line — groups come and go per file and per click, so only the assembled menu knows which are needed.
      */
     private static List<MenuItem> tidySeparators(List<MenuItem> items) {
-        List<MenuItem> out = new java.util.ArrayList<>(items.size());
+        List<MenuItem> out = new ArrayList<>(items.size());
         for (MenuItem item : items) {
             boolean separator = item instanceof SeparatorMenuItem;
             if (separator && (out.isEmpty() || out.getLast() instanceof SeparatorMenuItem)) {
@@ -286,12 +293,12 @@ final class BufferContextMenu {
     }
 
     /** Injects a supplier of extra right-click menu items (plugin contributions); null clears it. */
-    void setMenuContributor(java.util.function.Supplier<List<MenuItem>> contributor) {
+    void setMenuContributor(Supplier<List<MenuItem>> contributor) {
         this.menuContributor = contributor;
     }
 
     /** The debugger's right-click items, placed above the LSP submenu (built per showing; null clears it). */
-    void setDebugMenuContributor(java.util.function.Supplier<List<MenuItem>> contributor) {
+    void setDebugMenuContributor(Supplier<List<MenuItem>> contributor) {
         this.debugMenuContributor = contributor;
     }
 
@@ -311,7 +318,7 @@ final class BufferContextMenu {
     }
 
     /** Items placed immediately after the LSP submenu — see {@code installContextMenu}. */
-    void setBuildMenuContributor(java.util.function.Supplier<List<MenuItem>> contributor) {
+    void setBuildMenuContributor(Supplier<List<MenuItem>> contributor) {
         this.buildMenuContributor = contributor;
     }
 
@@ -366,7 +373,7 @@ final class BufferContextMenu {
     /** Go to Definition / Find References / Show Documentation — each moves the caret to {@code offset}
      *  first so it targets the right-clicked symbol, then runs the controller-supplied action. */
     private List<MenuItem> lspMenuItems(int offset) {
-        List<MenuItem> items = new java.util.ArrayList<>();
+        List<MenuItem> items = new ArrayList<>();
         items.add(lspItem("command.lsp.gotoDefinition", MenuIcons.gotoDefinition(), offset, b.lspGotoDefinitionAction));
         if (lspImplementationAvailable) {
             items.add(lspItem(
@@ -513,7 +520,7 @@ final class BufferContextMenu {
     }
 
     /** Runs a command by id from the right-click LSP menu: Peek Definition, Refactor This…, Generate…. */
-    void setLspCommandRunner(java.util.function.Consumer<String> run) {
+    void setLspCommandRunner(Consumer<String> run) {
         this.lspCommand = run;
     }
 
@@ -539,7 +546,7 @@ final class BufferContextMenu {
 
     /** Whether the request at {@code line} has scripts, or that is not known yet (worked out off FX): offered then. */
     private static boolean scriptsOrUnknown(EditorBuffer b, int line) {
-        com.editora.http.HttpScriptLines.Map map = b.httpScriptMap();
+        HttpScriptLines.Map map = b.httpScriptMap();
         return map == null || map.requestHasScripts(line);
     }
 }

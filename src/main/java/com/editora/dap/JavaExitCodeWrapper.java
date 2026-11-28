@@ -6,9 +6,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -151,10 +155,10 @@ final class JavaExitCodeWrapper {
     /**
      * The wrapper folders still on disk, removed by one shutdown hook should Editora quit first. Each folder used
      * to register five {@code deleteOnExit} paths, which the JVM keeps until it exits: the list grew with every
-     * debug session of a long-running Editora (review D105). A folder leaves this set when it is deleted.
+     * debug session of a long-running Editora. A folder leaves this set when it is deleted.
      */
     private static final class Leftovers {
-        static final java.util.Set<Path> LIVE = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        static final Set<Path> LIVE = ConcurrentHashMap.newKeySet();
 
         static {
             Runtime.getRuntime()
@@ -173,8 +177,8 @@ final class JavaExitCodeWrapper {
     }
 
     private static void deleteTree(Path dir) {
-        try (java.util.stream.Stream<Path> walk = Files.walk(dir)) {
-            for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+        try (Stream<Path> walk = Files.walk(dir)) {
+            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(p);
             }
         } catch (IOException | RuntimeException e) {

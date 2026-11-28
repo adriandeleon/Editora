@@ -14,6 +14,7 @@ import java.util.function.BooleanSupplier;
 import javafx.event.Event;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -23,6 +24,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
 import com.editora.config.MapTrails;
 import com.editora.config.ProjectMapState;
 import com.editora.ui.ProjectMapView.FlowDirection;
@@ -360,7 +363,7 @@ class ProjectMapViewsReview4FxTest {
                 new MapTrails.Trail("Cmd", List.of(stop("a/f1.txt", 1, 1, ""), stop("a/f2.txt", 1, 1, ""))));
         FxWindowFixture fx = FxWindowFixture.create();
         try {
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+            CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
             FxTestSupport.runOnFx(
                     () -> registry.get("projectMap.trailNext").orElseThrow().run());
             FxTestSupport.drainFx();
@@ -586,8 +589,8 @@ class ProjectMapViewsReview4FxTest {
             FxTestSupport.runOnFx(() -> {
                 h.trails().fill();
                 Optional<MenuItem> edit = h.trails().menu().getItems().stream()
-                        .filter(item -> item instanceof javafx.scene.control.Menu)
-                        .flatMap(item -> ((javafx.scene.control.Menu) item).getItems().stream())
+                        .filter(item -> item instanceof Menu)
+                        .flatMap(item -> ((Menu) item).getItems().stream())
                         .findFirst();
                 assertTrue(edit.isPresent());
                 assertTrue(edit.get().isDisable(), "Edit ▸ Authored is disabled");
@@ -607,7 +610,7 @@ class ProjectMapViewsReview4FxTest {
     // --- helpers ----------------------------------------------------------------------------------------------
 
     private static boolean mac() {
-        return com.editora.command.KeymapManager.isMac();
+        return KeymapManager.isMac();
     }
 
     /** A key press with the platform's Shortcut ({@code shortcut}) and Shift. */

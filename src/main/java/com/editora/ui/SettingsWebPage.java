@@ -1,8 +1,10 @@
 package com.editora.ui;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import javafx.application.Platform;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Spinner;
@@ -13,9 +15,14 @@ import javafx.util.StringConverter;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
+import com.editora.doctor.DoctorProbes;
 import com.editora.editor.UiZoom;
+import com.editora.http.HttpNodeChoice;
+import com.editora.perf.OffFx;
+import com.editora.run.ProgramArgs;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
+import com.editora.web.Browsers;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -88,7 +95,7 @@ final class SettingsWebPage {
     /** The browser HTML Live Preview opens (ids from {@link com.editora.web.Browsers}); filled off the FX thread. */
     private ComboBox<String> htmlBrowserCombo;
 
-    private final Map<String, String> htmlBrowserNames = new java.util.HashMap<>();
+    private final Map<String, String> htmlBrowserNames = new HashMap<>();
     private boolean htmlBrowsersDetected; // until then a stored id is not "missing", just not looked up yet
     private ToolStatusRow httpNodeStatus;
 
@@ -127,8 +134,8 @@ final class SettingsWebPage {
                 SettingsWindow.dependent(htmlPreviewCheck, htmlBrowserCombo),
                 "html live preview browser default chrome firefox safari edge open");
         Thread.ofVirtual().name("settings-browsers").start(() -> {
-            List<com.editora.web.Browsers.Browser> found = com.editora.web.Browsers.detect(); // file probes
-            javafx.application.Platform.runLater(() -> {
+            List<Browsers.Browser> found = Browsers.detect(); // file probes
+            Platform.runLater(() -> {
                 found.forEach(b -> htmlBrowserNames.put(b.id(), HtmlPreviewCoordinator.label(b)));
                 htmlBrowsersDetected = true;
                 boolean prev = w.loading;
@@ -192,31 +199,30 @@ final class SettingsWebPage {
         if (name != null) {
             return name;
         }
-        return detected ? tr("htmlPreview.browserMissing", com.editora.web.Browsers.knownName(id)) : id;
+        return detected ? tr("htmlPreview.browserMissing", Browsers.knownName(id)) : id;
     }
 
     /** Shows the stored preview browser, or System Default when none was chosen yet. */
     private void syncHtmlBrowser() {
         String id = config.getSettings().getHtmlPreviewBrowser();
-        htmlBrowserCombo.setValue(id.isBlank() ? com.editora.web.Browsers.SYSTEM_DEFAULT : id);
+        htmlBrowserCombo.setValue(id.isBlank() ? Browsers.SYSTEM_DEFAULT : id);
     }
 
     /** Whether the node the HTTP scripts run is there (a lookup, no process), like the Bash tool rows. */
     void refreshHttpNodeStatus() {
-        // Blank: the shared Node.js setting, as the run uses it (review E6).
-        String shown = com.editora.http.HttpNodeChoice.displayed(
+        // Blank: the shared Node.js setting, as the run uses it.
+        String shown = HttpNodeChoice.displayed(
                 config.getSettings().getHttpNodePath(), config.getSettings().getNodePath());
-        java.util.List<String> argv = com.editora.run.ProgramArgs.commandLine(shown);
+        List<String> argv = ProgramArgs.commandLine(shown);
         boolean on = httpCheck.isSelected() && httpScriptsCheck.isSelected();
         long mine = ++nodeLooks;
         // Whether it is there is looked at off the FX thread (PERF-01, Pauta 6.2.0); the row says so when it lands.
-        com.editora.perf.OffFx.then(
-                "SettingsWebPage.httpNode", () -> com.editora.doctor.DoctorProbes.lookAt(argv), a -> {
-                    if (mine == nodeLooks) {
-                        String found = a.or("");
-                        httpNodeStatus.show(!found.isEmpty(), found, on);
-                    }
-                });
+        OffFx.then("SettingsWebPage.httpNode", () -> DoctorProbes.lookAt(argv), a -> {
+            if (mine == nodeLooks) {
+                String found = a.or("");
+                httpNodeStatus.show(!found.isEmpty(), found, on);
+            }
+        });
     }
 
     /** The latest look at the HTTP scripts' node: an older one that lands later is dropped. */

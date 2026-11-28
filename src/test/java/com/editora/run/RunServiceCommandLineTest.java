@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** The command line the Run console shows first (review C15): readable, and pasteable into a shell. */
+/** The command line the Run console shows first: readable, and pasteable into a shell. */
 class RunServiceCommandLineTest {
 
     @Test

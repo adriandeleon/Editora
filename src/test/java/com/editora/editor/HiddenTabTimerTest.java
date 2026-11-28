@@ -1,8 +1,13 @@
 package com.editora.editor;
 
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
@@ -85,8 +90,8 @@ class HiddenTabTimerTest {
     void aPendingWaitDoesNotKeepADroppedTimerOrItsBufferReachable() throws Exception {
         Seams seams = new Seams();
         AtomicInteger ran = new AtomicInteger();
-        java.lang.ref.ReferenceQueue<HiddenTabTimer> collected = new java.lang.ref.ReferenceQueue<>();
-        java.lang.ref.WeakReference<HiddenTabTimer> dropped = startAndDrop(seams, ran, collected);
+        ReferenceQueue<HiddenTabTimer> collected = new ReferenceQueue<>();
+        WeakReference<HiddenTabTimer> dropped = startAndDrop(seams, ran, collected);
         // each round asks for a collection and waits for the reference to be enqueued, waking as soon as it is
         for (int i = 0; i < 20 && dropped.get() != null; i++) {
             System.gc();
@@ -99,11 +104,11 @@ class HiddenTabTimerTest {
         assertEquals(0, ran.get(), "a wait whose owner is gone runs nothing");
     }
 
-    private static java.lang.ref.WeakReference<HiddenTabTimer> startAndDrop(
-            Seams seams, AtomicInteger ran, java.lang.ref.ReferenceQueue<HiddenTabTimer> collected) {
+    private static WeakReference<HiddenTabTimer> startAndDrop(
+            Seams seams, AtomicInteger ran, ReferenceQueue<HiddenTabTimer> collected) {
         HiddenTabTimer timer = seams.timer(Duration.ofSeconds(1), ran::incrementAndGet);
         timer.start();
-        return new java.lang.ref.WeakReference<>(timer, collected);
+        return new WeakReference<>(timer, collected);
     }
 
     @Test
@@ -112,12 +117,11 @@ class HiddenTabTimerTest {
         // no thread of ours): a cancelled timer must leave nothing behind for a later start to trip over.
         AtomicInteger ran = new AtomicInteger();
         List<Runnable> fx = new ArrayList<>();
-        java.util.concurrent.CountDownLatch posted1 = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch posted1 = new CountDownLatch(1);
         HiddenTabTimer timer = new HiddenTabTimer(
                 Duration.ofMillis(1),
                 ran::incrementAndGet,
-                d -> java.util.concurrent.CompletableFuture.delayedExecutor(
-                        d.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS),
+                d -> CompletableFuture.delayedExecutor(d.toMillis(), TimeUnit.MILLISECONDS),
                 r -> {
                     synchronized (fx) {
                         fx.add(r);
@@ -125,7 +129,7 @@ class HiddenTabTimerTest {
                     posted1.countDown();
                 });
         timer.start();
-        posted1.await(5, java.util.concurrent.TimeUnit.SECONDS);
+        posted1.await(5, TimeUnit.SECONDS);
         List<Runnable> posted;
         synchronized (fx) {
             posted = new ArrayList<>(fx);

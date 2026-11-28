@@ -4,11 +4,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 
 /**
  * A pom.xml read for <em>display</em>: coordinates, parent, modules, properties, dependencies (declared and
@@ -117,7 +119,7 @@ public record PomSummary(
 
         /** Whether the URL is Maven Central (or one of its official mirrors) — anything else is a trust question. */
         public boolean central() {
-            String u = url.toLowerCase(java.util.Locale.ROOT);
+            String u = url.toLowerCase(Locale.ROOT);
             return u.contains("://repo.maven.apache.org/")
                     || u.contains("://repo1.maven.org/")
                     || u.contains("://repo.maven.org/")
@@ -451,8 +453,8 @@ public record PomSummary(
         }
         // Every child element is a property, whatever it is named — so this is the one place that can't use
         // PomParser.childElements(parent, tagName).
-        for (org.w3c.dom.Node n = propertiesEl.getFirstChild(); n != null; n = n.getNextSibling()) {
-            if (n.getNodeType() == org.w3c.dom.Node.ELEMENT_NODE) {
+        for (Node n = propertiesEl.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n.getNodeType() == Node.ELEMENT_NODE) {
                 Element el = (Element) n;
                 out.add(new Property(
                         n.getNodeName(), collapseWhitespace(PomParser.strip(PomParser.text(el))), PomDom.lineOf(el)));

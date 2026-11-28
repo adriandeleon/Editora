@@ -3,7 +3,11 @@ package com.editora.history;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -81,13 +85,13 @@ class HistoryBlobStoreTest {
     void aBodyIsForcedToDiskBeforeItIsMovedIntoPlace(@TempDir Path dir) throws Exception {
         String sha = HistoryBlobStore.sha256("durable");
         Path body = dir.resolve(sha.substring(0, 2)).resolve(sha + ".txt.gz");
-        java.util.List<String> seen = new java.util.ArrayList<>();
+        List<String> seen = new ArrayList<>();
         HistoryBlobStore store = new HistoryBlobStore(dir, (channel, staging) -> {
             channel.force(true);
             seen.add("forced " + (channel.size() > 0) + " " + Files.exists(staging) + " " + Files.exists(body));
         });
         store.put("durable", sha);
-        assertEquals(java.util.List.of("forced true true false"), seen, "written, synced, then renamed");
+        assertEquals(List.of("forced true true false"), seen, "written, synced, then renamed");
         assertEquals("durable", store.get(sha));
         store.put("durable", sha);
         assertEquals(1, seen.size(), "a body that is already readable is not written again");
@@ -105,8 +109,7 @@ class HistoryBlobStoreTest {
         Path inFlight = Files.writeString(keepShard.resolve("." + keep + ".txt.gz-2.tmp"), "being written");
         Path foreign = Files.writeString(keepShard.resolve("notes.txt"), "not ours");
         long now = System.currentTimeMillis();
-        Files.setLastModifiedTime(
-                stale, java.nio.file.attribute.FileTime.fromMillis(now - HistoryBlobStore.STALE_STAGING_MILLIS - 1000));
+        Files.setLastModifiedTime(stale, FileTime.fromMillis(now - HistoryBlobStore.STALE_STAGING_MILLIS - 1000));
 
         store.deleteUnreferenced(Set.of(keep), now);
 
@@ -183,7 +186,7 @@ class HistoryBlobStoreTest {
         String sha = store.put(content);
         Path blob = dir.resolve(sha.substring(0, 2)).resolve(sha + ".txt.gz");
         byte[] bytes = Files.readAllBytes(blob);
-        Files.write(blob, java.util.Arrays.copyOf(bytes, bytes.length / 2));
+        Files.write(blob, Arrays.copyOf(bytes, bytes.length / 2));
         assertNull(store.get(sha), "the truncated blob is unreadable");
 
         assertEquals(sha, store.put(content));

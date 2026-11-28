@@ -1,13 +1,16 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.util.List;
 
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ToolBar;
 import javafx.scene.input.ContextMenuEvent;
@@ -16,11 +19,14 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.TransferMode;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
+import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
 import com.editora.toolbar.ToolbarCatalog;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -78,7 +84,7 @@ class ToolbarCustomizeModeFxTest {
                 menu.hide(); // made by the first right-click: null when the test never opened it
             }
             SettingsWindow window = FxTestSupport.field(fx.controller, "settingsWindow");
-            javafx.stage.Window shown = window.stageIfShowing(); // null when the test never opened Settings
+            Window shown = window.stageIfShowing(); // null when the test never opened Settings
             if (shown != null) {
                 shown.hide();
             }
@@ -103,7 +109,7 @@ class ToolbarCustomizeModeFxTest {
 
     private void setField(String name, Object value) {
         try {
-            java.lang.reflect.Field f = ToolbarCoordinator.class.getDeclaredField(name);
+            Field f = ToolbarCoordinator.class.getDeclaredField(name);
             f.setAccessible(true);
             f.set(toolbar, value);
         } catch (ReflectiveOperationException e) {
@@ -112,7 +118,7 @@ class ToolbarCustomizeModeFxTest {
     }
 
     /** A drag event over {@code target}, on its right half when {@code rightHalf}. */
-    private static DragEvent drag(javafx.event.EventType<DragEvent> type, Node target, boolean rightHalf) {
+    private static DragEvent drag(EventType<DragEvent> type, Node target, boolean rightHalf) {
         Bounds inScene = target.localToScene(target.getBoundsInLocal());
         double x = rightHalf ? inScene.getMaxX() - 1 : inScene.getMinX() + 1;
         double y = inScene.getMinY() + inScene.getHeight() / 2;
@@ -311,7 +317,7 @@ class ToolbarCustomizeModeFxTest {
             menu.getItems().get(2).fire();
             SettingsWindow window = FxTestSupport.field(fx.controller, "settingsWindow");
             assertTrue(FxTestSupport.<Stage>field(window, "stage").isShowing());
-            javafx.scene.control.ListView<Object> sidebar = FxTestSupport.field(window, "sidebar");
+            ListView<Object> sidebar = FxTestSupport.field(window, "sidebar");
             assertEquals("TOOLBAR", ((Enum<?>) sidebar.getSelectionModel().getSelectedItem()).name());
         });
     }
@@ -346,14 +352,14 @@ class ToolbarCustomizeModeFxTest {
                 .filter(id -> ToolbarCatalog.item(id).commandId().equals("view.toggleZen"))
                 .findFirst()
                 .orElse(null);
-        org.junit.jupiter.api.Assumptions.assumeTrue(extra != null, "the catalog offers Zen as an extra");
+        Assumptions.assumeTrue(extra != null, "the catalog offers Zen as an extra");
         FxTestSupport.runOnFx(() -> toolbar.setLayout(List.of(A, extra)));
         FxTestSupport.drainFx();
         FxTestSupport.runOnFx(() -> {
             Button button = (Button) nodes().get(1);
             assertTrue(ControlNames.tipText(button).startsWith(CommandTips.title("view.toggleZen")));
             assertEquals(ControlNames.tipText(button), button.getAccessibleText());
-            com.editora.config.ConfigManager config = FxTestSupport.field(fx.controller, "config");
+            ConfigManager config = FxTestSupport.field(fx.controller, "config");
             assertFalse(config.getWorkspaceState().isZenMode());
             button.fire();
             assertTrue(config.getWorkspaceState().isZenMode());

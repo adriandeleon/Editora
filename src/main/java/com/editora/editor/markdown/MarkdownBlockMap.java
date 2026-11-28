@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  * and the line commands used to scan the document from its start on every press. Now {@link MarkdownBlocks} is
  * scanned off the thread, and a key looks its line up.
  *
- * <p>The map is lazy (perf review 2026-11-23 E1): an edit only notes the first line it touched. A scan starts
+ * <p>The map is lazy: an edit only notes the first line it touched. A scan starts
  * when typing pauses ({@link #settled()}, on the buffer's first settle milestone), when a key or command finds
  * the map behind, or when someone waits for it ({@link #whenCurrent}); one is in flight at a time, and the
  * document is taken in O(1) and its text built on the scan's thread. A scan landing on a document that has moved

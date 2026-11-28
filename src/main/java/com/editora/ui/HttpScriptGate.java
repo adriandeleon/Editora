@@ -70,7 +70,7 @@ final class HttpScriptGate {
                         Duration.ofSeconds(settings.getHttpScriptTimeoutSeconds()),
                         cache,
                         debugger,
-                        settings.getNodePath(), // blank HTTP field: the shared Node.js (review E6)
+                        settings.getNodePath(), // blank HTTP field: the shared Node.js
                         project),
                 trust,
                 file,

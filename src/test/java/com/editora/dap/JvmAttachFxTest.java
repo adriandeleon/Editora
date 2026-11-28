@@ -6,6 +6,7 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -14,11 +15,13 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.tools.ToolProvider;
 
 import javafx.application.Platform;
 
 import com.editora.i18n.Messages;
 import com.editora.lsp.LspManager;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -114,13 +117,13 @@ class JvmAttachFxTest {
 
     private void awaitError() throws Exception {
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(() -> !errors.isEmpty(), java.time.Duration.ofSeconds(WAIT)),
+                Await.holdsWithin(() -> !errors.isEmpty(), Duration.ofSeconds(WAIT)),
                 "no error was reported; states " + states);
     }
 
     /** {@code Hello.java} of a Maven project, compiled with debug info, started suspended; returns its JDWP port. */
     private int startSuspended(Path source) throws Exception {
-        var javac = javax.tools.ToolProvider.getSystemJavaCompiler();
+        var javac = ToolProvider.getSystemJavaCompiler();
         assertNotNull(javac, "tests run on a JDK");
         Path out = dir.resolve("app/target/classes");
         assertEquals(0, javac.run(null, null, null, "-g", "-d", out.toString(), source.toString()));
@@ -204,8 +207,7 @@ class JvmAttachFxTest {
         int port = startSuspended(source);
         onFx(() -> dap.startJvmAttach(source, "kotlin", "localhost", port));
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(
-                        () -> states.contains(DapManager.State.RUNNING), java.time.Duration.ofSeconds(WAIT)),
+                Await.holdsWithin(() -> states.contains(DapManager.State.RUNNING), Duration.ofSeconds(WAIT)),
                 "the first attach never ran; states " + states + ", " + errors);
         Object first = client();
         assertNotNull(first, "the first session is connected");

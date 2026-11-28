@@ -8,7 +8,7 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * Pure text of the Edit Breakpoint form: its title names the breakpoint's file and line (the card covers the editor,
- * often that very line), and its hit-count hint offers only what the file's debugger takes (review 2 C106).
+ * often that very line), and its hit-count hint offers only what the file's debugger takes.
  */
 final class BreakpointFormText {
 

@@ -1,6 +1,9 @@
 package com.editora.ui;
 
+import java.util.function.BooleanSupplier;
+
 import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
@@ -148,7 +151,7 @@ class MainControllerCommandsFxTest {
         closeActiveTab();
     }
 
-    private void assertToggleRoundTrips(String commandId, java.util.function.BooleanSupplier getter) throws Exception {
+    private void assertToggleRoundTrips(String commandId, BooleanSupplier getter) throws Exception {
         boolean before = getter.getAsBoolean();
         run(commandId);
         assertFalse(before == getter.getAsBoolean(), commandId + " flips the setting");
@@ -158,7 +161,7 @@ class MainControllerCommandsFxTest {
 
     private void closeActiveTab() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.TabPane tabPane = FxTestSupport.field(fx.controller, "tabPane");
+            TabPane tabPane = FxTestSupport.field(fx.controller, "tabPane");
             Tab sel = tabPane.getSelectionModel().getSelectedItem();
             if (sel != null) {
                 FxTestSupport.call(fx.controller, "closeTab", new Class[] {Tab.class}, sel);

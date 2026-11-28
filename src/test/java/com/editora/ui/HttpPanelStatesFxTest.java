@@ -1,28 +1,40 @@
 package com.editora.ui;
 
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.Group;
+import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 
+import com.editora.config.HttpResponseHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.sun.net.httpserver.HttpServer;
@@ -68,7 +80,7 @@ class HttpPanelStatesFxTest {
     @BeforeEach
     void setUp() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -142,7 +154,7 @@ class HttpPanelStatesFxTest {
     }
 
     private static void await(BooleanSupplier condition, String what) throws Exception {
-        FxTestSupport.awaitFxCondition(condition::getAsBoolean, what, java.time.Duration.ofSeconds(WAIT_SECONDS));
+        FxTestSupport.awaitFxCondition(condition::getAsBoolean, what, Duration.ofSeconds(WAIT_SECONDS));
     }
 
     /** "Sending {@code label}…", the running status up to its clock. */
@@ -200,7 +212,7 @@ class HttpPanelStatesFxTest {
         FxTestSupport.runOnFx(p::clearForTest);
         assertEquals(HttpClientPanel.BodyView.EMPTY, FxTestSupport.callOnFx(p::bodyViewForTest));
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.ListView<HttpEmptyState.Row> list = empty.rowListForTest();
+            ListView<HttpEmptyState.Row> list = empty.rowListForTest();
             list.requestFocus();
             list.getSelectionModel().select(0);
             Event.fireEvent(
@@ -211,23 +223,23 @@ class HttpPanelStatesFxTest {
     }
 
     /** The empty state's cell that shows row {@code index}, laid out. */
-    private static javafx.scene.Node rowCell(HttpEmptyState empty, int index) {
+    private static Node rowCell(HttpEmptyState empty, int index) {
         empty.getScene().getRoot().applyCss();
         empty.getScene().getRoot().layout();
         return empty.lookupAll(".http-empty-row").stream()
-                .filter(n -> n instanceof javafx.scene.control.ListCell<?> c && c.getIndex() == index && !c.isEmpty())
+                .filter(n -> n instanceof ListCell<?> c && c.getIndex() == index && !c.isEmpty())
                 .findFirst()
                 .orElseThrow();
     }
 
-    private static javafx.scene.input.MouseEvent click() {
-        return new javafx.scene.input.MouseEvent(
-                javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+    private static MouseEvent click() {
+        return new MouseEvent(
+                MouseEvent.MOUSE_CLICKED,
                 0,
                 0,
                 0,
                 0,
-                javafx.scene.input.MouseButton.PRIMARY,
+                MouseButton.PRIMARY,
                 1,
                 false,
                 false,
@@ -320,8 +332,7 @@ class HttpPanelStatesFxTest {
         assertEquals("false", seen.get(1), "no progress line while nothing is sent");
         String[] around =
                 tr("httppanel.running", "Slow with a handler", "\u0001").split("\u0001", -1);
-        java.util.regex.Matcher sending = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(around[0])
-                        + "(\\d+)[.,](\\d)" + java.util.regex.Pattern.quote(around[1]))
+        Matcher sending = Pattern.compile(Pattern.quote(around[0]) + "(\\d+)[.,](\\d)" + Pattern.quote(around[1]))
                 .matcher(seen.get(2));
         assertTrue(sending.matches(), seen.get(2));
         assertEquals("0", sending.group(1), "the clock starts at zero once it is answered: " + seen.get(2));
@@ -358,7 +369,7 @@ class HttpPanelStatesFxTest {
     @Test
     void aRefusedConnectionShowsTheCardOnBodyWithRunAgain(@TempDir Path dir) throws Exception {
         int closed;
-        try (ServerSocket s = new ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+        try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             closed = s.getLocalPort();
         }
         String nobody = "http://127.0.0.1:" + closed + "/nothing";
@@ -432,11 +443,11 @@ class HttpPanelStatesFxTest {
     }
 
     private static final class Ops implements HttpClientCoordinator.WindowOps {
-        final com.editora.config.HttpResponseHistory store;
-        volatile java.util.function.Supplier<Boolean> onScripts = () -> false;
+        final HttpResponseHistory store;
+        volatile Supplier<Boolean> onScripts = () -> false;
 
         Ops(Path configDir) {
-            store = new com.editora.config.HttpResponseHistory(configDir);
+            store = new HttpResponseHistory(configDir);
         }
 
         @Override
@@ -446,7 +457,7 @@ class HttpPanelStatesFxTest {
         public void updateRunGating() {}
 
         @Override
-        public com.editora.config.HttpResponseHistory historyStore() {
+        public HttpResponseHistory historyStore() {
             return store;
         }
 

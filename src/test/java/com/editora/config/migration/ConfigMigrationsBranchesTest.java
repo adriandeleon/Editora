@@ -1,12 +1,15 @@
 package com.editora.config.migration;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
 
+import com.editora.todo.TodoPatterns;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 
@@ -120,7 +123,7 @@ class ConfigMigrationsBranchesTest {
         assertEquals("key", steps.get(0).get("kind").asText(), "a key step is kept whole");
         assertEquals("a\tb", steps.get(0).get("value").asText());
         assertEquals(9, steps.get(1).get("value").asInt());
-        List<String> rest = new java.util.ArrayList<>();
+        List<String> rest = new ArrayList<>();
         for (int i = 2; i < steps.size(); i++) {
             rest.add(steps.get(i).get("kind").asText() + ":"
                     + steps.get(i).get("value").asText());
@@ -171,7 +174,7 @@ class ConfigMigrationsBranchesTest {
         assertEquals("{}", notArray.get("todoPatterns").toString());
         ObjectNode odd = json("{\"todoPatterns\": [{\"name\": 1}, {\"pattern\": \"x\"}]}");
         ConfigMigrations.growTodoDefaultKeywords(odd);
-        int defaults = com.editora.todo.TodoPatterns.defaults().size();
+        int defaults = TodoPatterns.defaults().size();
         assertEquals(2 + defaults, odd.get("todoPatterns").size(), "names that are not text name nothing");
     }
 
@@ -374,7 +377,7 @@ class ConfigMigrationsBranchesTest {
     @Test
     void versionOfEveryShape() throws Exception {
         assertEquals(7, ConfigMigrations.versionOf(null, 7));
-        assertEquals(7, ConfigMigrations.versionOf(com.fasterxml.jackson.databind.node.MissingNode.getInstance(), 7));
+        assertEquals(7, ConfigMigrations.versionOf(MissingNode.getInstance(), 7));
         assertEquals(7, ConfigMigrations.versionOf(JsonNodeFactory.instance.nullNode(), 7));
         assertEquals(0, ConfigMigrations.versionOf(JsonNodeFactory.instance.arrayNode(), 7));
         assertEquals(7, ConfigMigrations.versionOf(json("{\"schemaVersion\": \"3\"}"), 7));
@@ -385,8 +388,7 @@ class ConfigMigrationsBranchesTest {
     @Test
     void aStoreIsAnObjectOrTheOneLegacyArray() throws Exception {
         assertFalse(ConfigMigrations.isStoreShape(null, ConfigSchema.SETTINGS));
-        assertFalse(ConfigMigrations.isStoreShape(
-                com.fasterxml.jackson.databind.node.MissingNode.getInstance(), ConfigSchema.SETTINGS));
+        assertFalse(ConfigMigrations.isStoreShape(MissingNode.getInstance(), ConfigSchema.SETTINGS));
         assertTrue(ConfigMigrations.isStoreShape(json("{}"), ConfigSchema.SETTINGS));
         assertFalse(ConfigMigrations.isStoreShape(JsonNodeFactory.instance.textNode("x"), ConfigSchema.SETTINGS));
     }

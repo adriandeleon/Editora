@@ -2,10 +2,15 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import javafx.event.Event;
+import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
@@ -124,7 +129,7 @@ class LazyContextMenuFxTest {
             FxTestSupport.drainFx();
             Stage stage = FxTestSupport.field(fx.controller, "stage");
             List<String> made = FxTestSupport.callOnFx(() -> {
-                List<String> found = new java.util.ArrayList<>();
+                List<String> found = new ArrayList<>();
                 for (Node n : stage.getScene().getRoot().lookupAll("*")) {
                     if (n instanceof Control c && c.getContextMenu() != null) {
                         found.add(c.toString());
@@ -153,7 +158,7 @@ class LazyContextMenuFxTest {
 
             // A stripe button's menu comes with the first right-click, and is the same one after that.
             ToolWindowManager toolWindows = FxTestSupport.field(fx.controller, "toolWindows");
-            java.util.Map<?, Button> buttons = FxTestSupport.field(toolWindows, "stripeButtons");
+            Map<?, Button> buttons = FxTestSupport.field(toolWindows, "stripeButtons");
             FxTestSupport.runOnFx(() -> {
                 Button button = buttons.values().stream()
                         .filter(b -> b.getScene() == stage.getScene() && b.isVisible())
@@ -185,7 +190,7 @@ class LazyContextMenuFxTest {
     }
 
     private static ContextMenuEvent rightClick(Node on) {
-        javafx.geometry.Point2D p = on.localToScreen(2, 2);
+        Point2D p = on.localToScreen(2, 2);
         return new ContextMenuEvent(
                 ContextMenuEvent.CONTEXT_MENU_REQUESTED,
                 2,
@@ -205,7 +210,7 @@ class LazyContextMenuFxTest {
         return null;
     }
 
-    private static boolean waitUntil(java.util.function.BooleanSupplier condition) throws Exception {
-        return OnFx.holdsWithin(condition::getAsBoolean, java.time.Duration.ofSeconds(5));
+    private static boolean waitUntil(BooleanSupplier condition) throws Exception {
+        return OnFx.holdsWithin(condition::getAsBoolean, Duration.ofSeconds(5));
     }
 }

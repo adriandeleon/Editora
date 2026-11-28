@@ -7,7 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
+import javafx.event.ActionEvent;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
@@ -20,11 +22,14 @@ import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+import com.editora.AppInfo;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
+import com.editora.i18n.Messages;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeAll;
@@ -186,7 +191,7 @@ class SettingsModifiedFxTest {
             }
             case TextField tf -> {
                 tf.setText("probe-x");
-                tf.fireEvent(new javafx.event.ActionEvent());
+                tf.fireEvent(new ActionEvent());
             }
             default -> {}
         }
@@ -247,7 +252,7 @@ class SettingsModifiedFxTest {
                 // The test window already differs on its own (it turns remote execution off): those pages stay.
                 Set<String> already = shownPages(window);
                 assertFalse(already.contains("EDITOR") || already.contains("GIT"));
-                Set<String> expected = new java.util.TreeSet<>(already);
+                Set<String> expected = new TreeSet<>(already);
                 expected.addAll(Set.of("EDITOR", "GIT"));
                 minimap.setSelected(!minimap.isSelected());
                 git.setSelected(!git.isSelected());
@@ -273,7 +278,7 @@ class SettingsModifiedFxTest {
     private static Set<String> shownPages(SettingsWindow window) {
         ListView<Object> sidebar = FxTestSupport.field(window, "sidebar");
         Set<Object> hidden = FxTestSupport.field(window, "searchHiddenCats");
-        Set<String> out = new java.util.TreeSet<>();
+        Set<String> out = new TreeSet<>();
         for (Object item : sidebar.getItems()) {
             if (item.getClass().getSimpleName().equals("Category") && !hidden.contains(item)) {
                 out.add(((Enum<?>) item).name());
@@ -300,7 +305,7 @@ class SettingsModifiedFxTest {
                 extended.setSelected(!extended.isSelected());
                 assertTrue(box.isVisible(), "a restart-only setting changed");
                 Label note = FxTestSupport.field(window, "restartNote");
-                assertEquals(com.editora.i18n.Messages.tr("settings.restart.pending", 1), note.getText());
+                assertEquals(Messages.tr("settings.restart.pending", 1), note.getText());
                 ((Button) box.getChildren().get(1)).fire();
                 assertEquals(1, restarts[0], "Restart Now runs the restart");
                 extended.setSelected(!extended.isSelected());
@@ -318,7 +323,7 @@ class SettingsModifiedFxTest {
             List<String> opened = new ArrayList<>();
             FxTestSupport.runOnFx(() -> {
                 window.setOpenUrl(opened::add);
-                Map<Object, javafx.scene.layout.Region> pages = FxTestSupport.field(window, "pages");
+                Map<Object, Region> pages = FxTestSupport.field(window, "pages");
                 ListView<Object> sidebar = FxTestSupport.field(window, "sidebar");
                 for (Object item : sidebar.getItems()) {
                     if (pages.get(item) instanceof VBox page) {
@@ -328,7 +333,7 @@ class SettingsModifiedFxTest {
                 }
                 VBox keymaps = (VBox) pages.get(SettingsFrameFxTest.category(sidebar, "KEYMAPS"));
                 ((Hyperlink) keymaps.getChildren().get(0).lookup(".settings-help-link")).fire();
-                assertEquals(List.of(com.editora.AppInfo.docsUrl() + "/keymaps"), opened);
+                assertEquals(List.of(AppInfo.docsUrl() + "/keymaps"), opened);
                 FxTestSupport.<Stage>field(window, "stage").hide();
             });
         }

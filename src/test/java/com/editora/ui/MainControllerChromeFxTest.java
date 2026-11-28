@@ -4,7 +4,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
+import javafx.geometry.Orientation;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
@@ -17,9 +19,13 @@ import javafx.scene.input.ClipboardContent;
 import com.editora.config.ConfigManager;
 import com.editora.config.PathKeys;
 import com.editora.config.Project;
+import com.editora.config.ProjectSettings;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.undo.UndoHistory;
+import com.editora.perf.OffFx;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -168,11 +174,7 @@ class MainControllerChromeFxTest {
 
             // Editor groups are the other kind of split: the tab moves to a group of its own.
             assertEquals(1, area.groupCount());
-            FxTestSupport.invokeWith(
-                    controller,
-                    "splitEditorGroup",
-                    javafx.geometry.Orientation.class,
-                    javafx.geometry.Orientation.HORIZONTAL);
+            FxTestSupport.invokeWith(controller, "splitEditorGroup", Orientation.class, Orientation.HORIZONTAL);
             assertEquals(2, area.groupCount());
             assertEquals(tr("status.editorGroupSplit"), echo());
             FxTestSupport.invoke(controller, "unsplitEditorGroups");
@@ -210,7 +212,7 @@ class MainControllerChromeFxTest {
             for (Menu menu : bar.getMenus()) {
                 collect(menu, all);
             }
-            java.util.Map<String, ?> rows = FxTestSupport.field(menuBar, "items");
+            Map<String, ?> rows = FxTestSupport.field(menuBar, "items");
             Object row = rows.get("view.toggleMinimap");
             assertNotNull(row, "the View menu offers the minimap switch");
             MenuItem minimap = (MenuItem) FxTestSupport.call(row, "item", new Class<?>[] {});
@@ -247,7 +249,7 @@ class MainControllerChromeFxTest {
             controller.setStatus("");
             FxTestSupport.invoke(controller, "openTerminalForActiveBuffer");
             assertEquals("", echo(), "an unsaved file is no reason to refuse");
-            org.junit.jupiter.api.Assertions.assertTrue(
+            Assertions.assertTrue(
                     controller.terminalCoordinator.panel().hasTerminals(),
                     "a terminal opens where tool.terminal would open one");
 
@@ -333,11 +335,11 @@ class MainControllerChromeFxTest {
     @Test
     void theUndoHistoryPickerAlwaysHasACheckpointAndRestoresTheOneChosen() throws Exception {
         // The restore's edit is worked out off the FX thread in the app (PERF-01); here in place, so it lands at once.
-        com.editora.perf.OffFx.runnerForTest((name, task) -> task.run());
+        OffFx.runnerForTest((name, task) -> task.run());
         try {
             restoresTheOneChosen();
         } finally {
-            com.editora.perf.OffFx.runnerForTest(null);
+            OffFx.runnerForTest(null);
         }
     }
 
@@ -346,18 +348,14 @@ class MainControllerChromeFxTest {
             assertEquals(List.of(), FxTestSupport.call(controller, "undoHistoryCheckpoints", new Class<?>[] {}));
             EditorBuffer buffer = addBuffer("first state\n");
             @SuppressWarnings("unchecked")
-            List<com.editora.editor.undo.UndoHistory.Checkpoint> checkpoints =
-                    (List<com.editora.editor.undo.UndoHistory.Checkpoint>)
-                            FxTestSupport.call(controller, "undoHistoryCheckpoints", new Class<?>[] {});
+            List<UndoHistory.Checkpoint> checkpoints = (List<UndoHistory.Checkpoint>)
+                    FxTestSupport.call(controller, "undoHistoryCheckpoints", new Class<?>[] {});
             assertEquals(1, checkpoints.size(), "a baseline, so there is always something to pick");
 
             buffer.getArea().appendText("more\n");
             assertEquals("first state\nmore\n", buffer.getContent());
             FxTestSupport.invokeWith(
-                    controller,
-                    "restoreUndoCheckpoint",
-                    com.editora.editor.undo.UndoHistory.Checkpoint.class,
-                    checkpoints.get(0));
+                    controller, "restoreUndoCheckpoint", UndoHistory.Checkpoint.class, checkpoints.get(0));
             assertEquals("first state\n", buffer.getContent());
         });
     }
@@ -410,7 +408,7 @@ class MainControllerChromeFxTest {
             window[0] = windowFor(project);
             FxTestSupport.invoke(window[0], "editProjectSettings");
         });
-        Path file = com.editora.config.ProjectSettings.migrateLegacyForEditing(root);
+        Path file = ProjectSettings.migrateLegacyForEditing(root);
         SettingsRig.awaitFx("the settings file to open", () -> window[0].hasFileOpen(file));
         assertEquals(tr("project.settings.template"), Files.readString(file), "seeded, so the keys can be seen");
 

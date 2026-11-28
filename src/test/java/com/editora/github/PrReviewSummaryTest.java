@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.editora.diff.PatchParser.FilePatch;
 import com.editora.git.GitFileStatus;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,11 +46,11 @@ class PrReviewSummaryTest {
         assertEquals(false, PrReviewSummary.isLongDescription(null, 6, 500));
 
         String manyLines = "a\nb\nc\nd\ne\nf\ng\nh";
-        org.junit.jupiter.api.Assertions.assertTrue(PrReviewSummary.isLongDescription(manyLines, 6, 500));
+        Assertions.assertTrue(PrReviewSummary.isLongDescription(manyLines, 6, 500));
         assertEquals("a\nb\nc\nd\ne\nf", PrReviewSummary.collapseDescription(manyLines, 6, 500));
 
         String longLine = "x".repeat(600);
-        org.junit.jupiter.api.Assertions.assertTrue(PrReviewSummary.isLongDescription(longLine, 6, 500));
+        Assertions.assertTrue(PrReviewSummary.isLongDescription(longLine, 6, 500));
         assertEquals(500, PrReviewSummary.collapseDescription(longLine, 6, 500).length());
     }
 

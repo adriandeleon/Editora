@@ -3,13 +3,17 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.image.ImageView;
 
 import com.editora.testkit.Await;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -62,8 +66,8 @@ class ViewerTabDisposalFxTest {
     /** A minimal one-page PDF, hand-built so the test needs no fixture file. */
     private Path writePdf() throws Exception {
         Path pdf = tmp.resolve("doc.pdf");
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = new org.apache.pdfbox.pdmodel.PDDocument()) {
-            doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+        try (PDDocument doc = new PDDocument()) {
+            doc.addPage(new PDPage());
             doc.save(pdf.toFile());
         }
         return pdf;
@@ -119,15 +123,13 @@ class ViewerTabDisposalFxTest {
         FxTestSupport.runOnFx(() -> {});
 
         assertTrue(
-                FxTestSupport.<javafx.scene.image.ImageView>field(pane, "imageView")
-                                .getImage()
-                        == null,
+                FxTestSupport.<ImageView>field(pane, "imageView").getImage() == null,
                 "the decoded image (and its GPU texture) is released on a programmatic close");
     }
 
     /** The smallest valid PNG: a 1x1 transparent pixel. */
     private static byte[] pngBytes() {
-        return java.util.Base64.getDecoder()
+        return Base64.getDecoder()
                 .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=");
     }
 }

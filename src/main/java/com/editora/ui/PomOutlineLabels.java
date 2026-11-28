@@ -6,7 +6,7 @@ import java.util.function.IntFunction;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Pom-aware labels for the Structure window's XML outline (Maven review C16): a {@code dependency},
+ * Pom-aware labels for the Structure window's XML outline: a {@code dependency},
  * {@code plugin}, {@code exclusion} or {@code extension} node is named by its {@code groupId:artifactId},
  * a {@code profile} by its {@code id}, an {@code execution} by its {@code id} — read from the element's own
  * lines, so "dependency line 33" ×5 becomes a list the reader can pick from. Pure.

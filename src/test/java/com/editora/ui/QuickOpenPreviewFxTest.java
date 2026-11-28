@@ -1,9 +1,16 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyEvent;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -54,7 +61,7 @@ class QuickOpenPreviewFxTest {
         AtomicInteger previews = new AtomicInteger();
         AtomicInteger cancels = new AtomicInteger();
         AtomicInteger chooses = new AtomicInteger();
-        List<String> previewed = new java.util.ArrayList<>();
+        List<String> previewed = new ArrayList<>();
         QuickOpen<String> picker = FxTestSupport.callOnFx(() -> {
             QuickOpen<String> p = new QuickOpen<>(
                     "Test",
@@ -159,18 +166,14 @@ class QuickOpenPreviewFxTest {
     /** A row action (the breakpoints list's Alt+E) acts on the highlighted row and leaves the picker open. */
     @Test
     void aRowActionActsOnTheHighlightedRowAndKeepsThePickerOpen() throws Exception {
-        List<String> items = new java.util.ArrayList<>(List.of("one", "two", "three"));
-        List<String> acted = new java.util.ArrayList<>();
+        List<String> items = new ArrayList<>(List.of("one", "two", "three"));
+        List<String> acted = new ArrayList<>();
         QuickOpen<String> picker = FxTestSupport.callOnFx(() -> {
             QuickOpen<String> p = new QuickOpen<>("Rows", "", () -> List.copyOf(items), x -> x, x -> "", x -> {});
-            p.addRowAction(
-                    new javafx.scene.input.KeyCodeCombination(
-                            javafx.scene.input.KeyCode.D, javafx.scene.input.KeyCombination.ALT_DOWN),
-                    "Alt+D remove",
-                    x -> {
-                        acted.add(x);
-                        items.remove(x);
-                    });
+            p.addRowAction(new KeyCodeCombination(KeyCode.D, KeyCombination.ALT_DOWN), "Alt+D remove", x -> {
+                acted.add(x);
+                items.remove(x);
+            });
             p.setOverlayHost(overlay);
             p.show(null);
             return p;
@@ -179,20 +182,12 @@ class QuickOpenPreviewFxTest {
             FxTestSupport.runOnFx(() -> {
                 ListView<String> list = FxTestSupport.field(picker, "list");
                 list.getSelectionModel().select(1);
-                javafx.scene.control.TextField input = FxTestSupport.field(picker, "input");
-                input.fireEvent(new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED,
-                        "",
-                        "",
-                        javafx.scene.input.KeyCode.D,
-                        false,
-                        false,
-                        true,
-                        false));
+                TextField input = FxTestSupport.field(picker, "input");
+                input.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.D, false, false, true, false));
                 assertEquals(List.of("two"), acted);
                 assertTrue(picker.isShown(), "still open");
                 assertEquals(List.of("one", "three"), List.copyOf(list.getItems()), "the list was read again");
-                javafx.scene.control.Label hint = FxTestSupport.field(picker, "hint");
+                Label hint = FxTestSupport.field(picker, "hint");
                 assertTrue(hint.getText().contains("Alt+D remove"), hint.getText());
             });
         } finally {

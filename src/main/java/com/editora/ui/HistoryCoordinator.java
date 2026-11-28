@@ -1,40 +1,70 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.zip.CRC32;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.stage.Window;
+import javafx.util.Duration;
 
 import com.editora.config.HistoryPurgeHold;
 import com.editora.config.HistoryRevision;
 import com.editora.config.PathKeys;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
+import com.editora.crypto.EncryptedFiles;
+import com.editora.diff.DiffEngine;
+import com.editora.diff.DiffModels;
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editorconfig.EditorConfigCharset;
+import com.editora.history.HistoryBlobStore;
 import com.editora.history.HistoryMoves;
 import com.editora.history.HistoryQueries;
 import com.editora.history.HistoryRetention;
 import com.editora.history.HistoryService;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.Looked;
+import com.editora.perf.OffFx;
+import com.editora.text.EncryptedNames;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -147,7 +177,7 @@ final class HistoryCoordinator {
         void saveHistory();
 
         /** Reports durable publication when a caller must not proceed on an enqueue acknowledgment alone. */
-        default void saveHistory(java.util.function.Consumer<Boolean> completion) {
+        default void saveHistory(Consumer<Boolean> completion) {
             saveHistory();
             completion.accept(true);
         }
@@ -195,7 +225,7 @@ final class HistoryCoordinator {
          * What keeps the bodies {@code sha256s} on disk once a purge removed their rows, or
          * {@link HistoryPurgeHold#NONE} when the collection that follows deletes them.
          */
-        default HistoryPurgeHold purgeHold(java.util.Collection<String> sha256s) {
+        default HistoryPurgeHold purgeHold(Collection<String> sha256s) {
             return canCollectNow() ? HistoryPurgeHold.NONE : HistoryPurgeHold.OTHER_PROCESS;
         }
 
@@ -238,7 +268,7 @@ final class HistoryCoordinator {
     private @Nullable FileHistoryPanel panel;
 
     HistoryCoordinator(CoordinatorHost host, DiffCoordinator diff, Ops ops) {
-        this(host, diff, ops, new HistoryService(new com.editora.history.HistoryBlobStore(ops.blobsDir())), true, null);
+        this(host, diff, ops, new HistoryService(new HistoryBlobStore(ops.blobsDir())), true, null);
     }
 
     HistoryCoordinator(CoordinatorHost host, DiffCoordinator diff, Ops ops, HistoryService historyService) {
@@ -309,17 +339,13 @@ final class HistoryCoordinator {
     private FileHistoryPanel.DiffSupport diffSupport() {
         return new FileHistoryPanel.DiffSupport() {
             @Override
-            public void fetchContent(
-                    HistoryRevision revision, java.util.function.Consumer<java.util.Optional<String>> onText) {
-                historyService.content(revision, text -> onText.accept(java.util.Optional.ofNullable(text)));
+            public void fetchContent(HistoryRevision revision, Consumer<Optional<String>> onText) {
+                historyService.content(revision, text -> onText.accept(Optional.ofNullable(text)));
             }
 
             @Override
             public void computeDiff(
-                    String left,
-                    String right,
-                    com.editora.diff.DiffEngine.DiffOptions opts,
-                    java.util.function.Consumer<com.editora.diff.DiffModels.DiffModel> onResult) {
+                    String left, String right, DiffEngine.DiffOptions opts, Consumer<DiffModels.DiffModel> onResult) {
                 diff.computeDiff(left, right, opts, onResult);
             }
 
@@ -329,7 +355,7 @@ final class HistoryCoordinator {
             }
 
             @Override
-            public void currentTextLater(Path target, java.util.function.Consumer<String> then) {
+            public void currentTextLater(Path target, Consumer<String> then) {
                 EditorBuffer open = ops.openBufferFor(target);
                 if (open != null) {
                     then.accept(open.getContent());
@@ -337,7 +363,7 @@ final class HistoryCoordinator {
                 }
                 // Read as the editor reads it — the file's charset, line feeds only, no byte-order mark — so a
                 // Latin-1 file is not "empty" and a CRLF one does not differ on every line (R17).
-                com.editora.perf.OffFx.then(
+                OffFx.then(
                         "HistoryCoordinator.currentText",
                         () -> closedFileText(target, charsetRuleFor(target)),
                         read -> then.accept(read.or("")));
@@ -370,7 +396,7 @@ final class HistoryCoordinator {
             }
 
             @Override
-            public com.editora.config.Settings settings() {
+            public Settings settings() {
                 return host.settings();
             }
 
@@ -417,7 +443,7 @@ final class HistoryCoordinator {
 
     void shutdown() {
         disposed = true;
-        javafx.animation.PauseTransition later = folderLookLater;
+        PauseTransition later = folderLookLater;
         if (later != null) {
             later.stop();
         }
@@ -444,12 +470,10 @@ final class HistoryCoordinator {
     }
 
     /** The services whose held-back limits are being previewed or asked about right now (FX thread). */
-    private static final java.util.Set<HistoryService> OFFERING_LIMITS =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private static final Set<HistoryService> OFFERING_LIMITS = Collections.newSetFromMap(new WeakHashMap<>());
 
     /** Per service: the stricter limits the user was shown and declined, so no window asks about them again. */
-    private static final Map<HistoryService, HistoryRetention.RetentionPolicy> DECLINED_LIMITS =
-            new java.util.WeakHashMap<>();
+    private static final Map<HistoryService, HistoryRetention.RetentionPolicy> DECLINED_LIMITS = new WeakHashMap<>();
 
     /** Test seam: answers the held-back-limits confirmation instead of the dialog. */
     @Nullable
@@ -507,15 +531,14 @@ final class HistoryCoordinator {
 
     /** Runs {@code action} in a later FX turn, once this window is on screen (a dialog needs an owner that is). */
     private void whenWindowShowing(Runnable action) {
-        javafx.stage.Window window = host.window();
+        Window window = host.window();
         if (window == null || window.isShowing() || confirmPendingLimits != null) {
             Platform.runLater(action);
             return;
         }
-        window.showingProperty().addListener(new javafx.beans.value.ChangeListener<>() {
+        window.showingProperty().addListener(new ChangeListener<>() {
             @Override
-            public void changed(
-                    javafx.beans.value.ObservableValue<? extends Boolean> property, Boolean was, Boolean showing) {
+            public void changed(ObservableValue<? extends Boolean> property, Boolean was, Boolean showing) {
                 if (Boolean.TRUE.equals(showing)) {
                     window.showingProperty().removeListener(this);
                     Platform.runLater(action);
@@ -554,8 +577,7 @@ final class HistoryCoordinator {
      * settings hold the new values (the caller then saves and applies them, which runs the sweep) and
      * {@code false} when the change was declined and nothing was written.
      */
-    void changeLimits(
-            int maxPerFile, int maxAgeDays, int maxTotalMb, javafx.stage.Window owner, Consumer<Boolean> onDone) {
+    void changeLimits(int maxPerFile, int maxAgeDays, int maxTotalMb, Window owner, Consumer<Boolean> onDone) {
         int request = ++limitRequests;
         HistoryRetention.RetentionPolicy current = retentionPolicy();
         HistoryRetention.RetentionPolicy candidate = policyOf(maxPerFile, maxAgeDays, maxTotalMb);
@@ -613,11 +635,11 @@ final class HistoryCoordinator {
                 });
     }
 
-    private boolean confirmTightening(HistoryRetention.Impact impact, javafx.stage.Window owner) {
+    private boolean confirmTightening(HistoryRetention.Impact impact, Window owner) {
         return confirmTightening(impact, owner, false);
     }
 
-    private boolean confirmTightening(HistoryRetention.Impact impact, javafx.stage.Window owner, boolean pending) {
+    private boolean confirmTightening(HistoryRetention.Impact impact, Window owner, boolean pending) {
         return Confirm.ask(
                 owner != null && owner.isShowing() ? owner : host.window(),
                 limitsQuestion(impact.revisions(), impact.files(), pending));
@@ -776,7 +798,7 @@ final class HistoryCoordinator {
         // Re-read after the modal dialog: revisions recorded while it was open are purged too. Every
         // project's bucket, not only this window's: the same file recorded from a No-Project window or an
         // overlapping project kept its revisions (and its content on disk) while the status said "purged".
-        java.util.Set<String> bodies = new java.util.HashSet<>();
+        Set<String> bodies = new HashSet<>();
         revisionsOf(key).forEach(r -> bodies.add(r.sha256()));
         int removed = 0;
         for (Map<String, List<HistoryRevision>> bucket : everyBucket()) {
@@ -790,7 +812,7 @@ final class HistoryCoordinator {
     }
 
     /** Removes from {@code bucket} every row whose body is one of {@code bodies}; drops emptied files. */
-    private static int removeRowsWithBodies(Map<String, List<HistoryRevision>> bucket, java.util.Set<String> bodies) {
+    private static int removeRowsWithBodies(Map<String, List<HistoryRevision>> bucket, Set<String> bodies) {
         int removed = 0;
         for (var it = bucket.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<String, List<HistoryRevision>> file = it.next();
@@ -840,8 +862,8 @@ final class HistoryCoordinator {
         alert.setTitle(choice.title());
         alert.setHeaderText(choice.header());
         alert.setContentText(choice.message());
-        ButtonType thisFile = new ButtonType(choice.answer(0), javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
-        ButtonType everywhere = new ButtonType(choice.answer(1), javafx.scene.control.ButtonBar.ButtonData.OTHER);
+        ButtonType thisFile = new ButtonType(choice.answer(0), ButtonBar.ButtonData.OK_DONE);
+        ButtonType everywhere = new ButtonType(choice.answer(1), ButtonBar.ButtonData.OTHER);
         ButtonType cancel = Dialogs.cancel();
         alert.getButtonTypes().setAll(thisFile, everywhere, cancel);
         Dialogs.destructive(alert, thisFile);
@@ -857,11 +879,11 @@ final class HistoryCoordinator {
 
     /** How many <em>other</em> files, in any project, have a revision with a body one of {@code key}'s has. */
     private int filesSharingSnapshots(String key) {
-        java.util.Set<String> bodies = new java.util.HashSet<>();
+        Set<String> bodies = new HashSet<>();
         for (HistoryRevision revision : revisionsOf(key)) {
             bodies.add(revision.sha256());
         }
-        java.util.Set<String> sharing = new java.util.HashSet<>();
+        Set<String> sharing = new HashSet<>();
         for (Map<String, List<HistoryRevision>> bucket : everyBucket()) {
             for (Map.Entry<String, List<HistoryRevision>> file : bucket.entrySet()) {
                 if (!file.getKey().equals(key) && file.getValue().stream().anyMatch(r -> bodies.contains(r.sha256()))) {
@@ -889,9 +911,8 @@ final class HistoryCoordinator {
      * every file at or under its root in any bucket — reads merge the buckets, so a file of the project recorded
      * from a No-Project or overlapping-project window would otherwise stay listed after the purge (R8).
      */
-    private java.util.Set<String> projectKeys() {
-        java.util.Set<String> keys =
-                new java.util.LinkedHashSet<>(ops.historyMap().keySet());
+    private Set<String> projectKeys() {
+        Set<String> keys = new LinkedHashSet<>(ops.historyMap().keySet());
         Path root = ops.projectRoot();
         if (root != null && Vfs.isLocal(root)) {
             String rootKey = historyKey(root);
@@ -909,7 +930,7 @@ final class HistoryCoordinator {
 
     /** Deletes every recorded revision of every file in the active project's history, after confirmation. */
     void purgeProject() {
-        java.util.Set<String> keys = projectKeys();
+        Set<String> keys = projectKeys();
         int count = 0;
         for (String key : keys) {
             count += revisionsInEveryProject(key);
@@ -924,7 +945,7 @@ final class HistoryCoordinator {
         }
         // Re-read after the modal dialog, as purgeFile does.
         keys = projectKeys();
-        java.util.Set<String> bodies = new java.util.HashSet<>();
+        Set<String> bodies = new HashSet<>();
         int removed = 0;
         for (Map<String, List<HistoryRevision>> bucket : everyBucket()) {
             for (String key : keys) {
@@ -938,7 +959,7 @@ final class HistoryCoordinator {
         finishPurge(removed, bodies);
     }
 
-    private void finishPurge(int removed, java.util.Set<String> purgedBodies) {
+    private void finishPurge(int removed, Set<String> purgedBodies) {
         // The content must leave the disk now, not at the next throttled collection.
         historyService.requestGc();
         publish();
@@ -946,7 +967,7 @@ final class HistoryCoordinator {
         // The rows are gone from the index either way. A body another row still uses stays, as the question said;
         // the rest leave the disk with the collection that follows — unless something holds them, which the user
         // purging a pasted secret has to be told, with the real reason (E4).
-        java.util.Set<String> orphaned = new java.util.HashSet<>(purgedBodies);
+        Set<String> orphaned = new HashSet<>(purgedBodies);
         for (Map<String, List<HistoryRevision>> bucket : everyBucket()) {
             for (List<HistoryRevision> rows : bucket.values()) {
                 rows.forEach(r -> orphaned.remove(r.sha256()));
@@ -1128,8 +1149,7 @@ final class HistoryCoordinator {
     }
 
     /** Records and waits for the index snapshot to become durable before acknowledging the caller. */
-    void recordDurably(
-            Path file, @Nullable String content, String reason, java.util.function.Consumer<Boolean> completion) {
+    void recordDurably(Path file, @Nullable String content, String reason, Consumer<Boolean> completion) {
         recordFor(file, content, reason, "", false, completion);
     }
 
@@ -1238,7 +1258,7 @@ final class HistoryCoordinator {
         // is kept then by contract, as with the feature off; the callers proceed on that.
         if (file == null
                 || content == null
-                || !com.editora.vfs.Vfs.isLocal(file)
+                || !Vfs.isLocal(file)
                 || !(evenWhenOff || isEnabled())
                 || encrypted(file, content)) {
             if (durableCompletion != null) {
@@ -1296,7 +1316,7 @@ final class HistoryCoordinator {
      */
     private boolean encrypted(Path file, String content) {
         String name = String.valueOf(file.getFileName());
-        if (com.editora.text.EncryptedNames.extensionOf(name) == null) {
+        if (EncryptedNames.extensionOf(name) == null) {
             return false;
         }
         EditorBuffer open = ops.openBufferAnywhere(file);
@@ -1304,11 +1324,10 @@ final class HistoryCoordinator {
             return true;
         }
         String head = content.substring(0, Math.min(content.length(), 1024));
-        com.editora.crypto.EncryptedFiles.Kind kind =
-                com.editora.crypto.EncryptedFiles.sniff(head.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
-        return kind == com.editora.crypto.EncryptedFiles.Kind.ARMORED_MESSAGE
-                || kind == com.editora.crypto.EncryptedFiles.Kind.BINARY_MESSAGE
-                || (open == null && kind == com.editora.crypto.EncryptedFiles.Kind.NONE && !looksLikeText(head));
+        EncryptedFiles.Kind kind = EncryptedFiles.sniff(head.getBytes(StandardCharsets.ISO_8859_1));
+        return kind == EncryptedFiles.Kind.ARMORED_MESSAGE
+                || kind == EncryptedFiles.Kind.BINARY_MESSAGE
+                || (open == null && kind == EncryptedFiles.Kind.NONE && !looksLikeText(head));
     }
 
     /** No control characters other than whitespace: what a decoded OpenPGP binary packet never is. */
@@ -1364,7 +1383,7 @@ final class HistoryCoordinator {
      * Per file: the length and CRC-32 of what this window's last save wrote there. Read and written on the
      * save worker, so a later save can tell "the bytes I am replacing are my own" without hashing them twice.
      */
-    private final Map<String, Long> lastSavedStamps = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Long> lastSavedStamps = new ConcurrentHashMap<>();
 
     /**
      * The last tab of {@code file} closed: its stamp goes, or the map grows by one entry per path ever saved in
@@ -1383,7 +1402,7 @@ final class HistoryCoordinator {
     }
 
     private static long stamp(byte[] bytes) {
-        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        CRC32 crc = new CRC32();
         crc.update(bytes, 0, bytes.length);
         return ((long) bytes.length << 32) | crc.getValue();
     }
@@ -1441,7 +1460,7 @@ final class HistoryCoordinator {
      * durable. The text arrives as it was read from disk; the index holds the editor's form of a text
      * ({@code \n} only, no byte-order mark), so that an equal save is recognised as the same content.
      */
-    void recordBeforeReplace(Path file, String content, java.util.function.Consumer<Boolean> completion) {
+    void recordBeforeReplace(Path file, String content, Consumer<Boolean> completion) {
         recordBeforeReplace(file, content, REASON_BEFORE_REPLACE, completion);
     }
 
@@ -1450,8 +1469,7 @@ final class HistoryCoordinator {
      * Markdown link update records {@link HistoryRevision#REASON_LINK_UPDATE}, so its row says what rewrote the
      * file (F3).
      */
-    void recordBeforeReplace(
-            Path file, String content, String reason, java.util.function.Consumer<Boolean> completion) {
+    void recordBeforeReplace(Path file, String content, String reason, Consumer<Boolean> completion) {
         recordFor(file, editorForm(content), reason, "", false, completion);
     }
 
@@ -1484,7 +1502,7 @@ final class HistoryCoordinator {
     private final List<Rename> renames = new ArrayList<>();
 
     /** Save As targets whose first save has not been recorded yet → the file they were saved from. */
-    private final Map<String, String> saveAsOrigins = new java.util.HashMap<>();
+    private final Map<String, String> saveAsOrigins = new HashMap<>();
 
     private String keyAfterRenamesSince(int seen, String key) {
         for (int i = Math.min(seen, renames.size()); i < renames.size(); i++) {
@@ -1548,7 +1566,7 @@ final class HistoryCoordinator {
             return false;
         }
         Map<String, List<HistoryRevision>> bucket = ops.historyMap();
-        Map<String, List<HistoryRevision>> both = new java.util.HashMap<>();
+        Map<String, List<HistoryRevision>> both = new HashMap<>();
         both.put(origin, past);
         List<HistoryRevision> own = bucket.get(key);
         if (own != null) {
@@ -1765,12 +1783,12 @@ final class HistoryCoordinator {
             host.setStatus(disabledStatus());
             return;
         }
-        if (file == null || !com.editora.vfs.Vfs.isLocal(file)) {
+        if (file == null || !Vfs.isLocal(file)) {
             host.setStatus(tr("status.history.noFile"));
             return;
         }
         // a folder or a file: looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then("history-look", () -> Files.isDirectory(file), folder -> {
+        OffFx.then("history-look", () -> Files.isDirectory(file), folder -> {
             if (folder.or(false)) {
                 showFolderHistory(file);
                 return;
@@ -1811,7 +1829,7 @@ final class HistoryCoordinator {
         List<Path> files = HistoryQueries.mergedFolderRevisions(everyBucket(), historyKey(folder)).keySet().stream()
                 .map(Path::of)
                 .toList();
-        com.editora.perf.OffFx.then("history-look", () -> lookGone(files), looked -> {
+        OffFx.then("history-look", () -> lookGone(files), looked -> {
             showFolderHistoryLooked(folder);
             if (select != null && panel != null && folder.equals(panel.folderShown())) {
                 panel.selectInFolder(select);
@@ -1840,8 +1858,7 @@ final class HistoryCoordinator {
      * Whether a file with history is gone from the disk: looked at off the FX thread when a folder's history is
      * shown, answered from memory as it is refreshed on each tab switch (PERF-01, Pauta 6.2.0).
      */
-    private static final com.editora.perf.Looked<Path, Boolean> GONE =
-            new com.editora.perf.Looked<>("HistoryCoordinator.gone", p -> !Files.exists(p));
+    private static final Looked<Path, Boolean> GONE = new Looked<>("HistoryCoordinator.gone", p -> !Files.exists(p));
 
     private void showFolderHistoryLooked(Path folder) {
         List<FileHistoryPanel.FileGroup> groups = folderGroups(folder);
@@ -1859,7 +1876,7 @@ final class HistoryCoordinator {
     private List<FileHistoryPanel.FileGroup> folderGroups(Path folder) {
         var folderRevs = HistoryQueries.mergedFolderRevisions(everyBucket(), historyKey(folder));
         List<FileHistoryPanel.FileGroup> groups = new ArrayList<>();
-        Map<Path, Boolean> shown = new java.util.HashMap<>();
+        Map<Path, Boolean> shown = new HashMap<>();
         for (var e : folderRevs.entrySet()) {
             Path p = Path.of(e.getKey());
             String display = folder.relativize(p).toString();
@@ -1878,7 +1895,7 @@ final class HistoryCoordinator {
      * Minimum spacing of the folder view's looks at its files. Each tab switch and save refreshes the view, and
      * each refresh looked at every listed file again: thousands of stats per switch for a project-root view.
      */
-    static final long FOLDER_LOOK_SPACING_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+    static final long FOLDER_LOOK_SPACING_NANOS = TimeUnit.SECONDS.toNanos(2);
 
     /** When the folder view last looked at its files ({@link System#nanoTime}); FX thread. */
     private long lastFolderLookNanos;
@@ -1918,9 +1935,9 @@ final class HistoryCoordinator {
         if (waiting) {
             return; // the look already waiting takes this listing instead
         }
-        javafx.animation.PauseTransition later = folderLookLater;
+        PauseTransition later = folderLookLater;
         if (later == null) {
-            later = new javafx.animation.PauseTransition();
+            later = new PauseTransition();
             later.setOnFinished(e -> {
                 Map<Path, Boolean> wanted = folderLookWanted;
                 folderLookWanted = null;
@@ -1933,12 +1950,12 @@ final class HistoryCoordinator {
             folderLookLater = later;
         }
         long wait = Math.max(0, FOLDER_LOOK_SPACING_NANOS - (now - lastFolderLookNanos));
-        later.setDuration(javafx.util.Duration.millis(Math.max(1, wait / 1_000_000)));
+        later.setDuration(Duration.millis(Math.max(1, wait / 1_000_000)));
         later.playFromStart();
     }
 
     private void startFolderLook(Map<Path, Boolean> shown) {
-        com.editora.perf.OffFx.then("history-look", () -> lookGone(shown), changed -> {
+        OffFx.then("history-look", () -> lookGone(shown), changed -> {
             if (changed.or(false)) {
                 Platform.runLater(this::refresh); // after the refresh that asked, which is still showing
             }
@@ -2113,7 +2130,7 @@ final class HistoryCoordinator {
             if (result == RestoreResult.RESTORED && !disposed) {
                 // From the folder view the user is likely restoring several files: the file opens, but the keyboard
                 // stays in the listing they are working through.
-                javafx.scene.Node keep = panel != null && panel.folderShown() != null ? focusOwner() : null;
+                Node keep = panel != null && panel.folderShown() != null ? focusOwner() : null;
                 folderLookedYet = false; // the listing's next look is not held back: a file in it just came back
                 ops.openPath(file);
                 if (keep != null) {
@@ -2128,8 +2145,8 @@ final class HistoryCoordinator {
 
     /** The node with the keyboard in this window, or null. */
     private javafx.scene.@Nullable Node focusOwner() {
-        javafx.stage.Window window = host.window();
-        javafx.scene.Scene scene = window == null ? null : window.getScene();
+        Window window = host.window();
+        Scene scene = window == null ? null : window.getScene();
         return scene == null ? null : scene.getFocusOwner();
     }
 
@@ -2255,14 +2272,14 @@ final class HistoryCoordinator {
      */
     void captureBeforeDeleteDurably(Path file, Consumer<DeleteCapture> completion) {
         Objects.requireNonNull(completion, "completion");
-        if (file == null || !com.editora.vfs.Vfs.isLocal(file)) {
+        if (file == null || !Vfs.isLocal(file)) {
             completion.accept(new DeleteCapture(false, null));
             return;
         }
         boolean historyEnabled = isEnabled();
         // The file is read, and its charset looked up, off the FX thread (PERF-01, Pauta 6.2.0); the revision is
         // recorded from here, as before.
-        com.editora.perf.OffFx.then("history-capture", () -> Captured.read(file, false, this::charsetRuleFor), read -> {
+        OffFx.then("history-capture", () -> Captured.read(file, false, this::charsetRuleFor), read -> {
             Captured c = read.value();
             if (c == null) {
                 completion.accept(new DeleteCapture(!historyEnabled, null));
@@ -2305,12 +2322,10 @@ final class HistoryCoordinator {
             boolean regular,
             byte @Nullable [] bytes,
             @Nullable String charsetRule) {
-        static Captured read(Path file, boolean noFollow, java.util.function.Function<Path, @Nullable String> charset)
-                throws IOException {
-            com.editora.perf.BlockingSites.enter("HistoryCoordinator.capture");
-            boolean regular = noFollow
-                    ? Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                    : Files.isRegularFile(file);
+        static Captured read(Path file, boolean noFollow, Function<Path, @Nullable String> charset) throws IOException {
+            BlockingSites.enter("HistoryCoordinator.capture");
+            boolean regular =
+                    noFollow ? Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) : Files.isRegularFile(file);
             if (!regular) {
                 return new Captured(false, null, null);
             }
@@ -2353,11 +2368,11 @@ final class HistoryCoordinator {
     /**
      * {@link #captureBeforeOverwriteDurably} for each of {@code files} in turn, as one publication: every revision is
      * stored and listed first, and the index is written (and made durable) once at the end, instead of once per
-     * file — a Rollback of a thousand files wrote the whole index a thousand times (F3, perf review 2026-11-23).
+     * file — a Rollback of a thousand files wrote the whole index a thousand times (F3).
      * Tells {@code done} on the FX thread, as {@link HistoryOverwriteCaptures#captureAll} does: empty when every
      * file is safe to overwrite, else the file whose copy could not be made.
      */
-    void captureAllBeforeOverwriteDurably(List<Path> files, Consumer<java.util.Optional<Path>> done) {
+    void captureAllBeforeOverwriteDurably(List<Path> files, Consumer<Optional<Path>> done) {
         Objects.requireNonNull(done, "done");
         PublishBatch batch = new PublishBatch();
         HistoryOverwriteCaptures.captureAll(
@@ -2380,8 +2395,7 @@ final class HistoryCoordinator {
                         return;
                     }
                     // The one write that makes the whole batch durable; until it is, nothing is overwritten.
-                    publish(durable -> onFx(
-                            () -> done.accept(durable ? java.util.Optional.empty() : java.util.Optional.of(last))));
+                    publish(durable -> onFx(() -> done.accept(durable ? Optional.empty() : Optional.of(last))));
                 });
     }
 
@@ -2411,12 +2425,12 @@ final class HistoryCoordinator {
             completion.accept(new OverwriteCapture(false, false, null));
             return;
         }
-        if (!com.editora.vfs.Vfs.isLocal(file)) {
+        if (!Vfs.isLocal(file)) {
             completion.accept(new OverwriteCapture(true, false, null)); // history is local-only by contract
             return;
         }
         // read off the FX thread (PERF-01, Pauta 6.2.0), recorded from here
-        com.editora.perf.OffFx.then("history-capture", () -> Captured.read(file, true, this::charsetRuleFor), read -> {
+        OffFx.then("history-capture", () -> Captured.read(file, true, this::charsetRuleFor), read -> {
             Captured c = read.value();
             if (c == null || !c.regular()) {
                 completion.accept(new OverwriteCapture(false, false, null));
@@ -2474,7 +2488,7 @@ final class HistoryCoordinator {
         Path file = files.get(index);
         // Looked at off the FX thread (PERF-01, Pauta 6.2.0): a symbolic link, or a file that is already gone, has no
         // text for Local History to hold.
-        com.editora.perf.OffFx.then("history-capture", () -> Files.isRegularFile(file), regular -> {
+        OffFx.then("history-capture", () -> Files.isRegularFile(file), regular -> {
             if (!regular.or(false)) {
                 captureNextBeforeDelete(files, index + 1, completion);
                 return;
@@ -2633,14 +2647,14 @@ final class HistoryCoordinator {
         List<HistoryRevision> recent = HistoryQueries.recent(recentIndex(), 200);
         List<String> paths =
                 recent.stream().map(HistoryRevision::path).distinct().toList();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "history-look",
                 () -> {
-                    Map<String, Boolean> gone = new java.util.HashMap<>();
+                    Map<String, Boolean> gone = new HashMap<>();
                     paths.forEach(p -> gone.put(p, isGone(p)));
                     return gone;
                 },
-                looked -> showRecentChanges(new java.util.HashMap<>(looked.or(Map.of()))));
+                looked -> showRecentChanges(new HashMap<>(looked.or(Map.of()))));
     }
 
     private void showRecentChanges(Map<String, Boolean> gone) {
@@ -2738,7 +2752,7 @@ final class HistoryCoordinator {
             return;
         }
         // still there? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then("history-look", () -> Files.exists(file), there -> {
+        OffFx.then("history-look", () -> Files.exists(file), there -> {
             if (!there.or(false)) {
                 Path parent = file.getParent();
                 if (parent != null) {

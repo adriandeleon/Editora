@@ -1,25 +1,34 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanBinding;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -27,11 +36,14 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import atlantafx.base.theme.Styles;
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.snippet.SnippetManager;
 import com.editora.snippet.SnippetManager.Entry;
 import com.editora.snippet.SnippetManager.Problem;
 import com.editora.snippet.SnippetManager.Source;
+import com.editora.text.LanguageRegistry;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -130,8 +142,8 @@ final class SnippetsEditor {
      * The languages the picker offers: {@code global}, then every language that has snippets or that Editora
      * knows — a language with no snippets yet used to be unreachable from here. Pure.
      */
-    static List<String> languages(List<String> withSnippets, java.util.Collection<String> known) {
-        java.util.TreeSet<String> rest = new java.util.TreeSet<>(known);
+    static List<String> languages(List<String> withSnippets, Collection<String> known) {
+        TreeSet<String> rest = new TreeSet<>(known);
         rest.addAll(withSnippets);
         rest.remove("global");
         List<String> out = new ArrayList<>();
@@ -157,7 +169,7 @@ final class SnippetsEditor {
         ComboBox<String> languageBox = new ComboBox<>(FXCollections.observableArrayList(
                 manager == null
                         ? List.of("global")
-                        : languages(manager.languagesWithSnippets(), com.editora.text.LanguageRegistry.names())));
+                        : languages(manager.languagesWithSnippets(), LanguageRegistry.names())));
         languageBox.setValue(language);
 
         TextField filter = new TextField();
@@ -196,7 +208,7 @@ final class SnippetsEditor {
         Label clash = wrapped("settings-hint");
 
         // The form's texts now, and as they were when the selected row was loaded (or last committed).
-        java.util.function.Supplier<List<String>> formText =
+        Supplier<List<String>> formText =
                 () -> List.of(name.getText(), prefix.getText(), description.getText(), body.getText());
         List<List<String>> loaded = new ArrayList<>(List.of(formText.get()));
 
@@ -379,7 +391,7 @@ final class SnippetsEditor {
         Button add = FocusCommands.press(new Button(tr("settings.snippet.add")), "settings.addSnippet");
         add.setOnAction(e -> {
             // The file is keyed by name: a second "New Snippet" would replace the first on disk.
-            java.util.Set<String> taken = new java.util.HashSet<>();
+            Set<String> taken = new HashSet<>();
             for (Entry other : items) {
                 taken.add(other.name());
             }
@@ -452,7 +464,7 @@ final class SnippetsEditor {
                 list,
                 ListRowCommands.copyRow(list, () -> ListRowCommands.selectedText(list, Entry::name)),
                 ListRowCommands.buttonRow(list, ListRowCommands.TOGGLE, toggle, null),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(list, ListRowCommands.REMOVE, remove, null)));
         WrapRow buttons = new WrapRow(6, 6, add, remove, toggle);
         // The picker shares the list's width: boxed with a 130px label column it was squeezed to an arrow.
@@ -497,7 +509,7 @@ final class SnippetsEditor {
         }
     }
 
-    private javafx.beans.binding.BooleanBinding fileBroken(Label problem) {
+    private BooleanBinding fileBroken(Label problem) {
         return Bindings.createBooleanBinding(() -> fileProblem != null, problem.textProperty());
     }
 
@@ -535,14 +547,14 @@ final class SnippetsEditor {
     }
 
     /** What saving from here loses in {@code file}: its comments. */
-    static String commentsLostMessage(java.nio.file.Path file) {
+    static String commentsLostMessage(Path file) {
         return tr("settings.snippet.commentsLost", String.valueOf(file.getFileName()));
     }
 
     /** Marks {@code field} red with {@code why} as its tooltip and accessible help, or clears that when null. */
     private static void flag(TextField field, @Nullable String why) {
-        field.pseudoClassStateChanged(atlantafx.base.theme.Styles.STATE_DANGER, why != null);
-        field.setTooltip(why == null ? null : com.editora.editor.ControlNames.tooltip(why));
+        field.pseudoClassStateChanged(Styles.STATE_DANGER, why != null);
+        field.setTooltip(why == null ? null : ControlNames.tooltip(why));
         field.setAccessibleHelp(why);
     }
 
@@ -566,7 +578,7 @@ final class SnippetsEditor {
             UiZoom.minWidth(r, SettingRowPane.FIELD_MIN_WIDTH);
         }
         if (field instanceof CodeArea) { // a tall body would otherwise centre its label
-            GridPane.setValignment(l, javafx.geometry.VPos.TOP);
+            GridPane.setValignment(l, VPos.TOP);
         }
     }
 

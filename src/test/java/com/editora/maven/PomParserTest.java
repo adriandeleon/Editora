@@ -1,7 +1,10 @@
 package com.editora.maven;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -258,13 +261,13 @@ class PomParserTest {
 
     @Test
     void aPomSavedWithAUtf8ByteOrderMarkParses(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        byte[] xml = MINIMAL.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] xml = MINIMAL.getBytes(StandardCharsets.UTF_8);
         byte[] withBom = new byte[xml.length + 3];
         withBom[0] = (byte) 0xEF;
         withBom[1] = (byte) 0xBB;
         withBom[2] = (byte) 0xBF;
         System.arraycopy(xml, 0, withBom, 3, xml.length);
-        Path pom = java.nio.file.Files.write(dir.resolve("pom.xml"), withBom);
+        Path pom = Files.write(dir.resolve("pom.xml"), withBom);
 
         assertEquals("demo", PomParser.parseFile(pom).artifactId(), "a BOM is not \"content in prolog\"");
     }
@@ -280,8 +283,7 @@ class PomParserTest {
                   <name>Café</name>
                 </project>
                 """;
-        Path pom = java.nio.file.Files.write(
-                dir.resolve("pom.xml"), xml.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+        Path pom = Files.write(dir.resolve("pom.xml"), xml.getBytes(StandardCharsets.ISO_8859_1));
 
         PomModel model = PomParser.parseFile(pom); // 0xE4 / 0xE9 are not valid UTF-8: this used to throw
         assertEquals("demo", model.artifactId());
@@ -300,7 +302,7 @@ class PomParserTest {
                 <!DOCTYPE project [<!ENTITY x SYSTEM "file:///etc/passwd">]>
                 <project><artifactId>&x;</artifactId></project>
                 """;
-        Path pom = java.nio.file.Files.writeString(dir.resolve("pom.xml"), xxe);
+        Path pom = Files.writeString(dir.resolve("pom.xml"), xxe);
         assertThrows(PomParseException.class, () -> PomParser.parseFile(pom));
     }
 
@@ -329,7 +331,7 @@ class PomParserTest {
                 """);
         assertEquals("multi", m.parent().artifactId());
         assertEquals("../parent/pom.xml", m.parent().relativePath());
-        assertEquals(java.util.Map.of("a", "1", "b", "${a}.2"), m.properties());
+        assertEquals(Map.of("a", "1", "b", "${a}.2"), m.properties());
         assertEquals(1, m.managedPlugins().size());
         assertEquals("maven-enforcer-plugin", m.managedPlugins().get(0).artifactId());
         assertEquals(List.of(), m.plugins(), "a managed plugin is not a declared one");

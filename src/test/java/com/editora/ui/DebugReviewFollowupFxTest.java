@@ -4,13 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.event.ActionEvent;
 import javafx.scene.Scene;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TreeItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+import com.editora.dap.ConsoleEvaluation;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.EditorBuffer;
@@ -68,8 +71,8 @@ class DebugReviewFollowupFxTest {
                 cb.accept(List.of());
             }
 
-            public void evaluate(String expression, int frameId, Consumer<com.editora.dap.ConsoleEvaluation> cb) {
-                cb.accept(com.editora.dap.ConsoleEvaluation.value("val"));
+            public void evaluate(String expression, int frameId, Consumer<ConsoleEvaluation> cb) {
+                cb.accept(ConsoleEvaluation.value("val"));
             }
 
             public void evaluateWatch(String expression, int frameId, Consumer<DapModels.EvalResult> cb) {
@@ -134,7 +137,7 @@ class DebugReviewFollowupFxTest {
 
                 // Closed, Up/Down are the history again.
                 eval.setText("count");
-                eval.fireEvent(new javafx.event.ActionEvent());
+                eval.fireEvent(new ActionEvent());
                 eval.setText("x");
                 eval.fireEvent(key(KeyCode.UP, false, false));
                 eval.fireEvent(new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.UP, false, false, false, false));
@@ -220,7 +223,7 @@ class DebugReviewFollowupFxTest {
             b.setLanguageOverride("java");
             b.getArea().replaceText("names.size();\nint total = big.length;\nlog(msg);\n");
             Stage stage = new Stage();
-            stage.setScene(new Scene(new javafx.scene.layout.VBox(b.getNode()), 800, 400));
+            stage.setScene(new Scene(new VBox(b.getNode()), 800, 400));
             stage.show();
             return new Object[] {b, stage, new DebugValuePopup(values)};
         });
@@ -279,7 +282,7 @@ class DebugReviewFollowupFxTest {
                 assertEquals("total = 14", popup.line().getText());
                 assertFalse(popup.tree().getParent() != null, "no tree for a plain value");
 
-                // A String shows its whole text, not the String class's fields (review 2, C105).
+                // A String shows its whole text, not the String class's fields.
                 area.moveTo(area.getText().indexOf("log(msg)") + "log(m".length());
                 assertTrue(b.showDebugValueAtCaret(), "Show Value finds msg");
                 assertTrue(popup.isShowing(), "the popup shows the text");

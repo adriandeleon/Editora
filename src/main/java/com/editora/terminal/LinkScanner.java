@@ -1,5 +1,6 @@
 package com.editora.terminal;
 
+import java.util.Locale;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
@@ -120,7 +121,7 @@ public final class LinkScanner {
     private static @Nullable String schemeOf(String token) {
         int colon = token.indexOf(':');
         if (colon <= 0 || colon + 1 >= token.length()) return null;
-        String scheme = token.substring(0, colon).toLowerCase(java.util.Locale.ROOT);
+        String scheme = token.substring(0, colon).toLowerCase(Locale.ROOT);
         for (int i = 0; i < scheme.length(); i++) {
             if (!Character.isLetter(scheme.charAt(i))) return null;
         }

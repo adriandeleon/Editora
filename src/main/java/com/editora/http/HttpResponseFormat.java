@@ -2,6 +2,7 @@ package com.editora.http;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.util.Locale;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
@@ -62,7 +63,7 @@ public final class HttpResponseFormat {
 
     /** File extension (with leading dot) to save a response body under, inferred from its content type. */
     public static String extensionFor(String contentType) {
-        String ct = contentType == null ? "" : contentType.toLowerCase(java.util.Locale.ROOT);
+        String ct = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT);
         if (ct.contains("ndjson") || ct.contains("jsonl") || ct.contains("json-lines")) {
             return ".jsonl"; // application/x-ndjson, application/jsonl: a value per line, saved as written
         }
@@ -130,9 +131,7 @@ public final class HttpResponseFormat {
         if (body == null) {
             return "";
         }
-        if (contentType != null
-                && contentType.toLowerCase(java.util.Locale.ROOT).contains("json")
-                && !body.isBlank()) {
+        if (contentType != null && contentType.toLowerCase(Locale.ROOT).contains("json") && !body.isBlank()) {
             try {
                 return reindentJson(body, limit);
             } catch (Exception e) {
@@ -251,8 +250,6 @@ public final class HttpResponseFormat {
             return bytes + " B";
         }
         double kb = bytes / 1024.0;
-        return kb < 1024
-                ? String.format(java.util.Locale.ROOT, "%.1f KB", kb)
-                : String.format(java.util.Locale.ROOT, "%.1f MB", kb / 1024);
+        return kb < 1024 ? String.format(Locale.ROOT, "%.1f KB", kb) : String.format(Locale.ROOT, "%.1f MB", kb / 1024);
     }
 }

@@ -1,6 +1,29 @@
 package com.editora.lsp;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.eclipse.lsp4j.DiagnosticRegistrationOptions;
+import org.eclipse.lsp4j.MessageParams;
+import org.eclipse.lsp4j.MessageType;
+import org.eclipse.lsp4j.ProgressParams;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
+import org.eclipse.lsp4j.Registration;
+import org.eclipse.lsp4j.RegistrationParams;
+import org.eclipse.lsp4j.SemanticTokensLegend;
+import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions;
 import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.WorkDoneProgressBegin;
+import org.eclipse.lsp4j.WorkDoneProgressEnd;
+import org.eclipse.lsp4j.WorkDoneProgressNotification;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 
 /**
  * Test-only bridge exposing {@code com.editora.lsp}'s package-private test seams to tests in other packages
@@ -22,13 +45,12 @@ public final class LspTestHooks {
      * language server. Without this a coordinator test would fork whatever happens to be installed on the
      * machine running it.
      */
-    public static java.util.List<FakeLanguageServer> useFakeSessions(LspManager manager) {
+    public static List<FakeLanguageServer> useFakeSessions(LspManager manager) {
         return useFakeSessions(manager, caps());
     }
 
-    public static java.util.List<FakeLanguageServer> useFakeSessions(
-            LspManager manager, ServerCapabilities capabilities) {
-        java.util.List<FakeLanguageServer> created = new java.util.concurrent.CopyOnWriteArrayList<>();
+    public static List<FakeLanguageServer> useFakeSessions(LspManager manager, ServerCapabilities capabilities) {
+        List<FakeLanguageServer> created = new CopyOnWriteArrayList<>();
         manager.setSessionStarterForTest(session -> {
             FakeLanguageServer fake = new FakeLanguageServer();
             created.add(fake);
@@ -41,9 +63,9 @@ public final class LspTestHooks {
      * As {@link #useFakeSessions(LspManager, ServerCapabilities)}, with each fake also answering the custom
      * {@code java/…} requests and notifications (which otherwise go to a launcher a fake session has not got).
      */
-    public static java.util.List<FakeLanguageServer> useFakeSessionsWithRawRequests(
+    public static List<FakeLanguageServer> useFakeSessionsWithRawRequests(
             LspManager manager, ServerCapabilities capabilities) {
-        java.util.List<FakeLanguageServer> created = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<FakeLanguageServer> created = new CopyOnWriteArrayList<>();
         manager.setSessionStarterForTest(session -> {
             FakeLanguageServer fake = new FakeLanguageServer();
             created.add(fake);
@@ -58,24 +80,22 @@ public final class LspTestHooks {
      * as a real server is: what a session sends is encoded and written on its writer thread and read by LSP4J on the
      * fake's side. The fake hears each message on LSP4J's thread, a moment after it is sent.
      */
-    public static java.util.List<FakeLanguageServer> useWiredFakeSessions(
-            LspManager manager, ServerCapabilities capabilities) {
-        java.util.List<FakeLanguageServer> created = new java.util.concurrent.CopyOnWriteArrayList<>();
+    public static List<FakeLanguageServer> useWiredFakeSessions(LspManager manager, ServerCapabilities capabilities) {
+        List<FakeLanguageServer> created = new CopyOnWriteArrayList<>();
         manager.setSessionStarterForTest(session -> {
             FakeLanguageServer fake = new FakeLanguageServer();
             created.add(fake);
             try {
                 session.attachWiredForTest(fake, capabilities);
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
         });
         return created;
     }
 
     /** Plays the server serving {@code serving} publishing {@code params} (for any file of its project). */
-    public static void publishDiagnostics(
-            LspManager manager, java.nio.file.Path serving, org.eclipse.lsp4j.PublishDiagnosticsParams params) {
+    public static void publishDiagnostics(LspManager manager, Path serving, PublishDiagnosticsParams params) {
         manager.sessionForTest(serving).publishDiagnostics(params);
     }
 
@@ -85,13 +105,12 @@ public final class LspTestHooks {
     }
 
     /** Opens a question from {@code file}'s server (an import to choose), answered when the result completes. */
-    public static java.util.concurrent.CompletableFuture<Object> openQuestion(
-            LspManager manager, java.nio.file.Path file) {
-        return manager.sessionForTest(file).askForTest(new java.util.concurrent.CompletableFuture<>());
+    public static CompletableFuture<Object> openQuestion(LspManager manager, Path file) {
+        return manager.sessionForTest(file).askForTest(new CompletableFuture<>());
     }
 
     /** The document URI the manager sends for {@code file}. */
-    public static String uri(java.nio.file.Path file) {
+    public static String uri(Path file) {
         return DocumentUris.of(file);
     }
 
@@ -99,25 +118,24 @@ public final class LspTestHooks {
      * Plays the server serving {@code file} having started on a folder that was not trusted (see {@link
      * UntrustedBuilds}): jdtls with its imports off and a build it did not load, any other gated server untrusted.
      */
-    public static void startedUntrusted(LspManager manager, java.nio.file.Path file, boolean buildPresent) {
+    public static void startedUntrusted(LspManager manager, Path file, boolean buildPresent) {
         LanguageServerSession s = manager.sessionForTest(file);
         boolean importsOff = UntrustedBuilds.importsOff(s.serverId(), false);
         s.setStartTrust(false, importsOff, buildPresent);
     }
 
     /** The project root of the server serving {@code file}. */
-    public static java.nio.file.Path sessionRoot(LspManager manager, java.nio.file.Path file) {
+    public static Path sessionRoot(LspManager manager, Path file) {
         return manager.sessionForTest(file).root();
     }
 
     /** Plays the server serving {@code file} logging an error ({@code window/logMessage}). */
-    public static void logError(LspManager manager, java.nio.file.Path file, String message) {
-        manager.sessionForTest(file)
-                .logMessage(new org.eclipse.lsp4j.MessageParams(org.eclipse.lsp4j.MessageType.Error, message));
+    public static void logError(LspManager manager, Path file, String message) {
+        manager.sessionForTest(file).logMessage(new MessageParams(MessageType.Error, message));
     }
 
     /** Plays jdtls's {@code language/status} Error for {@code file}'s server: an import that threw. */
-    public static void statusError(LspManager manager, java.nio.file.Path file, String message) {
+    public static void statusError(LspManager manager, Path file, String message) {
         LanguageServerSession.LanguageStatus status = new LanguageServerSession.LanguageStatus();
         status.type = "Error";
         status.message = message;
@@ -125,14 +143,14 @@ public final class LspTestHooks {
     }
 
     /** Plays jdtls's SourceInvalidated event for {@code file}'s server: the libraries at {@code roots} got sources. */
-    public static void sourceInvalidated(LspManager manager, java.nio.file.Path file, String... roots) {
+    public static void sourceInvalidated(LspManager manager, Path file, String... roots) {
         LanguageServerSession.LanguageEventNotification event = new LanguageServerSession.LanguageEventNotification();
         event.eventType = 500.0; // gson reads a JSON number into an Object as a double
-        java.util.Map<String, Object> paths = new java.util.LinkedHashMap<>();
+        Map<String, Object> paths = new LinkedHashMap<>();
         for (String r : roots) {
             paths.put(r, Boolean.TRUE);
         }
-        event.data = java.util.Map.of("affectedRootPaths", paths);
+        event.data = Map.of("affectedRootPaths", paths);
         manager.sessionForTest(file).languageEventNotification(event);
     }
 
@@ -145,17 +163,17 @@ public final class LspTestHooks {
     }
 
     /** Plays the server serving {@code file} dying on its own — a crash, not a shutdown the editor asked for. */
-    public static void simulateServerDeath(LspManager manager, java.nio.file.Path file) {
+    public static void simulateServerDeath(LspManager manager, Path file) {
         manager.sessionForTest(file).simulateServerDeathForTest();
     }
 
     /** Plays the server serving {@code file} dying before it was ever ready, having written {@code stderr} first. */
-    public static void simulateStartupDeath(LspManager manager, java.nio.file.Path file, String stderr) {
+    public static void simulateStartupDeath(LspManager manager, Path file, String stderr) {
         manager.sessionForTest(file).simulateStartupDeathForTest(stderr);
     }
 
     /** Plays a server's {@code workspace/…/refresh} request of {@code kind} for {@code file}'s session. */
-    public static void refresh(LspManager manager, java.nio.file.Path file, String kind) {
+    public static void refresh(LspManager manager, Path file, String kind) {
         LanguageServerSession session = manager.sessionForTest(file);
         switch (kind) {
             case "diagnostics" -> session.refreshDiagnostics();
@@ -168,19 +186,16 @@ public final class LspTestHooks {
     }
 
     /** Plays a server's {@code $/progress} begin (a title) or end (a null title) for {@code file}'s session. */
-    public static void progress(LspManager manager, java.nio.file.Path file, String beginTitle) {
-        org.eclipse.lsp4j.WorkDoneProgressNotification value;
+    public static void progress(LspManager manager, Path file, String beginTitle) {
+        WorkDoneProgressNotification value;
         if (beginTitle == null) {
-            value = new org.eclipse.lsp4j.WorkDoneProgressEnd();
+            value = new WorkDoneProgressEnd();
         } else {
-            var begin = new org.eclipse.lsp4j.WorkDoneProgressBegin();
+            var begin = new WorkDoneProgressBegin();
             begin.setTitle(beginTitle);
             value = begin;
         }
-        manager.sessionForTest(file)
-                .notifyProgress(new org.eclipse.lsp4j.ProgressParams(
-                        org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft("token"),
-                        org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(value)));
+        manager.sessionForTest(file).notifyProgress(new ProgressParams(Either.forLeft("token"), Either.forLeft(value)));
     }
 
     /** The command the manager is configured to launch for {@code serverId} — what {@code configure} was given. */
@@ -189,24 +204,23 @@ public final class LspTestHooks {
     }
 
     /** The argv the session serving {@code file} was launched with. */
-    public static java.util.List<String> launchCommand(LspManager manager, java.nio.file.Path file) {
+    public static List<String> launchCommand(LspManager manager, Path file) {
         LanguageServerSession session = manager.sessionForTest(file);
-        return session == null ? java.util.List.of() : session.command();
+        return session == null ? List.of() : session.command();
     }
 
     /** Plays the server side of a dynamic registration ({@code client/registerCapability}) for {@code file}. */
-    public static void registerCapability(LspManager manager, java.nio.file.Path file, String method) {
+    public static void registerCapability(LspManager manager, Path file, String method) {
         manager.sessionForTest(file)
-                .registerCapability(new org.eclipse.lsp4j.RegistrationParams(
-                        java.util.List.of(new org.eclipse.lsp4j.Registration("test-" + method, method))));
+                .registerCapability(new RegistrationParams(List.of(new Registration("test-" + method, method))));
     }
 
     /** Plays jdtls's {@code language/status} notification (for instance {@code ServiceReady}) for {@code file}. */
-    public static void languageStatus(LspManager manager, java.nio.file.Path file, String type) {
+    public static void languageStatus(LspManager manager, Path file, String type) {
         languageStatus(manager, file, type, null);
     }
 
-    public static void languageStatus(LspManager manager, java.nio.file.Path file, String type, String message) {
+    public static void languageStatus(LspManager manager, Path file, String type, String message) {
         var status = new LanguageServerSession.LanguageStatus();
         status.type = type;
         status.message = message;
@@ -214,7 +228,7 @@ public final class LspTestHooks {
     }
 
     /** Plays a server's {@code workspace/semanticTokens/refresh} request for {@code file}'s session. */
-    public static void refreshSemanticTokens(LspManager manager, java.nio.file.Path file) {
+    public static void refreshSemanticTokens(LspManager manager, Path file) {
         manager.sessionForTest(file).refreshSemanticTokens();
     }
 
@@ -222,13 +236,12 @@ public final class LspTestHooks {
      *  tokens (jdtls's shape: no range requests), inlay hints, symbols and highlights. */
     public static ServerCapabilities refreshableCaps() {
         var caps = caps();
-        caps.setDiagnosticProvider(new org.eclipse.lsp4j.DiagnosticRegistrationOptions());
+        caps.setDiagnosticProvider(new DiagnosticRegistrationOptions());
         caps.setFoldingRangeProvider(true);
         caps.setInlayHintProvider(true);
-        var tokens = new org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions();
-        tokens.setLegend(
-                new org.eclipse.lsp4j.SemanticTokensLegend(java.util.List.of("variable"), java.util.List.of()));
-        tokens.setFull(org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(true));
+        var tokens = new SemanticTokensWithRegistrationOptions();
+        tokens.setLegend(new SemanticTokensLegend(List.of("variable"), List.of()));
+        tokens.setFull(Either.forLeft(true));
         caps.setSemanticTokensProvider(tokens);
         return caps;
     }
@@ -240,21 +253,18 @@ public final class LspTestHooks {
     }
 
     /** Real-server launch for opt-in Gradle probes with a Gradle-compatible JVM. */
-    public static void useLiveGradleServer(
-            LspManager manager, String command, java.nio.file.Path workspace, String gradleJava) {
+    public static void useLiveGradleServer(LspManager manager, String command, Path workspace, String gradleJava) {
         manager.setSessionStarterForTest(session -> Thread.ofVirtual().start(() -> {
-            var options = new java.util.HashMap<>(ServerInitOptions.javaInitOptions(java.util.List.of()));
+            var options = new HashMap<>(ServerInitOptions.javaInitOptions(List.of()));
             if (gradleJava != null) {
                 @SuppressWarnings("unchecked")
-                var settings = (java.util.Map<String, Object>) options.get("settings");
+                var settings = (Map<String, Object>) options.get("settings");
                 @SuppressWarnings("unchecked")
-                var javaSettings = new java.util.HashMap<>((java.util.Map<String, Object>) settings.get("java"));
-                javaSettings.put(
-                        "import",
-                        java.util.Map.of("gradle", java.util.Map.of("java", java.util.Map.of("home", gradleJava))));
-                options.put("settings", java.util.Map.of("java", javaSettings));
+                var javaSettings = new HashMap<>((Map<String, Object>) settings.get("java"));
+                javaSettings.put("import", Map.of("gradle", Map.of("java", Map.of("home", gradleJava))));
+                options.put("settings", Map.of("java", javaSettings));
             }
-            session.configureStart(java.util.List.of(command, "-data", workspace.toString()), () -> options);
+            session.configureStart(List.of(command, "-data", workspace.toString()), () -> options);
             session.start();
         }));
     }

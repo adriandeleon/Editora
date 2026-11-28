@@ -1,11 +1,13 @@
 package com.editora.dap;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -132,7 +134,7 @@ class DebugAdapterLocatorTest {
 
     @Test
     void locateJsDebugIgnoresVsCodeExtensionFolders(@TempDir Path home) throws IOException {
-        // VS Code's js-debug has no dapDebugServer.js; a file of that name there is not looked for (review D14).
+        // VS Code's js-debug has no dapDebugServer.js; a file of that name there is not looked for.
         Path ext = home.resolve(".vscode/extensions/ms-vscode.js-debug-1.96.0/src");
         Files.createDirectories(ext);
         Files.createFile(ext.resolve("dapDebugServer.js"));
@@ -257,22 +259,20 @@ class DebugAdapterLocatorTest {
 
     /**
      * Install: Java Language Support puts java-debug in this launch's config folder, which --config-dir or
-     * EDITORA_CONFIG_DIR moves away from ~/.editora: it was never found there (review A8).
+     * EDITORA_CONFIG_DIR moves away from ~/.editora: it was never found there.
      */
     @Test
-    void theJarInstalledIntoThisLaunchsConfigFolderIsFound(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+    void theJarInstalledIntoThisLaunchsConfigFolderIsFound(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
-        java.nio.file.Path home = java.nio.file.Files.createDirectories(dir.resolve("home"));
-        java.nio.file.Path config = dir.resolve("custom-config");
-        java.nio.file.Path jar = java.nio.file.Files.createDirectories(config.resolve("plugins/dap/java"))
+        Path home = Files.createDirectories(dir.resolve("home"));
+        Path config = dir.resolve("custom-config");
+        Path jar = Files.createDirectories(config.resolve("plugins/dap/java"))
                 .resolve("com.microsoft.java.debug.plugin-0.53.2.jar");
-        java.nio.file.Files.writeString(jar, "jar");
+        Files.writeString(jar, "jar");
         try {
-            org.junit.jupiter.api.Assertions.assertTrue(
-                    DebugAdapterLocator.locate("", home).isEmpty());
+            Assertions.assertTrue(DebugAdapterLocator.locate("", home).isEmpty());
             DebugAdapterLocator.setEditoraConfigDir(config);
-            org.junit.jupiter.api.Assertions.assertEquals(
-                    java.util.Optional.of(jar), DebugAdapterLocator.locate("", home));
+            Assertions.assertEquals(Optional.of(jar), DebugAdapterLocator.locate("", home));
         } finally {
             DebugAdapterLocator.setEditoraConfigDir(null);
         }
@@ -280,23 +280,23 @@ class DebugAdapterLocatorTest {
 
     /** Installed is not "switched on": with debugging off Install re-downloaded a plugin that was there (A6). */
     @Test
-    void anInstalledPluginCountsAsInstalledWhileDebuggingIsOff(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+    void anInstalledPluginCountsAsInstalledWhileDebuggingIsOff(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
-        java.nio.file.Path jar = dir.resolve("com.microsoft.java.debug.plugin-0.53.2.jar");
-        java.nio.file.Files.writeString(jar, "jar");
+        Path jar = dir.resolve("com.microsoft.java.debug.plugin-0.53.2.jar");
+        Files.writeString(jar, "jar");
         DapManager dap = new DapManager(null);
         dap.configure(false, jar.toString());
-        org.junit.jupiter.api.Assertions.assertFalse(dap.isAdapterAvailable(), "switched off");
-        org.junit.jupiter.api.Assertions.assertTrue(dap.isJavaDebugInstalled(), "but installed");
+        Assertions.assertFalse(dap.isAdapterAvailable(), "switched off");
+        Assertions.assertTrue(dap.isJavaDebugInstalled(), "but installed");
         dap.configure(false, dir.resolve("nothing.jar").toString());
-        org.junit.jupiter.api.Assertions.assertFalse(dap.isJavaDebugInstalled());
+        Assertions.assertFalse(dap.isJavaDebugInstalled());
         dap.setServerProvidesJavaDebug(true);
-        org.junit.jupiter.api.Assertions.assertTrue(dap.isJavaDebugInstalled(), "a jdtls that ships it");
+        Assertions.assertTrue(dap.isJavaDebugInstalled(), "a jdtls that ships it");
     }
 
     @Test
     void codelldbIsFoundAsConfiguredInEditorasInstallOrInVsCodesNewestExtension(@TempDir Path dir) throws Exception {
-        boolean windows = java.io.File.pathSeparatorChar == ';';
+        boolean windows = File.pathSeparatorChar == ';';
         String exe = windows ? "codelldb.exe" : "codelldb";
         Path home = Files.createDirectories(dir.resolve("home"));
         assertTrue(DebugAdapterLocator.locateCodelldb("", home).isEmpty());

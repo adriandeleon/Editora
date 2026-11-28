@@ -1,15 +1,25 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import javafx.animation.PauseTransition;
 import javafx.util.Duration;
 
+import com.editora.agent.AcpAgentRegistry;
+import com.editora.ai.AiClient;
+import com.editora.ai.AiEndpoints;
 import com.editora.ai.AiProvider;
 import com.editora.ai.AiRequests;
 import com.editora.ai.AiService;
 import com.editora.ai.AiStop;
+import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
@@ -58,7 +68,7 @@ final class AiCoordinator {
     private final CoordinatorHost host;
     private final Ops ops;
     /** One HTTP client for the three services below: they differ in what they cancel, not in where they connect. */
-    private final com.editora.ai.AiClient client = new com.editora.ai.AiClient();
+    private final AiClient client = new AiClient();
 
     private final AiService service = new AiService(client);
     /** Inline completion streams on its own service so it can never cancel (or be cancelled by) an
@@ -177,7 +187,7 @@ final class AiCoordinator {
                 AiRequests.completionSystem(),
                 AiRequests.completionUser(language, prefix, suffix),
                 AiRequests.COMPLETION_MAX_TOKENS,
-                java.util.List.of("\n"),
+                List.of("\n"),
                 new AiService.Callbacks() {
                     @Override
                     public void onText(String delta) {
@@ -215,7 +225,7 @@ final class AiCoordinator {
     /** The configured endpoint, or the provider's default (Anthropic's API / LM Studio's local port). */
     private String endpoint() {
         String configured = host.settings().getAiEndpointFor(provider());
-        return com.editora.ai.AiEndpoints.resolve(provider(), configured);
+        return AiEndpoints.resolve(provider(), configured);
     }
 
     /** {@code ai.cancel}: drop the in-flight generation. */
@@ -397,8 +407,7 @@ final class AiCoordinator {
                                 busy = false;
                                 // The document stores CRLF as one newline: the selection below is measured on the LF
                                 // form.
-                                String replacement =
-                                        com.editora.editops.LineEndings.toLf(AiRequests.stripCodeFence(out.toString()));
+                                String replacement = LineEndings.toLf(AiRequests.stripCodeFence(out.toString()));
                                 // Only a whole, non-empty answer may replace the selection: a reply cut off at the
                                 // output limit or by a closed connection is the start of a rewrite, not a rewrite.
                                 if (!usable(stopReason, replacement)) {
@@ -435,9 +444,9 @@ final class AiCoordinator {
         }
     }
 
-    private java.util.List<String> codexCommand() {
-        return com.editora.agent.AcpAgentRegistry.commandFor(
-                "codex", java.util.Map.of("codex", host.settings().getCodexAgentCommand()));
+    private List<String> codexCommand() {
+        return AcpAgentRegistry.commandFor(
+                "codex", Map.of("codex", host.settings().getCodexAgentCommand()));
     }
 
     private String connectionSignature() {
@@ -543,7 +552,7 @@ final class AiCoordinator {
     }
 
     /** How long a finished connection check answers for the same provider/endpoint/key/model. */
-    static final long CHECK_REUSE_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(3);
+    static final long CHECK_REUSE_NANOS = TimeUnit.MINUTES.toNanos(3);
 
     /** A finished check: what it checked ({@link #connectionSignature}), its answer, and when (nanoTime). */
     private record CheckResult(String signature, boolean ok, String message, long at) {}
@@ -551,8 +560,7 @@ final class AiCoordinator {
     private @Nullable CheckResult lastCheck;
 
     /** Callers waiting on the request in flight for each signature: a second caller joins, no new request. */
-    private final java.util.Map<String, java.util.List<java.util.function.BiConsumer<Boolean, String>>> pending =
-            new java.util.HashMap<>();
+    private final Map<String, List<BiConsumer<Boolean, String>>> pending = new HashMap<>();
 
     /**
      * Runs a live connection check for the configured provider/endpoint/key/model and delivers
@@ -560,7 +568,7 @@ final class AiCoordinator {
      * with the error otherwise. Reports the gate state (disabled / no key) without a network call. A check
      * already in flight for the same configuration is joined rather than repeated.
      */
-    void checkConnection(java.util.function.BiConsumer<Boolean, String> onResult) {
+    void checkConnection(BiConsumer<Boolean, String> onResult) {
         checkConnection(true, onResult);
     }
 
@@ -569,7 +577,7 @@ final class AiCoordinator {
      * configuration that finished within {@link #CHECK_REUSE_NANOS} answers without a request — what the
      * Settings page uses when it is shown, so opening it does not spend a request each time.
      */
-    void checkConnection(boolean fresh, java.util.function.BiConsumer<Boolean, String> onResult) {
+    void checkConnection(boolean fresh, BiConsumer<Boolean, String> onResult) {
         if (!isEnabled()) {
             onResult.accept(false, disabledReason());
             return;
@@ -592,9 +600,9 @@ final class AiCoordinator {
             waiting.add(onResult);
             return;
         }
-        waiting = new java.util.ArrayList<>(java.util.List.of(onResult));
+        waiting = new ArrayList<>(List.of(onResult));
         pending.put(signature, waiting);
-        java.util.function.Consumer<AiService.Ping> result = ping -> {
+        Consumer<AiService.Ping> result = ping -> {
             var callers = pending.remove(signature);
             String message = ping.ok() ? tr("settings.ai.connected") : ping.message();
             lastCheck = new CheckResult(signature, ping.ok(), message, System.nanoTime());

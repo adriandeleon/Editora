@@ -2,8 +2,12 @@ package com.editora.ui;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
 
+import javafx.scene.Node;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.Region;
@@ -89,7 +93,7 @@ class SettingsMinWidthFxTest {
             });
             // the resize reaches the scene on a later pulse
             Await.holdsWithin(() -> onFx(() -> stage.getScene().getWidth()) >= 1099, Duration.ofSeconds(2));
-            java.util.Map<String, Double> rightEdge = new java.util.LinkedHashMap<>();
+            Map<String, Double> rightEdge = new LinkedHashMap<>();
             for (String page : List.of("INTERFACE", "MCP", "EDITOR", "SEARCH")) { // long, short, long, short
                 FxTestSupport.drainFx();
                 FxTestSupport.runOnFx(() -> {
@@ -102,7 +106,7 @@ class SettingsMinWidthFxTest {
                     }
                     stage.getScene().getRoot().applyCss();
                     stage.getScene().getRoot().layout(); // one pass: the edge must not wait on the scrollbar
-                    javafx.scene.Node card = stage.getScene().getRoot().lookup(".settings-page .settings-card");
+                    Node card = stage.getScene().getRoot().lookup(".settings-page .settings-card");
                     rightEdge.put(
                             page, card.localToScene(card.getBoundsInLocal()).getMaxX());
                 });
@@ -116,7 +120,7 @@ class SettingsMinWidthFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

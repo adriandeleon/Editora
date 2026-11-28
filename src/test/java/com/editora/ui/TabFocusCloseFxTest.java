@@ -1,9 +1,14 @@
 package com.editora.ui;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.Callable;
 
 import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
@@ -63,19 +68,16 @@ class TabFocusCloseFxTest {
 
     /** {@link #focusOwner()}, called on the FX thread. */
     private Node focusOwnerNow() {
-        return ((javafx.stage.Stage) FxTestSupport.field(fx.controller, "stage"))
-                .getScene()
-                .getFocusOwner();
+        return ((Stage) FxTestSupport.field(fx.controller, "stage")).getScene().getFocusOwner();
     }
 
     /** The window's focus owner (its scene, not an editor's, which a split moves between groups). */
     private Node focusOwner() throws Exception {
-        return FxTestSupport.callOnFx(() -> ((javafx.stage.Stage) FxTestSupport.field(fx.controller, "stage"))
-                .getScene()
-                .getFocusOwner());
+        return FxTestSupport.callOnFx(() ->
+                ((Stage) FxTestSupport.field(fx.controller, "stage")).getScene().getFocusOwner());
     }
 
-    /** Closing the focused tab leaves the keyboard in the editor shown, not on the toolbar (ninth review AP1). */
+    /** Closing the focused tab leaves the keyboard in the editor shown, not on the toolbar. */
     @Test
     void closingTheFocusedTabFocusesTheNextEditor() throws Exception {
         FxTestSupport.runOnFx(() -> {
@@ -95,7 +97,7 @@ class TabFocusCloseFxTest {
         assertSame(now.getFocusedArea(), focusOwner());
     }
 
-    /** A right-click on a tab's header leaves the keyboard in the editor (ninth review AP2). */
+    /** A right-click on a tab's header leaves the keyboard in the editor. */
     @Test
     void aRightClickOnAHeaderKeepsTheEditorFocused() throws Exception {
         EditorBuffer before = active();
@@ -103,14 +105,14 @@ class TabFocusCloseFxTest {
                 () -> before.getArea().getScene().getRoot().lookup(".tab"));
         FxTestSupport.runOnFx(() -> {
             header.getScene().getRoot().lookup(".tab-pane").requestFocus(); // where JavaFX puts it on a press
-            for (var type : java.util.List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED)) {
+            for (var type : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED)) {
                 header.fireEvent(new MouseEvent(
                         type,
                         5,
                         5,
                         5,
                         5,
-                        javafx.scene.input.MouseButton.SECONDARY,
+                        MouseButton.SECONDARY,
                         1,
                         false,
                         false,
@@ -129,7 +131,7 @@ class TabFocusCloseFxTest {
         assertSame(active().getFocusedArea(), focusOwner());
     }
 
-    /** Focus Next Editor Group puts the keyboard in that group's editor, not its tab's container (tenth review AO1). */
+    /** Focus Next Editor Group puts the keyboard in that group's editor, not its tab's container. */
     @Test
     void focusNextEditorGroupFocusesItsEditor() throws Exception {
         FxTestSupport.runOnFx(() -> {
@@ -155,7 +157,7 @@ class TabFocusCloseFxTest {
 
     /**
      * Closing the last file tab with the Welcome tab left puts the keyboard on the Welcome page, not on the toolbar's
-     * New button, where a Space opened a new buffer (tenth review AP1).
+     * New button, where a Space opened a new buffer.
      */
     @Test
     void closingTheLastFileTabBesideWelcomeLeavesTheToolbar() throws Exception {
@@ -170,8 +172,7 @@ class TabFocusCloseFxTest {
             settle();
             EditorBuffer file = FxTestSupport.callOnFx(
                     () -> (EditorBuffer) FxTestSupport.call(own.controller, "activeBuffer", new Class<?>[] {}));
-            javafx.scene.Scene scene =
-                    FxTestSupport.callOnFx(() -> file.getArea().getScene());
+            Scene scene = FxTestSupport.callOnFx(() -> file.getArea().getScene());
             FxTestSupport.runOnFx(() -> {
                 file.getFocusedArea().requestFocus();
                 r.run("buffer.close");
@@ -214,7 +215,7 @@ class TabFocusCloseFxTest {
 
     /**
      * Closing the focused Welcome tab from the keyboard puts the keyboard in the editor shown, not on the toolbar's New
-     * button: the page's link that had the focus left with its tab (eleventh review AM1).
+     * button: the page's link that had the focus left with its tab.
      */
     @Test
     void closingAFocusedPageTabFocusesTheEditorShown() throws Exception {
@@ -227,10 +228,10 @@ class TabFocusCloseFxTest {
                 r.run("view.welcome"); // the Welcome tab, its first entry focused
             });
             settle();
-            javafx.scene.Scene scene = FxTestSupport.callOnFx(
-                    () -> ((javafx.stage.Stage) FxTestSupport.field(own.controller, "stage")).getScene());
+            Scene scene =
+                    FxTestSupport.callOnFx(() -> ((Stage) FxTestSupport.field(own.controller, "stage")).getScene());
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.Node page = scene.getRoot().lookup(".welcome-pane");
+                Node page = scene.getRoot().lookup(".welcome-pane");
                 page.requestFocus(); // hands the focus to an entry
             });
             settle();
@@ -251,7 +252,7 @@ class TabFocusCloseFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
@@ -57,7 +58,7 @@ class GitRepositoryCommandsFxTest {
         Process process = new ProcessBuilder("git", "--git-dir", bare.toString(), "rev-parse", "-q", "--verify", ref)
                 .redirectErrorStream(true)
                 .start();
-        String out = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         return process.waitFor() == 0 ? out.strip() : "";
     }
 

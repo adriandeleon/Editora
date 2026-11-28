@@ -1,5 +1,6 @@
 package com.editora.test;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -99,7 +100,7 @@ class TestNodeTest {
     @Test
     void childrenAreReadOnlyOutsideAddChild() {
         TestNode suite = new TestNode(TestNodeKind.SUITE, "s", "s");
-        org.junit.jupiter.api.Assertions.assertThrows(
+        Assertions.assertThrows(
                 UnsupportedOperationException.class,
                 () -> suite.children().add(new TestNode(TestNodeKind.TEST, "x", "x")));
     }

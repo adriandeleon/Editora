@@ -5,6 +5,7 @@ import java.nio.file.Path;
 
 import javafx.scene.control.Tab;
 
+import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -83,8 +84,7 @@ class PreviewTabFxTest {
         FxTestSupport.runOnFxUnchecked(() -> {
             Tab t = FxTestSupport.field(fx.controller, "previewTab");
             EditorArea area = FxTestSupport.field(fx.controller, "editorArea");
-            com.editora.editor.EditorBuffer b =
-                    (com.editora.editor.EditorBuffer) FxTestSupport.invokeWith(fx.controller, "bufferOf", Tab.class, t);
+            EditorBuffer b = (EditorBuffer) FxTestSupport.invokeWith(fx.controller, "bufferOf", Tab.class, t);
             b.getArea().appendText("// touched\n");
         });
         int after = tabCount();

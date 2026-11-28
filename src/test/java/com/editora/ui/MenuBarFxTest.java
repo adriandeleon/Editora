@@ -1,15 +1,31 @@
 package com.editora.ui;
 
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.paint.Color;
+import javafx.scene.paint.Paint;
 import javafx.stage.Window;
 
 import com.editora.command.KeymapManager;
+import com.editora.config.ConfigManager;
+import com.editora.config.Settings;
+import com.editora.editor.MenuTitles;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -59,24 +75,24 @@ class MenuBarFxTest {
 
     /**
      * Two rows that would read the same without their prefixes keep them: "Rerun Last" twice in Run, and "Find in
-     * Files" in both Find and Window (fourth review EF1). Other rows still drop theirs.
+     * Files" in both Find and Window. Other rows still drop theirs.
      */
     @Test
     void rowsThatWouldReadTheSameKeepTheirPrefixes() throws Exception {
-        java.util.Map<String, String> titles = FxTestSupport.callOnFx(
-                () -> new java.util.HashMap<String, String>(FxTestSupport.field(menuBar, "menuTitles")));
-        assertEquals(com.editora.i18n.Messages.tr("command.run.rerun"), titles.get("run.rerun"));
-        assertEquals(com.editora.i18n.Messages.tr("command.maven.rerunLast"), titles.get("maven.rerunLast"));
-        assertEquals(com.editora.i18n.Messages.tr("command.tool.search"), titles.get("tool.search"));
-        java.util.Map<String, Long> counts = titles.values().stream()
-                .collect(java.util.stream.Collectors.groupingBy(t -> t, java.util.stream.Collectors.counting()));
+        Map<String, String> titles =
+                FxTestSupport.callOnFx(() -> new HashMap<String, String>(FxTestSupport.field(menuBar, "menuTitles")));
+        assertEquals(Messages.tr("command.run.rerun"), titles.get("run.rerun"));
+        assertEquals(Messages.tr("command.maven.rerunLast"), titles.get("maven.rerunLast"));
+        assertEquals(Messages.tr("command.tool.search"), titles.get("tool.search"));
+        Map<String, Long> counts =
+                titles.values().stream().collect(Collectors.groupingBy(t -> t, Collectors.counting()));
         assertTrue(
                 counts.entrySet().stream()
                         .filter(e -> e.getValue() > 1)
                         .allMatch(e -> e.getKey().contains(":")),
                 "a shortened title is never shared: " + counts);
         assertEquals(
-                com.editora.editor.MenuTitles.of(com.editora.i18n.Messages.tr("command.lsp.formatDocument")),
+                MenuTitles.of(Messages.tr("command.lsp.formatDocument")),
                 titles.get("lsp.formatDocument"),
                 "a row with no twin still drops its prefix");
     }
@@ -87,17 +103,16 @@ class MenuBarFxTest {
      */
     @Test
     void theNewMavenProjectRowNamesMaven() throws Exception {
-        java.util.Map<String, String> titles = FxTestSupport.callOnFx(
-                () -> new java.util.HashMap<String, String>(FxTestSupport.field(menuBar, "menuTitles")));
+        Map<String, String> titles =
+                FxTestSupport.callOnFx(() -> new HashMap<String, String>(FxTestSupport.field(menuBar, "menuTitles")));
         assertEquals("New Maven Project…", titles.get("maven.newProject"));
     }
 
     /** The version-control menu is named for the one system it serves. */
     @Test
     void theVersionControlMenuIsNamedGit() throws Exception {
-        java.util.List<String> names = FxTestSupport.callOnFx(() -> bar().getMenus().stream()
-                .map(javafx.scene.control.Menu::getText)
-                .toList());
+        List<String> names = FxTestSupport.callOnFx(
+                () -> bar().getMenus().stream().map(Menu::getText).toList());
         assertTrue(names.contains("Git"), names.toString());
         assertFalse(names.contains("VCS"), names.toString());
     }
@@ -115,7 +130,7 @@ class MenuBarFxTest {
     void everyItemIsWiredToAnAction() throws Exception {
         MenuBar bar = bar();
         int wired = 0;
-        java.util.ArrayDeque<Menu> menus = new java.util.ArrayDeque<>(bar.getMenus());
+        ArrayDeque<Menu> menus = new ArrayDeque<>(bar.getMenus());
         while (!menus.isEmpty()) {
             for (MenuItem item : menus.poll().getItems()) {
                 if (item instanceof SeparatorMenuItem) {
@@ -202,7 +217,7 @@ class MenuBarFxTest {
         Assumptions.assumeFalse(KeymapManager.isMac(), "the system menu bar draws its own arrows");
         MenuBar bar = bar();
         int checked = 0;
-        java.util.List<Menu> menus = FxTestSupport.callOnFx(() -> java.util.List.copyOf(bar.getMenus()));
+        List<Menu> menus = FxTestSupport.callOnFx(() -> List.copyOf(bar.getMenus()));
         for (Menu menu : menus) {
             if (FxTestSupport.callOnFx(() -> menu.getItems().stream().noneMatch(Menu.class::isInstance))) {
                 continue;
@@ -258,12 +273,12 @@ class MenuBarFxTest {
             Parent popup = awaitPopup();
             FxTestSupport.runOnFx(() -> {
                 popup.applyCss();
-                javafx.scene.paint.Paint danger = null;
-                javafx.scene.paint.Paint plain = null;
+                Paint danger = null;
+                Paint plain = null;
                 int dangerRows = 0;
                 for (Node n : popup.lookupAll(".menu-item")) {
                     Node title = n.lookup(".menu-item-title");
-                    if (!(title instanceof javafx.scene.control.Label label) || n.isDisabled()) {
+                    if (!(title instanceof Label label) || n.isDisabled()) {
                         continue;
                     }
                     if (n.getStyleClass().contains("danger")) {
@@ -276,7 +291,7 @@ class MenuBarFxTest {
                 assertTrue(dangerRows > 0, "the File menu has a destructive row (Clear Recent Files) to check");
                 assertNotNull(plain, "and an ordinary one beside it");
                 assertFalse(danger.equals(plain), "a destructive row's title is not the ordinary text colour");
-                javafx.scene.paint.Color red = (javafx.scene.paint.Color) danger;
+                Color red = (Color) danger;
                 assertTrue(
                         red.getRed() > red.getGreen() && red.getRed() > red.getBlue(),
                         "the danger colour is a red: " + red);
@@ -288,7 +303,7 @@ class MenuBarFxTest {
 
     /** The root of the showing menu popup, once it has been laid out. */
     private static Parent awaitPopup() throws Exception {
-        java.util.concurrent.Callable<Parent> showing = () -> {
+        Callable<Parent> showing = () -> {
             for (Window w : Window.getWindows()) {
                 if (w instanceof ContextMenu && w.isShowing() && w.getScene() != null) {
                     Parent r = w.getScene().getRoot();
@@ -297,15 +312,15 @@ class MenuBarFxTest {
             }
             return null;
         };
-        OnFx.until(() -> showing.call() != null, "the menu popup to show", java.time.Duration.ofSeconds(5));
+        OnFx.until(() -> showing.call() != null, "the menu popup to show", Duration.ofSeconds(5));
         FxTestSupport.drainFx();
         return FxTestSupport.callOnFx(showing);
     }
 
     /** Flips a setting on the controller's own config and re-applies the chrome, as a settings apply does. */
-    private void setFlag(java.util.function.Consumer<com.editora.config.Settings> change) throws Exception {
+    private void setFlag(Consumer<Settings> change) throws Exception {
         FxTestSupport.runOnFx(() -> {
-            com.editora.config.ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
+            ConfigManager cfg = FxTestSupport.field(fx.controller, "config");
             change.accept(cfg.getSettings());
             FxTestSupport.invoke(FxTestSupport.field(fx.controller, "chrome"), "applyChromeVisibility");
         });
@@ -333,7 +348,7 @@ class MenuBarFxTest {
         return null;
     }
 
-    private static MenuItem itemIn(java.util.List<String> entries, java.util.List<MenuItem> items, String commandId) {
+    private static MenuItem itemIn(List<String> entries, List<MenuItem> items, String commandId) {
         int index = entries.indexOf(commandId);
         return index < 0 ? null : items.get(index);
     }

@@ -1,9 +1,30 @@
 package com.editora.ui;
 
+import java.lang.ref.WeakReference;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
+
 import javafx.stage.Stage;
 
 import com.editora.config.ConfigManager;
+import com.editora.doctor.DoctorProbes;
 import com.editora.editor.EditorBuffer;
+import com.editora.install.InstallCatalog;
+import com.editora.install.TypeScriptServerInstall;
+import com.editora.install.VersionFloor;
+import com.editora.install.WebServerInstall;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.StartRefusal;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -29,7 +50,7 @@ final class InstallPromptCoordinator {
 
         boolean lspEnabled();
 
-        /** Turns the language-server feature on (the Python banner's "Turn on", review B15). */
+        /** Turns the language-server feature on (the Python banner's "Turn on"). */
         default void turnOnLsp() {}
 
         /** Opens Settings on the language-server page (a configured server command was not found, B8). */
@@ -38,22 +59,21 @@ final class InstallPromptCoordinator {
 
     /**
      * The languages whose first file in this window already asked to turn language servers on: Python (review
-     * B15), XML (XML review C13) and shell (Bash review C8) — asked once each, answered or not.
+     * B15), XML and shell — asked once each, answered or not.
      */
-    private final java.util.Set<String> turnOnOffered = new java.util.HashSet<>();
+    private final Set<String> turnOnOffered = new HashSet<>();
 
     /** The buffer showing that offer until it is answered (weakly: a closed tab lets it go). */
-    private java.lang.ref.WeakReference<EditorBuffer> turnOnOfferBuffer = new java.lang.ref.WeakReference<>(null);
+    private WeakReference<EditorBuffer> turnOnOfferBuffer = new WeakReference<>(null);
 
-    private final java.util.Set<EditorBuffer> installDismissed =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<EditorBuffer> installDismissed = Collections.newSetFromMap(new WeakHashMap<>());
 
     /**
      * What "Not now" was said to in this window, by server id (or language bundle): every file of that kind stops
      * asking until the window closes. Per tab, the XML banner came back on every XML and SVG file (XML review
      * A17/C12).
      */
-    private final java.util.Set<String> dismissedKinds = new java.util.HashSet<>();
+    private final Set<String> dismissedKinds = new HashSet<>();
 
     private final Host host;
 
@@ -83,7 +103,7 @@ final class InstallPromptCoordinator {
         }
         String turnOnKind = host.lspEnabled() || host.chrome().simpleModeActive() ? null : turnOnKind(buffer);
         if (turnOnKind != null && turnOnOffered.add(turnOnKind)) {
-            turnOnOfferBuffer = new java.lang.ref.WeakReference<>(buffer);
+            turnOnOfferBuffer = new WeakReference<>(buffer);
             buffer.setInstallPrompt(
                     tr(turnOnMessageKey(turnOnKind)),
                     tr("install.banner.turnOn"),
@@ -101,12 +121,12 @@ final class InstallPromptCoordinator {
         }
         // A pom.xml prefers the Maven-aware server (JVM lemminx + lemminx-maven). When that one is missing, the pom
         // is served by the plain XML server, so the "already served" check below would hide the offer for good —
-        // it is asked first (review 2, A1/E2).
+        // it is asked first.
         if (offerPomServer(buffer)) {
             return;
         }
         // A shell script whose server is there but whose ShellCheck or shfmt is not: no problems, no formatting, and
-        // nothing on screen said why (Bash review C8/A4/A13). Asked whether or not the server already serves it.
+        // nothing on screen said why. Asked whether or not the server already serves it.
         if (offerShellTools(buffer)) {
             return;
         }
@@ -115,7 +135,7 @@ final class InstallPromptCoordinator {
             return;
         }
         // The TypeScript server is there but was not started: no TypeScript it may run (only a TypeScript 7, which has
-        // no tsserver, or none beside it). Install brings Editora's own (JS review B113).
+        // no tsserver, or none beside it). Install brings Editora's own.
         if (offerOwnTypeScript(buffer)) {
             return;
         }
@@ -125,23 +145,22 @@ final class InstallPromptCoordinator {
             return;
         }
         // The rich bundles (Java/Python/JS LSP+DAP, Mermaid CLI) first…
-        java.util.Optional<com.editora.install.InstallCatalog.Lang> lang =
-                com.editora.install.InstallCatalog.forBufferLanguage(buffer.getLanguage());
+        Optional<InstallCatalog.Lang> lang = InstallCatalog.forBufferLanguage(buffer.getLanguage());
         String custom = lang.isPresent() && langSupportMissing(lang.get())
                 ? host.lspCoordinator().customServerCommand(bundleServerId(lang.get()))
                 : null;
         if (custom != null) {
             // The user chose another server (pylsp, basedpyright, a path) and it is missing: installing the
-            // bundle would install Pyright and leave that setting pointing at nothing (review B8).
+            // bundle would install Pyright and leave that setting pointing at nothing.
             offerSettings(buffer, "lang:" + lang.get().name(), custom);
             return;
         }
         if (lang.isPresent() && langSupportMissing(lang.get())) {
-            com.editora.install.InstallCatalog.Lang l = lang.get();
+            InstallCatalog.Lang l = lang.get();
             offerInstall(
                     buffer,
                     "lang:" + l.name(),
-                    tr("install.banner.message", tr("install.lang." + l.name().toLowerCase(java.util.Locale.ROOT))),
+                    tr("install.banner.message", tr("install.lang." + l.name().toLowerCase(Locale.ROOT))),
                     cb -> host.installCoordinator().installSupport(l, cb));
             return;
         }
@@ -150,18 +169,18 @@ final class InstallPromptCoordinator {
         // (e.g. the typst preview renders via the typst CLI even when tinymist isn't installed), so the
         // banner says "language server", not "language support".
         // Only for a server that is switched on: one the user turned off is not asked about, and installing it
-        // would still run nothing (XML review A5).
-        String serverId = com.editora.lsp.LspServerRegistry.serverIdFor(buffer.getLanguage());
+        // would still run nothing.
+        String serverId = LspServerRegistry.serverIdFor(buffer.getLanguage());
         if (serverId != null
                 && host.lspEnabled()
                 && host.lspCoordinator().serverEnabled(serverId)
                 && host.lspCoordinator().isServerMissing(serverId)
-                && com.editora.install.InstallCatalog.installableServerIds().contains(serverId)) {
+                && InstallCatalog.installableServerIds().contains(serverId)) {
             String id = serverId;
             String customCommand = host.lspCoordinator().customServerCommand(id);
             if (customCommand != null) {
                 // The user's own command for it is missing: Install would replace that setting with Editora's
-                // download, so lead to Settings instead, as for the language bundles (review B8, XML review A6).
+                // download, so lead to Settings instead, as for the language bundles.
                 offerSettings(buffer, id, customCommand);
                 return;
             }
@@ -170,7 +189,7 @@ final class InstallPromptCoordinator {
                     id,
                     serverInstallMessage(id),
                     cb -> host.installCoordinator().installServer(id, cb));
-            if (com.editora.install.WebServerInstall.serves(id)) {
+            if (WebServerInstall.serves(id)) {
                 // Its Install runs npm: without it, say what to install first rather than after a click (HTML A9).
                 host.installCoordinator().whenPrereqsMissing(id, names -> {
                     if (buffer.isInstallBarShown() && !dismissedKinds.contains(id)) {
@@ -195,22 +214,21 @@ final class InstallPromptCoordinator {
      * (with what it adds and downloads) when the Maven server is switched on and not installed, or Settings… when
      * the user's own command for it is missing (Install would overwrite it). For a pom kept on the plain XML server
      * because its folder is not trusted the offer says that too — once installed, the server runs only in folders
-     * you trust — and no trust notice asks for a feature that is not installed (XML/pom review 3, A28). True when
+     * you trust — and no trust notice asks for a feature that is not installed. True when
      * this decided the banner.
      */
     private boolean offerPomServer(EditorBuffer buffer) {
-        String pomServer = com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID;
-        java.nio.file.Path path = buffer.getPath();
+        String pomServer = LspServerRegistry.MAVEN_POM_SERVER_ID;
+        Path path = buffer.getPath();
         boolean isPom = path != null
                 && path.getFileName() != null
-                && com.editora.lsp.LspServerRegistry.isPomFile(
-                        path.getFileName().toString());
+                && LspServerRegistry.isPomFile(path.getFileName().toString());
         LspCoordinator lsp = host.lspCoordinator();
         if (!isPom
                 || !host.lspEnabled()
                 || !lsp.serverEnabled(pomServer)
                 || !lsp.isServerMissing(pomServer)
-                || !com.editora.install.InstallCatalog.installableServerIds().contains(pomServer)) {
+                || !InstallCatalog.installableServerIds().contains(pomServer)) {
             return false;
         }
         String custom = lsp.customServerCommand(pomServer);
@@ -230,26 +248,26 @@ final class InstallPromptCoordinator {
                             lsp.pomWithheldUntrusted(buffer)
                                     ? "install.banner.mavenPomServerUntrusted"
                                     : "install.banner.mavenPomServer",
-                            com.editora.install.InstallCatalog.LEMMINX_MAVEN_VERSION,
-                            com.editora.install.InstallCatalog.LEMMINX_MAVEN_DOWNLOAD_MB),
+                            InstallCatalog.LEMMINX_MAVEN_VERSION,
+                            InstallCatalog.LEMMINX_MAVEN_DOWNLOAD_MB),
                     cb -> host.installCoordinator().installServer(pomServer, cb));
         }
         return true;
     }
 
     /** The servers whose first file asks to turn language servers on (besides Python's, asked by its buffer). */
-    static final java.util.Set<String> TURN_ON_SERVERS = java.util.Set.of("xml", "bash", "html", "css");
+    static final Set<String> TURN_ON_SERVERS = Set.of("xml", "bash", "html", "css");
 
     /**
      * Which language's first file asks to turn language servers on: {@code python}, or {@code xml}, {@code bash} (a
-     * shell script, Bash review C8), {@code html} or {@code css} (HTML review C15) unless that server is switched off
-     * (Python's too: "Turn on" started nothing for a switched-off Pyright, Python review 2 C108); else null.
+     * shell script, Bash review C8), {@code html} or {@code css} unless that server is switched off
+     * (Python's too: "Turn on" started nothing for a switched-off Pyright); else null.
      */
     private @Nullable String turnOnKind(EditorBuffer buffer) {
         if (buffer.isPython()) {
             return host.lspCoordinator().serverEnabled("python") ? "python" : null;
         }
-        String server = com.editora.lsp.LspServerRegistry.serverIdFor(buffer.getLanguage());
+        String server = LspServerRegistry.serverIdFor(buffer.getLanguage());
         if (server == null || !TURN_ON_SERVERS.contains(server)) {
             return null;
         }
@@ -269,41 +287,41 @@ final class InstallPromptCoordinator {
 
     /**
      * The banner of a shell script whose Bash server is installed but whose ShellCheck or shfmt is not: Install
-     * fetches Editora's pinned copies of what is missing (Bash review C8/A13). The once-per-window echo line it
+     * fetches Editora's pinned copies of what is missing. The once-per-window echo line it
      * replaces was overwritten by the server's start-up status a second later (A4). A tool whose command is blank is
      * switched off and not asked about. True when this decided the banner.
      */
     private boolean offerShellTools(EditorBuffer buffer) {
         LspCoordinator lsp = host.lspCoordinator();
         if (!host.lspEnabled()
-                || !"bash".equals(com.editora.lsp.LspServerRegistry.serverIdFor(buffer.getLanguage()))
+                || !"bash".equals(LspServerRegistry.serverIdFor(buffer.getLanguage()))
                 || !lsp.serverEnabled("bash")
                 || !lsp.isServerAvailable("bash")) {
             return false;
         }
-        java.util.List<java.util.List<String>> unknown = com.editora.install.InstallCatalog.PINNED_TOOL_IDS.stream()
+        List<List<String>> unknown = InstallCatalog.PINNED_TOOL_IDS.stream()
                 .map(lsp::bashToolCommand)
                 .filter(cmd -> !cmd.isBlank())
-                .map(java.util.List::of)
-                .filter(cmd -> !com.editora.doctor.DoctorProbes.known(cmd))
+                .map(List::of)
+                .filter(cmd -> !DoctorProbes.known(cmd))
                 .toList();
         if (!unknown.isEmpty()) {
             // Whether each tool is there is looked at off the FX thread first (PERF-01, Pauta 6.2.0); the banner
             // is decided when the look lands, if the script is still the one shown.
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     "shell-tools-look",
                     () -> {
-                        unknown.forEach(com.editora.doctor.DoctorProbes::lookAt);
+                        unknown.forEach(DoctorProbes::lookAt);
                         return Boolean.TRUE;
                     },
                     looked -> {
-                        if (unknown.stream().allMatch(com.editora.doctor.DoctorProbes::known)) {
+                        if (unknown.stream().allMatch(DoctorProbes::known)) {
                             maybeOfferInstall(buffer);
                         }
                     });
             return false;
         }
-        java.util.List<String> missing = com.editora.install.InstallCatalog.PINNED_TOOL_IDS.stream()
+        List<String> missing = InstallCatalog.PINNED_TOOL_IDS.stream()
                 .filter(id -> !lsp.bashToolCommand(id).isBlank() && !lsp.bashToolFound(id))
                 .toList();
         if (missing.isEmpty()) {
@@ -321,29 +339,26 @@ final class InstallPromptCoordinator {
 
     /**
      * The install banner's words for an LSP-only server: for XML, what the server adds and what Install downloads
-     * from where (XML review A17/C12); for Bash and the HTML/CSS/JSON package, what Install brings and needs; for the
+     * from where; for Bash and the HTML/CSS/JSON package, what Install brings and needs; for the
      * others, that it is not installed.
      */
     private String serverInstallMessage(String serverId) {
         if ("xml".equals(serverId)) {
             return tr(
                     "install.banner.xmlServer",
-                    com.editora.install.InstallCatalog.LEMMINX_SERVER_VERSION,
-                    com.editora.install.InstallCatalog.LEMMINX_DOWNLOAD_MB);
+                    InstallCatalog.LEMMINX_SERVER_VERSION,
+                    InstallCatalog.LEMMINX_DOWNLOAD_MB);
         }
         if ("bash".equals(serverId)) {
             // what Install brings and needs: a pinned server that wants Node.js 20, and the two tools (C8/A6)
-            return tr(
-                    "install.banner.bashServer",
-                    com.editora.install.InstallCatalog.BASH_LS_VERSION,
-                    com.editora.install.VersionFloor.NODE_BASH_LS.minimum());
+            return tr("install.banner.bashServer", InstallCatalog.BASH_LS_VERSION, VersionFloor.NODE_BASH_LS.minimum());
         }
-        if (com.editora.install.WebServerInstall.serves(serverId)) {
-            // what it adds, what Install runs and needs, and what else the one package brings (HTML review A9/C15)
+        if (WebServerInstall.serves(serverId)) {
+            // what it adds, what Install runs and needs, and what else the one package brings
             return tr(
                     "install.banner.webServer",
                     host.installCoordinator().serverName(serverId),
-                    com.editora.install.InstallCatalog.WEB_LS_VERSION);
+                    InstallCatalog.WEB_LS_VERSION);
         }
         return tr("install.banner.serverMessage", host.installCoordinator().serverName(serverId));
     }
@@ -372,51 +387,49 @@ final class InstallPromptCoordinator {
      * tsserver, or none at all beside the server. Install puts Editora's own typescript-language-server and
      * TypeScript into its own folder (never {@code npm install -g}); that TypeScript is then preferred whatever the
      * server's command, so a command of the user's own is left as it is. Before, only a status line said so, cut off
-     * before its action (JS review B113). True when this decided the banner.
+     * before its action. True when this decided the banner.
      */
     private boolean offerOwnTypeScript(EditorBuffer buffer) {
         if (!host.lspEnabled()) {
             return false;
         }
-        com.editora.lsp.StartRefusal refused = host.lspCoordinator().noTypeScriptFor(buffer);
+        StartRefusal refused = host.lspCoordinator().noTypeScriptFor(buffer);
         if (refused == null) {
             return false;
         }
-        String step = com.editora.install.TypeScriptServerInstall.PROGRAM;
+        String step = TypeScriptServerInstall.PROGRAM;
         offerInstall(
                 buffer,
                 "typescript-sdk",
                 refused.detail().isBlank()
                         ? tr(
                                 "install.banner.typeScriptNone",
-                                com.editora.install.InstallCatalog.TYPESCRIPT_VERSION,
-                                com.editora.install.InstallCatalog.TYPESCRIPT_LS_VERSION)
+                                InstallCatalog.TYPESCRIPT_VERSION,
+                                InstallCatalog.TYPESCRIPT_LS_VERSION)
                         : tr(
                                 "install.banner.typeScriptNoTsserver",
                                 refused.detail(),
-                                com.editora.install.InstallCatalog.TYPESCRIPT_VERSION,
-                                com.editora.install.InstallCatalog.TYPESCRIPT_LS_VERSION),
+                                InstallCatalog.TYPESCRIPT_VERSION,
+                                InstallCatalog.TYPESCRIPT_LS_VERSION),
                 // the server step alone, not the debugger of the JavaScript bundle; again even if a copy is there
-                cb -> host.installCoordinator()
-                        .installSupport(com.editora.install.InstallCatalog.Lang.JAVASCRIPT, step, step, cb));
+                cb -> host.installCoordinator().installSupport(InstallCatalog.Lang.JAVASCRIPT, step, step, cb));
         return true;
     }
 
     /** {@link com.editora.install.WebServerInstall#foreignCopyWithoutLibs}; a test resolves the command itself. */
-    java.util.function.BiPredicate<java.util.List<String>, java.nio.file.Path> foreignWebCopy =
-            com.editora.install.WebServerInstall::foreignCopyWithoutLibs;
+    BiPredicate<List<String>, Path> foreignWebCopy = WebServerInstall::foreignCopyWithoutLibs;
 
     /** Whether this window has looked at which HTML server copy runs (once: it reads files). */
     private boolean ownWebCopyChecked;
 
     /** The buffer showing the "Update to Editora's own copy" offer until it is answered. */
-    private java.lang.ref.WeakReference<EditorBuffer> ownWebCopyBuffer = new java.lang.ref.WeakReference<>(null);
+    private WeakReference<EditorBuffer> ownWebCopyBuffer = new WeakReference<>(null);
 
     /**
      * Once per window, on an HTML file served by a vscode-langservers-extracted that is not Editora's own and has no
      * TypeScript libraries (every earlier {@code npm install -g} of it): JavaScript in {@code <script>} then gets no DOM
      * completion, and only Doctor said so. The banner's Update installs Editora's copy, as Doctor's does, and the
-     * running servers move to it (HTML review 2 A108). Not for the user's own command, which Update would not change.
+     * running servers move to it. Not for the user's own command, which Update would not change.
      */
     private boolean offerOwnWebCopy(EditorBuffer buffer) {
         String id = "html";
@@ -424,7 +437,7 @@ final class InstallPromptCoordinator {
             return true; // still unanswered: the offer stays on its tab
         }
         if (ownWebCopyChecked
-                || !id.equals(com.editora.lsp.LspServerRegistry.serverIdFor(buffer.getLanguage()))
+                || !id.equals(LspServerRegistry.serverIdFor(buffer.getLanguage()))
                 || !host.lspEnabled()
                 || !host.lspCoordinator().serverEnabled(id)
                 || host.lspCoordinator().isServerMissing(id)
@@ -434,12 +447,12 @@ final class InstallPromptCoordinator {
         ownWebCopyChecked = true;
         // The copy's package.json files are read off the FX thread (PERF-01, Pauta 6.2.0); the offer shows when
         // they answer, if that tab shows no other banner by then.
-        java.util.List<String> argv = host.lspCoordinator().serverArgv(id);
-        java.nio.file.Path configDir = host.config().getConfigDir();
-        java.lang.ref.WeakReference<EditorBuffer> asked = new java.lang.ref.WeakReference<>(buffer);
+        List<String> argv = host.lspCoordinator().serverArgv(id);
+        Path configDir = host.config().getConfigDir();
+        WeakReference<EditorBuffer> asked = new WeakReference<>(buffer);
         boolean[] shown = {false};
         boolean[] returned = {false};
-        com.editora.perf.OffFx.then("html-server-look", () -> foreignWebCopy.test(argv, configDir), foreign -> {
+        OffFx.then("html-server-look", () -> foreignWebCopy.test(argv, configDir), foreign -> {
             EditorBuffer still = asked.get();
             // answered at once: shown as before; answered later: only over no other banner
             if (foreign.or(false) && still != null && (!returned[0] || !still.isInstallBarShown())) {
@@ -452,7 +465,7 @@ final class InstallPromptCoordinator {
     }
 
     private void showOwnWebCopyOffer(EditorBuffer buffer, String id) {
-        ownWebCopyBuffer = new java.lang.ref.WeakReference<>(buffer);
+        ownWebCopyBuffer = new WeakReference<>(buffer);
         buffer.setInstallPrompt(
                 tr("install.banner.htmlNoTsLibs"),
                 tr("install.banner.update"),
@@ -476,11 +489,7 @@ final class InstallPromptCoordinator {
     /** Builds + shows the install banner for {@code buffer} with its message and an install trigger that is
      *  handed a settled-callback (so it can spin the banner + hide on success). "Not now" holds for every file
      *  of the same {@code kind} (a server id, or {@code lang:<bundle>}) until the window closes. */
-    void offerInstall(
-            EditorBuffer buffer,
-            String kind,
-            String message,
-            java.util.function.Consumer<java.util.function.Consumer<Boolean>> installer) {
+    void offerInstall(EditorBuffer buffer, String kind, String message, Consumer<Consumer<Boolean>> installer) {
         if (dismissedKinds.contains(kind)) {
             buffer.showInstallBar(false);
             return;
@@ -514,7 +523,7 @@ final class InstallPromptCoordinator {
     }
 
     /** The language server a bundle installs ({@code null} for Mermaid, which has none). */
-    static @Nullable String bundleServerId(com.editora.install.InstallCatalog.Lang lang) {
+    static @Nullable String bundleServerId(InstallCatalog.Lang lang) {
         return switch (lang) {
             case JAVA -> "java";
             case PYTHON -> "python";
@@ -524,7 +533,7 @@ final class InstallPromptCoordinator {
     }
 
     /** Whether the rich bundle for {@code lang} is missing its primary tool (feature on but tool absent). */
-    boolean langSupportMissing(com.editora.install.InstallCatalog.Lang lang) {
+    boolean langSupportMissing(InstallCatalog.Lang lang) {
         return switch (lang) {
             case JAVA -> host.lspEnabled() && host.lspCoordinator().isServerMissing("java");
             case PYTHON -> host.lspEnabled() && host.lspCoordinator().isServerMissing("python");
@@ -541,7 +550,7 @@ final class InstallPromptCoordinator {
         QuickOpen<String> picker = new QuickOpen<>(
                 tr("command.install.languageServer"),
                 tr("palette.install.prompt"),
-                () -> new java.util.ArrayList<>(com.editora.install.InstallCatalog.installableServerIds()),
+                () -> new ArrayList<>(InstallCatalog.installableServerIds()),
                 host.installCoordinator()::serverName,
                 id -> "",
                 id -> {

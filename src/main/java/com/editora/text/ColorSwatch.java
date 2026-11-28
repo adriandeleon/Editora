@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * One colour literal a language server found ({@code textDocument/documentColor}, HTML review D9): where it starts
+ * One colour literal a language server found ({@code textDocument/documentColor}): where it starts
  * (0-based line and column) and the colour, each channel 0–1. Kept free of lsp4j so the editor can draw it.
  */
 public record ColorSwatch(int line, int column, double red, double green, double blue, double alpha) {
@@ -22,7 +22,7 @@ public record ColorSwatch(int line, int column, double red, double green, double
 
     /**
      * {@code swatches} moved by one edit at {@code line}:{@code column} that replaced {@code removed} with {@code
-     * inserted}, so they stay before their literals until the server's next answer (HTML review 2 C111/B108): a
+     * inserted}, so they stay before their literals until the server's next answer: a
      * swatch after the edit moves with the text, one inside the replaced text is dropped, one before it stays. The
      * same list when none moves.
      */

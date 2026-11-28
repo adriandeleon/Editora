@@ -1,5 +1,6 @@
 package com.editora.run;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * How Run (and a test file's ▶) runs a TypeScript file. Plain Node strips types but does not map an import of
  * {@code ./greet.js} to {@code greet.ts}, which is how every {@code "module": "NodeNext"} project writes its
- * imports — so plain Node fails on most real projects with {@code ERR_MODULE_NOT_FOUND} (review C102). In order:
+ * imports — so plain Node fails on most real projects with {@code ERR_MODULE_NOT_FOUND}. In order:
  *
  * <ol>
  *   <li><b>The project's tsx</b> ({@code node_modules/tsx} from the file's folder up to the project root): Node
@@ -107,7 +108,7 @@ public record TsRunRoute(Kind kind, Path target, boolean stale) {
             JsonNode options;
             try {
                 options = JSONC.readTree(readFile.apply(tsconfig).orElse("{}")).path("compilerOptions");
-            } catch (java.io.IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException e) {
                 return Optional.empty();
             }
             String outDir = options.path("outDir").asText("");

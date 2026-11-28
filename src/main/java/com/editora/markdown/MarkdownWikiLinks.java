@@ -1,5 +1,6 @@
 package com.editora.markdown;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -293,7 +294,7 @@ public final class MarkdownWikiLinks {
                 @Override
                 public void render(Node node) {
                     WikiLink link = (WikiLink) node;
-                    Map<String, String> attrs = new java.util.LinkedHashMap<>();
+                    Map<String, String> attrs = new LinkedHashMap<>();
                     attrs.put("class", "wikilink");
                     if (link.isEmbed()) {
                         attrs.put("src", encode(link.getTarget()));

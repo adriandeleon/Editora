@@ -3,7 +3,11 @@ package com.editora.markdown;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.commonmark.node.Block;
 import org.commonmark.node.BlockQuote;
+import org.commonmark.node.CustomBlock;
+import org.commonmark.node.Image;
+import org.commonmark.node.Link;
 import org.commonmark.node.Node;
 import org.commonmark.node.Paragraph;
 import org.commonmark.node.StrongEmphasis;
@@ -42,7 +46,7 @@ public final class MarkdownExportTree {
     }
 
     /** The descriptions of a definition-list entry: blocks to set in from their term. */
-    public static final class Indented extends org.commonmark.node.CustomBlock {}
+    public static final class Indented extends CustomBlock {}
 
     /** The colour of an alert kind's rule and title, as six hex digits (GitHub's light palette). */
     public static String color(MarkdownAlerts.Kind kind) {
@@ -84,7 +88,7 @@ public final class MarkdownExportTree {
                 if (path == null) {
                     replacement = new Text(wiki.getText());
                 } else if (wiki.isEmbed()) {
-                    org.commonmark.node.Image image = new org.commonmark.node.Image(path, null);
+                    Image image = new Image(path, null);
                     image.appendChild(new Text(wiki.getText()));
                     replacement = image;
                 } else {
@@ -92,7 +96,7 @@ public final class MarkdownExportTree {
                             wiki.getHeading() == null || wiki.getHeading().isBlank()
                                     ? ""
                                     : "#" + MarkdownToc.slug(wiki.getHeading());
-                    org.commonmark.node.Link link = new org.commonmark.node.Link(path + anchor, null);
+                    Link link = new Link(path + anchor, null);
                     link.appendChild(new Text(wiki.getText()));
                     replacement = link;
                 }
@@ -142,8 +146,7 @@ public final class MarkdownExportTree {
                             anchor.insertAfter(descriptions);
                             anchor = descriptions;
                         }
-                        if (part.getFirstChild() != null
-                                && !(part.getFirstChild() instanceof org.commonmark.node.Block)) {
+                        if (part.getFirstChild() != null && !(part.getFirstChild() instanceof Block)) {
                             Paragraph p = new Paragraph(); // a one-line description holds its text directly
                             moveChildren(part, p);
                             descriptions.appendChild(p);

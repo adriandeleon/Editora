@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 
@@ -55,7 +56,7 @@ class SaveEncodingTest {
         assertEquals("😀", plan.refused().character());
         assertEquals(2, plan.refused().line());
         assertArrayEquals(
-                "日本\n".getBytes(java.nio.charset.Charset.forName("Shift_JIS")),
+                "日本\n".getBytes(Charset.forName("Shift_JIS")),
                 SaveEncoding.plan("日本\n", "Shift_JIS", true, true).bytes());
     }
 

@@ -1,5 +1,7 @@
 package com.editora.text;
 
+import java.util.List;
+
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,11 +36,7 @@ public record SemanticToken(int line, int startChar, int length, String cssClass
      * @param delta lines the text has gained since {@code current} was anchored (0 when intact)
      */
     public static int @Nullable [] changedLines(
-            java.util.List<SemanticToken> current,
-            java.util.List<SemanticToken> next,
-            int erasedFirst,
-            int erasedLast,
-            int delta) {
+            List<SemanticToken> current, List<SemanticToken> next, int erasedFirst, int erasedLast, int delta) {
         boolean intact = erasedFirst < 0;
         int shift = intact ? 0 : delta;
         int oldErasedLast = erasedLast - shift;

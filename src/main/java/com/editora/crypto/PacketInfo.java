@@ -2,6 +2,7 @@ package com.editora.crypto;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,7 +26,7 @@ public record PacketInfo(List<String> keyIds, boolean passphrase) {
             for (String line : listing.split("\r?\n")) {
                 Matcher m = PUBKEY.matcher(line);
                 if (m.find()) {
-                    String id = m.group(1).toUpperCase(java.util.Locale.ROOT);
+                    String id = m.group(1).toUpperCase(Locale.ROOT);
                     if (!ids.contains(id)) {
                         ids.add(id);
                     }

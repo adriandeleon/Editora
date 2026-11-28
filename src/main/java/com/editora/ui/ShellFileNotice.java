@@ -41,7 +41,7 @@ final class ShellFileNotice {
         boolean shell = "shell".equals(buffer.getLanguage()) || ShellScripts.isShellScript(fileName, head);
         ShellScripts.Problem problem = ShellScripts.problem(shell ? "shell" : "", lineEnding, charset);
         if (problem == ShellScripts.Problem.NONE) {
-            // Only its own: another feature's notice on the file (Trust Folder on a pom, XML/pom review 2) stays.
+            // Only its own: another feature's notice on the file (Trust Folder on a pom) stays.
             String shown = buffer.fileNoticeText();
             if (shown != null
                     && (shown.equals(tr("shell.notice.crlf", fileName))

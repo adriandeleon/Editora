@@ -2,11 +2,13 @@ package com.editora.process;
 
 import java.io.IOException;
 import java.nio.file.FileSystem;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -41,9 +43,9 @@ class ExecTargetsTest {
      * elsewhere, or not on that target, the folder's tools run here, as they always did: its files are local.
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS) // symlink
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS) // symlink
     void aMappedFolderRunsOnItsTargetWhileThatIsAllowed(@TempDir Path dir) throws IOException {
-        Path folder = java.nio.file.Files.createDirectories(dir.resolve("app"));
+        Path folder = Files.createDirectories(dir.resolve("app"));
         MappedTestTarget target = MappedTestTarget.register(folder, dir.resolve("mounted"));
         try {
             Path file = folder.toRealPath().resolve("src/A.java");

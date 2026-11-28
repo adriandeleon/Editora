@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -10,11 +11,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 import javafx.event.Event;
+import javafx.event.EventHandler;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.input.ContextMenuEvent;
@@ -23,7 +27,9 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
+import com.editora.command.CommandRegistry;
 import com.editora.config.ProjectMapState;
 import com.editora.config.WorkspaceState;
 import com.editora.editor.ControlNames;
@@ -273,7 +279,7 @@ class ProjectMapBearingsReview3FxTest {
                 ContextMenu menu = h.view().historyMenu();
                 MenuItem newest = menu.getItems().getFirst();
                 assertEquals(tr("project.map.history.entry", "f8.txt", "a"), newest.getText(), "name — folder");
-                assertTrue(((javafx.scene.control.CheckMenuItem) newest).isSelected(), "the current place");
+                assertTrue(((CheckMenuItem) newest).isSelected(), "the current place");
                 MenuItem readme = menu.getItems().get(1);
                 assertEquals("README.md", readme.getText(), "a root file has no folder");
                 readme.fire();
@@ -283,7 +289,7 @@ class ProjectMapBearingsReview3FxTest {
                 Button back = FxTestSupport.field(h.view(), "backButton");
                 Event.fireEvent(
                         back, new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 4, 4, 0, 0, false, null));
-                ContextMenu shown = javafx.stage.Window.getWindows().stream()
+                ContextMenu shown = Window.getWindows().stream()
                         .filter(window -> window instanceof ContextMenu candidate
                                 && candidate.isShowing()
                                 && candidate.getStyleClass().contains("project-map-history-menu"))
@@ -335,9 +341,9 @@ class ProjectMapBearingsReview3FxTest {
         }
     }
 
-    private static void setClock(Region surface, java.util.function.LongSupplier clock) {
+    private static void setClock(Region surface, LongSupplier clock) {
         try {
-            java.lang.reflect.Field field = surface.getClass().getDeclaredField("keysClock");
+            Field field = surface.getClass().getDeclaredField("keysClock");
             field.setAccessible(true);
             field.set(surface, clock);
         } catch (ReflectiveOperationException e) {
@@ -445,7 +451,7 @@ class ProjectMapBearingsReview3FxTest {
         ProjectPanel panel = FxTestSupport.field(fx.controller, "projectPanel");
         ProjectMapView view = FxTestSupport.field(panel, "mapView");
         Region surface = FxTestSupport.field(view, "surface");
-        com.editora.command.CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+        CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
         FxTestSupport.runOnFx(() -> {
             fx.shared.getSettings().setKeymap("cua");
             fx.windowManager.reloadSharedKeymap();
@@ -703,8 +709,8 @@ class ProjectMapBearingsReview3FxTest {
     /** Dispatches {@code event} at {@code target} and returns an event whose consumed state is the outcome. */
     private static KeyEvent dispatch(Node target, KeyEvent event) {
         boolean[] reachedEnd = {false};
-        javafx.event.EventHandler<KeyEvent> probe = seen -> reachedEnd[0] = true;
-        javafx.stage.Window window = target.getScene().getWindow();
+        EventHandler<KeyEvent> probe = seen -> reachedEnd[0] = true;
+        Window window = target.getScene().getWindow();
         window.addEventHandler(event.getEventType(), probe);
         try {
             Event.fireEvent(target, event);

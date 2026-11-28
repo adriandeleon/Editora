@@ -4,16 +4,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
+import javafx.geometry.Bounds;
 import javafx.print.PageLayout;
 import javafx.print.PageOrientation;
 import javafx.print.Paper;
+import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.layout.Region;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 
+import com.editora.markdown.CsvTableDocument;
 import com.editora.pdf.PdfText;
 import com.editora.print.CodePrintLayout;
 import com.editora.print.PageFooter;
@@ -66,7 +71,7 @@ class PrintFooterFxTest {
     /** A page as the printer lays it out: in a scene of its own, CSS applied. */
     private static void layOut(Node page) {
         if (page.getScene() == null && page.getParent() == null) {
-            new javafx.scene.Scene(new javafx.scene.Group(page));
+            new Scene(new Group(page));
         }
         Parent root = page.getParent() == null ? (Parent) page : page.getParent();
         root.applyCss();
@@ -93,10 +98,10 @@ class PrintFooterFxTest {
                 String label = text(footer);
                 assertTrue(label.startsWith("Main.java"), label);
                 assertTrue(label.contains(tr("print.footer.page", i + 1, footed.count())), label);
-                javafx.geometry.Bounds f = footer.localToScene(footer.getBoundsInLocal());
+                Bounds f = footer.localToScene(footer.getBoundsInLocal());
                 assertTrue(f.getMaxY() <= PH + 0.5, "the footer is inside the page");
                 Node rows = page.getChildrenUnmodifiable().get(0);
-                javafx.geometry.Bounds r = rows.localToScene(rows.getBoundsInLocal());
+                Bounds r = rows.localToScene(rows.getBoundsInLocal());
                 assertTrue(r.getMaxY() <= f.getMinY() + 0.5, "the code stops above the footer");
                 for (String s : text(rows).split("\u0001")) {
                     if (s.startsWith("line ")) {
@@ -137,8 +142,7 @@ class PrintFooterFxTest {
         });
     }
 
-    private static PrintService.Prepared await(
-            java.util.function.Consumer<java.util.function.Consumer<PrintService.Prepared>> start) throws Exception {
+    private static PrintService.Prepared await(Consumer<Consumer<PrintService.Prepared>> start) throws Exception {
         CompletableFuture<PrintService.Prepared> ready = new CompletableFuture<>();
         start.accept(ready::complete);
         return ready.get(30, TimeUnit.SECONDS);
@@ -153,8 +157,7 @@ class PrintFooterFxTest {
             PageLayout wide = PrintPreviewFxTest.layout(Paper.A4, PageOrientation.LANDSCAPE, 54, 54, 54, 54);
             String code = "class A {}\n".repeat(200);
             String md = "# T\n\n" + "paragraph of text\n\n".repeat(80);
-            org.commonmark.node.Node table =
-                    com.editora.markdown.CsvTableDocument.fromCsv("a,b\n" + "1,2\n".repeat(120));
+            org.commonmark.node.Node table = CsvTableDocument.fromCsv("a,b\n" + "1,2\n".repeat(120));
 
             List<PrintService.Prepared> on = List.of(
                     await(cb -> service.prepareCode(code, "A.java", false, true, 4, "A.java", true, cb)),
@@ -181,7 +184,7 @@ class PrintFooterFxTest {
                             String label = text(footer).replace("\u0001", " ");
                             assertTrue(label.contains("A.java"), label);
                             assertTrue(label.contains(tr("print.footer.page", i + 1, pages.count())), label);
-                            javafx.geometry.Bounds f = footer.localToScene(footer.getBoundsInLocal());
+                            Bounds f = footer.localToScene(footer.getBoundsInLocal());
                             assertTrue(f.getMaxX() <= l.getPrintableWidth() + 0.5, "footer inside the page width");
                             assertTrue(f.getMaxY() <= l.getPrintableHeight() + 0.5, "footer inside the page height");
                         }

@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -216,7 +218,7 @@ final class HttpStatusText {
      * shortens them to "✓3", "✗1".
      */
     static List<BadgePart> testsBadgeParts(HttpTests t, boolean compact, boolean preRequest) {
-        List<BadgePart> parts = new java.util.ArrayList<>();
+        List<BadgePart> parts = new ArrayList<>();
         if (t == null || (t.tests().isEmpty() && t.error() == null)) {
             return parts;
         }
@@ -383,13 +385,13 @@ final class HttpStatusText {
         if (lines == null || lines.isEmpty()) {
             return List.of();
         }
-        Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+        Map<String, Integer> counts = new LinkedHashMap<>();
         for (String l : lines) {
             if (l != null && !l.isBlank()) {
                 counts.merge(l, 1, Integer::sum);
             }
         }
-        List<String> out = new java.util.ArrayList<>(counts.size());
+        List<String> out = new ArrayList<>(counts.size());
         counts.forEach((l, n) -> out.add(n == 1 ? l : l + " (×" + n + ")"));
         return out;
     }

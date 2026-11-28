@@ -2,18 +2,27 @@ package com.editora.lsp;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.editops.HtmlLinks;
 import com.editora.lsp.LspManager.HierarchyNode;
 import com.editora.lsp.LspManager.Target;
+import com.editora.perf.OffFx;
+import org.eclipse.lsp4j.CallHierarchyItem;
+import org.eclipse.lsp4j.DocumentLink;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.TypeHierarchyItem;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.jspecify.annotations.Nullable;
 
@@ -75,7 +84,7 @@ final class LspNavigationRequests {
 
     /**
      * As above; {@code onError} (when given) hears a failed or timed-out request instead of {@code cb} hearing an
-     * empty list, which read as "No callers found" (Map review 4, C6; as {@link #references} has since Java B13).
+     * empty list, which read as "No callers found" (as {@link #references} has since Java B13).
      */
     public void prepareCallHierarchy(
             Path file, int line, int character, Consumer<List<HierarchyNode>> cb, @Nullable Consumer<String> onError) {
@@ -125,7 +134,7 @@ final class LspNavigationRequests {
         callHierarchyChildren(anchor, raw, incoming, cb, null);
     }
 
-    /** As above; {@code onError} (when given) hears a failed or timed-out request (Map review 4, C6). */
+    /** As above; {@code onError} (when given) hears a failed or timed-out request. */
     public void callHierarchyChildren(
             Path anchor,
             Object raw,
@@ -133,7 +142,7 @@ final class LspNavigationRequests {
             Consumer<List<HierarchyNode>> cb,
             @Nullable Consumer<String> onError) {
         LanguageServerSession s = m.sessionFor(anchor);
-        if (s == null || !(raw instanceof org.eclipse.lsp4j.CallHierarchyItem item)) {
+        if (s == null || !(raw instanceof CallHierarchyItem item)) {
             Platform.runLater(() -> cb.accept(List.of()));
             return;
         }
@@ -180,7 +189,7 @@ final class LspNavigationRequests {
      * once per call, so {@code append(String)} called twice was two rows that went to the same place. Pure.
      */
     static List<HierarchyNode> mergeCalls(List<HierarchyNode> nodes) {
-        Map<String, HierarchyNode> byTarget = new java.util.LinkedHashMap<>();
+        Map<String, HierarchyNode> byTarget = new LinkedHashMap<>();
         for (HierarchyNode n : nodes) {
             String key = n.name() + "\u0000" + n.detail() + "\u0000" + n.file() + "\u0000" + n.libraryUri() + "\u0000"
                     + n.line() + ":" + n.col();
@@ -240,7 +249,7 @@ final class LspNavigationRequests {
     /** The supertypes ({@code supertypes=true}) or subtypes of a type-hierarchy node's {@code raw} item. */
     public void typeHierarchyChildren(Path anchor, Object raw, boolean supertypes, Consumer<List<HierarchyNode>> cb) {
         LanguageServerSession s = m.sessionFor(anchor);
-        if (s == null || !(raw instanceof org.eclipse.lsp4j.TypeHierarchyItem item)) {
+        if (s == null || !(raw instanceof TypeHierarchyItem item)) {
             Platform.runLater(() -> cb.accept(List.of()));
             return;
         }
@@ -258,28 +267,28 @@ final class LspNavigationRequests {
         });
     }
 
-    private static HierarchyNode callNode(org.eclipse.lsp4j.CallHierarchyItem i, WireUris uris) {
+    private static HierarchyNode callNode(CallHierarchyItem i, WireUris uris) {
         var pos = i.getSelectionRange() != null
                 ? i.getSelectionRange().getStart()
                 : i.getRange() != null ? i.getRange().getStart() : new Position(0, 0);
         return new HierarchyNode(
                 i.getName() == null ? "" : i.getName(),
                 i.getDetail() == null ? "" : i.getDetail(),
-                i.getKind() == null ? "" : i.getKind().toString().toLowerCase(java.util.Locale.ROOT),
+                i.getKind() == null ? "" : i.getKind().toString().toLowerCase(Locale.ROOT),
                 uris.toPath(i.getUri()),
                 pos.getLine(),
                 pos.getCharacter(),
                 i);
     }
 
-    private static HierarchyNode typeNode(org.eclipse.lsp4j.TypeHierarchyItem i, WireUris uris) {
+    private static HierarchyNode typeNode(TypeHierarchyItem i, WireUris uris) {
         var pos = i.getSelectionRange() != null
                 ? i.getSelectionRange().getStart()
                 : i.getRange() != null ? i.getRange().getStart() : new Position(0, 0);
         return new HierarchyNode(
                 i.getName() == null ? "" : i.getName(),
                 i.getDetail() == null ? "" : i.getDetail(),
-                i.getKind() == null ? "" : i.getKind().toString().toLowerCase(java.util.Locale.ROOT),
+                i.getKind() == null ? "" : i.getKind().toString().toLowerCase(Locale.ROOT),
                 uris.toPath(i.getUri()),
                 pos.getLine(),
                 pos.getCharacter(),
@@ -327,7 +336,7 @@ final class LspNavigationRequests {
         implementationAt(anchor, documentUri, line, character, cb, null);
     }
 
-    /** As above; {@code onError} (when given) hears a failed or timed-out request (Java review B13). */
+    /** As above; {@code onError} (when given) hears a failed or timed-out request. */
     public void implementationAt(
             Path anchor,
             @Nullable String documentUri,
@@ -356,7 +365,7 @@ final class LspNavigationRequests {
         typeDefinitionAt(anchor, documentUri, line, character, cb, null);
     }
 
-    /** As above; {@code onError} (when given) hears a failed or timed-out request (Java review B13). */
+    /** As above; {@code onError} (when given) hears a failed or timed-out request. */
     public void typeDefinitionAt(
             Path anchor,
             @Nullable String documentUri,
@@ -376,7 +385,7 @@ final class LspNavigationRequests {
 
     /**
      * Go to Super Method (IntelliJ's Ctrl+U): the method the one at the caret overrides, or the class a type extends,
-     * through jdtls's {@code java/findLinks} {@code superImplementation} (sixth review E1).
+     * through jdtls's {@code java/findLinks} {@code superImplementation}.
      */
     public void superMethodAt(
             Path anchor,
@@ -411,7 +420,7 @@ final class LspNavigationRequests {
         declarationAt(anchor, documentUri, line, character, cb, null);
     }
 
-    /** As above; {@code onError} (when given) hears a failed or timed-out request (Java review B13). */
+    /** As above; {@code onError} (when given) hears a failed or timed-out request. */
     public void declarationAt(
             Path anchor,
             @Nullable String documentUri,
@@ -482,9 +491,9 @@ final class LspNavigationRequests {
             Consumer<List<Target>> cb,
             @Nullable Consumer<String> onError) {
         // XML: the grammar declaration instead of the element's own other tag, else the linked schema (B5, B10);
-        // a pom on the Maven server is lemminx too, its own answer still first (XML/pom review 4, B34).
+        // a pom on the Maven server is lemminx too, its own answer still first.
         boolean xml = s != null && XmlServerSettings.isLemminx(s.serverId());
-        var missingLink = new java.util.concurrent.atomic.AtomicReference<@Nullable String>();
+        var missingLink = new AtomicReference<@Nullable String>();
         LocationRequest request = xml
                 ? (session, uri, pos) -> XmlServer.definition(session, uri, pos, missingLink::set)
                 : LanguageServerSession::definition;
@@ -496,12 +505,11 @@ final class LspNavigationRequests {
     }
 
     /**
-     * Where the server's document link at {@code line}/{@code character} of {@code file} points (HTML review B6),
+     * Where the server's document link at {@code line}/{@code character} of {@code file} points,
      * delivered on the FX thread; null when the server has no link there (or is not running). The HTML server
      * percent-encodes a fragment ({@code about.html%23team}); the target comes back split into file and fragment.
      */
-    public void documentLinkTarget(
-            Path file, int line, int character, Consumer<com.editora.editops.HtmlLinks.@Nullable Target> cb) {
+    public void documentLinkTarget(Path file, int line, int character, Consumer<HtmlLinks.@Nullable Target> cb) {
         LanguageServerSession s = m.sessionFor(file);
         if (s == null) {
             Platform.runLater(() -> cb.accept(null));
@@ -510,29 +518,23 @@ final class LspNavigationRequests {
         Position pos = new Position(line, character);
         s.documentLinks(LspManager.uri(file))
                 .thenCompose(links -> {
-                    org.eclipse.lsp4j.DocumentLink link = XmlServer.linkAt(links, pos);
+                    DocumentLink link = XmlServer.linkAt(links, pos);
                     return link == null || link.getTarget() != null
                             ? CompletableFuture.completedFuture(link)
                             : s.resolveDocumentLink(link);
                 })
-                .<com.editora.editops.HtmlLinks.@Nullable Target>thenApply(link -> {
+                .<HtmlLinks.@Nullable Target>thenApply(link -> {
                     String target = link == null ? null : link.getTarget();
                     if (target == null) {
                         return null;
                     }
                     if (target.startsWith("http://") || target.startsWith("https://")) {
-                        return com.editora.editops.HtmlLinks.fromUri(target);
+                        return HtmlLinks.fromUri(target);
                     }
-                    Path to = s.uris()
-                            .toPath(com.editora.editops.HtmlLinks.withoutQuery(
-                                    com.editora.editops.HtmlLinks.withoutFragment(target)));
+                    Path to = s.uris().toPath(HtmlLinks.withoutQuery(HtmlLinks.withoutFragment(target)));
                     return to == null
                             ? null
-                            : new com.editora.editops.HtmlLinks.Target(
-                                    com.editora.editops.HtmlLinks.Kind.FILE,
-                                    to,
-                                    com.editora.editops.HtmlLinks.fragmentOf(target),
-                                    "");
+                            : new HtmlLinks.Target(HtmlLinks.Kind.FILE, to, HtmlLinks.fragmentOf(target), "");
                 })
                 .exceptionally(t -> null)
                 .thenAccept(target -> Platform.runLater(() -> cb.accept(target)));
@@ -543,7 +545,7 @@ final class LspNavigationRequests {
             LanguageServerSession s,
             String documentUri,
             Position pos,
-            java.util.concurrent.atomic.AtomicReference<@Nullable String> missingLink,
+            AtomicReference<@Nullable String> missingLink,
             Consumer<List<Target>> cb) {
         return targets -> {
             String link = missingLink.get();
@@ -553,19 +555,18 @@ final class LspNavigationRequests {
                 return;
             }
             // Whether the include's file is there is looked at off the FX thread (PERF-01, Pauta 6.2.0).
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     "XmlServer.missingInclude",
-                    () -> java.util.Optional.ofNullable(XmlServer.missingInclude(s, documentUri, pos)),
+                    () -> Optional.ofNullable(XmlServer.missingInclude(s, documentUri, pos)),
                     missing -> {
-                        lastMissingInclude =
-                                missing.or(java.util.Optional.empty()).orElse(null);
+                        lastMissingInclude = missing.or(Optional.empty()).orElse(null);
                         cb.accept(targets);
                     });
         };
     }
 
     /**
-     * The file the last Go to Definition's include href (C26) or document link (XML/pom review 4, B33) named when it
+     * The file the last Go to Definition's include href (C26) or document link named when it
      * does not exist, or null.
      */
     private volatile @Nullable String lastMissingInclude;
@@ -625,7 +626,7 @@ final class LspNavigationRequests {
     /**
      * Whether the symbol at {@code line}/{@code character} has a definition to go to — the Ctrl/Cmd-hover link
      * probe, answered on the FX thread. One probe per document is in flight: the mouse moving on to another word
-     * cancels the last ({@code $/cancelRequest}), whose answer would only be dropped (perf review 2026-11-23 L6);
+     * cancels the last ({@code $/cancelRequest}), whose answer would only be dropped;
      * a cancelled probe's {@code found} is never called.
      */
     public void definitionProbe(Path file, int line, int character, Consumer<Boolean> found) {
@@ -657,7 +658,7 @@ final class LspNavigationRequests {
 
     /**
      * As above; {@code onError} (when given) hears a failed or timed-out request instead of {@code cb} hearing an
-     * empty list — which read as "No references found" (Java review B13).
+     * empty list — which read as "No references found".
      */
     public void references(
             Path file, int line, int character, Consumer<List<Target>> cb, @Nullable Consumer<String> onError) {

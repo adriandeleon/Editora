@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
+import com.editora.run.RunService;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -138,7 +140,7 @@ public final class PythonLaunch {
             }
         }
         if (rest != null) {
-            for (String e : rest.split(java.util.regex.Pattern.quote(separator), -1)) {
+            for (String e : rest.split(Pattern.quote(separator), -1)) {
                 if (!e.isBlank() && !parts.contains(e)) {
                     parts.add(e);
                 }
@@ -163,6 +165,6 @@ public final class PythonLaunch {
             words.add(target.program() == null ? "" : target.program());
         }
         words.addAll(target.args());
-        return com.editora.run.RunService.commandLine(words);
+        return RunService.commandLine(words);
     }
 }

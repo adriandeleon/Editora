@@ -1,5 +1,7 @@
 package com.editora.markdown;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +14,7 @@ import java.util.regex.Pattern;
 
 import com.editora.markdown.MarkdownLint.Edit;
 import com.editora.markdown.MarkdownLint.Emitter;
+import org.commonmark.Extension;
 import org.commonmark.ext.footnotes.FootnotesExtension;
 import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
 import org.commonmark.ext.gfm.tables.TableBlock;
@@ -67,7 +70,7 @@ final class MarkdownLintMore {
     private static final Parser WIKI_PARSER = parser(true);
 
     private static Parser parser(boolean wikiLinks) {
-        List<org.commonmark.Extension> extensions = new ArrayList<>(List.of(
+        List<Extension> extensions = new ArrayList<>(List.of(
                 TablesExtension.create(),
                 StrikethroughExtension.create(),
                 FootnotesExtension.create(),
@@ -995,7 +998,7 @@ final class MarkdownLintMore {
             return s;
         }
         try {
-            return java.net.URLDecoder.decode(s.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8);
+            return URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             return s;
         }

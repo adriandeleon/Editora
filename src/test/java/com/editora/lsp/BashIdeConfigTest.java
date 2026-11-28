@@ -1,10 +1,13 @@
 package com.editora.lsp;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
 import com.editora.config.Settings;
+import com.editora.process.ExecTargets;
+import com.editora.process.MappedTestTarget;
 import org.eclipse.lsp4j.ConfigurationItem;
 import org.eclipse.lsp4j.ConfigurationParams;
 import org.eclipse.lsp4j.ServerCapabilities;
@@ -15,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * bash-language-server's {@code bashIde} section: what Editora answers and pushes (shell review C7). Before,
+ * bash-language-server's {@code bashIde} section: what Editora answers and pushes. Before,
  * every request for it was answered {@code null}, so none of its settings could be changed.
  */
 class BashIdeConfigTest {
@@ -90,9 +93,7 @@ class BashIdeConfigTest {
         assertEquals("auto", s.getBashShfmtDialect());
         assertEquals(
                 "auto",
-                BashIdeConfig.of(s)
-                        .withProject(java.util.Map.of("shfmt", java.util.Map.of()), true)
-                        .shfmtDialect());
+                BashIdeConfig.of(s).withProject(Map.of("shfmt", Map.of()), true).shfmtDialect());
         assertEquals(0, s.getBashBackgroundAnalysisMaxFiles());
         s.setBashBackgroundAnalysisMaxFiles(Integer.MAX_VALUE);
         assertEquals(Settings.BASH_BACKGROUND_ANALYSIS_MAX, s.getBashBackgroundAnalysisMaxFiles());
@@ -203,7 +204,7 @@ class BashIdeConfigTest {
 
     /**
      * A loose script directly in the home folder, the temp folder or at a filesystem root gets that folder as its
-     * workspace; the server is told not to walk it for scripts (shell review C8). A real project keeps the cap.
+     * workspace; the server is told not to walk it for scripts. A real project keeps the cap.
      */
     @Test
     void noBackgroundAnalysisWhenTheWorkspaceIsHomeTheTempFolderOrARoot(@org.junit.jupiter.api.io.TempDir Path project)
@@ -360,9 +361,9 @@ class BashIdeConfigTest {
      */
     @Test
     void aMappedFoldersServerLooksItsToolsUpThere(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        Path folder = java.nio.file.Files.createDirectories(dir.resolve("project"));
-        com.editora.process.ExecTargets.setRemoteEnabled(() -> true);
-        var target = com.editora.process.MappedTestTarget.register(folder, dir.resolve("alias"));
+        Path folder = Files.createDirectories(dir.resolve("project"));
+        ExecTargets.setRemoteEnabled(() -> true);
+        var target = MappedTestTarget.register(folder, dir.resolve("alias"));
         try {
             var spec = new LspServerRegistry.ServerSpec("bash", List.of("bash-language-server"), List.of());
             LanguageServerSession session = new LanguageServerSession(spec, folder.toRealPath(), d -> {}, (t, m) -> {});
@@ -378,7 +379,7 @@ class BashIdeConfigTest {
             assertEquals("shfmt", shfmt(section).get("path"));
         } finally {
             target.unregister();
-            com.editora.process.ExecTargets.setRemoteEnabled(null);
+            ExecTargets.setRemoteEnabled(null);
         }
     }
 }

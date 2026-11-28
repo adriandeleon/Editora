@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.concurrent.Callable;
 
@@ -180,9 +181,7 @@ class MarkdownLintProjectFxTest {
 
         Files.writeString(config, "MD009: true\n");
         Files.setLastModifiedTime(
-                config,
-                java.nio.file.attribute.FileTime.fromMillis(
-                        Files.getLastModifiedTime(config).toMillis() + 5_000));
+                config, FileTime.fromMillis(Files.getLastModifiedTime(config).toMillis() + 5_000));
         FxTestSupport.runOnFx(workflows::checkExternalChanges);
         await("the squiggle back", () -> codes(buffer).equals(List.of("MD009")) ? Boolean.TRUE : null);
 

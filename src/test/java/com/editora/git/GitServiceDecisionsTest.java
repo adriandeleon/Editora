@@ -3,6 +3,7 @@ package com.editora.git;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import com.editora.git.GitService.Availability;
 import com.editora.git.GitService.RepoState;
@@ -80,11 +81,8 @@ class GitServiceDecisionsTest {
         assertFalse(RepoState.NONE.refused());
         assertEquals("", RepoState.NONE.refusal());
         // The constructors existing callers use still exist and mean "no refusal".
-        RepoState plain = new RepoState(
-                Path.of("/r"),
-                new GitStatus(true, "main", "", 0, 0, List.of()),
-                java.util.Map.of(),
-                java.util.Map.of());
+        RepoState plain =
+                new RepoState(Path.of("/r"), new GitStatus(true, "main", "", 0, 0, List.of()), Map.of(), Map.of());
         assertTrue(plain.isRepo());
         assertFalse(plain.refused());
         assertTrue(RepoState.refused(null).refused(), "a refusal always has some text");

@@ -1,9 +1,11 @@
 package com.editora.lsp;
 
+import java.util.regex.Pattern;
+
 /**
  * Where a definition inside library source really starts. jdtls answers a {@code jdt://} class-file definition
  * with the member's whole range, which begins at its Javadoc, so Go to Definition on {@code assertEquals}
- * landed on a {@code /**} five lines above the method (Java review B16). Pure.
+ * landed on a {@code /**} five lines above the method. Pure.
  */
 public final class JavadocSkip {
 
@@ -38,5 +40,5 @@ public final class JavadocSkip {
         return ANNOTATION.matcher(line.strip()).matches();
     }
 
-    private static final java.util.regex.Pattern ANNOTATION = java.util.regex.Pattern.compile("@[\\w.]+(\\(.*\\))?");
+    private static final Pattern ANNOTATION = Pattern.compile("@[\\w.]+(\\(.*\\))?");
 }

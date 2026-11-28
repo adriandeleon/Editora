@@ -3,6 +3,9 @@ package com.editora.lsp;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.editora.completion.Completion;
+import com.editora.completion.CompletionEngine;
+import com.editora.i18n.Messages;
 import com.google.gson.JsonObject;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
@@ -14,12 +17,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** bash-language-server's completion list, ranked by its own categories (Bash review C11). */
+/** bash-language-server's completion list, ranked by its own categories. */
 class BashCompletionsTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void catalog() {
-        com.editora.i18n.Messages.init("en"); // real text, so a wrong argument shows
+        Messages.init("en"); // real text, so a wrong argument shows
     }
 
     private static CompletionItem item(String label, CompletionItemKind kind, int type) {
@@ -43,8 +46,7 @@ class BashCompletionsTest {
     }
 
     private static List<String> ranked(List<CompletionItem> items) {
-        List<com.editora.completion.Completion> mapped =
-                com.editora.completion.CompletionEngine.sortLspByRelevance(CompletionMapper.map(items));
+        List<Completion> mapped = CompletionEngine.sortLspByRelevance(CompletionMapper.map(items));
         return mapped.stream().map(c -> c.label() + "/" + c.detail()).toList();
     }
 

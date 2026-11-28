@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -12,6 +13,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.SplitPane;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.WindowEvent;
@@ -20,6 +22,7 @@ import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
 import com.editora.config.SharedConfig;
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -83,7 +86,7 @@ class ToolWindowManagerFxTest {
         }
 
         Button button(ToolWindow tw) {
-            java.util.Map<ToolWindow, Button> buttons = FxTestSupport.field(manager, "stripeButtons");
+            Map<ToolWindow, Button> buttons = FxTestSupport.field(manager, "stripeButtons");
             return buttons.get(tw);
         }
     }
@@ -260,7 +263,7 @@ class ToolWindowManagerFxTest {
             assertEquals(List.of(b, c, a), rig.manager().orderedOnSide(ToolWindow.Side.RIGHT));
 
             // The stripe shows the buttons in that order, and the order is what the session stores.
-            javafx.scene.layout.Pane stripe = FxTestSupport.field(rig.manager(), "rightStripe");
+            Pane stripe = FxTestSupport.field(rig.manager(), "rightStripe");
             assertEquals(List.of(rig.button(b), rig.button(c), rig.button(a)), stripe.getChildren());
             List<String> stored = rig.config().getWorkspaceState().getToolWindowOrder();
             assertTrue(
@@ -311,7 +314,7 @@ class ToolWindowManagerFxTest {
             manager.register(withChord);
             manager.register(unbound);
             manager.register(noCommand);
-            java.util.Map<ToolWindow, Button> buttons = FxTestSupport.field(manager, "stripeButtons");
+            Map<ToolWindow, Button> buttons = FxTestSupport.field(manager, "stripeButtons");
 
             assertEquals(
                     "With Chord (" + keymap.displayChord(bound) + ")", ControlNames.tipText(buttons.get(withChord)));
@@ -345,22 +348,19 @@ class ToolWindowManagerFxTest {
 
             menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
             assertTrue(split.isDisable(), "nothing is open on that side to split with");
-            assertEquals(
-                    tr("row.unavailable.nothingToSplitWith"),
-                    com.editora.editor.RowReasons.reasonOf(split),
-                    "and says so (KBD-04)");
+            assertEquals(tr("row.unavailable.nothingToSplitWith"), RowReasons.reasonOf(split), "and says so (KBD-04)");
 
             rig.open(a);
             menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
             assertFalse(split.isDisable());
-            assertNull(com.editora.editor.RowReasons.reasonOf(split));
+            assertNull(RowReasons.reasonOf(split));
             split.fire();
             rig.layout();
             assertTrue(rig.manager().isOpen(a) && rig.manager().isOpen(b), "both share the side");
 
             menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
             assertTrue(split.isDisable(), "it is already there");
-            assertEquals(tr("row.unavailable.alreadyOpenOnSide"), com.editora.editor.RowReasons.reasonOf(split));
+            assertEquals(tr("row.unavailable.alreadyOpenOnSide"), RowReasons.reasonOf(split));
             rig.manager().openInSplit(b); // asked again: nothing changes
             assertTrue(rig.manager().isOpen(a) && rig.manager().isOpen(b));
 
@@ -374,7 +374,7 @@ class ToolWindowManagerFxTest {
 
             hide.fire();
             assertFalse(rig.manager().isVisible(b));
-            javafx.scene.layout.Pane stripe = FxTestSupport.field(rig.manager(), "rightStripe");
+            Pane stripe = FxTestSupport.field(rig.manager(), "rightStripe");
             assertFalse(stripe.getChildren().contains(rig.button(b)));
         });
     }

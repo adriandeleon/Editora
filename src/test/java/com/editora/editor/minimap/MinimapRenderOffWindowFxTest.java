@@ -14,6 +14,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.paint.Paint;
 import javafx.stage.Stage;
 
+import com.editora.editor.EditorFx;
 import com.editora.testkit.Await;
 import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
@@ -89,8 +90,7 @@ class MinimapRenderOffWindowFxTest {
         });
         int before = Minimap.RENDERS_FOR_TEST.get();
         Await.until(
-                com.editora.editor.EditorFx.check(
-                        () -> Minimap.RENDERS_FOR_TEST.get() != before && cached(minimapRef.get()) != null),
+                EditorFx.check(() -> Minimap.RENDERS_FOR_TEST.get() != before && cached(minimapRef.get()) != null),
                 "the first content render never ran");
 
         var fillBefore = new AtomicReference<Paint>();

@@ -70,7 +70,7 @@ public final class CommentContinuation {
      * {@code /*}, nothing follows the caret, and no {@code *}{@code /} below closes a comment already. jdtls
      * offers its "Javadoc comment" template (the declaration's {@code @param}, {@code @return},
      * {@code @throws}) only on a {@code /**} line that is closed, as VS Code's auto-close leaves it, so without
-     * this {@code /**} + Enter gave an empty comment (Java review A12).
+     * this {@code /**} + Enter gave an empty comment.
      */
     public static boolean closesDocOpening(String text, int caret, String before, String after) {
         return before.strip().equals("/*") && before.endsWith("/*") && after.isBlank() && !closedBelow(text, caret);

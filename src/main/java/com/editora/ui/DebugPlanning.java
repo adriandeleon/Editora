@@ -4,15 +4,41 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
+import com.editora.Os;
+import com.editora.build.BuildTool;
+import com.editora.build.NpmPackageManager;
+import com.editora.config.RunConfiguration;
 import com.editora.dap.CustomAdapters;
 import com.editora.dap.LaunchJson;
+import com.editora.i18n.Messages;
 import com.editora.perf.BlockingSites;
+import com.editora.perf.Looked;
+import com.editora.process.ExecTargets;
+import com.editora.process.ProcessRunner;
+import com.editora.run.BuildBeforeLaunch;
+import com.editora.run.EnvVars;
+import com.editora.run.JavaLaunchPlan;
+import com.editora.run.JdkToolchain;
+import com.editora.run.JvmScriptRun;
+import com.editora.run.JvmTools;
+import com.editora.run.KotlinBuild;
+import com.editora.run.KotlinRun;
+import com.editora.run.MainMethodScanner;
+import com.editora.run.ProgramArgs;
+import com.editora.run.RunConfigWorkingDirectory;
+import com.editora.run.RunTrust;
+import com.editora.run.ScalaRun;
+import com.editora.run.ScriptRunCommand;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -29,7 +55,7 @@ final class DebugPlanning {
      * Where a plan is read: a virtual thread named for it. TEST SEAM — a test may plan in place
      * ({@code (name, task) -> task.run()}), and then the plan lands at once.
      */
-    static java.util.function.BiConsumer<String, Runnable> planner =
+    static BiConsumer<String, Runnable> planner =
             (name, task) -> Thread.ofVirtual().name(name).start(task);
 
     /** Runs {@code work} on a thread called {@code name}, then {@code then} with its answer (or failure) on FX. */
@@ -37,7 +63,7 @@ final class DebugPlanning {
         planner.accept(name, () -> {
             BlockingSites.enter("DebugPlanning " + name);
             Object[] result = new Object[2];
-            com.editora.perf.Looked.asOffFxWork(() -> {
+            Looked.asOffFxWork(() -> {
                 try {
                     result[0] = work.call();
                 } catch (Exception e) {
@@ -178,8 +204,8 @@ final class DebugPlanning {
             CoordinatorHost host,
             Path launchJson,
             String label,
-            java.util.function.Supplier<LaunchJson.Context> context,
-            java.util.Map<String, String> answers,
+            Supplier<LaunchJson.Context> context,
+            Map<String, String> answers,
             Consumer<List<String>> then) {
         offFx("tasks-json-read", () -> readTasks(launchJson), read -> {
             LaunchJson.File tasks = read.value();
@@ -187,20 +213,20 @@ final class DebugPlanning {
                 host.setStatus(tr("status.debug.launchVariable", e.getMessage()));
                 return;
             }
-            java.util.Map<String, Object> task = tasks == null ? null : LaunchJson.task(tasks, label);
+            Map<String, Object> task = tasks == null ? null : LaunchJson.task(tasks, label);
             if (tasks == null || task == null) {
                 host.setStatus(tr("status.debug.taskMissing", label));
                 return;
             }
             try {
                 Object resolved = LaunchJson.substitute(
-                        LaunchJson.forPlatform(task, LaunchJson.osKey(com.editora.Os.current())),
+                        LaunchJson.forPlatform(task, LaunchJson.osKey(Os.current())),
                         context.get(),
                         tasks.inputs(),
-                        new java.util.HashMap<>(answers));
+                        new HashMap<>(answers));
                 @SuppressWarnings("unchecked")
-                java.util.Map<String, Object> t = (java.util.Map<String, Object>) resolved;
-                List<String> argv = t == null ? null : LaunchJson.taskArgv(t, com.editora.Os.isWindows());
+                Map<String, Object> t = (Map<String, Object>) resolved;
+                List<String> argv = t == null ? null : LaunchJson.taskArgv(t, Os.isWindows());
                 if (argv == null) {
                     host.setStatus(tr("status.debug.taskUnsupported", label));
                 } else {
@@ -215,7 +241,7 @@ final class DebugPlanning {
     }
 
     private static String tr(String key, @Nullable Object... args) {
-        return com.editora.i18n.Messages.tr(key, args);
+        return Messages.tr(key, args);
     }
 
     // --- a configuration's files ----------------------------------------------------------------------------
@@ -230,36 +256,34 @@ final class DebugPlanning {
             @Nullable Path script,
             boolean scriptMissing,
             boolean dirMissing,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             @Nullable RuntimeException envError,
             String text,
-            com.editora.run.RunTrust.@Nullable Gate gate) {}
+            RunTrust.@Nullable Gate gate) {}
 
-    static ConfigRead readConfig(
-            com.editora.config.RunConfiguration cfg, @Nullable Path root, boolean readText, boolean jvmGate) {
-        Path cwd = com.editora.run.RunConfigWorkingDirectory.resolve(cfg, root);
-        Path script = cwd == null ? null : com.editora.run.RunConfigWorkingDirectory.script(cfg, root, cwd);
-        if (cwd == null || script == null || !com.editora.process.ExecTargets.runsHere(script)) {
-            return new ConfigRead(cwd, script, false, false, java.util.Map.of(), null, "", null);
+    static ConfigRead readConfig(RunConfiguration cfg, @Nullable Path root, boolean readText, boolean jvmGate) {
+        Path cwd = RunConfigWorkingDirectory.resolve(cfg, root);
+        Path script = cwd == null ? null : RunConfigWorkingDirectory.script(cfg, root, cwd);
+        if (cwd == null || script == null || !ExecTargets.runsHere(script)) {
+            return new ConfigRead(cwd, script, false, false, Map.of(), null, "", null);
         }
         boolean scriptMissing = !Files.isRegularFile(script);
         boolean dirMissing = !cfg.workingDir().isBlank() && !Files.isDirectory(cwd);
-        java.util.Map<String, String> env = java.util.Map.of();
+        Map<String, String> env = Map.of();
         RuntimeException envError = null;
         try {
-            env = com.editora.run.EnvVars.resolve(cfg.env(), RunCoordinator.inheritedVariables(false), cwd);
-        } catch (com.editora.run.ProgramArgs.UnclosedQuoteException | com.editora.run.EnvVars.EnvFileException e) {
+            env = EnvVars.resolve(cfg.env(), RunCoordinator.inheritedVariables(false), cwd);
+        } catch (ProgramArgs.UnclosedQuoteException | EnvVars.EnvFileException e) {
             envError = e;
         }
         String text = readText && !scriptMissing ? readQuietly(script) : "";
-        com.editora.run.RunTrust.Gate gate = null;
+        RunTrust.Gate gate = null;
         if (jvmGate && !scriptMissing) {
             // A Clojure file's project (project.clj, deps.edn, bb.edn) or a Scala CLI project folder is loaded with
             // it: that tool's workspace-trust gate, as Run asks it.
-            gate = com.editora.run.ScriptRunCommand.SCALA.equals(cfg.type())
-                    ? com.editora.run.RunTrust.scalaCli(
-                            com.editora.run.ScalaRun.ownerOf(script, null, Files::isRegularFile))
-                    : com.editora.run.JvmScriptRun.trustGate(
+            gate = ScriptRunCommand.SCALA.equals(cfg.type())
+                    ? RunTrust.scalaCli(ScalaRun.ownerOf(script, null, Files::isRegularFile))
+                    : JvmScriptRun.trustGate(
                             cfg.type(), script, cfg.workingDir().isBlank() ? null : cwd);
         }
         return new ConfigRead(cwd, script, scriptMissing, dirMissing, env, envError, text, gate);
@@ -269,12 +293,12 @@ final class DebugPlanning {
     static boolean envProblem(
             CoordinatorHost host,
             Consumer<String> edit,
-            com.editora.config.RunConfiguration cfg,
-            java.util.Map<String, String> env,
+            RunConfiguration cfg,
+            Map<String, String> env,
             @Nullable RuntimeException envError) {
-        if (envError instanceof com.editora.run.ProgramArgs.UnclosedQuoteException e) {
+        if (envError instanceof ProgramArgs.UnclosedQuoteException e) {
             host.setStatus(tr("status.run.envUnclosedQuote", cfg.name(), String.valueOf(e.quote())));
-        } else if (envError instanceof com.editora.run.EnvVars.EnvFileException e) {
+        } else if (envError instanceof EnvVars.EnvFileException e) {
             host.setStatus(
                     tr("status.run.envFileUnreadable", cfg.name(), e.file().toString()));
         } else {
@@ -285,55 +309,51 @@ final class DebugPlanning {
     }
 
     /** A Kotlin program's compiler and plan, read off the FX thread; {@code plan} null without a compiler. */
-    record KotlinRead(@Nullable String kotlinc, com.editora.run.KotlinBuild.@Nullable Plan plan) {}
+    record KotlinRead(@Nullable String kotlinc, KotlinBuild.@Nullable Plan plan) {}
 
     static KotlinRead readKotlin(Path source, @Nullable Path configDir) throws IOException {
-        String kotlinc = com.editora.run.JvmTools.locate(com.editora.run.KotlinRun.TOOL);
-        return new KotlinRead(
-                kotlinc, kotlinc == null ? null : com.editora.run.KotlinBuild.plan(source, kotlinc, configDir));
+        String kotlinc = JvmTools.locate(KotlinRun.TOOL);
+        return new KotlinRead(kotlinc, kotlinc == null ? null : KotlinBuild.plan(source, kotlinc, configDir));
     }
 
     /** What a Node.js or npm configuration's Debug read: its folder, environment, package manager and script. */
     record NodeRead(
             @Nullable Path cwd,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             @Nullable RuntimeException envError,
-            com.editora.build.NpmPackageManager.@Nullable Detection npm,
+            NpmPackageManager.@Nullable Detection npm,
             @Nullable Path script,
             boolean scriptMissing) {}
 
-    static NodeRead readNode(com.editora.config.RunConfiguration cfg, @Nullable Path root) {
-        Path cwd = com.editora.run.RunConfigWorkingDirectory.resolve(cfg, root);
-        if (cwd == null || !com.editora.process.ExecTargets.runsHere(cwd)) {
-            return new NodeRead(cwd, java.util.Map.of(), null, null, null, false);
+    static NodeRead readNode(RunConfiguration cfg, @Nullable Path root) {
+        Path cwd = RunConfigWorkingDirectory.resolve(cfg, root);
+        if (cwd == null || !ExecTargets.runsHere(cwd)) {
+            return new NodeRead(cwd, Map.of(), null, null, null, false);
         }
-        java.util.Map<String, String> env = java.util.Map.of();
+        Map<String, String> env = Map.of();
         RuntimeException envError = null;
         try {
-            env = com.editora.run.EnvVars.resolve(cfg.env(), RunCoordinator.inheritedVariables(false), cwd);
-        } catch (com.editora.run.ProgramArgs.UnclosedQuoteException | com.editora.run.EnvVars.EnvFileException e) {
+            env = EnvVars.resolve(cfg.env(), RunCoordinator.inheritedVariables(false), cwd);
+        } catch (ProgramArgs.UnclosedQuoteException | EnvVars.EnvFileException e) {
             envError = e;
         }
-        boolean npm = com.editora.run.ScriptRunCommand.NPM.equals(cfg.type());
-        Path script = npm ? null : com.editora.run.RunConfigWorkingDirectory.script(cfg, root, cwd);
+        boolean npm = ScriptRunCommand.NPM.equals(cfg.type());
+        Path script = npm ? null : RunConfigWorkingDirectory.script(cfg, root, cwd);
         return new NodeRead(
                 cwd,
                 env,
                 envError,
-                npm ? com.editora.build.BuildTool.npmManager(cwd, root) : null,
+                npm ? BuildTool.npmManager(cwd, root) : null,
                 script,
                 !npm && (script == null || !Files.isRegularFile(script)));
     }
 
     /** What Debug File read before its launch: the project trust gate (null: none). The rest it warmed. */
-    record FileRead(
-            com.editora.run.RunTrust.@Nullable Gate gate,
-            @Nullable String ownMain) {}
+    record FileRead(RunTrust.@Nullable Gate gate, @Nullable String ownMain) {}
 
     /** The class of the first {@code main} method {@code source} declares, or null: a parse, never on the FX thread. */
     static @Nullable String ownMainClass(String source) {
-        List<com.editora.run.MainMethodScanner.MainMethod> mains =
-                com.editora.run.MainMethodScanner.scan(source == null ? "" : source);
+        List<MainMethodScanner.MainMethod> mains = MainMethodScanner.scan(source == null ? "" : source);
         return mains.isEmpty() ? null : mains.get(0).fqn();
     }
 
@@ -343,39 +363,34 @@ final class DebugPlanning {
      * inherited {@code JAVA_HOME}'s, and PATH's {@code java}.
      */
     static FileRead warmJavaLaunch(String language, Path path, String text, String settingsJdk) {
-        var gate = com.editora.run.RunTrust.forFile(language, path, text, null, Files::isRegularFile);
-        if ("java".equals(language) || com.editora.run.JvmScriptRun.supports(language)) {
+        var gate = RunTrust.forFile(language, path, text, null, Files::isRegularFile);
+        if ("java".equals(language) || JvmScriptRun.supports(language)) {
             Path root = JavaProjectRoot.find(path);
             if (root != null) {
                 RunOpsHost.buildFiles(root);
             }
-            com.editora.run.JdkToolchain.isGone(settingsJdk);
-            com.editora.run.JdkToolchain.inheritedJavaExecutable(System.getenv());
-            com.editora.process.ProcessRunner.resolveExecutable(List.of("java"));
+            JdkToolchain.isGone(settingsJdk);
+            JdkToolchain.inheritedJavaExecutable(System.getenv());
+            ProcessRunner.resolveExecutable(List.of("java"));
         }
         return new FileRead(gate, "java".equals(language) ? ownMainClass(text) : null);
     }
 
-    /** A Java configuration's Debug plan: its build root, its project, its plan (one for Run and Debug, review D9). */
-    record JavaRead(
-            @Nullable Path buildRoot, @Nullable Path root, com.editora.run.JavaLaunchPlan.@Nullable Result planned) {}
+    /** A Java configuration's Debug plan: its build root, its project, its plan (one for Run and Debug). */
+    record JavaRead(@Nullable Path buildRoot, @Nullable Path root, JavaLaunchPlan.@Nullable Result planned) {}
 
     /** Reads it, and looks at what its launch asks next (the build tool, PATH's java) for the FX thread. */
-    static JavaRead planJava(
-            com.editora.config.RunConfiguration cfg, Path routing, @Nullable Path window, String settingsJdk) {
+    static JavaRead planJava(RunConfiguration cfg, Path routing, @Nullable Path window, String settingsJdk) {
         Path buildRoot = JavaProjectRoot.find(routing);
         Path root = JavaLaunchPrep.projectOf(routing, buildRoot, window);
         if (root == null) {
             return new JavaRead(buildRoot, null, null);
         }
         if (buildRoot != null) {
-            com.editora.run.BuildBeforeLaunch.toolAt(buildRoot);
+            BuildBeforeLaunch.toolAt(buildRoot);
         }
-        com.editora.process.ProcessRunner.resolveExecutable(List.of("java"));
+        ProcessRunner.resolveExecutable(List.of("java"));
         return new JavaRead(
-                buildRoot,
-                root,
-                com.editora.run.JavaLaunchPlan.forConfiguration(
-                        cfg, com.editora.run.JavaLaunchPlan.Inputs.of(root, settingsJdk)));
+                buildRoot, root, JavaLaunchPlan.forConfiguration(cfg, JavaLaunchPlan.Inputs.of(root, settingsJdk)));
     }
 }

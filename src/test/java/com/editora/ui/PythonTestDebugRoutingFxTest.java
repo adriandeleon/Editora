@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import javafx.scene.control.Label;
+
 import com.editora.test.JavaTestScanner;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -55,6 +57,6 @@ class PythonTestDebugRoutingFxTest {
         SettingsRig.awaitFx(
                 "the Python debugger asked",
                 () -> tr("status.debug.pythonOff")
-                        .equals(((javafx.scene.control.Label) FxTestSupport.field(c.statusBar(), "echo")).getText()));
+                        .equals(((Label) FxTestSupport.field(c.statusBar(), "echo")).getText()));
     }
 }

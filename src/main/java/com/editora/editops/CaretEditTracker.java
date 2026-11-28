@@ -1,5 +1,7 @@
 package com.editora.editops;
 
+import java.util.Arrays;
+
 /**
  * Decides, from the text changes one command made, whether it edited <em>at the caret</em> — the case in
  * which the view should follow the caret afterwards, as it does for typed text.
@@ -71,7 +73,7 @@ public final class CaretEditTracker {
             to = Math.max(to, end) + delta;
         }
         if (logged + 3 > log.length) {
-            log = java.util.Arrays.copyOf(log, log.length * 2);
+            log = Arrays.copyOf(log, log.length * 2);
         }
         log[logged++] = position;
         log[logged++] = removed;

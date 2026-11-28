@@ -1,26 +1,40 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BinaryOperator;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
+import javafx.application.Platform;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.input.Clipboard;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
 
 import com.editora.config.PathDisplay;
+import com.editora.config.SharedConfig;
 import com.editora.diff.BinaryDiff;
 import com.editora.diff.BlobRewrite;
 import com.editora.diff.ConflictParser;
@@ -33,13 +47,20 @@ import com.editora.diff.DirectoryDiff;
 import com.editora.diff.PatchLineNumbers;
 import com.editora.diff.PatchParser;
 import com.editora.diff.ThreeWayMerge;
+import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TabContent;
 import com.editora.editorconfig.EditorConfigCharset;
 import com.editora.git.GitFormat;
+import com.editora.git.GitOutputDiffs;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import com.editora.git.GitStatus.FileEntry;
+import com.editora.io.StagedExport;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.process.ProcessRunner;
+import com.editora.review.ReviewKeys;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -76,10 +97,7 @@ final class DiffCoordinator {
 
         /** Decoded source bytes: the text in the editor's form, the format read off the raw decode. */
         static DiffContent decoded(EditorConfigCharset.Decoded raw) {
-            return text(
-                    com.editora.editops.LineEndings.toLf(raw.text()),
-                    com.editora.editops.LineEndings.dominant(raw.text()),
-                    raw.charset());
+            return text(LineEndings.toLf(raw.text()), LineEndings.dominant(raw.text()), raw.charset());
         }
 
         static DiffContent presentation(String text) {
@@ -180,7 +198,7 @@ final class DiffCoordinator {
     private DiffEngine.DiffOptions lastDiffOptions = DiffEngine.DiffOptions.DEFAULT;
 
     /** Picks where an exported patch is saved, or {@code null}. Replaced by tests. */
-    java.util.function.Supplier<Path> choosePatchExportFile = this::askPatchExportFile;
+    Supplier<Path> choosePatchExportFile = this::askPatchExportFile;
 
     /** The editor-side change commands (next/previous, peek, revert, stage); they stage through this class. */
     private final GitHunkCoordinator hunks;
@@ -208,8 +226,7 @@ final class DiffCoordinator {
      * working text is read from disk — what git diffed — not from the buffer. {@code edit} answering
      * {@code null} means the hunk no longer fits and nothing is staged.
      */
-    void stageFromEditor(
-            Path root, String repoRel, Path file, java.util.function.BinaryOperator<String> edit, Runnable staged) {
+    void stageFromEditor(Path root, String repoRel, Path file, BinaryOperator<String> edit, Runnable staged) {
         String ecCharset = ops.editorConfigCharset(file);
         String openCharset = openCharset(file);
         git.service().showBlob(root, ":0:" + repoRel, index -> {
@@ -225,7 +242,7 @@ final class DiffCoordinator {
                     working = null;
                 }
                 byte[] bytes = working;
-                javafx.application.Platform.runLater(() -> {
+                Platform.runLater(() -> {
                     String before = DiffSideText.decode(index.bytes(), ecCharset, openCharset)
                             .text();
                     String after = bytes == null
@@ -254,11 +271,7 @@ final class DiffCoordinator {
     }
 
     /** Off-thread diff compute passthrough (used by the embedded Local History window's live re-diff). */
-    void computeDiff(
-            String left,
-            String right,
-            com.editora.diff.DiffEngine.DiffOptions opts,
-            java.util.function.Consumer<com.editora.diff.DiffModels.DiffModel> cb) {
+    void computeDiff(String left, String right, DiffEngine.DiffOptions opts, Consumer<DiffModels.DiffModel> cb) {
         diffService.compute(left, right, opts, cb);
     }
 
@@ -450,7 +463,7 @@ final class DiffCoordinator {
                             if (next != null
                                     && requested == generation.get()
                                     && pane.hasResultEditor()
-                                    && java.util.Objects.equals(draft, pane.resultText())) {
+                                    && Objects.equals(draft, pane.resultText())) {
                                 pane.updateDraftContent(left, right, next);
                             }
                         });
@@ -584,7 +597,7 @@ final class DiffCoordinator {
                 || !buffer.isEditable()
                 || buffer.isDisposed()
                 || buffer.isTruncatedLoad()
-                || !java.util.Objects.equals(expectedText, buffer.getContent())
+                || !Objects.equals(expectedText, buffer.getContent())
                 || !NoUndoGuard.allow(buffer, tr("noUndo.op.diff"))) {
             return false;
         }
@@ -651,7 +664,7 @@ final class DiffCoordinator {
             return;
         }
         // a folder? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then("diff-look", () -> Files.isDirectory(path), folder -> {
+        OffFx.then("diff-look", () -> Files.isDirectory(path), folder -> {
             if (folder.or(false)) {
                 diffDirectoryVsRef(path, root, rel, "HEAD", tr("diff.side.head"));
             } else {
@@ -696,7 +709,7 @@ final class DiffCoordinator {
         String ending = buffer.getLineEnding();
         String charset = buffer.getEffectiveCharset();
         // Parsed, and each file's two sides composed, off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 PATCH_PARSE_SITE,
                 () -> {
                     List<PatchParser.FilePatch> parsed = PatchParser.parse(text);
@@ -733,7 +746,7 @@ final class DiffCoordinator {
     private void openPatchFile(EditorBuffer buffer, ParsedPatch parsed) {
         List<PatchParser.FilePatch> files = parsed.files();
         List<String[]> sides = parsed.sides();
-        List<com.editora.diff.DiffModels.DiffModel> models = new ArrayList<>(Collections.nCopies(files.size(), null));
+        List<DiffModels.DiffModel> models = new ArrayList<>(Collections.nCopies(files.size(), null));
         AtomicInteger remaining = new AtomicInteger(files.size());
         for (int i = 0; i < files.size(); i++) {
             int index = i;
@@ -762,7 +775,7 @@ final class DiffCoordinator {
     private void openPatchReview(
             EditorBuffer buffer,
             List<PatchParser.FilePatch> files,
-            List<com.editora.diff.DiffModels.DiffModel> models,
+            List<DiffModels.DiffModel> models,
             List<String[]> sides,
             byte[] patch) {
         List<PatchReviewPane.Entry> entries = new ArrayList<>();
@@ -813,7 +826,7 @@ final class DiffCoordinator {
             @Nullable String headerRight,
             String fallback,
             PatchParser.FilePatch fp,
-            com.editora.diff.DiffModels.DiffModel initial,
+            DiffModels.DiffModel initial,
             String leftText,
             String rightText) {
         String[] names = patchNames(fp, fallback);
@@ -920,11 +933,7 @@ final class DiffCoordinator {
      * with no text (a rename, a binary) is left out. Runs {@code done} with how many files the tab shows (0: none).
      */
     void openFilePatchReview(
-            String title,
-            String headerLeft,
-            String headerRight,
-            List<PatchParser.FilePatch> files,
-            java.util.function.IntConsumer done) {
+            String title, String headerLeft, String headerRight, List<PatchParser.FilePatch> files, IntConsumer done) {
         List<PatchParser.FilePatch> withText = files.stream()
                 .filter(fp -> !(fp.oldLines().isEmpty() && fp.newLines().isEmpty()))
                 .toList();
@@ -965,9 +974,8 @@ final class DiffCoordinator {
                         if (remaining.decrementAndGet() > 0) {
                             return;
                         }
-                        List<PatchReviewPane.Entry> shown = entries.stream()
-                                .filter(java.util.Objects::nonNull)
-                                .toList();
+                        List<PatchReviewPane.Entry> shown =
+                                entries.stream().filter(Objects::nonNull).toList();
                         if (!shown.isEmpty()) {
                             ops.addDiffTab(new PatchReviewPane(title, shown));
                         }
@@ -981,7 +989,7 @@ final class DiffCoordinator {
         List<Integer> l = new ArrayList<>(left);
         List<Integer> r = new ArrayList<>(right);
         return model -> {
-            com.editora.perf.BlockingSites.enter(RENUMBER_SITE);
+            BlockingSites.enter(RENUMBER_SITE);
             return PatchLineNumbers.renumber(model, l, r);
         };
     }
@@ -990,7 +998,7 @@ final class DiffCoordinator {
     public static final String RENUMBER_SITE = "PatchLineNumbers.renumber";
 
     private static String patchText(List<String> lines, boolean finalNewline) {
-        return new com.editora.diff.DiffText(lines, "\n", finalNewline).compose(lines);
+        return new DiffText(lines, "\n", finalNewline).compose(lines);
     }
 
     /** {@code ""} for a missing/{@code /dev/null} patch-file label, else the label unchanged. */
@@ -1089,7 +1097,7 @@ final class DiffCoordinator {
     void compareDirectories() {
         Path start = ops.finderStartDir();
         // the picker's start folder is looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "chooser-start",
                 () -> start != null && Files.isDirectory(start),
                 folder -> compareDirectories(folder.or(false) ? start : null));
@@ -1101,7 +1109,7 @@ final class DiffCoordinator {
         if (start != null) {
             leftPicker.setInitialDirectory(start.toFile());
         }
-        java.io.File left = leftPicker.showDialog(host.window());
+        File left = leftPicker.showDialog(host.window());
         if (left == null) {
             return;
         }
@@ -1110,7 +1118,7 @@ final class DiffCoordinator {
         Path leftPath = left.toPath().toAbsolutePath().normalize();
         Path rightStart = leftPath.getParent() == null ? leftPath : leftPath.getParent();
         rightPicker.setInitialDirectory(rightStart.toFile());
-        java.io.File right = rightPicker.showDialog(host.window());
+        File right = rightPicker.showDialog(host.window());
         if (right != null) {
             compareDirectories(left.toPath(), right.toPath());
         }
@@ -1119,7 +1127,7 @@ final class DiffCoordinator {
     /** Opens the two arbitrary paths supplied by the standalone {@code --diff-ui} launch. */
     void comparePaths(@Nullable Path left, @Nullable Path right) {
         // folders or files? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "diff-look",
                 () -> new boolean[] {left != null && Files.isDirectory(left), right != null && Files.isDirectory(right)
                 },
@@ -1140,16 +1148,15 @@ final class DiffCoordinator {
         Path leftPath = left == null ? null : left.toAbsolutePath().normalize();
         Path rightPath = right == null ? null : right.toAbsolutePath().normalize();
         // readable? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
-                "diff-look", () -> new boolean[] {readableFile(leftPath), readableFile(rightPath)}, looked -> {
-                    boolean[] ok = looked.or(new boolean[2]);
-                    if (leftPath == null || rightPath == null || !ok[0] || !ok[1]) {
-                        Path bad = !ok[0] ? leftPath : rightPath;
-                        host.setStatus(tr("status.diff.unreadable", bad == null ? "" : bad));
-                        return;
-                    }
-                    compareReadableFiles(leftPath, rightPath);
-                });
+        OffFx.then("diff-look", () -> new boolean[] {readableFile(leftPath), readableFile(rightPath)}, looked -> {
+            boolean[] ok = looked.or(new boolean[2]);
+            if (leftPath == null || rightPath == null || !ok[0] || !ok[1]) {
+                Path bad = !ok[0] ? leftPath : rightPath;
+                host.setStatus(tr("status.diff.unreadable", bad == null ? "" : bad));
+                return;
+            }
+            compareReadableFiles(leftPath, rightPath);
+        });
     }
 
     private void compareReadableFiles(Path leftPath, Path rightPath) {
@@ -1180,7 +1187,7 @@ final class DiffCoordinator {
             return;
         }
         // readable? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "diff-look",
                 () -> new boolean[] {readableDirectory(leftRoot), readableDirectory(rightRoot)},
                 looked -> {
@@ -1202,10 +1209,9 @@ final class DiffCoordinator {
                         .map(entry -> new DirectoryReviewPane.Entry(
                                 entry.relativePath(), entry.kind(), entry.leftSize(), entry.rightSize()))
                         .toList();
-                javafx.application.Platform.runLater(() -> openDirectoryReview(leftRoot, rightRoot, result, entries));
+                Platform.runLater(() -> openDirectoryReview(leftRoot, rightRoot, result, entries));
             } catch (IOException e) {
-                javafx.application.Platform.runLater(
-                        () -> host.setStatus(tr("status.diff.directoryFailed", e.getMessage())));
+                Platform.runLater(() -> host.setStatus(tr("status.diff.directoryFailed", e.getMessage())));
             }
         });
     }
@@ -1279,7 +1285,7 @@ final class DiffCoordinator {
             }
             submitFileRead(() -> {
                 DiffContent content = diskContent(path);
-                javafx.application.Platform.runLater(() -> callback.accept(content));
+                Platform.runLater(() -> callback.accept(content));
             });
         };
     }
@@ -1451,7 +1457,7 @@ final class DiffCoordinator {
 
     private void openPathVsRef(Path path, Path root, String rel, String ref, String displayRef) {
         // a folder? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then("diff-look", () -> Files.isDirectory(path), folder -> {
+        OffFx.then("diff-look", () -> Files.isDirectory(path), folder -> {
             if (folder.or(false)) {
                 diffDirectoryVsRef(path, root, rel, ref, displayRef);
             } else {
@@ -1581,10 +1587,8 @@ final class DiffCoordinator {
         }
         Path abs = root.resolve(repoRel);
         String name = abs.getFileName().toString();
-        java.util.concurrent.atomic.AtomicReference<GitService.BlobResult> expectedIndex =
-                new java.util.concurrent.atomic.AtomicReference<>();
-        java.util.concurrent.atomic.AtomicReference<GitService.BlobResult> headBlob =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<GitService.BlobResult> expectedIndex = new AtomicReference<>();
+        AtomicReference<GitService.BlobResult> headBlob = new AtomicReference<>();
         // A staged rename lives in HEAD under its old path: HEAD:<new path> does not exist, and the failed
         // lookup used to show the whole file as added. Same resolution as the review tab's targets.
         String headRel = leftSourcePath(git.status(), repoRel, staged);
@@ -1637,10 +1641,8 @@ final class DiffCoordinator {
             GitReviewTarget target = targets.get(i);
             Path file = root.resolve(target.path());
             String leftPath = target.leftPath();
-            java.util.concurrent.atomic.AtomicReference<GitService.BlobResult> expectedIndex =
-                    new java.util.concurrent.atomic.AtomicReference<>();
-            java.util.concurrent.atomic.AtomicReference<GitService.BlobResult> headBlob =
-                    new java.util.concurrent.atomic.AtomicReference<>();
+            AtomicReference<GitService.BlobResult> expectedIndex = new AtomicReference<>();
+            AtomicReference<GitService.BlobResult> headBlob = new AtomicReference<>();
             DiffSide left = staged
                     ? blobSide(root, "HEAD:" + leftPath, file, headBlob::set)
                     : leftPath == null
@@ -1806,7 +1808,7 @@ final class DiffCoordinator {
 
     /** Sets {@code b}'s whole text back to {@code before} as one undoable edit; false when it may not be changed. */
     static boolean restore(EditorBuffer b, String before) {
-        String lf = com.editora.editops.LineEndings.toLf(before);
+        String lf = LineEndings.toLf(before);
         String now = b.getContent();
         if (!b.isEditable() || lf.equals(now)) {
             return false;
@@ -1821,7 +1823,7 @@ final class DiffCoordinator {
     /** Keeps {@code review}'s viewed marks for the repository at {@code root} (entries are labelled by path). */
     private PatchReviewPane keepViewed(
             PatchReviewPane review, @Nullable Path root, List<PatchReviewPane.Entry> entries) {
-        com.editora.config.SharedConfig shared = ops.sharedConfig();
+        SharedConfig shared = ops.sharedConfig();
         if (shared == null || root == null) {
             return review;
         }
@@ -1831,7 +1833,7 @@ final class DiffCoordinator {
             paths.add(e.label() == null ? "" : e.label());
             digests.add(StoredViewed.digest(e.pane().shownLeftText(), e.pane().shownRightText()));
         }
-        review.setViewed(new StoredViewed(shared, com.editora.review.ReviewKeys.repoKey(root), paths, digests));
+        review.setViewed(new StoredViewed(shared, ReviewKeys.repoKey(root), paths, digests));
         return review;
     }
 
@@ -1949,8 +1951,8 @@ final class DiffCoordinator {
             String repoRel,
             Path file,
             boolean staged,
-            java.util.concurrent.atomic.AtomicReference<GitService.BlobResult> expectedIndexBlob,
-            java.util.concurrent.atomic.AtomicReference<GitService.BlobResult> headBlob) {
+            AtomicReference<GitService.BlobResult> expectedIndexBlob,
+            AtomicReference<GitService.BlobResult> headBlob) {
         Set<DiffViewerPane.GitHunkAction> actions = staged
                 ? Set.of(DiffViewerPane.GitHunkAction.UNSTAGE, DiffViewerPane.GitHunkAction.OPEN)
                 : Set.of(
@@ -2017,13 +2019,13 @@ final class DiffCoordinator {
                 && request.afterText().isEmpty()
                 && ops.openBufferFor(file) == null) {
             // still there? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     "diff-look",
                     () -> !Files.exists(file),
                     gone -> stageHunk(root, repoRel, file, request, expectedBlob, head, gone.or(false)));
             return;
         }
-        Consumer<com.editora.process.ProcessRunner.Result> done = result -> {
+        Consumer<ProcessRunner.Result> done = result -> {
             if (result.ok()) {
                 host.setStatus(tr(stage ? "status.diff.hunkStaged" : "status.diff.hunkUnstaged"));
                 git.afterMutation(root);
@@ -2066,8 +2068,7 @@ final class DiffCoordinator {
         }
         if (open != null) {
             byte[] working = EditorConfigCharset.encode(
-                    com.editora.editops.LineEndings.apply(open.getContent(), open.getLineEnding()),
-                    open.getEffectiveCharset());
+                    LineEndings.apply(open.getContent(), open.getLineEnding()), open.getEffectiveCharset());
             stageRewritten(
                     root, repoRel, expectedBlob, working, null, ecCharset, openCharset, request.afterText(), done);
             return;
@@ -2080,7 +2081,7 @@ final class DiffCoordinator {
                 working = new byte[0];
             }
             byte[] bytes = working;
-            javafx.application.Platform.runLater(() -> stageRewritten(
+            Platform.runLater(() -> stageRewritten(
                     root, repoRel, expectedBlob, bytes, null, ecCharset, null, request.afterText(), done));
         });
     }
@@ -2099,7 +2100,7 @@ final class DiffCoordinator {
             @Nullable String ecCharset,
             @Nullable String openCharset,
             String afterText,
-            Consumer<com.editora.process.ProcessRunner.Result> done) {
+            Consumer<ProcessRunner.Result> done) {
         EditorConfigCharset.Decoded decoded = DiffSideText.decodeRaw(original, ecCharset, openCharset);
         byte[] blob = BlobRewrite.rewrite(
                 original,
@@ -2168,7 +2169,7 @@ final class DiffCoordinator {
         if (root == null) {
             return;
         }
-        java.util.Map<String, GitService.CommitFile> byPath = new java.util.HashMap<>();
+        Map<String, GitService.CommitFile> byPath = new HashMap<>();
         List<DirectoryReviewPane.Entry> entries = new ArrayList<>(files.size());
         for (GitService.CommitFile file : files) {
             byPath.put(file.path(), file);
@@ -2226,7 +2227,7 @@ final class DiffCoordinator {
      * read-only. Opened from the file's change graph in the Git transcript, which is where the two commits
      * come from; a file the pull added or deleted has an empty side.
      */
-    void diffPulledFile(com.editora.git.GitOutputDiffs.Target pulled) {
+    void diffPulledFile(GitOutputDiffs.Target pulled) {
         Path root = git.repoRoot();
         if (root == null) {
             return;
@@ -2268,7 +2269,7 @@ final class DiffCoordinator {
             return;
         }
         // still there? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then("diff-look", () -> Files.isRegularFile(target), there -> {
+        OffFx.then("diff-look", () -> Files.isRegularFile(target), there -> {
             if (!there.or(false) && ops.openBufferFor(target) == null) {
                 host.setStatus(tr("status.git.fileGone", repoRel));
                 return;
@@ -2336,10 +2337,7 @@ final class DiffCoordinator {
 
     /** Index side whose exact raw blob becomes the compare-and-swap preimage for hunk actions. */
     private DiffSide indexBlobSide(
-            Path root,
-            @Nullable String path,
-            Path file,
-            java.util.concurrent.atomic.AtomicReference<GitService.BlobResult> snapshot) {
+            Path root, @Nullable String path, Path file, AtomicReference<GitService.BlobResult> snapshot) {
         return blobSide(root, ":0:" + path, file, snapshot::set);
     }
 
@@ -2358,11 +2356,11 @@ final class DiffCoordinator {
             String opened = openCharset(file);
             // Sniffed, hashed (a binary blob's digest) or decoded off the FX thread (PERF-01, Pauta 6.2.0).
             submitFileRead(() -> {
-                com.editora.perf.BlockingSites.enter("DiffCoordinator.blobSide");
+                BlockingSites.enter("DiffCoordinator.blobSide");
                 DiffContent side = BinaryDiff.isProbablyBinary(bytes)
                         ? DiffContent.presentation(BinaryDiff.describe(bytes))
                         : DiffContent.decoded(DiffSideText.decodeRaw(bytes, ecCharset, opened));
-                javafx.application.Platform.runLater(() -> onText.accept(side));
+                Platform.runLater(() -> onText.accept(side));
             });
         });
     }
@@ -2401,16 +2399,14 @@ final class DiffCoordinator {
                     patch, request.leftFormat().charset(), request.rightFormat().charset());
             // Staged: a failed write must not empty a patch the Save dialog agreed to replace. Written off the FX
             // thread (PERF-01, Pauta 6.2.0).
-            com.editora.perf.OffFx.run(
-                    "diff-patch-write", () -> com.editora.io.StagedExport.write(target, bytes), failure -> {
-                        if (failure == null) {
-                            host.setStatus(tr("status.diff.patchSaved", target.getFileName()));
-                        } else {
-                            host.setStatus(tr(
-                                    "status.diff.patchFailed",
-                                    failure.getMessage() == null ? "" : failure.getMessage()));
-                        }
-                    });
+            OffFx.run("diff-patch-write", () -> StagedExport.write(target, bytes), failure -> {
+                if (failure == null) {
+                    host.setStatus(tr("status.diff.patchSaved", target.getFileName()));
+                } else {
+                    host.setStatus(
+                            tr("status.diff.patchFailed", failure.getMessage() == null ? "" : failure.getMessage()));
+                }
+            });
         });
     }
 
@@ -2419,17 +2415,15 @@ final class DiffCoordinator {
         fc.setTitle(tr("diff.exportPatch"));
         fc.getExtensionFilters().add(new FileChooser.ExtensionFilter("Patch (*.patch)", "*.patch"));
         fc.setInitialFileName("changes.patch");
-        java.io.File f = fc.showSaveDialog(host.window());
+        File f = fc.showSaveDialog(host.window());
         return f == null ? null : f.toPath();
     }
 
     /** The two texts a patch is written from: each displayed side with its source's line ending put back. */
     static String[] patchSides(DiffViewerPane.PatchRequest request) {
         return new String[] {
-            com.editora.editops.LineEndings.apply(
-                    request.leftText(), request.leftFormat().lineEnding()),
-            com.editora.editops.LineEndings.apply(
-                    request.rightText(), request.rightFormat().lineEnding())
+            LineEndings.apply(request.leftText(), request.leftFormat().lineEnding()),
+            LineEndings.apply(request.rightText(), request.rightFormat().lineEnding())
         };
     }
 
@@ -2444,7 +2438,7 @@ final class DiffCoordinator {
         if (legacy && leftCharset.equals(rightCharset) && EditorConfigCharset.canEncode(patch, leftCharset)) {
             return patch.getBytes(EditorConfigCharset.charsetFor(leftCharset));
         }
-        return patch.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return patch.getBytes(StandardCharsets.UTF_8);
     }
 
     /** Where the document's conflict markers are found and parsed: heard off the FX thread (PERF-01). */
@@ -2476,7 +2470,7 @@ final class DiffCoordinator {
         String text = b.getContent();
         long version = b.docVersion();
         parsingConflicts = true;
-        com.editora.perf.OffFx.then(MERGE_PARSE_SITE, () -> MergeText.of(text), a -> {
+        OffFx.then(MERGE_PARSE_SITE, () -> MergeText.of(text), a -> {
             parsingConflicts = false;
             MergeText parsed = a.value();
             if (parsed == null) {
@@ -2529,8 +2523,7 @@ final class DiffCoordinator {
                                                 if (BinaryDiff.isProbablyBinary(base.bytes())
                                                         || BinaryDiff.isProbablyBinary(ours.bytes())
                                                         || BinaryDiff.isProbablyBinary(theirs.bytes())) {
-                                                    javafx.application.Platform.runLater(
-                                                            () -> openMarkerMergeOrReport(b, text, parsed));
+                                                    Platform.runLater(() -> openMarkerMergeOrReport(b, text, parsed));
                                                     return;
                                                 }
                                                 String baseText = decodeMergeBlob(base.bytes(), charset, openCharset);
@@ -2539,7 +2532,7 @@ final class DiffCoordinator {
                                                         decodeMergeBlob(theirs.bytes(), charset, openCharset);
                                                 ThreeWayMerge.Result result =
                                                         ThreeWayMerge.merge(baseText, oursText, theirsText);
-                                                javafx.application.Platform.runLater(() -> {
+                                                Platform.runLater(() -> {
                                                     if (b.docVersion() != version) {
                                                         host.setStatus(tr("status.merge.stale"));
                                                         return;
@@ -2560,7 +2553,7 @@ final class DiffCoordinator {
     }
 
     /** Asks which {@link MergeSource} to use; replaceable so a test need not show a dialog. */
-    java.util.function.Function<Boolean, MergeSource> mergeSourceChooser = this::askMergeSource;
+    Function<Boolean, MergeSource> mergeSourceChooser = this::askMergeSource;
 
     /**
      * Opens the resolver on the merge of Git's three versions when that is the merge the file holds. When it
@@ -2587,13 +2580,11 @@ final class DiffCoordinator {
     }
 
     private MergeSource askMergeSource(boolean hasMarkers) {
-        javafx.scene.control.ButtonType git = new javafx.scene.control.ButtonType(
-                tr("merge.edited.useGit"), javafx.scene.control.ButtonBar.ButtonData.OTHER);
-        javafx.scene.control.ButtonType file = new javafx.scene.control.ButtonType(
-                tr("merge.edited.useFile"), javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
-        javafx.scene.control.ButtonType cancel = Dialogs.cancel();
-        javafx.scene.control.Alert ask = Dialogs.styled(new javafx.scene.control.Alert(
-                javafx.scene.control.Alert.AlertType.CONFIRMATION,
+        ButtonType git = new ButtonType(tr("merge.edited.useGit"), ButtonBar.ButtonData.OTHER);
+        ButtonType file = new ButtonType(tr("merge.edited.useFile"), ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = Dialogs.cancel();
+        Alert ask = Dialogs.styled(new Alert(
+                Alert.AlertType.CONFIRMATION,
                 tr(hasMarkers ? "merge.edited.message" : "merge.edited.messageNoMarkers")));
         ask.getButtonTypes().setAll(git, cancel);
         if (hasMarkers) {
@@ -2602,7 +2593,7 @@ final class DiffCoordinator {
         ask.initOwner(host.window());
         ask.setTitle(tr("merge.edited.title"));
         ask.setHeaderText(null);
-        javafx.scene.control.ButtonType chosen = Dialogs.showAndWait(ask).orElse(cancel);
+        ButtonType chosen = Dialogs.showAndWait(ask).orElse(cancel);
         return chosen == git
                 ? MergeSource.GIT_VERSIONS
                 : chosen == file ? MergeSource.FILE_MARKERS : MergeSource.CANCEL;

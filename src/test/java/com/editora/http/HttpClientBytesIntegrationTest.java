@@ -1,6 +1,8 @@
 package com.editora.http;
 
+import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -9,9 +11,12 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+
+import javafx.application.Platform;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -57,17 +62,17 @@ class HttpClientBytesIntegrationTest {
     static void bootFx() {
         // HttpClientService posts its result via Platform.runLater, so the toolkit must be up.
         try {
-            javafx.application.Platform.startup(() -> {});
+            Platform.startup(() -> {});
         } catch (IllegalStateException alreadyRunning) {
             // another test booted it
         }
-        javafx.application.Platform.setImplicitExit(false);
+        Platform.setImplicitExit(false);
     }
 
     @BeforeEach
     void startServer() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -215,8 +220,8 @@ class HttpClientBytesIntegrationTest {
                 byte[] before = Files.readAllBytes(target);
                 preserved.set(new String(before, StandardCharsets.UTF_8));
                 return new ResponseRedirects.Decision(ResponseRedirects.Verdict.KEPT_IN_HISTORY, before);
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
         });
         try {

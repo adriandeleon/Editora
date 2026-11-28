@@ -1,8 +1,11 @@
 package com.editora.dap;
 
+import java.io.File;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -10,7 +13,10 @@ import java.util.concurrent.TimeUnit;
 
 import javafx.application.Platform;
 
+import com.editora.i18n.Messages;
 import com.editora.lsp.LspManager;
+import com.editora.process.ProcessRunner;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,7 +43,7 @@ class ClojureDebugLaunchFxTest {
 
     @BeforeAll
     static void bootToolkit() throws Exception {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
         FxToolkit.registerPrimaryStage();
     }
 
@@ -85,8 +91,8 @@ class ClojureDebugLaunchFxTest {
         lsp.shutdownAll();
     }
 
-    private static java.lang.reflect.Field cachedPathField() throws ReflectiveOperationException {
-        var f = com.editora.process.ProcessRunner.class.getDeclaredField("cachedPath");
+    private static Field cachedPathField() throws ReflectiveOperationException {
+        var f = ProcessRunner.class.getDeclaredField("cachedPath");
         f.setAccessible(true);
         return f;
     }
@@ -120,7 +126,7 @@ class ClojureDebugLaunchFxTest {
 
     private void awaitError() throws Exception {
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(() -> !errors.isEmpty(), java.time.Duration.ofSeconds(60)),
+                Await.holdsWithin(() -> !errors.isEmpty(), Duration.ofSeconds(60)),
                 "no error reported; output: " + output);
         onFx(() -> {});
     }
@@ -138,7 +144,7 @@ class ClojureDebugLaunchFxTest {
                 stand,
                 "#!/bin/sh\nprintf '%s\\n' \"$0\" \"$@\" > '" + argsFile + "'\npwd >> '" + argsFile + "'\nexit 3\n");
         Files.setPosixFilePermissions(stand, PosixFilePermissions.fromString("rwxr-xr-x"));
-        setAugmentedPath(bin + java.io.File.pathSeparator + System.getenv("PATH"));
+        setAugmentedPath(bin + File.pathSeparator + System.getenv("PATH"));
         Path project = Files.createDirectories(dir.resolve("proj"));
         Files.writeString(project.resolve("deps.edn"), "{}");
         Path core = Files.createDirectories(project.resolve("src/my_app")).resolve("core.clj");
@@ -146,7 +152,7 @@ class ClojureDebugLaunchFxTest {
 
         debug(core);
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(() -> Files.exists(argsFile), java.time.Duration.ofSeconds(30)),
+                Await.holdsWithin(() -> Files.exists(argsFile), Duration.ofSeconds(30)),
                 "the stand-in never ran: " + errors + " " + output);
         List<String> argv = Files.readAllLines(argsFile);
         assertEquals(stand.toString(), argv.get(0));

@@ -1,8 +1,11 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,7 +16,7 @@ class AgentChangeSetsTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private final AtomicLong now = new AtomicLong(1_000);
@@ -56,7 +59,7 @@ class AgentChangeSetsTest {
 
     @Test
     void theFirstWriteOfEachFileInATurnIsHeardOnce() {
-        java.util.List<String> heard = new java.util.ArrayList<>();
+        List<String> heard = new ArrayList<>();
         sets.setOnFirstWrite((turn, file, text) -> heard.add(AgentChangeSets.name(turn) + " " + file + " " + text));
         sets.beginTurn("Claude Code");
         sets.beforeAgentWrite(a, "one", true);

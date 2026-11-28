@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * The named type a line of Java source is in, nested types joined by dots ({@code AbstractList.SubList}): what an
  * implementation inside a library class is listed as, so a nested class's rows no longer read as their outer
- * class's (fifth review BN4). Read from the braces; comments, strings and anonymous classes are skipped.
+ * class's. Read from the braces; comments, strings and anonymous classes are skipped.
  */
 public final class JavaTypeAtLine {
 

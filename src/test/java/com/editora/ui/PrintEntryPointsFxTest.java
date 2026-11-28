@@ -1,20 +1,33 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.Predicate;
+import javax.imageio.ImageIO;
 
+import javafx.scene.Parent;
+import javafx.scene.control.MenuItem;
+import javafx.scene.layout.StackPane;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import com.editora.command.Command;
+import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,7 +65,7 @@ class PrintEntryPointsFxTest {
         List<Command> items = FxTestSupport.field(palette, "items");
         Predicate<Command> enabled = FxTestSupport.field(palette, "enabledSnapshot");
         return FxTestSupport.callOnFx(() -> {
-            Map<String, Boolean> out = new java.util.LinkedHashMap<>();
+            Map<String, Boolean> out = new LinkedHashMap<>();
             for (String id : ids) {
                 items.stream().filter(c -> c.id().equals(id)).findFirst().ifPresent(c -> out.put(id, enabled.test(c)));
             }
@@ -63,7 +76,7 @@ class PrintEntryPointsFxTest {
     /** What the palette row (and the File menu item's tooltip) says about a grayed command. */
     private static String reason(MainController controller, String id) throws Exception {
         CommandPalette palette = FxTestSupport.field(controller, "palette");
-        java.util.function.Function<Command, String> reason = FxTestSupport.field(palette, "disabledReason");
+        Function<Command, String> reason = FxTestSupport.field(palette, "disabledReason");
         return FxTestSupport.callOnFx(() -> reason.apply(Command.of(id, () -> {})));
     }
 
@@ -82,7 +95,7 @@ class PrintEntryPointsFxTest {
     }
 
     private static void run(MainController controller, String id) throws Exception {
-        com.editora.command.CommandRegistry registry = FxTestSupport.field(controller, "registry");
+        CommandRegistry registry = FxTestSupport.field(controller, "registry");
         FxTestSupport.runOnFx(() -> registry.get(id).orElseThrow().run());
     }
 
@@ -95,17 +108,16 @@ class PrintEntryPointsFxTest {
     }
 
     private static Path png(Path dir, String name) throws Exception {
-        java.awt.image.BufferedImage bi =
-                new java.awt.image.BufferedImage(40, 20, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        BufferedImage bi = new BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB);
         Path file = dir.resolve(name);
-        javax.imageio.ImageIO.write(bi, "png", file.toFile());
+        ImageIO.write(bi, "png", file.toFile());
         return file;
     }
 
     private static Path pdf(Path dir, String name) throws Exception {
         Path file = dir.resolve(name);
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = new org.apache.pdfbox.pdmodel.PDDocument()) {
-            doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+        try (PDDocument doc = new PDDocument()) {
+            doc.addPage(new PDPage());
             doc.save(file.toFile());
         }
         return file;
@@ -216,7 +228,7 @@ class PrintEntryPointsFxTest {
             assertFalse(v.get("editor.printSelection"), "an image has no text selection");
 
             Path out = dir.resolve("photo-out.pdf");
-            javafx.stage.FileChooser[] asked = new javafx.stage.FileChooser[1];
+            FileChooser[] asked = new FileChooser[1];
             FxTestSupport.runOnFx(() -> {
                 fx.shared.getSettings().setPdfPageSize("a4");
                 exports(fx.controller).chooseDestination = chooser -> {
@@ -227,9 +239,9 @@ class PrintEntryPointsFxTest {
             run(fx.controller, "editor.exportPdf");
             awaitFile(out);
             assertEquals("photo.pdf", asked[0].getInitialFileName(), "named after the image");
-            try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(out.toFile())) {
+            try (PDDocument doc = Loader.loadPDF(out.toFile())) {
                 assertEquals(1, doc.getNumberOfPages());
-                org.apache.pdfbox.pdmodel.PDPage page = doc.getPage(0);
+                PDPage page = doc.getPage(0);
                 assertEquals(595, Math.round(page.getMediaBox().getWidth()), "the configured PDF page size");
                 assertTrue(page.getResources().getXObjectNames().iterator().hasNext(), "the picture is on the page");
             }
@@ -275,8 +287,8 @@ class PrintEntryPointsFxTest {
             run(fx.controller, "editor.exportSelectionPdf");
             awaitFile(out);
             String pdfText;
-            try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(out.toFile())) {
-                pdfText = new org.apache.pdfbox.text.PDFTextStripper().getText(doc);
+            try (PDDocument doc = Loader.loadPDF(out.toFile())) {
+                pdfText = new PDFTextStripper().getText(doc);
             }
             List<String> lines =
                     pdfText.lines().map(String::strip).filter(l -> !l.isEmpty()).toList();
@@ -290,7 +302,7 @@ class PrintEntryPointsFxTest {
             // The editor's right-click menu offers the same four, the selection pair only with a selection.
             List<String> withSelection =
                     FxTestSupport.callOnFx(() -> exports(fx.controller).editorMenuItems(b, List.of()).stream()
-                            .map(javafx.scene.control.MenuItem::getText)
+                            .map(MenuItem::getText)
                             .toList());
             assertEquals(
                     List.of(
@@ -302,7 +314,7 @@ class PrintEntryPointsFxTest {
             List<String> without = FxTestSupport.callOnFx(() -> {
                 b.getArea().deselect();
                 return exports(fx.controller).editorMenuItems(b, List.of()).stream()
-                        .map(javafx.scene.control.MenuItem::getText)
+                        .map(MenuItem::getText)
                         .toList();
             });
             assertEquals(List.of(tr("menu.print"), tr("menu.exportPdf")), without);
@@ -341,7 +353,7 @@ class PrintEntryPointsFxTest {
             FxTestSupport.runOnFx(() -> {
                 // The map draws nothing into a panel that has no size yet, and then has nothing to export:
                 // lay the window out as a shown one is (the headless stage may not have done it).
-                javafx.scene.Parent root = panel.mapWindow().stage().getScene().getRoot();
+                Parent root = panel.mapWindow().stage().getScene().getRoot();
                 root.resize(1500, 800);
                 root.applyCss();
                 root.layout();
@@ -381,7 +393,7 @@ class PrintEntryPointsFxTest {
                 // the tree (or the error) is rendered off-thread: wait for it on screen
                 PulseChecks.untilOnFx(
                         () -> {
-                            javafx.scene.layout.StackPane holder = FxTestSupport.field(
+                            StackPane holder = FxTestSupport.field(
                                     FxTestSupport.field(b, "previewPanes"), "structuredContentHolder");
                             return holder != null
                                     && !holder.getChildren().isEmpty()

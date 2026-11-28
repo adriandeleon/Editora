@@ -2,10 +2,12 @@ package com.editora.editor.logviewer;
 
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import javafx.application.Platform;
 
+import com.editora.logviewer.LogFilter;
 import com.editora.logviewer.LogLevel;
 import com.editora.logviewer.LogQuery;
 import org.fxmisc.richtext.CodeArea;
@@ -316,8 +318,7 @@ class LogViewFxTest {
 
             String source = view.filterSource();
             int epoch = view.epoch();
-            var run = com.editora.logviewer.LogFilter.run(
-                    source, LogLevel.ERROR, com.editora.logviewer.LogFilter.Patterns.NONE);
+            var run = LogFilter.run(source, LogLevel.ERROR, LogFilter.Patterns.NONE);
             view.append("ERROR c\nINFO d\n"); // arrives while the worker is busy
             assertTrue(view.install(run, epoch, LogLevel.ERROR, LogQuery.NONE));
             assertEquals("ERROR b\nERROR c\n", area.getText(), "the lines appended meanwhile are filtered too");
@@ -326,8 +327,7 @@ class LogViewFxTest {
             view.applyFilter(null, LogQuery.NONE);
             source = view.filterSource();
             epoch = view.epoch();
-            run = com.editora.logviewer.LogFilter.run(
-                    source, LogLevel.ERROR, com.editora.logviewer.LogFilter.Patterns.NONE);
+            run = LogFilter.run(source, LogLevel.ERROR, LogFilter.Patterns.NONE);
             area.insertText(0, "typed "); // a user edit: the computed result describes other text
             assertFalse(view.install(run, epoch, LogLevel.ERROR, LogQuery.NONE));
             assertFalse(view.filtered());
@@ -346,7 +346,7 @@ class LogViewFxTest {
         });
         try {
             return result.get(30, TimeUnit.SECONDS);
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             if (e.getCause() instanceof Error error) {
                 throw error;
             }

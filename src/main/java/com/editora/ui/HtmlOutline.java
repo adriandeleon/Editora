@@ -9,7 +9,7 @@ import com.editora.text.FoldRegions.Region;
 import com.editora.text.HtmlElements;
 
 /**
- * The Structure window's outline of an HTML page without a language server (HTML review C14): its elements, each
+ * The Structure window's outline of an HTML page without a language server: its elements, each
  * labelled the way vscode-html-language-server labels them — the tag, then {@code #id} and a {@code .class} per class
  * ({@code header#hero.card}) — so the outline keeps its shape when the server starts or stops. The fold-region outline
  * it replaces named every row by the bare tag (a page of 12,000 {@code div} rows told nothing apart) and left out every

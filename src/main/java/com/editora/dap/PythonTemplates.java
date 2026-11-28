@@ -116,7 +116,7 @@ public final class PythonTemplates {
     /**
      * As {@link #decorate(Map, Mode, Function)} for an adapter that names files as {@code paths} says: a remote
      * host's request names its folder by the host's path, which is the file {@code paths} maps it to, never a file of
-     * the same name on this machine (review B7).
+     * the same name on this machine.
      */
     public static Map<String, Object> decorate(
             Map<String, Object> args, Mode mode, DapPaths paths, Function<@Nullable Path, Found> found) {

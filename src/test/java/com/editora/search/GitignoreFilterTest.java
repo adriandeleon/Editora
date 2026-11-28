@@ -1,5 +1,9 @@
 package com.editora.search;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -80,12 +84,12 @@ class GitignoreFilterTest {
     // --- B5-5: a module opened as the project still honours the repository's .gitignore --------------------
 
     @org.junit.jupiter.api.Test
-    void aFolderInsideARepositoryInheritsTheGitignoresAboveIt(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+    void aFolderInsideARepositoryInheritsTheGitignoresAboveIt(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
-        java.nio.file.Path repo = java.nio.file.Files.createDirectories(dir.resolve("repo"));
-        java.nio.file.Files.createDirectories(repo.resolve(".git"));
-        java.nio.file.Files.writeString(repo.resolve(".gitignore"), "node_modules/\ntarget/\n/app/gen\n*.log\n");
-        java.nio.file.Path app = java.nio.file.Files.createDirectories(repo.resolve("app"));
+        Path repo = Files.createDirectories(dir.resolve("repo"));
+        Files.createDirectories(repo.resolve(".git"));
+        Files.writeString(repo.resolve(".gitignore"), "node_modules/\ntarget/\n/app/gen\n*.log\n");
+        Path app = Files.createDirectories(repo.resolve("app"));
 
         GitignoreFilter f = GitignoreFilter.load(app);
         assertTrue(f.ignored("node_modules", true));
@@ -96,25 +100,24 @@ class GitignoreFilterTest {
         assertFalse(f.ignored("src/Main.java", false));
 
         // The module's own file outranks the ones above it.
-        java.nio.file.Files.writeString(app.resolve(".gitignore"), "!keep.log\n");
+        Files.writeString(app.resolve(".gitignore"), "!keep.log\n");
         GitignoreFilter own = GitignoreFilter.load(app);
         assertFalse(own.ignored("keep.log", false));
         assertTrue(own.ignored("other.log", false));
     }
 
     @org.junit.jupiter.api.Test
-    void outsideARepositoryOnlyTheRootsOwnFileApplies(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Files.writeString(dir.resolve(".gitignore"), "build/\n");
-        java.nio.file.Path sub = java.nio.file.Files.createDirectories(dir.resolve("sub"));
-        org.junit.jupiter.api.Assumptions.assumeTrue(!insideRepository(dir), "temp dir is inside a repository");
+    void outsideARepositoryOnlyTheRootsOwnFileApplies(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve(".gitignore"), "build/\n");
+        Path sub = Files.createDirectories(dir.resolve("sub"));
+        Assumptions.assumeTrue(!insideRepository(dir), "temp dir is inside a repository");
         assertFalse(GitignoreFilter.load(sub).ignored("build", true), "no .git above: the parent's file is not read");
         assertTrue(GitignoreFilter.load(dir).ignored("build", true));
     }
 
-    private static boolean insideRepository(java.nio.file.Path dir) {
-        for (java.nio.file.Path p = dir.toAbsolutePath(); p != null; p = p.getParent()) {
-            if (java.nio.file.Files.exists(p.resolve(".git"))) {
+    private static boolean insideRepository(Path dir) {
+        for (Path p = dir.toAbsolutePath(); p != null; p = p.getParent()) {
+            if (Files.exists(p.resolve(".git"))) {
                 return true;
             }
         }

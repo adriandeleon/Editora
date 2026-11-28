@@ -1,7 +1,7 @@
 package com.editora.ui;
 
 /**
- * Where Debug ▶ (F5) in a Java file goes (review A102): a JUnit test file has no {@code main} of its own, and
+ * Where Debug ▶ (F5) in a Java file goes: a JUnit test file has no {@code main} of its own, and
  * "debug the project's only main class" ran the whole application while the test's breakpoints waited. As in
  * IntelliJ and VS Code, Debug in such a file debugs the test at the caret, or the whole class when the caret is
  * outside a test, through the same path as the gutter's Debug Test. Pure, so the decision is unit-tested.

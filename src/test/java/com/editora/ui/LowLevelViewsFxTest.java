@@ -1,18 +1,30 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+
+import javafx.event.ActionEvent;
+import javafx.event.Event;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
+import org.eclipse.lsp4j.debug.InstructionBreakpoint;
 import org.eclipse.lsp4j.debug.SteppingGranularity;
+import org.eclipse.lsp4j.debug.WriteMemoryArguments;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -44,10 +56,9 @@ class LowLevelViewsFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
         assumeTrue(
-                Path.of(com.editora.process.ProcessRunner.resolveExecutable(List.of("make"))
-                                .getFirst())
+                Path.of(ProcessRunner.resolveExecutable(List.of("make")).getFirst())
                         .isAbsolute(),
                 "needs make");
         FxTestSupport.bootToolkit();
@@ -115,8 +126,8 @@ class LowLevelViewsFxTest {
         FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(fx.controller, "registry")).run(command));
     }
 
-    private String placeholder(javafx.scene.control.ListView<?> list) {
-        return call(() -> ((javafx.scene.control.Label) list.getPlaceholder()).getText());
+    private String placeholder(ListView<?> list) {
+        return call(() -> ((Label) list.getPlaceholder()).getText());
     }
 
     @Test
@@ -199,7 +210,7 @@ class LowLevelViewsFxTest {
                 DebugMemoryView.PAGE / DebugMemoryView.ROW,
                 call(() -> memory.rowList().getItems().size()));
         int before = session.memoryReads.size();
-        FxTestSupport.runOnFx(() -> memory.addressField().fireEvent(new javafx.event.ActionEvent()));
+        FxTestSupport.runOnFx(() -> memory.addressField().fireEvent(new ActionEvent()));
         await("read again on Enter", () -> session.memoryReads.size() > before);
         int reads = session.memoryReads.size();
         FxTestSupport.runOnFx(() -> memory.page(1));
@@ -220,16 +231,15 @@ class LowLevelViewsFxTest {
 
     /** The instruction breakpoints the adapter was last given. */
     private static List<String> lastSet(FakeDebugAdapter.Session session) {
-        return java.util.Arrays.stream(
-                        session.instructionBreakpointSets.getLast().getBreakpoints())
-                .map(org.eclipse.lsp4j.debug.InstructionBreakpoint::getInstructionReference)
+        return Arrays.stream(session.instructionBreakpointSets.getLast().getBreakpoints())
+                .map(InstructionBreakpoint::getInstructionReference)
                 .toList();
     }
 
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 
@@ -433,7 +443,7 @@ class LowLevelViewsFxTest {
                             .getBreakpoints()[0]
                             .getHitCondition());
             assertEquals(
-                    new com.editora.dap.DapModels.InstructionConditions("count > 3", ">= 2"),
+                    new DapModels.InstructionConditions("count > 3", ">= 2"),
                     call(() -> manager.instructionConditions().get(address)));
 
             // The Breakpoints list has it, with what it asks; Remove takes it off.
@@ -494,7 +504,7 @@ class LowLevelViewsFxTest {
         long scopes = session.requests.stream().filter("scopes"::equals).count();
         FxTestSupport.runOnFx(() -> OverlayDriver.answer(fx.controller, "\"J\""));
         await("written", () -> session.memoryWrites.size() == 1);
-        org.eclipse.lsp4j.debug.WriteMemoryArguments write = session.memoryWrites.getLast();
+        WriteMemoryArguments write = session.memoryWrites.getLast();
         assertEquals("0x2000", write.getMemoryReference());
         assertEquals(0, (int) write.getOffset());
         assertEquals("Sg==", write.getData(), "J alone");
@@ -563,17 +573,9 @@ class LowLevelViewsFxTest {
         await("the page shown", () -> !call(() -> memory.rowList().getItems().isEmpty()));
         FxTestSupport.runOnFx(() -> {
             memory.rowList().getSelectionModel().clearAndSelect(0);
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     memory.rowList(),
-                    new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_PRESSED,
-                            "",
-                            "",
-                            javafx.scene.input.KeyCode.F2,
-                            false,
-                            false,
-                            false,
-                            false));
+                    new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F2, false, false, false, false));
         });
         await("F2's prompt", () -> call(() -> OverlayDriver.showing(fx.controller)));
         FxTestSupport.runOnFx(() -> OverlayDriver.dismiss(fx.controller));

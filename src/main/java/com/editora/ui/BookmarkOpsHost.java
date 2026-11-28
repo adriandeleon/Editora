@@ -1,5 +1,11 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+import com.editora.config.Bookmark;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
@@ -17,7 +23,7 @@ final class BookmarkOpsHost implements BookmarkCoordinator.Ops {
     }
 
     @Override
-    public void openPath(java.nio.file.Path file) {
+    public void openPath(Path file) {
         mc.fileWorkflows.openPath(file);
     }
 
@@ -27,27 +33,27 @@ final class BookmarkOpsHost implements BookmarkCoordinator.Ops {
     }
 
     @Override
-    public void openInProjectWindow(String projectKey, java.nio.file.Path file, int line) {
+    public void openInProjectWindow(String projectKey, Path file, int line) {
         mc.openInProjectWindow(projectKey, file, line);
     }
 
     @Override
-    public @Nullable EditorBuffer bufferForPath(java.nio.file.Path file) {
+    public @Nullable EditorBuffer bufferForPath(Path file) {
         return MainController.bufferOf(mc.tabForPath(file));
     }
 
     @Override
-    public void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept) {
+    public void promptText(String title, String label, String initial, Consumer<String> onAccept) {
         mc.promptText(title, label, initial, onAccept);
     }
 
     @Override
-    public java.util.Map<String, java.util.List<com.editora.config.Bookmark>> bookmarks() {
+    public Map<String, List<Bookmark>> bookmarks() {
         return mc.config.getBookmarks();
     }
 
     @Override
-    public java.util.Map<String, java.util.Map<String, java.util.List<com.editora.config.Bookmark>>> allBookmarks() {
+    public Map<String, Map<String, List<Bookmark>>> allBookmarks() {
         return mc.config.getAllBookmarks();
     }
 
@@ -67,7 +73,7 @@ final class BookmarkOpsHost implements BookmarkCoordinator.Ops {
     }
 
     @Override
-    public void bookmarksStored(java.util.Map<String, ?> bucket, @Nullable String fileKey) {
+    public void bookmarksStored(Map<String, ?> bucket, @Nullable String fileKey) {
         mc.marksStored(MarkMerge.Kind.BOOKMARKS, bucket, fileKey);
     }
 }

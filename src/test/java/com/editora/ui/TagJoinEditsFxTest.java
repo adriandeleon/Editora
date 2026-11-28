@@ -8,6 +8,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
 import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
@@ -87,7 +88,7 @@ class TagJoinEditsFxTest {
      * Alt+Backspace and Ctrl+Backspace does nothing.
      */
     private static Consumer<CodeArea> press(KeyCode code, boolean shift, boolean word) {
-        boolean mac = com.editora.command.KeymapManager.isMac();
+        boolean mac = KeymapManager.isMac();
         boolean ctrl = word && !mac;
         boolean alt = word && mac;
         return area -> {

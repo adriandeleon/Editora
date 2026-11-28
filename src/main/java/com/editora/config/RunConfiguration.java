@@ -1,5 +1,7 @@
 package com.editora.config;
 
+import java.util.Locale;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
@@ -267,7 +269,7 @@ public record RunConfiguration(
     public static String slug(String name) {
         String s = (name == null ? "" : name)
                 .trim()
-                .toLowerCase(java.util.Locale.ROOT)
+                .toLowerCase(Locale.ROOT)
                 .replaceAll("[^a-z0-9]+", "-")
                 .replaceAll("(^-|-$)", "");
         return s.isEmpty() ? "unnamed" : s;

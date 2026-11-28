@@ -5,7 +5,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.IntConsumer;
 
+import javafx.application.Platform;
 import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -223,7 +225,7 @@ public final class StickyScrollBar {
 
     /**
      * Starts the pinned rows where the code's text starts, past the line numbers and fold arrows: they started
-     * at the window edge, a gutter's width left of the lines they name (review 2 A109). Measured from a laid-out
+     * at the window edge, a gutter's width left of the lines they name. Measured from a laid-out
      * line's first character, with the horizontal scroll added back so the rows stay put while it scrolls.
      */
     private void alignToText(CodeArea area) {
@@ -232,7 +234,7 @@ public final class StickyScrollBar {
         if (inset < 0) {
             if (!alignPending) { // the bar was just attached: measure once it is in the scene
                 alignPending = true;
-                javafx.application.Platform.runLater(() -> {
+                Platform.runLater(() -> {
                     alignPending = false;
                     double later = textStart(area);
                     if (later >= 0) {
@@ -250,7 +252,7 @@ public final class StickyScrollBar {
 
     private void setInset(double inset) {
         if (Math.abs(box.getPadding().getLeft() - inset) > 0.5) {
-            box.setPadding(new javafx.geometry.Insets(0, 0, 0, inset));
+            box.setPadding(new Insets(0, 0, 0, inset));
         }
     }
 
@@ -268,7 +270,7 @@ public final class StickyScrollBar {
                 if (ch == null) {
                     continue;
                 }
-                javafx.geometry.Point2D local = box.screenToLocal(ch.getMinX(), ch.getMinY());
+                Point2D local = box.screenToLocal(ch.getMinX(), ch.getMinY());
                 return local == null ? -1 : Math.max(0, local.getX() + area.getEstimatedScrollX());
             }
         } catch (RuntimeException notLaidOut) {
@@ -367,7 +369,7 @@ public final class StickyScrollBar {
     /** The line's text split into styled runs, mirroring how the editor itself has coloured it. */
     private List<Text> runs(CodeArea area, int line, int tabSize) {
         String text = expandTabs(area.getParagraph(line).getText(), tabSize);
-        List<Text> out = new java.util.ArrayList<>();
+        List<Text> out = new ArrayList<>();
         StyleSpans<Collection<String>> spans;
         try {
             spans = area.getStyleSpans(line);

@@ -6,7 +6,7 @@ import java.util.Map;
 
 /**
  * Where a row stands among its column's rows, filters aside, for the Project Map's screen-reader text and its
- * keyboard moves out of a filtered column (perf review 2026-11-23 S1). Each column's order is worked out once per
+ * keyboard moves out of a filtered column. Each column's order is worked out once per
  * listing, sorting that column alone, and its positions are a map: a column filter's keystroke in a 50,000-row
  * folder used to sort every column of the map and scan the column once per drawn row.
  *

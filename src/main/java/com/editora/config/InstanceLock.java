@@ -11,6 +11,9 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import javafx.application.Platform;
+
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -82,7 +85,7 @@ final class InstanceLock implements AutoCloseable {
 
     /** Claims {@code configDir} for this process. Never throws and never blocks on another process. */
     static InstanceLock claim(Path configDir) {
-        com.editora.perf.BlockingSites.enter("InstanceLock.claim");
+        BlockingSites.enter("InstanceLock.claim");
         FileChannel channel;
         try {
             Files.createDirectories(configDir);
@@ -146,14 +149,14 @@ final class InstanceLock implements AutoCloseable {
 
     private static boolean onFx() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
     }
 
     private synchronized boolean othersPresentNow() {
-        com.editora.perf.BlockingSites.enter("InstanceLock.othersPresent");
+        BlockingSites.enter("InstanceLock.othersPresent");
         if (!primary) {
             ensurePresence(); // a presence lock that lost its first race is retried whenever we are asked
             return true;

@@ -1,9 +1,21 @@
 package com.editora.editor.markdown;
 
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 
 import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
@@ -14,14 +26,17 @@ import com.editora.markdown.MarkdownEdit;
 import com.editora.markdown.MarkdownFootnote;
 import com.editora.markdown.MarkdownHeading;
 import com.editora.markdown.MarkdownInline;
+import com.editora.markdown.MarkdownLine;
 import com.editora.markdown.MarkdownLines;
 import com.editora.markdown.MarkdownLinks;
 import com.editora.markdown.MarkdownTable;
 import com.editora.markdown.MarkdownToc;
 import com.editora.markdown.MarkdownTyping;
 import com.editora.markdown.MarkdownWiki;
+import com.editora.perf.OffFx;
 import com.editora.typst.TypstMarkup;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -41,12 +56,12 @@ public final class MarkdownEditing {
     private @Nullable Runnable editLinkHandler;
     private java.util.function.@Nullable Function<String, @Nullable String> wikiResolver;
     /** Image files a paste or drop into this buffer created in this session (see {@link #sessionImages()}). */
-    private final java.util.Set<java.nio.file.Path> sessionImages = new java.util.LinkedHashSet<>();
+    private final Set<Path> sessionImages = new LinkedHashSet<>();
 
     private java.util.function.@Nullable BiConsumer<String, String> tableFileExporter;
     private int tocMinLevel = 1;
     private int tocMaxLevel = 6;
-    private java.util.function.Function<String, @Nullable String> chords = id -> null;
+    private Function<String, @Nullable String> chords = id -> null;
     private boolean smartTypography;
     private boolean tocSkipTitle;
     private boolean tocOrdered;
@@ -68,7 +83,7 @@ public final class MarkdownEditing {
      * Runs a pure helper over {@code text} (the text of {@code a}, taken just now) with the block map answering
      * "is this line code?", so the helper looks lines up instead of scanning the document (PERF-01, Pauta 6.2.0).
      */
-    private <T> T known(CodeArea a, String text, java.util.function.Supplier<T> work) {
+    private <T> T known(CodeArea a, String text, Supplier<T> work) {
         return MarkdownLines.withKinds(text, ls -> blockMap.kindAtOffset(a, ls), work);
     }
 
@@ -92,7 +107,7 @@ public final class MarkdownEditing {
     }
 
     /** The commands whose answer is being worked out: a second press of one of them meanwhile starts nothing. */
-    private final java.util.Set<String> working = new java.util.HashSet<>();
+    private final Set<String> working = new HashSet<>();
 
     /**
      * Works {@code work} out off the JavaFX thread on a snapshot of {@code a} (PERF-01, Pauta 6.2.0) and hands
@@ -101,7 +116,7 @@ public final class MarkdownEditing {
      * {@link #RETRIES} times; after that {@code landed} gets {@code null}, as for nothing to do. A second ask
      * for the same {@code site} while one is out is refused (false).
      */
-    <T> boolean offFx(String site, CodeArea a, DocWork<T> work, java.util.function.Consumer<@Nullable T> landed) {
+    <T> boolean offFx(String site, CodeArea a, DocWork<T> work, Consumer<@Nullable T> landed) {
         if (!working.add(site)) {
             return false;
         }
@@ -109,13 +124,12 @@ public final class MarkdownEditing {
         return true;
     }
 
-    private <T> void offFx(
-            String site, CodeArea a, DocWork<T> work, java.util.function.Consumer<@Nullable T> landed, int retries) {
+    private <T> void offFx(String site, CodeArea a, DocWork<T> work, Consumer<@Nullable T> landed, int retries) {
         long version = buffer.docVersion();
         String text = a.getText();
         int anchor = a.getAnchor();
         int caret = a.getCaretPosition();
-        com.editora.perf.OffFx.then(site, () -> work.compute(text, anchor, caret), answer -> {
+        OffFx.then(site, () -> work.compute(text, anchor, caret), answer -> {
             boolean same = buffer.docVersion() == version
                     && a.getAnchor() == anchor
                     && a.getCaretPosition() == caret
@@ -133,8 +147,7 @@ public final class MarkdownEditing {
      * Pushes what the commands take from the settings and the keymap: the heading levels a table of contents
      * lists, and the lookup from a command id to the chord the active keymap binds it to (null when unbound).
      */
-    public void configure(
-            int tocMinLevel, int tocMaxLevel, java.util.function.Function<String, @Nullable String> chords) {
+    public void configure(int tocMinLevel, int tocMaxLevel, Function<String, @Nullable String> chords) {
         this.tocMinLevel = Math.max(1, Math.min(6, tocMinLevel));
         this.tocMaxLevel = Math.max(this.tocMinLevel, Math.min(6, tocMaxLevel));
         this.chords = chords == null ? id -> null : chords;
@@ -155,7 +168,7 @@ public final class MarkdownEditing {
      * The image files this session's pastes and drops into this buffer created — the only files the
      * "trash unused pasted images" clean-up may ever touch. Live: the window adds to it and takes from it.
      */
-    public java.util.Set<java.nio.file.Path> sessionImages() {
+    public Set<Path> sessionImages() {
         return sessionImages;
     }
 
@@ -486,7 +499,7 @@ public final class MarkdownEditing {
      */
     public void attach(CodeArea a, Runnable onMouseRelease) {
         MarkdownFormatBar.trackMouse(a, onMouseRelease);
-        a.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+        a.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (deleteSelectedItems(a, e)) {
                 e.consume();
             }
@@ -498,9 +511,8 @@ public final class MarkdownEditing {
      * sequence: deletes the selection and numbers the list again, as one undo step. False — the key does what
      * it always does — for anything else, including a list numbered out of sequence by hand.
      */
-    private boolean deleteSelectedItems(CodeArea a, javafx.scene.input.KeyEvent e) {
-        boolean key = e.getCode() == javafx.scene.input.KeyCode.DELETE
-                || e.getCode() == javafx.scene.input.KeyCode.BACK_SPACE;
+    private boolean deleteSelectedItems(CodeArea a, KeyEvent e) {
+        boolean key = e.getCode() == KeyCode.DELETE || e.getCode() == KeyCode.BACK_SPACE;
         if (!key
                 || a.getSelection().getLength() == 0
                 || e.isConsumed()
@@ -534,7 +546,7 @@ public final class MarkdownEditing {
     private static boolean orderedItemAt(String text, int offset) {
         int ls = text.lastIndexOf('\n', offset - 1) + 1;
         int le = text.indexOf('\n', offset);
-        return com.editora.markdown.MarkdownLine.parse(text.substring(ls, le < 0 ? text.length() : le))
+        return MarkdownLine.parse(text.substring(ls, le < 0 ? text.length() : le))
                 .isOrdered();
     }
 
@@ -560,9 +572,8 @@ public final class MarkdownEditing {
         }
         CodeArea a = view();
         int start = a.getSelection().getStart();
-        if (MarkdownLines.markerLength(
-                        a.getText(a.offsetToPosition(start, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                                .getMajor()))
+        if (MarkdownLines.markerLength(a.getText(
+                        a.offsetToPosition(start, TwoDimensional.Bias.Forward).getMajor()))
                 == 0) {
             return false; // the line alone says "not a list": no need for the document
         }
@@ -630,7 +641,7 @@ public final class MarkdownEditing {
     /** Inserts today's date (ISO, {@code 2026-10-12}) at the caret, over any selection. */
     public void insertDate() {
         if (buffer.canFormatMarkdown()) {
-            buffer.insertAtCaret(java.time.LocalDate.now().toString());
+            buffer.insertAtCaret(LocalDate.now().toString());
         }
     }
 
@@ -665,10 +676,10 @@ public final class MarkdownEditing {
      * thread on a snapshot (PERF-01, Pauta 6.2.0); {@code then} hears it — null for no link — only while the
      * document is the one clicked in. A click on text that has changed since is dropped.
      */
-    public void linkAt(CodeArea a, int offset, java.util.function.Consumer<@Nullable String> then) {
+    public void linkAt(CodeArea a, int offset, Consumer<@Nullable String> then) {
         long version = buffer.docVersion();
         String text = a.getText();
-        com.editora.perf.OffFx.then(LINK_AT_SITE, () -> MarkdownInline.linkAround(text, offset), answer -> {
+        OffFx.then(LINK_AT_SITE, () -> MarkdownInline.linkAround(text, offset), answer -> {
             if (buffer.docVersion() == version && !buffer.isDisposed()) {
                 then.accept(answer.ok() ? answer.value() : null);
             }
@@ -680,7 +691,7 @@ public final class MarkdownEditing {
      * hears it — null for none — while the document and the caret are as they were (worked out again when they
      * moved, and not at all when they kept moving).
      */
-    public void linkUnderCaret(java.util.function.Consumer<@Nullable String> then) {
+    public void linkUnderCaret(Consumer<@Nullable String> then) {
         offFx(LINK_SITE, view(), (doc, anchor, caret) -> MarkdownInline.linkAround(doc, caret), then);
     }
 
@@ -749,7 +760,7 @@ public final class MarkdownEditing {
     }
 
     /** Replaces the link under the caret by its text; {@code done} hears false when the caret is not on a link. */
-    public void removeLink(java.util.function.Consumer<Boolean> done) {
+    public void removeLink(Consumer<Boolean> done) {
         if (!buffer.canFormatMarkdown()) {
             done.accept(false);
             return;
@@ -783,7 +794,7 @@ public final class MarkdownEditing {
      * Inline link → reference link (or, {@code toInline}, back), worked out off the JavaFX thread. {@code
      * result} hears 0 when it was converted, 1 when the caret is on no link, 2 when the link is not of that kind.
      */
-    public void convertLink(boolean toInline, java.util.function.IntConsumer result) {
+    public void convertLink(boolean toInline, IntConsumer result) {
         if (!buffer.canFormatMarkdown()) {
             result.accept(1);
             return;
@@ -822,7 +833,7 @@ public final class MarkdownEditing {
      * else the selection as the text of a new link (kind null). Worked out off the JavaFX thread; {@code then}
      * hears it on the FX thread.
      */
-    public void linkForEditing(java.util.function.Consumer<@Nullable String[]> then) {
+    public void linkForEditing(Consumer<@Nullable String[]> then) {
         offFx(LINK_SITE, view(), MarkdownEditing::linkHere, here -> {
             if (here == null) {
                 return; // the document kept changing under the question: nothing is shown
@@ -840,7 +851,7 @@ public final class MarkdownEditing {
     }
 
     /** Maps a wiki link's target to the path a Markdown link to it should carry; null when it cannot tell. */
-    public void setWikiResolver(java.util.function.Function<String, @Nullable String> resolver) {
+    public void setWikiResolver(Function<String, @Nullable String> resolver) {
         this.wikiResolver = resolver;
     }
 
@@ -849,13 +860,13 @@ public final class MarkdownEditing {
      * hears 0 when it was converted, 1 when the caret is on no link, 2 when the Markdown link leaves the project
      * (a wiki link cannot name a URL).
      */
-    public void convertWikiLink(java.util.function.IntConsumer result) {
+    public void convertWikiLink(IntConsumer result) {
         if (!buffer.canFormatMarkdown()) {
             result.accept(1);
             return;
         }
         CodeArea a = view();
-        java.util.function.Function<String, @Nullable String> resolver = wikiResolver;
+        Function<String, @Nullable String> resolver = wikiResolver;
         record Converted(int result, @Nullable MarkdownEdit edit) {}
         offFx(
                 LINK_SITE,
@@ -911,7 +922,7 @@ public final class MarkdownEditing {
      * that carries structure ({@link HtmlToMarkdown#hasStructure}), when the plain text beside it is not
      * Markdown already and the conversion says something the plain text does not.
      */
-    public void pasteAsMarkdown(boolean explicit, java.util.function.Consumer<@Nullable String> then) {
+    public void pasteAsMarkdown(boolean explicit, Consumer<@Nullable String> then) {
         if (!buffer.canFormatMarkdown()) {
             then.accept(null);
             return;
@@ -919,8 +930,7 @@ public final class MarkdownEditing {
         Clipboard clipboard = Clipboard.getSystemClipboard();
         String html = clipboard.hasHtml() ? clipboard.getHtml() : null;
         String plain = clipboard.hasString() ? clipboard.getString() : null;
-        com.editora.perf.OffFx.then(
-                PASTE_SITE, () -> converted(explicit, html, plain), answer -> then.accept(answer.value()));
+        OffFx.then(PASTE_SITE, () -> converted(explicit, html, plain), answer -> then.accept(answer.value()));
     }
 
     /** What {@link #pasteAsMarkdown} inserts for this clipboard, or null for nothing to convert. Pure. */
@@ -1132,13 +1142,13 @@ public final class MarkdownEditing {
     }
 
     /** Injected file-export for the caret's table: {@code (csvText, format)}, format ∈ csv/xlsx/ods. */
-    public void setTableFileExporter(java.util.function.BiConsumer<String, String> exporter) {
+    public void setTableFileExporter(BiConsumer<String, String> exporter) {
         this.tableFileExporter = exporter;
     }
 
     /** Exports the caret's table through the injected exporter; false when not on a table or none is wired. */
     public boolean exportTableFile(String format) {
-        java.util.function.BiConsumer<String, String> exporter = tableFileExporter;
+        BiConsumer<String, String> exporter = tableFileExporter;
         String csv = exporter == null ? null : tableCsv();
         if (exporter == null || csv == null) {
             return false;
@@ -1191,7 +1201,7 @@ public final class MarkdownEditing {
      * there is no heading to list. The headings are parsed off the JavaFX thread on a snapshot (PERF-01, Pauta
      * 6.2.0) and the block lands only in the text it was worked out from.
      */
-    public void insertOrUpdateToc(java.util.function.Consumer<Boolean> done) {
+    public void insertOrUpdateToc(Consumer<Boolean> done) {
         if (!buffer.canFormatMarkdown()) {
             done.accept(false);
             return;

@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -21,6 +23,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
@@ -29,6 +32,7 @@ import com.editora.config.ConfigImport;
 import com.editora.config.ConfigImport.Part;
 import com.editora.config.SharedConfig;
 import com.editora.editor.UiZoom;
+import com.editora.process.BlockingTasks;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -51,7 +55,7 @@ final class ConfigImportFlow {
     private final @Nullable Runnable restart;
 
     /** Picks the zip, starting in the given folder (null: cancelled). Replaceable by tests (no native chooser). */
-    static java.util.function.BiFunction<Window, Path, Path> chooser = ConfigImportFlow::chooseZip;
+    static BiFunction<Window, Path, Path> chooser = ConfigImportFlow::chooseZip;
     /** Asks which parts to import (empty: cancelled). Replaceable by tests. */
     static Function<Question, Optional<Set<Part>>> ask = ConfigImportFlow::askDialog;
     /** Says how it went; {@code restart} is offered when parts need one. Replaceable by tests. */
@@ -112,10 +116,10 @@ final class ConfigImportFlow {
                                 ConfigImport.Scan scan = ConfigImport.scan(zip, shared);
                                 return Map.entry(scan, scan.summaries(shared.getConfigDir()));
                             } catch (ConfigImport.Refused | IOException e) {
-                                throw new java.util.concurrent.CompletionException(e);
+                                throw new CompletionException(e);
                             }
                         },
-                        com.editora.process.BlockingTasks.named("config-import-scan"))
+                        BlockingTasks.named("config-import-scan"))
                 .whenComplete((scanned, failure) -> Platform.runLater(() -> {
                     task.done();
                     if (failure != null) {
@@ -140,10 +144,10 @@ final class ConfigImportFlow {
                             try {
                                 return ConfigImport.apply(scan, parts, shared);
                             } catch (ConfigImport.Refused | IOException e) {
-                                throw new java.util.concurrent.CompletionException(e);
+                                throw new CompletionException(e);
                             }
                         },
-                        com.editora.process.BlockingTasks.named("config-import-apply"))
+                        BlockingTasks.named("config-import-apply"))
                 .whenComplete((backup, failure) -> Platform.runLater(() -> {
                     task.done();
                     if (failure != null) {
@@ -233,7 +237,7 @@ final class ConfigImportFlow {
             content.getChildren().add(note(tr("dialog.importConfig.leftOut", q.leftOut())));
         }
         content.getChildren().add(note(tr("dialog.importConfig.backupNote")));
-        javafx.scene.control.ScrollPane scroll = new javafx.scene.control.ScrollPane(content);
+        ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
         UiZoom.follow(scroll, () -> scroll.setPrefViewportHeight(UiZoom.px(420)));
         dialog.getDialogPane().setContent(scroll);

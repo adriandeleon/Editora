@@ -1,7 +1,14 @@
 package com.editora.http;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 /**
  * The one place tests build {@link HttpResult}s and {@link HttpExchange}s, so the records keep a single canonical
@@ -62,20 +69,17 @@ public final class HttpFixtures {
     }
 
     /** {@code text} with {@code {{vars}}} filled in from a plain map, no chaining, no folder, misses dropped. */
-    public static String substitute(String text, java.util.Map<String, String> vars, java.time.ZonedDateTime now) {
+    public static String substitute(String text, Map<String, String> vars, ZonedDateTime now) {
         return HttpVars.substitute(text, HttpVars.Scope.of(vars), now, null, null, null);
     }
 
     /** The wire bytes of a multipart form, as {@link Multipart#assemble} streams it. */
     public static byte[] form(
-            List<Multipart.Part> parts,
-            String boundary,
-            java.nio.file.Path baseDir,
-            java.util.function.Function<String, String> subst) {
-        try (Multipart.Body body = Multipart.assemble(parts, boundary, baseDir, subst, new java.util.ArrayList<>())) {
+            List<Multipart.Part> parts, String boundary, Path baseDir, Function<String, String> subst) {
+        try (Multipart.Body body = Multipart.assemble(parts, boundary, baseDir, subst, new ArrayList<>())) {
             return body.toBytes();
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 

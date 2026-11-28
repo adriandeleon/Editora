@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.build.BuildDebug;
 import com.editora.build.BuildTool;
+import com.editora.build.GradleDebugInit;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,15 +25,15 @@ public final class TestDebug {
 
     /**
      * The Maven flag that forks the test JVM suspended on a JDWP port Editora chose ({@link #mavenDebugArg}):
-     * surefire's own default is a fixed 5005 (review A15), and a system-picked port ({@code :0}) is only ever
-     * announced through a banner Surefire 3 withholds until the suspended JVM has run (review D1). For Gradle
+     * surefire's own default is a fixed 5005, and a system-picked port ({@code :0}) is only ever
+     * announced through a banner Surefire 3 withholds until the suspended JVM has run. For Gradle
      * an init script picks ports and prints the banner, and {@code --debug-jvm} (always 5005) is the fallback.
      */
     private static final String MAVEN_DEBUG_PREFIX = "-Dmaven.surefire.debug=";
 
     /** {@code -Dmaven.surefire.debug=-agentlib:jdwp=…,suspend=y,address=127.0.0.1:<port>}. */
     public static String mavenDebugArg(int port) {
-        return MAVEN_DEBUG_PREFIX + com.editora.build.BuildDebug.jdwpAgent(port);
+        return MAVEN_DEBUG_PREFIX + BuildDebug.jdwpAgent(port);
     }
 
     /** Surefire's own banner, printed once the build reaches the test phase: the attach wait restarts there. */
@@ -66,7 +68,7 @@ public final class TestDebug {
         if (tool != BuildTool.GRADLE) {
             args.add(mavenDebugArg(mavenPort));
         } else if (gradleInitScript != null) {
-            args.addAll(com.editora.build.GradleDebugInit.args(gradleInitScript));
+            args.addAll(GradleDebugInit.args(gradleInitScript));
         } else {
             args.add(GRADLE_DEBUG);
         }

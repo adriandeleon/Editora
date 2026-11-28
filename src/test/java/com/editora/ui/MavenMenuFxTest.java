@@ -2,10 +2,14 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
+import javafx.scene.control.TreeCell;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -46,7 +50,7 @@ class MavenMenuFxTest {
         FxTestSupport.callOnFx(() -> menuFor(c, context));
         DiskFacts<Path, ?> looked = FxTestSupport.field(c, "pomAbove");
         if (!MavenProjectCoordinator.isPomFile(context)) {
-            OnFx.holdsWithin(() -> looked.knows(context), java.time.Duration.ofSeconds(3));
+            OnFx.holdsWithin(() -> looked.knows(context), Duration.ofSeconds(3));
         }
         return FxTestSupport.callOnFx(() -> menuFor(c, context));
     }
@@ -183,7 +187,7 @@ class MavenMenuFxTest {
         try {
             Menu early = FxTestSupport.callOnFx(() -> menuFor(coordinator(fx), dir));
             assertNotNull(early, "nothing known yet: offered");
-            OnFx.holdsWithin(() -> !early.isVisible(), java.time.Duration.ofSeconds(10));
+            OnFx.holdsWithin(() -> !early.isVisible(), Duration.ofSeconds(10));
             assertFalse(FxTestSupport.callOnFx(early::isVisible), "hidden once the look found no pom");
         } finally {
             fx.dispose();
@@ -194,13 +198,13 @@ class MavenMenuFxTest {
     /** Builds a real cell from the tree's own factory and asks it for the row's menu, as a right-click does. */
     @SuppressWarnings("unchecked")
     private static boolean hasMavenMenu(ProjectPanel panel, Path item) {
-        javafx.scene.control.TreeView<Path> tree = FxTestSupport.field(panel, "tree");
-        javafx.scene.control.TreeCell<Path> cell = tree.getCellFactory().call(tree);
+        TreeView<Path> tree = FxTestSupport.field(panel, "tree");
+        TreeCell<Path> cell = tree.getCellFactory().call(tree);
         ContextMenu menu = (ContextMenu) FxTestSupport.call(
                 cell,
                 "contextMenuFor",
-                new Class<?>[] {javafx.scene.control.TreeItem.class, boolean.class, boolean.class},
-                new javafx.scene.control.TreeItem<>(item),
+                new Class<?>[] {TreeItem.class, boolean.class, boolean.class},
+                new TreeItem<>(item),
                 Files.isDirectory(item),
                 false);
         return menu.getItems().stream().anyMatch(i -> tr("menu.maven").equals(i.getText()));

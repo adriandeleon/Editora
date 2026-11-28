@@ -1,10 +1,18 @@
 package com.editora.install;
 
+import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
+import com.editora.lsp.JvmServerCommand;
+import com.editora.perf.BlockingSites;
+import com.editora.run.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -13,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  * <p>The installer used to write the downloaded binary's path into the XML command setting, as an override of a
  * default ({@code lemminx}) that is never on PATH under that name. "Reset to default", resetting all settings, or
  * importing settings from another OS then disconnected the copy still sitting in the config folder, and the only
- * remedy offered was a second download (review A9). Now the setting stays blank after an install, and blank — or
+ * remedy offered was a second download. Now the setting stays blank after an install, and blank — or
  * the bare default, or a path into Editora's own folder that no longer exists — means Editora's copy when there
  * is one, before anything on PATH.
  */
@@ -90,7 +98,7 @@ public final class XmlServerInstall {
      * jdkHome}, as a configured Java XML command is (A8).
      */
     public static String effectiveCommand(@Nullable String configured, @Nullable Path configDir, String jdkHome) {
-        return com.editora.lsp.JvmServerCommand.withJdk(effectiveCommand(configured, configDir), jdkHome);
+        return JvmServerCommand.withJdk(effectiveCommand(configured, configDir), jdkHome);
     }
 
     /**
@@ -102,7 +110,7 @@ public final class XmlServerInstall {
     /**
      * Records that the native lemminx cannot run here ({@code reason}): removes the unrunnable program from {@code
      * dir} — the pinned name and the per-platform name an install from before the pin kept, which a blank command ran
-     * again (XML/pom review 2, A8) — and writes {@link #JAVA_FALLBACK}. Best effort.
+     * again — and writes {@link #JAVA_FALLBACK}. Best effort.
      */
     static void recordJavaFallback(Path dir, String reason) {
         try {
@@ -117,7 +125,7 @@ public final class XmlServerInstall {
                 Files.deleteIfExists(dir.resolve(legacy));
             }
             Files.writeString(dir.resolve(JAVA_FALLBACK), reason == null ? "" : reason);
-        } catch (java.io.IOException | InvalidPathException e) {
+        } catch (IOException | InvalidPathException e) {
             // the command the install stores still runs the Java lemminx; only a later blank would not
         }
     }
@@ -144,7 +152,7 @@ public final class XmlServerInstall {
         if (installedCommand == null || installedCommand.isBlank()) {
             return false;
         }
-        List<String> argv = com.editora.run.ProgramArgs.commandLine(installedCommand);
+        List<String> argv = ProgramArgs.commandLine(installedCommand);
         try {
             // the folder alone decides, so a path need not be absolute on this OS (a POSIX path on Windows)
             Path parent = argv.isEmpty() ? null : Path.of(argv.get(0)).getParent();
@@ -154,7 +162,7 @@ public final class XmlServerInstall {
         }
     }
 
-    // --- the Java lemminx (XML/pom review 3, A21) ----------------------------------------------------------------
+    // --- the Java lemminx ----------------------------------------------------------------
 
     /**
      * The jars plain lemminx needs, by artifact name, taken from the pom server's bundle when the native build cannot
@@ -162,7 +170,7 @@ public final class XmlServerInstall {
      * isorelax, remark and jsoup (documentation as Markdown), guava with failureaccess, and commons-lang3. Checked
      * against the real server: XSD, DTD and RELAX NG validation, completion and formatting work on exactly these —
      * RELAX NG completion only once the bundle's jars are unsigned ({@link JarSignatures}): Eclipse signs the lemminx
-     * jar, which adds classes to Jing's package, and the JVM then refused lemminx's RELAX NG plugin (review 4, A31).
+     * jar, which adds classes to Jing's package, and the JVM then refused lemminx's RELAX NG plugin.
      * Never lemminx-maven, Maven, Plexus, Sisu or the resolver: lemminx-maven joins any lemminx whose classpath holds
      * it (it is a ServiceLoader extension) and then resolves a pom and runs its plugins, trusted or not.
      */
@@ -188,12 +196,12 @@ public final class XmlServerInstall {
      */
     public static @Nullable List<Path> plainLemminxJars(Path mavenDir) {
         List<String> names;
-        try (java.util.stream.Stream<Path> list = Files.list(mavenDir)) {
+        try (Stream<Path> list = Files.list(mavenDir)) {
             names = list.map(p -> p.getFileName().toString()).sorted().toList();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         }
-        List<Path> jars = new java.util.ArrayList<>();
+        List<Path> jars = new ArrayList<>();
         for (String artifact : PLAIN_LEMMINX_ARTIFACTS) {
             String chosen = null;
             for (String name : names) {
@@ -227,7 +235,7 @@ public final class XmlServerInstall {
             return null;
         }
         String cp = String.join(
-                java.io.File.pathSeparator, jars.stream().map(Path::toString).toList());
+                File.pathSeparator, jars.stream().map(Path::toString).toList());
         String quoted = cp.indexOf('"') < 0 ? '"' + cp + '"' : InstallCatalog.quoteCommandPath(cp);
         return "java -cp " + quoted + " " + InstallCatalog.LEMMINX_MAIN_CLASS;
     }
@@ -242,7 +250,7 @@ public final class XmlServerInstall {
         if (command == null || command.isBlank()) {
             return false;
         }
-        return isOwnJavaLemminx(com.editora.run.ProgramArgs.commandLine(command), configDir);
+        return isOwnJavaLemminx(ProgramArgs.commandLine(command), configDir);
     }
 
     /** {@link #isOwnJavaLemminx(String, Path)} for a command already split into {@code argv}. */
@@ -264,7 +272,7 @@ public final class XmlServerInstall {
             Path bundle = configDir == null
                     ? null
                     : MavenServerInstall.folder(configDir).toAbsolutePath().normalize();
-            for (String entry : cp.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator), -1)) {
+            for (String entry : cp.split(Pattern.quote(File.pathSeparator), -1)) {
                 String e = entry.strip();
                 boolean wildcard = e.endsWith("*");
                 String path = wildcard ? e.substring(0, e.length() - 1) : e;
@@ -284,24 +292,24 @@ public final class XmlServerInstall {
     /**
      * Whether XML, configured as {@code configured}, runs the Java lemminx out of the pom server's bundle under
      * {@code configDir} — the fallback where the native build cannot run — so replacing that bundle must stop XML too
-     * (XML/pom review 4, A35). File lookups only.
+     *. File lookups only.
      */
     public static boolean runsOnMavenBundle(@Nullable String configured, @Nullable Path configDir) {
-        com.editora.perf.BlockingSites.enter("XmlServerInstall.runsOnMavenBundle");
+        BlockingSites.enter("XmlServerInstall.runsOnMavenBundle");
         return configDir != null && isOwnJavaLemminx(effectiveCommand(configured, configDir), configDir);
     }
 
     /**
      * How Doctor and Settings name XML's Java fallback, the lemminx release in the pom server's bundle that {@code
      * argv} runs ({@code org.eclipse.lemminx-0.30.1.jar} gives {@code 0.30.1}), or null when {@code argv} is not that
-     * fallback (review 4, A32). Pure but for path normalisation.
+     * fallback. Pure but for path normalisation.
      */
     public static @Nullable String javaFallbackVersion(List<String> argv, @Nullable Path configDir) {
         if (argv == null || !isOwnJavaLemminx(argv, configDir)) {
             return null;
         }
         for (String token : argv) {
-            for (String entry : token.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
+            for (String entry : token.split(Pattern.quote(File.pathSeparator))) {
                 String name;
                 try {
                     Path file = Path.of(entry.strip()).getFileName();
@@ -343,7 +351,7 @@ public final class XmlServerInstall {
         if (command == null || command.isBlank()) {
             return null;
         }
-        List<String> argv = com.editora.run.ProgramArgs.commandLine(command);
+        List<String> argv = ProgramArgs.commandLine(command);
         if (argv.isEmpty()) {
             return null;
         }

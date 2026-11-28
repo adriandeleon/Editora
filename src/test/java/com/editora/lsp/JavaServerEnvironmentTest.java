@@ -1,7 +1,10 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 
@@ -22,7 +25,7 @@ class JavaServerEnvironmentTest {
     /** Every option jdtls gets by default, except those whose prefix is in {@code chosen}. */
     private static List<String> options(String... chosen) {
         return JavaServerEnvironment.OPTIONS.stream()
-                .filter(o -> java.util.Arrays.stream(chosen).noneMatch(c -> c.startsWith(o.prefix())))
+                .filter(o -> Arrays.stream(chosen).noneMatch(c -> c.startsWith(o.prefix())))
                 .map(JavaServerEnvironment.Option::value)
                 .toList();
     }
@@ -32,7 +35,7 @@ class JavaServerEnvironmentTest {
     }
 
     private static List<String> concat(List<String> head, List<String> middle, List<String> tail) {
-        var out = new java.util.ArrayList<String>(head);
+        var out = new ArrayList<String>(head);
         out.addAll(middle);
         out.addAll(tail);
         return out;
@@ -73,7 +76,7 @@ class JavaServerEnvironmentTest {
         Path onPath = Files.createDirectories(dir.resolve("usr/bin")).resolve("jdtls");
         try {
             Files.createSymbolicLink(onPath, jdtls);
-        } catch (UnsupportedOperationException | java.io.IOException e) {
+        } catch (UnsupportedOperationException | IOException e) {
             return; // no symlinks here (Windows without the privilege)
         }
         assertEquals(
@@ -146,7 +149,7 @@ class JavaServerEnvironmentTest {
     }
 
     /**
-     * Eclipse's project files stay in jdtls's workspace (Java review C3), and the heap is capped (C11); a user's
+     * Eclipse's project files stay in jdtls's workspace, and the heap is capped (C11); a user's
      * own {@code -Xmx} or GC choice wins.
      */
     @Test
@@ -173,7 +176,7 @@ class JavaServerEnvironmentTest {
         assertEquals(OPTION, env.get("JDK_JAVA_OPTIONS"));
     }
 
-    /** jdtls's launcher refuses a Java older than 21; Editora can name one it found (Java review C5). */
+    /** jdtls's launcher refuses a Java older than 21; Editora can name one it found. */
     @Test
     void theLauncherCanBeToldWhichJavaToRunOn() throws Exception {
         String jdtls = launcher().toString();

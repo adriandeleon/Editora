@@ -5,6 +5,8 @@ import java.util.stream.Stream;
 
 import javafx.scene.paint.Color;
 
+import com.jediterm.terminal.TerminalColor;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -142,31 +144,27 @@ class TerminalPalettesTest {
         assertEquals(palette.ansi()[1], palette.resolve(indexed(1), Color.BLACK));
     }
 
-    private static com.jediterm.terminal.TerminalColor indexed(int index) {
-        return com.jediterm.terminal.TerminalColor.index(index);
+    private static TerminalColor indexed(int index) {
+        return TerminalColor.index(index);
     }
 
     @org.junit.jupiter.api.Test
     void everyColourPairIsDrawnWithAtLeastTheMinimumContrast() {
-        javafx.scene.paint.Color blue = javafx.scene.paint.Color.web("#4f8fd0");
-        javafx.scene.paint.Color white = javafx.scene.paint.Color.web("#e8e8e8");
-        org.junit.jupiter.api.Assertions.assertTrue(
-                TerminalPalette.contrast(white, blue) < 3, "the review's white on blue");
-        javafx.scene.paint.Color drawn = TerminalPalette.withContrast(white, blue, TerminalPalette.MIN_CONTRAST);
-        org.junit.jupiter.api.Assertions.assertTrue(
+        Color blue = Color.web("#4f8fd0");
+        Color white = Color.web("#e8e8e8");
+        Assertions.assertTrue(TerminalPalette.contrast(white, blue) < 3, "the review's white on blue");
+        Color drawn = TerminalPalette.withContrast(white, blue, TerminalPalette.MIN_CONTRAST);
+        Assertions.assertTrue(
                 TerminalPalette.contrast(drawn, blue) >= TerminalPalette.MIN_CONTRAST - 0.01,
                 "raised: " + TerminalPalette.contrast(drawn, blue));
-        javafx.scene.paint.Color fine = javafx.scene.paint.Color.web("#111111");
-        org.junit.jupiter.api.Assertions.assertEquals(
-                fine,
-                TerminalPalette.withContrast(fine, javafx.scene.paint.Color.WHITE, 4.5),
-                "a readable pair is kept");
-        for (TerminalPalette p : java.util.List.of(TerminalPalettes.EDITORA_DARK, TerminalPalettes.EDITORA_LIGHT)) {
-            for (javafx.scene.paint.Color fg : p.ansi()) {
-                for (javafx.scene.paint.Color bg : p.ansi()) {
+        Color fine = Color.web("#111111");
+        Assertions.assertEquals(fine, TerminalPalette.withContrast(fine, Color.WHITE, 4.5), "a readable pair is kept");
+        for (TerminalPalette p : List.of(TerminalPalettes.EDITORA_DARK, TerminalPalettes.EDITORA_LIGHT)) {
+            for (Color fg : p.ansi()) {
+                for (Color bg : p.ansi()) {
                     if (fg.equals(bg)) continue;
                     double c = TerminalPalette.contrast(TerminalPalette.withContrast(fg, bg, 4.5), bg);
-                    org.junit.jupiter.api.Assertions.assertTrue(c >= 4.49, fg + " on " + bg + ": " + c);
+                    Assertions.assertTrue(c >= 4.49, fg + " on " + bg + ": " + c);
                 }
             }
         }
@@ -174,7 +172,7 @@ class TerminalPalettesTest {
 
     @Test
     void aPaletteNeedsSixteenColours() {
-        org.junit.jupiter.api.Assertions.assertThrows(
+        Assertions.assertThrows(
                 IllegalArgumentException.class, () -> new TerminalPalette(Color.BLACK, Color.WHITE, new Color[8]));
     }
 
@@ -182,12 +180,10 @@ class TerminalPalettesTest {
     void aMissingOrUnknownColourIsTheFallbackAndTrueColourIsItself() {
         TerminalPalette palette = TerminalPalettes.EDITORA_LIGHT;
         assertEquals(Color.PINK, palette.resolve(null, Color.PINK));
-        assertEquals(
-                Color.rgb(12, 34, 56),
-                palette.resolve(com.jediterm.terminal.TerminalColor.rgb(12, 34, 56), Color.PINK));
+        assertEquals(Color.rgb(12, 34, 56), palette.resolve(TerminalColor.rgb(12, 34, 56), Color.PINK));
         assertEquals(
                 Color.PINK,
-                palette.resolve(new com.jediterm.terminal.TerminalColor(() -> null), Color.PINK),
+                palette.resolve(new TerminalColor(() -> null), Color.PINK),
                 "a colour that resolves to nothing");
         assertEquals(Color.rgb(238, 238, 238), palette.resolve(indexed(255), Color.BLACK), "the lightest grey");
     }

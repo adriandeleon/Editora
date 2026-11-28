@@ -1,9 +1,11 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.Locale;
 
 import com.editora.agent.AcpFsGuard;
 import com.editora.io.PathContainment;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -53,15 +55,14 @@ final class McpAccess {
         if (file == null) {
             return null;
         }
-        if (configDir != null && com.editora.vfs.Vfs.isLocal(file) && PathContainment.isWithin(configDir, file)) {
+        if (configDir != null && Vfs.isLocal(file) && PathContainment.isWithin(configDir, file)) {
             return "Refused: " + file + " is inside the editor's configuration directory, which is not written"
                     + " on an MCP client's behalf.";
         }
         // A remote file is judged by its name alone: canonicalizing it is a network round trip, and this is
         // asked on the FX thread.
-        boolean metadata = com.editora.vfs.Vfs.isLocal(file)
-                ? AcpFsGuard.isVcsMetadata(file)
-                : AcpFsGuard.hasVcsMetadataName(file.normalize());
+        boolean metadata =
+                Vfs.isLocal(file) ? AcpFsGuard.isVcsMetadata(file) : AcpFsGuard.hasVcsMetadataName(file.normalize());
         if (metadata) {
             return "Refused: " + file + " is version-control metadata, which is not written on an MCP client's"
                     + " behalf.";
@@ -81,7 +82,7 @@ final class McpAccess {
         }
         boolean security = id.equals("view.togglePlugins")
                 || id.startsWith("plugins.")
-                || id.toLowerCase(java.util.Locale.ROOT).contains("trust");
+                || id.toLowerCase(Locale.ROOT).contains("trust");
         return security
                 ? "Refused: " + id + " changes a security setting (plugins or trust), which is not done on an MCP"
                         + " client's behalf. Ask the user to run it."

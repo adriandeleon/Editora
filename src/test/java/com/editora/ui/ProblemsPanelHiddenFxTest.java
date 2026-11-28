@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import javafx.scene.Scene;
+import javafx.scene.control.TreeView;
 import javafx.scene.layout.StackPane;
 
 import com.editora.text.LspDiagnostic;
@@ -33,7 +34,7 @@ class ProblemsPanelHiddenFxTest {
     }
 
     private static int diagnosticRows(ProblemsPanel panel) {
-        javafx.scene.control.TreeView<?> tree = FxTestSupport.field(panel, "tree");
+        TreeView<?> tree = FxTestSupport.field(panel, "tree");
         int rows = 0;
         for (var language : tree.getRoot().getChildren()) {
             for (var file : language.getChildren()) {

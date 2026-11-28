@@ -11,8 +11,15 @@ import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -167,7 +174,7 @@ class CsvVisibleRowsFxTest {
 
     /** Runs a registered {@code csv.*} command — the palette's route, and the grid menu's. */
     private void run(String id) throws Exception {
-        com.editora.command.CommandRegistry registry = new com.editora.command.CommandRegistry();
+        CommandRegistry registry = new CommandRegistry();
         FxTestSupport.runOnFx(() -> {
             csv.registerCommands(registry);
             registry.get(id).orElseThrow().run();
@@ -184,8 +191,8 @@ class CsvVisibleRowsFxTest {
     }
 
     private List<String> pdfLines() throws Exception {
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(destination.toFile())) {
-            return new org.apache.pdfbox.text.PDFTextStripper()
+        try (PDDocument doc = Loader.loadPDF(destination.toFile())) {
+            return new PDFTextStripper()
                     .getText(doc)
                     .lines()
                     .map(String::strip)
@@ -271,10 +278,9 @@ class CsvVisibleRowsFxTest {
         run("csv.exportExcel");
         awaitExport(tr("status.office.exporting"));
         List<String> cells = new ArrayList<>();
-        try (org.apache.poi.xssf.usermodel.XSSFWorkbook book =
-                new org.apache.poi.xssf.usermodel.XSSFWorkbook(destination.toFile())) {
-            for (org.apache.poi.ss.usermodel.Row row : book.getSheetAt(0)) {
-                cells.add(new org.apache.poi.ss.usermodel.DataFormatter().formatCellValue(row.getCell(0)));
+        try (XSSFWorkbook book = new XSSFWorkbook(destination.toFile())) {
+            for (Row row : book.getSheetAt(0)) {
+                cells.add(new DataFormatter().formatCellValue(row.getCell(0)));
             }
         }
         assertEquals(List.of("name", "apple alpha", "banana alpha"), cells);

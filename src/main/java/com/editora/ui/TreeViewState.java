@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -124,7 +125,7 @@ final class TreeViewState {
         if (root == null) {
             return rows;
         }
-        java.util.ArrayDeque<TreeItem<T>> pending = new java.util.ArrayDeque<>();
+        ArrayDeque<TreeItem<T>> pending = new ArrayDeque<>();
         if (tree.isShowRoot()) {
             pending.push(root);
         } else if (root.isExpanded()) {
@@ -140,7 +141,7 @@ final class TreeViewState {
         return rows;
     }
 
-    private static <T> void pushChildren(java.util.ArrayDeque<TreeItem<T>> pending, TreeItem<T> item) {
+    private static <T> void pushChildren(ArrayDeque<TreeItem<T>> pending, TreeItem<T> item) {
         List<TreeItem<T>> children = item.getChildren();
         for (int i = children.size() - 1; i >= 0; i--) {
             pending.push(children.get(i));

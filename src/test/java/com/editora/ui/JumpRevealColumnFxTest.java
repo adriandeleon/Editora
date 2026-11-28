@@ -2,6 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import javafx.animation.AnimationTimer;
 
 import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
@@ -16,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A jump to a place near the start of its line shows the line from column 1 (XML review C19): after the view had
+ * A jump to a place near the start of its line shows the line from column 1: after the view had
  * scrolled right to show the end of a long line, Go to Definition landed with every line's first character cut
  * off. Shared by every jump (definition, search hit, Structure), so it is tested on the shared path.
  */
@@ -76,7 +81,7 @@ class JumpRevealColumnFxTest {
             assertTrue(scrolled > 0, "the view scrolled right to the end of the long line: " + scrolled);
             FxTestSupport.runOnFx(() -> sessions.gotoInFile(file, target[0], target[1]));
             FxTestSupport.awaitFxCondition(
-                    () -> area.getEstimatedScrollX() < 0.5, "the view to scroll back", java.time.Duration.ofSeconds(5));
+                    () -> area.getEstimatedScrollX() < 0.5, "the view to scroll back", Duration.ofSeconds(5));
             settle();
             assertEquals(
                     0.0,
@@ -100,9 +105,7 @@ class JumpRevealColumnFxTest {
         int far = FxTestSupport.callOnFx(() -> area.getParagraphLength(1)) - 5;
         FxTestSupport.runOnFx(() -> sessions.gotoInFile(file, 2, far));
         FxTestSupport.awaitFxCondition(
-                () -> area.getEstimatedScrollX() > 0,
-                "the view to scroll to the caret",
-                java.time.Duration.ofSeconds(5));
+                () -> area.getEstimatedScrollX() > 0, "the view to scroll to the caret", Duration.ofSeconds(5));
         settle();
         assertTrue(
                 FxTestSupport.callOnFx(() -> area.getEstimatedScrollX()) > 0,
@@ -142,8 +145,8 @@ class JumpRevealColumnFxTest {
 
     /** Three FX pulses: the layout passes the area scrolls in run on them. */
     private static void settle() throws Exception {
-        java.util.concurrent.CountDownLatch pulses = new java.util.concurrent.CountDownLatch(3);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        CountDownLatch pulses = new CountDownLatch(3);
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 pulses.countDown();
@@ -151,7 +154,7 @@ class JumpRevealColumnFxTest {
         };
         FxTestSupport.runOnFx(counter::start);
         try {
-            assertTrue(pulses.await(10, java.util.concurrent.TimeUnit.SECONDS), "pulses ran");
+            assertTrue(pulses.await(10, TimeUnit.SECONDS), "pulses ran");
         } finally {
             FxTestSupport.runOnFx(counter::stop);
         }

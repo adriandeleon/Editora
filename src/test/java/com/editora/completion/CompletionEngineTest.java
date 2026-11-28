@@ -1,10 +1,13 @@
 package com.editora.completion;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.completion.Completion.Kind;
+import com.editora.config.ConfigManager;
 import com.editora.snippet.Snippet;
+import com.editora.snippet.SnippetManager;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -121,7 +124,7 @@ class CompletionEngineTest {
     }
 
     /**
-     * lemminx's answer after {@code <} (XML review B3): the comment and CDATA snippets carry sortText "ZZa"/"ZZb"
+     * lemminx's answer after {@code <}: the comment and CDATA snippets carry sortText "ZZa"/"ZZb"
      * to sort last, the schema's element carries its own name and an enumeration value none (so its label).
      * Compared ignoring case, as VS Code does, the element and the values come first; exact text breaks ties.
      */
@@ -175,7 +178,7 @@ class CompletionEngineTest {
         // TimSort refuses to sort a run of >=32 with a comparator that contradicts itself ("Comparison
         // method violates its general contract!") — that would throw mid-keystroke on a snippet file with
         // many same-prefix entries.
-        List<Completion> words = new java.util.ArrayList<>();
+        List<Completion> words = new ArrayList<>();
         for (int i = 0; i < 40; i++) {
             words.add(Completion.word(i % 2 == 0 ? "abc" + i : "ab" + "b".repeat(2 + i % 5) + i, null));
         }
@@ -199,8 +202,7 @@ class CompletionEngineTest {
         // #446: the bundled c `#`-directive snippets (`#inc`, `#incl`, …) trigger on `#in`. The identifier walk
         // stops at `#`, so the popup only ever saw `in` — a prefix no snippet is registered under. Snippets must
         // match the wide non-whitespace token (`#in`) while words/keywords keep the identifier run (`in`).
-        CompletionEngine engine = new CompletionEngine(
-                new com.editora.snippet.SnippetManager(new com.editora.config.ConfigManager(dir)), null);
+        CompletionEngine engine = new CompletionEngine(new SnippetManager(new ConfigManager(dir)), null);
 
         List<Completion> wide = engine.complete("c", null, "in", "#in", false);
         assertTrue(

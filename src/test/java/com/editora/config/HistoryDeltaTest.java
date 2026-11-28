@@ -1,9 +1,12 @@
 package com.editora.config;
 
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
+import com.editora.config.migration.ConfigSchema;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -84,7 +87,7 @@ class HistoryDeltaTest {
 
         JsonNode newer = delta.toTree(json).put("schemaVersion", HistoryDelta.SCHEMA_VERSION + 1);
         assertThrows(HistoryDelta.NewerDeltaException.class, () -> HistoryDelta.fromTree(newer, json));
-        assertThrows(java.io.IOException.class, () -> HistoryDelta.fromBytes("{\"added\":".getBytes(), json));
+        assertThrows(IOException.class, () -> HistoryDelta.fromBytes("{\"added\":".getBytes(), json));
     }
 
     @Test
@@ -108,7 +111,7 @@ class HistoryDeltaTest {
     @Test
     void theDeltaIsNamedSoOlderBuildsProtectItsBodies() {
         // HistoryIndexGuard's backup pattern in every release since 0.25: index.json + "\..*bak(\.\d+)?".
-        assertTrue(java.util.regex.Pattern.compile("\\..*bak(\\.\\d+)?")
+        assertTrue(Pattern.compile("\\..*bak(\\.\\d+)?")
                 .matcher(HistoryIndexFiles.DELTA_SUFFIX)
                 .matches());
     }
@@ -123,11 +126,7 @@ class HistoryDeltaTest {
         JsonNode theirs = json.valueToTree(new HistoryStore.Snapshot(HistoryStore.SCHEMA_VERSION, Map.of(), null));
 
         JsonNode merged = HistoryIndexFiles.mergeRows(
-                base,
-                mine,
-                theirs,
-                StoreMerge.keysFor(com.editora.config.migration.ConfigSchema.HISTORY),
-                List.of(List.of("byProject")));
+                base, mine, theirs, StoreMerge.keysFor(ConfigSchema.HISTORY), List.of(List.of("byProject")));
 
         assertEquals(json.valueToTree(snapshot(Map.of("/a", List.of(mineNew)))), merged);
     }

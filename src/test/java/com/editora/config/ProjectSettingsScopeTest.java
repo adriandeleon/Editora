@@ -1,5 +1,6 @@
 package com.editora.config;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -125,7 +126,7 @@ class ProjectSettingsScopeTest {
         assertTrue(Files.readString(file).contains("\"version\": 9"));
 
         Files.writeString(file, "{ not json");
-        assertThrows(java.io.IOException.class, () -> ProjectSettingsFile.set(root, "editor", "tabSize", 2));
+        assertThrows(IOException.class, () -> ProjectSettingsFile.set(root, "editor", "tabSize", 2));
         assertEquals("{ not json", Files.readString(file), "a hand-edited file with a typo is kept");
     }
 

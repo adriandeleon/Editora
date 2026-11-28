@@ -1,16 +1,32 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
+import org.eclipse.lsp4j.CompletionContext;
+import org.eclipse.lsp4j.CompletionTriggerKind;
+import org.eclipse.lsp4j.FileChangeType;
+import org.eclipse.lsp4j.FileEvent;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.Registration;
+import org.eclipse.lsp4j.RegistrationParams;
 import org.eclipse.lsp4j.SaveOptions;
 import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.SignatureHelp;
+import org.eclipse.lsp4j.SignatureHelpRegistrationOptions;
 import org.eclipse.lsp4j.SignatureHelpTriggerKind;
+import org.eclipse.lsp4j.SignatureInformation;
 import org.eclipse.lsp4j.TextDocumentSyncKind;
 import org.eclipse.lsp4j.TextDocumentSyncOptions;
+import org.eclipse.lsp4j.Unregistration;
+import org.eclipse.lsp4j.UnregistrationParams;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -101,15 +117,15 @@ class LanguageServerSessionProtocolTest {
         var s = session(caps());
         List<String> refreshed = new ArrayList<>();
         s.setOnRefresh(refreshed::add);
-        var options = new org.eclipse.lsp4j.SignatureHelpRegistrationOptions(List.of("("), List.of(","));
-        s.registerCapability(new org.eclipse.lsp4j.RegistrationParams(
-                List.of(new org.eclipse.lsp4j.Registration("sig", "textDocument/signatureHelp", options))));
+        var options = new SignatureHelpRegistrationOptions(List.of("("), List.of(","));
+        s.registerCapability(
+                new RegistrationParams(List.of(new Registration("sig", "textDocument/signatureHelp", options))));
 
         assertNotNull(s.capabilities().getSignatureHelpProvider());
         assertEquals(List.of("("), s.capabilities().getSignatureHelpProvider().getTriggerCharacters());
 
-        s.unregisterCapability(new org.eclipse.lsp4j.UnregistrationParams(
-                List.of(new org.eclipse.lsp4j.Unregistration("sig", "textDocument/signatureHelp"))));
+        s.unregisterCapability(
+                new UnregistrationParams(List.of(new Unregistration("sig", "textDocument/signatureHelp"))));
         assertNull(s.capabilities().getSignatureHelpProvider());
         assertEquals(List.of("capabilities", "capabilities"), refreshed);
     }
@@ -137,7 +153,7 @@ class LanguageServerSessionProtocolTest {
         s.refreshSemanticTokens();
         s.refreshInlayHints();
         s.refreshFoldingRanges();
-        var lenses = s.refreshCodeLenses(); // lsp4j's default threw: an "Internal error" reply (XML review 2 B2)
+        var lenses = s.refreshCodeLenses(); // lsp4j's default threw: an "Internal error" reply
 
         assertEquals(List.of("diagnostics", "semanticTokens", "inlayHints", "foldingRanges", "codeLenses"), refreshed);
         assertTrue(lenses.isDone() && !lenses.isCompletedExceptionally());
@@ -164,8 +180,7 @@ class LanguageServerSessionProtocolTest {
     @Test
     void signatureRetriggerIncludesTheClientSelectedOverload() {
         var s = session(caps());
-        var active = new org.eclipse.lsp4j.SignatureHelp(
-                List.of(new org.eclipse.lsp4j.SignatureInformation("foo(String)")), 0, 0);
+        var active = new SignatureHelp(List.of(new SignatureInformation("foo(String)")), 0, 0);
         s.signatureHelp(URI, new Position(3, 12), null, true, active);
         assertSame(
                 active,
@@ -402,8 +417,7 @@ class LanguageServerSessionProtocolTest {
     @Test
     void watchedFileEventsAreForwarded() {
         var s = session(caps());
-        s.didChangeWatchedFiles(List.of(
-                new org.eclipse.lsp4j.FileEvent("file:///tmp/Other.java", org.eclipse.lsp4j.FileChangeType.Changed)));
+        s.didChangeWatchedFiles(List.of(new FileEvent("file:///tmp/Other.java", FileChangeType.Changed)));
 
         var p = FakeLanguageServer.last(fake.watchedFiles);
         assertNotNull(p);
@@ -428,8 +442,8 @@ class LanguageServerSessionProtocolTest {
     @Test
     void completionTriggerContextAndCancellationReachTheTransport() {
         var session = session(caps());
-        fake.completionFuture = new java.util.concurrent.CompletableFuture<>();
-        var context = new org.eclipse.lsp4j.CompletionContext(org.eclipse.lsp4j.CompletionTriggerKind.TriggerCharacter);
+        fake.completionFuture = new CompletableFuture<>();
+        var context = new CompletionContext(CompletionTriggerKind.TriggerCharacter);
         context.setTriggerCharacter(".");
         var request = session.completion(URI, new Position(1, 17), context);
         assertEquals(context, fake.completions.getFirst().getContext());
@@ -467,9 +481,9 @@ class LanguageServerSessionProtocolTest {
     @Test
     void completingABoundedRequestReleasesItsTimer() {
         int before = LanguageServerSession.pendingRequestTimeouts();
-        var request = new java.util.concurrent.CompletableFuture<String>();
+        var request = new CompletableFuture<String>();
 
-        LanguageServerSession.bounded(request, java.time.Duration.ofMinutes(5));
+        LanguageServerSession.bounded(request, Duration.ofMinutes(5));
         assertEquals(before + 1, LanguageServerSession.pendingRequestTimeouts(), "the request is bounded");
 
         request.complete("reply");
@@ -479,14 +493,12 @@ class LanguageServerSessionProtocolTest {
     /** The bound is the caller's: a short one cancels, while a long one (a workspace build) is left alone. */
     @Test
     void aBoundedRequestIsCancelledAtItsOwnTimeoutOnly() throws Exception {
-        var slow = new java.util.concurrent.CompletableFuture<String>();
-        var build = new java.util.concurrent.CompletableFuture<String>();
-        LanguageServerSession.bounded(build, java.time.Duration.ofMinutes(10));
-        LanguageServerSession.bounded(slow, java.time.Duration.ofMillis(20));
+        var slow = new CompletableFuture<String>();
+        var build = new CompletableFuture<String>();
+        LanguageServerSession.bounded(build, Duration.ofMinutes(10));
+        LanguageServerSession.bounded(slow, Duration.ofMillis(20));
 
-        org.junit.jupiter.api.Assertions.assertThrows(
-                java.util.concurrent.CancellationException.class,
-                () -> slow.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        Assertions.assertThrows(CancellationException.class, () -> slow.get(10, TimeUnit.SECONDS));
         assertFalse(build.isDone(), "a request with a long budget must outlive the ordinary bound");
         build.complete("built");
     }
@@ -503,11 +515,11 @@ class LanguageServerSessionProtocolTest {
         var spec = new LspServerRegistry.ServerSpec("java", List.of("jdtls"), List.of());
         var session = new LanguageServerSession(spec, Path.of("/tmp"), d -> {}, (t, m) -> {}, null);
         var server = new FakeLanguageServer();
-        server.hoverFuture = new java.util.concurrent.CompletableFuture<>(); // never answered
+        server.hoverFuture = new CompletableFuture<>(); // never answered
         session.attachForTest(server, new ServerCapabilities());
         int timers = LanguageServerSession.pendingRequestTimeouts();
 
-        var hover = session.hover(URI, new org.eclipse.lsp4j.Position(0, 0));
+        var hover = session.hover(URI, new Position(0, 0));
         assertFalse(hover.isDone());
         assertEquals(1, session.inFlightRequests());
 
@@ -526,10 +538,10 @@ class LanguageServerSessionProtocolTest {
         var spec = new LspServerRegistry.ServerSpec("java", List.of("jdtls"), List.of());
         var session = new LanguageServerSession(spec, Path.of("/tmp"), d -> {}, (t, m) -> {}, null);
         var server = new FakeLanguageServer();
-        server.hoverFuture = new java.util.concurrent.CompletableFuture<>();
+        server.hoverFuture = new CompletableFuture<>();
         session.attachForTest(server, new ServerCapabilities());
 
-        var hover = session.hover(URI, new org.eclipse.lsp4j.Position(0, 0));
+        var hover = session.hover(URI, new Position(0, 0));
         session.dispose();
 
         assertTrue(hover.isCompletedExceptionally());

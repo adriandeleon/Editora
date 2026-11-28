@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -78,7 +79,7 @@ class AgentFileWritesTest {
         assertThrows(IOException.class, () -> AgentFileWrites.plan(folder, "text", null));
 
         Path locked = Files.writeString(dir.resolve("locked.txt"), "keep\n");
-        org.junit.jupiter.api.Assumptions.assumeTrue(locked.toFile().setWritable(false) && !Files.isWritable(locked));
+        Assumptions.assumeTrue(locked.toFile().setWritable(false) && !Files.isWritable(locked));
         try {
             IOException readOnly = assertThrows(IOException.class, () -> AgentFileWrites.plan(locked, "x", null));
             assertTrue(readOnly.getMessage().contains("read-only"), readOnly.getMessage());

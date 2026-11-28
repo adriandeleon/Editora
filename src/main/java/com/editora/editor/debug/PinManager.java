@@ -1,9 +1,12 @@
 package com.editora.editor.debug;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.TreeMap;
+import java.util.function.IntFunction;
 
 import com.editora.config.PinnedLine;
 import com.editora.editor.LineMarkTracker;
@@ -78,7 +81,7 @@ public final class PinManager implements LineMarks.Carrier {
 
     /** Every pinned line, by line (a view: copy before changing the pins). */
     public NavigableMap<Integer, PinnedLine> byLine() {
-        return java.util.Collections.unmodifiableNavigableMap(byLine);
+        return Collections.unmodifiableNavigableMap(byLine);
     }
 
     /**
@@ -192,10 +195,7 @@ public final class PinManager implements LineMarks.Carrier {
      * with no expression is dropped.
      */
     public static NavigableMap<Integer, PinnedLine> reanchor(
-            @Nullable List<PinnedLine> saved,
-            int paragraphCount,
-            java.util.function.IntFunction<String> lineTextAt,
-            int maxScan) {
+            @Nullable List<PinnedLine> saved, int paragraphCount, IntFunction<String> lineTextAt, int maxScan) {
         NavigableMap<Integer, PinnedLine> out = new TreeMap<>();
         if (saved == null || paragraphCount <= 0) {
             return out;
@@ -207,7 +207,7 @@ public final class PinManager implements LineMarks.Carrier {
                 ordered.add(p);
             }
         }
-        ordered.sort(java.util.Comparator.comparingInt(PinnedLine::line));
+        ordered.sort(Comparator.comparingInt(PinnedLine::line));
         for (PinnedLine p : ordered) {
             int stored = Math.min(p.line(), maxLine);
             int at = find(stored, p.lineText(), maxLine, lineTextAt, maxScan, out);
@@ -222,7 +222,7 @@ public final class PinManager implements LineMarks.Carrier {
             int stored,
             String wanted,
             int maxLine,
-            java.util.function.IntFunction<String> lineTextAt,
+            IntFunction<String> lineTextAt,
             int maxScan,
             NavigableMap<Integer, PinnedLine> taken) {
         if (wanted != null && !wanted.isEmpty()) {

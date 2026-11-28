@@ -2,6 +2,8 @@ package com.editora.editor;
 
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
+import javafx.scene.Node;
+import javafx.scene.layout.AnchorPane;
 
 import com.editora.editor.markdown.MarkdownFormatBar;
 import org.fxmisc.richtext.CodeArea;
@@ -137,7 +139,7 @@ final class SelectionBars {
             hideAiActionsBar();
             return;
         }
-        javafx.scene.layout.AnchorPane targetPane = (a == b.area2 && b.root2 != null) ? b.root2 : b.root;
+        AnchorPane targetPane = (a == b.area2 && b.root2 != null) ? b.root2 : b.root;
         Bounds local = targetPane.screenToLocal(screen);
         if (local == null) {
             hideAiActionsBar();
@@ -147,12 +149,12 @@ final class SelectionBars {
             aiActionsBar = new AiActionsBar(b);
         }
         aiActionsBar.setEditable(b.isEditable());
-        javafx.scene.Node bar = aiActionsBar.node();
+        Node bar = aiActionsBar.node();
         // Styled here only when it has just been put in this pane or shown again: while it stays up and follows
         // the selection or a scroll, the pulse keeps its styles and its size does not change (PERF-10).
         boolean placedNow = bar.getParent() != targetPane || !bar.isVisible();
         if (bar.getParent() != targetPane) {
-            if (bar.getParent() instanceof javafx.scene.layout.AnchorPane ap) {
+            if (bar.getParent() instanceof AnchorPane ap) {
                 ap.getChildren().remove(bar);
             }
             targetPane.getChildren().add(bar);

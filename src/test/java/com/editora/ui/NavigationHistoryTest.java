@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import com.editora.ui.NavigationHistory.Location;
 import org.junit.jupiter.api.Test;
@@ -81,7 +82,7 @@ class NavigationHistoryTest {
         h.record(loc("b", 2));
         h.record(loc("c", 3));
         assertEquals(
-                java.util.List.of("c:3", "b:2", "a:1"),
+                List.of("c:3", "b:2", "a:1"),
                 h.recent().stream()
                         .map(l -> l.path().getFileName() + ":" + l.line())
                         .toList());
@@ -100,15 +101,15 @@ class NavigationHistoryTest {
 
     @Test
     void recentIsEmptyForAFreshHistory() {
-        assertEquals(java.util.List.of(), new NavigationHistory().recent());
+        assertEquals(List.of(), new NavigationHistory().recent());
     }
 
     @Test
     void aLocationCarriesItsLineText() {
-        NavigationHistory.Location l = new NavigationHistory.Location(java.nio.file.Path.of("a"), 3, 0, "int x = 1;");
+        NavigationHistory.Location l = new NavigationHistory.Location(Path.of("a"), 3, 0, "int x = 1;");
         assertEquals("int x = 1;", l.snippet());
         // The 3-arg form is for callers with no buffer to read from; the snippet is never null.
-        assertEquals("", new NavigationHistory.Location(java.nio.file.Path.of("a"), 3, 0).snippet());
-        assertEquals("", new NavigationHistory.Location(java.nio.file.Path.of("a"), 3, 0, null).snippet());
+        assertEquals("", new NavigationHistory.Location(Path.of("a"), 3, 0).snippet());
+        assertEquals("", new NavigationHistory.Location(Path.of("a"), 3, 0, null).snippet());
     }
 }

@@ -1,8 +1,18 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
+import com.editora.git.BlameParser;
+import com.editora.git.GitChanges;
+import com.editora.git.GitService;
+import com.editora.git.LineHistory;
+import com.editora.lsp.LspManager;
+import com.editora.search.SearchQuery;
+import com.editora.search.SearchService;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -18,14 +28,13 @@ final class ProjectTreeFileActions implements ProjectPanel.FileActions {
     private final HistoryCoordinator history;
     private final FileWorkflowCoordinator fileWorkflows;
     private final BooleanSupplier localHistoryEnabled;
-    private final java.util.function.Consumer<Path> findInFolder;
+    private final Consumer<Path> findInFolder;
     /** The window's link choke point; nothing until {@link #of} sets it. */
-    private java.util.function.Consumer<String> openUrl = url -> {};
+    private Consumer<String> openUrl = url -> {};
     /** The window's file finder's choice: a file opened, or a new one started. Nothing until {@link #of}. */
-    private java.util.function.Consumer<Path> openPicked = file -> {};
+    private Consumer<Path> openPicked = file -> {};
     /** The window's Go to Symbol choice, a library's source included. Nothing until {@link #of}. */
-    private java.util.function.BiConsumer<Path, com.editora.lsp.LspManager.WorkspaceSymbolMatch> openSymbol =
-            (anchor, match) -> {};
+    private BiConsumer<Path, LspManager.WorkspaceSymbolMatch> openSymbol = (anchor, match) -> {};
     /** The window's Find in Files, for the Map's text search. Nothing until {@link #of}. */
     private @Nullable SearchCoordinator search;
 
@@ -57,10 +66,7 @@ final class ProjectTreeFileActions implements ProjectPanel.FileActions {
     }
 
     @Override
-    public void searchText(
-            com.editora.search.SearchQuery query,
-            Path folder,
-            java.util.function.Consumer<com.editora.search.SearchService.@Nullable Outcome> answer) {
+    public void searchText(SearchQuery query, Path folder, Consumer<SearchService.@Nullable Outcome> answer) {
         SearchCoordinator coordinator = search;
         if (coordinator == null) {
             answer.accept(null);
@@ -80,7 +86,7 @@ final class ProjectTreeFileActions implements ProjectPanel.FileActions {
     }
 
     @Override
-    public void openWorkspaceSymbol(Path anchor, com.editora.lsp.LspManager.WorkspaceSymbolMatch match) {
+    public void openWorkspaceSymbol(Path anchor, LspManager.WorkspaceSymbolMatch match) {
         openSymbol.accept(anchor, match);
     }
 
@@ -92,7 +98,7 @@ final class ProjectTreeFileActions implements ProjectPanel.FileActions {
             HistoryCoordinator history,
             FileWorkflowCoordinator fileWorkflows,
             BooleanSupplier localHistoryEnabled,
-            java.util.function.Consumer<Path> findInFolder) {
+            Consumer<Path> findInFolder) {
         this.git = git;
         this.gitWindows = gitWindows;
         this.diff = diff;
@@ -191,11 +197,7 @@ final class ProjectTreeFileActions implements ProjectPanel.FileActions {
     }
 
     @Override
-    public void gitLastChange(
-            Path file,
-            int startLine,
-            int endLine,
-            java.util.function.Consumer<com.editora.git.GitService.@Nullable LastChange> found) {
+    public void gitLastChange(Path file, int startLine, int endLine, Consumer<GitService.@Nullable LastChange> found) {
         if (git.isEnabled()) {
             git.service().lastChange(file, startLine, endLine, found);
         } else {
@@ -204,72 +206,56 @@ final class ProjectTreeFileActions implements ProjectPanel.FileActions {
     }
 
     @Override
-    public void gitLineHistory(
-            Path file,
-            int startLine,
-            int endLine,
-            int max,
-            java.util.function.Consumer<com.editora.git.LineHistory.Result> found) {
+    public void gitLineHistory(Path file, int startLine, int endLine, int max, Consumer<LineHistory.Result> found) {
         if (git.isEnabled()) {
             git.service().lineHistory(file, startLine, endLine, max, found);
         } else {
-            found.accept(com.editora.git.LineHistory.Result.unavailable());
+            found.accept(LineHistory.Result.unavailable());
         }
     }
 
     @Override
-    public void gitPermalink(
-            Path target,
-            int startLine,
-            int endLine,
-            java.util.function.Consumer<com.editora.git.GitService.Permalink> found) {
+    public void gitPermalink(Path target, int startLine, int endLine, Consumer<GitService.Permalink> found) {
         if (git.isEnabled()) {
             git.service().permalink(target, startLine, endLine, found);
         } else {
-            found.accept(new com.editora.git.GitService.Permalink(
-                    com.editora.git.GitService.Permalink.Status.NO_REPOSITORY, "", false));
+            found.accept(new GitService.Permalink(GitService.Permalink.Status.NO_REPOSITORY, "", false));
         }
     }
 
     @Override
-    public void gitBlame(
-            Path root,
-            Path file,
-            java.util.function.Consumer<java.util.List<com.editora.git.BlameParser.BlameLine>> found) {
+    public void gitBlame(Path root, Path file, Consumer<List<BlameParser.BlameLine>> found) {
         if (git.isEnabled()) {
             git.service().blame(root, file, found);
         } else {
-            found.accept(java.util.List.of());
+            found.accept(List.of());
         }
     }
 
     @Override
-    public void gitWorkingChanges(Path folder, java.util.function.Consumer<com.editora.git.GitChanges.Result> found) {
+    public void gitWorkingChanges(Path folder, Consumer<GitChanges.Result> found) {
         if (git.isEnabled()) {
             git.service().workingChanges(folder, found);
         } else {
-            found.accept(com.editora.git.GitChanges.Result.UNAVAILABLE);
+            found.accept(GitChanges.Result.UNAVAILABLE);
         }
     }
 
     @Override
-    public void gitWorkingChanges(
-            Path folder,
-            com.editora.git.GitService.ChangesBase base,
-            java.util.function.Consumer<com.editora.git.GitChanges.Result> found) {
+    public void gitWorkingChanges(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> found) {
         if (git.isEnabled()) {
             git.service().workingChanges(folder, base, found);
         } else {
-            found.accept(com.editora.git.GitChanges.Result.UNAVAILABLE);
+            found.accept(GitChanges.Result.UNAVAILABLE);
         }
     }
 
     @Override
-    public void gitReviewRefs(Path folder, java.util.function.Consumer<com.editora.git.GitService.ReviewRefs> found) {
+    public void gitReviewRefs(Path folder, Consumer<GitService.ReviewRefs> found) {
         if (git.isEnabled()) {
             git.service().reviewRefs(folder, found);
         } else {
-            found.accept(com.editora.git.GitService.ReviewRefs.NONE);
+            found.accept(GitService.ReviewRefs.NONE);
         }
     }
 

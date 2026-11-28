@@ -2,27 +2,35 @@ package com.editora.vfs;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.net.SocketTimeoutException;
 import java.nio.file.FileSystem;
 import java.nio.file.Path;
+import java.security.PublicKey;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 import javafx.application.Platform;
 
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
+import com.editora.sshconfig.SshConfig;
 import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.config.hosts.HostConfigEntry;
 import org.apache.sshd.client.future.AuthFuture;
 import org.apache.sshd.client.keyverifier.KnownHostsServerKeyVerifier;
 import org.apache.sshd.client.keyverifier.ServerKeyVerifier;
@@ -83,14 +91,13 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
     private final SshConfigFile hostConfig;
     private final KeyIdentityProvider defaultKeys;
 
-    private final java.util.concurrent.atomic.AtomicBoolean shutDown = new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean shutDown = new AtomicBoolean();
     private final ExecutorService exec = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "sftp-connect");
         t.setDaemon(true);
         return t;
     });
-    private final List<BiConsumer<String, Boolean>> connectionListeners =
-            new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<BiConsumer<String, Boolean>> connectionListeners = new CopyOnWriteArrayList<>();
     private final Map<String, SftpFileSystem> byAuthority = new ConcurrentHashMap<>();
     /** Where commands for each open connection's paths run; dropped with the connection. */
     private final Map<FileSystem, SshExecTarget> execTargets = new ConcurrentHashMap<>();
@@ -239,8 +246,8 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
     static final int HEARTBEAT_MISSES = 3;
 
     /** Why this connect's host key was refused, read when the login then fails. */
-    private static final org.apache.sshd.common.AttributeRepository.AttributeKey<ConnectFailure.Kind> HOST_KEY_REFUSED =
-            new org.apache.sshd.common.AttributeRepository.AttributeKey<>();
+    private static final AttributeRepository.AttributeKey<ConnectFailure.Kind> HOST_KEY_REFUSED =
+            new AttributeRepository.AttributeKey<>();
 
     /** How this engine's logins ask their questions (see {@link LoginQuestions#of}). */
     LoginQuestions loginQuestions() {
@@ -248,13 +255,8 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
     }
 
     /** The shared client's reading of {@code ~/.ssh/config}, for a connect this engine makes. */
-    org.apache.sshd.client.config.hosts.HostConfigEntry resolveHost(
-            String host,
-            int port,
-            java.net.SocketAddress local,
-            String user,
-            String proxyJump,
-            AttributeRepository context)
+    HostConfigEntry resolveHost(
+            String host, int port, SocketAddress local, String user, String proxyJump, AttributeRepository context)
             throws IOException {
         return hostConfig.resolveEffectiveHost(host, port, local, user, proxyJump, context);
     }
@@ -292,7 +294,7 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
     }
 
     /** The shared client's host-key check, for a session this engine owns (see {@link SshClients}). */
-    boolean verifyServerKey(ClientSession session, java.net.SocketAddress address, java.security.PublicKey key) {
+    boolean verifyServerKey(ClientSession session, SocketAddress address, PublicKey key) {
         return serverKeyVerifier.verifyServerKey(session, address, key);
     }
 
@@ -546,10 +548,7 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
      * timeout} because {@code promptElapsedNanos} stays 0 when nobody is asked.
      */
     private static void awaitAuthExcludingPrompt(
-            ClientSession session,
-            AuthFuture auth,
-            Duration timeout,
-            java.util.function.LongSupplier promptElapsedNanos)
+            ClientSession session, AuthFuture auth, Duration timeout, LongSupplier promptElapsedNanos)
             throws IOException {
         long start = PromptClock.now();
         while (!auth.await(POLL_MILLIS)) {
@@ -614,7 +613,7 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
             RemoteConnection conn,
             char @Nullable [] secret,
             Duration timeout,
-            java.util.function.LongSupplier promptElapsedNanos)
+            LongSupplier promptElapsedNanos)
             throws IOException {
         session.setAttribute(LoginQuestions.SUBJECT, conn.id());
         session.setAttribute(AUTH, conn.auth());
@@ -675,11 +674,11 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
     /** The single host names {@code ~/.ssh/config} has a {@code Host} block for, in file order (no patterns). */
     public List<String> configuredHosts() {
         String text = hostConfig.text(); // includes in place; empty with no config (the usual case)
-        Set<String> names = new java.util.LinkedHashSet<>();
-        for (com.editora.sshconfig.SshConfig.Block block : com.editora.sshconfig.SshConfig.parse(text)) {
+        Set<String> names = new LinkedHashSet<>();
+        for (SshConfig.Block block : SshConfig.parse(text)) {
             if ("Host".equals(block.type())) {
                 for (String token : block.argument().strip().split("\\s+")) {
-                    if (com.editora.sshconfig.SshConfig.isConcreteHost(token)) {
+                    if (SshConfig.isConcreteHost(token)) {
                         names.add(token);
                     }
                 }
@@ -696,7 +695,7 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
         if (host == null || host.isBlank()) {
             return null;
         }
-        org.apache.sshd.client.config.hosts.HostConfigEntry entry;
+        HostConfigEntry entry;
         try {
             entry = hostConfig.resolveEffectiveHost(host.strip(), 0, null, null, null, null);
         } catch (IOException | RuntimeException e) {
@@ -710,8 +709,7 @@ public final class RemoteFileSystems implements Vfs.RemoteProvider, ExecTargets.
         List<String> identities = entry.getIdentities() == null ? List.of() : List.copyOf(entry.getIdentities());
         // MINA fills in this machine's user name when the config gives none: the config's own User, from the
         // editor's parser of the same text (first value wins, as ssh), is what the form should fill in.
-        String user = com.editora.sshconfig.SshConfig.effective(
-                com.editora.sshconfig.SshConfig.parse(hostConfig.text()), host.strip(), "User");
+        String user = SshConfig.effective(SshConfig.parse(hostConfig.text()), host.strip(), "User");
         String jump = entry.getProxyJump() == null || entry.getProxyJump().isBlank() ? null : entry.getProxyJump();
         boolean says =
                 !hostName.equals(host.strip()) || port != 22 || user != null || jump != null || !identities.isEmpty();

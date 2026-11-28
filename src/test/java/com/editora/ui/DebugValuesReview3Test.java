@@ -1,8 +1,10 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.dap.DapModels;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 
 import static com.editora.i18n.Messages.tr;
@@ -20,7 +22,7 @@ class DebugValuesReview3Test {
 
     @org.junit.jupiter.api.BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static final List<String> L = List.of("a();", "b();", "c();", "d();", "e();");
@@ -81,8 +83,8 @@ class DebugValuesReview3Test {
 
     @Test
     void aHugeChangedRegionStillMapsQuickly() {
-        List<String> before = new java.util.ArrayList<>();
-        List<String> after = new java.util.ArrayList<>();
+        List<String> before = new ArrayList<>();
+        List<String> after = new ArrayList<>();
         for (int i = 0; i < 3_000; i++) {
             before.add("old" + i + "();");
             after.add("    new" + i + "(x);");

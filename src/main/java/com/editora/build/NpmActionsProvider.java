@@ -2,6 +2,7 @@ package com.editora.build;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static com.editora.i18n.Messages.tr;
@@ -17,17 +18,17 @@ public final class NpmActionsProvider implements BuildActionsProvider {
 
     private final List<String> scripts;
     private final String packageManager;
-    private final java.util.Map<String, String> commands;
+    private final Map<String, String> commands;
 
     public NpmActionsProvider(List<String> scripts, String packageManager) {
-        this(scripts, packageManager, java.util.Map.of());
+        this(scripts, packageManager, Map.of());
     }
 
     /** As above, with each script's command — its row's tooltip says what it runs. */
-    public NpmActionsProvider(List<String> scripts, String packageManager, java.util.Map<String, String> commands) {
+    public NpmActionsProvider(List<String> scripts, String packageManager, Map<String, String> commands) {
         this.scripts = List.copyOf(scripts);
         this.packageManager = packageManager;
-        this.commands = commands == null ? java.util.Map.of() : commands;
+        this.commands = commands == null ? Map.of() : commands;
     }
 
     /** A script's menu label with its command after it, shortened ({@code test — node --test}). */

@@ -27,14 +27,14 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A stop puts the caret on the stopped line, and the editor's current-line highlight is painted over the
  * paragraph background — so the execution colour vanished under it on every stop and step, and the stopped
- * line looked like any caret line (review C1). While the caret is on the marked line the current-line
+ * line looked like any caret line. While the caret is on the marked line the current-line
  * highlight is therefore made transparent, and restored as soon as the caret leaves it.
  */
 public final class ExecutionLine {
 
     static final String STYLE = "exec-line";
 
-    /** Added beside {@link #STYLE} while the stop is on an exception: the line turns red (review C13). */
+    /** Added beside {@link #STYLE} while the stop is on an exception: the line turns red. */
     static final String EXCEPTION_STYLE = "exec-exception";
 
     /** Added beside {@link #STYLE} while it marks an earlier stop's line (Debug History): drawn grey. */
@@ -159,7 +159,7 @@ public final class ExecutionLine {
      * out, so it is not known to be visible), {@code pinned} how many header rows cover the top of the viewport
      * now, and {@code clearTop} turns a wanted first line into one whose pinned headers leave it uncovered
      * ({@link StickyScroll#navigationFirstVisible}). A line already in plain view is left where it is — stepping
-     * through a loop must not scroll on every step — and one out of view (or under a pinned header, review B6)
+     * through a loop must not scroll on every step — and one out of view (or under a pinned header)
      * gets a third of the screen of context above it, as IntelliJ centres it.
      */
     public static int revealTop(int target, int first, int last, int pinned, IntUnaryOperator clearTop) {

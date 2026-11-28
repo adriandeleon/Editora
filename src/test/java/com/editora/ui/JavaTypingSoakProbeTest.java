@@ -1,17 +1,21 @@
 package com.editora.ui;
 
 import java.nio.file.*;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.logging.*;
 
 import javafx.animation.AnimationTimer;
+import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.ListView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
+import javafx.stage.Popup;
 import javafx.stage.Stage;
 
 import com.editora.completion.Completion;
@@ -21,6 +25,7 @@ import com.editora.config.Settings;
 import com.editora.editor.*;
 import com.editora.editor.completion.CompletionPopup;
 import com.editora.lsp.*;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -56,7 +61,7 @@ class JavaTypingSoakProbeTest {
             error.printStackTrace();
             status = 1;
         } finally {
-            javafx.application.Platform.exit();
+            Platform.exit();
         }
         System.exit(status);
     }
@@ -200,7 +205,7 @@ class JavaTypingSoakProbeTest {
                 }
 
                 @Override
-                public void forEachBuffer(java.util.function.Consumer<EditorBuffer> action) {
+                public void forEachBuffer(Consumer<EditorBuffer> action) {
                     action.accept(buffer);
                 }
             };
@@ -338,7 +343,7 @@ class JavaTypingSoakProbeTest {
         if (name.equals("chain")) {
             await(
                     () -> {
-                        javafx.stage.Popup signature = FxTestSupport.field(coordinator.popups, "signaturePopup");
+                        Popup signature = FxTestSupport.field(coordinator.popups, "signaturePopup");
                         return signature != null && signature.isShowing();
                     },
                     15,
@@ -361,7 +366,7 @@ class JavaTypingSoakProbeTest {
      */
     private static void awaitPulses(int count) throws Exception {
         java.util.concurrent.CountDownLatch pulses = new java.util.concurrent.CountDownLatch(count);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 pulses.countDown();
@@ -433,8 +438,7 @@ class JavaTypingSoakProbeTest {
     }
 
     private void await(BooleanSupplier condition, int seconds, String description) throws Exception {
-        if (com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.fxCondition(condition::getAsBoolean), java.time.Duration.ofSeconds(seconds))) return;
+        if (Await.holdsWithin(FxTestSupport.fxCondition(condition::getAsBoolean), Duration.ofSeconds(seconds))) return;
         throw new AssertionError("timeout: " + description + " visible="
                 + FxTestSupport.callOnFx(
                         () -> items().stream().map(Completion::label).toList()));

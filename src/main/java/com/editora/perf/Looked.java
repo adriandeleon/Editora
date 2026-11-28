@@ -1,5 +1,7 @@
 package com.editora.perf;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -7,6 +9,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
+
+import javafx.application.Platform;
 
 import org.jspecify.annotations.Nullable;
 
@@ -70,10 +75,10 @@ public final class Looked<K, V> {
     private volatile @Nullable Consumer<K> learned;
 
     /** The clock ages go by: {@link System#nanoTime} but in tests. */
-    private volatile java.util.function.LongSupplier clock = System::nanoTime;
+    private volatile LongSupplier clock = System::nanoTime;
 
     /** Sets the clock ages go by (tests). */
-    void clockForTest(java.util.function.LongSupplier clock) {
+    void clockForTest(LongSupplier clock) {
         this.clock = clock;
     }
 
@@ -259,8 +264,8 @@ public final class Looked<K, V> {
      * than falling back to cold answers all at once.
      */
     private void evict(long now) {
-        List<Map.Entry<K, Kept<V>>> byUse = new java.util.ArrayList<>(known.entrySet());
-        byUse.sort(java.util.Comparator.comparingLong(e -> e.getValue().used()));
+        List<Map.Entry<K, Kept<V>>> byUse = new ArrayList<>(known.entrySet());
+        byUse.sort(Comparator.comparingLong(e -> e.getValue().used()));
         int target = MAX * 3 / 4;
         int size = byUse.size();
         for (int i = 0; i < byUse.size() && size > target; i++) {
@@ -275,8 +280,8 @@ public final class Looked<K, V> {
         if (known.size() < 4 * MAX) {
             return;
         }
-        byUse = new java.util.ArrayList<>(known.entrySet());
-        byUse.sort(java.util.Comparator.comparingLong(e -> e.getValue().used()));
+        byUse = new ArrayList<>(known.entrySet());
+        byUse.sort(Comparator.comparingLong(e -> e.getValue().used()));
         for (int i = 0; i < byUse.size() / 2; i++) {
             known.remove(byUse.get(i).getKey(), byUse.get(i).getValue());
         }
@@ -313,7 +318,7 @@ public final class Looked<K, V> {
             return false;
         }
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }

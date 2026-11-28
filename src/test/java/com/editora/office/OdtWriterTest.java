@@ -3,9 +3,12 @@ package com.editora.office;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.List;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Document;
+import org.w3c.dom.NodeList;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,11 +47,10 @@ class OdtWriterTest {
         String xml = OdtWriter.contentXml(md, null, null, new ArrayList<>());
         DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         f.setNamespaceAware(true);
-        org.w3c.dom.Document doc =
-                f.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        Document doc = f.newDocumentBuilder().parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
         String ns = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
         StringBuilder out = new StringBuilder();
-        org.w3c.dom.NodeList all = doc.getElementsByTagNameNS(ns, "*");
+        NodeList all = doc.getElementsByTagNameNS(ns, "*");
         for (int i = 0; i < all.getLength(); i++) {
             String name = all.item(i).getLocalName();
             if (name.equals("p") || name.equals("h")) {
@@ -89,7 +91,7 @@ class OdtWriterTest {
     void embedsADataUriImage() {
         // 1×1 transparent PNG
         String png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-        java.util.List<OdtWriter.Embedded> imgs = new ArrayList<>();
+        List<OdtWriter.Embedded> imgs = new ArrayList<>();
         String xml = OdtWriter.contentXml("![alt](data:image/png;base64," + png + ")", null, null, imgs);
         assertTrue(xml.contains("<draw:frame"), "draw:frame emitted");
         assertTrue(imgs.size() == 1, "one image collected");

@@ -1,5 +1,6 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.TreeMap;
@@ -118,7 +119,7 @@ public final class LineMarkTracker {
                     current.subMap(touchedFrom[i], true, touchedTo[i], true).values()) {
                 if (!LineMarks.snapshotText(finalLine.apply(kind.line(mark))).equals(kind.lineText(mark))) {
                     if (stale == null) {
-                        stale = new java.util.ArrayList<>();
+                        stale = new ArrayList<>();
                     }
                     stale.add(mark);
                 }

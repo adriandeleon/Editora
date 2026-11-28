@@ -11,6 +11,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TreeItem;
 
+import com.editora.i18n.Messages;
 import com.editora.template.NewFileCatalog;
 import com.editora.template.NewFileType;
 import org.junit.jupiter.api.AfterAll;
@@ -85,7 +86,7 @@ class NewFileMenuFxTest {
         for (NewFileCatalog.Category category : NewFileCatalog.categories()) {
             Menu submenu = (Menu) menu.getItems().stream()
                     .filter(i -> i instanceof Menu)
-                    .filter(i -> i.getText().equals(com.editora.i18n.Messages.tr(category.labelKey())))
+                    .filter(i -> i.getText().equals(Messages.tr(category.labelKey())))
                     .findFirst()
                     .orElse(null);
             assertNotNull(submenu, "no submenu for category " + category.id() + " in " + top);
@@ -128,7 +129,7 @@ class NewFileMenuFxTest {
         // The panel is constructed before MainController injects its handlers; the menu must not break.
         ProjectPanel panel = FxTestSupport.callOnFx(() -> new ProjectPanel(f -> {}, (a, b) -> {}, f -> {}, f -> false));
         Menu menu = FxTestSupport.callOnFx(() -> newMenuFor(panel, dir));
-        assertEquals(List.of(com.editora.i18n.Messages.tr("project.menu.newFolder")), labels(menu.getItems()));
+        assertEquals(List.of(Messages.tr("project.menu.newFolder")), labels(menu.getItems()));
     }
 
     // --- creating the file ------------------------------------------------------------------------

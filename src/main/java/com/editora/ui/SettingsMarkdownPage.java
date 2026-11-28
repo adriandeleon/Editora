@@ -1,6 +1,9 @@
 package com.editora.ui;
 
+import java.util.function.Supplier;
+
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -15,6 +18,7 @@ import javafx.util.StringConverter;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.editor.UiZoom;
+import com.editora.markdown.MarkdownLint;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import org.jspecify.annotations.Nullable;
@@ -47,12 +51,12 @@ final class SettingsMarkdownPage {
      * What the active file's project markdownlint config does to the rule list below, as one localized line
      * ("" when none applies). Not observable: read again whenever the Markdown page is shown or synced.
      */
-    void setMarkdownLintConfigNote(java.util.function.Supplier<String> note) {
+    void setMarkdownLintConfigNote(Supplier<String> note) {
         this.markdownLintConfigNote = note == null ? () -> "" : note;
         refreshMarkdownLintConfigNote();
     }
 
-    private java.util.function.Supplier<String> markdownLintConfigNote = () -> "";
+    private Supplier<String> markdownLintConfigNote = () -> "";
     /** Made with the page ({@link #build}); null while Settings has never been shown. */
     private @Nullable Label markdownLintConfigNoteLabel;
 
@@ -354,7 +358,7 @@ final class SettingsMarkdownPage {
      * {@code Settings} ({@link MarkdownLintRules#setEnabled}, {@link Settings#setMarkdownLintSeverity}) and
      * applies live.
      */
-    private javafx.scene.Node markdownLintRulesEditor() {
+    private Node markdownLintRulesEditor() {
         markdownLintRulesBox = UiZoom.spacing(new VBox(), 4);
         rebuildMarkdownLintRules();
         // The last card on the page, so the rules list in full: a scroller of its own inside the page's
@@ -369,7 +373,7 @@ final class SettingsMarkdownPage {
         markdownLintRulesBox.getChildren().clear();
         // One row per rule: a checkbox whose label is the rule code (fixed-width so codes align) followed by
         // a muted one-line description — a readable vertical list instead of a wrapping grid of bare codes.
-        for (com.editora.markdown.MarkdownLint.Rule rule : com.editora.markdown.MarkdownLint.RULES) {
+        for (MarkdownLint.Rule rule : MarkdownLint.RULES) {
             String code = rule.code();
             Label codeLabel = new Label(code);
             codeLabel.getStyleClass().add("md-lint-code");

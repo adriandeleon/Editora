@@ -1,11 +1,14 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import com.editora.build.BuildTool;
 import com.editora.config.RunConfiguration;
+import com.editora.perf.Looked;
 import com.editora.run.BuildBeforeLaunch;
 import com.editora.run.RunTrust;
 import org.jspecify.annotations.Nullable;
@@ -28,7 +31,7 @@ final class DebugFacts {
      * Who has a look under way (a session): a second launch of the same one is refused until it lands, while another
      * one's (a compound's next member) looks at the same time.
      */
-    private final java.util.Set<Object> looking = new java.util.HashSet<>();
+    private final Set<Object> looking = new HashSet<>();
 
     DebugFacts(BiConsumer<BuildTool, Path> executableFacts, Runnable busy) {
         this(executableFacts, busy, why -> {});
@@ -52,7 +55,7 @@ final class DebugFacts {
      * refused.
      */
     boolean known(String name, Object who, Runnable asks, Runnable again) {
-        if (com.editora.perf.Looked.allKnown(asks)) {
+        if (Looked.allKnown(asks)) {
             return true;
         }
         if (!looking.add(who)) {

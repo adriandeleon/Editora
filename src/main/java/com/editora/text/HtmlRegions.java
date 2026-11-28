@@ -10,7 +10,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Finds the parts of an HTML page that are not HTML (HTML review C3, C10, C13, E20): comments, the content of
+ * Finds the parts of an HTML page that are not HTML: comments, the content of
  * {@code <script>} and {@code <style>} elements, a PHP file's {@code <?php … ?>} blocks — and, on request, the
  * content of chosen elements ({@code <code>}, {@code <pre>}…) and the values of chosen attributes ({@code alt},
  * {@code title}…). Toggle Comment picks its comment syntax from it, Enter its indentation style, spell check what it
@@ -232,7 +232,7 @@ public final class HtmlRegions {
 
     /**
      * The script or style whose content the end of {@code text} is in, read backwards as an HTML parser would read
-     * forwards (HTML review 3 C205): inside a script only {@code </script} ends it, so a {@code '<style>'} or
+     * forwards: inside a script only {@code </script} ends it, so a {@code '<style>'} or
      * {@code '</pre>'} in one of its strings is text; and a style is looked for only after the last script tag.
      * Null when there is none, or when the end of {@code text} is still in the start tag.
      */

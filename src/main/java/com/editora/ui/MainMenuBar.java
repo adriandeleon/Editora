@@ -1,28 +1,41 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.CustomMenuItem;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
+import com.editora.editor.ControlNames;
+import com.editora.editor.MenuTitles;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
@@ -78,7 +91,7 @@ final class MainMenuBar {
     private final Map<String, Row> items = new LinkedHashMap<>();
 
     /** Rows grouped by the menu they belong to — a chord column is aligned per menu, not app-wide. */
-    private final java.util.List<java.util.List<Row>> menuGroups = new java.util.ArrayList<>();
+    private final List<List<Row>> menuGroups = new ArrayList<>();
 
     /**
      * Measures a title so every row in a menu can share one title-column width. A {@link Text} node needs
@@ -92,7 +105,7 @@ final class MainMenuBar {
      */
     private static final Text MEASURE = new Text();
 
-    private static double titleColumnWidth(java.util.List<Row> group) {
+    private static double titleColumnWidth(List<Row> group) {
         double max = 0;
         for (Row r : group) {
             if (r.title() == null) {
@@ -149,10 +162,10 @@ final class MainMenuBar {
      * javadoc), so a chord works the same whether its menu was ever opened. The macOS system menu bar is built
      * up front: AppKit draws it and may open a menu without a showing event.
      */
-    private final Map<Menu, MenuBarModel.MenuSpec> unbuilt = new java.util.IdentityHashMap<>();
+    private final Map<Menu, MenuBarModel.MenuSpec> unbuilt = new IdentityHashMap<>();
 
     /** Every command row of the current table, built or not, in menu order: what row titles are chosen among. */
-    private final java.util.List<String> commandIds = new java.util.ArrayList<>();
+    private final List<String> commandIds = new ArrayList<>();
 
     /** (Re)builds every menu from the table for the current mode: on the system bar whole, in-window each title. */
     private void build() {
@@ -175,7 +188,7 @@ final class MainMenuBar {
                 // a title whose rows are all hidden does nothing): one blank, grayed row stands in until the first
                 // open replaces it with the real rows, before the popup is laid out, so it is never seen. It carries
                 // the menu's title so that anything reading the unopened menu still finds a named row.
-                menu.getItems().add(com.editora.editor.RowReasons.placeholder(new MenuItem(menu.getText())));
+                menu.getItems().add(RowReasons.placeholder(new MenuItem(menu.getText())));
                 unbuilt.put(menu, spec);
             }
             // Recompute enablement as the menu opens, so it can never show a stale answer. The context
@@ -209,7 +222,7 @@ final class MainMenuBar {
 
     /** Builds every menu's rows now, as if each had been opened: for a test that reads the rows. */
     void buildAllRows() {
-        for (Menu menu : java.util.List.copyOf(bar.getMenus())) {
+        for (Menu menu : List.copyOf(bar.getMenus())) {
             buildRows(menu);
         }
     }
@@ -232,8 +245,8 @@ final class MainMenuBar {
 
     /** Puts a menu's rows from its spec into it: see {@link #menuOf}. */
     private void fill(Menu menu, MenuBarModel.MenuSpec spec) {
-        java.util.List<Row> group = new java.util.ArrayList<>();
-        java.util.Set<String> inline = new java.util.HashSet<>();
+        List<Row> group = new ArrayList<>();
+        Set<String> inline = new HashSet<>();
         for (String entry : spec.entries()) {
             if (MenuBarModel.SEPARATOR.equals(entry)) {
                 menu.getItems().add(new SeparatorMenuItem());
@@ -279,7 +292,7 @@ final class MainMenuBar {
      * graphic is exactly as wide as the widest row and the arrow column follows it. The Menu keeps its text
      * (accessibility, and the system menu bar); app.css collapses the label that would draw it twice.
      */
-    private Menu nestedMenu(MenuBarModel.MenuSpec submenu, java.util.List<Row> group) {
+    private Menu nestedMenu(MenuBarModel.MenuSpec submenu, List<Row> group) {
         Menu nested = menuOf(submenu);
         if (!systemMenu) {
             Label title = new Label(nested.getText());
@@ -356,7 +369,7 @@ final class MainMenuBar {
         // command cannot run says why there too (showAvailability puts the reason in the accessible help):
         // JavaFX reads a menu row's text from its content, but not the content's help.
         box.accessibleTextProperty()
-                .bind(javafx.beans.binding.Bindings.createStringBinding(
+                .bind(Bindings.createStringBinding(
                         () -> accessibleRowText(title.getText(), chord.getText(), box.getAccessibleHelp()),
                         title.textProperty(),
                         chord.textProperty(),
@@ -386,8 +399,8 @@ final class MainMenuBar {
      * not reserve a graphic gutter for the ones that do not — so without this the titles of icon-less items
      * would start further left than their neighbours and each menu would read as two ragged columns.
      */
-    private static javafx.scene.layout.StackPane iconColumn(@Nullable String commandId) {
-        javafx.scene.layout.StackPane holder = new javafx.scene.layout.StackPane();
+    private static StackPane iconColumn(@Nullable String commandId) {
+        StackPane holder = new StackPane();
         UiZoom.minWidth(holder, ICON_COLUMN);
         UiZoom.prefWidth(holder, ICON_COLUMN);
         UiZoom.maxWidth(holder, ICON_COLUMN);
@@ -432,7 +445,7 @@ final class MainMenuBar {
      * open (it is hidden, or it is the system's).
      */
     boolean openFirstMenu() {
-        javafx.scene.Scene scene = bar.getScene();
+        Scene scene = bar.getScene();
         if (systemMenu || !bar.isVisible() || bar.getMenus().isEmpty()) {
             return false;
         }
@@ -447,7 +460,7 @@ final class MainMenuBar {
     /** A row's menu title: its command's ({@link com.editora.editor.MenuTitles#forCommand}), or its id for one not registered. */
     private String menuTitle(String id) {
         return registry.get(id)
-                .map(command -> com.editora.editor.MenuTitles.forCommand(id, command.title()))
+                .map(command -> MenuTitles.forCommand(id, command.title()))
                 .orElse(id);
     }
 
@@ -459,16 +472,16 @@ final class MainMenuBar {
     void refresh() {
         Map<String, String> chords = chordsByCommand.get();
         menuTitles.clear();
-        Map<String, Integer> shortened = new java.util.HashMap<>();
+        Map<String, Integer> shortened = new HashMap<>();
         // Over every row of the table, built or not, so a title does not change when another menu first opens.
-        for (String id : new java.util.LinkedHashSet<>(commandIds)) {
+        for (String id : new LinkedHashSet<>(commandIds)) {
             shortened.merge(menuTitle(id), 1, Integer::sum);
         }
-        for (String id : new java.util.LinkedHashSet<>(commandIds)) {
+        for (String id : new LinkedHashSet<>(commandIds)) {
             String full = registry.get(id).map(Command::title).orElse(id);
             String bare = menuTitle(id);
             // Two rows that would read the same keep their prefixes: "Rerun Last" twice in Run, "Find in Files"
-            // in both Find and Window, where the prefix was all that told them apart (fourth review EF1).
+            // in both Find and Window, where the prefix was all that told them apart.
             menuTitles.put(id, shortened.getOrDefault(bare, 0) > 1 ? full : bare);
         }
         for (Map.Entry<String, Row> e : items.entrySet()) {
@@ -516,7 +529,7 @@ final class MainMenuBar {
     void refreshEnablement() {
         Chrome.PaletteGates g = gates.get();
         Chrome.PaletteContext ctx = context.get();
-        Map<Chrome.DisabledReason, String> sentences = new java.util.HashMap<>();
+        Map<Chrome.DisabledReason, String> sentences = new HashMap<>();
         for (Map.Entry<String, Row> e : items.entrySet()) {
             Chrome.DisabledReason reason = Chrome.disabledReason(e.getKey(), g, ctx);
             showAvailability(
@@ -581,11 +594,11 @@ final class MainMenuBar {
         item.setDisable(false);
         Node content = custom.getContent();
         Object shown = content.getProperties().get(REASON_TIP);
-        if (shown instanceof javafx.scene.control.Tooltip tip && tip.getText().equals(reason)) {
+        if (shown instanceof Tooltip tip && tip.getText().equals(reason)) {
             return; // the same reason as the last pass: no new tooltip on every menu open
         }
-        if (shown instanceof javafx.scene.control.Tooltip tip) {
-            javafx.scene.control.Tooltip.uninstall(content, tip);
+        if (shown instanceof Tooltip tip) {
+            Tooltip.uninstall(content, tip);
             content.getProperties().remove(REASON_TIP);
         }
         item.getStyleClass().remove(UNAVAILABLE);
@@ -594,11 +607,11 @@ final class MainMenuBar {
             return;
         }
         item.getStyleClass().add(UNAVAILABLE);
-        javafx.scene.control.Tooltip tip = com.editora.editor.ControlNames.tooltip(reason);
+        Tooltip tip = ControlNames.tooltip(reason);
         tip.setWrapText(true);
         tip.setMaxWidth(UiZoom.px(380));
         tip.getStyleClass().add("palette-disabled-tooltip"); // the palette's grayed rows explain themselves alike
-        javafx.scene.control.Tooltip.install(content, tip);
+        Tooltip.install(content, tip);
         content.getProperties().put(REASON_TIP, tip);
     }
 
@@ -611,7 +624,7 @@ final class MainMenuBar {
     }
 
     /** Each row's title as {@link #refresh} chose it: without its category prefix unless another row's would match. */
-    private final Map<String, String> menuTitles = new java.util.HashMap<>();
+    private final Map<String, String> menuTitles = new HashMap<>();
 
     /** The mark a {@link Command.Toggle} that is on carries in front of its title. */
     static final String CHECK = "✓ ";
@@ -627,10 +640,7 @@ final class MainMenuBar {
         }
         String mark = toggle.isOn() ? CHECK : "\u2002\u2002"; // two en spaces ≈ the mark's width
         if (row.title() != null) {
-            row.title()
-                    .setText(mark
-                            + menuTitles.getOrDefault(
-                                    id, com.editora.editor.MenuTitles.forCommand(id, command.title())));
+            row.title().setText(mark + menuTitles.getOrDefault(id, MenuTitles.forCommand(id, command.title())));
         } else {
             String text = row.item().getText();
             String bare = text.startsWith(CHECK) || text.startsWith("\u2002\u2002") ? text.substring(2) : text;
@@ -648,7 +658,7 @@ final class MainMenuBar {
      * growing spacer alone leaves every row hugging its own content — which is exactly what it did.
      */
     private void alignChordColumns() {
-        for (java.util.List<Row> group : menuGroups) {
+        for (List<Row> group : menuGroups) {
             double w = titleColumnWidth(group);
             String widestChord = widestChord(group);
             for (Row r : group) {
@@ -666,7 +676,7 @@ final class MainMenuBar {
     }
 
     /** The chord in a group that draws widest, measured like {@link #titleColumnWidth} (chords are 11px). */
-    private static String widestChord(java.util.List<Row> group) {
+    private static String widestChord(List<Row> group) {
         String widest = "";
         double max = 0;
         MEASURE.setFont(Font.font(UI_FONT, CHORD_FONT_SIZE));

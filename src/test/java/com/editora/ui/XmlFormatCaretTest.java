@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** The built-in XML Format Document puts the caret back on the character it was on (XML review 2 C4). */
+/** The built-in XML Format Document puts the caret back on the character it was on. */
 class XmlFormatCaretTest {
 
     private static final String BEFORE = "<a><b x=\"1\"/>\n<c>t</c></a>\n";

@@ -3,17 +3,24 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -22,6 +29,7 @@ import javafx.scene.layout.VBox;
 import com.editora.build.OutputStyle;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.process.OutputPump;
 import com.editora.run.AnsiText;
 import com.editora.run.ConsoleUrls;
 import com.editora.run.StackTraceLinks;
@@ -29,6 +37,7 @@ import org.fxmisc.flowless.VirtualizedScrollPane;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.StyleSpans;
 import org.fxmisc.richtext.model.StyleSpansBuilder;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -122,8 +131,8 @@ public final class RunPanel extends VBox implements ToolWindowContent {
         // subscribe the caret to a static RichTextFX stream that then pins the area (and its window) forever.
         output.getStyleClass().addAll("editor-area", "run-output");
         installLinkClicks(output, () -> onLink);
-        output.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED, e -> {
-            if (e.getButton() != javafx.scene.input.MouseButton.PRIMARY || e.getClickCount() != 1 || onUrl == null) {
+        output.addEventHandler(MouseEvent.MOUSE_CLICKED, e -> {
+            if (e.getButton() != MouseButton.PRIMARY || e.getClickCount() != 1 || onUrl == null) {
                 return;
             }
             int offset = output.hit(e.getX(), e.getY()).getInsertionIndex();
@@ -133,11 +142,11 @@ public final class RunPanel extends VBox implements ToolWindowContent {
                 e.consume();
             }
         });
-        output.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_MOVED, e -> {
+        output.addEventHandler(MouseEvent.MOUSE_MOVED, e -> {
             int offset = output.hit(e.getX(), e.getY()).getInsertionIndex();
             output.setCursor(urlAt(output, offset) == null ? Cursor.TEXT : Cursor.HAND);
         });
-        output.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_EXITED, e -> output.setCursor(null));
+        output.addEventHandler(MouseEvent.MOUSE_EXITED, e -> output.setCursor(null));
         ConsoleNav.installShared(output); // configured-keymap scrolling while the console has focus
         ConsoleContextMenu.install(output); // right-click Select All / Copy
 
@@ -158,8 +167,8 @@ public final class RunPanel extends VBox implements ToolWindowContent {
         // Ctrl+D on an empty line ends the input, as in a terminal: `while read` loops and `cat` otherwise
         // wait for text nobody can type, and Stop was the only way out. With text in the field it stays the
         // field's own key (delete forward, in an Emacs keymap).
-        input.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
-            if (e.getCode() == javafx.scene.input.KeyCode.D
+        input.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.D
                     && e.isControlDown()
                     && !e.isAltDown()
                     && !e.isShiftDown()
@@ -171,7 +180,7 @@ public final class RunPanel extends VBox implements ToolWindowContent {
         });
 
         // The console under the layer that paints every match of its find bar.
-        javafx.scene.Node scroll = ConsoleFindBar.withMarks(output, new VirtualizedScrollPane<>(output));
+        Node scroll = ConsoleFindBar.withMarks(output, new VirtualizedScrollPane<>(output));
         VBox.setVgrow(scroll, Priority.ALWAYS);
         // The keymap's find chord, pressed in the console, opens a find bar over it (Escape closes it).
         findBar = ConsoleFindBar.install(output);
@@ -226,8 +235,7 @@ public final class RunPanel extends VBox implements ToolWindowContent {
 
     /** Double-clicking a console line that holds a stack-trace location jumps to it. Shared with the
      *  Debug console (see {@link DebugPanel}). */
-    static void installLinkClicks(
-            TextArea console, java.util.function.Supplier<Consumer<StackTraceLinks.Link>> handler) {
+    static void installLinkClicks(TextArea console, Supplier<Consumer<StackTraceLinks.Link>> handler) {
         console.setOnMouseClicked(e -> {
             Consumer<StackTraceLinks.Link> h = handler.get();
             if (h == null || e.getClickCount() != 2) {
@@ -255,8 +263,8 @@ public final class RunPanel extends VBox implements ToolWindowContent {
         if (offset < 0 || offset >= area.getLength()) {
             return null;
         }
-        int paragraph = area.offsetToPosition(offset, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                .getMajor();
+        int paragraph =
+                area.offsetToPosition(offset, TwoDimensional.Bias.Forward).getMajor();
         return new LineAt(area.getParagraph(paragraph).getText(), area.getAbsolutePosition(paragraph, 0));
     }
 
@@ -275,8 +283,7 @@ public final class RunPanel extends VBox implements ToolWindowContent {
     /** {@link CodeArea} overload of {@link #installLinkClicks(TextArea, java.util.function.Supplier)} — used
      *  by {@link BuildToolPanel}, whose console is a RichTextFX {@code CodeArea} so it can color lines via
      *  {@code com.editora.build.OutputStyle}. */
-    static void installLinkClicks(
-            CodeArea console, java.util.function.Supplier<Consumer<StackTraceLinks.Link>> handler) {
+    static void installLinkClicks(CodeArea console, Supplier<Consumer<StackTraceLinks.Link>> handler) {
         console.setOnMouseClicked(e -> {
             Consumer<StackTraceLinks.Link> h = handler.get();
             if (h == null || e.getClickCount() != 2) {
@@ -429,7 +436,7 @@ public final class RunPanel extends VBox implements ToolWindowContent {
     private void appendOutput(String line, boolean stderr, boolean completeLine) {
         AnsiText.Chunk chunk = (stderr ? stderrAnsi : stdoutAnsi).feed(line);
         String text = chunk.text();
-        boolean dropped = completeLine && com.editora.process.OutputPump.OUTPUT_DROPPED.equals(text);
+        boolean dropped = completeLine && OutputPump.OUTPUT_DROPPED.equals(text);
         skipped |= dropped;
         // A trace line goes to stderr too, but it is the run's own log, not an error: drawn muted, not red. The
         // pump's "output skipped" marker is Editora's note, not the program's: muted too.
@@ -523,7 +530,7 @@ public final class RunPanel extends VBox implements ToolWindowContent {
      * own colours from {@code runs}, and the URL links found in its text.
      */
     static StyleSpans<Collection<String>> spans(String piece, List<AnsiText.Run> runs, @Nullable String base) {
-        java.util.TreeSet<Integer> cuts = new java.util.TreeSet<>(List.of(0, piece.length()));
+        TreeSet<Integer> cuts = new TreeSet<>(List.of(0, piece.length()));
         int pos = 0;
         for (AnsiText.Run r : runs) {
             pos += r.length();

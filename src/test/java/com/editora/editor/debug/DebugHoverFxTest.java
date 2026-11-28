@@ -2,7 +2,10 @@ package com.editora.editor.debug;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.scene.control.Tooltip;
@@ -24,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The debugger's value popup (review B7 / D2 / C23): a name in a string or a comment is not evaluated, the
+ * The debugger's value popup: a name in a string or a comment is not evaluated, the
  * mouse must rest on a word before it is, and Show Value at Caret does it from the keyboard.
  */
 @Tag("fx")
@@ -86,7 +89,7 @@ class DebugHoverFxTest {
     @Test
     void theMouseMustRestOnAWordBeforeItIsEvaluated() throws Exception {
         DebugHover.setDebounceForTest(Duration.millis(150));
-        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> asked = new CopyOnWriteArrayList<>();
         EditorBuffer[] holder = new EditorBuffer[1];
         Stage[] stage = new Stage[1];
         EditorFx.onFx(() -> {
@@ -102,10 +105,10 @@ class DebugHoverFxTest {
         Await.holdsWithin(() -> !asked.isEmpty(), java.time.Duration.ofSeconds(5));
         // and nothing else arrives after the one it rested on: the one rest timer has run out, no other is armed
         assertEquals(
-                javafx.animation.Animation.Status.STOPPED,
-                EditorFx.callFx(() -> EditorFx.<javafx.animation.PauseTransition>field(
-                                EditorFx.field(holder[0], "debugHover"), "pending")
-                        .getStatus()));
+                Animation.Status.STOPPED,
+                EditorFx.callFx(
+                        () -> EditorFx.<PauseTransition>field(EditorFx.field(holder[0], "debugHover"), "pending")
+                                .getStatus()));
         assertEquals(List.of("other.depth"), asked);
         EditorFx.onFx(() -> {
             stage[0].close();

@@ -5,12 +5,14 @@ import java.util.List;
 
 import javafx.application.Platform;
 
+import com.editora.csv.CsvParser;
 import com.editora.editor.highlight.CsvRainbow;
 import com.editora.editor.highlight.HighlightDirty;
 import com.editora.editor.highlight.HighlightPass;
 import com.editora.editor.markdown.ScrollAnchor;
 import com.editora.text.SemanticToken;
 import org.fxmisc.richtext.model.StyleSpans;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -38,7 +40,7 @@ final class BufferHighlighter {
     /** LSP semantic highlighting active for this buffer (server supports it + the feature is on). */
     boolean semanticActive;
     /** Latest server semantic tokens (absolute positions), overlaid onto the TextMate highlight. */
-    private java.util.List<SemanticToken> semanticTokens = java.util.List.of();
+    private List<SemanticToken> semanticTokens = List.of();
     /** True once the document changed after {@link #semanticTokens} were captured — suppresses the overlay
      *  (so we never mis-color shifted text) until a fresh response lands via {@link #setSemanticTokens}. */
     boolean semanticStale;
@@ -71,7 +73,7 @@ final class BufferHighlighter {
         }
         semanticActive = next;
         if (!semanticActive) {
-            semanticTokens = java.util.List.of();
+            semanticTokens = List.of();
             semanticStale = false;
         }
         semanticDirty.applied();
@@ -91,7 +93,7 @@ final class BufferHighlighter {
 
     /** Pushes fresh server semantic tokens (absolute positions) and re-applies so they overlay the
      *  TextMate highlight immediately. No-op when semantic highlighting is off for this buffer. */
-    void setSemanticTokens(java.util.List<SemanticToken> tokens) {
+    void setSemanticTokens(List<SemanticToken> tokens) {
         setSemanticTokens(tokens, semanticGen);
     }
 
@@ -103,11 +105,11 @@ final class BufferHighlighter {
      * tokens onto the shifted text (which mis-colored characters/lines until the next response). A response
      * identical to the tokens already shown restyles nothing; a different one restyles the lines that differ.
      */
-    void setSemanticTokens(java.util.List<SemanticToken> tokens, long requestGen) {
+    void setSemanticTokens(List<SemanticToken> tokens, long requestGen) {
         if (!semanticActive || requestGen != semanticGen) {
             return;
         }
-        java.util.List<SemanticToken> next = tokens == null ? java.util.List.of() : tokens;
+        List<SemanticToken> next = tokens == null ? List.of() : tokens;
         int lines = b.area.getParagraphs().size();
         int erasedFirst = semanticStale ? lineOfOffset(semanticDirty.start()) : -1;
         int[] range = SemanticToken.changedLines(
@@ -129,9 +131,7 @@ final class BufferHighlighter {
     }
 
     private int lineOfOffset(int offset) {
-        return b.area.offsetToPosition(
-                        Math.max(0, Math.min(offset, b.area.getLength())),
-                        org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+        return b.area.offsetToPosition(Math.max(0, Math.min(offset, b.area.getLength())), TwoDimensional.Bias.Forward)
                 .getMajor();
     }
 
@@ -235,10 +235,10 @@ final class BufferHighlighter {
             int[] range;
             try {
                 String text = document.text();
-                char delim = com.editora.csv.CsvParser.detectDelimiter(text);
+                char delim = CsvParser.detectDelimiter(text);
                 spans = CsvRainbow.buildSpans(text, delim, CsvRainbow.COLORS);
                 // Only the records whose colours changed are restyled: a whole-document setStyleSpans replaced
-                // every paragraph and rebuilt every visible cell at each pause (perf review 2026-11-23 E4).
+                // every paragraph and rebuilt every visible cell at each pause.
                 range = before == null
                         ? new int[] {0, spans.length()}
                         : CsvRainbow.changedRange(before, spans, dirtyStart, dirtyEnd);
@@ -312,10 +312,10 @@ final class BufferHighlighter {
         // thread — tokenizing, the semantic and bracket overlays, the spliced per-line state — and the
         // result is applied only if no newer pass was dispatched and the text is still the snapshot's.
         styled = true;
-        java.util.List<SemanticToken> overlay = semanticOverlay();
+        List<SemanticToken> overlay = semanticOverlay();
         long version = b.docVersion;
         long gen = ++highlightGen;
-        // The document is taken in O(1) here and its text built on the pass's thread (perf review 2026-11-23 E2);
+        // The document is taken in O(1) here and its text built on the pass's thread;
         // everything else the request needs is read now, on the FX thread.
         DocumentText document = b.documentText();
         var grammar = b.grammar;
@@ -331,7 +331,7 @@ final class BufferHighlighter {
             try {
                 HighlightPass.Request request = new HighlightPass.Request(
                                 document.text(), grammar, lines, symbols, dirtyStart, dirtyEnd, brackets, overlay)
-                        .withPreview( // a long file's screen is coloured before the rest is tokenized (review 2 E105)
+                        .withPreview( // a long file's screen is coloured before the rest is tokenized
                                 previewLines,
                                 spans -> Platform.runLater(() -> {
                                     if (gen == highlightGen && version == b.docVersion) {

@@ -1,11 +1,14 @@
 package com.editora.editor.spell;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -182,7 +185,7 @@ public final class BufferSpell {
      * closed meanwhile stayed in memory through its buffers' callbacks until it finished.
      */
     private static Runnable whenBuilt(BufferSpell spell) {
-        java.lang.ref.WeakReference<BufferSpell> ref = new java.lang.ref.WeakReference<>(spell);
+        WeakReference<BufferSpell> ref = new WeakReference<>(spell);
         return () -> {
             BufferSpell live = ref.get();
             if (live != null) {
@@ -413,7 +416,7 @@ public final class BufferSpell {
         List<String> ready;
         try {
             ready = search.getNow(null);
-        } catch (java.util.concurrent.CompletionException | java.util.concurrent.CancellationException e) {
+        } catch (CompletionException | CancellationException e) {
             ready = List.of();
         }
         if (ready != null) {

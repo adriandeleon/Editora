@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -17,6 +18,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -30,6 +33,8 @@ import com.editora.editor.UiZoom;
 import com.editora.git.GitOutputDiffs;
 import com.editora.git.GitOutputHighlights;
 import com.editora.git.GitOutputLinks;
+import com.editora.io.StagedExport;
+import com.editora.perf.OffFx;
 import com.editora.run.AnsiText;
 import com.editora.run.ConsoleUrls;
 import com.editora.run.StackTraceLinks;
@@ -51,7 +56,7 @@ import static com.editora.i18n.Messages.tr;
  * {@link OutputStyle}. Reuses the {@code .run-panel}/{@code .run-status} CSS + the shared {@code run.*}
  * status strings.
  *
- * <p>A new run no longer throws the last one away (Maven review B22): its output moves into a second,
+ * <p>A new run no longer throws the last one away: its output moves into a second,
  * read-only buffer that the <b>Previous run</b> toggle shows in place of the live console, so two runs can
  * be compared without re-running. Find ({@code find.show}'s chord, or the header button) searches whichever
  * buffer is shown; <b>Save output…</b> writes it to a file.
@@ -215,8 +220,8 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
      * hover runs on every mouse move).
      */
     private void installMouse(CodeArea area) {
-        area.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_CLICKED, e -> {
-            if (e.getButton() != javafx.scene.input.MouseButton.PRIMARY || e.getClickCount() != 1) {
+        area.addEventHandler(MouseEvent.MOUSE_CLICKED, e -> {
+            if (e.getButton() != MouseButton.PRIMARY || e.getClickCount() != 1) {
                 return;
             }
             int offset = area.hit(e.getX(), e.getY()).getInsertionIndex();
@@ -237,7 +242,7 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
                 e.consume();
                 String transcript = area.getText();
                 RunPanel.LineAt clicked = line;
-                com.editora.perf.OffFx.then(GIT_DIFF_SITE, () -> GitOutputDiffs.at(transcript, offset), answer -> {
+                OffFx.then(GIT_DIFF_SITE, () -> GitOutputDiffs.at(transcript, offset), answer -> {
                     GitOutputDiffs.Target diff = answer.value();
                     if (diff != null && onGitDiff != null) {
                         onGitDiff.accept(diff);
@@ -256,7 +261,7 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
                 e.consume();
             }
         });
-        area.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_MOVED, e -> {
+        area.addEventHandler(MouseEvent.MOUSE_MOVED, e -> {
             int offset = area.hit(e.getX(), e.getY()).getInsertionIndex();
             RunPanel.LineAt line = RunPanel.lineAt(area, offset);
             int at = line == null ? -1 : offset - line.start();
@@ -267,7 +272,7 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
                                             || GitOutputDiffs.at(line.text(), at) != null)));
             area.setCursor(linked ? Cursor.HAND : Cursor.TEXT);
         });
-        area.addEventHandler(javafx.scene.input.MouseEvent.MOUSE_EXITED, e -> area.setCursor(null));
+        area.addEventHandler(MouseEvent.MOUSE_EXITED, e -> area.setCursor(null));
     }
 
     /** The place a clicked change graph's diff is looked for in the transcript, off the FX thread. */
@@ -487,7 +492,7 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
         chooser.setInitialFileName(title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-") + "-output.txt");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Log/Text", "*.log", "*.txt"));
         Window owner = getScene() == null ? null : getScene().getWindow();
-        java.io.File target = chooser.showSaveDialog(owner);
+        File target = chooser.showSaveDialog(owner);
         if (target != null) {
             saveOutputTo(target.toPath());
         }
@@ -500,13 +505,12 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
     void saveOutputTo(Path target) {
         String text = shownText();
         // written off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.run(
-                "save-output", () -> com.editora.io.StagedExport.writeString(target, text), failure -> {
-                    if (failure != null) {
-                        String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
-                        appendStyled(tr("console.saveOutput.failed", message), "log-error");
-                    }
-                });
+        OffFx.run("save-output", () -> StagedExport.writeString(target, text), failure -> {
+            if (failure != null) {
+                String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
+                appendStyled(tr("console.saveOutput.failed", message), "log-error");
+            }
+        });
     }
 
     /**
@@ -638,7 +642,7 @@ public final class BuildToolPanel extends VBox implements ToolWindowContent {
     }
 
     /**
-     * The build ended because the user asked it to (Maven review B5): "Stopped", whatever code the killed
+     * The build ended because the user asked it to: "Stopped", whatever code the killed
      * process reported — SIGTERM's 143 is not a build result, and read as a crash.
      */
     public void stopped() {

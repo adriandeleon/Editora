@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.Os;
 import com.editora.process.ProcessRunner;
 import com.jediterm.terminal.CursorShape;
 import com.jediterm.terminal.ProcessTtyConnector;
@@ -106,7 +107,7 @@ public final class TerminalImageCheck {
     }
 
     public static Result run() {
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         List<String> command = command(windows);
         Map<String, String> env =
                 ProcessRunner.applyUserEnv(new HashMap<>(System.getenv()), Map.of("TERM", "xterm-256color"));

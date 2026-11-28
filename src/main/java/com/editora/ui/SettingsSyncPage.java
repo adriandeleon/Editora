@@ -1,7 +1,13 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalTime;
+import java.util.function.BiConsumer;
 
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -9,13 +15,21 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
+import atlantafx.base.theme.Styles;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.github.GitHubService;
+import com.editora.perf.OffFx;
+import com.editora.process.DesktopActions;
+import com.editora.sync.SyncEngine;
+import com.editora.sync.SyncReport;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import org.jspecify.annotations.Nullable;
@@ -127,11 +141,10 @@ final class SettingsSyncPage {
         removeSecret.setOnAction(e -> {
             String stored = config.getSettings().getSyncRepoUrl();
             // The password or token is kept nowhere else: asked before it goes (a URL without one loses nothing).
-            if (com.editora.sync.SyncEngine.hasCredentials(stored)
-                    && !Confirm.ask(w.stage, removeCredentialsQuestion())) {
+            if (SyncEngine.hasCredentials(stored) && !Confirm.ask(w.stage, removeCredentialsQuestion())) {
                 return;
             }
-            String clean = com.editora.sync.SyncEngine.withoutCredentials(stored);
+            String clean = SyncEngine.withoutCredentials(stored);
             config.getSettings().setSyncRepoUrl(clean);
             urlField.setText(clean);
             syncSettingsChanged(); // saves; the clone's remote is rewritten at the next sync
@@ -157,12 +170,12 @@ final class SettingsSyncPage {
         UiZoom.prefWidth(syncUrlField, SettingsWindow.REPO_URL_FIELD_WIDTH);
         // A password or token in the URL would be stored in plain text: refused, with the reason, until removed.
         syncUrlField.textProperty().addListener((o, was, now) -> {
-            boolean secret = com.editora.sync.SyncEngine.hasCredentials(now);
-            urlField.pseudoClassStateChanged(atlantafx.base.theme.Styles.STATE_DANGER, secret);
+            boolean secret = SyncEngine.hasCredentials(now);
+            urlField.pseudoClassStateChanged(Styles.STATE_DANGER, secret);
             ControlNames.tip(urlField, secret ? tr("settings.sync.repo.credentials") : null);
         });
         w.commitOnEnterOrBlur(syncUrlField, settings::getSyncRepoUrl, text -> {
-            if (com.editora.sync.SyncEngine.hasCredentials(text)) {
+            if (SyncEngine.hasCredentials(text)) {
                 showSyncNotice(tr("settings.sync.repo.credentials"));
                 return;
             }
@@ -180,12 +193,12 @@ final class SettingsSyncPage {
         syncBranchField = branchField;
         UiZoom.prefWidth(syncBranchField, 140);
         syncBranchField.textProperty().addListener((o, was, now) -> {
-            boolean bad = !now.isBlank() && !com.editora.sync.SyncEngine.isUsableBranch(now.strip());
-            branchField.pseudoClassStateChanged(atlantafx.base.theme.Styles.STATE_DANGER, bad);
+            boolean bad = !now.isBlank() && !SyncEngine.isUsableBranch(now.strip());
+            branchField.pseudoClassStateChanged(Styles.STATE_DANGER, bad);
             ControlNames.tip(branchField, bad ? tr("settings.sync.branch.invalid") : null);
         });
         w.commitOnEnterOrBlur(syncBranchField, settings::getSyncBranch, text -> {
-            if (!text.isBlank() && !com.editora.sync.SyncEngine.isUsableBranch(text.strip())) {
+            if (!text.isBlank() && !SyncEngine.isUsableBranch(text.strip())) {
                 return; // red, with the reason; the branch in use stays
             }
             config.getSettings().setSyncBranch(text);
@@ -232,9 +245,8 @@ final class SettingsSyncPage {
         syncPill.setWrapText(true);
         UiZoom.maxWidth(syncPill, 420);
         // "synced 5 min ago" moves on while the window is open.
-        javafx.animation.Timeline syncPillTick = new javafx.animation.Timeline(
-                new javafx.animation.KeyFrame(javafx.util.Duration.seconds(30), e -> refreshSyncControls()));
-        syncPillTick.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        Timeline syncPillTick = new Timeline(new KeyFrame(Duration.seconds(30), e -> refreshSyncControls()));
+        syncPillTick.setCycleCount(Animation.INDEFINITE);
         w.stage.showingProperty().addListener((o, was, now) -> {
             if (now) {
                 syncPillTick.play();
@@ -357,7 +369,7 @@ final class SettingsSyncPage {
         return p;
     }
 
-    private CheckBox syncCategoryCheck(String key, java.util.function.BiConsumer<Settings, Boolean> set) {
+    private CheckBox syncCategoryCheck(String key, BiConsumer<Settings, Boolean> set) {
         CheckBox check = new CheckBox(tr(key));
         check.selectedProperty().addListener((obs, was, now) -> {
             if (w.loading) {
@@ -433,8 +445,7 @@ final class SettingsSyncPage {
         syncConnectButton.setDisable(!available || syncConnectMessage != null);
         syncDisconnectButton.setVisible(connected);
         syncDisconnectButton.setManaged(connected);
-        com.editora.github.GitHubService.Availability gh =
-                w.githubService == null ? null : w.githubService.availability();
+        GitHubService.Availability gh = w.githubService == null ? null : w.githubService.availability();
         boolean canCreate = available && !connected && gh != null && gh.found() && gh.authenticated();
         syncCreateGithubButton.setVisible(canCreate);
         syncCreateGithubButton.setManaged(canCreate);
@@ -443,12 +454,12 @@ final class SettingsSyncPage {
         boolean needsConfirmation = state != null
                 && state.phase() == SettingsSync.Phase.PROBLEM
                 && state.report() != null
-                && state.report().status() == com.editora.sync.SyncReport.Status.NEEDS_CONFIRMATION;
+                && state.report().status() == SyncReport.Status.NEEDS_CONFIRMATION;
         syncAnywayButton.setVisible(needsConfirmation);
         syncAnywayButton.setManaged(needsConfirmation);
         syncCancelButton.setVisible(syncChecking || syncing);
         syncCancelButton.setManaged(syncChecking || syncing);
-        boolean secret = com.editora.sync.SyncEngine.hasCredentials(settings.getSyncRepoUrl())
+        boolean secret = SyncEngine.hasCredentials(settings.getSyncRepoUrl())
                 && settingsSync != null
                 && !settingsSync.storedCredentialsKept;
         syncCredentialsWarning.setVisible(secret);
@@ -464,10 +475,7 @@ final class SettingsSyncPage {
                                 ? syncNotice
                                 : settingsSync == null ? tr("sync.state.off") : settingsSync.stateText());
         SyncStatus.Pill pill = SyncStatus.of(
-                connected && com.editora.sync.SyncEngine.isUsableUrl(settings.getSyncRepoUrl()),
-                available,
-                state,
-                java.time.LocalTime.now());
+                connected && SyncEngine.isUsableUrl(settings.getSyncRepoUrl()), available, state, LocalTime.now());
         syncPill.setText(pill.text());
         syncPill.setAccessibleText(pill.accessibleText());
         syncPill.getStyleClass().setAll("settings-git-status", pill.level().pillClass());
@@ -509,17 +517,17 @@ final class SettingsSyncPage {
         if (syncUrlField == null || syncBranchField == null) {
             return; // Connect is a button on the page that makes both
         }
-        if (com.editora.sync.SyncEngine.hasCredentials(syncUrlField.getText())) {
+        if (SyncEngine.hasCredentials(syncUrlField.getText())) {
             showSyncNotice(tr("settings.sync.repo.credentials")); // the stored URL is not the one shown
             return;
         }
         String typedBranch = syncBranchField.getText().strip();
-        if (!typedBranch.isEmpty() && !com.editora.sync.SyncEngine.isUsableBranch(typedBranch)) {
+        if (!typedBranch.isEmpty() && !SyncEngine.isUsableBranch(typedBranch)) {
             showSyncNotice(tr("settings.sync.branch.invalid")); // nor is the stored branch
             return;
         }
         String branch = settings.getSyncBranch();
-        if (!com.editora.sync.SyncEngine.isUsableUrl(url) || !com.editora.sync.SyncEngine.isUsableBranch(branch)) {
+        if (!SyncEngine.isUsableUrl(url) || !SyncEngine.isUsableBranch(branch)) {
             showSyncNotice(tr("status.sync.invalidRepository"));
             return;
         }
@@ -567,8 +575,7 @@ final class SettingsSyncPage {
         if (settingsSync == null || w.githubService == null) {
             return;
         }
-        javafx.scene.control.TextInputDialog ask =
-                Dialogs.styled(new javafx.scene.control.TextInputDialog("editora-sync"));
+        TextInputDialog ask = Dialogs.styled(new TextInputDialog("editora-sync"));
         ask.initOwner(w.stage);
         ask.setTitle(tr("settings.cat.sync"));
         ask.setHeaderText(tr("dialog.sync.createGithub.header"));
@@ -578,7 +585,7 @@ final class SettingsSyncPage {
             return;
         }
         syncNotice = null;
-        if (!com.editora.github.GitHubService.validRepositoryName(name)) {
+        if (!GitHubService.validRepositoryName(name)) {
             showSyncNotice(tr("status.sync.invalidRepositoryName"));
             return;
         }
@@ -605,11 +612,11 @@ final class SettingsSyncPage {
         }
         Path dir = settingsSync.syncDir();
         // made off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.run("sync-folder", () -> java.nio.file.Files.createDirectories(dir), failure -> {
+        OffFx.run("sync-folder", () -> Files.createDirectories(dir), failure -> {
             if (failure != null) {
                 showSyncNotice(String.valueOf(failure.getMessage()));
             } else {
-                com.editora.process.DesktopActions.reveal(dir, true, this::showSyncNotice);
+                DesktopActions.reveal(dir, true, this::showSyncNotice);
             }
         });
     }

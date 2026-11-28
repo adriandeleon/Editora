@@ -12,6 +12,7 @@ import java.util.function.Predicate;
 import com.editora.config.Breakpoint;
 import com.editora.dap.DapModels;
 import com.editora.editor.debug.BreakpointManager;
+import com.editora.editor.debug.LineFunctions;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -97,7 +98,7 @@ final class ClosedFileBreakpoints {
                         lines.size(),
                         i -> i >= 0 && i < lines.size() ? lines.get(i) : "",
                         BreakpointManager.MAX_REANCHOR_SCAN);
-                String language = com.editora.editor.debug.LineFunctions.languageOf(p);
+                String language = LineFunctions.languageOf(p);
                 for (Breakpoint bp : anchored.values()) {
                     if (bp.enabled() && sent.test(bp)) {
                         out2.addAll(BreakpointTargets.of(bp, bp.line(), lines.get(bp.line()), language));

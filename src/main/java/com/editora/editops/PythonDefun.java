@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
  * defun starts at a column-0 line, see {@link SexpNav}) does not fit Python: a decorator would be its own defun,
  * a column-0 line inside a docstring would end one, and a method is never found. Here, as in Emacs'
  * python-mode, the defun is the innermost {@code def}/{@code class} around the point, from its first decorator
- * to the last line of its body (review 2 A102).
+ * to the last line of its body.
  */
 public final class PythonDefun {
 

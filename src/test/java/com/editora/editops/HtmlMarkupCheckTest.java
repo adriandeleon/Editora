@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Editora's own HTML markup check: unclosed elements, stray end tags, missing link targets (HTML review D5). */
+/** Editora's own HTML markup check: unclosed elements, stray end tags, missing link targets. */
 class HtmlMarkupCheckTest {
 
     private static final Path PAGE = Path.of("/site/index.html").toAbsolutePath();

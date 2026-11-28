@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import com.editora.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -84,23 +85,23 @@ final class SystemFontFiles {
     static List<Path> get() {
         List<Path> c = cached;
         if (c == null) {
-            c = find(roots(com.editora.Os.current(), System.getProperty("user.home", ""), System.getenv()));
+            c = find(roots(Os.current(), System.getProperty("user.home", ""), System.getenv()));
             cached = c;
         }
         return c;
     }
 
     /** The font directories of operating system {@code os}. Pure. */
-    static List<Path> roots(com.editora.Os.Kind os, String home, Map<String, String> env) {
+    static List<Path> roots(Os.Kind os, String home, Map<String, String> env) {
         List<Path> out = new ArrayList<>();
-        if (os == com.editora.Os.Kind.WINDOWS) {
+        if (os == Os.Kind.WINDOWS) {
             String windir = env.getOrDefault("WINDIR", env.getOrDefault("SystemRoot", "C:\\Windows"));
             out.add(Path.of(windir, "Fonts"));
             String local = env.get("LOCALAPPDATA");
             if (local != null && !local.isBlank()) {
                 out.add(Path.of(local, "Microsoft", "Windows", "Fonts"));
             }
-        } else if (os == com.editora.Os.Kind.MAC) {
+        } else if (os == Os.Kind.MAC) {
             out.add(Path.of("/System/Library/Fonts"));
             out.add(Path.of("/Library/Fonts"));
             out.add(Path.of(home, "Library", "Fonts"));

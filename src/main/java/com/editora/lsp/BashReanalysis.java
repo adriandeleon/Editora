@@ -11,8 +11,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.process.ExecTargets;
+
 /**
- * Tells the Bash server about shell files that changed on disk while no window had them open (Bash review B7).
+ * Tells the Bash server about shell files that changed on disk while no window had them open.
  *
  * <p>bash-language-server has no {@code workspace/didChangeWatchedFiles} handler and reads each workspace file once,
  * so after a {@code git pull}, a branch switch or another editor's save a sourced library kept its old functions and
@@ -52,9 +54,7 @@ final class BashReanalysis {
      * this machine, under its root, and not open. Any other session, or a server on another machine, is left alone.
      */
     void changed(LanguageServerSession session, List<LspManager.WatchedFile> changes) {
-        if (!BashShims.isBash(session.serverId())
-                || session.isDisposed()
-                || !com.editora.process.ExecTargets.runsHere(session.root())) {
+        if (!BashShims.isBash(session.serverId()) || session.isDisposed() || !ExecTargets.runsHere(session.root())) {
             return;
         }
         Path root = session.root().toAbsolutePath().normalize();

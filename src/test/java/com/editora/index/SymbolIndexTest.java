@@ -87,7 +87,7 @@ class SymbolIndexTest {
     @Test
     void searchIsCapped() {
         SymbolIndex index = new SymbolIndex();
-        List<Symbol> many = new java.util.ArrayList<>();
+        List<Symbol> many = new ArrayList<>();
         for (int i = 0; i < 50; i++) {
             many.add(sym("handler" + i));
         }

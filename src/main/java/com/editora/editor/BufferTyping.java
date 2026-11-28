@@ -1,19 +1,27 @@
 package com.editora.editor;
 
+import java.util.List;
+import java.util.Set;
+
 import javafx.application.Platform;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.editops.AutoClose;
+import com.editora.editops.AutoFill;
 import com.editora.editops.CommentContinuation;
+import com.editora.editops.Commenter;
+import com.editora.editops.Filler;
 import com.editora.editops.IndentWindow;
 import com.editora.editops.Indenter;
 import com.editora.editops.LineIndent;
 import com.editora.editor.highlight.JsxContext;
+import com.editora.macro.MacroKey;
 import com.editora.text.LspTextEdit;
 import com.editora.typst.TypstMarkup;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
+import org.fxmisc.richtext.model.PlainTextChange;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -38,7 +46,7 @@ final class BufferTyping {
     /** Injected on-type formatter (#740); null = none. */
     private EditorBuffer.@Nullable LspOnTypeFormatter lspOnTypeFormatter;
     /** The characters this buffer's server formats on ({@code ;}, {@code }}, {@code \n} for jdtls) — #740. */
-    private java.util.Set<Character> lspOnTypeTriggers = java.util.Set.of();
+    private Set<Character> lspOnTypeTriggers = Set.of();
     /** {@code Settings.lspOnTypeFormatting} — the master gate for on-type formatting (#740). */
     private boolean onTypeFormattingEnabled;
     /** Generation guard so a stale async re-indent result can't clobber a later edit. */
@@ -49,8 +57,8 @@ final class BufferTyping {
     }
 
     /** The characters the server formats on (empty = none / not yet known), refreshed when it reports ready. */
-    void setLspOnTypeTriggers(java.util.Set<Character> chars) {
-        this.lspOnTypeTriggers = chars == null ? java.util.Set.of() : chars;
+    void setLspOnTypeTriggers(Set<Character> chars) {
+        this.lspOnTypeTriggers = chars == null ? Set.of() : chars;
     }
 
     /** The {@code Settings.lspOnTypeFormatting} master gate (#740), pushed by {@code applyViewSettings}. */
@@ -88,7 +96,7 @@ final class BufferTyping {
      */
     private boolean autoFill;
 
-    private int fillColumn = com.editora.editops.Filler.DEFAULT_FILL_COLUMN;
+    private int fillColumn = Filler.DEFAULT_FILL_COLUMN;
     private boolean applyingAutoFill;
 
     /** Enables/disables auto-fill (break-as-you-type) for this buffer; pushed from Settings by the controller. */
@@ -97,18 +105,18 @@ final class BufferTyping {
     }
 
     void setFillColumn(int column) {
-        this.fillColumn = column > 0 ? column : com.editora.editops.Filler.DEFAULT_FILL_COLUMN;
+        this.fillColumn = column > 0 ? column : Filler.DEFAULT_FILL_COLUMN;
     }
 
     /**
      * {@code a}'s caret once it is past the just-typed {@code c}. The split's second view moves its caret
      * only after this buffer's change listeners have run, so there it is still in front of the character.
      */
-    static int caretPast(CodeArea a, org.fxmisc.richtext.model.PlainTextChange c) {
+    static int caretPast(CodeArea a, PlainTextChange c) {
         return a.getCaretPosition() == c.getPosition() ? c.getInsertionEnd() : a.getCaretPosition();
     }
 
-    void maybeAutoFill(org.fxmisc.richtext.model.PlainTextChange c) {
+    void maybeAutoFill(PlainTextChange c) {
         if (!autoFill || applyingAutoFill || b.hugeFile || !b.isEditable() || !b.isProse()) {
             return;
         }
@@ -132,10 +140,8 @@ final class BufferTyping {
         if (line.length() <= fillColumn) {
             return;
         }
-        com.editora.editops.AutoFill.Break brk = com.editora.editops.AutoFill.computeProse(
-                line,
-                fillColumn,
-                com.editora.editops.Commenter.styleFor(b.getLanguage()).line());
+        AutoFill.Break brk = AutoFill.computeProse(
+                line, fillColumn, Commenter.styleFor(b.getLanguage()).line());
         if (brk == null) {
             return;
         }
@@ -235,7 +241,7 @@ final class BufferTyping {
         }
         int caret = a.getCaretPosition();
         long gen = ++reindentGen;
-        int from = Math.max(0, par - 1); // from the line break: lemminx indents by editing it (XML review B4)
+        int from = Math.max(0, par - 1); // from the line break: lemminx indents by editing it
         lspRangeFormatter.format(from, par == 0 ? 0 : a.getParagraphLength(from), par, line.length(), edits -> {
             if (gen != reindentGen
                     || a.getScene() == null
@@ -259,7 +265,7 @@ final class BufferTyping {
      * must never move the caret out from under them. False when the answer gives no usable indent.
      */
     private boolean applyLspLineIndent(
-            CodeArea a, int par, String line, int caret, java.util.List<LspTextEdit> edits, boolean fromTab) {
+            CodeArea a, int par, String line, int caret, List<LspTextEdit> edits, boolean fromTab) {
         String newIndent = LineIndent.formattedIndent(line, edits, par);
         if (newIndent == null) {
             return false; // unusable (multi-line) result → leave the line untouched
@@ -411,8 +417,7 @@ final class BufferTyping {
         if (!before.strip().equals("/*")) {
             return false;
         }
-        String below =
-                a.getText(caret, Math.min(a.getLength(), caret + com.editora.editops.IndentWindow.LOOK_BELOW_CHARS));
+        String below = a.getText(caret, Math.min(a.getLength(), caret + IndentWindow.LOOK_BELOW_CHARS));
         if (!CommentContinuation.closesDocOpening(below, 0, before, line.substring(col))) {
             return false;
         }
@@ -691,7 +696,7 @@ final class BufferTyping {
      * during replay in any case.
      */
     void pressKey(String macroKeyToken) {
-        com.editora.macro.MacroKey.Decoded k = com.editora.macro.MacroKey.decode(macroKeyToken);
+        MacroKey.Decoded k = MacroKey.decode(macroKeyToken);
         if (k == null || !b.isEditable() || b.hugeFile) {
             return;
         }

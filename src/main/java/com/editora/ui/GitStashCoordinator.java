@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import javafx.scene.control.CheckBox;
@@ -221,7 +223,7 @@ final class GitStashCoordinator {
 
     /** Git exits 0 with "No local changes to save" (or "No staged changes") when there was nothing to stash. */
     static boolean nothingStashed(ProcessRunner.Result result) {
-        String text = (result.out() + "\n" + result.err()).toLowerCase(java.util.Locale.ROOT);
+        String text = (result.out() + "\n" + result.err()).toLowerCase(Locale.ROOT);
         return text.contains("no local changes to save") || text.contains("no staged changes");
     }
 
@@ -408,7 +410,7 @@ final class GitStashCoordinator {
      * that root: {@code stash@{0}} names a different stash in every repository, so the mutation must not
      * re-read {@code repoRoot} after the picker (or a confirmation) has been on screen.
      */
-    private void chooseStash(String title, java.util.function.BiConsumer<Path, StashEntry> onPick) {
+    private void chooseStash(String title, BiConsumer<Path, StashEntry> onPick) {
         Path root = git.repoRootOrReport();
         if (root == null) {
             return;

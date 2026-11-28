@@ -1,10 +1,12 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.function.ToIntBiFunction;
 import java.util.function.ToIntFunction;
 
 import com.editora.config.PathKeys;
@@ -21,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  * this one list. A stop on a card brings the card back with its caret where it was; once the card is closed the stop
  * is its place, its row revealed, as any other.
  *
- * <p>How places are recorded is as before (Project Map review 3 B5, {@link Head}): a place is never replaced, a run
+ * <p>How places are recorded is as before ({@link Head}): a place is never replaced, a run
  * of keyboard steps is one stop (the row it leads to), the landings a typed query makes are one stop (its last). At
  * most {@link #LIMIT} stops, the oldest dropped first.
  *
@@ -55,7 +57,7 @@ final class MapHistory<C> {
     }
 
     private final List<Stop<C>> stops = new ArrayList<>();
-    private final List<Path> places = new java.util.AbstractList<>() {
+    private final List<Path> places = new AbstractList<>() {
         @Override
         public Path get(int at) {
             return stops.get(at).place();
@@ -68,7 +70,7 @@ final class MapHistory<C> {
     };
     private final Predicate<C> open;
     private final ToIntFunction<C> caretOf;
-    private final java.util.function.ToIntBiFunction<C, Integer> lineOf;
+    private final ToIntBiFunction<C, Integer> lineOf;
     private int index = -1;
     private Head head = Head.PLACE;
 
@@ -81,7 +83,7 @@ final class MapHistory<C> {
     }
 
     /** @param lineOf the file's 0-based line of a card's caret offset (kept on its stops when the card closes) */
-    MapHistory(Predicate<C> open, ToIntFunction<C> caretOf, java.util.function.ToIntBiFunction<C, Integer> lineOf) {
+    MapHistory(Predicate<C> open, ToIntFunction<C> caretOf, ToIntBiFunction<C, Integer> lineOf) {
         this.open = open;
         this.caretOf = caretOf;
         this.lineOf = lineOf;

@@ -8,10 +8,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.perf.BlockingSites;
 import com.editora.process.ExecSpec;
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
@@ -87,7 +89,7 @@ final class RemoteWatcher {
         RemoteWatcher watcher = new RemoteWatcher();
         Map<String, String> env = pollForTest ? Map.of("EDITORA_WATCH_POLL", "1") : Map.of();
         Thread.ofVirtual().name("remote-fs-watch-start").start(() -> {
-            com.editora.perf.BlockingSites.enter("RemoteWatcher.start");
+            BlockingSites.enter("RemoteWatcher.start");
             Process started;
             try {
                 started = target.start(ExecSpec.of(
@@ -129,7 +131,7 @@ final class RemoteWatcher {
     }
 
     private void read(ExecTarget target, Consumer<List<ProjectPanel.FsChange>> onChanges) {
-        Process process = java.util.Objects.requireNonNull(this.process);
+        Process process = Objects.requireNonNull(this.process);
         try (BufferedReader in =
                 new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
             String line;

@@ -3,8 +3,10 @@ package com.editora.terminal;
 import com.jediterm.core.typeahead.TerminalTypeAheadManager;
 import com.jediterm.core.util.TermSize;
 import com.jediterm.terminal.RequestOrigin;
+import com.jediterm.terminal.TerminalDisplay;
 import com.jediterm.terminal.TerminalStarter;
 import com.jediterm.terminal.TtyBasedArrayDataStream;
+import com.jediterm.terminal.model.JediTermDebouncerImpl;
 import com.jediterm.terminal.model.JediTerminal;
 import com.jediterm.terminal.model.StyleState;
 import com.jediterm.terminal.model.TerminalTextBuffer;
@@ -37,11 +39,7 @@ public final class TerminalSession {
     private Runnable onSessionEnded = () -> {};
 
     public TerminalSession(
-            com.jediterm.terminal.TerminalDisplay display,
-            TerminalConnector connector,
-            int columns,
-            int rows,
-            int scrollbackLines) {
+            TerminalDisplay display, TerminalConnector connector, int columns, int rows, int scrollbackLines) {
         this.connector = connector;
 
         StyleState styleState = new StyleState();
@@ -52,8 +50,8 @@ public final class TerminalSession {
         executors = new TerminalExecutors();
         typeAheadOverlay = new TypeAheadOverlay(terminal, textBuffer, () -> onTypeAheadChanged.run());
         typeAhead = new TerminalTypeAheadManager(typeAheadOverlay);
-        typeAhead.setClearPredictionsDebouncer(new com.jediterm.terminal.model.JediTermDebouncerImpl(
-                typeAhead::debounce, TerminalTypeAheadManager.MAX_TERMINAL_DELAY, executors));
+        typeAhead.setClearPredictionsDebouncer(
+                new JediTermDebouncerImpl(typeAhead::debounce, TerminalTypeAheadManager.MAX_TERMINAL_DELAY, executors));
         // The manager checks its predictions against what the shell echoed after every chunk of output.
         // The kitty keyboard protocol's mode requests are taken out of the stream before JediTerm reads
         // them as SCORC (see KeyboardModeInterceptor).

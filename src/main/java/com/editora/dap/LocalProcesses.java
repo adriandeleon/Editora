@@ -1,15 +1,25 @@
 package com.editora.dap;
 
+import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.Os;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -70,7 +80,7 @@ public final class LocalProcesses {
         List<Target> out = new ArrayList<>();
         Map<Long, String> windows = isWindows() ? windowsCommandLines() : Map.of();
         // One read per program file, not per process; null: nothing a debugger attaches to by process id.
-        Map<String, java.util.Optional<ProgramFiles.Kind>> programs = new java.util.HashMap<>();
+        Map<String, Optional<ProgramFiles.Kind>> programs = new HashMap<>();
         ProcessHandle.allProcesses().forEach(p -> {
             if (p.pid() == self) {
                 return;
@@ -105,12 +115,11 @@ public final class LocalProcesses {
      * What {@code command} (an absolute program path) is to a debugger attaching by process id — Go, or Rust or
      * another native program with debug information — read once per path into {@code seen}; null for neither.
      */
-    private static @Nullable Kind programKind(String command, Map<String, java.util.Optional<ProgramFiles.Kind>> seen) {
+    private static @Nullable Kind programKind(String command, Map<String, Optional<ProgramFiles.Kind>> seen) {
         if (command.isEmpty() || isWindows() || !command.startsWith("/")) {
             return null;
         }
-        ProgramFiles.Kind kind = seen.computeIfAbsent(
-                        command, c -> java.util.Optional.ofNullable(ProgramFiles.kind(java.nio.file.Path.of(c))))
+        ProgramFiles.Kind kind = seen.computeIfAbsent(command, c -> Optional.ofNullable(ProgramFiles.kind(Path.of(c))))
                 .orElse(null);
         return kind == null ? null : programKind(kind);
     }
@@ -160,7 +169,7 @@ public final class LocalProcesses {
     }
 
     /** {@code java} options that take the next argument as their value. */
-    private static final java.util.Set<String> JAVA_VALUE_OPTIONS = java.util.Set.of(
+    private static final Set<String> JAVA_VALUE_OPTIONS = Set.of(
             "-cp",
             "-classpath",
             "--class-path",
@@ -327,8 +336,7 @@ public final class LocalProcesses {
     }
 
     /** debugpy's helper modules, which run beside a debugged program and are never one. */
-    private static final java.util.Set<String> DEBUGPY_HELPER_MODULES =
-            java.util.Set.of("debugpy.adapter", "debugpy.launcher");
+    private static final Set<String> DEBUGPY_HELPER_MODULES = Set.of("debugpy.adapter", "debugpy.launcher");
 
     /**
      * What a script path names inside debugpy: {@code ""} for the debugpy package itself ({@code …/debugpy} or its
@@ -401,7 +409,7 @@ public final class LocalProcesses {
     }
 
     private static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 
     /**
@@ -410,24 +418,24 @@ public final class LocalProcesses {
      * PowerShell cannot say within a few seconds.
      */
     private static Map<Long, String> windowsCommandLines() {
-        java.nio.file.Path out = null;
+        Path out = null;
         try {
-            out = java.nio.file.Files.createTempFile("editora-processes", ".txt");
+            out = Files.createTempFile("editora-processes", ".txt");
             // -EncodedCommand: Java's Windows launcher does not escape quotes inside an argument, so a -Command script
             // with quotes in it reached PowerShell mangled and listed nothing.
             ProcessBuilder pb = new ProcessBuilder(
                             "powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded(WINDOWS_LIST))
                     .redirectErrorStream(true)
                     .redirectOutput(out.toFile()); // a file, so a slow PowerShell cannot hold the scan past its limit
-            com.editora.process.ProcessRunner.applyStandardEnv(pb); // the output is parsed
+            ProcessRunner.applyStandardEnv(pb); // the output is parsed
             Process p = pb.start();
             p.getOutputStream().close();
             if (!p.waitFor(WINDOWS_LIST_SECONDS, TimeUnit.SECONDS)) {
                 p.destroyForcibly();
                 return Map.of();
             }
-            return parseWindowsList(java.nio.file.Files.readString(out, java.nio.charset.Charset.defaultCharset()));
-        } catch (java.io.IOException | RuntimeException e) {
+            return parseWindowsList(Files.readString(out, Charset.defaultCharset()));
+        } catch (IOException | RuntimeException e) {
             return Map.of();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -435,8 +443,8 @@ public final class LocalProcesses {
         } finally {
             if (out != null) {
                 try {
-                    java.nio.file.Files.deleteIfExists(out);
-                } catch (java.io.IOException ignored) {
+                    Files.deleteIfExists(out);
+                } catch (IOException ignored) {
                     // a temporary file
                 }
             }
@@ -452,12 +460,12 @@ public final class LocalProcesses {
 
     /** {@code script} as PowerShell's {@code -EncodedCommand} takes it: Base64 of its UTF-16LE text. Pure. */
     static String encoded(String script) {
-        return java.util.Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
+        return Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
     }
 
     /** {@code pid<TAB>command line} lines as a map. Pure. */
     static Map<Long, String> parseWindowsList(String text) {
-        Map<Long, String> out = new java.util.HashMap<>();
+        Map<Long, String> out = new HashMap<>();
         for (String line : text.split("\\R")) {
             int tab = line.indexOf('\t');
             if (tab <= 0) {

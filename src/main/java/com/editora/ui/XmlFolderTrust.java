@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -18,6 +20,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.lsp.UntrustedBuilds;
+import com.editora.lsp.XmlServerSettings;
 import com.editora.text.LspDiagnostic;
 import org.jspecify.annotations.Nullable;
 
@@ -61,7 +64,7 @@ final class XmlFolderTrust {
     private record Answer(int trustList, @Nullable Path project, boolean trusted) {}
 
     /** The (server, folder) pairs whose start was withheld for trust this session, until trust next changes. */
-    private final Set<String> withheldBuilds = new java.util.HashSet<>();
+    private final Set<String> withheldBuilds = new HashSet<>();
 
     /**
      * Tells every window that trust changed (the window manager's broadcast, which reaches this one too); until the
@@ -140,7 +143,7 @@ final class XmlFolderTrust {
     /**
      * After {@code b} was (re)routed: an untrusted pom says, once per tab, why it is not Maven-aware. Only once the
      * Maven server is known to be installed: without it trusting would not make the pom Maven-aware, so the install
-     * banner says both that the server is missing and that it runs only in trusted folders (XML/pom review 3, A28).
+     * banner says both that the server is missing and that it runs only in trusted folders.
      */
     void afterSync(EditorBuffer b) {
         if (pomWithheldUntrusted(b) && lsp.isServerAvailable(LspServerRegistry.MAVEN_POM_SERVER_ID)) {
@@ -259,7 +262,7 @@ final class XmlFolderTrust {
     /**
      * The Trust Folder notice on {@code b}. Its button is the decision and trusts at once; its "What does trusting
      * allow?" link opens the full question (Cancel its default), which is what the button did before. Two steps for
-     * one decision read as a second confirmation of the first (r/JavaFX dry run, 2026-11-27).
+     * one decision read as a second confirmation of the first.
      */
     private void show(EditorBuffer b, String message) {
         b.showFileNotice(
@@ -314,8 +317,8 @@ final class XmlFolderTrust {
      */
     void trustChanged() {
         answers.clear();
-        Set<EditorBuffer> served = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        Set<EditorBuffer> buildServed = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Set<EditorBuffer> served = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<EditorBuffer> buildServed = Collections.newSetFromMap(new IdentityHashMap<>());
         host.forEachBuffer(b -> {
             Path file = lsp.lspPath(b);
             if (file != null && isPom(file) && lspManager.managedServerId(file) != null) {
@@ -444,7 +447,7 @@ final class XmlFolderTrust {
                 : LspServerRegistry.serverIdFor(b.getLanguage());
         return file != null
                         && serverId != null
-                        && (com.editora.lsp.XmlServerSettings.isLemminx(serverId) || UntrustedBuilds.gated(serverId))
+                        && (XmlServerSettings.isLemminx(serverId) || UntrustedBuilds.gated(serverId))
                 ? lsp.lspRootFor(b, serverId)
                 : null;
     }
@@ -462,7 +465,7 @@ final class XmlFolderTrust {
      * folder a build's trust prompt records too); else the folder its XML server runs on, unless that is Editora's
      * shared root of files outside the project (trusting it would trust every loose file). Null: nothing to trust —
      * a file outside the project never stands for the project, whose build and server commands trusting would grant
-     * while the file stayed as it was (XML/pom review 3, A24/C23).
+     * while the file stayed as it was.
      */
     static @Nullable Path trustTarget(
             @Nullable Path project, @Nullable Path file, @Nullable Path serverRoot, @Nullable Path looseRoot) {

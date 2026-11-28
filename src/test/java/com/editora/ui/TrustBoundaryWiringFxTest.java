@@ -9,9 +9,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.OffFx;
+import com.editora.plugin.PluginDescriptor;
+import com.editora.plugin.PluginManifest;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -82,7 +86,7 @@ class TrustBoundaryWiringFxTest {
     private String echo() throws Exception {
         return FxTestSupport.callOnFx(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            javafx.scene.control.Label echo = FxTestSupport.field(bar, "echo");
+            Label echo = FxTestSupport.field(bar, "echo");
             return echo.getText();
         });
     }
@@ -99,11 +103,11 @@ class TrustBoundaryWiringFxTest {
     private void click(EditorBuffer buffer, String link) throws Exception {
         Consumer<String> handler = FxTestSupport.field(buffer, "openUrlHandler");
         // A link is classified off the FX thread (it stats the target); here that look runs in place.
-        com.editora.perf.OffFx.runnerForTest((name, task) -> task.run());
+        OffFx.runnerForTest((name, task) -> task.run());
         try {
             FxTestSupport.runOnFx(() -> handler.accept(link));
         } finally {
-            com.editora.perf.OffFx.runnerForTest(null);
+            OffFx.runnerForTest(null);
         }
         FxTestSupport.drainFx();
     }
@@ -168,15 +172,15 @@ class TrustBoundaryWiringFxTest {
         // No descriptor ⇒ nothing to show the user ⇒ not enabled (it used to return true: enabled, undisclosed).
         assertFalse(FxTestSupport.callOnFx(() -> plugins.enableFromSettings(null)));
         // A1: an unreadable plugin.json is not "no executable code": a load error is never consented to.
-        com.editora.plugin.PluginManifest stub = new com.editora.plugin.PluginManifest();
+        PluginManifest stub = new PluginManifest();
         stub.id = "broken";
-        com.editora.plugin.PluginDescriptor broken = com.editora.plugin.PluginDescriptor.withProblem(
+        PluginDescriptor broken = PluginDescriptor.withProblem(
                 stub,
                 fx.configDir.resolve("plugins/broken"),
                 false,
                 null,
-                new com.editora.plugin.PluginDescriptor.LoadProblem(
-                        com.editora.plugin.PluginDescriptor.LoadProblem.Kind.MANIFEST_INVALID, List.of("1", "3"), "x"));
+                new PluginDescriptor.LoadProblem(
+                        PluginDescriptor.LoadProblem.Kind.MANIFEST_INVALID, List.of("1", "3"), "x"));
         assertFalse(FxTestSupport.callOnFx(() -> plugins.enableFromSettings(broken)));
         assertFalse(fx.shared.getPluginStore().isEnabled("broken"));
     }

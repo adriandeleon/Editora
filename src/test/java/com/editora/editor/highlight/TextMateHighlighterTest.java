@@ -1,12 +1,15 @@
 package com.editora.editor.highlight;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.fxmisc.richtext.model.StyleSpan;
 import org.fxmisc.richtext.model.StyleSpans;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -123,8 +126,7 @@ class TextMateHighlighterTest {
         int at = text.indexOf(token);
         assertTrue(at >= 0, "token " + token + " is in the sample");
         Collection<String> style = spans.getStyleSpan(
-                        spans.offsetToPosition(at, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                                .getMajor())
+                        spans.offsetToPosition(at, TwoDimensional.Bias.Forward).getMajor())
                 .getStyle();
         return style.isEmpty() ? null : style.iterator().next();
     }
@@ -348,7 +350,7 @@ class TextMateHighlighterTest {
         assertNotNull(java);
         String text = "class A {\n".repeat(200) + "}\n".repeat(200);
 
-        java.util.concurrent.atomic.AtomicInteger checks = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger checks = new AtomicInteger();
         // Cancel after a couple of lines: the pass must give up rather than deliver a result.
         TextMateHighlighter.IncrementalAnalysis a =
                 TextMateHighlighter.analyzeFrom(text, java, 0, null, () -> checks.incrementAndGet() > 2);
@@ -579,7 +581,7 @@ class TextMateHighlighterTest {
         String text = "var first = 1;\n" + slow + "\nvar last = 2;\n";
 
         TextMateHighlighter.IncrementalAnalysis a =
-                TextMateHighlighter.analyzeFrom(text, js, 0, null, () -> false, null, java.time.Duration.ofMillis(1));
+                TextMateHighlighter.analyzeFrom(text, js, 0, null, () -> false, null, Duration.ofMillis(1));
 
         assertEquals(text.length(), a.spans().length(), "the spans still cover the text exactly");
         assertTrue(a.endStates().get(0) == a.endStates().get(1), "the stopped line carries its start state");
@@ -597,7 +599,7 @@ class TextMateHighlighterTest {
         // A zero budget: the first long line spends it, so the second is left plain; short lines are never
         // budgeted.
         TextMateHighlighter.IncrementalAnalysis a = TextMateHighlighter.analyzeFrom(
-                text, js, 0, null, () -> false, null, TextMateHighlighter.LINE_TIMEOUT, java.time.Duration.ZERO);
+                text, js, 0, null, () -> false, null, TextMateHighlighter.LINE_TIMEOUT, Duration.ZERO);
 
         assertEquals(text.length(), a.spans().length(), "the spans still cover the text exactly");
         // (The first long line gets what is left, 1 ms: stopped part-way, it is shown plain rather than half-coloured.)
@@ -679,7 +681,7 @@ class TextMateHighlighterTest {
     }
 
     /**
-     * A DOCTYPE's internal subset highlights every declaration, not only {@code <!ENTITY>} (XML review C17): the
+     * A DOCTYPE's internal subset highlights every declaration, not only {@code <!ENTITY>}: the
      * {@code <!ELEMENT>}, {@code <!ATTLIST>} and {@code <!NOTATION>} lines were plain text. A bare {@code .dtd}-style
      * declaration outside a DOCTYPE is highlighted too.
      */

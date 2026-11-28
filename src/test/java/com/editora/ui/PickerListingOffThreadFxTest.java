@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -10,6 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import javafx.application.Platform;
 import javafx.collections.ObservableList;
+import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
@@ -38,7 +41,7 @@ class PickerListingOffThreadFxTest {
         FxTestSupport.bootToolkit();
     }
 
-    private static final String SEP = java.io.File.separator;
+    private static final String SEP = File.separator;
 
     @Test
     void theFinderReadsOffTheFxThreadOncePerDirectoryAndDropsAStaleRead(@TempDir Path root) throws Exception {
@@ -128,8 +131,8 @@ class PickerListingOffThreadFxTest {
                 return DirectoryListing.read(dir, directoriesOnly);
             };
 
-            FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                    bar, "showCrumbMenu", new Class<?>[] {Path.class, javafx.scene.Node.class}, active, bar));
+            FxTestSupport.runOnFx(() ->
+                    FxTestSupport.call(bar, "showCrumbMenu", new Class<?>[] {Path.class, Node.class}, active, bar));
             SaveGuardsFxTest.awaitOnFx(async, "the dropdown", () -> bar.lastMenuForTest != null);
 
             assertFalse(readOnFx.get(), "the listing was read on a worker");
@@ -144,8 +147,8 @@ class PickerListingOffThreadFxTest {
                         1, FxTestSupport.callOnFx(() -> page.getItems().size()), "a closed page has built no rows");
             }
             List<String> first = FxTestSupport.callOnFx(() -> {
-                pages.get(0).getOnShowing().handle(new javafx.event.Event(Menu.ON_SHOWING));
-                pages.get(0).getOnShowing().handle(new javafx.event.Event(Menu.ON_SHOWING)); // opening it twice
+                pages.get(0).getOnShowing().handle(new Event(Menu.ON_SHOWING));
+                pages.get(0).getOnShowing().handle(new Event(Menu.ON_SHOWING)); // opening it twice
                 return pages.get(0).getItems().stream().map(MenuItem::getText).toList();
             });
             assertEquals(BreadcrumbPages.PAGE_SIZE, first.size());

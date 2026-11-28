@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.jspecify.annotations.Nullable;
@@ -97,7 +98,7 @@ public final class HostedDebugAdapter {
 
     /** Turns a reply lsp4j decoded to plain collections back into JSON. */
     private static final class LspJson {
-        private static final com.google.gson.Gson GSON = new com.google.gson.Gson();
+        private static final Gson GSON = new Gson();
 
         static String toJson(Map<?, ?> m) {
             return GSON.toJson(m);

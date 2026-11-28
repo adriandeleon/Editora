@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import javafx.scene.control.Label;
+import javafx.stage.Stage;
 
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
@@ -95,7 +96,7 @@ class FindBarCommandsFxTest {
 
             assertTrue(c.registry.run("debugLog.find"));
             DebugLogWindow log = FxTestSupport.field(c, "debugLogWindow");
-            javafx.stage.Stage stage = FxTestSupport.field(log, "stage");
+            Stage stage = FxTestSupport.field(log, "stage");
             try {
                 assertTrue(stage.isShowing(), "the command shows the log");
                 ConsoleFindBar bar = FxTestSupport.field(log, "findBar");

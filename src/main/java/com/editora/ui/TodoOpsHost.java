@@ -1,7 +1,10 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+
 import javafx.application.Platform;
 
+import com.editora.config.PathDisplay;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,7 +26,7 @@ final class TodoOpsHost implements TodoCoordinator.Ops {
     }
 
     @Override
-    public void openMatch(java.nio.file.Path file, int line, int col) {
+    public void openMatch(Path file, int line, int col) {
         mc.fileWorkflows.openPath(file);
         Platform.runLater(() -> mc.sessions.gotoInFile(file, line, col));
     }
@@ -40,12 +43,11 @@ final class TodoOpsHost implements TodoCoordinator.Ops {
 
     @Override
     public String homeCollapsed(String absolutePath) {
-        return com.editora.config.PathDisplay.collapseHome(absolutePath);
+        return PathDisplay.collapseHome(absolutePath);
     }
 
     @Override
-    public void applyLineEdit(
-            java.nio.file.Path file, int line, String expectedLine, String newLine, Runnable afterApply) {
+    public void applyLineEdit(Path file, int line, String expectedLine, String newLine, Runnable afterApply) {
         mc.applyTodoLineEdit(file, line, expectedLine, newLine, afterApply);
     }
 }

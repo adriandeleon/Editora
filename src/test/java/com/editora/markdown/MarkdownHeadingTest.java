@@ -1,5 +1,7 @@
 package com.editora.markdown;
 
+import java.util.function.Function;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,7 +50,7 @@ class MarkdownHeadingTest {
     }
 
     /** The edit as the editor applies it, with {@code ‸} at a collapsed caret or {@code «»} around a selection. */
-    private static String shown(String marked, java.util.function.Function<int[], MarkdownEdit> op, String[] text) {
+    private static String shown(String marked, Function<int[], MarkdownEdit> op, String[] text) {
         int caret = marked.indexOf('‸');
         int a = marked.indexOf('«');
         int b = marked.indexOf('»') - 1;

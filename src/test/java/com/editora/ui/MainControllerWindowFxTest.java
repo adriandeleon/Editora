@@ -1,22 +1,30 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 
+import javafx.event.Event;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
+import javafx.scene.control.TextField;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.ScrollEvent;
+import javafx.stage.Stage;
 
+import com.editora.AppInfo;
+import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.mcp.McpServer;
 import com.editora.testkit.Await;
+import com.editora.text.SearchMatcher;
 import com.editora.update.ReleaseInfo;
 import com.editora.update.UpdateService;
 import org.junit.jupiter.api.AfterEach;
@@ -83,10 +91,10 @@ class MainControllerWindowFxTest {
     }
 
     /** A per-application static of {@code MainController} (the MCP server). */
-    private static java.lang.reflect.Field staticField(String field) throws NoSuchFieldException {
+    private static Field staticField(String field) throws NoSuchFieldException {
         for (Class<?> owner : List.of(MainController.class)) {
             try {
-                java.lang.reflect.Field f = owner.getDeclaredField(field);
+                Field f = owner.getDeclaredField(field);
                 f.setAccessible(true);
                 return f;
             } catch (NoSuchFieldException notHere) {
@@ -118,9 +126,9 @@ class MainControllerWindowFxTest {
 
     /** Types {@code query} into the find bar and lets it search now rather than after its typing delay. */
     private static void find(FindReplaceBar bar, String query) {
-        bar.searchOn(Runnable::run, Runnable::run, com.editora.text.SearchMatcher.DEFAULT_PAGE); // in place (seam)
+        bar.searchOn(Runnable::run, Runnable::run, SearchMatcher.DEFAULT_PAGE); // in place (seam)
         bar.show(false);
-        FxTestSupport.<javafx.scene.control.TextField>field(bar, "findField").setText(query);
+        FxTestSupport.<TextField>field(bar, "findField").setText(query);
         FxTestSupport.invoke(bar, "recompute");
     }
 
@@ -189,7 +197,7 @@ class MainControllerWindowFxTest {
     void onlyACheckTheUserAskedForReportsThatNothingIsNewOrThatItFailed() throws Exception {
         FxTestSupport.runOnFx(() -> {
             controller.setStatus("before");
-            ReleaseInfo current = new ReleaseInfo(com.editora.AppInfo.VERSION, "", "");
+            ReleaseInfo current = new ReleaseInfo(AppInfo.VERSION, "", "");
 
             outcome(new UpdateService.Outcome(false, null, "no route to host"), false);
             assertEquals("before", echoNow(), "an automatic check fails silently");
@@ -198,9 +206,9 @@ class MainControllerWindowFxTest {
 
             outcome(new UpdateService.Outcome(false, null, "no route to host"), true);
             assertEquals(tr("status.update.failed", "no route to host"), echoNow());
-            assertEquals(com.editora.AppInfo.VERSION, settings.getLatestReleaseVersion(), "a failure keeps the answer");
+            assertEquals(AppInfo.VERSION, settings.getLatestReleaseVersion(), "a failure keeps the answer");
             outcome(new UpdateService.Outcome(false, current, null), true);
-            assertEquals(tr("status.update.upToDate", com.editora.AppInfo.VERSION), echoNow());
+            assertEquals(tr("status.update.upToDate", AppInfo.VERSION), echoNow());
             assertFalse(statusSegment("update").isVisible());
         });
     }
@@ -240,7 +248,7 @@ class MainControllerWindowFxTest {
 
             // Settings is open (built, with the MCP page's status line) before the server is switched on.
             SettingsWindow settingsWindow = FxTestSupport.field(controller, "settingsWindow");
-            settingsWindow.show(FxTestSupport.<javafx.stage.Stage>field(controller, "stage"));
+            settingsWindow.show(FxTestSupport.<Stage>field(controller, "stage"));
 
             List<SettingsRig.Shown> asked = SettingsRig.answering(
                     ButtonBar.ButtonData.CANCEL_CLOSE, () -> FxTestSupport.invoke(controller, "toggleMcpSupport"));
@@ -258,12 +266,11 @@ class MainControllerWindowFxTest {
             assertSame(controller, getStatic("mcpOwner"));
         });
         // The server binds and starts off the FX thread (PERF-01); the status bar says so when it lands.
-        com.editora.mcp.McpServer server =
-                (com.editora.mcp.McpServer) FxTestSupport.callOnFx(() -> getStatic("mcpServer"));
+        McpServer server = (McpServer) FxTestSupport.callOnFx(() -> getStatic("mcpServer"));
         awaitRunning(server, true);
         // Regression: Settings read the status when the switch was flipped, before the server was up, and went on
         // saying it was not running.
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> {
                     try {
                         return FxTestSupport.callOnFx(() -> {
@@ -277,9 +284,9 @@ class MainControllerWindowFxTest {
                     }
                 },
                 "Settings says the server runs");
-        FxTestSupport.runOnFx(() -> FxTestSupport.<javafx.stage.Stage>field(
-                        FxTestSupport.field(controller, "settingsWindow"), "stage")
-                .hide());
+        FxTestSupport.runOnFx(
+                () -> FxTestSupport.<Stage>field(FxTestSupport.field(controller, "settingsWindow"), "stage")
+                        .hide());
         FxTestSupport.runOnFx(() -> {
             Label indicator = statusSegment("mcp");
             assertTrue(server.isRunning());
@@ -319,8 +326,7 @@ class MainControllerWindowFxTest {
             settings.setMcpSupport(true);
             FxTestSupport.invoke(controller, "applyMcpSupport");
         });
-        com.editora.mcp.McpServer server =
-                (com.editora.mcp.McpServer) FxTestSupport.callOnFx(() -> getStatic("mcpServer"));
+        McpServer server = (McpServer) FxTestSupport.callOnFx(() -> getStatic("mcpServer"));
         awaitRunning(server, true);
         FxTestSupport.runOnFx(() -> {
             assertSame(controller, getStatic("mcpOwner"));
@@ -356,8 +362,7 @@ class MainControllerWindowFxTest {
             settings.setMcpSupport(true);
             FxTestSupport.invoke(controller, "applyMcpSupport");
         });
-        com.editora.mcp.McpServer server =
-                (com.editora.mcp.McpServer) FxTestSupport.callOnFx(() -> getStatic("mcpServer"));
+        McpServer server = (McpServer) FxTestSupport.callOnFx(() -> getStatic("mcpServer"));
         awaitRunning(server, true);
         FxTestSupport.runOnFx(() -> {
             FxTestSupport.invoke(controller, "stopMcpIfOwner");
@@ -369,7 +374,7 @@ class MainControllerWindowFxTest {
     }
 
     /** Waits, off the FX thread, for the server's start or stop made in the background to land. */
-    private void awaitRunning(com.editora.mcp.McpServer server, boolean running) throws Exception {
+    private void awaitRunning(McpServer server, boolean running) throws Exception {
         Await.holdsWithin(() -> server.isRunning() == running, Duration.ofSeconds(10));
         assertEquals(running, server.isRunning(), running ? "the server started" : "the server stopped");
         if (running) { // the status bar is told on the FX thread just after
@@ -492,8 +497,7 @@ class MainControllerWindowFxTest {
             assertNull(windowFor(gamma.id()), "its window was closed first");
         });
         // Deleted on the config writer's thread, after any write of the session still queued (PERF-01).
-        com.editora.testkit.Await.until(
-                () -> !Files.exists(stateFile[0]), "its session file deleted", java.time.Duration.ofSeconds(30));
+        Await.until(() -> !Files.exists(stateFile[0]), "its session file deleted", Duration.ofSeconds(30));
         assertEquals("kept\n", Files.readString(file), "the folder and its files are untouched");
     }
 
@@ -501,9 +505,8 @@ class MainControllerWindowFxTest {
 
     @Test
     void thePersonalDictionaryFileIsCreatedOnFirstOpenAndTheBundledOneOpensReadOnly() throws Exception {
-        Path dictionary =
-                FxTestSupport.callOnFx(() -> FxTestSupport.<com.editora.config.ConfigManager>field(controller, "config")
-                        .getDictionaryFile());
+        Path dictionary = FxTestSupport.callOnFx(
+                () -> FxTestSupport.<ConfigManager>field(controller, "config").getDictionaryFile());
         Files.deleteIfExists(dictionary);
         FxTestSupport.runOnFx(() -> FxTestSupport.invoke(controller, "openPersonalDictionary"));
         EditorBuffer personal = WindowMcpBridgeFxTest.awaitLoaded(async, controller, dictionary);
@@ -682,7 +685,7 @@ class MainControllerWindowFxTest {
             tools.open(bookmarks);
             KeyEvent altG = new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.G, false, false, true, false);
 
-            javafx.event.Event.fireEvent(bookmarks.getContent(), altG);
+            Event.fireEvent(bookmarks.getContent(), altG);
             assertFalse(tools.isOpen(bookmarks), "M-g in the panel closes the panel");
 
             // In the editor the same key is the go-to prefix: nothing is closed by it.
@@ -691,9 +694,9 @@ class MainControllerWindowFxTest {
             buffer.setContent("text\n");
             FxTestSupport.call(
                     controller, "addBuffer", new Class<?>[] {EditorBuffer.class, boolean.class}, buffer, true);
-            javafx.event.Event.fireEvent(buffer.getArea(), altG);
+            Event.fireEvent(buffer.getArea(), altG);
             assertTrue(tools.isOpen(bookmarks));
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     buffer.getArea(),
                     new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.G, false, true, false, false)); // C-g: cancel
             tools.close(bookmarks);
@@ -737,7 +740,7 @@ class MainControllerWindowFxTest {
             FxTestSupport.invoke(controller, "showWelcome");
             assertSame(welcome, FxTestSupport.field(controller, "welcomeTab"), "one Welcome tab, selected again");
 
-            javafx.event.Event.fireEvent(welcome, new javafx.event.Event(Tab.CLOSED_EVENT));
+            Event.fireEvent(welcome, new Event(Tab.CLOSED_EVENT));
             assertNull(FxTestSupport.field(controller, "welcomeTab"));
         });
     }

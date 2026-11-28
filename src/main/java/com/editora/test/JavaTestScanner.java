@@ -1,8 +1,15 @@
 package com.editora.test;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -156,7 +163,7 @@ public final class JavaTestScanner {
         boolean pendingDynamic = false;
         int depth = 0;
         Frame outer = null;
-        java.util.ArrayDeque<Frame> stack = new java.util.ArrayDeque<>();
+        ArrayDeque<Frame> stack = new ArrayDeque<>();
         List<Frame> nested = new ArrayList<>();
         List<TestTarget> methods = new ArrayList<>();
 
@@ -253,14 +260,14 @@ public final class JavaTestScanner {
             }
         }
         // Stable, so a class declared on the line of its first method (a one-liner) stays ahead of it.
-        out.sort(java.util.Comparator.comparingInt(TestTarget::line).thenComparing(t -> t.methodName() != null));
+        out.sort(Comparator.comparingInt(TestTarget::line).thenComparing(t -> t.methodName() != null));
         out.add(0, new TestTarget(outer.line, outer.binaryName, null, false));
         return out;
     }
 
     /**
      * The target the caret on {@code caret} (0-based) means, among {@code targets} (by line, from {@link #scan}), or
-     * null outside every test class (Java debug review 3, A205):
+     * null outside every test class:
      * <ul>
      *   <li>on a target's own line, that target;
      *   <li>on its annotations, or a comment right above them, the target they lead to — as in IntelliJ, where
@@ -271,7 +278,7 @@ public final class JavaTestScanner {
      * </ul>
      * Pure.
      */
-    public static @Nullable TestTarget targetAt(String source, java.util.Map<Integer, TestTarget> targets, int caret) {
+    public static @Nullable TestTarget targetAt(String source, Map<Integer, TestTarget> targets, int caret) {
         if (source == null || targets == null || targets.isEmpty() || caret < 0) {
             return null;
         }
@@ -283,15 +290,14 @@ public final class JavaTestScanner {
      * lines are blank, which lead in to a declaration (annotations, comments, blank lines among them), and the line
      * that ends each target's body. With it the target at a caret is a walk over these flags, no parse.
      */
-    public record CaretIndex(
-            int lines, java.util.BitSet rawBlank, java.util.BitSet leadIn, java.util.Map<Integer, Integer> bodyEnds) {}
+    public record CaretIndex(int lines, BitSet rawBlank, BitSet leadIn, Map<Integer, Integer> bodyEnds) {}
 
     /** The {@link CaretIndex} of {@code source} for {@code targets}. Pure; meant for the scan's own thread. */
-    public static CaretIndex caretIndex(String source, java.util.Map<Integer, TestTarget> targets) {
+    public static CaretIndex caretIndex(String source, Map<Integer, TestTarget> targets) {
         String[] lines = blank(source).split("\n", -1);
         String[] raw = source.split("\n", -1);
-        java.util.BitSet rawBlank = new java.util.BitSet(raw.length);
-        java.util.BitSet leadIn = new java.util.BitSet(lines.length);
+        BitSet rawBlank = new BitSet(raw.length);
+        BitSet leadIn = new BitSet(lines.length);
         for (int i = 0; i < raw.length; i++) {
             if (raw[i].isBlank()) {
                 rawBlank.set(i);
@@ -302,16 +308,15 @@ public final class JavaTestScanner {
                 leadIn.set(i);
             }
         }
-        java.util.Map<Integer, Integer> bodyEnds = new java.util.HashMap<>();
+        Map<Integer, Integer> bodyEnds = new HashMap<>();
         for (TestTarget t : targets.values()) {
             bodyEnds.put(t.line(), bodyEnd(lines, t.line()));
         }
-        return new CaretIndex(Math.min(lines.length, raw.length), rawBlank, leadIn, java.util.Map.copyOf(bodyEnds));
+        return new CaretIndex(Math.min(lines.length, raw.length), rawBlank, leadIn, Map.copyOf(bodyEnds));
     }
 
     /** {@link #targetAt(String, java.util.Map, int)} from a {@link CaretIndex} made for these {@code targets}. */
-    public static @Nullable TestTarget targetAt(
-            CaretIndex index, java.util.Map<Integer, TestTarget> targets, int caret) {
+    public static @Nullable TestTarget targetAt(CaretIndex index, Map<Integer, TestTarget> targets, int caret) {
         if (targets.isEmpty() || caret < 0) {
             return null;
         }
@@ -326,7 +331,7 @@ public final class JavaTestScanner {
                 return targets.get(line);
             }
         }
-        java.util.NavigableMap<Integer, TestTarget> above = new java.util.TreeMap<>(targets).headMap(caret, true);
+        NavigableMap<Integer, TestTarget> above = new TreeMap<>(targets).headMap(caret, true);
         for (TestTarget t : above.descendingMap().values()) {
             Integer end = index.bodyEnds().get(t.line());
             if (caret <= (end == null ? t.line() : end)) {

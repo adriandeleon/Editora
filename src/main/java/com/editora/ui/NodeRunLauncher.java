@@ -1,18 +1,32 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
+import com.editora.dap.JsLaunch;
+import com.editora.doctor.NodeRuntimeRow;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
+import com.editora.run.DenoRun;
+import com.editora.run.JsTestRunner;
 import com.editora.run.NodeRunPlan;
 import com.editora.run.NodeRuntimes;
+import com.editora.run.ProgramArgs;
+import com.editora.run.RuntimeVersion;
 import com.editora.run.TsRunRoute;
 import org.jspecify.annotations.Nullable;
 
@@ -68,17 +82,17 @@ final class NodeRunLauncher {
             @Nullable Path dir,
             String target,
             @Nullable String notice,
-            com.editora.run.TsRunRoute.Kind route,
+            TsRunRoute.Kind route,
             @Nullable String source) {}
 
     /** Why {@code node} was chosen, in the user's words ({@code .nvmrc, via nvm}); null when unknown. */
     static @Nullable String source(NodeRuntimes.@Nullable NodeRuntime node) {
-        return node == null ? null : com.editora.doctor.NodeRuntimeRow.reason(node);
+        return node == null ? null : NodeRuntimeRow.reason(node);
     }
 
     /**
      * The console line for a version file that asks for a Node.js nvm does not have, or null: the run goes on
-     * with another Node, and says which (review C105).
+     * with another Node, and says which.
      */
     static @Nullable String pinNotice(NodeRuntimes.@Nullable NodeRuntime node) {
         if (node == null || node.unmetVersion() == null) {
@@ -88,7 +102,7 @@ final class NodeRunLauncher {
                 "run.console.nodePinMissing",
                 String.valueOf(node.versionFile()),
                 node.unmetVersion(),
-                com.editora.doctor.NodeRuntimeRow.reason(node));
+                NodeRuntimeRow.reason(node));
     }
 
     /** {@code version} with "Chosen from: {@code source}" under its banner, for the chip's tooltip. */
@@ -98,7 +112,7 @@ final class NodeRunLauncher {
             return version;
         }
         String detail = version.detail().isBlank() ? "" : version.detail() + "\n";
-        return new com.editora.run.RuntimeVersion(version.label(), detail + tr("run.runtimeSource", source));
+        return new RuntimeVersion(version.label(), detail + tr("run.runtimeSource", source));
     }
 
     private static final Duration VERSION_TIMEOUT = Duration.ofSeconds(10);
@@ -114,7 +128,7 @@ final class NodeRunLauncher {
         plan(spec, onReady, NodeRunLauncher::planNow);
     }
 
-    static void plan(Spec spec, Consumer<Ready> onReady, java.util.function.Function<Spec, Ready> planner) {
+    static void plan(Spec spec, Consumer<Ready> onReady, Function<Spec, Ready> planner) {
         Thread.ofVirtual().name("node-run-plan").start(() -> {
             Ready ready = planSafely(spec, planner);
             Platform.runLater(() -> onReady.accept(ready));
@@ -122,15 +136,14 @@ final class NodeRunLauncher {
     }
 
     /** {@code planner}'s plan of {@code spec}, or a failed one when it throws. */
-    static Ready planSafely(Spec spec, java.util.function.Function<Spec, Ready> planner) {
+    static Ready planSafely(Spec spec, Function<Spec, Ready> planner) {
         try {
             return planner.apply(spec);
         } catch (RuntimeException | Error e) {
             if (e instanceof VirtualMachineError vm) {
                 throw vm;
             }
-            java.util.logging.Logger.getLogger(NodeRunLauncher.class.getName())
-                    .log(java.util.logging.Level.WARNING, "planning the Node.js run failed", e);
+            Logger.getLogger(NodeRunLauncher.class.getName()).log(Level.WARNING, "planning the Node.js run failed", e);
             return new Ready(
                     new NodeRunPlan(List.of(), Map.of(), null, PLAN_FAILED),
                     null,
@@ -150,14 +163,13 @@ final class NodeRunLauncher {
                 && (spec.configured() == null || spec.configured().isBlank())
                 && (firstLine == null || !firstLine.startsWith("#!"))) {
             // A file of a Deno project runs under Deno: its shebang or a configuration's Interpreter says otherwise.
-            java.util.Optional<Path> deno = com.editora.run.DenoRun.root(file, spec.projectRoot());
+            Optional<Path> deno = DenoRun.root(file, spec.projectRoot());
             if (deno.isPresent()) {
                 return denoReady(spec, deno.get());
             }
             // A test file of a Jest or Vitest package runs under its runner, not node --test.
-            if (spec.workingDir() == null && com.editora.dap.JsLaunch.isTestFile(file)) { // .jsx/.tsx too
-                java.util.Optional<com.editora.run.JsTestRunner.Runner> runner =
-                        com.editora.run.JsTestRunner.find(file, spec.projectRoot());
+            if (spec.workingDir() == null && JsLaunch.isTestFile(file)) { // .jsx/.tsx too
+                Optional<JsTestRunner.Runner> runner = JsTestRunner.find(file, spec.projectRoot());
                 if (runner.isPresent()) {
                     return runnerReady(spec, runner.get());
                 }
@@ -186,7 +198,7 @@ final class NodeRunLauncher {
         if (typeScript) {
             version = version(runtime, dir);
             if (here && (firstLine == null || !firstLine.startsWith("#!"))) {
-                // The project's tsx, else the compiled file, else plain Node (review C102).
+                // The project's tsx, else the compiled file, else plain Node.
                 TsRunRoute chosen = TsRunRoute.choose(
                         file,
                         spec.projectRoot(),
@@ -216,7 +228,7 @@ final class NodeRunLauncher {
                 runtime,
                 spec.configured() != null && !spec.configured().isBlank(),
                 version,
-                com.editora.run.DenoRun.withoutFilter(spec.nodeOptions()), // a Deno test's name is not Node's
+                DenoRun.withoutFilter(spec.nodeOptions()), // a Deno test's name is not Node's
                 spec.test(),
                 noColor != null && !noColor.isEmpty(),
                 spec.userEnv(),
@@ -237,15 +249,12 @@ final class NodeRunLauncher {
     static Ready denoReady(Spec spec, Path root) {
         Path file = spec.file();
         String name = file.getFileName() == null ? "" : file.getFileName().toString();
-        String filter = com.editora.run.DenoRun.filterOf(spec.nodeOptions());
-        boolean test = spec.test()
-                || spec.nodeOptions().contains("--test")
-                || filter != null
-                || com.editora.run.DenoRun.isTestFile(name);
+        String filter = DenoRun.filterOf(spec.nodeOptions());
+        boolean test =
+                spec.test() || spec.nodeOptions().contains("--test") || filter != null || DenoRun.isTestFile(name);
         String target = file.toString();
-        List<String> argv =
-                com.editora.run.DenoRun.argv(com.editora.run.DenoRun.executable(), test, filter, target, spec.args());
-        Map<String, String> env = new java.util.LinkedHashMap<>();
+        List<String> argv = DenoRun.argv(DenoRun.executable(), test, filter, target, spec.args());
+        Map<String, String> env = new LinkedHashMap<>();
         String noColor = System.getenv("NO_COLOR");
         if ((noColor == null || noColor.isEmpty()) && !spec.userEnv().containsKey("NO_COLOR")) {
             env.put("FORCE_COLOR", "1"); // the Run console draws colours; Deno reads this as Node does
@@ -253,7 +262,7 @@ final class NodeRunLauncher {
         env.putAll(spec.userEnv());
         String config = Files.isRegularFile(root.resolve("deno.json")) ? "deno.json" : "deno.jsonc";
         return new Ready(
-                new NodeRunPlan(argv, java.util.Collections.unmodifiableMap(env), null, null),
+                new NodeRunPlan(argv, Collections.unmodifiableMap(env), null, null),
                 spec.workingDir() != null ? spec.workingDir() : root,
                 target,
                 null,
@@ -266,20 +275,20 @@ final class NodeRunLauncher {
      * package's folder: the runner's entry script on the file, narrowed to the test a debug launch carries in its Node
      * arguments ({@link com.editora.run.JsTestRunner#NAMES_ARG}). The runner's script is where the program starts.
      */
-    static Ready runnerReady(Spec spec, com.editora.run.JsTestRunner.Runner runner) {
+    static Ready runnerReady(Spec spec, JsTestRunner.Runner runner) {
         Path file = spec.file();
         NodeRuntimes.NodeRuntime node =
                 NodeRuntimes.resolveLocal(file, spec.projectRoot(), spec.configured(), spec.setting());
-        List<String> argv = node.argv(com.editora.run.JsTestRunner.args(
-                runner, file.toString(), com.editora.run.JsTestRunner.namesOf(spec.nodeOptions())));
-        Map<String, String> env = new java.util.LinkedHashMap<>();
+        List<String> argv =
+                node.argv(JsTestRunner.args(runner, file.toString(), JsTestRunner.namesOf(spec.nodeOptions())));
+        Map<String, String> env = new LinkedHashMap<>();
         String noColor = System.getenv("NO_COLOR");
         if ((noColor == null || noColor.isEmpty()) && !spec.userEnv().containsKey("NO_COLOR")) {
             env.put("FORCE_COLOR", "1"); // the Run console draws colours
         }
         env.putAll(spec.userEnv());
         return new Ready(
-                new NodeRunPlan(List.copyOf(argv), java.util.Collections.unmodifiableMap(env), null, null),
+                new NodeRunPlan(List.copyOf(argv), Collections.unmodifiableMap(env), null, null),
                 runner.root(),
                 runner.entry().toString(),
                 pinNotice(node),
@@ -312,18 +321,18 @@ final class NodeRunLauncher {
         }
     }
 
-    private static java.util.Optional<String> readSmall(Path p) {
+    private static Optional<String> readSmall(Path p) {
         try {
-            return Files.size(p) > 256 * 1024 ? java.util.Optional.empty() : java.util.Optional.of(Files.readString(p));
-        } catch (java.io.IOException | RuntimeException e) {
-            return java.util.Optional.empty();
+            return Files.size(p) > 256 * 1024 ? Optional.empty() : Optional.of(Files.readString(p));
+        } catch (IOException | RuntimeException e) {
+            return Optional.empty();
         }
     }
 
     private static long modified(Path p) {
         try {
             return Files.getLastModifiedTime(p).toMillis();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return 0;
         }
     }
@@ -341,16 +350,15 @@ final class NodeRunLauncher {
             @Nullable Path projectRoot,
             String configured,
             @Nullable String hostTool,
-            java.util.function.Supplier<List<String>> nvmNodes) {
+            Supplier<List<String>> nvmNodes) {
         Path root = projectRoot != null && projectRoot.getFileSystem() == file.getFileSystem() ? projectRoot : null;
         try {
             return NodeRuntimes.resolveOnHost(file, root, configured, hostTool, nvmNodes);
         } catch (RuntimeException e) {
             // The host's file system failed mid-walk: its own Node, as before version files counted there.
             String command = configured != null && !configured.isBlank() ? configured : hostTool;
-            List<String> argv = command == null || command.isBlank()
-                    ? List.of()
-                    : com.editora.run.ProgramArgs.tokenize(command.strip());
+            List<String> argv =
+                    command == null || command.isBlank() ? List.of() : ProgramArgs.tokenize(command.strip());
             return new NodeRuntimes.NodeRuntime(
                     argv.isEmpty() ? List.of("node") : argv,
                     configured != null && !configured.isBlank()

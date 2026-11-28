@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import com.editora.config.Settings;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The POM schemas Editora ships for the XML servers (XML/pom review 2, D12): with schema downloads off (an untrusted
+ * The POM schemas Editora ships for the XML servers: with schema downloads off (an untrusted
  * folder, a loose pom) every pom showed "Downloading external resources is disabled" and "Cannot find the declaration
  * of element 'project'" on line 2, and had no element completion.
  */
@@ -23,7 +24,7 @@ class XmlBundledSchemasTest {
     Path config;
 
     @SuppressWarnings("unchecked")
-    private static List<String> catalogs(java.util.Map<String, Object> xml) {
+    private static List<String> catalogs(Map<String, Object> xml) {
         return (List<String>) xml.get("catalogs");
     }
 

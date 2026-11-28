@@ -190,7 +190,7 @@ class MarkdownLintTest {
                 "exactly two trailing spaces before a non-blank line is a <br>");
         assertEquals(
                 "Roses are red  \nViolets are blue\n",
-                MarkdownLintFix.fix("Roses are red  \nViolets are blue\n", java.util.Set.of(), 4),
+                MarkdownLintFix.fix("Roses are red  \nViolets are blue\n", Set.of(), 4),
                 "the fixer must not destroy it");
     }
 
@@ -213,7 +213,7 @@ class MarkdownLintTest {
                 MarkdownLint.lint("last line  \n").stream()
                         .anyMatch(d -> d.code().equals("MD009")),
                 "two spaces at end of document breaks nothing");
-        assertEquals("three spaces\nnext\n", MarkdownLintFix.fix("three spaces   \nnext\n", java.util.Set.of(), 4));
+        assertEquals("three spaces\nnext\n", MarkdownLintFix.fix("three spaces   \nnext\n", Set.of(), 4));
     }
 
     private static List<String> at(String md) {

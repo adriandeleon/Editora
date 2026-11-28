@@ -131,7 +131,7 @@ public final class CompleteStatement {
         }
         if (!atStatementEnd && s.openQuote == 0) {
             // A statement that goes on below (a chain, a ternary, wrapped arguments) is completed where it ends,
-            // not split here (re-review AN1).
+            // not split here.
             int open = 0;
             for (Open o : s.stack) {
                 if (o.statementBrace) {
@@ -250,9 +250,9 @@ public final class CompleteStatement {
             }
             if (depth == 0 && braces == 0 && CONTINUES.indexOf(text.charAt(next)) < 0) {
                 // `String s = name.` above `int other = 1;` or `System.out.println(s);`: a half-typed line, not one
-                // the next statement goes on, and completing past it lost the user's place (third review AT3). A line
+                // the next statement goes on, and completing past it lost the user's place. A line
                 // that goes on is indented further; one at the statement's own indent is the next statement. A
-                // further-indented `this.ready;` after `ready &&` goes on (fourth review AF3).
+                // further-indented `this.ready;` after `ready &&` goes on.
                 int lineAt = TextNav.lineStart(text, next);
                 boolean deeper =
                         next - lineAt > indent && text.substring(lineAt, next).isBlank();
@@ -317,13 +317,12 @@ public final class CompleteStatement {
         }
     }
 
-    private static final java.util.regex.Pattern STATEMENT_START = java.util.regex.Pattern.compile(
+    private static final Pattern STATEMENT_START = Pattern.compile(
             "(?:(?:return|throw|if|for|while|do|switch|try|var|final|this|super|yield|assert|break|continue)\\b"
                     + "|[A-Za-z_][\\w.]*(?:<[^;=]*>)?(?:\\[\\])*\\s+[A-Za-z_]\\w*\\s*[=;])");
 
     /** A line that starts an operand rather than a statement after an operator: {@code this.x}, {@code super.x}. */
-    private static final java.util.regex.Pattern OPERAND_START =
-            java.util.regex.Pattern.compile("(?:this|super)\\s*\\.");
+    private static final Pattern OPERAND_START = Pattern.compile("(?:this|super)\\s*\\.");
 
     /** Whether the line starting at {@code at} is a statement of its own: a keyword one, or a declaration. */
     private static boolean startsStatement(String text, int at) {
@@ -406,7 +405,7 @@ public final class CompleteStatement {
         int ls = TextNav.lineStart(text, caret);
         if (top != null && top.statementBrace && top.pos == s.lastCode && top.pos >= ls) {
             String body = "\n" + top.indent + unit;
-            // A block inside a call (`names.forEach(n -> {`) closes the call too: `});` (third review AN9)
+            // A block inside a call (`names.forEach(n -> {`) closes the call too: `});`
             StringBuilder call = new StringBuilder();
             boolean first = true;
             for (Open o : s.stack) {
@@ -422,7 +421,7 @@ public final class CompleteStatement {
             String head = top.savedHead().strip();
             if (call.length() > 0 && CONDITION_HEAD.matcher(head).lookingAt()) {
                 // a lambda in an `if (…(x -> {` condition: the call and the condition close, then the if's own
-                // block opens: `})) {`, not `}));` (fourth review AF4)
+                // block opens: `})) {`, not `}));`
                 call.append(" {\n").append(top.indent).append('}');
             } else if (call.length() > 0 && style == Style.SEMICOLON) {
                 call.append(';');
@@ -431,7 +430,7 @@ public final class CompleteStatement {
                     && !top.blockHeader()
                     && (ASSIGNED.matcher(head).find() || RETURNED.matcher(head).lookingAt())) {
                 // `Runnable r = () -> {`, `Object o = new Object() {`: the declaration ends `};` (AF4), as
-                // `return () -> {` does (fifth review AF4)
+                // `return () -> {` does
                 call.append(';');
             }
             String close = closedLater(text, le, top.indent) ? "" : "\n" + top.indent + "}" + call;
@@ -447,17 +446,16 @@ public final class CompleteStatement {
     }
 
     /** A statement head that is a condition's: its brackets close before the statement's own block. */
-    private static final java.util.regex.Pattern CONDITION_HEAD =
-            java.util.regex.Pattern.compile("(?:\\}\\s*else\\s+)?(?:if|while|for|switch)\\s*\\(");
+    private static final Pattern CONDITION_HEAD = Pattern.compile("(?:\\}\\s*else\\s+)?(?:if|while|for|switch)\\s*\\(");
 
     /** An assignment ({@code =}, not {@code ==}, {@code !=}, {@code <=}, {@code >=}, {@code ->}) in a head. */
-    private static final java.util.regex.Pattern RETURNED = java.util.regex.Pattern.compile("(?:return|yield)\\b");
+    private static final Pattern RETURNED = Pattern.compile("(?:return|yield)\\b");
 
-    private static final java.util.regex.Pattern ASSIGNED = java.util.regex.Pattern.compile("(?<![=!<>])=(?![=>])");
+    private static final Pattern ASSIGNED = Pattern.compile("(?<![=!<>])=(?![=>])");
 
     /**
      * Whether a `}` after {@code from} closes the brace just before it: the first one left unmatched, at that
-     * brace's {@code indent}. One further left belongs to the enclosing block (re-review AN9).
+     * brace's {@code indent}. One further left belongs to the enclosing block.
      */
     private static boolean closedLater(String text, int from, String indent) {
         Lexer lx = new Lexer(text, text.length());

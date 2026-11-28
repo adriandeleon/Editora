@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -38,9 +39,9 @@ public final class HierarchyPanel extends VBox implements ToolWindowContent {
         void children(LspManager.HierarchyNode node, boolean primary, Consumer<List<LspManager.HierarchyNode>> cb);
 
         /** Opens {@code file} at a 0-based position. */
-        void open(java.nio.file.Path file, int line, int col);
+        void open(Path file, int line, int col);
 
-        /** Opens a JDK or library node's {@code jdt://} source at a 0-based line (Java review B19). */
+        /** Opens a JDK or library node's {@code jdt://} source at a 0-based line. */
         default void openLibrary(String uri, int line) {}
     }
 

@@ -1,5 +1,6 @@
 package com.editora.http;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -10,11 +11,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+
+import javafx.application.Platform;
 
 import com.editora.i18n.Messages;
+import com.editora.process.ProcessRunner;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -52,24 +58,24 @@ class ResponseHandlersIntegrationTest {
     @BeforeAll
     static void bootFx() {
         try {
-            javafx.application.Platform.startup(() -> {});
+            Platform.startup(() -> {});
         } catch (IllegalStateException alreadyRunning) {
             // another test booted it
         }
-        javafx.application.Platform.setImplicitExit(false);
+        Platform.setImplicitExit(false);
         Messages.init("en");
     }
 
     private static boolean nodeAvailable() {
-        return NodeResponseScripts.version(com.editora.process.ProcessRunner.resolveExecutable(List.of("node"))
-                        .get(0))
+        return NodeResponseScripts.version(
+                        ProcessRunner.resolveExecutable(List.of("node")).get(0))
                 != null;
     }
 
     @BeforeEach
     void start() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -98,7 +104,7 @@ class ResponseHandlersIntegrationTest {
     }
 
     private static void reply(com.sun.net.httpserver.HttpExchange ex, int status, String type, String body)
-            throws java.io.IOException {
+            throws IOException {
         ex.getRequestBody().readAllBytes();
         byte[] b = body.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().add("Content-Type", type);
@@ -117,7 +123,7 @@ class ResponseHandlersIntegrationTest {
     private NodeResponseScripts.Trust trust(boolean answer) {
         return new NodeResponseScripts.Trust() {
             @Override
-            public SecretGate.Verdict allowRun(java.util.function.BooleanSupplier cancelled) {
+            public SecretGate.Verdict allowRun(BooleanSupplier cancelled) {
                 asked.incrementAndGet();
                 return answer ? SecretGate.Verdict.ALLOWED : SecretGate.Verdict.REFUSED;
             }
@@ -126,7 +132,7 @@ class ResponseHandlersIntegrationTest {
             public boolean isTrusted(Path file) {
                 try {
                     return answer && file.startsWith(dir.toRealPath());
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     return false;
                 }
             }
@@ -272,8 +278,8 @@ class ResponseHandlersIntegrationTest {
         for (String k : keys.split(",")) {
             assertTrue(k.isEmpty() || allowed.contains(k), "Node saw " + k + " (" + keys + ")");
         }
-        int[] v = NodeResponseScripts.version(com.editora.process.ProcessRunner.resolveExecutable(List.of("node"))
-                .get(0));
+        int[] v = NodeResponseScripts.version(
+                ProcessRunner.resolveExecutable(List.of("node")).get(0));
         if (HttpScripts.guardFor(v) != HttpScripts.Guard.NONE) {
             assertEquals("write ERR_ACCESS_DENIED", log.get(1));
             assertEquals("spawn ERR_ACCESS_DENIED", log.get(2));
@@ -345,7 +351,7 @@ class ResponseHandlersIntegrationTest {
         Path link = elsewhere.resolve("linked-cache");
         try {
             Files.createSymbolicLink(link, cache);
-        } catch (java.io.IOException | UnsupportedOperationException noLinks) {
+        } catch (IOException | UnsupportedOperationException noLinks) {
             assumeTrue(false, "links cannot be made here");
         }
         ResponseScripts linked = new NodeResponseScripts(

@@ -7,7 +7,7 @@ import com.editora.text.HtmlElements;
 
 /**
  * Pure: one forward walk over an HTML document's tags, for the checks and the link features that need every
- * start and end tag with its position (HTML review B6, D5, C16). Comments, CDATA, processing instructions and
+ * start and end tag with its position. Comments, CDATA, processing instructions and
  * declarations are skipped, quoted attribute values are honoured, and the content of the raw-text elements
  * ({@code script}, {@code style}, {@code textarea}, {@code title}) is not read as markup — the same lexing as
  * {@link TagJoin} and {@link TagRename}, which it builds on.

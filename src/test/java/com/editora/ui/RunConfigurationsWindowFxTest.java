@@ -1,15 +1,29 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Stream;
 
+import javafx.event.ActionEvent;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.Region;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import com.editora.config.ConfigManager;
+import com.editora.config.Deployment;
 import com.editora.config.RunConfiguration;
+import com.editora.run.RunConfigDefaults;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -33,7 +47,7 @@ class RunConfigurationsWindowFxTest {
 
     @AfterAll
     void tearDown() throws Exception {
-        FxTestSupport.runOnFx(() -> java.util.List.copyOf(javafx.stage.Window.getWindows()).stream()
+        FxTestSupport.runOnFx(() -> List.copyOf(Window.getWindows()).stream()
                 .filter(Stage.class::isInstance)
                 .map(Stage.class::cast)
                 .filter(stage -> tr("run.config.title").equals(stage.getTitle()))
@@ -41,7 +55,7 @@ class RunConfigurationsWindowFxTest {
     }
 
     /** The configs the test made: their writes land before the test's folder is deleted (they save off the FX thread). */
-    private final java.util.List<ConfigManager> configs = new java.util.ArrayList<>();
+    private final List<ConfigManager> configs = new ArrayList<>();
 
     private ConfigManager config(Path dir) {
         ConfigManager config = new ConfigManager(dir);
@@ -62,7 +76,7 @@ class RunConfigurationsWindowFxTest {
         ConfigManager config = config(dir);
         RunConfiguration first = new RunConfiguration("First", "example.First", "", "", "", "");
         RunConfiguration second = new RunConfiguration("Second", "example.Second", "", "", "", "");
-        config.getWorkspaceState().setRunConfigurations(java.util.List.of(first, second));
+        config.getWorkspaceState().setRunConfigurations(List.of(first, second));
 
         RunConfigurationsWindow window =
                 FxTestSupport.callOnFx(() -> new RunConfigurationsWindow(config, () -> null, () -> {}));
@@ -92,14 +106,13 @@ class RunConfigurationsWindowFxTest {
     void theButtonRowStaysInsideTheWindowAtAnyHeight(@TempDir Path dir) throws Exception {
         ConfigManager config = config(dir);
         config.getWorkspaceState()
-                .setRunConfigurations(java.util.List.of(new RunConfiguration("App", "example.App", "", "", "", "")));
+                .setRunConfigurations(List.of(new RunConfiguration("App", "example.App", "", "", "", "")));
         RunConfigurationsWindow window =
                 FxTestSupport.callOnFx(() -> new RunConfigurationsWindow(config, () -> null, () -> {}));
         FxTestSupport.runOnFx(() -> window.show("App", null));
         Stage stage = FxTestSupport.field(window, "stage");
-        javafx.scene.control.ScrollPane scroll =
-                (javafx.scene.control.ScrollPane) stage.getScene().lookup("#run-config-form-scroll");
-        javafx.scene.Node buttons = stage.getScene().lookup("#run-config-buttons");
+        ScrollPane scroll = (ScrollPane) stage.getScene().lookup("#run-config-form-scroll");
+        Node buttons = stage.getScene().lookup("#run-config-buttons");
 
         FxTestSupport.runOnFx(() -> stage.getScene().getRoot().layout());
         assertTrue(FxTestSupport.callOnFx(
@@ -113,8 +126,7 @@ class RunConfigurationsWindowFxTest {
         // Glass resizes the stage but leaves the scene at its old size until some later pulse.
         double shortHeight = 260;
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.layout.Region root =
-                    (javafx.scene.layout.Region) stage.getScene().getRoot();
+            Region root = (Region) stage.getScene().getRoot();
             root.resize(root.getWidth(), shortHeight);
             root.layout();
         });
@@ -146,7 +158,7 @@ class RunConfigurationsWindowFxTest {
         FxTestSupport.runOnFx(stage::close);
     }
 
-    private static double bottomInScene(javafx.scene.Node node) {
+    private static double bottomInScene(Node node) {
         return node.localToScene(node.getBoundsInLocal()).getMaxY();
     }
 
@@ -173,19 +185,18 @@ class RunConfigurationsWindowFxTest {
     void committingAFieldOfTheOnlyConfigurationKeepsItSelectedAndTheFormFilled(@TempDir Path dir) throws Exception {
         ConfigManager config = config(dir);
         config.getWorkspaceState()
-                .setRunConfigurations(java.util.List.of(new RunConfiguration("Only", "example.Only", "", "", "", "")));
+                .setRunConfigurations(List.of(new RunConfiguration("Only", "example.Only", "", "", "", "")));
         RunConfigurationsWindow window =
                 FxTestSupport.callOnFx(() -> new RunConfigurationsWindow(config, () -> null, () -> {}));
         FxTestSupport.runOnFx(() -> window.show("Only", null));
         Stage stage = FxTestSupport.field(window, "stage");
         @SuppressWarnings("unchecked")
         ListView<RunConfiguration> list = FxTestSupport.field(window, "list");
-        javafx.scene.control.TextField args =
-                (javafx.scene.control.TextField) stage.getScene().lookup("#run-config-args");
+        TextField args = (TextField) stage.getScene().lookup("#run-config-args");
 
         FxTestSupport.runOnFx(() -> {
             args.setText("--port 8080");
-            args.getOnAction().handle(new javafx.event.ActionEvent());
+            args.getOnAction().handle(new ActionEvent());
         });
 
         assertEquals("--port 8080", persisted(config, "Only").args());
@@ -200,7 +211,7 @@ class RunConfigurationsWindowFxTest {
     void removingAConfigurationAsksFirst(@TempDir Path dir) throws Exception {
         ConfigManager config = config(dir);
         config.getWorkspaceState()
-                .setRunConfigurations(java.util.List.of(
+                .setRunConfigurations(List.of(
                         new RunConfiguration("First", "example.First", "", "", "", ""),
                         new RunConfiguration("Second", "example.Second", "", "", "", "")));
         int[] changed = {0};
@@ -218,7 +229,7 @@ class RunConfigurationsWindowFxTest {
         try (ConfirmAnswers questions = ConfirmAnswers.cancelling()) {
             FxTestSupport.runOnFx(remove::fire);
             assertEquals(
-                    java.util.List.of(new Confirm.Question(
+                    List.of(new Confirm.Question(
                             "Remove Run Configuration",
                             null,
                             "Remove the run configuration “Second”? This cannot be undone.",
@@ -232,7 +243,7 @@ class RunConfigurationsWindowFxTest {
             assertEquals(2, questions.asked().size(), "asked once for the removal");
         }
         assertEquals(
-                java.util.List.of("First"),
+                List.of("First"),
                 config.getWorkspaceState().getRunConfigurations().stream()
                         .map(RunConfiguration::name)
                         .toList());
@@ -247,7 +258,7 @@ class RunConfigurationsWindowFxTest {
     void anUncommittedEditIsKeptWhenAnotherConfigurationIsSelected(@TempDir Path dir) throws Exception {
         ConfigManager config = config(dir);
         config.getWorkspaceState()
-                .setRunConfigurations(java.util.List.of(
+                .setRunConfigurations(List.of(
                         new RunConfiguration("First", "example.First", "", "", "", ""),
                         new RunConfiguration("Second", "example.Second", "", "", "", "")));
         RunConfigurationsWindow window =
@@ -256,8 +267,7 @@ class RunConfigurationsWindowFxTest {
         Stage stage = FxTestSupport.field(window, "stage");
         @SuppressWarnings("unchecked")
         ListView<RunConfiguration> list = FxTestSupport.field(window, "list");
-        javafx.scene.control.TextField args =
-                (javafx.scene.control.TextField) stage.getScene().lookup("#run-config-args");
+        TextField args = (TextField) stage.getScene().lookup("#run-config-args");
 
         FxTestSupport.runOnFx(() -> {
             args.setText("--port 8080"); // typed, not yet committed
@@ -279,7 +289,7 @@ class RunConfigurationsWindowFxTest {
     void onlyTheFieldsOfTheSelectedTypeAreEnabled(@TempDir Path dir) throws Exception {
         ConfigManager config = config(dir);
         config.getWorkspaceState()
-                .setRunConfigurations(java.util.List.of(
+                .setRunConfigurations(List.of(
                         new RunConfiguration("App", "example.App", "", "", "-Xmx1g", ""),
                         new RunConfiguration("Other", "example.Other", "", "", "", ""),
                         new RunConfiguration("Script", "python", "tool.py", "", "", "", "", "", "", "")));
@@ -292,24 +302,18 @@ class RunConfigurationsWindowFxTest {
         @SuppressWarnings("unchecked")
         ComboBox<String> type = (ComboBox<String>) stage.getScene().lookup("#run-config-type");
 
-        assertEquals(
-                java.util.List.of(false, true, true, true, true, false), FxTestSupport.callOnFx(() -> disabled(stage)));
+        assertEquals(List.of(false, true, true, true, true, false), FxTestSupport.callOnFx(() -> disabled(stage)));
 
         FxTestSupport.runOnFx(() -> list.getSelectionModel().select(0));
-        assertEquals(
-                java.util.List.of(true, false, false, false, false, false),
-                FxTestSupport.callOnFx(() -> disabled(stage)));
+        assertEquals(List.of(true, false, false, false, false, false), FxTestSupport.callOnFx(() -> disabled(stage)));
 
         // Java to Java: the type does not change, the fields must still be right.
         FxTestSupport.runOnFx(() -> list.getSelectionModel().select(1));
-        assertEquals(
-                java.util.List.of(true, false, false, false, false, false),
-                FxTestSupport.callOnFx(() -> disabled(stage)));
+        assertEquals(List.of(true, false, false, false, false, false), FxTestSupport.callOnFx(() -> disabled(stage)));
 
         FxTestSupport.runOnFx(() -> list.getSelectionModel().select(0));
         FxTestSupport.runOnFx(() -> type.setValue("npm"));
-        assertEquals(
-                java.util.List.of(false, true, true, true, true, false), FxTestSupport.callOnFx(() -> disabled(stage)));
+        assertEquals(List.of(false, true, true, true, true, false), FxTestSupport.callOnFx(() -> disabled(stage)));
         assertEquals("npm", persisted(config, "App").type());
         assertEquals("-Xmx1g", persisted(config, "App").vmArgs(), "a disabled field keeps its value");
         FxTestSupport.runOnFx(stage::close);
@@ -319,7 +323,7 @@ class RunConfigurationsWindowFxTest {
     void aShellConfigurationHasInterpreterFieldsThatPersist(@TempDir Path dir) throws Exception {
         ConfigManager config = config(dir);
         config.getWorkspaceState()
-                .setRunConfigurations(java.util.List.of(
+                .setRunConfigurations(List.of(
                         new RunConfiguration("Deploy", "shell", "deploy.sh", "", "", "", "", "", "", ""),
                         new RunConfiguration("Tool", "python", "tool.py", "", "", "", "", "", "", "")));
         RunConfigurationsWindow window =
@@ -328,16 +332,14 @@ class RunConfigurationsWindowFxTest {
         Stage stage = FxTestSupport.field(window, "stage");
         @SuppressWarnings("unchecked")
         ListView<RunConfiguration> list = FxTestSupport.field(window, "list");
-        javafx.scene.control.TextField interpreter =
-                (javafx.scene.control.TextField) stage.getScene().lookup("#run-config-interpreter");
-        javafx.scene.control.TextField options =
-                (javafx.scene.control.TextField) stage.getScene().lookup("#run-config-interpreter-options");
+        TextField interpreter = (TextField) stage.getScene().lookup("#run-config-interpreter");
+        TextField options = (TextField) stage.getScene().lookup("#run-config-interpreter-options");
 
         assertFalse(FxTestSupport.callOnFx(interpreter::isDisabled), "a shell script's interpreter can be set");
         FxTestSupport.runOnFx(() -> {
             interpreter.setText("/opt/homebrew/bin/bash");
             options.setText("-eu");
-            options.getOnAction().handle(new javafx.event.ActionEvent());
+            options.getOnAction().handle(new ActionEvent());
         });
         assertEquals("/opt/homebrew/bin/bash", persisted(config, "Deploy").interpreter());
         assertEquals("-eu", persisted(config, "Deploy").interpreterOptions());
@@ -357,7 +359,7 @@ class RunConfigurationsWindowFxTest {
     void runInATerminalTabIsAPersistedChoiceOfEachConfiguration(@TempDir Path dir) throws Exception {
         ConfigManager config = config(dir);
         config.getWorkspaceState()
-                .setRunConfigurations(java.util.List.of(
+                .setRunConfigurations(List.of(
                         new RunConfiguration("Menu", "python", "menu.py", "", "", "", "", "", "", ""),
                         new RunConfiguration("Other", "shell", "o.sh", "", "", "", "", "", "", "")));
         RunConfigurationsWindow window =
@@ -366,8 +368,7 @@ class RunConfigurationsWindowFxTest {
         Stage stage = FxTestSupport.field(window, "stage");
         @SuppressWarnings("unchecked")
         ListView<RunConfiguration> list = FxTestSupport.field(window, "list");
-        javafx.scene.control.CheckBox inTerminal =
-                (javafx.scene.control.CheckBox) stage.getScene().lookup("#run-config-in-terminal");
+        CheckBox inTerminal = (CheckBox) stage.getScene().lookup("#run-config-in-terminal");
 
         assertFalse(FxTestSupport.callOnFx(inTerminal::isSelected), "the Run console, by default");
         FxTestSupport.runOnFx(() -> inTerminal.setSelected(true));
@@ -385,8 +386,7 @@ class RunConfigurationsWindowFxTest {
     void addProposesTheActiveScriptAndTheFormShowsOnlyItsFields(@TempDir Path dir) throws Exception {
         ConfigManager config = config(dir);
         Path root = dir.resolve("site");
-        RunConfiguration script =
-                com.editora.run.RunConfigDefaults.forScript("shell", root.resolve("bin/deploy.sh"), root);
+        RunConfiguration script = RunConfigDefaults.forScript("shell", root.resolve("bin/deploy.sh"), root);
         RunConfigurationsWindow window = FxTestSupport.callOnFx(
                 () -> new RunConfigurationsWindow(config, () -> null, () -> script, () -> root, () -> {}));
         FxTestSupport.runOnFx(() -> window.show(null, null));
@@ -404,8 +404,8 @@ class RunConfigurationsWindowFxTest {
         RunConfiguration added = persisted(config, "deploy.sh");
         assertEquals("shell", added.type());
         assertEquals(Path.of("bin", "deploy.sh").toString(), added.target());
-        javafx.scene.Node mainClass = stage.getScene().lookup("#run-config-main-class");
-        javafx.scene.Node browse = stage.getScene().lookup("#run-config-browse");
+        Node mainClass = stage.getScene().lookup("#run-config-main-class");
+        Node browse = stage.getScene().lookup("#run-config-browse");
         assertFalse(
                 FxTestSupport.callOnFx(() -> mainClass.getParent().isVisible()),
                 "Java-only rows are hidden, not just greyed");
@@ -416,12 +416,11 @@ class RunConfigurationsWindowFxTest {
             stage.getScene().getRoot().applyCss();
             stage.getScene().getRoot().layout();
         });
-        java.util.List<String> cut =
-                FxTestSupport.callOnFx(() -> stage.getScene().getRoot().lookupAll(".label").stream()
-                        .filter(n -> n instanceof javafx.scene.control.Label l && l.isVisible() && l.isTextTruncated())
-                        .map(n -> ((javafx.scene.control.Label) n).getText())
-                        .toList());
-        assertEquals(java.util.List.of(), cut);
+        List<String> cut = FxTestSupport.callOnFx(() -> stage.getScene().getRoot().lookupAll(".label").stream()
+                .filter(n -> n instanceof Label l && l.isVisible() && l.isTextTruncated())
+                .map(n -> ((Label) n).getText())
+                .toList());
+        assertEquals(List.of(), cut);
 
         @SuppressWarnings("unchecked")
         ComboBox<String> type = (ComboBox<String>) stage.getScene().lookup("#run-config-type");
@@ -442,8 +441,8 @@ class RunConfigurationsWindowFxTest {
     void browsingForAJavaFileFillsTheFullyQualifiedMainClass(@TempDir Path dir) throws Exception {
         Path root = dir.resolve("project");
         Path app = root.resolve("src/main/java/test/App.java");
-        java.nio.file.Files.createDirectories(app.getParent());
-        java.nio.file.Files.writeString(app, """
+        Files.createDirectories(app.getParent());
+        Files.writeString(app, """
                 package test;
 
                 public class App {
@@ -454,7 +453,7 @@ class RunConfigurationsWindowFxTest {
                 """);
         ConfigManager config = config(dir.resolve("config"));
         config.getWorkspaceState()
-                .setRunConfigurations(java.util.List.of(
+                .setRunConfigurations(List.of(
                         new RunConfiguration(tr("settings.runConfig.newName"), "", "", "", "", ""),
                         new RunConfiguration("Mine", "", "", "", "", "")));
         RunConfigurationsWindow window = FxTestSupport.callOnFx(
@@ -463,31 +462,29 @@ class RunConfigurationsWindowFxTest {
         Stage stage = FxTestSupport.field(window, "stage");
         @SuppressWarnings("unchecked")
         ListView<RunConfiguration> list = FxTestSupport.field(window, "list");
-        javafx.scene.control.TextField name =
-                (javafx.scene.control.TextField) stage.getScene().lookup("#run-config-name");
-        javafx.scene.control.TextField mainClass =
-                (javafx.scene.control.TextField) stage.getScene().lookup("#run-config-main-class");
-        javafx.scene.Node browse = stage.getScene().lookup("#run-config-browse-main-class");
+        TextField name = (TextField) stage.getScene().lookup("#run-config-name");
+        TextField mainClass = (TextField) stage.getScene().lookup("#run-config-main-class");
+        Node browse = stage.getScene().lookup("#run-config-browse-main-class");
         assertTrue(FxTestSupport.callOnFx(browse::isVisible), "a Java configuration can browse for its class");
 
         FxTestSupport.runOnFx(() -> {
             window.pickMainClass(app, name, mainClass);
-            mainClass.getOnAction().handle(new javafx.event.ActionEvent());
+            mainClass.getOnAction().handle(new ActionEvent());
         });
         assertEquals("test.App", persisted(config, "App").mainClass());
 
         FxTestSupport.runOnFx(() -> list.getSelectionModel().select(1));
         FxTestSupport.runOnFx(() -> {
             window.pickMainClass(app, name, mainClass);
-            mainClass.getOnAction().handle(new javafx.event.ActionEvent());
+            mainClass.getOnAction().handle(new ActionEvent());
         });
         assertEquals("test.App", persisted(config, "Mine").mainClass(), "a typed name is kept");
         FxTestSupport.runOnFx(stage::close);
     }
 
     /** Disabled state of: target, main class, module, VM arguments, JDK, program arguments. */
-    private static java.util.List<Boolean> disabled(Stage stage) {
-        return java.util.stream.Stream.of(
+    private static List<Boolean> disabled(Stage stage) {
+        return Stream.of(
                         "#run-config-target",
                         "#run-config-main-class",
                         "#run-config-module",
@@ -501,13 +498,11 @@ class RunConfigurationsWindowFxTest {
     @Test
     void runOnListsTheDeploymentsAndSavesTheChoice(@TempDir Path dir) throws Exception {
         ConfigManager config = config(dir);
+        config.getWorkspaceState().setDeployments(new ArrayList<>(List.of(Deployment.named("dev"))));
         config.getWorkspaceState()
-                .setDeployments(
-                        new java.util.ArrayList<>(java.util.List.of(com.editora.config.Deployment.named("dev"))));
-        config.getWorkspaceState()
-                .setRunConfigurations(new java.util.ArrayList<>(
-                        java.util.List.of(new RunConfiguration("Serve", "example.Serve", "", "", "", ""))));
-        java.util.List<String> opened = new java.util.ArrayList<>();
+                .setRunConfigurations(
+                        new ArrayList<>(List.of(new RunConfiguration("Serve", "example.Serve", "", "", "", ""))));
+        List<String> opened = new ArrayList<>();
         RunConfigurationsWindow window =
                 FxTestSupport.callOnFx(() -> new RunConfigurationsWindow(config, () -> null, () -> {}));
         window.setEditDeployments(opened::add);
@@ -515,8 +510,7 @@ class RunConfigurationsWindowFxTest {
         Stage stage = FxTestSupport.field(window, "stage");
         @SuppressWarnings("unchecked")
         ComboBox<String> runOn = (ComboBox<String>) stage.getScene().lookup("#run-config-run-on");
-        assertEquals(
-                java.util.List.of("", "dev"), FxTestSupport.callOnFx(() -> java.util.List.copyOf(runOn.getItems())));
+        assertEquals(List.of("", "dev"), FxTestSupport.callOnFx(() -> List.copyOf(runOn.getItems())));
         assertEquals("", FxTestSupport.callOnFx(runOn::getValue), "a configuration runs here by default");
 
         FxTestSupport.runOnFx(() -> runOn.setValue("dev"));
@@ -524,7 +518,7 @@ class RunConfigurationsWindowFxTest {
 
         Button edit = (Button) stage.getScene().lookup("#run-config-edit-deployments");
         FxTestSupport.runOnFx(edit::fire);
-        assertEquals(java.util.List.of("dev"), opened, "Deployments… opens the one chosen");
+        assertEquals(List.of("dev"), opened, "Deployments… opens the one chosen");
         FxTestSupport.runOnFx(stage::close);
     }
 
@@ -537,9 +531,7 @@ class RunConfigurationsWindowFxTest {
     void addTakesItsTypeFromTheActiveFile(@TempDir Path dir) throws Exception {
         ConfigManager config = config(dir);
         Path root = dir.resolve("site");
-        RunConfiguration[] blank = {
-            com.editora.run.RunConfigDefaults.blankOfType("make", root.resolve("native/Makefile"), root)
-        };
+        RunConfiguration[] blank = {RunConfigDefaults.blankOfType("make", root.resolve("native/Makefile"), root)};
         RunConfigurationsWindow window = FxTestSupport.callOnFx(() ->
                 new RunConfigurationsWindow(config, () -> null, () -> null, () -> blank[0], () -> root, () -> {}));
         FxTestSupport.runOnFx(() -> window.show(null, null));
@@ -595,14 +587,14 @@ class RunConfigurationsWindowFxTest {
     void addMakesAConfigurationForTheCompiledSourceFileInFront(@TempDir Path dir) throws Exception {
         ConfigManager config = config(dir);
         RunConfiguration old = new RunConfiguration("Serve", "example.Serve", "", "--port 8080", "", "");
-        config.getWorkspaceState().setRunConfigurations(new java.util.ArrayList<>(java.util.List.of(old)));
+        config.getWorkspaceState().setRunConfigurations(new ArrayList<>(List.of(old)));
         Path root = dir.resolve("site");
         String[] open = {"c", "samples/debug/c/tally.c"};
         RunConfigurationsWindow window = FxTestSupport.callOnFx(() -> new RunConfigurationsWindow(
                 config,
                 () -> null,
-                () -> com.editora.run.RunConfigDefaults.forScript(open[0], root.resolve(open[1]), root),
-                () -> com.editora.run.RunConfigDefaults.blankOfType(open[0], root.resolve(open[1]), root),
+                () -> RunConfigDefaults.forScript(open[0], root.resolve(open[1]), root),
+                () -> RunConfigDefaults.blankOfType(open[0], root.resolve(open[1]), root),
                 () -> root,
                 () -> {}));
         FxTestSupport.runOnFx(() -> window.show(null, null));
@@ -627,8 +619,7 @@ class RunConfigurationsWindowFxTest {
         assertEquals(
                 tr("settings.runConfig.type.c"),
                 FxTestSupport.callOnFx(() -> type.getConverter().toString("c")));
-        javafx.scene.control.TextField target =
-                (javafx.scene.control.TextField) stage.getScene().lookup("#run-config-target");
+        TextField target = (TextField) stage.getScene().lookup("#run-config-target");
         assertTrue(FxTestSupport.callOnFx(target::isVisible), "the source file's row");
         assertEquals(tr("settings.runConfig.targetPromptSource"), FxTestSupport.callOnFx(target::getPromptText));
         assertTrue(
@@ -639,7 +630,7 @@ class RunConfigurationsWindowFxTest {
                 FxTestSupport.callOnFx(
                         () -> stage.getScene().lookup("#run-config-args").isVisible()),
                 "program arguments");
-        for (String hidden : java.util.List.of(
+        for (String hidden : List.of(
                 "#run-config-interpreter",
                 "#run-config-interpreter-options",
                 "#run-config-module",
@@ -700,16 +691,15 @@ class RunConfigurationsWindowFxTest {
 
         ConfigManager config = config(dir);
         config.getWorkspaceState()
-                .setRunConfigurations(java.util.List.of(
-                        new RunConfiguration("Deploy", "shell", "deploy.sh", "", "", "", "", "", "", "", "")));
+                .setRunConfigurations(
+                        List.of(new RunConfiguration("Deploy", "shell", "deploy.sh", "", "", "", "", "", "", "", "")));
         RunConfigurationsWindow window =
                 FxTestSupport.callOnFx(() -> new RunConfigurationsWindow(config, () -> null, () -> {}));
         FxTestSupport.runOnFx(() -> window.show("Deploy", null));
         Stage stage = FxTestSupport.field(window, "stage");
         @SuppressWarnings("unchecked")
         ComboBox<String> type = (ComboBox<String>) stage.getScene().lookup("#run-config-type");
-        assertEquals(
-                RunConfigurationsWindow.TYPES, FxTestSupport.callOnFx(() -> java.util.List.copyOf(type.getItems())));
+        assertEquals(RunConfigurationsWindow.TYPES, FxTestSupport.callOnFx(() -> List.copyOf(type.getItems())));
         FxTestSupport.runOnFx(() -> {
             stage.getScene().getRoot().applyCss();
             stage.getScene().getRoot().layout();
@@ -717,8 +707,7 @@ class RunConfigurationsWindowFxTest {
         assertEquals(
                 tr("settings.runConfig.type.shell"),
                 FxTestSupport.callOnFx(() -> type.getButtonCell().getText()));
-        javafx.scene.Node shell =
-                FxTestSupport.callOnFx(() -> type.getButtonCell().getGraphic());
+        Node shell = FxTestSupport.callOnFx(() -> type.getButtonCell().getGraphic());
         assertTrue(shell != null, "the box shows the selected type's glyph");
         FxTestSupport.runOnFx(() -> {
             type.setValue("npm");

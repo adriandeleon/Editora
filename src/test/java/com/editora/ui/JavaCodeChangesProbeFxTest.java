@@ -2,15 +2,19 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -113,7 +117,7 @@ class JavaCodeChangesProbeFxTest {
                 "jdtls to import the folder",
                 600,
                 () -> FxTestSupport.callOnFx(() -> {
-                    java.util.Map<String, Object> states =
+                    Map<String, Object> states =
                             FxTestSupport.field(FxTestSupport.field(lsp, "statusNarrator"), "states");
                     return states.values().stream()
                             .anyMatch(s -> FxTestSupport.<Boolean>field(s, "serviceReady")
@@ -129,8 +133,7 @@ class JavaCodeChangesProbeFxTest {
     }
 
     private static void await(Window w, String what, int tenths, Check check) throws Exception {
-        if (!com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.unchecked(check::holds), java.time.Duration.ofMillis(100L * tenths))) {
+        if (!Await.holdsWithin(FxTestSupport.unchecked(check::holds), Duration.ofMillis(100L * tenths))) {
             throw new AssertionError(what + " never happened; console:\n" + console(w));
         }
     }
@@ -152,12 +155,11 @@ class JavaCodeChangesProbeFxTest {
      */
     private static void stop(Window w, Path dir) throws Exception {
         FxTestSupport.runOnFx(w.dap()::stop);
-        com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.fxCondition(() -> !w.dap().isActive()), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(FxTestSupport.fxCondition(() -> !w.dap().isActive()), Duration.ofSeconds(10));
         w.fx().dispose();
         String path = dir.toString();
         // the process table is all there is to look at: no event says a process left the folder
-        com.editora.testkit.Await.holdsWithin(() -> !usingFolder(path), java.time.Duration.ofSeconds(30));
+        Await.holdsWithin(() -> !usingFolder(path), Duration.ofSeconds(30));
     }
 
     /** Whether a process this test started still names {@code path} on its command line. */
@@ -175,7 +177,7 @@ class JavaCodeChangesProbeFxTest {
      */
     private static DapModels.StackFrameInfo topFrame(Window w) throws Exception {
         DapModels.StackFrameInfo[] top = {null};
-        boolean found = com.editora.testkit.Await.holdsWithin(
+        boolean found = Await.holdsWithin(
                 FxTestSupport.unchecked(() -> {
                     await(w, "a stop", 300, () -> FxTestSupport.callOnFx(w.dap()::state) == DapManager.State.SUSPENDED);
                     CompletableFuture<List<DapModels.StackFrameInfo>> frames = new CompletableFuture<>();
@@ -184,7 +186,7 @@ class JavaCodeChangesProbeFxTest {
                     top[0] = list == null || list.isEmpty() ? null : list.get(0);
                     return top[0] != null;
                 }),
-                java.time.Duration.ofSeconds(30));
+                Duration.ofSeconds(30));
         if (!found) {
             throw new AssertionError("the stopped thread never had a frame; console:\n" + console(w));
         }
@@ -236,7 +238,7 @@ class JavaCodeChangesProbeFxTest {
             });
             await(w, "the change to be reported", 300, () -> console(w).contains(tr("debug.hcr.applied", "Main")));
             // The hint waits for the stack java-debug stops on after the replace (a second at most); with only main
-            // on old code it says the program must restart, else Restart Frame (review 3, B209).
+            // on old code it says the program must restart, else Restart Frame.
             await(
                     w,
                     "the old-code hint",
@@ -276,7 +278,7 @@ class JavaCodeChangesProbeFxTest {
                     "the picker",
                     100,
                     () -> (picker[0] = FxTestSupport.field(w.debug().javaCode, "smartStepPicker")) != null);
-            java.util.function.Consumer<DapModels.StepTarget> choose = FxTestSupport.field(picker[0], "onChoose");
+            Consumer<DapModels.StepTarget> choose = FxTestSupport.field(picker[0], "onChoose");
             DapModels.StepTarget add = targets.stream()
                     .filter(t -> t.label().startsWith("add"))
                     .findFirst()

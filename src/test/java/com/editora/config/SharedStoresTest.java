@@ -5,6 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+
+import javafx.collections.ListChangeListener;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -79,7 +82,7 @@ class SharedStoresTest {
     void historyWritesGoThroughTheSharedWriterNotTheCallingThread(@TempDir Path dir) throws Exception {
         SharedConfig shared = new SharedConfig(dir, false);
         // Hold the writer thread, as a slow disk would: add() must return without the file existing yet.
-        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
         shared.writer().afterBatchClaimedForTest = () -> {
             try {
                 release.await();
@@ -130,7 +133,7 @@ class SharedStoresTest {
         recents.add(dir.resolve("a.txt"));
         recents.add(dir.resolve("b.txt"));
         int[] events = {0};
-        recents.getList().addListener((javafx.collections.ListChangeListener<Path>) c -> events[0]++);
+        recents.getList().addListener((ListChangeListener<Path>) c -> events[0]++);
         recents.add(dir.resolve("a.txt")); // a move to the top: every window rebuilds its menu once, not twice
         assertEquals(1, events[0]);
         assertEquals(List.of(dir.resolve("a.txt"), dir.resolve("b.txt")), recents.getList());

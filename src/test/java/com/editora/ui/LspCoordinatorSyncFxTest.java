@@ -8,8 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.FakeLanguageServer;
+import com.editora.lsp.FormattingIndent;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
 import com.editora.testkit.Await;
@@ -86,10 +89,10 @@ class LspCoordinatorSyncFxTest {
     private static final class FakeOps extends LspOpsStub {
         boolean featureEnabled = true;
         /** The window's configuration (its trust list); null as in a window without one. */
-        com.editora.config.ConfigManager config;
+        ConfigManager config;
 
         @Override
-        public com.editora.config.ConfigManager config() {
+        public ConfigManager config() {
             return config;
         }
 
@@ -280,7 +283,7 @@ class LspCoordinatorSyncFxTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"A.java", "a.xml", "a.py"})
     void aLoadingShellOpensOnItsServerOnlyWithItsText(String name) throws Exception {
-        List<com.editora.lsp.FakeLanguageServer> fakes = LspTestHooks.useFakeSessions(manager);
+        List<FakeLanguageServer> fakes = LspTestHooks.useFakeSessions(manager);
         String text = switch (name) {
             case "A.java" -> "class A {\n  int x;\n}\n";
             case "a.xml" -> "<a>\n  <b/>\n</a>\n";
@@ -320,7 +323,7 @@ class LspCoordinatorSyncFxTest {
                 .toList();
         assertEquals(List.of(text), opened, "one didOpen, with the whole text");
         // The recorded indent also carries the text's final newline, which the HTML server is answered with.
-        assertEquals(new com.editora.lsp.FormattingIndent(2, true, null, null, null, true), manager.documentIndent(f));
+        assertEquals(new FormattingIndent(2, true, null, null, null, true), manager.documentIndent(f));
     }
 
     /** The indent a server is answered with follows the text: re-indented to tabs, it says tabs (B12). */
@@ -329,9 +332,7 @@ class LspCoordinatorSyncFxTest {
         EditorBuffer b = javaBuffer("A.java");
         FxTestSupport.runOnFx(() -> b.setContent("class A {\n  int x;\n}\n"));
         sync(b);
-        assertEquals(
-                new com.editora.lsp.FormattingIndent(2, true, null, null, null, true),
-                manager.documentIndent(b.getPath()));
+        assertEquals(new FormattingIndent(2, true, null, null, null, true), manager.documentIndent(b.getPath()));
 
         FxTestSupport.runOnFx(() -> b.setContent("class A {\n\tint x;\n}\n"));
         sync(b); // a settings apply or a tab switch; the debounced didChange does the same as the user types
@@ -339,7 +340,7 @@ class LspCoordinatorSyncFxTest {
         assertFalse(manager.documentIndent(b.getPath()).insertSpaces(), "now indented with a tab");
     }
 
-    /** jdtls keeps a large Java file up to 50,000 lines (Java review C16). */
+    /** jdtls keeps a large Java file up to 50,000 lines. */
     @Test
     void aLargeJavaFileKeepsItsServer() throws Exception {
         EditorBuffer b = javaBuffer("A.java");
@@ -478,8 +479,8 @@ class LspCoordinatorSyncFxTest {
             return x;
         });
 
-        // Only a pom in a trusted folder may reach lemminx-maven (XML/pom review 2, E1; see XmlFolderTrustFxTest).
-        ops.config = new com.editora.config.ConfigManager(root.resolve("config"));
+        // Only a pom in a trusted folder may reach lemminx-maven (see XmlFolderTrustFxTest).
+        ops.config = new ConfigManager(root.resolve("config"));
         ops.config.getTrustStore().trust(root);
 
         // Unprobed: no routing decision yet.
@@ -626,7 +627,7 @@ class LspCoordinatorSyncFxTest {
         assertFalse(manager.isManaged(b.getPath()), "back to plain text: the server lets it go");
     }
 
-    /** A Modula-2 {@code .mod} file is plain text, so it never reaches lemminx; a DTD module does (XML review 2 C13). */
+    /** A Modula-2 {@code .mod} file is plain text, so it never reaches lemminx; a DTD module does. */
     @Test
     void anAmbiguousXmlExtensionIsXmlOnlyByItsText() throws Exception {
         EditorBuffer modula = wiredBuffer("Lib.mod", "DEFINITION MODULE Lib;\nEND Lib.\n");

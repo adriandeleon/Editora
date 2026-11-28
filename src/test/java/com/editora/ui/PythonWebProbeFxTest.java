@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -9,16 +10,22 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.RunConfiguration;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -44,7 +51,7 @@ class PythonWebProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static final Path HOME = Path.of(System.getProperty("user.home"));
@@ -146,7 +153,7 @@ class PythonWebProbeFxTest {
                     return {"hi": name}
                 """);
         int port = freePort();
-        var saved = new com.editora.config.RunConfiguration(
+        var saved = new RunConfiguration(
                 "API",
                 "python-module",
                 "uvicorn",
@@ -221,14 +228,14 @@ class PythonWebProbeFxTest {
             stopsInTheView(debug, view, line, port, path, "first request");
             // The reloader starts a new server process when a file of the app changes; it is followed too. Edited
             // again until it does: a reloader that had not yet noted the file's time takes the edit for its start.
-            java.util.Set<String> before = call(() -> labels(debug));
+            Set<String> before = call(() -> labels(debug));
             Await.until(
                     () -> {
                         try {
                             Files.writeString(view, Files.readString(view) + "\n# edited\n");
                             return Await.holdsWithin(
                                     () -> call(() -> !before.containsAll(labels(debug))), Duration.ofSeconds(3));
-                        } catch (java.io.IOException | InterruptedException e) {
+                        } catch (IOException | InterruptedException e) {
                             throw new IllegalStateException(e);
                         }
                     },
@@ -265,7 +272,7 @@ class PythonWebProbeFxTest {
                                 .build();
                         return http.send(get, HttpResponse.BodyHandlers.ofString())
                                 .body();
-                    } catch (java.io.IOException e) {
+                    } catch (IOException e) {
                         if (System.nanoTime() > until) {
                             throw new IllegalStateException(e);
                         }
@@ -295,13 +302,13 @@ class PythonWebProbeFxTest {
         assertEquals(view, top.file(), when + ": " + top);
         assertEquals(line - 1, top.line(), when + " (0-based)");
         FxTestSupport.runOnFx(() -> stopped.dap.resume());
-        String body = answer.get(60, java.util.concurrent.TimeUnit.SECONDS);
+        String body = answer.get(60, TimeUnit.SECONDS);
         assertTrue(body.contains("hi"), when + ": the view answered: " + body);
     }
 
     /** The names of the window's debug sessions ("Subprocess 1234" for each server process). */
-    private static java.util.Set<String> labels(DebugCoordinator debug) {
-        return debug.sessions().all().stream().map(x -> x.sessionLabel).collect(java.util.stream.Collectors.toSet());
+    private static Set<String> labels(DebugCoordinator debug) {
+        return debug.sessions().all().stream().map(x -> x.sessionLabel).collect(Collectors.toSet());
     }
 
     private static String tail(DebugSession session) {
@@ -310,8 +317,7 @@ class PythonWebProbeFxTest {
         }
         String text;
         try {
-            text = FxTestSupport.<org.fxmisc.richtext.CodeArea>field(session.panel, "console")
-                    .getText();
+            text = FxTestSupport.<CodeArea>field(session.panel, "console").getText();
         } catch (Exception e) {
             return e.toString();
         }

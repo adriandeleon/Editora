@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The ESLint setup ({@link JsTools#eslint}) last found for each folder, so the check after a pause in typing does not
- * walk the folders for the configuration and the installed ESLint again every time (perf review 2026-11-23 L3). A
+ * walk the folders for the configuration and the installed ESLint again every time. A
  * check that may follow a change on disk — a tab shown, a save, a settings or trust change, Fix All — looks again and
  * keeps what it finds; a typing pause takes an answer at most {@link #FRESH_NANOS} old. Blocking: off the FX thread.
  */

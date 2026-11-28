@@ -11,6 +11,11 @@ import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 
 import com.editora.text.LspDiagnostic;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticSeverity;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -258,8 +263,7 @@ class LspManagerLifecycleFxTest {
         manager.openDocument(f, root, "java", "class A {}");
 
         sessions.get(0)
-                .publishDiagnostics(new org.eclipse.lsp4j.PublishDiagnosticsParams(
-                        f.toUri().toString(), List.of(diagnostic("boom"))));
+                .publishDiagnostics(new PublishDiagnosticsParams(f.toUri().toString(), List.of(diagnostic("boom"))));
         drainFx();
 
         assertFalse(diagnosticFiles.isEmpty(), "the diagnostics callback should have fired");
@@ -276,7 +280,7 @@ class LspManagerLifecycleFxTest {
         int before = diagnosticFiles.size();
 
         sessions.get(0)
-                .publishDiagnostics(new org.eclipse.lsp4j.PublishDiagnosticsParams(
+                .publishDiagnostics(new PublishDiagnosticsParams(
                         "jdt://contents/rt.jar/java.lang/String.class", List.of(diagnostic("lib"))));
         drainFx();
 
@@ -292,8 +296,7 @@ class LspManagerLifecycleFxTest {
         manager.shutdownAll();
         int before = diagnosticFiles.size();
 
-        s.publishDiagnostics(
-                new org.eclipse.lsp4j.PublishDiagnosticsParams(f.toUri().toString(), List.of(diagnostic("late"))));
+        s.publishDiagnostics(new PublishDiagnosticsParams(f.toUri().toString(), List.of(diagnostic("late"))));
         drainFx();
 
         assertEquals(before, diagnosticFiles.size(), "a disposed session must go quiet");
@@ -345,12 +348,11 @@ class LspManagerLifecycleFxTest {
         assertEquals(1, fakes.get(0).watchedFiles.size(), "a change outside the root must not be forwarded");
     }
 
-    private static org.eclipse.lsp4j.Diagnostic diagnostic(String message) {
-        var d = new org.eclipse.lsp4j.Diagnostic();
-        d.setRange(new org.eclipse.lsp4j.Range(
-                new org.eclipse.lsp4j.Position(0, 0), new org.eclipse.lsp4j.Position(0, 1)));
+    private static Diagnostic diagnostic(String message) {
+        var d = new Diagnostic();
+        d.setRange(new Range(new Position(0, 0), new Position(0, 1)));
         d.setMessage(message);
-        d.setSeverity(org.eclipse.lsp4j.DiagnosticSeverity.Error);
+        d.setSeverity(DiagnosticSeverity.Error);
         return d;
     }
 }

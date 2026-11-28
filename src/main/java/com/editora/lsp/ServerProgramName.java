@@ -8,7 +8,7 @@ import java.util.Set;
  * The program a server command runs, as the status bar's "LSP:" segment and the progress lines name it. The first
  * word was taken as it was, so a command run through a wrapper named the wrapper: {@code env NODE_OPTIONS=…
  * typescript-language-server --stdio} read "LSP: env" and "env: Loaded and ready", {@code npx
- * typescript-language-server --stdio} read "npx" (JS review B114). The word naming the server's default program
+ * typescript-language-server --stdio} read "npx". The word naming the server's default program
  * wins wherever it is; otherwise leading wrappers, their options and {@code NAME=value} settings are skipped. Pure.
  */
 public final class ServerProgramName {

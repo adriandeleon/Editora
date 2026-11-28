@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** What a build-file watcher covers: its own folders, not a build's output (thirteenth review CK3). */
+/** What a build-file watcher covers: its own folders, not a build's output. */
 class RootWatcherTest {
 
     @Test
@@ -33,7 +33,7 @@ class RootWatcherTest {
             assertFalse(w.watches(root.resolve("elsewhere")), "a folder never registered");
         }
     }
-    /** A folder the project's {@code .gitignore} files leave out is not watched, at any depth (Bash review B16). */
+    /** A folder the project's {@code .gitignore} files leave out is not watched, at any depth. */
     @Test
     void foldersTheGitignoreLeavesOutAreNotWatched(@TempDir Path dir) throws Exception {
         Path root = dir.toAbsolutePath().normalize();

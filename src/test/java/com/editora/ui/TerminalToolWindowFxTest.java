@@ -1,10 +1,18 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+
+import javafx.scene.control.Tab;
 
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
+import com.editora.editor.EditorBuffer;
+import com.editora.terminal.ProcessCwd;
 import com.editora.terminal.RunningProgram;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -56,8 +64,7 @@ class TerminalToolWindowFxTest {
                     "hiding the window keeps its shells");
 
             // Open Terminal Here on a folder: a new tab whose shell starts there.
-            java.nio.file.Path folder =
-                    java.nio.file.Files.createTempDirectory("editora-open-here").toRealPath();
+            Path folder = Files.createTempDirectory("editora-open-here").toRealPath();
             try {
                 FxTestSupport.runOnFx(() -> fx.controller.openTerminalAt(folder, true, true));
                 assertTrue(FxTestSupport.callOnFx(() -> toolWindows.isOpen(window)), "it shows the tool window");
@@ -68,10 +75,8 @@ class TerminalToolWindowFxTest {
                         "the shell started (off the FX thread)");
                 long shell = FxTestSupport.callOnFx(
                         () -> terminals.panel().activeView().getSession().pid());
-                if (com.editora.terminal.ProcessCwd.isSupported()) {
-                    assertEquals(
-                            folder.toString(),
-                            com.editora.terminal.ProcessCwd.of(shell).orElse(""));
+                if (ProcessCwd.isSupported()) {
+                    assertEquals(folder.toString(), ProcessCwd.of(shell).orElse(""));
                 }
             } finally {
                 // Deleted once its shell has ended, below: Windows cannot delete a process's working folder.
@@ -79,16 +84,16 @@ class TerminalToolWindowFxTest {
             }
 
             // A file:line:col clicked in a terminal opens in the editor at that place (1-based on the wire).
-            java.nio.file.Path source = java.nio.file.Files.createTempFile("editora-link", ".txt");
+            Path source = Files.createTempFile("editora-link", ".txt");
             try {
-                java.nio.file.Files.writeString(source, "one\ntwo\nthree words here\n");
+                Files.writeString(source, "one\ntwo\nthree words here\n");
                 FxTestSupport.runOnFx(() -> terminals.panel().linkActions().openFile(source, 3, 7));
                 int[][] seen = new int[1][];
                 Await.holdsWithin(
                         () -> {
                             try {
                                 seen[0] = FxTestSupport.callOnFx(() -> {
-                                    com.editora.editor.EditorBuffer b = fx.controller.activeBuffer();
+                                    EditorBuffer b = fx.controller.activeBuffer();
                                     return b == null || !source.equals(b.getPath())
                                             ? null
                                             : new int[] {
@@ -107,7 +112,7 @@ class TerminalToolWindowFxTest {
                 assertEquals(2, at[0], "line 3");
                 assertEquals(6, at[1], "column 7");
             } finally {
-                java.nio.file.Files.deleteIfExists(source);
+                Files.deleteIfExists(source);
             }
 
             // Every tab's shell, not only the active one's, ends with the window.
@@ -115,7 +120,7 @@ class TerminalToolWindowFxTest {
                     () -> FxTestSupport.callOnFx(
                             () -> terminals.panel().viewsForTest().size() == 3),
                     "all three shells");
-            java.util.List<Long> pids = FxTestSupport.callOnFx(() -> terminals.panel().viewsForTest().stream()
+            List<Long> pids = FxTestSupport.callOnFx(() -> terminals.panel().viewsForTest().stream()
                     .map(v -> v.getSession().pid())
                     .toList());
             assertEquals(3, pids.size());
@@ -127,7 +132,7 @@ class TerminalToolWindowFxTest {
                 }
                 assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false), "shell " + pid + " ended");
             }
-            java.nio.file.Files.deleteIfExists(folder);
+            Files.deleteIfExists(folder);
         }
     }
 
@@ -168,7 +173,7 @@ class TerminalToolWindowFxTest {
 
             // Find, with the keyboard in a terminal in the editor, opens over it and leaves the tool window shut.
             FxTestSupport.runOnFx(() -> registry.run("terminal.moveToEditor"));
-            javafx.scene.control.Tab moved = FxTestSupport.callOnFx(
+            Tab moved = FxTestSupport.callOnFx(
                     () -> terminals.panel().editorTabsForTest().getFirst());
             await(
                     () -> FxTestSupport.callOnFx(() -> terminals.panel().currentTab() == moved),
@@ -266,7 +271,7 @@ class TerminalToolWindowFxTest {
                 "the shell to reach its prompt");
     }
 
-    private static void await(java.util.concurrent.Callable<Boolean> condition, String what) throws Exception {
+    private static void await(Callable<Boolean> condition, String what) throws Exception {
         Await.until(
                 () -> {
                     try {

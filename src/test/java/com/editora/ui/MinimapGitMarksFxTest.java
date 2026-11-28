@@ -1,10 +1,13 @@
 package com.editora.ui;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.image.WritableImage;
@@ -109,12 +112,12 @@ class MinimapGitMarksFxTest {
         FxTestSupport.drainFx();
         OnFx.untilEditsSettled(buffer);
         OnFx.until(
-                () -> FxTestSupport.<javafx.animation.PauseTransition>field(minimap, "pacedRender")
+                () -> FxTestSupport.<PauseTransition>field(minimap, "pacedRender")
                                         .getStatus()
-                                != javafx.animation.Animation.Status.RUNNING
-                        && FxTestSupport.<javafx.animation.PauseTransition>field(minimap, "resizeRender")
+                                != Animation.Status.RUNNING
+                        && FxTestSupport.<PauseTransition>field(minimap, "resizeRender")
                                         .getStatus()
-                                != javafx.animation.Animation.Status.RUNNING
+                                != Animation.Status.RUNNING
                         && !FxTestSupport.<Boolean>field(minimap, "renderPending")
                         && !FxTestSupport.<Boolean>field(minimap, "redrawPending"),
                 "the minimap's render to run");
@@ -126,6 +129,6 @@ class MinimapGitMarksFxTest {
         OnFx.until(
                 () -> FxTestSupport.field(minimap, "contentImage") != null,
                 "the minimap to render",
-                java.time.Duration.ofSeconds(5));
+                Duration.ofSeconds(5));
     }
 }

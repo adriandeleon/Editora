@@ -5,11 +5,13 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
+import com.editora.i18n.Messages;
 import com.editora.run.NodeRuntimes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,7 +30,7 @@ class NodeRunLauncherHostTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     @Test
@@ -52,9 +54,7 @@ class NodeRunLauncherHostTest {
     private static Supplier<List<String>> listing(AtomicInteger asked, String... versions) {
         return () -> {
             asked.incrementAndGet();
-            return java.util.Arrays.stream(versions)
-                    .map(v -> NVM + v + "/bin/node")
-                    .toList();
+            return Arrays.stream(versions).map(v -> NVM + v + "/bin/node").toList();
         };
     }
 

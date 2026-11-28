@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Labeled;
 
@@ -21,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The first-run update question (HN dry run, 2026-11-27): the check used to run on the first launch, before it could
+ * The first-run update question: the check used to run on the first launch, before it could
  * be turned off. While it is unanswered the Welcome page asks, Check Daily or Don't Check, and an answer hides it.
  */
 @Tag("fx")
@@ -53,7 +54,7 @@ class WelcomeUpdateCardFxTest {
 
     private static void show(WelcomePane pane) {
         if (pane.getScene() == null) {
-            new javafx.scene.Scene(pane, 1200, 900);
+            new Scene(pane, 1200, 900);
         }
         pane.refresh();
         pane.applyCss();

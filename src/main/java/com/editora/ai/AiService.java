@@ -1,8 +1,10 @@
 package com.editora.ai;
 
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
@@ -64,7 +66,7 @@ public final class AiService {
             String system,
             String user,
             Callbacks cb) {
-        generate(provider, endpoint, apiKey, model, system, user, AiRequests.MAX_TOKENS, java.util.List.of(), cb);
+        generate(provider, endpoint, apiKey, model, system, user, AiRequests.MAX_TOKENS, List.of(), cb);
     }
 
     /** The full form: an explicit output cap + stop sequences (inline completion stops at end-of-line). */
@@ -76,7 +78,7 @@ public final class AiService {
             String system,
             String user,
             int maxTokens,
-            java.util.List<String> stopSequences,
+            List<String> stopSequences,
             Callbacks cb) {
         long gen = generation.incrementAndGet();
         exec.submit(() -> client.stream(
@@ -109,7 +111,7 @@ public final class AiService {
     }
 
     /** Codex actions reuse the adapter command and login, but own a fresh text-only session. */
-    public void generateCodex(java.util.List<String> command, String model, String system, String user, Callbacks cb) {
+    public void generateCodex(List<String> command, String model, String system, String user, Callbacks cb) {
         long gen = generation.incrementAndGet();
         exec.submit(() -> new CodexAiClient()
                 .run(
@@ -143,7 +145,7 @@ public final class AiService {
     }
 
     /** Checks Codex startup/authentication/model without spending a generation or interrupting an action. */
-    public void pingCodex(java.util.List<String> command, String model, java.util.function.Consumer<Ping> cb) {
+    public void pingCodex(List<String> command, String model, Consumer<Ping> cb) {
         exec.submit(() -> new CodexAiClient()
                 .run(
                         command,
@@ -176,8 +178,7 @@ public final class AiService {
      * Settings green/red health check. Never touches the generation counter, so it can't cancel (or be
      * cancelled by) a real generation; the result is posted to the FX thread exactly once.
      */
-    public void ping(
-            AiProvider provider, String endpoint, String apiKey, String model, java.util.function.Consumer<Ping> cb) {
+    public void ping(AiProvider provider, String endpoint, String apiKey, String model, Consumer<Ping> cb) {
         exec.submit(() -> {
             String error = client.check(
                     provider, endpoint, apiKey, AiRequests.pingRequest(mapper, provider, model), AiClient.PING_TIMEOUT);

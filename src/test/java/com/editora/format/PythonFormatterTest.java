@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import com.editora.i18n.Messages;
+import com.editora.run.PythonInterpreters;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,7 +29,7 @@ class PythonFormatterTest {
 
     @BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static Optional<String> none(String name) {
@@ -128,7 +130,7 @@ class PythonFormatterTest {
     /** A real run: the buffer's text goes in on stdin, the formatter's stdout is the result. */
     @Test
     void aRealRunPipesTheTextThrough() throws Exception {
-        assumeTrue(!com.editora.run.PythonInterpreters.isWindows(), "POSIX stand-in formatter");
+        assumeTrue(!PythonInterpreters.isWindows(), "POSIX stand-in formatter");
         Path ruff = dir.resolve(".venv/bin/ruff");
         Files.createDirectories(ruff.getParent());
         // Stands in for `ruff format`: checks its arguments, then spaces the one assignment it is given.
@@ -143,7 +145,7 @@ class PythonFormatterTest {
     /** A real run of a stand-in Black that skips the file (force-exclude): nothing printed, exit 0, no result. */
     @Test
     void aRealRunThatPrintsNothingIsNotASuccess() throws Exception {
-        assumeTrue(!com.editora.run.PythonInterpreters.isWindows(), "POSIX stand-in formatter");
+        assumeTrue(!PythonInterpreters.isWindows(), "POSIX stand-in formatter");
         Path black = dir.resolve(".venv/bin/black");
         Files.createDirectories(black.getParent());
         Files.writeString(black, "#!/bin/sh\ncat >/dev/null\nexit 0\n");

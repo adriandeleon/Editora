@@ -1,6 +1,9 @@
 package com.editora.markdown;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -41,7 +44,7 @@ final class MarkdownLintDirectives {
 
     private final Set<String>[] perLine;
     /** The {@code configure-file} objects of the document, in order (their rule options refine the project's). */
-    private final java.util.List<MarkdownLintConfig.Parsed> configured = new java.util.ArrayList<>();
+    private final List<MarkdownLintConfig.Parsed> configured = new ArrayList<>();
 
     @SuppressWarnings("unchecked")
     private MarkdownLintDirectives(int lineCount) {
@@ -90,7 +93,7 @@ final class MarkdownLintDirectives {
         // Sets are shared between lines and replaced (never mutated) when a directive changes them.
         Set<String> region = Set.copyOf(initial);
         if (!any) {
-            java.util.Arrays.fill(d.perLine, region);
+            Arrays.fill(d.perLine, region);
             return d;
         }
         Set<String> captured = region;

@@ -1,22 +1,31 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
+import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
+import javafx.stage.Stage;
 
 import com.editora.config.HttpResponseHistory;
 import com.editora.config.Settings;
@@ -27,7 +36,9 @@ import com.editora.http.HttpResult;
 import com.editora.http.HttpScripts;
 import com.editora.http.HttpTests;
 import com.editora.http.NodeResponseScripts;
+import com.editora.i18n.Messages;
 import com.editora.process.ProcessRunner;
+import com.editora.testkit.Await;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -78,7 +89,7 @@ class HttpResponseHandlersFxTest {
     @BeforeEach
     void setUp() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -111,7 +122,7 @@ class HttpResponseHandlersFxTest {
         FxTestSupport.runOnFx(() -> buffers.forEach(EditorBuffer::dispose));
     }
 
-    private static void reply(com.sun.net.httpserver.HttpExchange ex, String json) throws java.io.IOException {
+    private static void reply(com.sun.net.httpserver.HttpExchange ex, String json) throws IOException {
         ex.getRequestBody().readAllBytes();
         byte[] body = json.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().add("Content-Type", "application/json");
@@ -152,9 +163,8 @@ class HttpResponseHandlersFxTest {
             coordinator.runFile();
         });
         FxTestSupport.drainFx();
-        boolean ended = com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.fxCondition(() -> coordinator.idleForTest(b)),
-                java.time.Duration.ofSeconds(WAIT_SECONDS));
+        boolean ended = Await.holdsWithin(
+                FxTestSupport.fxCondition(() -> coordinator.idleForTest(b)), Duration.ofSeconds(WAIT_SECONDS));
         assertTrue(ended, "the run never ended; the server got " + hits);
         FxTestSupport.drainFx();
     }
@@ -216,9 +226,9 @@ class HttpResponseHandlersFxTest {
         for (double width : new double[] {900, 120}) {
             HttpClientPanel p =
                     FxTestSupport.callOnFx(() -> new HttpClientPanel(null, e -> {}, e -> {}, "monospace", 12));
-            javafx.stage.Stage stage = FxTestSupport.callOnFx(() -> {
-                javafx.stage.Stage st = new javafx.stage.Stage();
-                st.setScene(new javafx.scene.Scene(p, width, 400));
+            Stage stage = FxTestSupport.callOnFx(() -> {
+                Stage st = new Stage();
+                st.setScene(new Scene(p, width, 400));
                 st.show();
                 return st;
             });
@@ -226,9 +236,9 @@ class HttpResponseHandlersFxTest {
                 FxTestSupport.drainFx();
                 FxTestSupport.runOnFx(() -> p.showEntries(List.of(HttpHistoryEntry.of(ex))));
                 String want = width > 500 ? tr("httppanel.tab.tests") + " 2/2" : "2/2";
-                boolean shown = com.editora.testkit.Await.holdsWithin(
+                boolean shown = Await.holdsWithin(
                         FxTestSupport.fxCondition(() -> want.equals(p.tabTextForTest(HttpResponseTab.TESTS))),
-                        java.time.Duration.ofSeconds(WAIT_SECONDS));
+                        Duration.ofSeconds(WAIT_SECONDS));
                 assertTrue(
                         shown, width + " px: " + FxTestSupport.callOnFx(() -> p.tabTextForTest(HttpResponseTab.TESTS)));
                 assertEquals(
@@ -403,7 +413,7 @@ class HttpResponseHandlersFxTest {
         assertEquals(List.of(), hits, "nothing was sent");
         HttpClientPanel p = panel(b);
         assertEquals(
-                com.editora.i18n.Messages.tr("httppanel.notSent"),
+                Messages.tr("httppanel.notSent"),
                 FxTestSupport.callOnFx(() -> p.controlsForTest().statusLabel().getText()));
         String error =
                 FxTestSupport.callOnFx(() -> p.getSelectedExchange().result().error());
@@ -416,20 +426,17 @@ class HttpResponseHandlersFxTest {
         EditorBuffer plain = httpBuffer(dir.resolve("plain.http"), "GET " + url("/login") + "\n");
         host.statuses.clear();
         FxTestSupport.runOnFx(coordinator::debugRequestAtCaret);
-        assertEquals(
-                com.editora.i18n.Messages.tr("status.http.debugNoScript"), host.statuses.poll(10, TimeUnit.SECONDS));
+        assertEquals(Messages.tr("status.http.debugNoScript"), host.statuses.poll(10, TimeUnit.SECONDS));
         EditorBuffer scripted =
                 httpBuffer(dir.resolve("api.http"), "GET " + url("/login") + "\n\n> {% client.log(1) %}\n");
         FxTestSupport.runOnFx(() -> host.active = scripted);
         host.statuses.clear();
         FxTestSupport.runOnFx(coordinator::debugRequestAtCaret);
-        assertEquals(
-                com.editora.i18n.Messages.tr("status.http.debugUnavailable"), host.statuses.poll(10, TimeUnit.SECONDS));
+        assertEquals(Messages.tr("status.http.debugUnavailable"), host.statuses.poll(10, TimeUnit.SECONDS));
         host.settings.setHttpScriptsEnabled(false);
         host.statuses.clear();
         FxTestSupport.runOnFx(coordinator::debugRequestAtCaret);
-        assertEquals(
-                com.editora.i18n.Messages.tr("status.http.debugScriptsOff"), host.statuses.poll(10, TimeUnit.SECONDS));
+        assertEquals(Messages.tr("status.http.debugScriptsOff"), host.statuses.poll(10, TimeUnit.SECONDS));
         assertEquals(List.of(), hits, "nothing was sent");
         assertTrue(plain != null);
     }
@@ -438,9 +445,8 @@ class HttpResponseHandlersFxTest {
     void debugRequestHandsEachScriptsInspectorToTheDebugger(@TempDir Path dir) throws Exception {
         assumeTrue(nodeAvailable(), "node is not installed");
         ops.trust = true;
-        java.util.concurrent.BlockingQueue<String> attached = new java.util.concurrent.LinkedBlockingQueue<>();
-        java.util.concurrent.atomic.AtomicReference<String> unguardedSeen =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        BlockingQueue<String> attached = new LinkedBlockingQueue<>();
+        AtomicReference<String> unguardedSeen = new AtomicReference<>();
         ops.debugger = (port, label, shim, unguarded) -> {
             unguardedSeen.set(String.valueOf(unguarded));
             attached.add(port + " " + label + " " + shim.getFileName());
@@ -464,7 +470,7 @@ class HttpResponseHandlersFxTest {
         assertTrue(FxTestSupport.callOnFx(() -> coordinator.isRunningForTest(b)), "waiting for its debugger");
         FxTestSupport.runOnFx(() -> coordinator.cancelRun(b)); // nobody attaches here: Cancel ends it
         FxTestSupport.awaitFxCondition(
-                () -> coordinator.idleForTest(b), "the run to end", java.time.Duration.ofSeconds(WAIT_SECONDS));
+                () -> coordinator.idleForTest(b), "the run to end", Duration.ofSeconds(WAIT_SECONDS));
         assertEquals(List.of("login"), hits, "the request itself went out");
     }
 
@@ -485,11 +491,10 @@ class HttpResponseHandlersFxTest {
         HttpResult r = HttpFixtures.text(200, List.of(), "{}", "application/json", 3, 2, null)
                 .withTests(failed, List.of());
         HttpExchange ex = HttpFixtures.exchange("GET http://h/", "GET", "http://h/", List.of(), "", r);
-        HttpHistoryCell cell = FxTestSupport.callOnFx(() -> new HttpHistoryCell(java.time.ZoneId.of("UTC")));
+        HttpHistoryCell cell = FxTestSupport.callOnFx(() -> new HttpHistoryCell(ZoneId.of("UTC")));
         String mark = FxTestSupport.callOnFx(() -> {
             cell.updateItem(HttpHistoryEntry.of(ex), false);
-            javafx.scene.control.Label l = (javafx.scene.control.Label)
-                    ((javafx.scene.layout.HBox) cell.getGraphic()).getChildren().get(1);
+            Label l = (Label) ((HBox) cell.getGraphic()).getChildren().get(1);
             return l.isVisible() ? l.getText() + " " + l.getStyleClass() : "hidden";
         });
         assertTrue(mark.startsWith("✗ "), mark);
@@ -554,10 +559,10 @@ class HttpResponseHandlersFxTest {
         volatile boolean trust;
         final AtomicInteger scriptAsks = new AtomicInteger();
 
-        volatile com.editora.http.NodeResponseScripts.Debugger debugger;
+        volatile NodeResponseScripts.Debugger debugger;
 
         @Override
-        public com.editora.http.NodeResponseScripts.Debugger scriptDebugger() {
+        public NodeResponseScripts.Debugger scriptDebugger() {
             return debugger;
         }
 

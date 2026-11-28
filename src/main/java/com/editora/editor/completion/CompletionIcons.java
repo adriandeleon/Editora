@@ -9,6 +9,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.shape.SVGPath;
 
 import com.editora.completion.CompletionIconKind;
+import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -107,7 +108,7 @@ final class CompletionIcons {
         SVGPath svg = new SVGPath();
         svg.setContent(content);
         svg.getStyleClass().add("toolbar-icon");
-        com.editora.editor.UiZoom.scale(svg, ICON_SCALE);
+        UiZoom.scale(svg, ICON_SCALE);
         return new Group(svg);
     }
 

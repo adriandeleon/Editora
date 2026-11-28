@@ -1,10 +1,14 @@
 package com.editora.ui;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 
+import javafx.scene.control.Tab;
+
 import com.editora.editor.EditorBuffer;
+import com.editora.git.BlameIgnoreRevs;
 import com.editora.git.GitFormat;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -240,8 +244,7 @@ class GitBlameOptionsFxTest {
                 repo.git("config", "--file", global.toString(), "-z", "--list").text();
 
         Path copy = dir.resolve("copy.config");
-        Files.writeString(
-                copy, com.editora.git.BlameIgnoreRevs.globalConfigWithoutIgnoreRevs(listed, repo.root.toString()));
+        Files.writeString(copy, BlameIgnoreRevs.globalConfigWithoutIgnoreRevs(listed, repo.root.toString()));
 
         String expected = listed.replace("blame.ignorerevsfile\n.git-blame-ignore-revs\u0000", "") + "safe.directory\n"
                 + repo.root + "\u0000";
@@ -261,12 +264,12 @@ class GitBlameOptionsFxTest {
         Process process = builder.start();
         process.getOutputStream().close();
         byte[] out = process.getInputStream().readAllBytes();
-        String err = new String(process.getErrorStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String err = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
         return new GitTestRepo.Output(process.waitFor(), out, err);
     }
 
-    private static javafx.scene.control.Tab tabOf(GitFeatureFx w, EditorBuffer buffer) {
-        for (javafx.scene.control.Tab tab : w.area.tabs()) {
+    private static Tab tabOf(GitFeatureFx w, EditorBuffer buffer) {
+        for (Tab tab : w.area.tabs()) {
             if (tab.getUserData() == buffer) {
                 return tab;
             }

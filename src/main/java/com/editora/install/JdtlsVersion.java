@@ -1,7 +1,9 @@
 package com.editora.install;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -14,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>An install is idempotent on the folder, not on the version: a user who installed jdtls before the pin was
  * bumped kept that server for good — a pre-release 1.61 snapshot here — while Editora's jdtls behaviour is
- * measured against the pinned build (Java review D8). Doctor names the version, and an older install of
+ * measured against the pinned build. Doctor names the version, and an older install of
  * Editora's own counts as missing, so Install replaces it.
  */
 public record JdtlsVersion(int major, int minor, int patch, long build) implements Comparable<JdtlsVersion> {
@@ -61,11 +63,11 @@ public record JdtlsVersion(int major, int minor, int patch, long build) implemen
             }
             try (Stream<Path> plugins = Files.list(dir.resolve("plugins"))) {
                 return plugins.map(p -> ofBundle(p.getFileName().toString()))
-                        .filter(java.util.Objects::nonNull)
+                        .filter(Objects::nonNull)
                         .max(JdtlsVersion::compareTo)
                         .orElse(null);
             }
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }

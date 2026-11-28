@@ -1,11 +1,13 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import javafx.application.Platform;
@@ -19,6 +21,9 @@ import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.FlowPane;
@@ -273,11 +278,11 @@ public final class WelcomePane extends Region implements TabContent {
     /** A small app logo for the Welcome tab header (null if the icon resource is missing). */
     @Override
     public @Nullable Node icon() {
-        javafx.scene.image.Image image = AppIcons.icon(16);
+        Image image = AppIcons.icon(16);
         if (image == null) {
             return null;
         }
-        javafx.scene.image.ImageView view = new javafx.scene.image.ImageView(image);
+        ImageView view = new ImageView(image);
         UiZoom.follow(view, () -> {
             view.setFitWidth(UiZoom.px(14));
             view.setFitHeight(UiZoom.px(14));
@@ -308,7 +313,7 @@ public final class WelcomePane extends Region implements TabContent {
 
     /**
      * Takes the focus itself, with its recents current, as the tab left when the last file tab closes: handing it to
-     * the first recent entry, drawn with no focus ring, let a Space open that file (eleventh review AP1).
+     * the first recent entry, drawn with no focus ring, let a Space open that file.
      */
     void focusPage() {
         refresh();
@@ -421,8 +426,8 @@ public final class WelcomePane extends Region implements TabContent {
      */
     private final RecentFilesCheck fileCheck = new RecentFilesCheck();
 
-    private final RecentFilesCheck rootCheck = new RecentFilesCheck(
-            Thread::startVirtualThread, javafx.application.Platform::runLater, java.nio.file.Files::isDirectory);
+    private final RecentFilesCheck rootCheck =
+            new RecentFilesCheck(Thread::startVirtualThread, Platform::runLater, Files::isDirectory);
 
     private void revalidateOnDisk() {
         if (recentFiles != null) {
@@ -533,7 +538,7 @@ public final class WelcomePane extends Region implements TabContent {
         copy.setOnAction(e -> {
             ClipboardContent cc = new ClipboardContent();
             cc.putString(pathText);
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+            Clipboard.getSystemClipboard().setContent(cc);
         });
         menu.getItems().add(copy);
         Consumer<Path> remover = onRemoveRecent;
@@ -598,7 +603,7 @@ public final class WelcomePane extends Region implements TabContent {
      * built when it is first shown, except the first {@link #NUMBERED_ENTRIES}: the number keys open the first nine
      * entries of the page, in page order, so those rows are numbered as they always were.
      */
-    private <T> void addCollapsed(VBox box, List<T> items, java.util.function.Function<T, Node> rowOf) {
+    private <T> void addCollapsed(VBox box, List<T> items, Function<T, Node> rowOf) {
         List<T> listed = ListCap.head(items, MAX_LISTED);
         List<Node> built = new ArrayList<>();
         int eager = Math.min(listed.size(), Math.max(COLLAPSED_RECENT_LIMIT, NUMBERED_ENTRIES));
@@ -677,7 +682,7 @@ public final class WelcomePane extends Region implements TabContent {
     /**
      * Which keys the user's fingers know, asked once: a button per keymap and a link that keeps the active one. The
      * default keymap is Emacs, and a newcomer from IntelliJ or VS Code met C-x C-f on this page before finding the
-     * Keymap row below it (r/JavaFX dry run, 2026-11-27).
+     * Keymap row below it.
      */
     private Node keymapCard() {
         Label title = new Label(tr("welcome.keymapCard.title"));
@@ -848,11 +853,11 @@ public final class WelcomePane extends Region implements TabContent {
     }
 
     private @Nullable Node logo() {
-        javafx.scene.image.Image image = AppIcons.icon(128);
+        Image image = AppIcons.icon(128);
         if (image == null) {
             return null;
         }
-        javafx.scene.image.ImageView view = new javafx.scene.image.ImageView(image);
+        ImageView view = new ImageView(image);
         view.setFitWidth(UiZoom.px(64 * zoom));
         view.setFitHeight(UiZoom.px(64 * zoom));
         view.setPreserveRatio(true);
@@ -888,7 +893,7 @@ public final class WelcomePane extends Region implements TabContent {
     /**
      * The commands whose chord Open File shows when File: Open… has none: Find File, then Go to File — IntelliJ's
      * Ctrl+Shift+N, which opens Find File in a window with no project. With the IntelliJ keymap the row showed no
-     * chord at all once Ctrl+Shift+N became Go to File (r/JavaFX re-review, 2026-11-27).
+     * chord at all once Ctrl+Shift+N became Go to File.
      */
     static final String[] OPEN_FILE_CHORDS = {"file.find", "nav.gotoFile"};
 

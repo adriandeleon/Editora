@@ -2,20 +2,34 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
+import javafx.geometry.Bounds;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.control.skin.VirtualFlow;
+import javafx.scene.input.ContextMenuEvent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
+import javafx.stage.Stage;
 
 import com.editora.editor.ControlNames;
+import com.editora.git.GitOperation;
 import com.editora.git.GitStatus;
 import com.editora.git.GitStatus.FileEntry;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -52,7 +66,7 @@ class GitPanelFxTest {
         public void stageAll() {}
 
         @Override
-        public void commit(String message, java.util.function.Consumer<Boolean> onDone) {}
+        public void commit(String message, Consumer<Boolean> onDone) {}
 
         @Override
         public void push() {}
@@ -130,7 +144,7 @@ class GitPanelFxTest {
         Recording rec = new Recording();
         GitPanel p = FxTestSupport.callOnFx(() -> new GitPanel(rec));
         FxTestSupport.runOnFx(() -> p.setStatus(new GitStatus(true, "master", "origin/master", 2, 0, List.of())));
-        String expected = com.editora.i18n.Messages.tr("gitpanel.cleanToPush.many", 2, "origin/master");
+        String expected = Messages.tr("gitpanel.cleanToPush.many", 2, "origin/master");
         assertTrue(
                 FxTestSupport.callOnFx(() -> labelTexts(p).contains(expected)),
                 "the clean note mentions the commits to push");
@@ -148,7 +162,7 @@ class GitPanelFxTest {
     @Test
     void toPushNoteNeedsAnUpstreamAndCommitsAhead() {
         assertEquals(
-                com.editora.i18n.Messages.tr("gitpanel.cleanToPush.one", 1, "origin/main"),
+                Messages.tr("gitpanel.cleanToPush.one", 1, "origin/main"),
                 GitPanel.toPushNote(new GitStatus(true, "main", "origin/main", 1, 3, List.of())));
         assertEquals(null, GitPanel.toPushNote(new GitStatus(true, "main", "origin/main", 0, 3, List.of())));
         // No upstream: the header's "publish" covers it; a remote-less repo must not nag.
@@ -166,8 +180,8 @@ class GitPanelFxTest {
     }
 
     private static Button cleanPushButton(GitPanel p) {
-        String text = com.editora.i18n.Messages.tr("gitpanel.cleanPush");
-        for (javafx.scene.Node n : p.lookupAll(".button")) {
+        String text = Messages.tr("gitpanel.cleanPush");
+        for (Node n : p.lookupAll(".button")) {
             if (n instanceof Button b && text.equals(b.getText())) {
                 return b;
             }
@@ -207,10 +221,10 @@ class GitPanelFxTest {
         public void stageAll() {}
 
         final List<String> commits = new ArrayList<>();
-        java.util.function.Consumer<Boolean> commitDone;
+        Consumer<Boolean> commitDone;
 
         @Override
-        public void commit(String message, java.util.function.Consumer<Boolean> onDone) {
+        public void commit(String message, Consumer<Boolean> onDone) {
             commits.add(message);
             commitDone = onDone;
         }
@@ -259,7 +273,7 @@ class GitPanelFxTest {
         });
     }
 
-    private static javafx.scene.control.TextField filterOf(GitPanel p) {
+    private static TextField filterOf(GitPanel p) {
         return FxTestSupport.field(p, "filterField");
     }
 
@@ -357,7 +371,7 @@ class GitPanelFxTest {
         GitPanel p = panel();
         FxTestSupport.runOnFx(() -> p.setStatus(mixedStatus()));
         FxTestSupport.runOnFx(() -> tree(p).getSelectionModel().clearAndSelect(0));
-        FxTestSupport.runOnFx(() -> pressCtrl(p, javafx.scene.input.KeyCode.N));
+        FxTestSupport.runOnFx(() -> pressCtrl(p, KeyCode.N));
         // On a MULTIPLE-selection tree a plain select() would ADD the row; C-n must move, leaving one row.
         assertEquals(
                 1,
@@ -368,7 +382,7 @@ class GitPanelFxTest {
                 1,
                 (int) FxTestSupport.callOnFx(() -> tree(p).getSelectionModel().getSelectedIndex()),
                 "C-n moved down one row");
-        FxTestSupport.runOnFx(() -> pressCtrl(p, javafx.scene.input.KeyCode.P));
+        FxTestSupport.runOnFx(() -> pressCtrl(p, KeyCode.P));
         assertEquals(
                 0,
                 (int) FxTestSupport.callOnFx(() -> tree(p).getSelectionModel().getSelectedIndex()),
@@ -382,15 +396,7 @@ class GitPanelFxTest {
         FxTestSupport.runOnFx(() -> tree(p).getSelectionModel().clearAndSelect(0));
         // The shared FilterFieldNav binding: move the results without taking your hands off the filter.
         FxTestSupport.runOnFx(() -> filterOf(p)
-                .fireEvent(new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED,
-                        "",
-                        "",
-                        javafx.scene.input.KeyCode.N,
-                        false,
-                        true,
-                        false,
-                        false)));
+                .fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.N, false, true, false, false)));
         assertEquals(
                 1,
                 (int) FxTestSupport.callOnFx(() -> tree(p).getSelectionModel().getSelectedIndex()),
@@ -403,9 +409,8 @@ class GitPanelFxTest {
     }
 
     /** Fires a Ctrl+&lt;code&gt; KEY_PRESSED at the panel's tree, as the scene would. */
-    private static void pressCtrl(GitPanel p, javafx.scene.input.KeyCode code) {
-        tree(p).fireEvent(new javafx.scene.input.KeyEvent(
-                javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, true, false, false));
+    private static void pressCtrl(GitPanel p, KeyCode code) {
+        tree(p).fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, true, false, false));
     }
 
     @Test
@@ -517,9 +522,7 @@ class GitPanelFxTest {
         assertEquals(1, root.getChildren().get(2).getChildren().size(), "an unmerged path is not also a Change");
         Button commit = FxTestSupport.field(p, "commitButton");
         assertTrue(FxTestSupport.callOnFx(commit::isDisable), "something is staged, but files are unmerged");
-        assertEquals(
-                com.editora.i18n.Messages.tr("gitpanel.commitBlockedConflicts", 2),
-                FxTestSupport.callOnFx(p::commitBlockedReason));
+        assertEquals(Messages.tr("gitpanel.commitBlockedConflicts", 2), FxTestSupport.callOnFx(p::commitBlockedReason));
 
         // Resolved: the group goes, Commit is available again and has no reason to give.
         GitStatus resolved = new GitStatus(true, "main", "", 0, 0, List.of(new FileEntry("ready.txt", 'M', '.', null)));
@@ -552,8 +555,8 @@ class GitPanelFxTest {
                 List.of(new FileEntry("first.txt", '.', 'M', null), new FileEntry("second.txt", '.', 'M', null)));
         FxTestSupport.runOnFx(() -> {
             GitPanel p = new GitPanel(NOOP);
-            javafx.stage.Stage stage = new javafx.stage.Stage();
-            stage.setScene(new javafx.scene.Scene(new javafx.scene.layout.StackPane(p), 320, 480));
+            Stage stage = new Stage();
+            stage.setScene(new Scene(new StackPane(p), 320, 480));
             stage.show();
             p.setStatus(status);
             p.applyCss();
@@ -564,13 +567,12 @@ class GitPanelFxTest {
             t.getSelectionModel().clearSelection();
             t.getSelectionModel().select(second);
             int index = t.getRow(second);
-            t.fireEvent(new javafx.scene.input.ContextMenuEvent(
-                    javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED, 0, 0, 0, 0, true, null));
-            javafx.scene.control.ContextMenu menu = FxTestSupport.field(p, "openMenu");
+            t.fireEvent(new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 0, 0, 0, 0, true, null));
+            ContextMenu menu = FxTestSupport.field(p, "openMenu");
             assertTrue(menu != null && menu.isShowing(), "the keyboard's request opened the row's menu");
-            javafx.geometry.Bounds row = null;
-            for (javafx.scene.Node node : t.lookupAll(".tree-cell")) {
-                if (node instanceof javafx.scene.control.TreeCell<?> c && c.getIndex() == index && !c.isEmpty()) {
+            Bounds row = null;
+            for (Node node : t.lookupAll(".tree-cell")) {
+                if (node instanceof TreeCell<?> c && c.getIndex() == index && !c.isEmpty()) {
                     row = c.localToScreen(c.getBoundsInLocal());
                 }
             }
@@ -615,7 +617,7 @@ class GitPanelFxTest {
             public void stageAll() {}
 
             @Override
-            public void commit(String message, java.util.function.Consumer<Boolean> onDone) {}
+            public void commit(String message, Consumer<Boolean> onDone) {}
 
             @Override
             public void push() {}
@@ -653,26 +655,18 @@ class GitPanelFxTest {
                     t.getRoot().getChildren().get(0).getChildren().get(0);
             t.getSelectionModel().clearSelection();
             t.getSelectionModel().select(conflict);
-            t.fireEvent(new javafx.scene.input.KeyEvent(
-                    javafx.scene.input.KeyEvent.KEY_PRESSED,
-                    "",
-                    "",
-                    javafx.scene.input.KeyCode.ENTER,
-                    false,
-                    false,
-                    false,
-                    false));
-            javafx.scene.control.ContextMenu menu = (javafx.scene.control.ContextMenu)
+            t.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            ContextMenu menu = (ContextMenu)
                     FxTestSupport.call(p, "buildMenu", new Class<?>[] {List.class}, List.of(conflict.getValue()));
             List<String> labels =
                     menu.getItems().stream().map(MenuItem::getText).toList();
             assertEquals(
                     List.of(
-                            com.editora.i18n.Messages.tr("gitpanel.menu.resolve"),
-                            com.editora.i18n.Messages.tr("gitpanel.menu.open"),
-                            com.editora.i18n.Messages.tr("gitpanel.menu.acceptOurs"),
-                            com.editora.i18n.Messages.tr("gitpanel.menu.acceptTheirs"),
-                            com.editora.i18n.Messages.tr("gitpanel.menu.markResolved")),
+                            Messages.tr("gitpanel.menu.resolve"),
+                            Messages.tr("gitpanel.menu.open"),
+                            Messages.tr("gitpanel.menu.acceptOurs"),
+                            Messages.tr("gitpanel.menu.acceptTheirs"),
+                            Messages.tr("gitpanel.menu.markResolved")),
                     labels,
                     "no Stage, Unstage, Show Diff or Discard for an unmerged path");
             menu.getItems().get(0).fire();
@@ -710,7 +704,7 @@ class GitPanelFxTest {
                 calls.add("abort");
             }
         }));
-        javafx.scene.Node banner = FxTestSupport.field(p, "operationBanner");
+        Node banner = FxTestSupport.field(p, "operationBanner");
         Label label = FxTestSupport.field(p, "operationLabel");
         Button proceed = FxTestSupport.field(p, "continueButton");
         Button skip = FxTestSupport.field(p, "skipButton");
@@ -724,16 +718,15 @@ class GitPanelFxTest {
         assertFalse(FxTestSupport.callOnFx(banner::isManaged), "and it takes no room");
 
         FxTestSupport.runOnFx(() -> {
-            p.setOperation(new com.editora.git.GitOperation(com.editora.git.GitOperation.Kind.REBASE, 2, 5, ""));
+            p.setOperation(new GitOperation(GitOperation.Kind.REBASE, 2, 5, ""));
             p.setStatus(conflicted);
         });
         assertTrue(FxTestSupport.callOnFx(banner::isVisible));
         assertTrue(FxTestSupport.callOnFx(() -> p.getChildren().contains(banner)), "it is part of the window");
         assertEquals(
-                com.editora.i18n.Messages.tr(
+                Messages.tr(
                         "gitpanel.operation.conflicts",
-                        com.editora.i18n.Messages.tr(
-                                "gitpanel.operation.step", com.editora.i18n.Messages.tr("git.operation.rebase"), 2, 5),
+                        Messages.tr("gitpanel.operation.step", Messages.tr("git.operation.rebase"), 2, 5),
                         1),
                 FxTestSupport.callOnFx(label::getText));
         assertTrue(FxTestSupport.callOnFx(() -> proceed.isVisible() && skip.isVisible() && abort.isVisible()));
@@ -746,12 +739,11 @@ class GitPanelFxTest {
         assertEquals(List.of("continue", "skip", "abort"), calls);
 
         FxTestSupport.runOnFx(() -> {
-            p.setOperation(com.editora.git.GitOperation.of(com.editora.git.GitOperation.Kind.MERGE));
+            p.setOperation(GitOperation.of(GitOperation.Kind.MERGE));
             p.setStatus(clean);
         });
         assertEquals(
-                com.editora.i18n.Messages.tr(
-                        "gitpanel.operation.inProgress", com.editora.i18n.Messages.tr("git.operation.merge")),
+                Messages.tr("gitpanel.operation.inProgress", Messages.tr("git.operation.merge")),
                 FxTestSupport.callOnFx(label::getText));
         assertFalse(FxTestSupport.callOnFx(skip::isVisible), "git has no merge --skip");
         assertTrue(FxTestSupport.callOnFx(() -> proceed.isVisible() && abort.isVisible()));
@@ -761,7 +753,7 @@ class GitPanelFxTest {
                 "a resolved merge is concluded by committing, even with nothing left staged");
 
         FxTestSupport.runOnFx(() -> {
-            p.setOperation(com.editora.git.GitOperation.of(com.editora.git.GitOperation.Kind.BISECT));
+            p.setOperation(GitOperation.of(GitOperation.Kind.BISECT));
             p.setStatus(clean);
         });
         assertTrue(FxTestSupport.callOnFx(banner::isVisible), "a bisect is shown");
@@ -771,7 +763,7 @@ class GitPanelFxTest {
         assertTrue(FxTestSupport.callOnFx(commit::isDisable), "nothing staged, no merge to conclude");
 
         FxTestSupport.runOnFx(() -> {
-            p.setOperation(com.editora.git.GitOperation.NONE);
+            p.setOperation(GitOperation.NONE);
             p.setStatus(clean);
         });
         assertFalse(FxTestSupport.callOnFx(banner::isVisible));
@@ -781,8 +773,7 @@ class GitPanelFxTest {
     @Test
     void aMergePrefillsTheEmptyCommitBoxWithGitsMessageAndTakesItBackWhenTheMergeEnds() throws Exception {
         GitPanel p = panel();
-        com.editora.git.GitOperation merge = new com.editora.git.GitOperation(
-                com.editora.git.GitOperation.Kind.MERGE, 0, 0, "Merge branch 'feature'");
+        GitOperation merge = new GitOperation(GitOperation.Kind.MERGE, 0, 0, "Merge branch 'feature'");
         FxTestSupport.runOnFx(() -> p.setOperation(merge));
         assertEquals(
                 "Merge branch 'feature'",
@@ -795,7 +786,7 @@ class GitPanelFxTest {
         });
         assertEquals("", FxTestSupport.callOnFx(() -> messageOf(p).getText()));
         FxTestSupport.runOnFx(() -> {
-            p.setOperation(com.editora.git.GitOperation.NONE);
+            p.setOperation(GitOperation.NONE);
             p.setOperation(merge);
         });
         assertEquals(
@@ -804,7 +795,7 @@ class GitPanelFxTest {
                 "a new merge");
 
         // The merge is aborted with the message untouched: it would be a wrong message for the next commit.
-        FxTestSupport.runOnFx(() -> p.setOperation(com.editora.git.GitOperation.NONE));
+        FxTestSupport.runOnFx(() -> p.setOperation(GitOperation.NONE));
         assertEquals("", FxTestSupport.callOnFx(() -> messageOf(p).getText()));
 
         // A message the user is already writing is never replaced…
@@ -814,7 +805,7 @@ class GitPanelFxTest {
         });
         assertEquals("my own words", FxTestSupport.callOnFx(() -> messageOf(p).getText()));
         // …nor removed when the merge ends.
-        FxTestSupport.runOnFx(() -> p.setOperation(com.editora.git.GitOperation.NONE));
+        FxTestSupport.runOnFx(() -> p.setOperation(GitOperation.NONE));
         assertEquals("my own words", FxTestSupport.callOnFx(() -> messageOf(p).getText()));
 
         // A prefilled message the user then edited is theirs too.
@@ -822,7 +813,7 @@ class GitPanelFxTest {
             messageOf(p).clear();
             p.setOperation(merge);
             messageOf(p).appendText(" (with fixes)");
-            p.setOperation(com.editora.git.GitOperation.NONE);
+            p.setOperation(GitOperation.NONE);
         });
         assertEquals(
                 "Merge branch 'feature' (with fixes)",
@@ -831,21 +822,12 @@ class GitPanelFxTest {
 
     // --- Ctrl/Cmd+Enter is the Commit button, not a way around it -------------------------------------
 
-    private static javafx.scene.control.TextArea messageOf(GitPanel p) {
+    private static TextArea messageOf(GitPanel p) {
         return FxTestSupport.field(p, "message");
     }
 
     private static void ctrlEnter(GitPanel p) {
-        messageOf(p)
-                .fireEvent(new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED,
-                        "",
-                        "",
-                        javafx.scene.input.KeyCode.ENTER,
-                        false,
-                        true,
-                        false,
-                        false));
+        messageOf(p).fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, true, false, false));
     }
 
     @Test
@@ -1018,11 +1000,11 @@ class GitPanelFxTest {
         for (int i = 0; i < many.length; i++) {
             many[i] = String.format("dir/file-%03d.txt", i);
         }
-        javafx.stage.Stage stage = FxTestSupport.callOnFx(() -> {
-            javafx.stage.Stage s = new javafx.stage.Stage();
+        Stage stage = FxTestSupport.callOnFx(() -> {
+            Stage s = new Stage();
             // Wide enough that the header (which wraps its buttons rather than cut a label) is on one line
             // whatever the unstyled scene measures its labels at: this test is about the list.
-            s.setScene(new javafx.scene.Scene(p, 420, 400));
+            s.setScene(new Scene(p, 420, 400));
             s.show();
             return s;
         });
@@ -1051,8 +1033,8 @@ class GitPanelFxTest {
             });
             List<String> stale = FxTestSupport.callOnFx(() -> {
                 List<String> out = new ArrayList<>();
-                for (javafx.scene.Node node : tree(p).lookupAll(".tree-cell")) {
-                    javafx.scene.control.TreeCell<?> cell = (javafx.scene.control.TreeCell<?>) node;
+                for (Node node : tree(p).lookupAll(".tree-cell")) {
+                    TreeCell<?> cell = (TreeCell<?>) node;
                     boolean fileRow =
                             cell.getItem() != null && cell.getItem().toString().startsWith("FileRow");
                     if (!fileRow && ControlNames.tipText(cell) != null) {
@@ -1069,8 +1051,7 @@ class GitPanelFxTest {
 
     private static int firstVisibleRow(GitPanel p) throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            javafx.scene.control.skin.VirtualFlow<?> flow =
-                    (javafx.scene.control.skin.VirtualFlow<?>) tree(p).lookup(".virtual-flow");
+            VirtualFlow<?> flow = (VirtualFlow<?>) tree(p).lookup(".virtual-flow");
             return flow.getFirstVisibleCell().getIndex();
         });
     }
@@ -1083,9 +1064,9 @@ class GitPanelFxTest {
     @Test
     void thePushIndicatorIsNeverCutInANarrowDock() throws Exception {
         GitPanel p = panel();
-        javafx.stage.Stage stage = FxTestSupport.callOnFx(() -> {
-            javafx.stage.Stage s = new javafx.stage.Stage();
-            s.setScene(new javafx.scene.Scene(p, 250, 400));
+        Stage stage = FxTestSupport.callOnFx(() -> {
+            Stage s = new Stage();
+            s.setScene(new Scene(p, 250, 400));
             s.show();
             return s;
         });
@@ -1101,15 +1082,15 @@ class GitPanelFxTest {
                 p.applyCss();
                 p.layout();
                 p.layout();
-                javafx.scene.control.Label ahead = FxTestSupport.field(p, "aheadLabel");
-                javafx.scene.control.Label branch = FxTestSupport.field(p, "branchLabel");
-                assertEquals(com.editora.i18n.Messages.tr("gitpanel.publish"), ahead.getText());
+                Label ahead = FxTestSupport.field(p, "aheadLabel");
+                Label branch = FxTestSupport.field(p, "branchLabel");
+                assertEquals(Messages.tr("gitpanel.publish"), ahead.getText());
                 assertTrue(
                         ahead.getWidth() >= Math.floor(ahead.prefWidth(-1)),
                         "the indicator has its full width: " + ahead.getWidth() + " of " + ahead.prefWidth(-1));
                 assertTrue(branch.getWidth() >= GitPanel.BRANCH_MIN_WIDTH - 0.5, "branch was " + branch.getWidth());
-                for (javafx.scene.Node button : p.lookupAll(".git-toolbar-button")) {
-                    javafx.geometry.Bounds b = button.localToScene(button.getBoundsInLocal());
+                for (Node button : p.lookupAll(".git-toolbar-button")) {
+                    Bounds b = button.localToScene(button.getBoundsInLocal());
                     assertTrue(b.getMaxX() <= p.getWidth() + 0.5, "a header button is inside the panel: " + b);
                 }
             });

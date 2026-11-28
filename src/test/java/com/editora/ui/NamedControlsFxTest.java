@@ -18,6 +18,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
 
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
@@ -140,7 +141,7 @@ class NamedControlsFxTest {
                         "probe", "Probe", ToolWindow.Side.RIGHT, () -> new Label("i"), new StackPane(inPanel), "t.p");
                 m.register(tw);
                 Scene scene = new Scene(workspace, 800, 500);
-                javafx.stage.Stage stage = new javafx.stage.Stage();
+                Stage stage = new Stage();
                 stage.setScene(scene);
                 stage.show();
                 try {

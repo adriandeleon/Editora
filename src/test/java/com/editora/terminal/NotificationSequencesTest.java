@@ -2,6 +2,7 @@ package com.editora.terminal;
 
 import java.util.Optional;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -64,16 +65,14 @@ class NotificationSequencesTest {
 
     @Test
     void anythingElseUnderTheNumbersIsNoNotification() {
-        org.junit.jupiter.api.Assertions.assertTrue(
+        Assertions.assertTrue(
                 OscSequences.notification(OscSequences.NOTIFY, null).isEmpty());
-        org.junit.jupiter.api.Assertions.assertTrue(
+        Assertions.assertTrue(
                 OscSequences.notification(OscSequences.NOTIFY_RXVT, "notify").isEmpty());
-        org.junit.jupiter.api.Assertions.assertTrue(
+        Assertions.assertTrue(
                 OscSequences.notification(OscSequences.NOTIFY_RXVT, "other;t;b").isEmpty());
-        org.junit.jupiter.api.Assertions.assertTrue(
-                OscSequences.notification(2, "hello").isEmpty());
-        org.junit.jupiter.api.Assertions.assertTrue(
-                OscSequences.clipboardText(null).isEmpty());
+        Assertions.assertTrue(OscSequences.notification(2, "hello").isEmpty());
+        Assertions.assertTrue(OscSequences.clipboardText(null).isEmpty());
         assertEquals(-1, OscSequences.conEmuSubcommand("1234"), "four digits are a message");
         assertEquals(-1, OscSequences.conEmuSubcommand(""));
     }

@@ -7,10 +7,14 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.sshd.common.util.buffer.Buffer;
@@ -142,12 +146,12 @@ final class SftpFiles {
     }
 
     private static final Map<SftpFileSystem, LinkSource> LINK_SOURCES =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     /** One protocol-3 client per connection that needs it; its channel closes with the SSH session. */
-    private static final Map<SftpFileSystem, SftpClient> LISTING_CLIENTS = new java.util.WeakHashMap<>();
+    private static final Map<SftpFileSystem, SftpClient> LISTING_CLIENTS = new WeakHashMap<>();
 
-    private static final java.time.Duration STAT_TIMEOUT = java.time.Duration.ofSeconds(30);
+    private static final Duration STAT_TIMEOUT = Duration.ofSeconds(30);
 
     /** The link count a protocol-6 server reports for {@code path}, or null when its reply carries none. */
     private static @Nullable Integer statLinkCount(SftpFileSystem fs, String path) throws IOException {
@@ -385,13 +389,13 @@ final class SftpFiles {
         }
         Path ledger = ledgerDir.resolve(LEDGER_NAME);
         try {
-            List<String> lines = new java.util.ArrayList<>();
+            List<String> lines = new ArrayList<>();
             ORPHANS.forEach((server, paths) -> paths.forEach(path -> lines.add(server + "\t" + path)));
             if (lines.isEmpty()) {
                 Files.deleteIfExists(ledger);
             } else if (!lines.equals(Files.exists(ledger) ? Files.readAllLines(ledger) : List.of())) {
                 Files.createDirectories(ledgerDir);
-                java.util.Collections.sort(lines);
+                Collections.sort(lines);
                 Files.write(ledger, lines);
             }
         } catch (IOException | RuntimeException notStored) {

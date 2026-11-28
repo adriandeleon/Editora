@@ -3,7 +3,9 @@ package com.editora.ui;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
+import javafx.application.Platform;
 import javafx.scene.Node;
 
 import com.editora.command.Command;
@@ -11,6 +13,8 @@ import com.editora.command.CommandRegistry;
 import com.editora.csv.CsvCellEdit;
 import com.editora.csv.CsvParser;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -57,7 +61,7 @@ final class CsvCoordinator {
      * was the price of the equality check, and an unchanged version means an unchanged text.
      */
     private final Map<EditorBuffer, Long> builtVersion = new IdentityHashMap<>();
-    /** Each buffer's latest re-parse: an older one that lands later is dropped (perf review P3). */
+    /** Each buffer's latest re-parse: an older one that lands later is dropped. */
     private final Map<EditorBuffer, Long> generations = new IdentityHashMap<>();
 
     /** Where a grid's re-parse runs ({@link com.editora.perf.OffFx}). */
@@ -188,7 +192,7 @@ final class CsvCoordinator {
         long version = buffer.docVersion();
         long generation = generations.merge(buffer, 1L, Long::sum);
         boolean header = panel.headerRowShown();
-        com.editora.perf.OffFx.then(PARSE_SITE, () -> Parsed.of(text, header), answer -> {
+        OffFx.then(PARSE_SITE, () -> Parsed.of(text, header), answer -> {
             Long latest = generations.get(buffer);
             if (panels.get(buffer) != panel || latest == null || latest != generation) {
                 return; // closed, turned off, or a newer parse is on its way
@@ -237,7 +241,7 @@ final class CsvCoordinator {
             builtVersion.remove(buffer);
             panel.setEditable(false, null);
             panel.setData(List.of()); // too large — the placeholder shows the empty message
-            host.setStatus(com.editora.i18n.Messages.tr("status.csv.gridTooLarge"));
+            host.setStatus(Messages.tr("status.csv.gridTooLarge"));
             return null;
         }
         return text;
@@ -299,9 +303,9 @@ final class CsvCoordinator {
 
     /** Says why a cell edit was not written and puts the grid back in step with the document. */
     private void refuseCellEdit(EditorBuffer buffer, String messageKey) {
-        host.setStatus(com.editora.i18n.Messages.tr(messageKey));
+        host.setStatus(Messages.tr(messageKey));
         // Not from inside the table's own commit handler: rebuilding replaces its columns and items.
-        javafx.application.Platform.runLater(() -> rebuild(buffer));
+        Platform.runLater(() -> rebuild(buffer));
     }
 
     /** A grid cell was activated: place the caret at that field's start in the buffer. */
@@ -336,7 +340,7 @@ final class CsvCoordinator {
     }
 
     /** Runs {@code action} on the active buffer when it's a CSV/TSV file and the feature is on. */
-    private void withCsv(java.util.function.Consumer<EditorBuffer> action) {
+    private void withCsv(Consumer<EditorBuffer> action) {
         EditorBuffer b = host.activeBuffer();
         if (b != null && b.isCsv() && isEnabled()) {
             action.accept(b);

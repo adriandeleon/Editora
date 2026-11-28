@@ -1,12 +1,15 @@
 package com.editora.io;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.UserDefinedFileAttributeView;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -278,7 +281,7 @@ class DocumentWriteSafetyTest {
                 if (overwrites.getAndIncrement() == 0) {
                     Files.write(path, new byte[0]); // truncated, then the channel was closed by an interrupt
                     Thread.currentThread().interrupt();
-                    throw new java.nio.channels.ClosedByInterruptException();
+                    throw new ClosedByInterruptException();
                 }
                 AtomicFileWrite.systemFileOperations().overwrite(path, content);
             }
@@ -299,7 +302,7 @@ class DocumentWriteSafetyTest {
     @Test
     void aBackupRecordsWhichFileItBelongsToWhileTheWriteRuns() throws IOException {
         Path file = hardLinked("previous contents\n");
-        List<SaveBackups.Leftover> during = new java.util.ArrayList<>();
+        List<SaveBackups.Leftover> during = new ArrayList<>();
         byte[][] held = new byte[1][];
 
         AtomicFileWrite.writeDocument(
@@ -310,7 +313,7 @@ class DocumentWriteSafetyTest {
                     try {
                         held[0] = Files.readAllBytes(during.get(0).backup());
                     } catch (IOException unreadable) {
-                        throw new java.io.UncheckedIOException(unreadable);
+                        throw new UncheckedIOException(unreadable);
                     }
                     return true;
                 },

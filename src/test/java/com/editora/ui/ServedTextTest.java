@@ -1,5 +1,8 @@
 package com.editora.ui;
 
+import java.util.WeakHashMap;
+
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,11 +55,11 @@ class ServedTextTest {
 
     @Test
     void knowsIsTrueOnlyForTheExactTextLastServed() {
-        ServedText served = new ServedText(new java.util.WeakHashMap<>());
+        ServedText served = new ServedText(new WeakHashMap<>());
         Object document = new Object();
-        org.junit.jupiter.api.Assertions.assertFalse(served.knows(document, "x"));
+        Assertions.assertFalse(served.knows(document, "x"));
         served.served(document, "x");
         assertTrue(served.knows(document, "x"));
-        org.junit.jupiter.api.Assertions.assertFalse(served.knows(document, "y"));
+        Assertions.assertFalse(served.knows(document, "y"));
     }
 }

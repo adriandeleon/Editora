@@ -1,5 +1,6 @@
 package com.editora.run;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.editora.config.RunConfiguration;
@@ -106,8 +107,8 @@ class RunConfigWorkingDirectoryTest {
             throws Exception {
         // C9: target src/app/main.py with working dir src became src/src/app/main.py — "script missing".
         Path main = root.resolve("src/app/main.py");
-        java.nio.file.Files.createDirectories(main.getParent());
-        java.nio.file.Files.writeString(main, "print(1)\n");
+        Files.createDirectories(main.getParent());
+        Files.writeString(main, "print(1)\n");
         RunConfiguration cfg = config("python", "src/app/main.py", "src");
         Path cwd = RunConfigWorkingDirectory.resolve(cfg, root);
         assertEquals(root.resolve("src"), cwd);

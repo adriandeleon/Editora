@@ -1,11 +1,13 @@
 package com.editora.doctor;
 
+import java.util.regex.Pattern;
+
 import com.editora.run.NodeRuntimes;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * Doctor's one "Run → Node.js" row (review E6): which Node.js Run, Debug, npm scripts, the TypeScript server and
+ * Doctor's one "Run → Node.js" row: which Node.js Run, Debug, npm scripts, the TypeScript server and
  * the HTTP Client use — the one {@link NodeRuntimes} picks — its version and why it was picked. Before, Node.js
  * showed only under HTTP Client and the installer prerequisites, and a Node project's Run section had no Node row.
  * Pure: the caller resolves and runs {@code node --version}.
@@ -13,8 +15,7 @@ import static com.editora.i18n.Messages.tr;
 public final class NodeRuntimeRow {
 
     /** What {@code node --version} prints: {@code v24.18.1}. */
-    private static final java.util.regex.Pattern VERSION =
-            java.util.regex.Pattern.compile("v\\d{1,4}(\\.\\d{1,6}){1,2}");
+    private static final Pattern VERSION = Pattern.compile("v\\d{1,4}(\\.\\d{1,6}){1,2}");
 
     private NodeRuntimeRow() {}
 

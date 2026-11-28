@@ -2,9 +2,11 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -13,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** What a Python server hears about its environment (Python review 2, B102, B103). */
+/** What a Python server hears about its environment. */
 class PythonLibraryWatchersTest {
 
     private static Path venv(Path dir) throws Exception {
@@ -40,13 +42,12 @@ class PythonLibraryWatchersTest {
         List<LspManager.WatchedFile> seen = new CopyOnWriteArrayList<>();
         try (RootWatcher w = RootWatcher.startShallow(sp, changes -> {
             seen.addAll(changes);
-            com.editora.testkit.Await.changed(); // the watcher's thread heard it: look now
+            Await.changed(); // the watcher's thread heard it: look now
         })) {
             assertNotNull(w);
             Path pkg = Files.createDirectories(sp.resolve("requests"));
             Files.writeString(pkg.resolve("__init__.py"), "");
-            com.editora.testkit.Await.holdsWithin(
-                    () -> seen.stream().anyMatch(c -> c.file().equals(pkg)), java.time.Duration.ofSeconds(10));
+            Await.holdsWithin(() -> seen.stream().anyMatch(c -> c.file().equals(pkg)), Duration.ofSeconds(10));
             assertTrue(
                     seen.contains(new LspManager.WatchedFile(pkg, LspManager.WatchedKind.CREATED)),
                     "pip install's package folder: " + seen);

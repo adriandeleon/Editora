@@ -7,16 +7,22 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
+import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -41,7 +47,7 @@ class RubyAppsProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static final String SPEC = """
@@ -105,8 +111,7 @@ class RubyAppsProbeFxTest {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
         for (String tool : tools) {
             assumeTrue(
-                    Path.of(com.editora.process.ProcessRunner.resolveExecutable(List.of(tool))
-                                    .getFirst())
+                    Path.of(ProcessRunner.resolveExecutable(List.of(tool)).getFirst())
                             .isAbsolute(),
                     "needs " + tool);
         }
@@ -259,8 +264,7 @@ class RubyAppsProbeFxTest {
                 """);
         Files.writeString(app.resolve("app.rb"), SINATRA_APP);
         Files.writeString(app.resolve("config.ru"), "require_relative \"app\"\nrun App\n");
-        Process bundle = new ProcessBuilder(
-                        com.editora.process.ProcessRunner.resolveExecutable(List.of("bundle", "install", "--local")))
+        Process bundle = new ProcessBuilder(ProcessRunner.resolveExecutable(List.of("bundle", "install", "--local")))
                 .directory(app.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(dir.resolve("bundle.log").toFile())
@@ -308,7 +312,7 @@ class RubyAppsProbeFxTest {
         String[] url = new String[1];
         awaitOr(w, "the server's address", 180, () -> {
             String console = console(w);
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("Listening on (http://127\\.0\\.0\\.1:\\d+)")
+            Matcher m = Pattern.compile("Listening on (http://127\\.0\\.0\\.1:\\d+)")
                     .matcher(console);
             if (m.find()) {
                 url[0] = m.group(1);
@@ -348,7 +352,7 @@ class RubyAppsProbeFxTest {
         seed.getSettings().setDebugSupport(true);
         assertTrue(seed.saveSettings());
         seed.shutdown();
-        List<MainController.OpenTarget> targets = java.util.Arrays.stream(files)
+        List<MainController.OpenTarget> targets = Arrays.stream(files)
                 .map(p -> new MainController.OpenTarget(p, 0, 0))
                 .toList();
         FxWindowFixture fx = FxWindowFixture.create(configDir, false, false, false, targets, true, c -> {});
@@ -371,8 +375,8 @@ class RubyAppsProbeFxTest {
     }
 
     private static String console(Window w) {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(w.debug.panel(), "console")
-                .getText());
+        return call(
+                () -> FxTestSupport.<CodeArea>field(w.debug.panel(), "console").getText());
     }
 
     private interface Check<T> {

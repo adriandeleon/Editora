@@ -1,14 +1,20 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.geometry.Orientation;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
+import javafx.scene.control.Button;
 import javafx.scene.control.Control;
+import javafx.scene.control.SplitPane;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
@@ -16,6 +22,7 @@ import javafx.stage.Stage;
 import com.editora.diff.DiffEngine;
 import com.editora.diff.DiffModels;
 import com.editora.diff.DiffService;
+import com.editora.diff.DirectoryDiff;
 import com.editora.editor.ControlNames;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
@@ -43,7 +50,7 @@ class DiffViewerBehaviorFxTest {
     /** The collapse switch is remembered for the next diff, JVM-wide: a test before this one may have turned it off. */
     @org.junit.jupiter.api.BeforeEach
     void collapseByDefault() throws Exception {
-        java.lang.reflect.Field remembered = DiffViewerPane.class.getDeclaredField("rememberedCollapseContext");
+        Field remembered = DiffViewerPane.class.getDeclaredField("rememberedCollapseContext");
         remembered.setAccessible(true);
         remembered.setBoolean(null, true);
     }
@@ -60,7 +67,7 @@ class DiffViewerBehaviorFxTest {
         CodeArea area = FxTestSupport.field(pane, "leftArea");
         // A model whose kept layouts were dropped (more diffs made since, in this JVM) is laid out off the FX thread
         // and shown when that lands (PERF-01): wait for the view, checking after each FX round trip.
-        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (!FxTestSupport.callOnFx(() -> area.getText().contains("unchanged lines"))
                 && System.nanoTime() < deadline) {
             FxTestSupport.drainFx();
@@ -164,14 +171,14 @@ class DiffViewerBehaviorFxTest {
         Control export = FxTestSupport.field(pane, "exportButton");
         Control swap = FxTestSupport.field(pane, "swapButton");
 
-        for (Control control : java.util.List.of(whitespace, words, rules, context, wrap, layout, swap, export)) {
+        for (Control control : List.of(whitespace, words, rules, context, wrap, layout, swap, export)) {
             assertNotNull(ControlNames.tipText(control));
             assertTrue(ControlNames.tipText(control).length() > 20, ControlNames.tipText(control));
             assertTrue(ControlNames.builtTooltip(control).isWrapText());
         }
 
         String exactDescription = ControlNames.tipText(whitespace);
-        FxTestSupport.runOnFx(() -> ((javafx.scene.control.Button) whitespace).fire());
+        FxTestSupport.runOnFx(() -> ((Button) whitespace).fire());
         assertNotEquals(exactDescription, ControlNames.tipText(whitespace), "whitespace help follows its mode");
     }
 
@@ -221,7 +228,7 @@ class DiffViewerBehaviorFxTest {
                 pane.updateDraftContent(left, text, DiffEngine.compute(left, text, DiffEngine.DiffOptions.DEFAULT));
                 changed.countDown();
             });
-            ((javafx.scene.control.ToggleButton) FxTestSupport.field(pane, "editResultButton")).fire();
+            ((ToggleButton) FxTestSupport.field(pane, "editResultButton")).fire();
             ((CodeArea) FxTestSupport.field(pane, "resultArea")).replaceText(draft);
         });
 
@@ -231,13 +238,12 @@ class DiffViewerBehaviorFxTest {
         assertTrue(pane.matchesEditableText(right), "the stale guard must retain the pre-draft baseline");
         assertEquals(null, applied.get(), "typing in the draft must not mutate the local file");
         CodeArea resultArea = FxTestSupport.field(pane, "resultArea");
-        javafx.scene.control.SplitPane resultSplit = FxTestSupport.field(pane, "resultSplit");
+        SplitPane resultSplit = FxTestSupport.field(pane, "resultSplit");
         assertTrue(resultArea.isEditable());
-        assertEquals(javafx.geometry.Orientation.VERTICAL, resultSplit.getOrientation());
-        assertTrue(((javafx.scene.control.Button) FxTestSupport.field(pane, "applyAllButton")).isDisable());
+        assertEquals(Orientation.VERTICAL, resultSplit.getOrientation());
+        assertTrue(((Button) FxTestSupport.field(pane, "applyAllButton")).isDisable());
 
-        FxTestSupport.runOnFx(
-                () -> ((javafx.scene.control.Button) FxTestSupport.field(pane, "applyResultButton")).fire());
+        FxTestSupport.runOnFx(() -> ((Button) FxTestSupport.field(pane, "applyResultButton")).fire());
         assertEquals(draft, applied.get());
         assertFalse(pane.hasDirtyResult());
         assertTrue(pane.matchesEditableText(draft));
@@ -246,7 +252,7 @@ class DiffViewerBehaviorFxTest {
     @Test
     void readOnlyDiffDoesNotOfferEditableResult() throws Exception {
         DiffViewerPane pane = pane("old\n", "new\n");
-        javafx.scene.control.ToggleButton button = FxTestSupport.field(pane, "editResultButton");
+        ToggleButton button = FxTestSupport.field(pane, "editResultButton");
         assertFalse(button.isVisible());
         FxTestSupport.runOnFx(pane::toggleResultEditing);
         assertFalse(pane.hasResultEditor());
@@ -266,7 +272,7 @@ class DiffViewerBehaviorFxTest {
 
         assertEquals(null, applied.get());
         assertFalse(pane.hasResultEditor());
-        assertFalse(((javafx.scene.control.ToggleButton) FxTestSupport.field(pane, "editResultButton")).isVisible());
+        assertFalse(((ToggleButton) FxTestSupport.field(pane, "editResultButton")).isVisible());
     }
 
     @Test
@@ -297,8 +303,7 @@ class DiffViewerBehaviorFxTest {
             makeDirtyResult(directoryChild);
             patchReview.set(
                     new PatchReviewPane("Patch review", List.of(new PatchReviewPane.Entry("f.txt", 1, 1, patchChild))));
-            DirectoryReviewPane.Entry entry =
-                    new DirectoryReviewPane.Entry("f.txt", com.editora.diff.DirectoryDiff.Kind.MODIFIED, 4, 5);
+            DirectoryReviewPane.Entry entry = new DirectoryReviewPane.Entry("f.txt", DirectoryDiff.Kind.MODIFIED, 4, 5);
             directoryReview.set(new DirectoryReviewPane(
                     "Directory review",
                     List.of(entry),
@@ -360,7 +365,7 @@ class DiffViewerBehaviorFxTest {
         });
 
         assertTrue(pane.hasDirtyResult());
-        assertTrue(((javafx.scene.control.Button) FxTestSupport.field(pane, "swapButton")).isDisable());
+        assertTrue(((Button) FxTestSupport.field(pane, "swapButton")).isDisable());
         assertEquals(0, swaps.get());
         assertEquals(DiffViewerPane.EditableSide.RIGHT, pane.editableSide());
     }
@@ -373,7 +378,7 @@ class DiffViewerBehaviorFxTest {
             pane.setEditable(DiffViewerPane.EditableSide.RIGHT, text -> true, () -> {}, () -> {});
             pane.setOnResultEdited(text -> {});
             pane.setGitHunkActions(
-                    java.util.Set.of(
+                    Set.of(
                             DiffViewerPane.GitHunkAction.STAGE,
                             DiffViewerPane.GitHunkAction.UNSTAGE,
                             DiffViewerPane.GitHunkAction.REVERT),
@@ -397,7 +402,7 @@ class DiffViewerBehaviorFxTest {
         DiffViewerPane pane = pane(index, working);
         AtomicReference<DiffViewerPane.GitHunkRequest> request = new AtomicReference<>();
         FxTestSupport.runOnFx(() -> {
-            pane.setGitHunkActions(java.util.Set.of(DiffViewerPane.GitHunkAction.STAGE), request::set);
+            pane.setGitHunkActions(Set.of(DiffViewerPane.GitHunkAction.STAGE), request::set);
             pane.setOnSwapRequested((newLeft, newRight) ->
                     pane.swapSides(DiffEngine.compute(newLeft, newRight, DiffEngine.DiffOptions.DEFAULT)));
             pane.swapComparisonSides();
@@ -450,7 +455,7 @@ class DiffViewerBehaviorFxTest {
     @Test
     void exportIsDisabledWhileASideIsADescriptionRatherThanText() throws Exception {
         DiffViewerPane pane = pane("⟦Binary 1 B⟧", "b\n");
-        javafx.scene.control.Button export = FxTestSupport.field(pane, "exportButton");
+        Button export = FxTestSupport.field(pane, "exportButton");
         assertFalse(export.isDisable());
         FxTestSupport.runOnFx(() -> pane.setMutationAllowed(false));
         assertTrue(export.isDisable());
@@ -464,8 +469,8 @@ class DiffViewerBehaviorFxTest {
         DiffViewerPane pane = pane("one\nsource\n", "one\ntarget\n");
         AtomicInteger undone = new AtomicInteger();
         boolean[] available = {true};
-        javafx.scene.control.Button undo = FxTestSupport.field(pane, "undoButton");
-        javafx.scene.control.Button save = FxTestSupport.field(pane, "saveButton");
+        Button undo = FxTestSupport.field(pane, "undoButton");
+        Button save = FxTestSupport.field(pane, "saveButton");
         FxTestSupport.runOnFx(() -> {
             pane.setEditable(DiffViewerPane.EditableSide.RIGHT, text -> true, undone::incrementAndGet, () -> {});
             pane.setUndoAvailable(() -> available[0]);

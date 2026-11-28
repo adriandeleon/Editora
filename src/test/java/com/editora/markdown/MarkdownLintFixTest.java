@@ -1,5 +1,6 @@
 package com.editora.markdown;
 
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -274,7 +275,7 @@ class MarkdownLintFixTest {
     void aDirectiveAboveAHeadingOrAFenceIsNotTextTouchingIt() {
         String md = "# T\n\ntext\n\n<!-- markdownlint-disable-next-line MD026 -->\n## Why not.\n\n"
                 + "<!-- markdownlint-disable-next-line MD040 -->\n```\nx\n```\n";
-        assertEquals(java.util.List.of(), MarkdownLint.lint(md));
+        assertEquals(List.of(), MarkdownLint.lint(md));
     }
 
     // --- wave 2 — C9 -------------------------------------------------------------------------------------

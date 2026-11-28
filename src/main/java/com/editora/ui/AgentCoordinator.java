@@ -2,23 +2,39 @@ package com.editora.ui;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 import javafx.application.Platform;
 import javafx.collections.ObservableList;
+import javafx.event.ActionEvent;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.DialogPane;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
@@ -26,13 +42,23 @@ import javafx.stage.Window;
 import com.editora.agent.AcpAgentRegistry;
 import com.editora.agent.AcpClient;
 import com.editora.agent.AcpJson;
+import com.editora.agent.LmStudioAgent;
+import com.editora.ai.AiProvider;
 import com.editora.config.AgentSessionHistory;
+import com.editora.config.PathDisplay;
 import com.editora.config.PathKeys;
+import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.UiZoom;
 import com.editora.git.RelativeTime;
 import com.editora.io.AtomicFileWrite;
+import com.editora.io.DocumentWriteSequencer;
+import com.editora.process.PacedDrain;
 import com.editora.process.ProcessRunner;
+import com.editora.review.AgentPromptBlocks;
+import com.editora.text.EncryptedNames;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -88,7 +114,7 @@ final class AgentCoordinator implements AcpClient.Host {
         }
 
         /** Takes this file's place in the app-wide document-write order; null = no shared sequencer (tests). */
-        default com.editora.io.DocumentWriteSequencer.@Nullable Ticket beginDocumentWrite(Path file) {
+        default DocumentWriteSequencer.@Nullable Ticket beginDocumentWrite(Path file) {
             return null;
         }
 
@@ -129,7 +155,7 @@ final class AgentCoordinator implements AcpClient.Host {
         ObservableList<AgentSessionHistory.Entry> sessionHistory();
 
         /** Hands {@link #sessionHistory()} to {@code then} on the FX thread once it is read (it may be read late). */
-        default void withSessionHistory(java.util.function.Consumer<ObservableList<AgentSessionHistory.Entry>> then) {
+        default void withSessionHistory(Consumer<ObservableList<AgentSessionHistory.Entry>> then) {
             then.accept(sessionHistory());
         }
     }
@@ -174,7 +200,7 @@ final class AgentCoordinator implements AcpClient.Host {
     AgentCoordinator(CoordinatorHost host, Ops ops, AtomicFileWrite.FileOperations documentFiles) {
         this.host = host;
         this.ops = ops;
-        this.documentFiles = java.util.Objects.requireNonNull(documentFiles, "documentFiles");
+        this.documentFiles = Objects.requireNonNull(documentFiles, "documentFiles");
     }
 
     /** Whether the AI Agent is enabled (the master AI kill switch + the feature's own setting,
@@ -231,7 +257,7 @@ final class AgentCoordinator implements AcpClient.Host {
         ops.closeToolWindow(); // free the panel node from the docked slot
         ops.setToolWindowAvailable(false); // hide the stripe while floating
         BorderPane holder = new BorderPane(p);
-        Scene scene = new Scene(holder, com.editora.editor.UiZoom.px(480), com.editora.editor.UiZoom.px(640));
+        Scene scene = new Scene(holder, UiZoom.px(480), UiZoom.px(640));
         addAppStylesheets(scene);
         Stage stage = new Stage();
         stage.setTitle(tr("toolwindow.agent"));
@@ -271,7 +297,7 @@ final class AgentCoordinator implements AcpClient.Host {
         for (String css : new String[] {"/com/editora/styles/app.css", "/com/editora/styles/syntax.css"}) {
             var url = getClass().getResource(css);
             if (url != null) {
-                scene.getStylesheets().add(com.editora.editor.UiZoom.sheet(url.toExternalForm()));
+                scene.getStylesheets().add(UiZoom.sheet(url.toExternalForm()));
             }
         }
     }
@@ -454,9 +480,9 @@ final class AgentCoordinator implements AcpClient.Host {
             endPar = startPar;
             text = area.getParagraph(startPar).getText();
         } else {
-            startPar = area.offsetToPosition(sel.getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+            startPar = area.offsetToPosition(sel.getStart(), TwoDimensional.Bias.Forward)
                     .getMajor();
-            endPar = area.offsetToPosition(sel.getEnd(), org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
+            endPar = area.offsetToPosition(sel.getEnd(), TwoDimensional.Bias.Backward)
                     .getMajor();
             text = area.getSelectedText();
         }
@@ -470,11 +496,11 @@ final class AgentCoordinator implements AcpClient.Host {
                 }
             }
         }
-        java.nio.file.Path path = b.getPath();
+        Path path = b.getPath();
         int firstLine = startPar + 1 + offset;
         int lastLine = endPar + 1 + offset;
-        addToPrompt(com.editora.review.AgentPromptBlocks.selection(
-                path == null ? b.getTitle() : path.toString(), firstLine, lastLine, text));
+        addToPrompt(
+                AgentPromptBlocks.selection(path == null ? b.getTitle() : path.toString(), firstLine, lastLine, text));
     }
 
     void sendPrompt(String text) {
@@ -602,7 +628,7 @@ final class AgentCoordinator implements AcpClient.Host {
      * Windows its working folder could not be deleted).
      */
     private CompletableFuture<String> openSession(
-            Path cwd, java.util.function.Function<AcpClient, CompletableFuture<AcpJson.SessionInfo>> open) {
+            Path cwd, Function<AcpClient, CompletableFuture<AcpJson.SessionInfo>> open) {
         return spawnClient(cwd)
                 .thenCompose(fresh -> fresh.initialize()
                         .thenCompose(init -> open.apply(fresh))
@@ -623,10 +649,10 @@ final class AgentCoordinator implements AcpClient.Host {
         try {
             var settings = host.settings();
             environment = activeAgent() == AcpAgentRegistry.AgentDef.LMSTUDIO
-                    ? com.editora.agent.LmStudioAgent.environment(
+                    ? LmStudioAgent.environment(
                             settings.getAiLmStudioEndpoint(),
                             settings.getAiLmStudioModel(),
-                            settings.getApiKeyFor(com.editora.ai.AiProvider.LMSTUDIO))
+                            settings.getApiKeyFor(AiProvider.LMSTUDIO))
                     : Map.of();
         } catch (IllegalArgumentException e) {
             return CompletableFuture.failedFuture(e);
@@ -755,7 +781,7 @@ final class AgentCoordinator implements AcpClient.Host {
     /** Pure: home-collapses an absolute path for compact display (mirrors the identical private helper
      *  already duplicated in {@code MainController}/{@code SearchCoordinator}). */
     static String homeCollapsed(String full) {
-        return com.editora.config.PathDisplay.collapseHome(full);
+        return PathDisplay.collapseHome(full);
     }
 
     /** Pushes the current agent/model/mode display state to the panel header (after a fresh session starts). */
@@ -906,10 +932,10 @@ final class AgentCoordinator implements AcpClient.Host {
      * chunks; each used to be its own task on the FX queue. They are now collected and applied by one task
      * per batch, which also joins neighbouring text chunks into a single append.
      */
-    private final java.util.Queue<Object> inbox = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final Queue<Object> inbox = new ConcurrentLinkedQueue<>();
 
     /** Applies the inbox a frame apart at most: a reply written fast does not own the FX thread. */
-    private final com.editora.process.PacedDrain inboxDrain = new com.editora.process.PacedDrain(this::drainInbox);
+    private final PacedDrain inboxDrain = new PacedDrain(this::drainInbox);
 
     private void post(Object event) {
         inbox.add(event);
@@ -950,7 +976,7 @@ final class AgentCoordinator implements AcpClient.Host {
     @Override
     public void onSessionConfig(String updatedSessionId, AcpJson.SessionInfo info) {
         post((Runnable) () -> {
-            if (!java.util.Objects.equals(sessionId, updatedSessionId)) {
+            if (!Objects.equals(sessionId, updatedSessionId)) {
                 return;
             }
             models = info.models();
@@ -1006,7 +1032,7 @@ final class AgentCoordinator implements AcpClient.Host {
     private final ServedText served = new ServedText();
 
     /** Orders closed-file writes when the window supplies no app-wide sequencer (tests). */
-    private final com.editora.io.DocumentWriteSequencer localWrites = new com.editora.io.DocumentWriteSequencer();
+    private final DocumentWriteSequencer localWrites = new DocumentWriteSequencer();
 
     /**
      * The file an fs request names. {@link AcpClient} hands over the absolute path {@link
@@ -1039,7 +1065,7 @@ final class AgentCoordinator implements AcpClient.Host {
     public String readTextFile(String path, @Nullable Integer line, @Nullable Integer limit) throws Exception {
         Path file = sessionPath(path);
         String key = PathKeys.key(file);
-        if (com.editora.text.EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
+        if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
             throw new IOException(ENCRYPTED); // ADR 0017: neither the decrypted text nor the ciphertext
         }
         String text = fxCall(() -> {
@@ -1065,7 +1091,7 @@ final class AgentCoordinator implements AcpClient.Host {
     @Override
     public void writeTextFile(String path, @Nullable String content) throws Exception {
         Path file = sessionPath(path);
-        if (com.editora.text.EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
+        if (EncryptedNames.extensionOf(String.valueOf(file.getFileName())) != null) {
             throw new IOException(ENCRYPTED); // an agent's text would land in an encrypted file's name, unencrypted
         }
         String key = PathKeys.key(file);
@@ -1074,7 +1100,7 @@ final class AgentCoordinator implements AcpClient.Host {
         // that differs is worked out here, on the agent's thread, against the buffer's text at a version, and
         // applied on the FX thread only to that version (PERF-01, Pauta 6.2.0); worked out again when typed into.
         String refusal = null;
-        String bodyLf = com.editora.editops.LineEndings.toLf(body); // what the buffer holds once it is applied
+        String bodyLf = LineEndings.toLf(body); // what the buffer holds once it is applied
         EditorBuffer.PreparedEdit.Base base = fxCall(() -> baseOf(openBuffer(file)));
         for (int tries = 3; base != null; tries--) {
             EditorBuffer.PreparedEdit prepared = base.to(bodyLf);
@@ -1158,16 +1184,16 @@ final class AgentCoordinator implements AcpClient.Host {
         if (changes != null) {
             changes.beforeAgentWrite(file, plan.existing() != null ? plan.previousText() : null, false);
         }
-        java.util.function.BooleanSupplier stillClosed = () -> {
+        BooleanSupplier stillClosed = () -> {
             try {
                 return fxCall(() -> openBuffer(file) == null);
             } catch (Exception e) {
                 return false;
             }
         };
-        com.editora.io.DocumentWriteSequencer.Ticket shared = ops.beginDocumentWrite(file);
+        DocumentWriteSequencer.Ticket shared = ops.beginDocumentWrite(file);
         boolean written;
-        try (com.editora.io.DocumentWriteSequencer.Ticket ticket = shared != null ? shared : localWrites.begin(file)) {
+        try (DocumentWriteSequencer.Ticket ticket = shared != null ? shared : localWrites.begin(file)) {
             var outcome = ticket.runIfCurrent(() -> plan.existing() != null
                     ? AtomicFileWrite.replaceIfUnchanged(
                             file,
@@ -1179,7 +1205,7 @@ final class AgentCoordinator implements AcpClient.Host {
                             file,
                             plan.replacement(),
                             () -> ticket.isCurrent()
-                                    && !documentFiles.exists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                                    && !documentFiles.exists(file, LinkOption.NOFOLLOW_LINKS)
                                     && stillClosed.getAsBoolean(),
                             documentFiles));
             written = outcome.executed() && Boolean.TRUE.equals(outcome.value());
@@ -1213,7 +1239,7 @@ final class AgentCoordinator implements AcpClient.Host {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             kept = false;
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+        } catch (ExecutionException | TimeoutException e) {
             kept = false;
         }
         if (!kept) {
@@ -1241,7 +1267,7 @@ final class AgentCoordinator implements AcpClient.Host {
     static final long PERMISSION_GRACE_NANOS = TimeUnit.MILLISECONDS.toNanos(700);
 
     /** The clock the grace period is measured on (a test seam). */
-    java.util.function.LongSupplier permissionClock = System::nanoTime;
+    LongSupplier permissionClock = System::nanoTime;
 
     /**
      * The index of the button that has the focus when the permission dialog opens: the first option that
@@ -1297,26 +1323,26 @@ final class AgentCoordinator implements AcpClient.Host {
      * every key and every button press is swallowed — so input that was aimed at the editor answers nothing.
      */
     private void guardPermissionDialog(Alert alert, ButtonType[] buttons, int safe) {
-        javafx.scene.control.DialogPane pane = alert.getDialogPane();
+        DialogPane pane = alert.getDialogPane();
         long[] shownAt = {Long.MIN_VALUE};
-        java.util.function.BooleanSupplier armed =
+        BooleanSupplier armed =
                 () -> shownAt[0] != Long.MIN_VALUE && permissionClock.getAsLong() - shownAt[0] > PERMISSION_GRACE_NANOS;
-        pane.addEventFilter(javafx.scene.input.KeyEvent.ANY, e -> {
+        pane.addEventFilter(KeyEvent.ANY, e -> {
             if (!armed.getAsBoolean()) {
                 e.consume();
             }
         });
         for (ButtonType type : buttons) {
-            if (pane.lookupButton(type) instanceof javafx.scene.control.Button button) {
+            if (pane.lookupButton(type) instanceof Button button) {
                 button.setDefaultButton(false);
-                button.addEventFilter(javafx.event.ActionEvent.ACTION, e -> {
+                button.addEventFilter(ActionEvent.ACTION, e -> {
                     if (!armed.getAsBoolean()) {
                         e.consume(); // DialogPane closes on an unconsumed ACTION only
                     }
                 });
             }
         }
-        javafx.scene.Node safeButton = pane.lookupButton(buttons[safe]);
+        Node safeButton = pane.lookupButton(buttons[safe]);
         alert.setOnShown(e -> {
             shownAt[0] = permissionClock.getAsLong();
             if (safeButton != null) {
@@ -1339,7 +1365,7 @@ final class AgentCoordinator implements AcpClient.Host {
         String[] lines = text.split("\n", -1);
         int from = line == null ? 0 : Math.max(0, Math.min(lines.length, line - 1));
         int to = limit == null ? lines.length : Math.min(lines.length, from + Math.max(0, limit));
-        return String.join("\n", java.util.Arrays.copyOfRange(lines, from, to));
+        return String.join("\n", Arrays.copyOfRange(lines, from, to));
     }
 
     /** The display name for {@code modelId} (falls back to the bare id if not found, empty if null). Pure. */
@@ -1381,7 +1407,7 @@ final class AgentCoordinator implements AcpClient.Host {
      * the agent calls on its own request threads. A task the FX thread has not started when the wait ends is
      * cancelled, so a request answered with a timeout is not applied afterwards (see {@link FxCall}).
      */
-    private static <T> T fxCall(java.util.function.Supplier<T> task) throws Exception {
+    private static <T> T fxCall(Supplier<T> task) throws Exception {
         return FxCall.call(task, FX_TIMEOUT_MILLIS);
     }
 

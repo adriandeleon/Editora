@@ -129,7 +129,7 @@ public final class CsvRainbow {
      * where {@code now} differs from {@code before} (else at {@code dirtyStart}) and ends at the last offset after
      * {@code dirtyEnd} where {@code now} differs from {@code before} aligned at the end (else at
      * {@code dirtyEnd}). {@code from == to}: nothing to restyle. Lets a pause restyle only the records an edit
-     * changed instead of every paragraph (perf review 2026-11-23 E4).
+     * changed instead of every paragraph.
      */
     public static int[] changedRange(
             StyleSpans<Collection<String>> before, StyleSpans<Collection<String>> now, int dirtyStart, int dirtyEnd) {
@@ -147,7 +147,7 @@ public final class CsvRainbow {
     }
 
     private static List<StyleSpan<Collection<String>>> spans(StyleSpans<Collection<String>> spans) {
-        List<StyleSpan<Collection<String>>> out = new java.util.ArrayList<>(spans.getSpanCount());
+        List<StyleSpan<Collection<String>>> out = new ArrayList<>(spans.getSpanCount());
         spans.forEach(out::add);
         return out;
     }

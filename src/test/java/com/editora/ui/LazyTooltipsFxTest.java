@@ -2,12 +2,15 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
 import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.Control;
+import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -64,7 +67,7 @@ class LazyTooltipsFxTest {
             FxTestSupport.awaitFxCondition(
                     () -> FxTestSupport.call(fx.controller, "activeBuffer", new Class<?>[0]) != null,
                     "the file to open",
-                    java.time.Duration.ofSeconds(10));
+                    Duration.ofSeconds(10));
             settle();
             assertNoneBuilt(built);
             hoverBuildsTheTooltip(fx);
@@ -77,7 +80,7 @@ class LazyTooltipsFxTest {
     @Test
     void aTipIsBuiltOnFirstEnterAndFollowsLaterText() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.Button button = new javafx.scene.control.Button();
+            Button button = new Button();
             int before = ControlNames.tooltipsBuilt();
             ControlNames.tip(button, "First");
             assertNull(button.getTooltip(), "no tooltip before the pointer comes");
@@ -110,7 +113,7 @@ class LazyTooltipsFxTest {
     @Test
     void ownHelpIsKept() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.Label label = new javafx.scene.control.Label("x");
+            Label label = new Label("x");
             label.setAccessibleHelp("Its own");
             ControlNames.tip(label, "Tip");
             assertEquals("Its own", label.getAccessibleHelp());

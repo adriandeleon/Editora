@@ -1,5 +1,7 @@
 package com.editora.diff;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -9,8 +11,8 @@ class InlineDiffTest {
 
     @Test
     void tokenizeSplitsWordsFromPunctuationAndSpace() {
-        assertEquals(java.util.List.of("foo", "(", "bar", ")"), InlineDiff.tokenize("foo(bar)"));
-        assertEquals(java.util.List.of("a", " ", "b"), InlineDiff.tokenize("a b"));
+        assertEquals(List.of("foo", "(", "bar", ")"), InlineDiff.tokenize("foo(bar)"));
+        assertEquals(List.of("a", " ", "b"), InlineDiff.tokenize("a b"));
     }
 
     @Test
@@ -52,7 +54,7 @@ class InlineDiffTest {
 
     @Test
     void mergeCoalescesAdjacentRanges() {
-        int[][] merged = InlineDiff.merge(java.util.List.of(new int[] {0, 3}, new int[] {3, 5}, new int[] {7, 9}));
+        int[][] merged = InlineDiff.merge(List.of(new int[] {0, 3}, new int[] {3, 5}, new int[] {7, 9}));
         assertEquals(2, merged.length);
         assertEquals(0, merged[0][0]);
         assertEquals(5, merged[0][1]);

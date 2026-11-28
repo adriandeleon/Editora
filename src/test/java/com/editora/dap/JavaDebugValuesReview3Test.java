@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.IntFunction;
@@ -87,7 +88,7 @@ class JavaDebugValuesReview3Test {
         assertEquals("Loops@1", values.stuck(), "a step now would wait behind it");
 
         // The request's own time limit: Editora gives up on the answer, the adapter may still be running it.
-        slow.completeExceptionally(new java.util.concurrent.TimeoutException());
+        slow.completeExceptionally(new TimeoutException());
         assertNull(values.stuck(), "Resume and Step were refused for the rest of the session");
     }
 

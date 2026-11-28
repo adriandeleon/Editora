@@ -1,6 +1,8 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -71,7 +73,7 @@ final class FontChoices {
     static List<String> choices(List<String> bundled, List<String> system) {
         Set<String> all = new LinkedHashSet<>(bundled);
         all.addAll(system);
-        Set<String> lower = new java.util.HashSet<>();
+        Set<String> lower = new HashSet<>();
         all.forEach(f -> lower.add(f.toLowerCase(Locale.ROOT)));
         List<String> out = new ArrayList<>(bundled);
         for (String family : system) {
@@ -90,7 +92,7 @@ final class FontChoices {
             if (!WEIGHTS.contains(tail)) {
                 return false;
             }
-            String base = String.join(" ", java.util.Arrays.copyOf(words, cut)).toLowerCase(Locale.ROOT);
+            String base = String.join(" ", Arrays.copyOf(words, cut)).toLowerCase(Locale.ROOT);
             if (listedLower.contains(base)) {
                 return true;
             }

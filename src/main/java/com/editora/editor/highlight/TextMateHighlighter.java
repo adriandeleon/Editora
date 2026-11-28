@@ -5,11 +5,13 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.eclipse.tm4e.core.grammar.IStateStack;
@@ -401,7 +403,7 @@ public final class TextMateHighlighter {
     }
 
     /** Words that introduce a type declaration, for grammars whose declared and referenced names share a scope. */
-    private static final java.util.regex.Pattern TYPE_DECLARATION_PREFIX = java.util.regex.Pattern.compile(
+    private static final Pattern TYPE_DECLARATION_PREFIX = Pattern.compile(
             ".*\\b(?:type|impl|class|struct|interface|enum|trait|union|object|record|module|namespace|typedef"
                     + "|protocol|extension|typealias|newtype|data|message|service|input|scalar)(?:<[^>]*>)?\\s*$");
 
@@ -429,7 +431,7 @@ public final class TextMateHighlighter {
      * counts as a grouped {@code type ( … )} spec only when a type follows it ({@code Name struct &#123;}, {@code
      * Name = Other}), not when it is a package qualifier ({@code metav1.TypeMeta}), an embedded field (nothing after
      * it but a tag) or a composite literal ({@code clock.RealClock&#123;&#125;,}) — each of those was listed as a type
-     * (Project Map review 3, C3).
+     *.
      *
      * @param after the line's text after the token, or null when not known (then a line-leading Go name counts)
      */
@@ -524,7 +526,7 @@ public final class TextMateHighlighter {
     private static @Nullable String definitionKind(String scope) {
         if (!scope.startsWith("entity.name.") || scope.endsWith(".regexp")) {
             // A regex's named group (`(?P<year>…)`, `(?<id>…)`) is scoped entity.name.tag…regexp: a name inside a
-            // string literal, not a declaration for the outline (review 2 A104).
+            // string literal, not a declaration for the outline.
             return null;
         }
         if (scope.startsWith("entity.name.function")) {
@@ -687,7 +689,7 @@ public final class TextMateHighlighter {
             if (length == 0) {
                 current = style;
                 length = len;
-            } else if (java.util.Objects.equals(style, current)) {
+            } else if (Objects.equals(style, current)) {
                 length += len;
             } else {
                 flush();

@@ -1,10 +1,14 @@
 package com.editora.terminal;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.command.KeymapManager;
+import com.editora.config.Settings;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,7 +23,7 @@ class TerminalKeysTest {
     @Test
     void theSettingsDefaultIsTheTerminalsOwn() {
         // Settings cannot name TerminalKeys (config stays below the feature packages), so it repeats the list.
-        assertEquals(TerminalKeys.DEFAULT_IDE_COMMANDS, com.editora.config.Settings.DEFAULT_TERMINAL_IDE_COMMANDS);
+        assertEquals(TerminalKeys.DEFAULT_IDE_COMMANDS, Settings.DEFAULT_TERMINAL_IDE_COMMANDS);
     }
 
     @Test
@@ -107,10 +111,10 @@ class TerminalKeysTest {
     void noBundledKeymapTakesAShellKeyFromAFocusedTerminal() {
         // Walks every keymap: a bare Ctrl+letter, Alt+letter, Alt+digit or F-key bound to something Editora lets
         // through must stay with the shell, apart from the terminal's own commands and Emacs's M-x palette.
-        List<String> wrong = new java.util.ArrayList<>();
+        List<String> wrong = new ArrayList<>();
         for (String name : List.of("emacs", "intellij", "vscode", "cua", "sublime")) {
             for (boolean mac : new boolean[] {false, true}) {
-                com.editora.command.KeymapManager.defaults(name, mac).forEach((token, id) -> {
+                KeymapManager.defaults(name, mac).forEach((token, id) -> {
                     if (token.contains(" ")) return; // a sequence: its first chord is a prefix, the shell's
                     boolean reaches = TerminalKeys.reachesEditora(token, id, DEFAULTS, mac);
                     boolean ownOrPalette = id.equals("tool.terminal")
@@ -127,9 +131,9 @@ class TerminalKeysTest {
 
     @Test
     void theKeysTheReviewFoundTakenNowReachTheShell() {
-        var intellij = com.editora.command.KeymapManager.defaults("intellij", false);
-        var vscode = com.editora.command.KeymapManager.defaults("vscode", false);
-        var emacs = com.editora.command.KeymapManager.defaults("emacs", false);
+        var intellij = KeymapManager.defaults("intellij", false);
+        var vscode = KeymapManager.defaults("vscode", false);
+        var emacs = KeymapManager.defaults("emacs", false);
         assertFalse(TerminalKeys.reachesEditora("C-k", intellij.get("C-k"), DEFAULTS, false), "kill-line");
         assertFalse(TerminalKeys.reachesEditora("M-4", intellij.get("M-4"), DEFAULTS, false));
         assertFalse(TerminalKeys.reachesEditora("C-b", vscode.get("C-b"), DEFAULTS, false), "tmux's prefix");
@@ -216,7 +220,7 @@ class TerminalKeysTest {
 
     @Test
     void theAllowListCanNameAChordAndSkipsBlankEntries() {
-        List<String> list = java.util.Arrays.asList(null, "  ", "C-x", "file.save", "build.*");
+        List<String> list = Arrays.asList(null, "  ", "C-x", "file.save", "build.*");
         assertTrue(TerminalKeys.listsChord("C-x", list));
         assertFalse(TerminalKeys.listsChord("file.save", list), "an entry with a dot is a command id");
         assertFalse(TerminalKeys.listsChord("C-y", list));

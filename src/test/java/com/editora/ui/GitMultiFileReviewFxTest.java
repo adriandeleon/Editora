@@ -3,14 +3,18 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import javafx.geometry.Orientation;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import com.editora.git.GitStatus.FileEntry;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -83,8 +87,8 @@ class GitMultiFileReviewFxTest {
                     entries(workingReview).stream()
                             .map(PatchReviewPane.Entry::status)
                             .toList());
-            javafx.scene.control.SplitPane split = FxTestSupport.field(workingReview, "reviewSplit");
-            assertEquals(javafx.geometry.Orientation.HORIZONTAL, split.getOrientation());
+            SplitPane split = FxTestSupport.field(workingReview, "reviewSplit");
+            assertEquals(Orientation.HORIZONTAL, split.getOrientation());
             FxTestSupport.runOnFx(() -> split.setDividerPosition(0, 0.4));
             assertEquals(0.4, FxTestSupport.callOnFx(() -> split.getDividerPositions()[0]), 0.02);
 
@@ -117,14 +121,14 @@ class GitMultiFileReviewFxTest {
     private static PatchReviewPane awaitReview(MainController controller, PatchReviewPane previous) throws Exception {
         EditorArea area = FxTestSupport.field(controller, "editorArea");
         Object[] found = {null};
-        com.editora.testkit.Await.holdsWithin(
+        Await.holdsWithin(
                 FxTestSupport.fxCondition(() -> {
                     Tab selected = area.selectedTab();
                     Object data = selected == null ? null : selected.getUserData();
                     found[0] = data instanceof PatchReviewPane && data != previous ? data : null;
                     return found[0] != null;
                 }),
-                java.time.Duration.ofSeconds(6));
+                Duration.ofSeconds(6));
         return (PatchReviewPane) found[0];
     }
 

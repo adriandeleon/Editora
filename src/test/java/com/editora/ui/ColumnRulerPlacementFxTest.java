@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.nio.file.Path;
 
 import javafx.geometry.Bounds;
+import javafx.scene.Group;
+import javafx.scene.Node;
 import javafx.scene.layout.Region;
 import javafx.scene.shape.Line;
 
@@ -45,7 +47,7 @@ class ColumnRulerPlacementFxTest {
 
     private double rulerX(EditorBuffer b) throws Exception {
         e.pulses(30);
-        javafx.scene.Group ruler = FxTestSupport.field(b, "columnRuler");
+        Group ruler = FxTestSupport.field(b, "columnRuler");
         return FxTestSupport.callOnFx(() -> firstShownX(ruler));
     }
 
@@ -107,11 +109,11 @@ class ColumnRulerPlacementFxTest {
     }
 
     /** The x of the first ruler line shown, or -1 when none is. */
-    private static double firstShownX(javafx.scene.Group ruler) {
+    private static double firstShownX(Group ruler) {
         if (!ruler.isVisible()) {
             return -1;
         }
-        for (javafx.scene.Node n : ruler.getChildren()) {
+        for (Node n : ruler.getChildren()) {
             if (n instanceof Line line && line.isVisible()) {
                 return line.getStartX();
             }

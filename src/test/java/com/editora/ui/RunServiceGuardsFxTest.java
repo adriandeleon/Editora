@@ -146,7 +146,7 @@ class RunServiceGuardsFxTest {
     }
 
     /**
-     * With stderr merged into stdout (a debugged Node.js program, review D102), lines written to the two streams
+     * With stderr merged into stdout (a debugged Node.js program), lines written to the two streams
      * arrive in the order they were written; two pipes read by two threads reordered them most runs.
      */
     @Test

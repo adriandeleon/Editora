@@ -8,6 +8,7 @@ import java.util.List;
 
 import com.sun.jna.Memory;
 import com.sun.jna.Native;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -132,7 +133,7 @@ class WindowsRecycleBinTest {
         Path folder = Files.createDirectory(dir.resolve("editora-recycle-test"));
         Files.writeString(folder.resolve("inside.txt"), "x");
         // A CI runner's temp folder is on a fixed drive; a developer's might be a RAM disk or a share.
-        org.junit.jupiter.api.Assumptions.assumeTrue(bin.accepts(file), "the temp folder is on a fixed drive");
+        Assumptions.assumeTrue(bin.accepts(file), "the temp folder is on a fixed drive");
         bin.trash(file);
         assertFalse(Files.exists(file), "the file left its folder");
         bin.trash(folder);

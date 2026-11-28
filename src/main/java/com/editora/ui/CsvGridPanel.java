@@ -3,9 +3,11 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
+import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContextMenu;
@@ -26,6 +28,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.Callback;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.csv.CsvColumns;
 import com.editora.csv.CsvColumns.ColumnType;
 import com.editora.editor.MenuChords;
@@ -108,7 +111,7 @@ final class CsvGridPanel extends VBox implements ToolWindowContent {
     /**
      * A data row plus its original 0-based index (stable through sort/filter, so edits/jumps map back), and its
      * cells lower-cased once for the filter: a keystroke in the filter field no longer lower-cases every cell
-     * of the file (perf review P3).
+     * of the file.
      */
     static final class Row {
         private final int index;
@@ -154,7 +157,7 @@ final class CsvGridPanel extends VBox implements ToolWindowContent {
 
     /**
      * Everything the grid works out from parsed rows — column types, ragged rows, widths, the data rows —
-     * computed by {@link #prepare} off the FX thread for a re-parse while typing (perf review P3), so the FX
+     * computed by {@link #prepare} off the FX thread for a re-parse while typing, so the FX
      * thread only sets columns and items.
      */
     record Prepared(
@@ -232,7 +235,7 @@ final class CsvGridPanel extends VBox implements ToolWindowContent {
 
         filterField.setPromptText(tr("csvgrid.filterPrompt"));
         // The configured keymap's caret/editing chords act on this field (the KeyDispatcher leaves them to it).
-        com.editora.command.TextInputKeymap.installShared(filterField);
+        TextInputKeymap.installShared(filterField);
         filterField.getStyleClass().add("csv-grid-filter");
         filterField.setPrefColumnCount(14);
         filterField.textProperty().addListener((o, was, is) -> applyView());
@@ -375,7 +378,7 @@ final class CsvGridPanel extends VBox implements ToolWindowContent {
         this.exportActions = exportActions;
     }
 
-    private void runExport(java.util.function.Consumer<ExportActions> action) {
+    private void runExport(Consumer<ExportActions> action) {
         if (exportActions != null) {
             action.accept(exportActions);
         }
@@ -385,7 +388,7 @@ final class CsvGridPanel extends VBox implements ToolWindowContent {
         rebuild(null);
     }
 
-    /** What the columns were built for: the same again keeps them and replaces only the rows (perf review P3). */
+    /** What the columns were built for: the same again keeps them and replaces only the rows. */
     private record ColumnsKey(List<String> titles, boolean header, boolean editable, List<Boolean> numeric) {}
 
     private @Nullable ColumnsKey builtColumns;
@@ -567,7 +570,7 @@ final class CsvGridPanel extends VBox implements ToolWindowContent {
         };
     }
 
-    private static final javafx.css.PseudoClass RAGGED = javafx.css.PseudoClass.getPseudoClass("csv-ragged");
+    private static final PseudoClass RAGGED = PseudoClass.getPseudoClass("csv-ragged");
 
     // Column auto-sizing: an approximate advance for the grid's UI font + cell padding, clamped so a column
     // fits its content without a manual resize but a very long value can't blow the table off-screen.

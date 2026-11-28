@@ -3,17 +3,22 @@ package com.editora.dap;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 
 import com.editora.i18n.Messages;
 import com.editora.lsp.LspManager;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -104,7 +109,7 @@ class JsDebugStartFxTest {
 
     private void awaitError() throws Exception {
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(() -> !errors.isEmpty(), java.time.Duration.ofSeconds(WAIT)),
+                Await.holdsWithin(() -> !errors.isEmpty(), Duration.ofSeconds(WAIT)),
                 "no error was reported; states " + states);
     }
 
@@ -137,8 +142,7 @@ class JsDebugStartFxTest {
         onFx(() -> dap.startJsAttach(9229, "Debug request", dir, List.of("<node_internals>/**")));
         FakeDebugAdapter.Session session = adapter.awaitSession();
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(
-                        () -> session.requests.contains("attach"), java.time.Duration.ofSeconds(WAIT)),
+                Await.holdsWithin(() -> session.requests.contains("attach"), Duration.ofSeconds(WAIT)),
                 "no attach; requests " + session.requests + ", errors " + errors);
         assertEquals(9229, ((Number) session.launchArgs.get("port")).intValue(), session.launchArgs.toString());
         assertEquals("127.0.0.1", session.launchArgs.get("address"), session.launchArgs.toString());
@@ -192,14 +196,13 @@ class JsDebugStartFxTest {
         });
         FakeDebugAdapter.Session session = adapter.awaitSession();
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(
-                        () -> session.requests.contains("launch"), java.time.Duration.ofSeconds(WAIT)),
+                Await.holdsWithin(() -> session.requests.contains("launch"), Duration.ofSeconds(WAIT)),
                 "no launch; requests " + session.requests + ", errors " + errors);
         assertEquals(file.toString(), session.launchArgs.get("program"), session.launchArgs.toString());
         assertEquals(project.toString(), session.launchArgs.get("cwd"), session.launchArgs.toString());
         assertEquals(node.toString(), session.launchArgs.get("runtimeExecutable"), session.launchArgs.toString());
-        // The program prints the colours it prints under Run (review D104); the command line is printed when js-debug
-        // asks Editora to start it (runInTerminal), which this stand-in never does (review D106).
+        // The program prints the colours it prints under Run; the command line is printed when js-debug
+        // asks Editora to start it (runInTerminal), which this stand-in never does.
         assertEquals(Map.of("FORCE_COLOR", "1"), session.launchArgs.get("env"), session.launchArgs.toString());
         onFx(dap::stop);
         assertTrue(session.disconnected.await(WAIT, TimeUnit.SECONDS));
@@ -220,8 +223,7 @@ class JsDebugStartFxTest {
         Path built = Files.writeString(project.resolve("main.js"), "console.log('hi');\n");
         CountDownLatch checking = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicReference<Thread> checker =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<Thread> checker = new AtomicReference<>();
         dap.setFileTimesForTest(f -> {
             checker.set(Thread.currentThread());
             checking.countDown();
@@ -230,13 +232,13 @@ class JsDebugStartFxTest {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            return java.util.Optional.of(java.time.Instant.EPOCH);
+            return Optional.of(Instant.EPOCH);
         });
         onFx(() -> {
             dap.setProgramConsole(true);
             dap.startLaunch(source, "javascript", (options, chosen) -> {});
         });
-        com.editora.testkit.Await.holdsWithin(() -> adapter.sessionCount() > 0, java.time.Duration.ofSeconds(WAIT));
+        Await.holdsWithin(() -> adapter.sessionCount() > 0, Duration.ofSeconds(WAIT));
         assertTrue(adapter.sessionCount() > 0, "no session; errors " + errors + ", output " + output);
         FakeDebugAdapter.Session session = adapter.awaitSession();
         session.awaitRequest("launch");
@@ -285,8 +287,7 @@ class JsDebugStartFxTest {
         onFx(() -> dap.startLaunch(file, "javascript", (options, chosen) -> {}));
         FakeDebugAdapter.Session session = adapter.awaitSession();
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(
-                        () -> session.requests.contains("launch"), java.time.Duration.ofSeconds(WAIT)),
+                Await.holdsWithin(() -> session.requests.contains("launch"), Duration.ofSeconds(WAIT)),
                 "no launch; requests " + session.requests + ", errors " + errors);
         assertEquals(old.toString(), session.launchArgs.get("runtimeExecutable"), session.launchArgs.toString());
         assertTrue(errors.isEmpty(), errors.toString());

@@ -14,6 +14,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -28,7 +29,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The call stack beside the Project Map's stop card (Map gaps round 3, item 2): the paused thread's frames, top first,
+ * The call stack beside the Project Map's stop card: the paused thread's frames, top first,
  * the one shown marked. Picking a frame — a click, or Enter — shows it in the debugger, as picking it in the Debug
  * window does, and the stop card follows. A frame the debugger has no file for is listed greyed; a row that only labels
  * the stack (an {@code await}) cannot be picked.
@@ -44,7 +45,7 @@ final class MapCallStack extends MapSideColumn {
 
     MapCallStack(
             ProjectMapPreview card,
-            javafx.scene.layout.Pane host,
+            Pane host,
             Consumer<DapModels.StackFrameInfo> onPick,
             Runnable onClose,
             Runnable onActivate,

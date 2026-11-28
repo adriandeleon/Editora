@@ -1,24 +1,51 @@
 package com.editora.terminal;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import javafx.animation.Animation;
 import javafx.animation.AnimationTimer;
+import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
+import javafx.geometry.Orientation;
+import javafx.geometry.Point2D;
 import javafx.geometry.VPos;
+import javafx.scene.AccessibleAttribute;
+import javafx.scene.AccessibleRole;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ScrollBar;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -26,12 +53,19 @@ import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
+import javafx.scene.text.FontPosture;
 import javafx.scene.text.FontSmoothingType;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+import javafx.stage.Window;
+import javafx.util.Duration;
 
+import com.editora.Os;
+import com.editora.editor.ControlNames;
 import com.editora.editor.RowReasons;
+import com.editora.perf.BlockingSites;
 import com.jediterm.core.compatibility.Point;
+import com.jediterm.core.input.MouseWheelEvent;
 import com.jediterm.terminal.CursorShape;
 import com.jediterm.terminal.StyledTextConsumer;
 import com.jediterm.terminal.TextStyle;
@@ -79,7 +113,7 @@ public final class TerminalView extends Region {
      * {@code value = historyLines + scrollOrigin}, since scrollOrigin is 0 at the live screen and
      * negative going up.
      */
-    private final javafx.scene.control.ScrollBar scrollBar = new javafx.scene.control.ScrollBar();
+    private final ScrollBar scrollBar = new ScrollBar();
 
     /** Guards the value listener while the bar is being updated from the buffer, not the mouse. */
     private boolean updatingScrollBar;
@@ -265,7 +299,7 @@ public final class TerminalView extends Region {
     private static final int IDLE_FRAMES = 30;
 
     /** Whether {@link #painter} runs (or is about to). */
-    private final java.util.concurrent.atomic.AtomicBoolean painting = new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean painting = new AtomicBoolean();
 
     /** In a shown window and visible: a hidden terminal is painted when it is shown again, not meanwhile. */
     private boolean isPaintable() {
@@ -291,7 +325,7 @@ public final class TerminalView extends Region {
     public TerminalView(double fontSize) {
         applyFont();
         setFontSize(fontSize);
-        scrollBar.setOrientation(javafx.geometry.Orientation.VERTICAL);
+        scrollBar.setOrientation(Orientation.VERTICAL);
         scrollBar.getStyleClass().add("terminal-scroll-bar");
         scrollBar.setFocusTraversable(false);
         scrollBar.setVisible(false);
@@ -301,7 +335,7 @@ public final class TerminalView extends Region {
         setFocusTraversable(true);
         canvas.setFocusTraversable(false);
         // A screen reader sees a text area holding the screen, not an unnamed group (see queryAccessibleAttribute).
-        setAccessibleRole(javafx.scene.AccessibleRole.TEXT_AREA);
+        setAccessibleRole(AccessibleRole.TEXT_AREA);
         setAccessibleRoleDescription(tr("toolwindow.terminal"));
 
         addEventFilter(MouseEvent.MOUSE_PRESSED, this::onMousePressed);
@@ -328,8 +362,8 @@ public final class TerminalView extends Region {
         // Not painted while out of sight (see isPaintable): shown again, it catches up.
         visibleProperty().addListener((o, was, now) -> markDirty());
         sceneProperty()
-                .flatMap(javafx.scene.Scene::windowProperty)
-                .flatMap(javafx.stage.Window::showingProperty)
+                .flatMap(Scene::windowProperty)
+                .flatMap(Window::showingProperty)
                 .addListener((o, was, now) -> markDirty());
 
         display.setOnRepaint(this::markDirty);
@@ -383,8 +417,7 @@ public final class TerminalView extends Region {
      * {@code onStarted} once the session runs, or {@code onFailed} with why the connector did not open. A view
      * closed in the meantime runs neither, and closes the connector that arrives late.
      */
-    public void startAsync(
-            TerminalConnector.Factory connectors, Runnable onStarted, java.util.function.Consumer<Exception> onFailed) {
+    public void startAsync(TerminalConnector.Factory connectors, Runnable onStarted, Consumer<Exception> onFailed) {
         int openColumns = columns;
         int openRows = rows;
         Thread.ofVirtual().name("terminal-connect").start(() -> {
@@ -505,12 +538,10 @@ public final class TerminalView extends Region {
     }
 
     /** Whether a bell is queued for the FX thread; the ones that ring meanwhile are the same bell. */
-    private final java.util.concurrent.atomic.AtomicBoolean bellPending =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean bellPending = new AtomicBoolean();
 
     /** Clears the bell's wash; restarted by a bell that rings while it shows. */
-    private final javafx.animation.PauseTransition bellClear =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(80));
+    private final PauseTransition bellClear = new PauseTransition(Duration.millis(80));
 
     /** One coalesced bell: the tab's mark, and the flash if it is on. */
     private void onBell() {
@@ -561,8 +592,8 @@ public final class TerminalView extends Region {
         String family = fontFamily;
         font = Font.font(family, fontSize);
         boldFont = Font.font(family, FontWeight.BOLD, fontSize);
-        italicFont = Font.font(family, FontWeight.NORMAL, javafx.scene.text.FontPosture.ITALIC, fontSize);
-        boldItalicFont = Font.font(family, FontWeight.BOLD, javafx.scene.text.FontPosture.ITALIC, fontSize);
+        italicFont = Font.font(family, FontWeight.NORMAL, FontPosture.ITALIC, fontSize);
+        boldItalicFont = Font.font(family, FontWeight.BOLD, FontPosture.ITALIC, fontSize);
         measureFont();
         applyIconFont(IconFont.familyFor(family).orElse(null));
         markDirty();
@@ -598,8 +629,8 @@ public final class TerminalView extends Region {
         }
         iconFont = Font.font(icons, fontSize);
         boldIconFont = Font.font(icons, FontWeight.BOLD, fontSize);
-        italicIconFont = Font.font(icons, FontWeight.NORMAL, javafx.scene.text.FontPosture.ITALIC, fontSize);
-        boldItalicIconFont = Font.font(icons, FontWeight.BOLD, javafx.scene.text.FontPosture.ITALIC, fontSize);
+        italicIconFont = Font.font(icons, FontWeight.NORMAL, FontPosture.ITALIC, fontSize);
+        boldItalicIconFont = Font.font(icons, FontWeight.BOLD, FontPosture.ITALIC, fontSize);
     }
 
     /** Applies a theme's colours and repaints. */
@@ -751,11 +782,11 @@ public final class TerminalView extends Region {
     }
 
     /** How long a size must hold before the shell is resized to it (see {@link #layoutChildren}). */
-    static final javafx.util.Duration RESIZE_SETTLE = javafx.util.Duration.millis(120);
+    static final Duration RESIZE_SETTLE = Duration.millis(120);
 
     private int pendingColumns;
     private int pendingRows;
-    private final javafx.animation.PauseTransition resizeDebounce = new javafx.animation.PauseTransition(RESIZE_SETTLE);
+    private final PauseTransition resizeDebounce = new PauseTransition(RESIZE_SETTLE);
 
     {
         resizeDebounce.setOnFinished(e -> applyPendingSize());
@@ -1001,7 +1032,7 @@ public final class TerminalView extends Region {
     }
 
     /** Text colours already raised to {@link TerminalPalette#MIN_CONTRAST}, by foreground and background. */
-    private final java.util.Map<Long, Color> readable = new java.util.HashMap<>();
+    private final Map<Long, Color> readable = new HashMap<>();
 
     /** {@code fg} with at least the minimum contrast against {@code bg}; cached, it is asked per style run. */
     private Color readable(Color fg, Color bg) {
@@ -1242,7 +1273,7 @@ public final class TerminalView extends Region {
 
     /** The screen as a screen reader reads it, and where the cursor is in it. */
     @Override
-    public Object queryAccessibleAttribute(javafx.scene.AccessibleAttribute attribute, Object... parameters) {
+    public Object queryAccessibleAttribute(AccessibleAttribute attribute, Object... parameters) {
         return switch (attribute) {
             case TEXT -> accessibleText();
             case CARET_OFFSET -> accessibleCaret();
@@ -1313,9 +1344,9 @@ public final class TerminalView extends Region {
      * same path on this machine for a local shell, the host's file for an SSH shell, the mounted folder for a
      * container. Null means this machine.
      */
-    private java.util.function.@Nullable Function<String, java.nio.file.Path> shellPaths;
+    private java.util.function.@Nullable Function<String, Path> shellPaths;
 
-    public void setShellPaths(java.util.function.Function<String, java.nio.file.Path> shellPaths) {
+    public void setShellPaths(Function<String, Path> shellPaths) {
         this.shellPaths = shellPaths;
     }
 
@@ -1331,7 +1362,7 @@ public final class TerminalView extends Region {
      */
     private record Mark(char kind, long line, String params) {}
 
-    private final java.util.List<Mark> marks = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<Mark> marks = new CopyOnWriteArrayList<>();
 
     /**
      * Lines ever pushed into history. A row plus this is an absolute line that stays put as output scrolls, which is
@@ -1346,9 +1377,9 @@ public final class TerminalView extends Region {
     }
 
     /** The marks still in the buffer, as rows. */
-    private java.util.List<PromptMark> markRows() {
+    private List<PromptMark> markRows() {
         int floor = buffer == null ? 0 : -buffer.getHistoryLinesCount();
-        java.util.List<PromptMark> rows = new java.util.ArrayList<>(marks.size());
+        List<PromptMark> rows = new ArrayList<>(marks.size());
         for (Mark m : marks) {
             int row = rowOf(m.line());
             if (row >= floor) rows.add(new PromptMark(m.kind(), row, m.params()));
@@ -1461,7 +1492,7 @@ public final class TerminalView extends Region {
     }
 
     /** The prompt marks, for tests and the panel. */
-    java.util.List<PromptMark> promptMarks() {
+    List<PromptMark> promptMarks() {
         return markRows();
     }
 
@@ -1520,7 +1551,7 @@ public final class TerminalView extends Region {
         if (buffer == null) {
             return null;
         }
-        java.util.List<PromptMark> marks = markRows();
+        List<PromptMark> marks = markRows();
         PromptMark start = null;
         int startIndex = -1;
         for (int i = marks.size() - 1; i >= 0; i--) {
@@ -1584,9 +1615,9 @@ public final class TerminalView extends Region {
     private record Hit(long line, int from, int to) {}
 
     /** The search being shown: its hits, oldest first, and which one is current (-1 for none). */
-    private record SearchState(String query, boolean matchCase, java.util.List<Hit> hits, int current) {
+    private record SearchState(String query, boolean matchCase, List<Hit> hits, int current) {
 
-        static final SearchState NONE = new SearchState("", false, java.util.List.of(), -1);
+        static final SearchState NONE = new SearchState("", false, List.of(), -1);
 
         SearchResult result() {
             return new SearchResult(current < 0 ? 0 : current + 1, hits.size());
@@ -1599,8 +1630,7 @@ public final class TerminalView extends Region {
     private volatile boolean searchStale;
 
     /** Bumped by every search started or cleared; a scan that sees it change gives up. */
-    private final java.util.concurrent.atomic.AtomicLong searchGeneration =
-            new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong searchGeneration = new AtomicLong();
 
     /** Rows scanned per hold of the buffer lock, so a scan of a long scrollback never stalls the emulator. */
     private static final int SEARCH_CHUNK = 2000;
@@ -1616,7 +1646,7 @@ public final class TerminalView extends Region {
             return SearchResult.NONE;
         }
         long generation = searchGeneration.incrementAndGet();
-        java.util.List<Hit> hits = scan(query, matchCase, generation);
+        List<Hit> hits = scan(query, matchCase, generation);
         return hits == null ? SearchResult.NONE : show(query, matchCase, hits);
     }
 
@@ -1624,7 +1654,7 @@ public final class TerminalView extends Region {
      * {@link #search}, scanning off the FX thread: {@code done} gets the result on the FX thread, unless another
      * search started or the search was cleared meanwhile.
      */
-    public void searchAsync(String query, boolean matchCase, java.util.function.Consumer<SearchResult> done) {
+    public void searchAsync(String query, boolean matchCase, Consumer<SearchResult> done) {
         if (buffer == null || query == null || query.isEmpty()) {
             clearSearch();
             done.accept(SearchResult.NONE);
@@ -1645,7 +1675,7 @@ public final class TerminalView extends Region {
         }
         if (searchStale) {
             long generation = searchGeneration.incrementAndGet();
-            java.util.List<Hit> hits = scan(state.query(), state.matchCase(), generation);
+            List<Hit> hits = scan(state.query(), state.matchCase(), generation);
             if (hits == null) {
                 return SearchResult.NONE; // the view closed while it scanned
             }
@@ -1655,7 +1685,7 @@ public final class TerminalView extends Region {
     }
 
     /** {@link #findNext}, finding again off the FX thread when output arrived since; {@code done} runs on FX. */
-    public void findNextAsync(boolean older, java.util.function.Consumer<SearchResult> done) {
+    public void findNextAsync(boolean older, Consumer<SearchResult> done) {
         SearchState state = search;
         if (state.query().isEmpty()) {
             done.accept(SearchResult.NONE);
@@ -1671,7 +1701,7 @@ public final class TerminalView extends Region {
     }
 
     /** {@code state}'s query with {@code hits} found again, current on the one nearest the old current hit. */
-    private SearchState rescanned(SearchState state, java.util.List<Hit> hits) {
+    private SearchState rescanned(SearchState state, List<Hit> hits) {
         int row = state.current() >= 0 ? rowOf(state.hits().get(state.current()).line()) : scrollOrigin + rows - 1;
         searchStale = false;
         return new SearchState(state.query(), state.matchCase(), hits, startIndex(hits, row));
@@ -1693,9 +1723,9 @@ public final class TerminalView extends Region {
     }
 
     /** Shows {@code hits} for {@code query}, current on the latest at or above the bottom of the view. */
-    private SearchResult show(String query, boolean matchCase, java.util.List<Hit> hits) {
-        SearchState next = new SearchState(
-                query, matchCase, java.util.List.copyOf(hits), startIndex(hits, scrollOrigin + rows - 1));
+    private SearchResult show(String query, boolean matchCase, List<Hit> hits) {
+        SearchState next =
+                new SearchState(query, matchCase, List.copyOf(hits), startIndex(hits, scrollOrigin + rows - 1));
         search = next;
         searchStale = false;
         reveal(next);
@@ -1703,7 +1733,7 @@ public final class TerminalView extends Region {
         return next.result();
     }
 
-    private int startIndex(java.util.List<Hit> hits, int row) {
+    private int startIndex(List<Hit> hits, int row) {
         for (int i = hits.size() - 1; i >= 0; i--) {
             if (rowOf(hits.get(i).line()) <= row) {
                 return i;
@@ -1721,24 +1751,22 @@ public final class TerminalView extends Region {
     }
 
     /** The hits being highlighted, as rows now; for tests. */
-    public java.util.List<TerminalSearch.Match> searchMatches() {
+    public List<TerminalSearch.Match> searchMatches() {
         return search.hits().stream()
                 .map(h -> new TerminalSearch.Match(rowOf(h.line()), h.from(), h.to()))
                 .toList();
     }
 
     /** One scanner for every view: a scan is short, and only the latest one of a view matters. */
-    private static final java.util.concurrent.ExecutorService SEARCHER =
-            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "editora-terminal-search");
-                t.setDaemon(true);
-                return t;
-            });
+    private static final ExecutorService SEARCHER = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "editora-terminal-search");
+        t.setDaemon(true);
+        return t;
+    });
 
-    private void scanAsync(
-            String query, boolean matchCase, long generation, java.util.function.Consumer<java.util.List<Hit>> onFx) {
+    private void scanAsync(String query, boolean matchCase, long generation, Consumer<List<Hit>> onFx) {
         SEARCHER.execute(() -> {
-            java.util.List<Hit> hits = scan(query, matchCase, generation);
+            List<Hit> hits = scan(query, matchCase, generation);
             if (hits == null) return;
             Platform.runLater(() -> {
                 if (!closed && searchGeneration.get() == generation) onFx.accept(hits);
@@ -1754,9 +1782,9 @@ public final class TerminalView extends Region {
     private java.util.@Nullable List<Hit> scan(String query, boolean matchCase, long generation) {
         TerminalTextBuffer buf = buffer;
         if (buf == null) {
-            return java.util.List.of(); // no session yet: nothing to find
+            return List.of(); // no session yet: nothing to find
         }
-        java.util.List<Hit> newestFirst = new java.util.ArrayList<>();
+        List<Hit> newestFirst = new ArrayList<>();
         long next; // the absolute line to scan next, going up
         buf.lock();
         try {
@@ -1774,8 +1802,7 @@ public final class TerminalView extends Region {
                 if (row < top) break;
                 int last = Math.max(top, row - SEARCH_CHUNK + 1);
                 for (; row >= last && newestFirst.size() < TerminalSearch.MAX_MATCHES; row--) {
-                    java.util.List<TerminalSearch.Match> inRow =
-                            TerminalSearch.inRow(row, lineTextAt(row), query, matchCase);
+                    List<TerminalSearch.Match> inRow = TerminalSearch.inRow(row, lineTextAt(row), query, matchCase);
                     for (int i = inRow.size() - 1; i >= 0 && newestFirst.size() < TerminalSearch.MAX_MATCHES; i--) {
                         TerminalSearch.Match m = inRow.get(i);
                         newestFirst.add(new Hit(row + pushed, m.from(), m.to()));
@@ -1812,7 +1839,7 @@ public final class TerminalView extends Region {
         long first = scrollOrigin + pushedLines;
         long last = first + rows - 1;
         // Hits are in line order: skip to the first in view rather than walking all of them every frame.
-        java.util.List<Hit> hits = state.hits();
+        List<Hit> hits = state.hits();
         int lo = 0;
         int hi = hits.size();
         while (lo < hi) {
@@ -1934,7 +1961,7 @@ public final class TerminalView extends Region {
     private boolean reportWheel(ScrollEvent e) {
         if (session == null || e.isShiftDown()) return false;
         int code = MouseEncoding.wheelButtonCode(e.getDeltaY());
-        var event = new com.jediterm.core.input.MouseWheelEvent(
+        var event = new MouseWheelEvent(
                 code, MouseEncoding.modifierFlags(e), MouseEncoding.unitsToScroll(e.getDeltaY(), lineHeight));
         int column = Math.max(0, Math.min(columns - 1, (int) Math.floor(e.getX() / charWidth)));
         int row = Math.max(0, Math.min(rows - 1, (int) Math.floor(e.getY() / lineHeight)));
@@ -1984,12 +2011,12 @@ public final class TerminalView extends Region {
      * @param spans the run split across the rows it occupies, since a wrapped URL is one link drawn
      *     on two lines
      */
-    private record Hover(LinkMatch match, java.nio.file.@Nullable Path file, java.util.List<LinkSpan> spans) {}
+    private record Hover(LinkMatch match, java.nio.file.@Nullable Path file, List<LinkSpan> spans) {}
 
     /** One row's worth of an underline: a line index and the slots it covers. */
     private record LinkSpan(int line, int fromSlot, int toSlot) {}
 
-    private static final boolean MAC = com.editora.Os.isMac();
+    private static final boolean MAC = Os.isMac();
 
     /**
      * How far to look either side for the rest of a wrapped line.
@@ -2022,7 +2049,7 @@ public final class TerminalView extends Region {
         hoverModifierDown = modifierDown;
         Hover previous = hover;
         hover = modifierDown ? linkAt(x, y) : null;
-        setCursor(hover == null ? javafx.scene.Cursor.DEFAULT : javafx.scene.Cursor.HAND);
+        setCursor(hover == null ? Cursor.DEFAULT : Cursor.HAND);
         if (!sameHover(previous, hover)) {
             markDirty();
             showLinkTarget(hover, x, y);
@@ -2041,11 +2068,11 @@ public final class TerminalView extends Region {
             return;
         }
         if (linkTip == null) {
-            linkTip = com.editora.editor.ControlNames.tooltip();
+            linkTip = ControlNames.tooltip();
             linkTip.getStyleClass().add("terminal-link-tip");
         }
         linkTip.setText(target.match().target());
-        javafx.geometry.Point2D at = localToScreen(x, y + lineHeight);
+        Point2D at = localToScreen(x, y + lineHeight);
         if (at != null && getScene() != null) linkTip.show(this, at.getX(), at.getY());
     }
 
@@ -2085,8 +2112,7 @@ public final class TerminalView extends Region {
             // for every pixel of travel. The answer cannot change within one hover, so it is asked
             // once per link rather than once per event.
             Hover previous = hover;
-            java.nio.file.Path file =
-                    previous != null && previous.match().equals(match) ? previous.file() : fileFor(match);
+            Path file = previous != null && previous.match().equals(match) ? previous.file() : fileFor(match);
             if (match.kind() == LinkMatch.Kind.PATH && file == null) return null;
             return new Hover(match, file, logical.spansOf(match.start(), match.end()));
         } catch (RuntimeException e) {
@@ -2140,23 +2166,22 @@ public final class TerminalView extends Region {
         String target = match.target();
         if (match.kind() == LinkMatch.Kind.URL) {
             // A remote shell's file:// names a file of its machine: the tab's mapping finds it here.
-            java.util.function.Function<String, java.nio.file.Path> paths = shellPaths;
+            Function<String, Path> paths = shellPaths;
             String onShell = paths == null ? null : ShellIntegration.pathOfCwdUrl(target);
-            java.nio.file.Path fromUri =
-                    paths != null && onShell != null ? paths.apply(onShell) : LinkPaths.fromFileUri(target);
+            Path fromUri = paths != null && onShell != null ? paths.apply(onShell) : LinkPaths.fromFileUri(target);
             return exists(fromUri) ? fromUri : null;
         }
         String cwd = display.getCwd();
-        java.nio.file.Path resolved = shellPaths == null
-                ? LinkPaths.resolve(target, cwd == null || cwd.isBlank() ? null : java.nio.file.Path.of(cwd))
+        Path resolved = shellPaths == null
+                ? LinkPaths.resolve(target, cwd == null || cwd.isBlank() ? null : Path.of(cwd))
                 : LinkPaths.resolveOn(target, cwd, shellPaths);
         return exists(resolved) ? resolved : null;
     }
 
     /** What paths are known to be there, as answered off the FX thread; a few hundred at most. */
-    private final java.util.Map<java.nio.file.Path, Checked> pathChecks = new java.util.LinkedHashMap<>();
+    private final Map<Path, Checked> pathChecks = new LinkedHashMap<>();
 
-    private final java.util.Set<java.nio.file.Path> pathAsking = new java.util.HashSet<>();
+    private final Set<Path> pathAsking = new HashSet<>();
 
     /**
      * Whether {@code path} is there. On this machine it is asked at once (a local stat is cheap); a remote shell's
@@ -2176,10 +2201,10 @@ public final class TerminalView extends Region {
         boolean fresh = known != null && System.nanoTime() - known.at() < CHECK_FRESH_NANOS;
         if (!fresh && pathAsking.add(path)) {
             Thread.ofVirtual().name("terminal-link-check").start(() -> {
-                com.editora.perf.BlockingSites.enter("TerminalView.exists");
+                BlockingSites.enter("TerminalView.exists");
                 boolean there;
                 try {
-                    there = java.nio.file.Files.exists(path);
+                    there = Files.exists(path);
                 } catch (RuntimeException e) {
                     there = false;
                 }
@@ -2250,7 +2275,7 @@ public final class TerminalView extends Region {
      * one URL. Terminals that scan a row at a time cut it in half, which fails on exactly the long
      * URLs most worth clicking.
      */
-    private record LogicalLine(int firstLine, java.util.List<String> rowTexts, String text) {
+    private record LogicalLine(int firstLine, List<String> rowTexts, String text) {
 
         int offsetOf(int line) {
             int offset = 0;
@@ -2259,8 +2284,8 @@ public final class TerminalView extends Region {
         }
 
         /** The range split into the rows it crosses, so the underline can be drawn per row. */
-        java.util.List<LinkSpan> spansOf(int from, int to) {
-            java.util.List<LinkSpan> spans = new ArrayList<>();
+        List<LinkSpan> spansOf(int from, int to) {
+            List<LinkSpan> spans = new ArrayList<>();
             int offset = 0;
             for (int i = 0; i < rowTexts.size(); i++) {
                 int length = rowTexts.get(i).length();
@@ -2287,7 +2312,7 @@ public final class TerminalView extends Region {
             first--;
             back++;
         }
-        java.util.List<String> texts = new ArrayList<>();
+        List<String> texts = new ArrayList<>();
         StringBuilder joined = new StringBuilder();
         int row = first;
         while (true) {
@@ -2357,14 +2382,14 @@ public final class TerminalView extends Region {
         this.menuIcons = menuIcons == null ? key -> null : menuIcons;
     }
 
-    private java.util.function.BiConsumer<MenuItem, String> rowTagger = (item, row) -> {};
+    private BiConsumer<MenuItem, String> rowTagger = (item, row) -> {};
 
     /**
      * Has the window tie each of the menu's own rows to a command, by the row's name: {@code copy}, {@code paste},
      * {@code openLink}, {@code copyLinkAddress}, {@code copyLastOutput}, {@code selectAll}, {@code clearScrollback}.
      * Set before the menu is first shown.
      */
-    public void setRowTagger(java.util.function.BiConsumer<MenuItem, String> rowTagger) {
+    public void setRowTagger(BiConsumer<MenuItem, String> rowTagger) {
         this.rowTagger = rowTagger;
     }
 
@@ -2504,8 +2529,8 @@ public final class TerminalView extends Region {
     }
 
     /** {@code text} as a key combination for a menu item's accelerator text. */
-    public static javafx.scene.input.KeyCombination chord(String text) {
-        return javafx.scene.input.KeyCombination.keyCombination(text);
+    public static KeyCombination chord(String text) {
+        return KeyCombination.keyCombination(text);
     }
 
     /** How many of the menu's items are the view's own; the window's extras follow them. */
@@ -2551,7 +2576,7 @@ public final class TerminalView extends Region {
      * moment later, when {@code after} runs too. Nothing else on the FX thread waits for this lock: the frame tries
      * it ({@code tryLock}) and the find's scan holds it on its own thread a chunk of rows at a time.
      */
-    private void underLockSoon(java.util.function.Consumer<TerminalTextBuffer> work, Runnable after) {
+    private void underLockSoon(Consumer<TerminalTextBuffer> work, Runnable after) {
         TerminalTextBuffer buf = buffer;
         if (buf == null || closed) return;
         if (buf.tryLock()) {
@@ -2563,7 +2588,7 @@ public final class TerminalView extends Region {
             after.run();
             return;
         }
-        javafx.animation.PauseTransition later = new javafx.animation.PauseTransition(javafx.util.Duration.millis(4));
+        PauseTransition later = new PauseTransition(Duration.millis(4));
         later.setOnFinished(e -> underLockSoon(work, after));
         later.play();
     }
@@ -2591,7 +2616,7 @@ public final class TerminalView extends Region {
 
     /** Whether an event is headed for the scrollbar, i.e. the bar or one of its skin's parts. */
     private boolean fromScrollBar(MouseEvent e) {
-        javafx.scene.Node node = e.getTarget() instanceof javafx.scene.Node n ? n : null;
+        Node node = e.getTarget() instanceof Node n ? n : null;
         for (; node != null; node = node.getParent()) {
             if (node == scrollBar) return true;
         }
@@ -2730,7 +2755,7 @@ public final class TerminalView extends Region {
     /** The kitty keyboard protocol's view of the keys: repeats, and the releases owed. */
     private final KittyKeyInput kittyInput = new KittyKeyInput();
 
-    private static final boolean LINUX = com.editora.Os.isLinux();
+    private static final boolean LINUX = Os.isLinux();
 
     /** Whether AltGr is down: Linux reports it as its own key, so Ctrl+Alt there is a chord, not composing. */
     private boolean altGrHeld;
@@ -2750,7 +2775,7 @@ public final class TerminalView extends Region {
         dragY = e.getY();
         extendDragTo(dragX, dragY);
         if (pastEdge(dragY) != 0) {
-            if (dragScroller.getStatus() != javafx.animation.Animation.Status.RUNNING) {
+            if (dragScroller.getStatus() != Animation.Status.RUNNING) {
                 autoScroll.reset();
                 dragScroller.play();
             }
@@ -2837,11 +2862,10 @@ public final class TerminalView extends Region {
      * still below the view sends none, and it still means "keep going" — and faster the further out it is, so a
      * careful selection and one through a long log are both possible with the same gesture.
      */
-    private final javafx.animation.Timeline dragScroller = new javafx.animation.Timeline(
-            new javafx.animation.KeyFrame(javafx.util.Duration.millis(16), e -> dragScrollTick()));
+    private final Timeline dragScroller = new Timeline(new KeyFrame(Duration.millis(16), e -> dragScrollTick()));
 
     {
-        dragScroller.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        dragScroller.setCycleCount(Animation.INDEFINITE);
     }
 
     private void dragScrollTick() {
@@ -2870,7 +2894,7 @@ public final class TerminalView extends Region {
 
     /** Whether a drag past an edge is scrolling the view; for tests. */
     boolean isDragScrolling() {
-        return dragScroller.getStatus() == javafx.animation.Animation.Status.RUNNING;
+        return dragScroller.getStatus() == Animation.Status.RUNNING;
     }
 
     /**
@@ -3086,9 +3110,9 @@ public final class TerminalView extends Region {
      * Asked before a paste of several lines reaches a program that has not turned on bracketed paste — sh, a REPL,
      * an older remote shell — where every line runs as it arrives. False drops the paste.
      */
-    private java.util.function.Predicate<String> pasteGuard = text -> true;
+    private Predicate<String> pasteGuard = text -> true;
 
-    public void setPasteGuard(java.util.function.Predicate<String> pasteGuard) {
+    public void setPasteGuard(Predicate<String> pasteGuard) {
         this.pasteGuard = pasteGuard == null ? text -> true : pasteGuard;
     }
 

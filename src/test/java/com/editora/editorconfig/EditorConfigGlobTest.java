@@ -1,10 +1,14 @@
 package com.editora.editorconfig;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -94,7 +98,7 @@ class EditorConfigGlobTest {
 
     // --- hostile section globs: bounded, never trusted --------------------------------------------------
 
-    private static final java.time.Duration PROMPT = java.time.Duration.ofSeconds(10);
+    private static final Duration PROMPT = Duration.ofSeconds(10);
 
     /** {@code [*a*a*…*b]} against {@code aaaa…a}: every star can end at every {@code a}, so a backtracking
      *  match tries them all before giving up. Before the bound this did not return within the lifetime of the
@@ -103,8 +107,7 @@ class EditorConfigGlobTest {
     void aManyWildcardGlobIsAbandonedInsteadOfBacktrackingForever() {
         String glob = "*a".repeat(13) + "*b";
         String name = "a".repeat(80);
-        assertFalse(org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
-                PROMPT, () -> EditorConfigGlob.matches(glob, name)));
+        assertFalse(Assertions.assertTimeoutPreemptively(PROMPT, () -> EditorConfigGlob.matches(glob, name)));
         // …and the same shape still matches when it genuinely does.
         assertTrue(EditorConfigGlob.matches("*a*b", "xxaxxb"));
     }
@@ -113,8 +116,7 @@ class EditorConfigGlobTest {
     void stackedAlternationsAreAbandonedToo() {
         String glob = "{a,a}".repeat(40) + "b";
         String name = "a".repeat(40);
-        assertFalse(org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
-                PROMPT, () -> EditorConfigGlob.matches(glob, name)));
+        assertFalse(Assertions.assertTimeoutPreemptively(PROMPT, () -> EditorConfigGlob.matches(glob, name)));
     }
 
     @Test
@@ -127,7 +129,7 @@ class EditorConfigGlobTest {
     @Test
     void aRunOfStarsCollapsesToOneWildcard() {
         String stars = "*".repeat(3000);
-        assertTrue(org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+        assertTrue(Assertions.assertTimeoutPreemptively(
                 PROMPT, () -> EditorConfigGlob.matches(stars + ".md", "docs/deep/readme.md")));
         assertFalse(EditorConfigGlob.matches(stars + ".md", "docs/deep/readme.txt"));
         assertTrue(EditorConfigGlob.matches("/src/" + "**/".repeat(500) + "*.py", "src/x/y/a.py"));
@@ -151,7 +153,7 @@ class EditorConfigGlobTest {
         EditorConfigGlob.Budget budget = new EditorConfigGlob.Budget(50_000);
         assertTrue(EditorConfigGlob.matches("*.md", "a.md", budget), "ordinary sections cost next to nothing");
         String hostile = "*a".repeat(13) + "*b";
-        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(PROMPT, () -> {
+        Assertions.assertTimeoutPreemptively(PROMPT, () -> {
             for (int i = 0; i < 10_000; i++) { // ten thousand hostile sections in one file
                 assertFalse(EditorConfigGlob.matches(hostile, "a".repeat(80), budget));
             }
@@ -162,16 +164,16 @@ class EditorConfigGlobTest {
     }
 
     @Test
-    void theWholeFileResolveStaysPromptForAHostileEditorConfig(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+    void theWholeFileResolveStaysPromptForAHostileEditorConfig(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
         StringBuilder ec = new StringBuilder("root = true\n[*.md]\nindent_size = 3\n");
         for (int i = 0; i < 2_000; i++) {
             ec.append('[').append("*a".repeat(12)).append("*b").append(i).append("]\nindent_size = 7\n");
         }
-        java.nio.file.Files.writeString(dir.resolve(".editorconfig"), ec);
-        java.nio.file.Path file = dir.resolve("a".repeat(100) + ".md");
+        Files.writeString(dir.resolve(".editorconfig"), ec);
+        Path file = dir.resolve("a".repeat(100) + ".md");
         EditorConfigProperties props =
-                org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(PROMPT, () -> EditorConfig.resolveFor(file));
+                Assertions.assertTimeoutPreemptively(PROMPT, () -> EditorConfig.resolveFor(file));
         assertEquals(Integer.valueOf(3), props.indentSize(), "the ordinary section before the hostile ones applied");
     }
 
@@ -182,7 +184,7 @@ class EditorConfigGlobTest {
      */
     @Test
     void ordinaryGlobsMatchExactlyAsTheUnboundedTranslationDid() {
-        java.util.List<String> globs = java.util.List.of(
+        List<String> globs = List.of(
                 "*",
                 "*.md",
                 "*.{js,ts,tsx}",
@@ -224,7 +226,7 @@ class EditorConfigGlobTest {
                 "**/",
                 "/",
                 "");
-        java.util.List<String> paths = java.util.List.of(
+        List<String> paths = List.of(
                 "a.md",
                 "README.md",
                 "docs/a.md",

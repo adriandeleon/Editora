@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,13 +13,14 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
+import com.editora.search.DependencyDirs;
 import com.editora.search.ProjectFileList;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What a stranger wants to know about a project first, read from its file list (review 3 B4, E6): the README, the
+ * What a stranger wants to know about a project first, read from its file list: the README, the
  * build systems and their module folders, the language mix, how the top-level folders divide the files, the likely
  * entry points, and where the tests and docs are. It also counts each folder's children for the Map's folder tooltips.
  * Pure apart from {@code read}, which gives a root-relative file's text (the README, {@code package.json}); run it off
@@ -36,8 +38,8 @@ final class ProjectMapOverview {
     /** A build file name, and the build system it stands for. */
     static final Map<String, String> MARKERS = markers();
 
-    private static final Set<String> SKIPPED_SEGMENTS = com.editora.search.DependencyDirs.with(
-            "vendor", "third_party", "third-party", "thirdparty", "testdata", "fixtures");
+    private static final Set<String> SKIPPED_SEGMENTS =
+            DependencyDirs.with("vendor", "third_party", "third-party", "thirdparty", "testdata", "fixtures");
     private static final Set<String> TEST_FOLDERS = Set.of("test", "tests", "testing", "__tests__", "spec", "e2e");
     private static final Set<String> DOC_FOLDERS = Set.of("docs", "doc", "documentation", "man");
     private static final Set<String> MAIN_EXTENSIONS = Set.of(
@@ -167,7 +169,7 @@ final class ProjectMapOverview {
             }
         }
         entries.addAll(packageEntryPoints(markersByFolder, read));
-        Set<String> commandFolders = new java.util.HashSet<>();
+        Set<String> commandFolders = new HashSet<>();
         entries.stream().filter(entry -> entry.endsWith("/")).forEach(commandFolders::add);
         List<String> ranked = entries.stream()
                 .filter(entry -> entry.endsWith("/") || !commandFolders.contains(parentOf(entry) + "/"))

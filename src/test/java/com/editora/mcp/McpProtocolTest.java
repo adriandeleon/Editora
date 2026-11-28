@@ -1,5 +1,6 @@
 package com.editora.mcp;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -82,7 +83,7 @@ class McpProtocolTest {
         ObjectNode e = McpProtocol.unsupportedVersion(m, m.getNodeFactory().numberNode(3), "1900-01-01");
         assertEquals(-32022, e.at("/error/code").asInt());
         assertEquals("1900-01-01", e.at("/error/data/requested").asText());
-        List<String> supported = new java.util.ArrayList<>();
+        List<String> supported = new ArrayList<>();
         e.at("/error/data/supported").forEach(v -> supported.add(v.asText()));
         assertEquals(McpProtocol.SUPPORTED, supported);
     }

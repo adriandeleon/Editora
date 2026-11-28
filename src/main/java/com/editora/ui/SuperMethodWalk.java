@@ -1,52 +1,65 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
+import com.editora.lsp.JavaMembers;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.MemberSpan;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The methods a method overrides, found up its type's hierarchy: on each branch the nearest supertype that declares
  * an override-equivalent method (the same name and parameter types; a type variable matching the type the subtype
  * gives it, else any), the superclass's branch first. A hit in a type that another hit's type extends is dropped, as
- * IntelliJ merges them (ninth review EP3), and so is the method asked about. An anonymous class starts from the type
+ * IntelliJ merges them, and so is the method asked about. An anonymous class starts from the type
  * it instantiates. JDK outlines are cached for the session, and {@code Object} is read only for its own methods'
  * names (BP5). Go to Super Method's ({@link LspSuperMethods}), apart for its size.
  */
 final class SuperMethodWalk {
     private static final int MAX_DEPTH = 8;
-    private static final java.util.Set<String> OBJECT_METHODS =
-            java.util.Set.of("equals", "hashCode", "toString", "clone", "finalize");
+    private static final Set<String> OBJECT_METHODS = Set.of("equals", "hashCode", "toString", "clone", "finalize");
     private final LspManager lspManager;
     private final LspSuperMethods.SuperAsk ask;
     private final String text;
-    private final com.editora.lsp.MemberSpan anchor;
+    private final MemberSpan anchor;
     private final String method;
-    private final java.util.function.Consumer<List<LspSuperMethods.SuperTarget>> done;
-    private final java.util.function.Function<Path, @Nullable String> openText;
+    private final Consumer<List<LspSuperMethods.SuperTarget>> done;
+    private final Function<Path, @Nullable String> openText;
     private final List<String> anchorTypeParameters;
-    private final Map<Path, java.util.Optional<String>> texts = new java.util.HashMap<>();
-    private final java.util.TreeMap<String, LspSuperMethods.SuperTarget> found = new java.util.TreeMap<>();
-    private final Map<String, String> foundIn = new java.util.HashMap<>();
-    private final java.util.Set<String> seen = new java.util.HashSet<>();
-    private final java.util.Set<String> covered = new java.util.HashSet<>();
+    private final Map<Path, Optional<String>> texts = new HashMap<>();
+    private final TreeMap<String, LspSuperMethods.SuperTarget> found = new TreeMap<>();
+    private final Map<String, String> foundIn = new HashMap<>();
+    private final Set<String> seen = new HashSet<>();
+    private final Set<String> covered = new HashSet<>();
     private int pending;
     private boolean fromAnonymous;
     private boolean objectAsked;
 
     /**
      * {@code anchor}: the method asked about, in {@code text} (the anchor file's); {@code openText}: an open file's
-     * text, which jdtls's outline positions follow, or null for a closed one (eleventh review BM3).
+     * text, which jdtls's outline positions follow, or null for a closed one.
      */
     SuperMethodWalk(
             LspManager lspManager,
             LspSuperMethods.SuperAsk ask,
             String text,
-            com.editora.lsp.MemberSpan anchor,
-            java.util.function.Function<Path, @Nullable String> openText,
-            java.util.function.Consumer<List<LspSuperMethods.SuperTarget>> done) {
+            MemberSpan anchor,
+            Function<Path, @Nullable String> openText,
+            Consumer<List<LspSuperMethods.SuperTarget>> done) {
         this.lspManager = lspManager;
         this.ask = ask;
         this.text = text;
@@ -54,7 +67,7 @@ final class SuperMethodWalk {
         this.method = anchor.name();
         this.openText = openText;
         this.done = done;
-        this.anchorTypeParameters = com.editora.lsp.JavaMembers.methodTypeParameters(
+        this.anchorTypeParameters = JavaMembers.methodTypeParameters(
                 text,
                 LspSuperMethods.offsetOf(text, anchor.startLine()),
                 LspSuperMethods.offsetOf(text, anchor.nameLine()) + anchor.nameColumn());
@@ -68,8 +81,8 @@ final class SuperMethodWalk {
     static void implicitSuperConstructor(
             LspManager lspManager,
             LspSuperMethods.SuperAsk ask,
-            com.editora.lsp.MemberSpan type,
-            java.util.function.Consumer<LspManager.@Nullable Target> done) {
+            MemberSpan type,
+            Consumer<LspManager.@Nullable Target> done) {
         lspManager.prepareTypeHierarchyAt(ask.path(), ask.libraryUri(), type.nameLine(), type.nameColumn(), roots -> {
             if (!ask.current().getAsBoolean()) {
                 return;
@@ -94,14 +107,12 @@ final class SuperMethodWalk {
                     if (!ask.current().getAsBoolean()) {
                         return;
                     }
-                    com.editora.lsp.MemberSpan declared =
-                            com.editora.lsp.JavaMembers.typeAt(members, superclass.line(), superclass.name());
-                    com.editora.lsp.MemberSpan noArgs = declared == null
+                    MemberSpan declared = JavaMembers.typeAt(members, superclass.line(), superclass.name());
+                    MemberSpan noArgs = declared == null
                             ? null
                             : declared.children().stream()
                                     .filter(m -> m.kind().equals("constructor")
-                                            && com.editora.lsp.JavaMembers.parameters(m.name())
-                                                    .isEmpty())
+                                            && JavaMembers.parameters(m.name()).isEmpty())
                                     .findFirst()
                                     .orElse(null);
                     int line = noArgs == null ? superclass.line() : noArgs.nameLine();
@@ -115,7 +126,7 @@ final class SuperMethodWalk {
     /**
      * The super methods of an anonymous class's method no outline holds (in an initializer, or a class file), found in
      * {@code text} ({@code anonymous}: the offsets of the instantiated type's name and the method's): jdtls's
-     * {@code findLinks}, else the walk from the type it instantiates, as for one the outline holds (tenth review BO2).
+     * {@code findLinks}, else the walk from the type it instantiates, as for one the outline holds.
      * {@code done} gets them, empty for none, and nothing once {@code ask} is stale; {@code failed} a request's error.
      */
     static void anonymousMethod(
@@ -123,9 +134,9 @@ final class SuperMethodWalk {
             LspSuperMethods.SuperAsk ask,
             String text,
             int[] anonymous,
-            java.util.function.Function<Path, @Nullable String> openText,
-            java.util.function.Consumer<List<LspSuperMethods.SuperTarget>> done,
-            java.util.function.Consumer<String> failed) {
+            Function<Path, @Nullable String> openText,
+            Consumer<List<LspSuperMethods.SuperTarget>> done,
+            Consumer<String> failed) {
         int[] name = LspSuperMethods.lineColumn(text, anonymous[1]);
         int[] type = LspSuperMethods.lineColumn(text, anonymous[0]);
         lspManager.superMethodAt(
@@ -141,16 +152,16 @@ final class SuperMethodWalk {
                         done.accept(LspSuperMethods.labelled(linked));
                         return;
                     }
-                    var method = new com.editora.lsp.MemberSpan(
-                            com.editora.lsp.JavaMembers.signatureAt(text, anonymous[1]),
+                    var method = new MemberSpan(
+                            JavaMembers.signatureAt(text, anonymous[1]),
                             "method",
                             name[0],
                             name[0],
                             name[0],
                             name[1],
                             List.of());
-                    var anonymousClass = new com.editora.lsp.MemberSpan(
-                            "new {...}", "class", type[0], name[0], type[0], type[1], List.of(method));
+                    var anonymousClass =
+                            new MemberSpan("new {...}", "class", type[0], name[0], type[0], type[1], List.of(method));
                     new SuperMethodWalk(lspManager, ask, text, method, openText, done).start(anonymousClass);
                 },
                 failed);
@@ -158,23 +169,23 @@ final class SuperMethodWalk {
 
     /** {@code supers} with the superclass first, as IntelliJ lists them; jdtls gives the interfaces first. */
     static List<LspManager.HierarchyNode> superclassFirst(List<LspManager.HierarchyNode> supers) {
-        List<LspManager.HierarchyNode> out = new java.util.ArrayList<>(supers);
-        out.sort(java.util.Comparator.comparingInt(n -> n.kindName().equals("interface") ? 1 : 0));
+        List<LspManager.HierarchyNode> out = new ArrayList<>(supers);
+        out.sort(Comparator.comparingInt(n -> n.kindName().equals("interface") ? 1 : 0));
         return out;
     }
 
-    /** {@code supers} without {@code java.lang.Object}, which IntelliJ never offers (twelfth review EL1). */
+    /** {@code supers} without {@code java.lang.Object}, which IntelliJ never offers. */
     static List<LspManager.HierarchyNode> withoutObject(List<LspManager.HierarchyNode> supers) {
         return supers.stream()
                 .filter(n -> !(n.name().equals("Object") && "java.lang".equals(n.detail())))
                 .toList();
     }
 
-    void start(com.editora.lsp.MemberSpan type) {
+    void start(MemberSpan type) {
         pending++;
         int name = LspSuperMethods.offsetOf(text, type.nameLine()) + type.nameColumn();
-        // an anonymous class from the type it instantiates, checked against its written name (thirteenth review BK1)
-        int at = type.isAnonymous() ? com.editora.lsp.JavaMembers.lastSegment(text, name) : name;
+        // an anonymous class from the type it instantiates, checked against its written name
+        int at = type.isAnonymous() ? JavaMembers.lastSegment(text, name) : name;
         fromAnonymous = type.isAnonymous();
         Header header = new Header(
                 text,
@@ -239,7 +250,7 @@ final class SuperMethodWalk {
     /**
      * {@code line} of {@code file} as it opens here: a file open only in another window that shares the server has its
      * positions in that window's unsaved text, and opens here from disk, so the line is the same line's there, the
-     * nearest one (thirteenth review DK3).
+     * nearest one.
      */
     private int onDisk(@Nullable Path file, int line) {
         if (file == null || openText.apply(file) != null) {
@@ -284,19 +295,19 @@ final class SuperMethodWalk {
         if (depth > MAX_DEPTH || !seen.add(key)) {
             return;
         }
-        if (type.name().equals("Object") && !OBJECT_METHODS.contains(com.editora.lsp.JavaMembers.methodName(method))) {
+        if (type.name().equals("Object") && !OBJECT_METHODS.contains(JavaMembers.methodName(method))) {
             return; // Object declares none of this name: its outline is not read
         }
         pending++;
         lspManager.memberSpans(ask.path(), type.file(), type.libraryUri(), members -> {
-            com.editora.lsp.MemberSpan declared = com.editora.lsp.JavaMembers.typeAt(members, type.line(), type.name());
+            MemberSpan declared = JavaMembers.typeAt(members, type.line(), type.name());
             if (declared != null
                     && type.file() == null
                     && type.libraryUri() != null
                     && !LspManager.jdkClassFile(type.libraryUri()) // has sources: its outline names them (DK5)
                     && !declared.name().contains("<")) {
                 // a jar class without sources: its outline names no type parameters, its decompiled header does
-                // (LKeyed<Key>, LMid<T> extends LStore<T>) (twelfth review DL2, DO2)
+                // (LKeyed<Key>, LMid<T> extends LStore<T>)
                 lspManager.classFileContents(
                         ask.path(),
                         type.libraryUri(),
@@ -306,8 +317,8 @@ final class SuperMethodWalk {
             Path file = type.file();
             if (declared != null && file != null && !texts.containsKey(file) && readsDisk(type, file)) {
                 // A closed supertype's file is read off the FX thread (PERF-01, Pauta 6.2.0), then the walk goes on.
-                com.editora.perf.OffFx.then("SuperMethodWalk.textOf", () -> readText(file), read -> {
-                    texts.putIfAbsent(file, read.or(java.util.Optional.empty()));
+                OffFx.then("SuperMethodWalk.textOf", () -> readText(file), read -> {
+                    texts.putIfAbsent(file, read.or(Optional.empty()));
                     visited(type, order, depth, subtype, members, declared, textOf(type));
                 });
                 return;
@@ -324,11 +335,11 @@ final class SuperMethodWalk {
         return !anchor && openText.apply(file) == null;
     }
 
-    private static java.util.Optional<String> readText(Path f) {
+    private static Optional<String> readText(Path f) {
         try {
-            return java.util.Optional.of(java.nio.file.Files.readString(f));
-        } catch (java.io.IOException | RuntimeException e) {
-            return java.util.Optional.empty();
+            return Optional.of(Files.readString(f));
+        } catch (IOException | RuntimeException e) {
+            return Optional.empty();
         }
     }
 
@@ -338,7 +349,7 @@ final class SuperMethodWalk {
             String order,
             int depth,
             @Nullable Header subtype,
-            List<com.editora.lsp.MemberSpan> members,
+            List<MemberSpan> members,
             com.editora.lsp.@Nullable MemberSpan declared,
             @Nullable String own) {
         String key = key(type);
@@ -346,22 +357,22 @@ final class SuperMethodWalk {
                 ? ""
                 : own == null || declared.name().contains("<")
                         ? declared.name()
-                        : com.editora.lsp.JavaMembers.withTypeParameters(
+                        : JavaMembers.withTypeParameters(
                                 own,
                                 LspSuperMethods.offsetOf(own, declared.nameLine()) + declared.nameColumn(),
                                 declared.name());
         Map<String, String> bindings = declared == null || subtype == null ? Map.of() : subtype.bindingsFor(name);
-        java.util.Set<String> typeVariables = new java.util.HashSet<>();
+        Set<String> typeVariables = new HashSet<>();
         if (declared != null) {
-            typeVariables.addAll(com.editora.lsp.JavaMembers.typeParameters(members, declared));
-            typeVariables.addAll(com.editora.lsp.JavaMembers.typeParameters(name));
+            typeVariables.addAll(JavaMembers.typeParameters(members, declared));
+            typeVariables.addAll(JavaMembers.typeParameters(name));
         }
-        List<com.editora.lsp.MemberSpan> hits = declared == null
+        List<MemberSpan> hits = declared == null
                 ? List.of()
-                : com.editora.lsp.JavaMembers.overridden(
+                : JavaMembers.overridden(
                         declared.children(), method, typeVariables, bindings, m -> ownTypeVariables(own, m));
         for (int i = 0; i < hits.size(); i++) {
-            com.editora.lsp.MemberSpan hit = hits.get(i);
+            MemberSpan hit = hits.get(i);
             found.put(
                     order + i,
                     new LspSuperMethods.SuperTarget(
@@ -370,7 +381,7 @@ final class SuperMethodWalk {
                                     onDisk(type.file(), hit.nameLine()),
                                     hit.nameColumn(),
                                     type.libraryUri()),
-                            type.name().replace('$', '.') + "." + com.editora.lsp.JavaMembers.methodName(hit.name())));
+                            type.name().replace('$', '.') + "." + JavaMembers.methodName(hit.name())));
             foundIn.put(order + i, key);
         }
         Header header = declared == null
@@ -390,16 +401,13 @@ final class SuperMethodWalk {
         if (--pending > 0 || !ask.current().getAsBoolean()) {
             return;
         }
-        List<LspSuperMethods.SuperTarget> out = new java.util.ArrayList<>();
+        List<LspSuperMethods.SuperTarget> out = new ArrayList<>();
         found.forEach((order, target) -> {
             if (!covered.contains(foundIn.get(order)) && !isAnchor(target.target())) {
                 out.add(target);
             }
         });
-        if (out.isEmpty()
-                && fromAnonymous
-                && !objectAsked
-                && OBJECT_METHODS.contains(com.editora.lsp.JavaMembers.methodName(method))) {
+        if (out.isEmpty() && fromAnonymous && !objectAsked && OBJECT_METHODS.contains(JavaMembers.methodName(method))) {
             objectAsked = true; // an interface's anonymous class: its hashCode overrides Object's (thirteenth BK4)
             objectMethods();
             return;
@@ -420,11 +428,9 @@ final class SuperMethodWalk {
                 return;
             }
             lspManager.memberSpans(ask.path(), null, object.libraryUri(), members -> {
-                com.editora.lsp.MemberSpan declared =
-                        com.editora.lsp.JavaMembers.typeAt(members, object.line(), "Object");
-                List<com.editora.lsp.MemberSpan> hits = declared == null
-                        ? List.of()
-                        : com.editora.lsp.JavaMembers.overridden(declared.children(), method);
+                MemberSpan declared = JavaMembers.typeAt(members, object.line(), "Object");
+                List<MemberSpan> hits =
+                        declared == null ? List.of() : JavaMembers.overridden(declared.children(), method);
                 for (int i = 0; i < hits.size(); i++) {
                     found.put(
                             "z" + i,
@@ -435,8 +441,7 @@ final class SuperMethodWalk {
                                             hits.get(i).nameColumn(),
                                             object.libraryUri()),
                                     "Object."
-                                            + com.editora.lsp.JavaMembers.methodName(
-                                                    hits.get(i).name())));
+                                            + JavaMembers.methodName(hits.get(i).name())));
                     foundIn.put("z" + i, "Object");
                 }
                 finish();
@@ -447,24 +452,24 @@ final class SuperMethodWalk {
     /**
      * A candidate super method's own type variables, read from {@code own} (its file's text), each bound to the asked
      * method's at the same position ({@code <Out>} to {@code <U>}), or to null (any) when they do not pair up; none
-     * for a class file, whose one-letter names the shape rule takes (eleventh review BM2).
+     * for a class file, whose one-letter names the shape rule takes.
      */
-    private Map<String, @Nullable String> ownTypeVariables(@Nullable String own, com.editora.lsp.MemberSpan m) {
+    private Map<String, @Nullable String> ownTypeVariables(@Nullable String own, MemberSpan m) {
         if (own == null) {
             return Map.of();
         }
-        List<String> theirs = com.editora.lsp.JavaMembers.methodTypeParameters(
+        List<String> theirs = JavaMembers.methodTypeParameters(
                 own,
                 LspSuperMethods.offsetOf(own, m.startLine()),
                 LspSuperMethods.offsetOf(own, m.nameLine()) + m.nameColumn());
-        Map<String, @Nullable String> out = new java.util.HashMap<>();
+        Map<String, @Nullable String> out = new HashMap<>();
         for (int i = 0; i < theirs.size(); i++) {
             out.put(theirs.get(i), theirs.size() == anchorTypeParameters.size() ? anchorTypeParameters.get(i) : null);
         }
         return out;
     }
 
-    /** Whether {@code target} is the method asked about itself, never its own super method (tenth review AO2). */
+    /** Whether {@code target} is the method asked about itself, never its own super method. */
     private boolean isAnchor(LspManager.Target target) {
         boolean sameFile = ask.libraryUri() != null
                 ? ask.libraryUri().equals(target.classFileUri())
@@ -476,7 +481,7 @@ final class SuperMethodWalk {
      * A type's declaration header in {@code text} from {@code from} ({@code ownName}: its own name; else the type an
      * anonymous class instantiates), or from {@code fallback} when that names no type arguments (an anonymous class's
      * {@code <>}: its field's declared type, never for a raw {@code new X()}), and what its own type variables stand for: the type arguments it gives a
-     * supertype bind that supertype's type variables (tenth review DO2). A wildcard binds nothing (eleventh review
+     * supertype bind that supertype's type variables. A wildcard binds nothing (eleventh review
      * EM1); a raw supertype's are their erasure (BM4). With no text (a class file), a supertype's type variables keep
      * what this type's of the same names stand for when the two lists are the same ({@code List<E>} to
      * {@code Collection<E>}) (DO2).
@@ -484,13 +489,13 @@ final class SuperMethodWalk {
     private record Header(
             @Nullable String text, int from, int fallback, Map<String, String> bindings, String name, boolean ownName) {
         Map<String, String> bindingsFor(String supertype) {
-            List<String> params = com.editora.lsp.JavaMembers.typeParameters(supertype);
+            List<String> params = JavaMembers.typeParameters(supertype);
             if (params.isEmpty()) {
                 return Map.of();
             }
-            Map<String, String> out = new java.util.HashMap<>();
+            Map<String, String> out = new HashMap<>();
             if (text == null) {
-                if (params.equals(com.editora.lsp.JavaMembers.typeParameters(name))) {
+                if (params.equals(JavaMembers.typeParameters(name))) {
                     for (String p : params) {
                         String bound = bindings.get(p);
                         if (bound != null) {
@@ -500,15 +505,13 @@ final class SuperMethodWalk {
                 }
                 return out;
             }
-            List<String> args = com.editora.lsp.JavaMembers.typeArguments(text, from, supertype, ownName);
-            if (args.isEmpty()
-                    && fallback >= 0
-                    && !com.editora.lsp.JavaMembers.namesRaw(text, from, supertype, ownName)) {
-                // only a <> takes its variable's type: a raw new Store2() {…} is raw (twelfth review BM4)
-                args = com.editora.lsp.JavaMembers.typeArguments(text, fallback, supertype, false);
+            List<String> args = JavaMembers.typeArguments(text, from, supertype, ownName);
+            if (args.isEmpty() && fallback >= 0 && !JavaMembers.namesRaw(text, from, supertype, ownName)) {
+                // only a <> takes its variable's type: a raw new Store2() {…} is raw
+                args = JavaMembers.typeArguments(text, fallback, supertype, false);
             }
-            if (args.isEmpty() && com.editora.lsp.JavaMembers.namesRaw(text, from, supertype, ownName)) {
-                Map<String, String> erasures = com.editora.lsp.JavaMembers.typeParameterErasures(supertype);
+            if (args.isEmpty() && JavaMembers.namesRaw(text, from, supertype, ownName)) {
+                Map<String, String> erasures = JavaMembers.typeParameterErasures(supertype);
                 for (String p : params) {
                     out.put(p, erasures.getOrDefault(p, "Object"));
                 }
@@ -519,7 +522,7 @@ final class SuperMethodWalk {
             }
             for (int i = 0; i < params.size(); i++) {
                 if (!args.get(i).startsWith("?")) {
-                    out.put(params.get(i), com.editora.lsp.JavaMembers.substitute(args.get(i), bindings));
+                    out.put(params.get(i), JavaMembers.substitute(args.get(i), bindings));
                 }
             }
             return out;

@@ -1,5 +1,7 @@
 package com.editora.editor.completion;
 
+import java.net.URL;
+
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Rectangle2D;
@@ -12,7 +14,9 @@ import javafx.stage.Popup;
 import javafx.stage.Screen;
 import javafx.stage.Window;
 
+import com.editora.editor.PopupSheets;
 import com.editora.editor.UiZoom;
+import com.editora.editor.markdown.CodeFences;
 import com.editora.editor.markdown.MarkdownRenderer;
 import org.jspecify.annotations.Nullable;
 
@@ -68,9 +72,9 @@ final class CompletionDocPopup {
     }
 
     private void addCss(String resource) {
-        java.net.URL url = CompletionDocPopup.class.getResource(resource);
+        URL url = CompletionDocPopup.class.getResource(resource);
         if (url != null) {
-            card.getStylesheets().add(com.editora.editor.UiZoom.sheet(url.toExternalForm()));
+            card.getStylesheets().add(UiZoom.sheet(url.toExternalForm()));
         }
     }
 
@@ -81,10 +85,10 @@ final class CompletionDocPopup {
     /**
      * Pure: the panel's width for documentation {@code markdown} — wide enough for its longest code line, as the hover
      * card is, between the usual {@link #WIDTH} and {@link #MAX_WIDTH}. Pyright's overload signatures were cut behind a
-     * sideways scroll bar at 420 px (Python review 2, C106).
+     * sideways scroll bar at 420 px.
      */
     static double widthFor(@Nullable String markdown) {
-        int longest = com.editora.editor.markdown.CodeFences.longestLine(markdown == null ? "" : markdown);
+        int longest = CodeFences.longestLine(markdown == null ? "" : markdown);
         return UiZoom.px(Math.max(WIDTH, Math.min(MAX_WIDTH, longest * CODE_CHAR_WIDTH + CODE_CHROME)));
     }
 
@@ -123,7 +127,7 @@ final class CompletionDocPopup {
             hide();
             return;
         }
-        com.editora.editor.PopupSheets.followOwnerTheme(card, owner); // dark code in a dark theme (B107)
+        PopupSheets.followOwnerTheme(card, owner); // dark code in a dark theme (B107)
         Rectangle2D screen = screenFor(listBounds);
         width = fitWidth(
                 widthFor(markdown),
@@ -165,7 +169,7 @@ final class CompletionDocPopup {
      * Sizes the panel to {@code content} as laid out at the panel's own width, up to {@link #MAX_HEIGHT}. Left to
      * itself the scroll pane took the content's height at no particular width (one long unwrapped line per
      * paragraph), so the panel showed two or three lines of a wrapped description and cut the next one in half
-     * (HTML review 2 C112).
+     *.
      */
     private void fitHeight(VBox content) {
         card.applyCss();

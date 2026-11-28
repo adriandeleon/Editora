@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Enter and a typed closer inside an HTML page's {@code <script>} and {@code <style>} follow braces (HTML review C10). */
+/** Enter and a typed closer inside an HTML page's {@code <script>} and {@code <style>} follow braces. */
 class IndentWindowHtmlTest {
 
     private static String enter(String text, String language) {
@@ -61,7 +61,7 @@ class IndentWindowHtmlTest {
         return out.substring(0, at) + "|" + out.substring(at);
     }
 
-    /** Type the tag (it auto-closes), then Enter: the end tag goes on a line of its own again (HTML review 2 C105). */
+    /** Type the tag (it auto-closes), then Enter: the end tag goes on a line of its own again. */
     @Test
     void enterBetweenAStyleOrScriptAndItsEndTagSplitsThem() {
         String div = enterAt("<head>\n  <div>|</div>");
@@ -72,7 +72,7 @@ class IndentWindowHtmlTest {
         assertEquals("<style>\n  a {\n    |", enterAt("<style>\n  a {|"));
     }
 
-    /** Tab inside a script or style follows the braces, as Enter does and as in a .js file (HTML review 2 C106). */
+    /** Tab inside a script or style follows the braces, as Enter does and as in a .js file. */
     @Test
     void tabInAScriptOrStyleFollowsTheBraces() {
         assertEquals(
@@ -94,7 +94,7 @@ class IndentWindowHtmlTest {
     /**
      * A line in a {@code <pre>} or {@code <textarea>} is content: Tab keeps its indent (the caret goes to the indent's
      * end) instead of re-indenting it as markup, inserts one unit on a blank line or mid-line, and never asks the
-     * server (HTML review 2 B102).
+     * server.
      */
     @Test
     void tabInAVerbatimElementKeepsTheLineAndTheServerIsNotAsked() {

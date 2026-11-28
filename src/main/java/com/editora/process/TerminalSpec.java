@@ -1,6 +1,10 @@
 package com.editora.process;
 
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -21,20 +25,18 @@ public record TerminalSpec(
         int columns,
         int rows,
         @Nullable String shellIntegration,
-        java.util.List<String> command,
-        java.util.Map<String, String> env) {
+        List<String> command,
+        Map<String, String> env) {
 
     public TerminalSpec {
         columns = Math.max(1, columns);
         rows = Math.max(1, rows);
-        command = command == null ? java.util.List.of() : java.util.List.copyOf(command);
-        env = env == null
-                ? java.util.Map.of()
-                : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(env));
+        command = command == null ? List.of() : List.copyOf(command);
+        env = env == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(env));
     }
 
     public TerminalSpec(Path workingDir, int columns, int rows, @Nullable String shellIntegration) {
-        this(workingDir, columns, rows, shellIntegration, java.util.List.of(), java.util.Map.of());
+        this(workingDir, columns, rows, shellIntegration, List.of(), Map.of());
     }
 
     public TerminalSpec(Path workingDir, int columns, int rows) {
@@ -43,7 +45,7 @@ public record TerminalSpec(
 
     /** A program rather than the login shell. */
     public static TerminalSpec program(
-            Path workingDir, int columns, int rows, java.util.List<String> command, java.util.Map<String, String> env) {
+            Path workingDir, int columns, int rows, List<String> command, Map<String, String> env) {
         return new TerminalSpec(workingDir, columns, rows, null, command, env);
     }
 

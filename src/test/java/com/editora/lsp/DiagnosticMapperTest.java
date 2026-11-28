@@ -4,10 +4,16 @@ import java.util.List;
 
 import com.editora.text.LspDiagnostic;
 import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticCodeDescription;
 import org.eclipse.lsp4j.DiagnosticSeverity;
+import org.eclipse.lsp4j.DiagnosticTag;
+import org.eclipse.lsp4j.DocumentDiagnosticReport;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.RelatedFullDocumentDiagnosticReport;
+import org.eclipse.lsp4j.RelatedUnchangedDocumentDiagnosticReport;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -66,8 +72,8 @@ class DiagnosticMapperTest {
     @Test
     void mapReportFullReportMapsItems() {
         Diagnostic d = diag(1, 0, 1, 3, DiagnosticSeverity.Warning, "duplicate attribute");
-        var full = new org.eclipse.lsp4j.RelatedFullDocumentDiagnosticReport(List.of(d));
-        List<LspDiagnostic> out = DiagnosticMapper.mapReport(new org.eclipse.lsp4j.DocumentDiagnosticReport(full));
+        var full = new RelatedFullDocumentDiagnosticReport(List.of(d));
+        List<LspDiagnostic> out = DiagnosticMapper.mapReport(new DocumentDiagnosticReport(full));
         assertEquals(1, out.size());
         assertEquals("duplicate attribute", out.get(0).message());
         assertEquals(LspDiagnostic.Severity.WARNING, out.get(0).severity());
@@ -75,86 +81,78 @@ class DiagnosticMapperTest {
 
     @Test
     void mapReportUnchangedReportReturnsNull() {
-        var unchanged = new org.eclipse.lsp4j.RelatedUnchangedDocumentDiagnosticReport("result-id");
-        org.junit.jupiter.api.Assertions.assertNull(
-                DiagnosticMapper.mapReport(new org.eclipse.lsp4j.DocumentDiagnosticReport(unchanged)));
-        org.junit.jupiter.api.Assertions.assertTrue(
-                DiagnosticMapper.mapReport(null).isEmpty()); // null report → empty (clears)
+        var unchanged = new RelatedUnchangedDocumentDiagnosticReport("result-id");
+        Assertions.assertNull(DiagnosticMapper.mapReport(new DocumentDiagnosticReport(unchanged)));
+        Assertions.assertTrue(DiagnosticMapper.mapReport(null).isEmpty()); // null report → empty (clears)
     }
 
     /**
      * ShellCheck links each code to its wiki page and tags an unused variable Unnecessary; both reach the editor
-     * now (shell review C9). Only a web address is kept as a link.
+     * now. Only a web address is kept as a link.
      */
     @org.junit.jupiter.api.Test
     void theRulesDocumentationLinkAndTheUnnecessaryTagAreKept() {
-        var range =
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(1, 0), new org.eclipse.lsp4j.Position(1, 6));
-        var unused = new org.eclipse.lsp4j.Diagnostic(
-                range, "unused appears unused.", org.eclipse.lsp4j.DiagnosticSeverity.Warning, "shellcheck", "SC2034");
-        unused.setCodeDescription(
-                new org.eclipse.lsp4j.DiagnosticCodeDescription("https://www.shellcheck.net/wiki/SC2034"));
-        unused.setTags(java.util.List.of(org.eclipse.lsp4j.DiagnosticTag.Unnecessary));
-        var local =
-                new org.eclipse.lsp4j.Diagnostic(range, "x", org.eclipse.lsp4j.DiagnosticSeverity.Hint, "lint", "L1");
-        local.setCodeDescription(new org.eclipse.lsp4j.DiagnosticCodeDescription("file:///etc/passwd"));
+        var range = new Range(new Position(1, 0), new Position(1, 6));
+        var unused =
+                new Diagnostic(range, "unused appears unused.", DiagnosticSeverity.Warning, "shellcheck", "SC2034");
+        unused.setCodeDescription(new DiagnosticCodeDescription("https://www.shellcheck.net/wiki/SC2034"));
+        unused.setTags(List.of(DiagnosticTag.Unnecessary));
+        var local = new Diagnostic(range, "x", DiagnosticSeverity.Hint, "lint", "L1");
+        local.setCodeDescription(new DiagnosticCodeDescription("file:///etc/passwd"));
 
-        var mapped = DiagnosticMapper.map(java.util.List.of(unused, local));
+        var mapped = DiagnosticMapper.map(List.of(unused, local));
 
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 "https://www.shellcheck.net/wiki/SC2034", mapped.get(0).href());
-        org.junit.jupiter.api.Assertions.assertTrue(mapped.get(0).unnecessary());
-        org.junit.jupiter.api.Assertions.assertNull(mapped.get(1).href(), "only a web page is a link");
-        org.junit.jupiter.api.Assertions.assertFalse(mapped.get(1).unnecessary());
+        Assertions.assertTrue(mapped.get(0).unnecessary());
+        Assertions.assertNull(mapped.get(1).href(), "only a web page is a link");
+        Assertions.assertFalse(mapped.get(1).unnecessary());
     }
 
-    /** A call to a {@code @deprecated} function is tagged Deprecated, drawn struck through (Python review B3). */
+    /** A call to a {@code @deprecated} function is tagged Deprecated, drawn struck through. */
     @org.junit.jupiter.api.Test
     void theDeprecatedTagIsKept() {
-        var range = new org.eclipse.lsp4j.Range(
-                new org.eclipse.lsp4j.Position(3, 4), new org.eclipse.lsp4j.Position(3, 12));
-        var old = new org.eclipse.lsp4j.Diagnostic(
-                range, "The function \"old_func\" is deprecated", org.eclipse.lsp4j.DiagnosticSeverity.Hint, "Pyright");
-        old.setTags(java.util.List.of(org.eclipse.lsp4j.DiagnosticTag.Deprecated));
+        var range = new Range(new Position(3, 4), new Position(3, 12));
+        var old = new Diagnostic(range, "The function \"old_func\" is deprecated", DiagnosticSeverity.Hint, "Pyright");
+        old.setTags(List.of(DiagnosticTag.Deprecated));
 
-        var mapped = DiagnosticMapper.map(java.util.List.of(old)).get(0);
+        var mapped = DiagnosticMapper.map(List.of(old)).get(0);
 
-        org.junit.jupiter.api.Assertions.assertTrue(mapped.deprecated());
-        org.junit.jupiter.api.Assertions.assertFalse(mapped.unnecessary());
-        org.junit.jupiter.api.Assertions.assertTrue(mapped.tagOnlyHint(), "a tag carried as a hint is not a problem");
+        Assertions.assertTrue(mapped.deprecated());
+        Assertions.assertFalse(mapped.unnecessary());
+        Assertions.assertTrue(mapped.tagOnlyHint(), "a tag carried as a hint is not a problem");
     }
 
-    /** lemminx's messages end on a "Code:" that VS Code completes with the code; here it dangled (XML review B16). */
+    /** lemminx's messages end on a "Code:" that VS Code completes with the code; here it dangled. */
     @Test
     void lemminxsDanglingCodeTailIsCut() {
         String enumeration = "Value 'urgent' is not in the enumeration list.\n\nIt must be one of the following:\n"
                 + " - low\n - normal\n - high\n\nCode:";
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 "Value 'urgent' is not in the enumeration list.\n\nIt must be one of the following:\n"
                         + " - low\n - normal\n - high",
                 DiagnosticMapper.xmlMessage("xml", enumeration));
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 "Invalid element name:\n - from\n\nOne of the following is expected:\n - to\n\n"
                         + "Error indicated by:\n {the schema}",
                 DiagnosticMapper.xmlMessage(
                         "xml",
                         "Invalid element name:\n - from\n\nOne of the following is expected:\n - to\n\n"
                                 + "Error indicated by:\n {the schema}\nwith code:"));
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 "Ends in error code:",
                 DiagnosticMapper.xmlMessage("xml", "Ends in error code:"),
                 "not on its own line");
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 enumeration, DiagnosticMapper.xmlMessage("other", enumeration), "only lemminx's messages");
 
-        var d = new org.eclipse.lsp4j.Diagnostic(
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(1, 0), new org.eclipse.lsp4j.Position(1, 5)),
+        var d = new Diagnostic(
+                new Range(new Position(1, 0), new Position(1, 5)),
                 "Attribute 'id' is missing from element 'note'.\n\nCode:");
         d.setSource("xml");
         d.setCode("cvc-complex-type.4");
-        var mapped = DiagnosticMapper.map(java.util.List.of(d)).get(0);
-        org.junit.jupiter.api.Assertions.assertEquals(
-                "Attribute 'id' is missing from element 'note'.", mapped.message());
-        org.junit.jupiter.api.Assertions.assertEquals("cvc-complex-type.4", mapped.code());
+        var mapped = DiagnosticMapper.map(List.of(d)).get(0);
+        Assertions.assertEquals("Attribute 'id' is missing from element 'note'.", mapped.message());
+        Assertions.assertEquals("cvc-complex-type.4", mapped.code());
     }
 }

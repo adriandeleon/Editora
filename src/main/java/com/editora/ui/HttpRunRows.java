@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import com.editora.http.HttpClientService;
 import com.editora.http.HttpExchange;
@@ -140,8 +141,8 @@ final class HttpRunRows {
         return a.at() == b.at()
                 && a.landedAt() == b.landedAt()
                 && a.requestIndex() == b.requestIndex()
-                && java.util.Objects.equals(a.exchange().method(), b.exchange().method())
-                && java.util.Objects.equals(a.exchange().url(), b.exchange().url());
+                && Objects.equals(a.exchange().method(), b.exchange().method())
+                && Objects.equals(a.exchange().url(), b.exchange().url());
     }
 
     /** {@code METHOD /path?query} of a sent URL: the scheme and host are left out (every row of a file shares them). */

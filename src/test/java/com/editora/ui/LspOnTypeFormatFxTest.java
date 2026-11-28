@@ -1,9 +1,11 @@
 package com.editora.ui;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.application.Platform;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.editor.EditorBuffer;
@@ -46,7 +48,7 @@ class LspOnTypeFormatFxTest {
                 buf.setLspOnTypeFormatter((line, character, ch, cb) -> {
                     lineAtRequest.set(buf.getArea().getParagraph(line).getText());
                     asked.set(new int[] {line, character});
-                    javafx.application.Platform.runLater(() -> cb.accept(answer)); // a later pulse, as in production
+                    Platform.runLater(() -> cb.accept(answer)); // a later pulse, as in production
                 });
                 return buf;
             });
@@ -58,8 +60,7 @@ class LspOnTypeFormatFxTest {
             });
             FxTestSupport.drainFx();
             // the answer comes back on a later pulse and is applied
-            OnFx.holdsWithin(
-                    () -> "class A {\n    foo();\n}\n".equals(b.getContent()), java.time.Duration.ofSeconds(10));
+            OnFx.holdsWithin(() -> "class A {\n    foo();\n}\n".equals(b.getContent()), Duration.ofSeconds(10));
             FxTestSupport.drainFx();
 
             assertEquals("            foo();", lineAtRequest.get(), "the server is asked about the line as typed");

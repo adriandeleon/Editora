@@ -1,7 +1,9 @@
 package com.editora.maven;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -77,7 +79,7 @@ class MavenReactorTest {
                 REPO, MavenReactor.describe(module, REPO, hasPom, p -> ROOT_POM).root());
     }
 
-    /** A {@code modules/} folder without a pom of its own breaks the contiguous chain; the {@code <modules>} walk reaches through it (review D5). */
+    /** A {@code modules/} folder without a pom of its own breaks the contiguous chain; the {@code <modules>} walk reaches through it. */
     @Test
     void describeReachesAModuleUnderAFolderWithoutAPom() {
         Path module = REPO.resolve("modules").resolve("a");
@@ -96,7 +98,7 @@ class MavenReactorTest {
         Path aggregator = REPO.resolve("modules");
         Path module = aggregator.resolve("a");
         Predicate<Path> hasPom = Set.of(REPO, aggregator, module)::contains;
-        java.util.Map<Path, String> poms = java.util.Map.of(
+        Map<Path, String> poms = Map.of(
                 REPO.resolve("pom.xml"), "<project><modules><module>modules</module></modules></project>",
                 aggregator.resolve("pom.xml"), "<project><modules><module>a</module></modules></project>",
                 module.resolve("pom.xml"), "<project><artifactId>a</artifactId></project>");
@@ -104,7 +106,7 @@ class MavenReactorTest {
         assertEquals(REPO, r.root());
         assertEquals("modules/a", r.moduleSelector());
         // The aggregator alone, when the top root does not list it: the aggregator is the reactor.
-        java.util.Map<Path, String> detached = new java.util.HashMap<>(poms);
+        Map<Path, String> detached = new HashMap<>(poms);
         detached.put(REPO.resolve("pom.xml"), "<project><modules><module>other</module></modules></project>");
         assertEquals(
                 aggregator,
@@ -121,7 +123,7 @@ class MavenReactorTest {
         Path a = REPO.resolve("modules").resolve("a");
         Path b = REPO.resolve("modules").resolve("b");
         Predicate<Path> hasPom = Set.of(REPO, a, b)::contains;
-        java.util.Map<Path, String> poms = java.util.Map.of(
+        Map<Path, String> poms = Map.of(
                 REPO.resolve("pom.xml"),
                         "<project><artifactId>root</artifactId><modules><module>modules/a</module>"
                                 + "<module>modules/b</module><module>missing</module></modules></project>",

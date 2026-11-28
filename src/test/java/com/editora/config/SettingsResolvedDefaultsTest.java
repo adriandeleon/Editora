@@ -1,5 +1,6 @@
 package com.editora.config;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -96,7 +97,7 @@ class SettingsResolvedDefaultsTest {
     @Test
     void aStoredDefaultPluginRegistryIsReadAsFollowTheDefault(@TempDir Path dir) throws Exception {
         // What every earlier first save wrote, and what the Settings field hands back when it is left alone.
-        java.nio.file.Files.writeString(
+        Files.writeString(
                 dir.resolve("settings.json"),
                 "{\"schemaVersion\": " + Settings.SCHEMA_VERSION + ", \"pluginRegistryUrl\": \""
                         + Settings.DEFAULT_PLUGIN_REGISTRY + "\"}");
@@ -158,7 +159,7 @@ class SettingsResolvedDefaultsTest {
     @Test
     void aFileFromAnOlderBuildStopsCarryingTheBuiltInUrlsItFroze(@TempDir Path dir) throws Exception {
         // Schema 104: before either URL was stored raw. Both literals are what that build's first save wrote.
-        java.nio.file.Files.writeString(
+        Files.writeString(
                 dir.resolve("settings.json"),
                 "{\"schemaVersion\": 104, \"fontSize\": 17,"
                         + " \"pluginRegistryUrl\": \"https://raw.githubusercontent.com/adriandeleon/editora-plugins/main/index.json\","

@@ -1,14 +1,21 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.SAXParserFactory;
 
 import com.editora.lsp.LspManager;
 import com.editora.text.LspDiagnostic;
 import org.jspecify.annotations.Nullable;
+import org.xml.sax.SAXParseException;
+import org.xml.sax.helpers.DefaultHandler;
 
 /**
  * What tells a Java project's import apart from its files' problems, read from text: jdtls's "non-project file"
@@ -25,7 +32,7 @@ final class JavaImportCheck {
     /**
      * jdtls's warning that {@code diagnostics}' file is checked for syntax only because no project holds it: "is a
      * non-project file", or "is not on the classpath of project <folder>_<hash>", the invisible project jdtls makes
-     * for a loose file opened first (eleventh review CO2); null when it is not there.
+     * for a loose file opened first; null when it is not there.
      */
     static @Nullable String nonProjectMessage(List<LspDiagnostic> diagnostics) {
         for (LspDiagnostic d : diagnostics) {
@@ -41,7 +48,7 @@ final class JavaImportCheck {
     /**
      * The first line of m2e's "Project build error" among a pom.xml's {@code diagnostics}, or null: Maven could not
      * build the project's model (a dependency without a version, a parent it cannot resolve), so m2e made no Java
-     * project of it and its files are never checked (thirteenth review CK2, fourteenth check CJ2). A missing artifact
+     * project of it and its files are never checked (fourteenth check CJ2). A missing artifact
      * or a plugin without a version is no such error: those projects are checked.
      */
     static @Nullable String modelError(List<LspDiagnostic> diagnostics) {
@@ -101,7 +108,7 @@ final class JavaImportCheck {
             String pom = Files.readString(folder.resolve("pom.xml")).replaceAll("(?s)<!--.*?-->", "");
             return pom.replaceAll("(?s)<(parent|build|profiles|dependencies|dependencyManagement)>.*?</\\1>", "")
                     .matches("(?s).*<packaging>\\s*pom\\s*</packaging>.*");
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return false;
         }
     }
@@ -114,7 +121,7 @@ final class JavaImportCheck {
 
     /**
      * Why a pom.xml does not parse: the parser's {@code message} without its closing period, and where, 1-based, or -1
-     * when the parser did not say (twelfth review CL4).
+     * when the parser did not say.
      */
     record PomError(String message, int line, int column) {
         /** In English, for the Debug Log. */
@@ -125,21 +132,21 @@ final class JavaImportCheck {
 
     /**
      * Why the XML at {@code pom} does not parse, with its line and column, or null when it parses or is not there
-     * (eleventh review CM4). An empty file does not parse.
+     *. An empty file does not parse.
      */
     static @Nullable PomError unreadablePom(Path pom) {
         if (!Files.isRegularFile(pom)) {
             return null;
         }
         try {
-            javax.xml.parsers.SAXParserFactory spf = javax.xml.parsers.SAXParserFactory.newInstance();
-            spf.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true); // Maven reads a DOCTYPE; no fetch
+            SAXParserFactory spf = SAXParserFactory.newInstance();
+            spf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true); // Maven reads a DOCTYPE; no fetch
             spf.setFeature("http://xml.org/sax/features/external-general-entities", false);
             spf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
             spf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            spf.newSAXParser().parse(pom.toFile(), new org.xml.sax.helpers.DefaultHandler());
+            spf.newSAXParser().parse(pom.toFile(), new DefaultHandler());
             return null;
-        } catch (org.xml.sax.SAXParseException e) {
+        } catch (SAXParseException e) {
             return new PomError(withoutPeriod(e.getMessage()), e.getLineNumber(), e.getColumnNumber());
         } catch (Exception e) {
             return new PomError(withoutPeriod(e.getMessage()), -1, -1);
@@ -153,12 +160,11 @@ final class JavaImportCheck {
             String pom = Files.readString(root.resolve("pom.xml"))
                     .replaceAll("(?s)<!--.*?-->", "")
                     .replaceAll("(?s)<profiles>.*?</profiles>", "");
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("<module>\\s*([^<]+?)\\s*</module>")
-                    .matcher(pom);
+            Matcher m = Pattern.compile("<module>\\s*([^<]+?)\\s*</module>").matcher(pom);
             while (m.find()) {
                 out.add(root.resolve(m.group(1)).normalize());
             }
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             // no pom, or not readable: no modules
         }
         return out;
@@ -166,8 +172,8 @@ final class JavaImportCheck {
 
     /**
      * Why {@code root}'s import failed, in the project's own words, from an error jdtls put on {@code root} or a folder
-     * under it (a Gradle build beside a Maven one, eleventh review CM2): the line that names the cause, which beats the
-     * generic wrapper its log says first (third review CT7). Null when there is none yet.
+     * under it (a Gradle build beside a Maven one): the line that names the cause, which beats the
+     * generic wrapper its log says first. Null when there is none yet.
      */
     static @Nullable Reason projectReason(Map<Path, List<LspDiagnostic>> problems, @Nullable Path root) {
         if (root == null) {
@@ -196,22 +202,21 @@ final class JavaImportCheck {
     }
 
     /** What a script error says is wrong, the first of several: a parse error's place, an unknown name. */
-    private static final java.util.regex.Pattern SPECIFIC_CAUSE = java.util.regex.Pattern.compile(
+    private static final Pattern SPECIFIC_CAUSE = Pattern.compile(
             "(?i)unexpected (input|character|token)|unresolved reference|expecting|@ line \\d+, column \\d+");
 
     /** A wrapper's or a lone cause's wording, the last of which is the nearest the cause. */
-    private static final java.util.regex.Pattern GENERAL_CAUSE =
-            java.util.regex.Pattern.compile("(?i)could not|cannot|not found");
+    private static final Pattern GENERAL_CAUSE = Pattern.compile("(?i)could not|cannot|not found");
 
     /** An absolute path in a message ({@code '/tmp/x/settings.gradle'}), whose file name is enough. */
-    private static final java.util.regex.Pattern ABSOLUTE_PATH =
-            java.util.regex.Pattern.compile("(?:[A-Za-z]:)?[\\\\/](?:[^'\"\\s\\\\/]+[\\\\/])+([^'\"\\s\\\\/]+)");
+    private static final Pattern ABSOLUTE_PATH =
+            Pattern.compile("(?:[A-Za-z]:)?[\\\\/](?:[^'\"\\s\\\\/]+[\\\\/])+([^'\"\\s\\\\/]+)");
 
     /**
      * The line of a failed import's message that names the cause: Gradle ends a script that does not compile with
      * "1 error" under a caret line, so the line saying what is wrong ("Unexpected input", "Unresolved reference"),
-     * with its "Line N:" when Kotlin gives one, beats the last line (eleventh review CM3). The first such line, the
-     * one Problems lists, and a script's path as its file name (twelfth review CM3).
+     * with its "Line N:" when Kotlin gives one, beats the last line. The first such line, the
+     * one Problems lists, and a script's path as its file name.
      */
     static @Nullable String reasonLine(String message) {
         List<String> lines = message.lines()
@@ -244,8 +249,7 @@ final class JavaImportCheck {
     /** Line {@code i} of {@code lines} without a caret, after the Kotlin "Line N:" of the line before it. */
     private static String withLine(List<String> lines, int i) {
         String text = lines.get(i).replaceFirst("^\\^\\s*", "");
-        java.util.regex.Matcher at =
-                i > 0 ? java.util.regex.Pattern.compile("^(Line \\d+):").matcher(lines.get(i - 1)) : null;
+        Matcher at = i > 0 ? Pattern.compile("^(Line \\d+):").matcher(lines.get(i - 1)) : null;
         return at != null && at.find() && !text.startsWith("Line ") ? at.group(1) + ": " + text : text;
     }
 }

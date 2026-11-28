@@ -1,14 +1,32 @@
 package com.editora.dap;
 
+import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
 
+import com.editora.config.StopFilters;
+import com.editora.i18n.Messages;
 import com.editora.process.ProcessRunner;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonPrimitive;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -29,11 +47,11 @@ class DapManagerTest {
     @Test
     void theManagerTakesNoDapEventsExceptThroughASessionsHost() {
         assertFalse(DapClient.Host.class.isAssignableFrom(DapManager.class), "DapManager is not itself a Host");
-        for (java.lang.reflect.Method m : DapManager.class.getMethods()) {
-            for (java.lang.reflect.Method event : DapClient.Host.class.getMethods()) {
+        for (Method m : DapManager.class.getMethods()) {
+            for (Method event : DapClient.Host.class.getMethods()) {
                 assertFalse(
                         m.getName().equals(event.getName())
-                                && java.util.Arrays.equals(m.getParameterTypes(), event.getParameterTypes()),
+                                && Arrays.equals(m.getParameterTypes(), event.getParameterTypes()),
                         () -> "a public DAP event entry point with no session guard: " + m);
             }
         }
@@ -46,8 +64,8 @@ class DapManagerTest {
     @Test
     void onlyAPlainBreakpointOnTheFirstLineKeepsBashdbsEntryStop() {
         Path script = Path.of("work", "run.sh").toAbsolutePath();
-        java.util.function.Function<DapModels.LineBreakpoint, Boolean> at = b -> DapManager.plainBreakpointAt(
-                java.util.List.of(new DapModels.FileBreakpoints(script, java.util.List.of(b))), script, 0);
+        Function<DapModels.LineBreakpoint, Boolean> at = b ->
+                DapManager.plainBreakpointAt(List.of(new DapModels.FileBreakpoints(script, List.of(b))), script, 0);
         assertTrue(at.apply(new DapModels.LineBreakpoint(0, null, null)));
         assertTrue(at.apply(new DapModels.LineBreakpoint(0, " ", "")), "blank is none");
         assertFalse(at.apply(new DapModels.LineBreakpoint(0, "x > 1", null)), "a condition");
@@ -57,8 +75,8 @@ class DapManagerTest {
         assertFalse(at.apply(new DapModels.LineBreakpoint(4, null, null)), "another line");
         assertTrue(
                 DapManager.plainBreakpointAt(
-                        java.util.List.of(new DapModels.FileBreakpoints(
-                                script, java.util.List.of(new DapModels.LineBreakpoint(0, null, null)))),
+                        List.of(new DapModels.FileBreakpoints(
+                                script, List.of(new DapModels.LineBreakpoint(0, null, null)))),
                         script.getParent().resolve("../work/run.sh"),
                         0),
                 "the same file however it is named");
@@ -67,7 +85,7 @@ class DapManagerTest {
     @Test
     void protocolRequestsHaveABoundedDeadline() {
         CompletableFuture<String> silent = new CompletableFuture<>();
-        CompletionException failure = org.junit.jupiter.api.Assertions.assertThrows(
+        CompletionException failure = Assertions.assertThrows(
                 CompletionException.class,
                 () -> DapClient.withTimeout(silent, Duration.ofMillis(20)).join());
         assertInstanceOf(TimeoutException.class, failure.getCause());
@@ -140,19 +158,17 @@ class DapManagerTest {
                 .toString();
 
         assertEquals("Hello", DapManager.compactMainClassFromFile(file));
-        ProcessRunner.Result compiled = DapManager.compileStandalone(file, out, javaExec, java.util.Map.of());
+        ProcessRunner.Result compiled = DapManager.compileStandalone(file, out, javaExec, Map.of());
         assertTrue(compiled.ok(), compiled.err());
         assertTrue(Files.isRegularFile(out.resolve("Hello.class")));
-        ProcessRunner.Result launched = ProcessRunner.run(
-                dir, Duration.ofSeconds(10), java.util.List.of(javaExec, "-cp", out.toString(), "Hello"));
+        ProcessRunner.Result launched =
+                ProcessRunner.run(dir, Duration.ofSeconds(10), List.of(javaExec, "-cp", out.toString(), "Hello"));
         assertTrue(launched.ok(), launched.err());
         assertTrue(launched.out().contains("debug-ready"));
     }
 
     private static boolean isWindows() {
-        return System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 
     // --- run-to-cursor temp breakpoint merge ---------------------------------------------------
@@ -160,8 +176,7 @@ class DapManagerTest {
     @Test
     void withTempLineAddsTempToExistingFileBreakpoints() {
         Path f = Path.of("/x/A.java");
-        var existing = java.util.List.of(
-                new DapModels.FileBreakpoints(f, java.util.List.of(new DapModels.LineBreakpoint(3, null, null))));
+        var existing = List.of(new DapModels.FileBreakpoints(f, List.of(new DapModels.LineBreakpoint(3, null, null))));
         DapModels.FileBreakpoints merged = DapManager.withTempLine(existing, f, 10);
         assertEquals(f, merged.file());
         assertEquals(2, merged.breakpoints().size());
@@ -172,9 +187,9 @@ class DapManagerTest {
     void withTempLineMakesABreakpointAlreadyOnTheLinePlainForTheTrip() {
         // B13: a false condition or a logpoint on the cursor line used to let Run to Cursor run past it
         Path f = Path.of("/x/A.java");
-        var existing = java.util.List.of(new DapModels.FileBreakpoints(
+        var existing = List.of(new DapModels.FileBreakpoints(
                 f,
-                java.util.List.of(
+                List.of(
                         new DapModels.LineBreakpoint(10, "i > 3", null),
                         new DapModels.LineBreakpoint(12, null, "log {i}"))));
         DapModels.FileBreakpoints toLine10 = DapManager.withTempLine(existing, f, 10);
@@ -195,8 +210,8 @@ class DapManagerTest {
     @Test
     void withTempLineIgnoresOtherFilesAndHandlesEmpty() {
         Path f = Path.of("/x/A.java");
-        var other = java.util.List.of(new DapModels.FileBreakpoints(
-                Path.of("/x/B.java"), java.util.List.of(new DapModels.LineBreakpoint(1, null, null))));
+        var other = List.of(new DapModels.FileBreakpoints(
+                Path.of("/x/B.java"), List.of(new DapModels.LineBreakpoint(1, null, null))));
         DapModels.FileBreakpoints merged = DapManager.withTempLine(other, f, 5);
         assertEquals(1, merged.breakpoints().size());
         assertEquals(5, merged.breakpoints().get(0).line());
@@ -220,9 +235,9 @@ class DapManagerTest {
 
     @Test
     void aJsonStringReplyStillUnwrapsToItsValue() {
-        assertEquals("/usr/bin/java", FxlessAccess.asString(new com.google.gson.JsonPrimitive("/usr/bin/java")));
+        assertEquals("/usr/bin/java", FxlessAccess.asString(new JsonPrimitive("/usr/bin/java")));
         assertNull(FxlessAccess.asString(null));
-        assertNull(FxlessAccess.asString(new com.google.gson.JsonArray())); // not a single value
+        assertNull(FxlessAccess.asString(new JsonArray())); // not a single value
     }
 
     @Test
@@ -236,86 +251,73 @@ class DapManagerTest {
     @Test
     void codelldbsLauncherIsTheAdaptersNotTheProgram() {
         assertTrue(DapManager.isAdapterLauncher(
-                java.util.List.of("/home/u/.editora/plugins/dap/rust/extension/bin/codelldb-launch", "--connect=x")));
-        assertTrue(DapManager.isAdapterLauncher(java.util.List.of("C:\\codelldb\\bin\\codelldb-launch.exe")));
-        assertFalse(DapManager.isAdapterLauncher(java.util.List.of("/usr/bin/java", "Echo.java")));
-        assertFalse(DapManager.isAdapterLauncher(java.util.List.of("/tmp/codelldb-launch-test/tally")));
-        assertFalse(DapManager.isAdapterLauncher(java.util.List.of()));
+                List.of("/home/u/.editora/plugins/dap/rust/extension/bin/codelldb-launch", "--connect=x")));
+        assertTrue(DapManager.isAdapterLauncher(List.of("C:\\codelldb\\bin\\codelldb-launch.exe")));
+        assertFalse(DapManager.isAdapterLauncher(List.of("/usr/bin/java", "Echo.java")));
+        assertFalse(DapManager.isAdapterLauncher(List.of("/tmp/codelldb-launch-test/tally")));
+        assertFalse(DapManager.isAdapterLauncher(List.of()));
     }
 
     @Test
     void aPathGetsItsFirstFoldersOnceAndGoBinariesAreLookedForWhereGoPutsThem() {
-        assertEquals(
-                "/a:/b:/c", DapManager.pathWithFirst(java.util.Arrays.asList("/a", null, " ", "/b"), "/b:/c", ":"));
-        assertEquals("/a", DapManager.pathWithFirst(java.util.List.of("/a"), null, ":"));
-        assertEquals("/a", DapManager.pathWithFirst(java.util.List.of("/a"), "", ":"));
+        assertEquals("/a:/b:/c", DapManager.pathWithFirst(Arrays.asList("/a", null, " ", "/b"), "/b:/c", ":"));
+        assertEquals("/a", DapManager.pathWithFirst(List.of("/a"), null, ":"));
+        assertEquals("/a", DapManager.pathWithFirst(List.of("/a"), "", ":"));
         Path home = Path.of("/home/u");
-        String sep = java.io.File.pathSeparator;
+        String sep = File.pathSeparator;
         assertEquals(
-                java.util.List.of(
-                        Path.of("/gobin"), Path.of("/gp1", "bin"), Path.of("/gp2", "bin"), home.resolve("go/bin")),
-                DapManager.goBinDirs(
-                        java.util.Map.of("GOBIN", " /gobin ", "GOPATH", "/gp1" + sep + " " + sep + "/gp2"), home));
-        assertEquals(
-                java.util.List.of(home.resolve("go/bin")),
-                DapManager.goBinDirs(java.util.Map.of("GOBIN", " ", "GOPATH", ""), home));
+                List.of(Path.of("/gobin"), Path.of("/gp1", "bin"), Path.of("/gp2", "bin"), home.resolve("go/bin")),
+                DapManager.goBinDirs(Map.of("GOBIN", " /gobin ", "GOPATH", "/gp1" + sep + " " + sep + "/gp2"), home));
+        assertEquals(List.of(home.resolve("go/bin")), DapManager.goBinDirs(Map.of("GOBIN", " ", "GOPATH", ""), home));
     }
 
     @Test
     void aHostPythonCommandIsReadWithItsEnvironment() {
         DapManager.HostPython withEnv =
-                DapManager.HostPython.parse(java.util.List.of("env", "A=1", "B_2=x=y", "python3", "-X", "dev"));
+                DapManager.HostPython.parse(List.of("env", "A=1", "B_2=x=y", "python3", "-X", "dev"));
         assertEquals("python3", withEnv.executable());
-        assertEquals(java.util.List.of("-X", "dev"), withEnv.args());
-        assertEquals(java.util.Map.of("A", "1", "B_2", "x=y"), withEnv.env());
-        DapManager.HostPython onlyEnv = DapManager.HostPython.parse(java.util.List.of("env", "A=1"));
+        assertEquals(List.of("-X", "dev"), withEnv.args());
+        assertEquals(Map.of("A", "1", "B_2", "x=y"), withEnv.env());
+        DapManager.HostPython onlyEnv = DapManager.HostPython.parse(List.of("env", "A=1"));
         assertEquals(DapServerRegistry.DEFAULT_PYTHON_INTERPRETER, onlyEnv.executable());
-        assertEquals(java.util.List.of(), onlyEnv.args());
-        DapManager.HostPython plain = DapManager.HostPython.parse(java.util.List.of("py"));
+        assertEquals(List.of(), onlyEnv.args());
+        DapManager.HostPython plain = DapManager.HostPython.parse(List.of("py"));
         assertEquals("py", plain.executable());
-        assertEquals(java.util.Map.of(), plain.env());
+        assertEquals(Map.of(), plain.env());
         assertEquals(
                 DapServerRegistry.DEFAULT_PYTHON_INTERPRETER,
-                DapManager.HostPython.parse(java.util.List.of()).executable());
+                DapManager.HostPython.parse(List.of()).executable());
     }
 
     @Test
     void theListeningPortIsTheFirstAnnouncedOrNoneWhenTheAdapterSaysNothing() {
-        java.io.InputStream twice =
-                new java.io.ByteArrayInputStream("starting\nlistening at ::1:4711\nlistening at ::1:9999\n"
-                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        InputStream twice = new ByteArrayInputStream(
+                "starting\nlistening at ::1:4711\nlistening at ::1:9999\n".getBytes(StandardCharsets.UTF_8));
         assertEquals(4711, DapManager.listeningPort(twice, Duration.ofSeconds(10)));
-        java.io.InputStream silent =
-                new java.io.ByteArrayInputStream("nothing\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        InputStream silent = new ByteArrayInputStream("nothing\n".getBytes(StandardCharsets.UTF_8));
         assertEquals(-1, DapManager.listeningPort(silent, Duration.ofSeconds(10)));
     }
 
     @Test
     void aPythonLaunchServesAWebAppByItsServerItsConfigurationOrItsFile() {
-        PythonLaunch.Target script = PythonLaunch.Target.script("/w/app.py", java.util.List.of(), "/w");
+        PythonLaunch.Target script = PythonLaunch.Target.script("/w/app.py", List.of(), "/w");
         String flask = "from flask import Flask\napp = Flask(__name__)\n";
-        assertTrue(DapManager.servesWeb(
-                new PythonLaunch.Target(null, "flask", java.util.List.of(), null, null), null, null));
-        assertTrue(DapManager.servesWeb(script, null, java.util.Map.of("module", "uvicorn")));
-        assertTrue(DapManager.servesWeb(script, null, java.util.Map.of("program", "/w/manage.py")));
-        assertFalse(DapManager.servesWeb(script, null, java.util.Map.of("module", 3, "program", 4)));
+        assertTrue(DapManager.servesWeb(new PythonLaunch.Target(null, "flask", List.of(), null, null), null, null));
+        assertTrue(DapManager.servesWeb(script, null, Map.of("module", "uvicorn")));
+        assertTrue(DapManager.servesWeb(script, null, Map.of("program", "/w/manage.py")));
+        assertFalse(DapManager.servesWeb(script, null, Map.of("module", 3, "program", 4)));
         assertFalse(DapManager.servesWeb(script, null, null), "no text to read");
         assertTrue(DapManager.servesWeb(script, flask, null), "a Flask app that runs itself");
         assertFalse(DapManager.servesWeb(script, "print(1)\n", null));
-        assertFalse(DapManager.servesWeb(
-                new PythonLaunch.Target(null, "app", java.util.List.of(), null, null), flask, null));
-        assertFalse(DapManager.servesWeb(
-                new PythonLaunch.Target(null, null, java.util.List.of(), null, null), flask, null));
+        assertFalse(DapManager.servesWeb(new PythonLaunch.Target(null, "app", List.of(), null, null), flask, null));
+        assertFalse(DapManager.servesWeb(new PythonLaunch.Target(null, null, List.of(), null, null), flask, null));
 
-        assertEquals(java.util.List.of(), DapManager.pythonRuntime(java.util.Map.of()));
-        assertEquals(java.util.List.of(), DapManager.pythonRuntime(java.util.Map.of("python", " ")));
+        assertEquals(List.of(), DapManager.pythonRuntime(Map.of()));
+        assertEquals(List.of(), DapManager.pythonRuntime(Map.of("python", " ")));
+        assertEquals(List.of("py"), DapManager.pythonRuntime(Map.of("python", "py", "pythonArgs", "-X")));
         assertEquals(
-                java.util.List.of("py"),
-                DapManager.pythonRuntime(java.util.Map.of("python", "py", "pythonArgs", "-X")));
-        assertEquals(
-                java.util.List.of("py", "-X", "dev"),
-                DapManager.pythonRuntime(
-                        java.util.Map.of("python", "py", "pythonArgs", java.util.List.of("-X", "dev"))));
+                List.of("py", "-X", "dev"),
+                DapManager.pythonRuntime(Map.of("python", "py", "pythonArgs", List.of("-X", "dev"))));
     }
 
     private static DapModels.Instruction at(String address) {
@@ -324,12 +326,10 @@ class DapManagerTest {
 
     @Test
     void instructionsAroundAnAddressAndAddressesInBothBases() {
-        java.util.List<DapModels.Instruction> listing =
-                java.util.List.of(at("0x10"), at("junk"), at("0x12"), at("19"), at("0x14"));
-        assertEquals(
-                java.util.List.of(at("junk"), at("0x12"), at("19")), DapManager.aroundAddress(listing, "18", 1, 3));
-        assertEquals(java.util.List.of(at("0x10"), at("junk")), DapManager.aroundAddress(listing, "0x10", 5, 2));
-        assertEquals(java.util.List.of(at("0x14")), DapManager.aroundAddress(listing, "0X14", 0, 9));
+        List<DapModels.Instruction> listing = List.of(at("0x10"), at("junk"), at("0x12"), at("19"), at("0x14"));
+        assertEquals(List.of(at("junk"), at("0x12"), at("19")), DapManager.aroundAddress(listing, "18", 1, 3));
+        assertEquals(List.of(at("0x10"), at("junk")), DapManager.aroundAddress(listing, "0x10", 5, 2));
+        assertEquals(List.of(at("0x14")), DapManager.aroundAddress(listing, "0X14", 0, 9));
         assertNull(DapManager.aroundAddress(listing, "0x11", 1, 3), "decoded out of step");
         assertNull(DapManager.aroundAddress(listing, "nonsense", 1, 3));
         assertNull(DapManager.parseAddress(null));
@@ -346,54 +346,47 @@ class DapManagerTest {
         DapModels.LineBreakpoint logging = new DapModels.LineBreakpoint(5, null, "hi", null);
         DapModels.LineBreakpoint counted = new DapModels.LineBreakpoint(6, null, null, "3");
         DapModels.LineBreakpoint recording = new DapModels.LineBreakpoint(7, null, null, null, 0, true);
-        DapModels.LineBreakpoint filtered = new DapModels.LineBreakpoint(
-                8, null, null, null, 0, false, new com.editora.config.StopFilters("main", "", ""));
-        java.util.List<DapModels.FileBreakpoints> all = java.util.List.of(
-                new DapModels.FileBreakpoints(Path.of("/s/other.sh"), java.util.List.of(plain)),
+        DapModels.LineBreakpoint filtered =
+                new DapModels.LineBreakpoint(8, null, null, null, 0, false, new StopFilters("main", "", ""));
+        List<DapModels.FileBreakpoints> all = List.of(
+                new DapModels.FileBreakpoints(Path.of("/s/other.sh"), List.of(plain)),
                 new DapModels.FileBreakpoints(
-                        Path.of("/s/./run.sh"),
-                        java.util.List.of(plain, conditional, logging, counted, recording, filtered)));
+                        Path.of("/s/./run.sh"), List.of(plain, conditional, logging, counted, recording, filtered)));
         assertTrue(DapManager.plainBreakpointAt(all, file, 3));
         for (int line = 4; line <= 9; line++) {
             assertFalse(DapManager.plainBreakpointAt(all, file, line), "line " + line);
         }
-        assertFalse(DapManager.plainBreakpointAt(java.util.List.of(), file, 3));
+        assertFalse(DapManager.plainBreakpointAt(List.of(), file, 3));
     }
 
     @Test
     void codeLldbsLauncherIsKnownByItsFileName() {
-        assertTrue(DapManager.isAdapterLauncher(java.util.List.of("C:\\lldb\\codelldb-launch.EXE", "x")));
-        assertTrue(DapManager.isAdapterLauncher(java.util.List.of("codelldb-launch")));
-        assertFalse(DapManager.isAdapterLauncher(java.util.List.of("/bin/codelldb")));
-        assertFalse(DapManager.isAdapterLauncher(java.util.List.of()));
+        assertTrue(DapManager.isAdapterLauncher(List.of("C:\\lldb\\codelldb-launch.EXE", "x")));
+        assertTrue(DapManager.isAdapterLauncher(List.of("codelldb-launch")));
+        assertFalse(DapManager.isAdapterLauncher(List.of("/bin/codelldb")));
+        assertFalse(DapManager.isAdapterLauncher(List.of()));
         assertFalse(DapManager.isAdapterLauncher(null));
-        assertFalse(DapManager.isAdapterLauncher(java.util.Arrays.asList((String) null)));
+        assertFalse(DapManager.isAdapterLauncher(Arrays.asList((String) null)));
     }
 
     @Test
     void aFailuresMessageIsWhatTheAdapterSaid() {
         assertEquals("", DapManager.msg(null));
-        assertEquals(
-                "boom",
-                DapManager.msg(
-                        new java.util.concurrent.ExecutionException(new CompletionException(new IOException("boom")))));
+        assertEquals("boom", DapManager.msg(new ExecutionException(new CompletionException(new IOException("boom")))));
         assertEquals("java.io.IOException", DapManager.msg(new IOException()), "no message: the exception");
         assertEquals("bare", DapManager.msg(new CompletionException("bare", null)));
-        org.eclipse.lsp4j.jsonrpc.ResponseErrorException refused = new org.eclipse.lsp4j.jsonrpc.ResponseErrorException(
-                new org.eclipse.lsp4j.jsonrpc.messages.ResponseError(1, "not here", null));
+        ResponseErrorException refused = new ResponseErrorException(new ResponseError(1, "not here", null));
         assertEquals("not here", DapManager.msg(new CompletionException(refused)));
         assertEquals(
-                com.editora.i18n.Messages.tr("status.debug.noAnswer", DapClient.requestTimeoutSeconds()),
+                Messages.tr("status.debug.noAnswer", DapClient.requestTimeoutSeconds()),
                 DapManager.msg(new TimeoutException()));
         assertEquals(
-                com.editora.i18n.Messages.tr(
-                        "debug.error.debugpyNoStart", String.valueOf(DapClient.requestTimeoutSeconds()), "py3"),
-                DapManager.launchFailure(
-                        new RuntimeException(new TimeoutException()), java.util.Map.of("python", "py3")),
+                Messages.tr("debug.error.debugpyNoStart", String.valueOf(DapClient.requestTimeoutSeconds()), "py3"),
+                DapManager.launchFailure(new RuntimeException(new TimeoutException()), Map.of("python", "py3")),
                 "a debugpy that never answered: its interpreter is named");
         assertEquals(
-                com.editora.i18n.Messages.tr("debug.error.launchFailed", "gone"),
-                DapManager.launchFailure(new RuntimeException(new IOException("gone")), java.util.Map.of()));
+                Messages.tr("debug.error.launchFailed", "gone"),
+                DapManager.launchFailure(new RuntimeException(new IOException("gone")), Map.of()));
     }
 
     @Test
@@ -403,26 +396,26 @@ class DapManagerTest {
         assertEquals(DapManager.CodeReplaceMode.AUTO, DapManager.CodeReplaceMode.of(null));
         assertEquals(
                 DapManager.CodeReplaceResult.FAILED,
-                DapManager.codeReplaceOutcome(new DapModels.CodeReplace(java.util.List.of(), ""), "no answer")
+                DapManager.codeReplaceOutcome(new DapModels.CodeReplace(List.of(), ""), "no answer")
                         .result());
         assertEquals(
                 DapManager.CodeReplaceResult.NOTHING_CHANGED,
                 DapManager.codeReplaceOutcome(null, null).result());
         assertEquals(
                 DapManager.CodeReplaceResult.NOTHING_CHANGED,
-                DapManager.codeReplaceOutcome(new DapModels.CodeReplace(java.util.List.of(), ""), null)
+                DapManager.codeReplaceOutcome(new DapModels.CodeReplace(List.of(), ""), null)
                         .result());
         assertEquals(
                 DapManager.CodeReplaceResult.APPLIED,
-                DapManager.codeReplaceOutcome(new DapModels.CodeReplace(java.util.List.of("a.B"), ""), null)
+                DapManager.codeReplaceOutcome(new DapModels.CodeReplace(List.of("a.B"), ""), null)
                         .result());
         assertEquals(
                 DapManager.CodeReplaceResult.APPLIED,
                 DapManager.codeReplaceOutcome(
-                                new DapModels.CodeReplace(java.util.List.of(), "JVM contains obsolete methods"), null)
+                                new DapModels.CodeReplace(List.of(), "JVM contains obsolete methods"), null)
                         .result());
         DapManager.CodeReplaceOutcome refused =
-                DapManager.codeReplaceOutcome(new DapModels.CodeReplace(java.util.List.of(), "schema change"), null);
+                DapManager.codeReplaceOutcome(new DapModels.CodeReplace(List.of(), "schema change"), null);
         assertEquals(DapManager.CodeReplaceResult.FAILED, refused.result());
         assertEquals("schema change", refused.message());
     }

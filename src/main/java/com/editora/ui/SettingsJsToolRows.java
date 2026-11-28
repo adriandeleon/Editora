@@ -1,11 +1,13 @@
 package com.editora.ui;
 
+import java.util.Locale;
+
 import com.editora.config.Settings;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
- * Settings → LSP, the TypeScript card's "ESLint and formatting" rows (JS review F): ESLint on or off, who formats
+ * Settings → LSP, the TypeScript card's "ESLint and formatting" rows: ESLint on or off, who formats
  * JavaScript and TypeScript, and the three actions on save. Built here so that {@link SettingsWindow} stays under the
  * file-size limit. The rows are keyed {@code lsp.*}; their values apply to every window at once.
  */
@@ -22,8 +24,8 @@ final class SettingsJsToolRows {
                 cat,
                 tr("settings.lsp.group.jsTools"),
                 WORDS + "eslint prettier biome lint linter format formatter save actions on save "
-                        + tr("settings.lsp.eslintEnabled").toLowerCase(java.util.Locale.ROOT) + " "
-                        + tr("settings.lsp.jsFormatter").toLowerCase(java.util.Locale.ROOT));
+                        + tr("settings.lsp.eslintEnabled").toLowerCase(Locale.ROOT) + " "
+                        + tr("settings.lsp.jsFormatter").toLowerCase(Locale.ROOT));
         w.switchRow(
                 c,
                 cat,

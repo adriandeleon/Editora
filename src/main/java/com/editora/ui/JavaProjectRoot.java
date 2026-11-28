@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.editora.build.BuildTool;
 import com.editora.lsp.RootResolver;
+import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -45,7 +46,7 @@ final class JavaProjectRoot {
         if (file == null) {
             return false;
         }
-        if (!com.editora.perf.Looked.allKnown(() -> FOUND.get(file))) {
+        if (!Looked.allKnown(() -> FOUND.get(file))) {
             FOUND.warm(file);
             return true;
         }
@@ -53,11 +54,10 @@ final class JavaProjectRoot {
     }
 
     /** The walk up the folders: off the FX thread by a launch's plan, answered from memory on it (PERF-01). */
-    private static final com.editora.perf.Looked<Path, Path> FOUND =
-            new com.editora.perf.Looked<>("JavaProjectRoot.find", file -> {
-                List<String> markers = new ArrayList<>();
-                markers.addAll(BuildTool.MAVEN.markers());
-                markers.addAll(BuildTool.GRADLE.markers());
-                return RootResolver.findMarkerRoot(file, markers, true);
-            });
+    private static final Looked<Path, Path> FOUND = new Looked<>("JavaProjectRoot.find", file -> {
+        List<String> markers = new ArrayList<>();
+        markers.addAll(BuildTool.MAVEN.markers());
+        markers.addAll(BuildTool.GRADLE.markers());
+        return RootResolver.findMarkerRoot(file, markers, true);
+    });
 }

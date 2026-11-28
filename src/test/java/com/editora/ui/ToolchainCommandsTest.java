@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import com.editora.i18n.Messages;
 import com.editora.toolchain.JkitCli;
@@ -123,7 +124,7 @@ class ToolchainCommandsTest {
     @Test
     void jkitsAnswersReadAsPopups() {
         JkitCli.Status status = new JkitCli.Status(
-                java.nio.file.Path.of("/src/app"),
+                Path.of("/src/app"),
                 List.of("/src/app/jkit.toml"),
                 List.of("jkit.toml:3: unknown tool 'ant', skipped"),
                 null,
@@ -142,7 +143,7 @@ class ToolchainCommandsTest {
                         new JkitCli.StatusTool("gradle", null, null, "none", null, null, null)));
         String text = ToolchainCommands.statusText(status);
         // The project's folder as this system writes it (\src\app on Windows).
-        assertTrue(text.startsWith("Project " + java.nio.file.Path.of("/src/app") + " (jkit.toml)"), text);
+        assertTrue(text.startsWith("Project " + Path.of("/src/app") + " (jkit.toml)"), text);
         assertTrue(text.contains("! jkit.toml:3: unknown tool 'ant', skipped"));
         assertTrue(text.contains("JDK: pins 21 → not installed"));
         assertTrue(text.contains("\n    jkit sync"));
@@ -204,7 +205,7 @@ class ToolchainCommandsTest {
         assertEquals("zulu", JkitSettingsDialog.initial(fromFile));
         assertEquals("", JkitSettingsDialog.initial(fromDefault), "jkit's default is shown as unset");
         assertEquals(
-                java.util.Map.of("jdk.vendor", "", "shell.auto_switch", "true"),
+                Map.of("jdk.vendor", "", "shell.auto_switch", "true"),
                 JkitSettingsDialog.changes(List.of(
                         new JkitSettingsDialog.Row("jdk.vendor", "zulu", () -> ""),
                         new JkitSettingsDialog.Row("graalvm.vendor", "", () -> " "),

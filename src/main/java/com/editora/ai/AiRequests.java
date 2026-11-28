@@ -1,5 +1,7 @@
 package com.editora.ai;
 
+import java.util.List;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -21,17 +23,12 @@ public final class AiRequests {
 
     /** A streaming Messages API request: one system prompt + one user turn. */
     public static ObjectNode streamingRequest(ObjectMapper m, String model, String system, String user) {
-        return streamingRequest(m, model, system, user, MAX_TOKENS, java.util.List.of());
+        return streamingRequest(m, model, system, user, MAX_TOKENS, List.of());
     }
 
     /** The full form: an explicit output cap + optional stop sequences (inline completion stops at EOL). */
     public static ObjectNode streamingRequest(
-            ObjectMapper m,
-            String model,
-            String system,
-            String user,
-            int maxTokens,
-            java.util.List<String> stopSequences) {
+            ObjectMapper m, String model, String system, String user, int maxTokens, List<String> stopSequences) {
         ObjectNode msg = m.createObjectNode();
         msg.put("role", "user");
         msg.put("content", user);
@@ -94,7 +91,7 @@ public final class AiRequests {
             String system,
             String user,
             int maxTokens,
-            java.util.List<String> stopSequences) {
+            List<String> stopSequences) {
         return provider.usesOpenAiApi()
                 ? openAiStreamingRequest(m, model, system, user, maxTokens, stopSequences)
                 : streamingRequest(m, model, system, user, maxTokens, stopSequences);
@@ -106,12 +103,7 @@ public final class AiRequests {
      * entirely — LM Studio then serves the currently loaded model (Ollama requires an explicit name).
      */
     public static ObjectNode openAiStreamingRequest(
-            ObjectMapper m,
-            String model,
-            String system,
-            String user,
-            int maxTokens,
-            java.util.List<String> stopSequences) {
+            ObjectMapper m, String model, String system, String user, int maxTokens, List<String> stopSequences) {
         ObjectNode sys = m.createObjectNode();
         sys.put("role", "system");
         sys.put("content", system);
@@ -138,8 +130,7 @@ public final class AiRequests {
 
     /** A minimal, <em>non-streaming</em> request for the Settings connection check (dialect-aware). */
     public static ObjectNode pingRequest(ObjectMapper m, AiProvider provider, String model) {
-        ObjectNode r =
-                requestFor(m, provider, model, "You are a health check.", "Reply with OK.", 1, java.util.List.of());
+        ObjectNode r = requestFor(m, provider, model, "You are a health check.", "Reply with OK.", 1, List.of());
         r.put("stream", false);
         return r;
     }

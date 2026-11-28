@@ -1,34 +1,61 @@
 package com.editora.git;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javafx.application.Platform;
 
+import com.editora.Os;
+import com.editora.io.AtomicFileWrite;
+import com.editora.perf.Looked;
 import com.editora.process.CommandLog;
+import com.editora.process.ConfiguredCommand;
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
+import com.editora.process.TargetCache;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -248,10 +275,10 @@ public final class GitService {
     private volatile @Nullable Availability gitAvailable;
 
     /** {@link System#nanoTime()} outside tests; the expiry of every negative answer is measured on it. */
-    private volatile java.util.function.LongSupplier nanoClock = System::nanoTime;
+    private volatile LongSupplier nanoClock = System::nanoTime;
 
     /** Test seam: lets a test move past a retry or negative-cache interval without sleeping. */
-    public void setNanoClockForTest(java.util.function.LongSupplier clock) {
+    public void setNanoClockForTest(LongSupplier clock) {
         this.nanoClock = clock == null ? System::nanoTime : clock;
     }
 
@@ -268,14 +295,14 @@ public final class GitService {
     /** The value last given to {@link #setCommand}, built again when whether it names a file is learned. */
     private static volatile String lastCommand = "";
 
-    private static final java.util.function.Consumer<String> COMMAND_LEARNED = raw -> {
+    private static final Consumer<String> COMMAND_LEARNED = raw -> {
         if (raw.equals(lastCommand)) {
             GIT_CMD = commandTokens(raw);
         }
     };
 
     static {
-        com.editora.process.ConfiguredCommand.onLearned(COMMAND_LEARNED);
+        ConfiguredCommand.onLearned(COMMAND_LEARNED);
     }
 
     /** The git command every service runs, for the package's other runners ({@link QuietGit}). */
@@ -300,7 +327,7 @@ public final class GitService {
      * Public so the Doctor screen checks exactly the command this service runs.
      */
     public static List<String> commandTokens(String command) {
-        return com.editora.process.ConfiguredCommand.tokens(command, "git");
+        return ConfiguredCommand.tokens(command, "git");
     }
 
     /**
@@ -364,7 +391,7 @@ public final class GitService {
 
     /** Whether {@code p} is on this machine's own filesystem (so reading it is no network round trip). */
     private static boolean onThisFileSystem(Path p) {
-        return p == null || p.getFileSystem() == java.nio.file.FileSystems.getDefault();
+        return p == null || p.getFileSystem() == FileSystems.getDefault();
     }
 
     /** The git command for the machine {@code dir} is on. */
@@ -569,8 +596,7 @@ public final class GitService {
     }
 
     /** Whether a {@code git --version} probe started from the JavaFX thread is still running. */
-    private final java.util.concurrent.atomic.AtomicBoolean probeInFlight =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean probeInFlight = new AtomicBoolean();
 
     private static boolean onFxThread() {
         try {
@@ -906,7 +932,7 @@ public final class GitService {
     }
 
     /**
-     * What the Changes card compares the working tree with (Map gaps round 3, item 3): {@code ref} itself, or — {@code
+     * What the Changes card compares the working tree with: {@code ref} itself, or — {@code
      * sinceFork} — the commit where the current branch left it ({@code git merge-base HEAD ref}), which shows what the
      * branch changes, as a pull request does.
      */
@@ -1004,7 +1030,7 @@ public final class GitService {
     }
 
     /**
-     * The refs the Changes card offers to compare with (Map gaps round 3, item 3): the current branch ("" when HEAD is
+     * The refs the Changes card offers to compare with: the current branch ("" when HEAD is
      * detached), the repository's default branch (origin's HEAD, else the first of main, master, trunk and develop
      * there is; null when none is known), and the branches, local then remote, most recently committed to first.
      */
@@ -1090,9 +1116,8 @@ public final class GitService {
             if (size > MAX_UNTRACKED_BYTES) {
                 return new GitChanges.FileDiff(rel, 'U', List.of(), List.of(), 0, 0, false, true);
             }
-            return GitChanges.untracked(
-                    rel, new String(Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8), false);
-        } catch (java.io.IOException | RuntimeException unreadable) {
+            return GitChanges.untracked(rel, new String(Files.readAllBytes(file), StandardCharsets.UTF_8), false);
+        } catch (IOException | RuntimeException unreadable) {
             return new GitChanges.FileDiff(rel, 'U', List.of(), List.of(), 0, 0, false, true);
         }
     }
@@ -1283,7 +1308,7 @@ public final class GitService {
             return noCommitsYet(r) ? GitRecentChanges.Result.NONE : GitRecentChanges.Result.failed(head, r.message());
         }
         if (r.timedOut()) {
-            return result; // a busy machine, not this history: the next ask reads it again (Map review 4, B9)
+            return result; // a busy machine, not this history: the next ask reads it again
         }
         synchronized (recentChanges) {
             recentChanges.put(key, result);
@@ -1292,14 +1317,13 @@ public final class GitService {
     }
 
     /** Today, as the {@link #recentChanges} cache keys it. */
-    private volatile java.util.function.LongSupplier activityDay =
-            () -> java.time.LocalDate.now().toEpochDay();
+    private volatile LongSupplier activityDay = () -> LocalDate.now().toEpochDay();
 
     private volatile Duration recentChangesBudget = GitRecentChanges.BUDGET;
 
     /** For tests: the day {@link #recentChanges} answers are kept for; null for today. */
     public void setActivityDayForTest(java.util.function.@Nullable LongSupplier day) {
-        activityDay = day == null ? () -> java.time.LocalDate.now().toEpochDay() : day;
+        activityDay = day == null ? () -> LocalDate.now().toEpochDay() : day;
     }
 
     /** For tests: how long a {@link #recentChanges} read may run; null for {@link GitRecentChanges#BUDGET}. */
@@ -1322,7 +1346,7 @@ public final class GitService {
      * @param lines whether this is the last change of the lines asked for ({@code git log -L}) rather than the
      *     file's, which is given when the line history did not answer in time
      * @param shallow whether the answer is a shallow clone's boundary commit: git names it for anything older than
-     *     the clone's history, so the real last change is not known (Map review 4, C7)
+     *     the clone's history, so the real last change is not known
      */
     public record LastChange(
             String hash, String author, long epochSeconds, String subject, boolean lines, boolean shallow) {
@@ -1343,9 +1367,9 @@ public final class GitService {
     public static final long HEAD_TTL_NANOS = 3_000_000_000L;
 
     /** {@link #lastChange} answers by HEAD, file and lines: a commit or checkout moves HEAD and asks again. */
-    private final Map<String, java.util.Optional<LastChange>> lastChanges = new LinkedHashMap<>(64, 0.75f, true) {
+    private final Map<String, Optional<LastChange>> lastChanges = new LinkedHashMap<>(64, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, java.util.Optional<LastChange>> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, Optional<LastChange>> eldest) {
             return size() > 512;
         }
     };
@@ -1366,7 +1390,7 @@ public final class GitService {
      * {@code startLine..endLine} ({@code git log -L}, given {@link #LINE_HISTORY_BUDGET}, else the file's) — or null
      * when git is off, the file is not in a repository or has no commit yet. The lines are the file's on disk: when it
      * has uncommitted edits they are mapped through {@code git diff HEAD} to HEAD's lines first, and lines that are
-     * all new give the file's last change (Map review 4, C8). In a shallow clone, a boundary commit is flagged
+     * all new give the file's last change. In a shallow clone, a boundary commit is flagged
      * {@link LastChange#shallow()}. Read off the FX thread on the history lane and cached per HEAD; posted on the FX
      * thread.
      */
@@ -1388,7 +1412,7 @@ public final class GitService {
 
     /**
      * {@code file}'s gutter diff against HEAD, read in the repository its own folder is in, for a Project Map card's
-     * change bars (Map gaps round 3, item 1); null, on the FX thread, when Git cannot say (no repository, no Git).
+     * change bars; null, on the FX thread, when Git cannot say (no repository, no Git).
      */
     public void fileChanges(Path file, Consumer<@Nullable GitDiff> onResult) {
         Path dir = file.toAbsolutePath().getParent();
@@ -1615,7 +1639,7 @@ public final class GitService {
         }
         String key = head + "\0" + file.toAbsolutePath() + "\0" + startLine + "\0" + endLine;
         synchronized (lastChanges) {
-            java.util.Optional<LastChange> known = lastChanges.get(key);
+            Optional<LastChange> known = lastChanges.get(key);
             if (known != null) {
                 return known.orElse(null);
             }
@@ -1652,7 +1676,7 @@ public final class GitService {
             found = found.asShallow();
         }
         synchronized (lastChanges) {
-            lastChanges.put(key, java.util.Optional.ofNullable(found));
+            lastChanges.put(key, Optional.ofNullable(found));
         }
         return found;
     }
@@ -1693,7 +1717,7 @@ public final class GitService {
     /** The commits listed in a shallow clone's {@code shallow} file; none when it cannot be read. */
     private static Set<String> shallowBoundaries(Path shallowFile) {
         try {
-            Set<String> hashes = new java.util.HashSet<>();
+            Set<String> hashes = new HashSet<>();
             for (String line : Files.readAllLines(shallowFile)) {
                 if (!line.isBlank()) {
                     hashes.add(line.strip());
@@ -2191,8 +2215,8 @@ public final class GitService {
         for (String file : plan.files()) {
             try {
                 // On the repository's own file system: a host path, for a repository on a remote host.
-                java.nio.file.attribute.BasicFileAttributes attrs = Files.readAttributes(
-                        root.getFileSystem().getPath(file), java.nio.file.attribute.BasicFileAttributes.class);
+                BasicFileAttributes attrs =
+                        Files.readAttributes(root.getFileSystem().getPath(file), BasicFileAttributes.class);
                 sb.append('|').append(file).append(':').append(attrs.size()).append(':');
                 sb.append(attrs.lastModifiedTime().toMillis());
             } catch (IOException | RuntimeException gone) {
@@ -2228,7 +2252,7 @@ public final class GitService {
     }
 
     /** Local copies of the global configuration by content digest; read and written only under the lock of {@link #localGlobalConfigCopy}. */
-    private static final Map<String, Path> LOCAL_GLOBAL_COPIES = new java.util.HashMap<>();
+    private static final Map<String, Path> LOCAL_GLOBAL_COPIES = new HashMap<>();
 
     /**
      * A file holding {@code text}, this machine's global config without {@code blame.ignoreRevsFile}: one per
@@ -2243,12 +2267,11 @@ public final class GitService {
             return known;
         }
         Path config;
-        if (java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
             config = Files.createTempFile(
                     "editora-git-global-",
                     ".config",
-                    java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
-                            java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")));
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
         } else {
             config = Files.createTempFile("editora-git-global-", ".config"); // the user's own temp folder
         }
@@ -2261,10 +2284,9 @@ public final class GitService {
     /** The first 16 hex digits of {@code text}'s SHA-256. */
     private static String digest(String text) throws IOException {
         try {
-            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return java.util.HexFormat.of().formatHex(digest, 0, 8);
-        } catch (java.security.NoSuchAlgorithmException e) {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest, 0, 8);
+        } catch (NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
     }
@@ -2276,7 +2298,7 @@ public final class GitService {
      */
     private static String hostGlobalConfigCopy(Path root, String text) throws IOException {
         ExecTarget target = ExecTargets.forPath(root);
-        com.editora.process.TargetCache cache = target.cache();
+        TargetCache cache = target.cache();
         if (cache == null) {
             throw new IOException("no cache folder on " + target.id());
         }
@@ -2289,8 +2311,7 @@ public final class GitService {
             if (!head.ok()) {
                 return null; // no commits yet, or git did not answer: do not cache
             }
-            java.nio.file.attribute.BasicFileAttributes attrs =
-                    Files.readAttributes(file, java.nio.file.attribute.BasicFileAttributes.class);
+            BasicFileAttributes attrs = Files.readAttributes(file, BasicFileAttributes.class);
             return new BlameKey(
                     head.out().strip(),
                     file.toAbsolutePath().toString(),
@@ -2414,8 +2435,7 @@ public final class GitService {
             ProcessRunner.Result now = git(root, QUICK, "rev-parse", "--verify", "--quiet", entry.ref());
             return now.ok() && now.out().strip().equals(entry.hash()) ? null : STASH_MOVED;
         };
-        runWorktreeMutation(
-                exec, localCommands, root, MUTATION, java.util.Collections.singletonList(args), refusal, onResult);
+        runWorktreeMutation(exec, localCommands, root, MUTATION, Collections.singletonList(args), refusal, onResult);
     }
 
     /**
@@ -2427,13 +2447,7 @@ public final class GitService {
         Supplier<String> refusal = () ->
                 options.stagedOnly() && !StashOptions.stagedSupported(gitVersion) ? STASH_STAGED_UNSUPPORTED : null;
         runWorktreeMutation(
-                exec,
-                localCommands,
-                root,
-                MUTATION,
-                java.util.Collections.singletonList(options.args()),
-                refusal,
-                onResult);
+                exec, localCommands, root, MUTATION, Collections.singletonList(options.args()), refusal, onResult);
     }
 
     /**
@@ -2482,8 +2496,8 @@ public final class GitService {
      * from memory on it — a context menu and every Git command on a path ask, and each open buffer after a Git change
      * (PERF-01, Pauta 6.2.0).
      */
-    private static final com.editora.perf.Looked<Path, Path> REAL_PATHS =
-            new com.editora.perf.Looked<>("GitService.realPath", GitService::realPathNow, null);
+    private static final Looked<Path, Path> REAL_PATHS =
+            new Looked<>("GitService.realPath", GitService::realPathNow, null);
 
     /** Looks at {@code file}'s and {@code root}'s real paths now, on this thread (off the FX thread), and keeps them. */
     public static void lookAt(Path file, @Nullable Path root) {
@@ -2729,7 +2743,7 @@ public final class GitService {
 
     /** The last value of each key in {@code configListZ} that starts with one of {@code prefixes}. Pure. */
     private static Map<String, String> lastValues(String configListZ, String... prefixes) {
-        Map<String, String> values = new java.util.HashMap<>();
+        Map<String, String> values = new HashMap<>();
         for (String record : configListZ == null ? new String[0] : configListZ.split("\u0000", -1)) {
             int newline = record.indexOf('\n');
             if (newline < 0) {
@@ -3115,10 +3129,9 @@ public final class GitService {
 
     private static String sha256(String text) {
         try {
-            return java.util.HexFormat.of()
-                    .formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                            .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+            return HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
             return text; // every JDK has SHA-256
         }
     }
@@ -3142,7 +3155,7 @@ public final class GitService {
         }
         try {
             return sha256(Files.readString(root.resolve(lines.get(1))));
-        } catch (java.io.IOException | RuntimeException unreadable) {
+        } catch (IOException | RuntimeException unreadable) {
             return "shallow";
         }
     }
@@ -3480,7 +3493,7 @@ public final class GitService {
      *
      * @param onResult receives the {@code git init} result and, when refused, the enclosing repo's root
      */
-    public void init(Path dir, java.util.function.BiConsumer<ProcessRunner.Result, Path> onResult) {
+    public void init(Path dir, BiConsumer<ProcessRunner.Result, Path> onResult) {
         submit(exec, () -> {
             Path abs = dir.toAbsolutePath();
             if (!gitAvailable(abs)) {
@@ -3531,8 +3544,7 @@ public final class GitService {
 
     /** Runs a working-tree mutation on the service's serial command executor. */
     public void runWorktreeMutation(Path root, Consumer<ProcessRunner.Result> onResult, String... args) {
-        runWorktreeMutation(
-                exec, localCommands, root, MUTATION, java.util.Collections.singletonList(args), null, onResult);
+        runWorktreeMutation(exec, localCommands, root, MUTATION, Collections.singletonList(args), null, onResult);
     }
 
     /** Runs several related working-tree commands as one serial executor job. */
@@ -3544,13 +3556,13 @@ public final class GitService {
     public void runNetworkWorktreeMutation(Path root, Consumer<ProcessRunner.Result> onResult, String... args) {
         userNetworkCommandIn(root);
         runWorktreeMutation(
-                networkExec, networkCommands, root, NETWORK, java.util.Collections.singletonList(args), null, onResult);
+                networkExec, networkCommands, root, NETWORK, Collections.singletonList(args), null, onResult);
     }
 
     // --- auto-fetch (a background network command) ---------------------------------------------------
 
     /** Repositories the user ran a fetch, pull or push in during this session (every window's). */
-    private static final Set<Path> USER_NETWORK_ROOTS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<Path> USER_NETWORK_ROOTS = ConcurrentHashMap.newKeySet();
 
     private void userNetworkCommandIn(Path root) {
         if (root != null) {
@@ -3736,7 +3748,7 @@ public final class GitService {
             if (Files.isRegularFile(file) && Files.size(file) <= TEMPLATE_MAX_BYTES) {
                 return new CommitTemplate(Files.readString(file).replace("\r\n", "\n"), commentChar);
             }
-        } catch (java.io.IOException | RuntimeException unreadable) {
+        } catch (IOException | RuntimeException unreadable) {
             // Not UTF-8, not readable, not a valid path: no template, exactly as if none were configured.
         }
         return new CommitTemplate("", commentChar);
@@ -3781,7 +3793,7 @@ public final class GitService {
      * different file state. {@code cached} targets the index; otherwise the working tree is targeted.
      */
     public void applyPatch(Path root, String patch, boolean cached, Consumer<ProcessRunner.Result> onResult) {
-        byte[] bytes = (patch == null ? "" : patch).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] bytes = (patch == null ? "" : patch).getBytes(StandardCharsets.UTF_8);
         applyPatch(root, bytes, cached, false, onResult);
     }
 
@@ -3832,7 +3844,7 @@ public final class GitService {
 
         /** The patch as text (patches are UTF-8 unless the files in them are not). */
         public String text() {
-            return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+            return new String(bytes, StandardCharsets.UTF_8);
         }
     }
 
@@ -3977,12 +3989,9 @@ public final class GitService {
         }
         boolean executable = false;
         try {
-            java.nio.file.attribute.PosixFileAttributeView posix =
-                    Files.getFileAttributeView(file, java.nio.file.attribute.PosixFileAttributeView.class);
-            executable = posix != null
-                    && posix.readAttributes()
-                            .permissions()
-                            .contains(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE);
+            PosixFileAttributeView posix = Files.getFileAttributeView(file, PosixFileAttributeView.class);
+            executable =
+                    posix != null && posix.readAttributes().permissions().contains(PosixFilePermission.OWNER_EXECUTE);
         } catch (IOException | RuntimeException unreadable) {
             // gone since the diff was shown, or no permissions to read: an ordinary file
         }
@@ -4006,10 +4015,7 @@ public final class GitService {
             if (!Files.isSymbolicLink(file)) {
                 return null;
             }
-            return Files.readSymbolicLink(file)
-                    .toString()
-                    .replace('\\', '/')
-                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return Files.readSymbolicLink(file).toString().replace('\\', '/').getBytes(StandardCharsets.UTF_8);
         } catch (IOException | RuntimeException unreadable) {
             return null;
         }
@@ -4040,23 +4046,23 @@ public final class GitService {
         try {
             // Hold Git's conventional lock before reading either the preimage or the path identity. Git
             // writers cannot change the index between our comparison and publication while this exists.
-            Files.write(lock, new byte[0], java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(lock, new byte[0], StandardOpenOption.CREATE_NEW);
             lockOwned = true;
             boolean originalExists = Files.exists(index);
             byte[] original = originalExists ? Files.readAllBytes(index) : new byte[0];
             BlobResult currentBlob = indexBlobNow(root, path);
             IndexEntry entry = indexEntryNow(root, path);
             if (expectedBlob.found() != currentBlob.found()
-                    || !java.util.Arrays.equals(expectedBlob.bytes(), currentBlob.bytes())
+                    || !Arrays.equals(expectedBlob.bytes(), currentBlob.bytes())
                     || !expectedBlob.found() && !IndexEntry.MISSING.equals(entry.id())) {
                 return new ProcessRunner.Result(1, "", "The index changed after this diff was created");
             }
-            temporary = parent.resolve(".editora-index-" + java.util.UUID.randomUUID() + ".tmp");
-            Map<String, String> env = new java.util.HashMap<>(userEnv(root));
+            temporary = parent.resolve(".editora-index-" + UUID.randomUUID() + ".tmp");
+            Map<String, String> env = new HashMap<>(userEnv(root));
             // As the machine running git names it: the index is on that machine.
             env.put("GIT_INDEX_FILE", ExecTargets.forPath(root).toTargetPath(temporary.toAbsolutePath()));
             if (originalExists) {
-                Files.write(temporary, original, java.nio.file.StandardOpenOption.CREATE_NEW);
+                Files.write(temporary, original, StandardOpenOption.CREATE_NEW);
             } else {
                 ProcessRunner.Result emptyIndex =
                         ProcessRunner.run(root, MUTATION, gitArgv(root, "read-tree", "--empty"), env);
@@ -4071,21 +4077,17 @@ public final class GitService {
                 return result;
             }
             byte[] updated = Files.readAllBytes(temporary);
-            Files.write(
-                    lock,
-                    updated,
-                    java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
-                    java.nio.file.StandardOpenOption.WRITE);
+            Files.write(lock, updated, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
             if (originalExists != Files.exists(index)
-                    || originalExists && !java.util.Arrays.equals(original, Files.readAllBytes(index))) {
+                    || originalExists && !Arrays.equals(original, Files.readAllBytes(index))) {
                 return new ProcessRunner.Result(1, "", "The index changed while applying this hunk");
             }
             // Over SFTP a replacing move can delete the index before renaming: the server-side replacement never does.
-            com.editora.io.AtomicFileWrite.replaceAtomically(lock, index);
+            AtomicFileWrite.replaceAtomically(lock, index);
             return result;
-        } catch (java.nio.file.FileAlreadyExistsException busy) {
+        } catch (FileAlreadyExistsException busy) {
             return new ProcessRunner.Result(1, "", "The Git index is busy");
-        } catch (java.io.IOException failure) {
+        } catch (IOException failure) {
             return new ProcessRunner.Result(
                     1, "", failure.getMessage() == null ? failure.toString() : failure.getMessage());
 
@@ -4098,7 +4100,7 @@ public final class GitService {
                     Files.deleteIfExists(temporary);
                     Files.deleteIfExists(temporary.resolveSibling(temporary.getFileName() + ".lock"));
                 }
-            } catch (java.io.IOException ignored) {
+            } catch (IOException ignored) {
                 // Best-effort cleanup; a retained lock causes Git to refuse rather than corrupt the index.
             }
         }
@@ -4174,7 +4176,7 @@ public final class GitService {
             ExecutorService lane,
             AtomicInteger running,
             Path root,
-            java.util.function.Function<AtomicInteger, ProcessRunner.Result> job,
+            Function<AtomicInteger, ProcessRunner.Result> job,
             Consumer<ProcessRunner.Result> onResult) {
         if (lane == networkExec) {
             submitNetworkInRequestOrder(() -> mutateWorktree(running, root, job, onResult, false));
@@ -4206,7 +4208,7 @@ public final class GitService {
     private void mutateWorktree(
             AtomicInteger running,
             Path root,
-            java.util.function.Function<AtomicInteger, ProcessRunner.Result> job,
+            Function<AtomicInteger, ProcessRunner.Result> job,
             Consumer<ProcessRunner.Result> onResult,
             boolean locked) {
         ProcessRunner.Result result;
@@ -4433,13 +4435,13 @@ public final class GitService {
             // the folder itself is gone or unreadable: fall through to the two-entry fingerprint
         }
         if (depth < 0 || depth > MAX_MARKER_DEPTH) {
-            markers.add(Files.exists(dir.resolve(".git"), java.nio.file.LinkOption.NOFOLLOW_LINKS));
-            markers.add(Files.exists(root.resolve(".git"), java.nio.file.LinkOption.NOFOLLOW_LINKS));
+            markers.add(Files.exists(dir.resolve(".git"), LinkOption.NOFOLLOW_LINKS));
+            markers.add(Files.exists(root.resolve(".git"), LinkOption.NOFOLLOW_LINKS));
             return markers;
         }
         Path at = dir;
         for (int i = 0; i <= depth && at != null; i++) {
-            markers.add(Files.exists(at.resolve(".git"), java.nio.file.LinkOption.NOFOLLOW_LINKS));
+            markers.add(Files.exists(at.resolve(".git"), LinkOption.NOFOLLOW_LINKS));
             at = at.getParent();
         }
         return markers;
@@ -4573,7 +4575,7 @@ public final class GitService {
                 ? System.getenv()
                 : (hostExportsSsh(dir) ? Map.of("GIT_SSH_COMMAND", "(the host's)") : Map.of());
         return GitSafety.userNetworkEnv(
-                userEnv(dir), inherited, ownSsh, batchSsh(dir), isLocal(dir) ? com.editora.Os.isLinux() : true);
+                userEnv(dir), inherited, ownSsh, batchSsh(dir), isLocal(dir) ? Os.isLinux() : true);
     }
 
     /** A resolved batch-mode ssh of the local Git for Windows ({@link GitSafety#batchSshCommand}), null: none. */
@@ -4590,7 +4592,7 @@ public final class GitService {
      * command ({@link #setCommand} may name another git, with another ssh), and again after a failed one.
      */
     static @Nullable String batchSsh(@Nullable Path dir) {
-        if (!isLocal(dir) || !com.editora.Os.isWindows()) {
+        if (!isLocal(dir) || !Os.isWindows()) {
             return GitSafety.BATCH_SSH;
         }
         List<String> gitCommand = command();
@@ -4613,7 +4615,7 @@ public final class GitService {
     private static final @Nullable String SETSID = findSetsid();
 
     private static @Nullable String findSetsid() {
-        if (com.editora.Os.isWindows()) {
+        if (Os.isWindows()) {
             return null;
         }
         for (String candidate : List.of("/usr/bin/setsid", "/bin/setsid")) {

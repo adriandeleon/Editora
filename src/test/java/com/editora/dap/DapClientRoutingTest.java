@@ -1,5 +1,6 @@
 package com.editora.dap;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -11,8 +12,12 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.i18n.Messages;
+import org.eclipse.lsp4j.debug.Breakpoint;
 import org.eclipse.lsp4j.debug.ExceptionDetails;
 import org.eclipse.lsp4j.debug.ExceptionInfoResponse;
+import org.eclipse.lsp4j.debug.Source;
+import org.eclipse.lsp4j.debug.VariablesArgumentsFilter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -33,7 +38,7 @@ class DapClientRoutingTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en"); // the client's own errors are catalog text
+        Messages.init("en"); // the client's own errors are catalog text
     }
 
     private static final Path FILE = Path.of("app.js").toAbsolutePath();
@@ -136,7 +141,7 @@ class DapClientRoutingTest {
                             .name());
             client.variables(FakeDebugAdapter.Session.LOCALS, "named", 0, 0).get(10, TimeUnit.SECONDS);
             assertEquals(
-                    org.eclipse.lsp4j.debug.VariablesArgumentsFilter.NAMED,
+                    VariablesArgumentsFilter.NAMED,
                     child.variableRequests.get(1).getFilter());
             assertEquals("val(count)", client.evaluate("count", 1, "repl").get(10, TimeUnit.SECONDS));
             assertEquals(
@@ -187,8 +192,8 @@ class DapClientRoutingTest {
             assertEquals("notice:Cannot evaluate the condition 'i ==':true", host.next("the notice"));
 
             // An event naming no id is matched by its source and line instead.
-            org.eclipse.lsp4j.debug.Breakpoint bound = FakeDebugAdapter.Session.breakpoint(null, true, 3, null);
-            org.eclipse.lsp4j.debug.Source source = new org.eclipse.lsp4j.debug.Source();
+            Breakpoint bound = FakeDebugAdapter.Session.breakpoint(null, true, 3, null);
+            Source source = new Source();
             source.setPath(FILE.toString());
             bound.setSource(source);
             // One that names neither says nothing about any breakpoint the user has: it is passed over.
@@ -299,8 +304,8 @@ class DapClientRoutingTest {
             DapClient client = new DapClient(new Host() {
                 @Override
                 public CompletableFuture<Long> onRunInTerminal(String cwd, List<String> argv, Map<String, String> env) {
-                    return CompletableFuture.failedFuture(new CompletionException(
-                            new java.io.IOException("Cannot run program \"" + argv.get(0) + "\"")));
+                    return CompletableFuture.failedFuture(
+                            new CompletionException(new IOException("Cannot run program \"" + argv.get(0) + "\"")));
                 }
             });
             client.setRunsDebuggee(true);
@@ -490,7 +495,7 @@ class DapClientRoutingTest {
 
     @Test
     void threadsOfEveryChildAreListedAndEachRequestGoesToItsOwner() throws Exception {
-        // A forked process or a worker is a second js-debug child session (review D17): its threads are listed
+        // A forked process or a worker is a second js-debug child session: its threads are listed
         // beside the first one's, and a request about one of them goes to the session that owns it.
         try (FakeDebugAdapter adapter = new FakeDebugAdapter(true)) {
             Host host = new Host();

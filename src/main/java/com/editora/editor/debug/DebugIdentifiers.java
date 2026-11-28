@@ -1,8 +1,11 @@
 package com.editora.editor.debug;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntPredicate;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -151,7 +154,7 @@ public final class DebugIdentifiers {
      * As {@link #matchesIn(String, Set)}, leaving out occurrences that start at a column {@code notCode}
      * accepts — a name inside a comment or a string literal is a word, not the variable.
      */
-    static List<String> matchesIn(String line, Set<String> names, java.util.function.IntPredicate notCode) {
+    static List<String> matchesIn(String line, Set<String> names, IntPredicate notCode) {
         List<String> out = new ArrayList<>();
         if (line == null || names == null || names.isEmpty()) {
             return out;
@@ -183,16 +186,16 @@ public final class DebugIdentifiers {
         return out;
     }
     /** Python's {@code lambda a, b=1: ...} — the parameter list up to the colon. */
-    private static final java.util.regex.Pattern PY_LAMBDA = java.util.regex.Pattern.compile("\\blambda\\b([^:]*):");
+    private static final Pattern PY_LAMBDA = Pattern.compile("\\blambda\\b([^:]*):");
 
     /**
      * The parameters the lambdas on {@code line} declare: {@code n} of {@code names.forEach(n -> …)}, {@code a}
      * and {@code b} of {@code (String a, int b) ->}, JavaScript's {@code x => …}, Python's {@code lambda x, y:}.
      * Such a name on that line is the lambda's own parameter, not the stopped frame's variable of the same name
-     * (review C3).
+     *.
      */
     static Set<String> lambdaParameters(String line) {
-        Set<String> out = new java.util.LinkedHashSet<>();
+        Set<String> out = new LinkedHashSet<>();
         if (line == null || line.isEmpty()) {
             return out;
         }

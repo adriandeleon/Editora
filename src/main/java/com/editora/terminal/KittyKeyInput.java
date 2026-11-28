@@ -8,6 +8,7 @@ import javafx.application.Platform;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,7 +32,7 @@ final class KittyKeyInput {
 
     private static final byte[] NOTHING = new byte[0];
 
-    private static final boolean MAC = com.editora.Os.isMac();
+    private static final boolean MAC = Os.isMac();
 
     /** Keys down now, whatever happened to their presses: what makes the next press a repeat. */
     private final Set<KeyCode> held = new HashSet<>();

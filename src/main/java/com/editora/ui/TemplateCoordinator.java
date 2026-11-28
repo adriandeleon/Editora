@@ -1,17 +1,24 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import javafx.application.Platform;
@@ -26,6 +33,7 @@ import javafx.stage.DirectoryChooser;
 import javafx.stage.Stage;
 
 import com.editora.command.KeymapManager;
+import com.editora.command.TextInputKeymap;
 import com.editora.config.ConfigManager;
 import com.editora.config.PathKeys;
 import com.editora.config.Project;
@@ -37,6 +45,7 @@ import com.editora.editorconfig.EditorConfig;
 import com.editora.editorconfig.EditorConfigProperties;
 import com.editora.i18n.Messages;
 import com.editora.io.PathContainment;
+import com.editora.perf.OffFx;
 import com.editora.template.NewFileCatalog;
 import com.editora.template.NewFileContent;
 import com.editora.template.NewFileType;
@@ -138,7 +147,7 @@ final class TemplateCoordinator {
     }
 
     /** Opens a just-created project on its primary file; replaceable so a test need not build a window. */
-    java.util.function.BiConsumer<Project, TemplateOutput.Target> openProject = this::openProjectWindow;
+    BiConsumer<Project, TemplateOutput.Target> openProject = this::openProjectWindow;
 
     private void openProjectWindow(Project project, TemplateOutput.Target primary) {
         if (host.windowManager() != null) {
@@ -199,7 +208,7 @@ final class TemplateCoordinator {
         NewFileContent.Rendered rendered = NewFileContent.render(type, plan.baseName(), plan.packageName());
         // The containment on the real path, whether the name is taken, the folder's .editorconfig and the write are
         // all off the FX thread (PERF-01, Pauta 6.2.0); the file opens when it is there.
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "new-file-write",
                 () -> {
                     if (!PathContainment.isWithin(dir, target)) {
@@ -208,7 +217,7 @@ final class TemplateCoordinator {
                     if (Files.exists(target)) {
                         return new Written(Written.Outcome.EXISTS, false, null);
                     }
-                    com.editora.editorconfig.EditorConfigProperties rules = editorConfigFor(target);
+                    EditorConfigProperties rules = editorConfigFor(target);
                     boolean executable =
                             TemplateOutput.create(dir, target, TemplateOutput.finish(rendered.text(), rules, target));
                     return new Written(Written.Outcome.CREATED, executable, rules);
@@ -272,7 +281,7 @@ final class TemplateCoordinator {
     }
 
     /** The picker of every file type the catalog knows, handing the chosen one to {@code chosen}. */
-    void pickNewFileType(java.util.function.Consumer<NewFileType> chosen) {
+    void pickNewFileType(Consumer<NewFileType> chosen) {
         QuickOpen<NewFileType> picker = new QuickOpen<>(
                 tr("newfile.picker.title"),
                 tr("newfile.picker.prompt"),
@@ -446,9 +455,9 @@ final class TemplateCoordinator {
     }
 
     /** The folder field with its Browse button. */
-    private HBox folderRow(TextField field, java.util.function.Supplier<@Nullable Path> initialDir) {
+    private HBox folderRow(TextField field, Supplier<@Nullable Path> initialDir) {
         field.setPrefColumnCount(28);
-        com.editora.command.TextInputKeymap.install(field, host.keymap());
+        TextInputKeymap.install(field, host.keymap());
         Button browse = new Button(tr("dialog.clone.browse"));
         browse.setFocusTraversable(false);
         browse.setOnAction(e -> {
@@ -458,15 +467,15 @@ final class TemplateCoordinator {
             // where it opens (the nearest folder that exists) is looked for off the FX thread (PERF-01, Pauta 6.2.0)
             browse.setDisable(true);
             Path candidate = initialDir.get();
-            com.editora.perf.OffFx.then("template-folder-look", () -> nearestFolder(candidate), init -> {
+            OffFx.then("template-folder-look", () -> nearestFolder(candidate), init -> {
                 browse.setDisable(false);
                 DirectoryChooser chooser = new DirectoryChooser();
                 chooser.setTitle(tr("template.wizard.folderTitle"));
-                java.io.File start = init.value();
+                File start = init.value();
                 if (start != null) {
                     chooser.setInitialDirectory(start);
                 }
-                java.io.File dir = ChooserStart.show(chooser, c -> c.showDialog(host.stage()));
+                File dir = ChooserStart.show(chooser, c -> c.showDialog(host.stage()));
                 if (dir != null) {
                     field.setText(dir.toString());
                 }
@@ -493,7 +502,7 @@ final class TemplateCoordinator {
         for (TemplateEngine.TemplateVar v : ListCap.head(vars, MAX_VARIABLE_FIELDS)) {
             TextField field = new TextField(v.defaultValue());
             field.setPrefColumnCount(28);
-            com.editora.command.TextInputKeymap.install(field, host.keymap());
+            TextInputKeymap.install(field, host.keymap());
             fields.put(v.name(), field);
             Label label = new Label(variableLabel(t, v.name()));
             label.setLabelFor(field);
@@ -579,7 +588,7 @@ final class TemplateCoordinator {
         }
         try {
             return Path.of(typed).isAbsolute();
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return false;
         }
     }
@@ -616,7 +625,7 @@ final class TemplateCoordinator {
         TextField nameField = new TextField();
         nameField.setPromptText(tr("template.project.namePrompt"));
         nameField.setPrefColumnCount(28);
-        com.editora.command.TextInputKeymap.install(nameField, host.keymap());
+        TextInputKeymap.install(nameField, host.keymap());
         Label nameLabel = new Label(tr("template.project.name"));
         nameLabel.setLabelFor(nameField);
         Label willCreate = new Label();
@@ -964,7 +973,7 @@ final class TemplateCoordinator {
                 host.config().getSettings().getAuthorName(),
                 projectName != null ? projectName : projectName(),
                 projectRoot,
-                java.time.LocalDateTime.now(),
+                LocalDateTime.now(),
                 this::editorConfigFor);
     }
 
@@ -1013,7 +1022,7 @@ final class TemplateCoordinator {
     private static void applyLanguage(EditorBuffer b, @Nullable Template t) {
         String language = t == null || t.language() == null ? "" : t.language().strip();
         if (needsLanguageOverride(language, b.getLanguage(), hasGrammar(language))) {
-            b.setLanguageOverride(language.toLowerCase(java.util.Locale.ROOT));
+            b.setLanguageOverride(language.toLowerCase(Locale.ROOT));
         }
     }
 
@@ -1228,7 +1237,7 @@ final class TemplateCoordinator {
                             }
                             Path file = r.userDir().resolve(id + ".json");
                             Files.createDirectories(file.getParent());
-                            Files.writeString(file, USER_TEMPLATE_EXAMPLE, java.nio.file.StandardOpenOption.CREATE_NEW);
+                            Files.writeString(file, USER_TEMPLATE_EXAMPLE, StandardOpenOption.CREATE_NEW);
                             return file;
                         },
                         this::openOrSay);

@@ -2,16 +2,26 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Labeled;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.text.Text;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.JdtlsRefactor;
+import com.editora.lsp.LspManager;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -23,8 +33,10 @@ import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.RenameOptions;
 import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.WorkspaceEdit;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.jsonrpc.messages.Either3;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -85,7 +97,7 @@ class LspCoordinatorCodeActionsFxTest {
         JsonObject change = new JsonObject();
         change.add("range", json("{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":0}}"));
         change.addProperty("newText", text);
-        com.google.gson.JsonArray edits = new com.google.gson.JsonArray();
+        JsonArray edits = new JsonArray();
         edits.add(change);
         JsonObject changes = new JsonObject();
         changes.add(buffer.getPath().toUri().toString(), edits);
@@ -106,7 +118,7 @@ class LspCoordinatorCodeActionsFxTest {
 
     private JsonObject lastRawParams() {
         Object params = FakeLanguageServer.last(fx.server().rawRequests).params();
-        return com.editora.lsp.LspManager.asJson(params).getAsJsonObject();
+        return LspManager.asJson(params).getAsJsonObject();
     }
 
     private void offer(Object... actions) {
@@ -192,9 +204,7 @@ class LspCoordinatorCodeActionsFxTest {
     void aRefusedActionSaysWhyTheServerRefused() throws Exception {
         offer(new CodeAction("Inline Method"));
         fx.server().codeActionResolver = a -> {
-            throw new org.eclipse.lsp4j.jsonrpc.ResponseErrorException(
-                    new org.eclipse.lsp4j.jsonrpc.messages.ResponseError(
-                            -32603, "Cannot inline abstract methods", null));
+            throw new ResponseErrorException(new ResponseError(-32603, "Cannot inline abstract methods", null));
         };
         runAction("Inline Method");
         assertEquals(
@@ -453,11 +463,11 @@ class LspCoordinatorCodeActionsFxTest {
         assertTrue(fx.server().executedCommands.isEmpty(), "the refactoring command is not one the server executes");
     }
 
-    /** Move into a package that does not exist yet: typed, its folder created, named by URI (Java review B20). */
+    /** Move into a package that does not exist yet: typed, its folder created, named by URI. */
     @Test
     void moveFileOffersANewPackageAndCreatesItsFolder() throws Exception {
-        Path current = java.nio.file.Files.createDirectories(root.resolve("src").resolve("demo"));
-        // As jdtls answers: `uri` is the folder on disk, `path` the Eclipse workspace path (re-review BN2).
+        Path current = Files.createDirectories(root.resolve("src").resolve("demo"));
+        // As jdtls answers: `uri` is the folder on disk, `path` the Eclipse workspace path.
         String packages = "{\"destinations\":[{\"displayName\":\"demo\",\"uri\":\"" + current.toUri()
                 + "\",\"path\":\"/p/src/demo\""
                 + ",\"project\":\"p\",\"isDefaultPackage\":false,\"isParentOfSelectedFile\":true},"
@@ -479,7 +489,7 @@ class LspCoordinatorCodeActionsFxTest {
 
         fx.run(() -> fx.lastPrompt().onAccept().accept(" demo.fresh "));
         Path fresh = root.resolve("src").resolve("demo").resolve("fresh");
-        assertTrue(java.nio.file.Files.isDirectory(fresh), "the package's folder is created under the source root");
+        assertTrue(Files.isDirectory(fresh), "the package's folder is created under the source root");
         JsonObject move = lastRawParams();
         assertEquals("moveResource", move.get("moveKind").getAsString());
         assertEquals(fresh.toUri().toString(), move.get("destination").getAsString());
@@ -623,7 +633,7 @@ class LspCoordinatorCodeActionsFxTest {
 
         JsonObject sent = lastRawParams();
         assertEquals("extractInterface", sent.get("command").getAsString());
-        com.google.gson.JsonArray arguments = sent.getAsJsonArray("commandArguments");
+        JsonArray arguments = sent.getAsJsonArray("commandArguments");
         assertEquals("[\"h2\"]", arguments.get(0).toString(), "only the member left ticked");
         assertEquals("Runner", arguments.get(1).getAsString());
         assertEquals(
@@ -722,7 +732,7 @@ class LspCoordinatorCodeActionsFxTest {
             "[{\"name\":\"count\",\"offset\":14,\"length\":5},{\"name\":\"count + 1\",\"offset\":14,\"length\":9}]";
 
     /**
-     * Extract at a bare caret (Java review D7): the server is asked which expressions are there, the user picks
+     * Extract at a bare caret: the server is asked which expressions are there, the user picks
      * one when there are several, and that expression goes back as the command's argument.
      */
     @Test
@@ -782,20 +792,18 @@ class LspCoordinatorCodeActionsFxTest {
         String shown = FxTestSupport.callOnFx(
                 () -> { // each row as its cell draws it
                     @SuppressWarnings("unchecked")
-                    javafx.scene.control.ListView<Object> list = (javafx.scene.control.ListView<Object>)
-                            fx.overlayCard().lookup(".list-view");
+                    ListView<Object> list = (ListView<Object>) fx.overlayCard().lookup(".list-view");
                     StringBuilder all = new StringBuilder();
                     for (int i = 0; i < list.getItems().size(); i++) {
-                        javafx.scene.control.ListCell<Object> cell =
-                                list.getCellFactory().call(list);
+                        ListCell<Object> cell = list.getCellFactory().call(list);
                         cell.updateListView(list);
                         cell.updateIndex(i);
                         all.append(cell.getText()).append('|');
-                        if (cell.getGraphic() instanceof javafx.scene.Parent g) {
-                            for (javafx.scene.Node n : g.lookupAll("*")) {
-                                if (n instanceof javafx.scene.control.Labeled l) {
+                        if (cell.getGraphic() instanceof Parent g) {
+                            for (Node n : g.lookupAll("*")) {
+                                if (n instanceof Labeled l) {
                                     all.append(l.getText()).append('|');
-                                } else if (n instanceof javafx.scene.text.Text t) {
+                                } else if (n instanceof Text t) {
                                     all.append(t.getText()).append('|');
                                 }
                             }
@@ -842,9 +850,8 @@ class LspCoordinatorCodeActionsFxTest {
             if (!raw.method().equals("java/move")) {
                 return answers.get(raw.method());
             }
-            boolean confirmed = com.editora.lsp.LspManager.asJson(raw.params())
-                    .getAsJsonObject()
-                    .has("confirmationToken");
+            boolean confirmed =
+                    LspManager.asJson(raw.params()).getAsJsonObject().has("confirmationToken");
             return confirmed ? moved : json("{\"errorMessage\":\"helper may be null\",\"confirmationToken\":\"t-1\"}");
         };
         List<String> shown = new ArrayList<>();
@@ -1007,7 +1014,7 @@ class LspCoordinatorCodeActionsFxTest {
         EditorBuffer user = fx.open("User.java", "class User {\n    int n = new A().count;\n}\n");
         FxTestSupport.runOnFx(() -> fx.host.active = buffer);
         fx.caret(buffer, 1, 10);
-        var edit = new WorkspaceEdit(new java.util.LinkedHashMap<>());
+        var edit = new WorkspaceEdit(new LinkedHashMap<>());
         edit.getChanges().put(buffer.getPath().toUri().toString(), List.of(new TextEdit(range(1, 8, 13), "total")));
         edit.getChanges().put(user.getPath().toUri().toString(), List.of(new TextEdit(range(1, 20, 25), "total")));
         fx.server().renameResponse = edit;
@@ -1040,7 +1047,7 @@ class LspCoordinatorCodeActionsFxTest {
         EditorBuffer user = fx.open("User.java", "class User {\n    int n = new A().count;\n}\n");
         FxTestSupport.runOnFx(() -> fx.host.active = buffer);
         fx.caret(buffer, 1, 10);
-        var edit = new WorkspaceEdit(new java.util.LinkedHashMap<>());
+        var edit = new WorkspaceEdit(new LinkedHashMap<>());
         edit.getChanges().put(buffer.getPath().toUri().toString(), List.of(new TextEdit(range(1, 8, 13), "total")));
         edit.getChanges().put(user.getPath().toUri().toString(), List.of(new TextEdit(range(1, 20, 25), "total")));
         fx.server().renameResponse = edit;
@@ -1058,7 +1065,7 @@ class LspCoordinatorCodeActionsFxTest {
     }
 
     /**
-     * After an extract, Rename opens on the name jdtls picked (Java review B12): the answer's
+     * After an extract, Rename opens on the name jdtls picked: the answer's
      * {@code java.action.rename} command names it by offset in the edited document.
      */
     @Test
@@ -1083,12 +1090,12 @@ class LspCoordinatorCodeActionsFxTest {
         assertEquals("count", fx.lastPrompt().initial(), "Rename is open on the new name");
     }
 
-    /** Change Signature lists the files it changes and applies only the ticked ones (Java review B20). */
+    /** Change Signature lists the files it changes and applies only the ticked ones. */
     @Test
     void aChangeSignatureThatTouchesAnotherFileIsPreviewed() throws Exception {
         Path other = root.resolve("B.java");
         String otherSource = "class B {\n    void use() {}\n}\n";
-        java.nio.file.Files.writeString(other, otherSource);
+        Files.writeString(other, otherSource);
         offer(refactoring("Change signature", JdtlsRefactor.CHANGE_SIGNATURE, null));
         answers.put("java/getChangeSignatureInfo", json(SIGNATURE));
         JsonObject edit = insertAtTop("// signature\n");
@@ -1103,7 +1110,7 @@ class LspCoordinatorCodeActionsFxTest {
         fx.run(() -> fx.lastPrompt().onAccept().accept("public String hello(int n)"));
 
         // B.java has no tab: its text is read off the FX thread before the edit is planned and previewed.
-        OnFx.holdsWithin(fx.host.overlay::isShowing, java.time.Duration.ofSeconds(10));
+        OnFx.holdsWithin(fx.host.overlay::isShowing, Duration.ofSeconds(10));
         fx.settle();
         assertEquals(SOURCE, content(), "nothing is applied before the preview is answered");
         List<String> rows = tickedLabels();
@@ -1115,6 +1122,6 @@ class LspCoordinatorCodeActionsFxTest {
         fx.run(fx::acceptTicked);
 
         assertEquals("// signature\n" + SOURCE, content());
-        assertEquals(otherSource, java.nio.file.Files.readString(other), "the unticked file is left alone");
+        assertEquals(otherSource, Files.readString(other), "the unticked file is left alone");
     }
 }

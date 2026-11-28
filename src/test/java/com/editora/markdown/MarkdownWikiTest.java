@@ -1,5 +1,12 @@
 package com.editora.markdown;
 
+import java.util.List;
+
+import org.commonmark.ext.gfm.tables.TablesExtension;
+import org.commonmark.node.AbstractVisitor;
+import org.commonmark.node.CustomNode;
+import org.commonmark.node.Node;
+import org.commonmark.parser.Parser;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -86,15 +93,14 @@ class MarkdownWikiTest {
 
     /** Whether the renderer's parser makes a wiki link of {@code markdown} — the reference for every case below. */
     private static boolean rendersAsWikiLink(String markdown) {
-        org.commonmark.node.Node doc = org.commonmark.parser.Parser.builder()
-                .extensions(java.util.List.of(
-                        org.commonmark.ext.gfm.tables.TablesExtension.create(), MarkdownWikiLinks.extension()))
+        Node doc = Parser.builder()
+                .extensions(List.of(TablesExtension.create(), MarkdownWikiLinks.extension()))
                 .build()
                 .parse(markdown);
         boolean[] found = {false};
-        doc.accept(new org.commonmark.node.AbstractVisitor() {
+        doc.accept(new AbstractVisitor() {
             @Override
-            public void visit(org.commonmark.node.CustomNode node) {
+            public void visit(CustomNode node) {
                 found[0] |= node instanceof MarkdownWikiLinks.WikiLink;
                 visitChildren(node);
             }

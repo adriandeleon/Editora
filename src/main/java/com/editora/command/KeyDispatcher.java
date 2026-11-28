@@ -1,7 +1,13 @@
 package com.editora.command;
 
+import java.util.EnumSet;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.ObjIntConsumer;
+import java.util.function.Predicate;
 
 import javafx.event.EventTarget;
 import javafx.scene.Node;
@@ -9,6 +15,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.input.InputMethodEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
@@ -42,7 +49,7 @@ public class KeyDispatcher {
     /** How many times the next {@code KEY_TYPED} self-insert character is repeated ({@code C-u 40 -}), or 0. */
     private int pendingSelfInsert;
     /** Which command ids read the argument themselves rather than being repeated (e.g. {@code C-u C-SPC}). */
-    private java.util.function.Predicate<String> countAware = id -> false;
+    private Predicate<String> countAware = id -> false;
     /** Stashes the numeric argument for a count-aware command to read (null clears it). */
     private Consumer<Integer> prefixSink = n -> {};
     /** Inserts a self-inserted character N times ({@code C-u 40 -}); null disables self-insert repeat. */
@@ -82,7 +89,7 @@ public class KeyDispatcher {
     }
 
     /** Installs a first-look hook (see {@link #preDispatch}); may be null to clear. */
-    public void setPreDispatch(java.util.function.BiPredicate<String, EventTarget> hook) {
+    public void setPreDispatch(BiPredicate<String, EventTarget> hook) {
         this.preDispatch = hook;
     }
 
@@ -94,9 +101,7 @@ public class KeyDispatcher {
      * {@link #UNIVERSAL_ARGUMENT}, so a keymap that does not bind it has no prefix argument at all.
      */
     public void setPrefixArgumentSupport(
-            java.util.function.Predicate<String> countAware,
-            Consumer<Integer> sink,
-            java.util.function.ObjIntConsumer<Character> selfInsert) {
+            Predicate<String> countAware, Consumer<Integer> sink, ObjIntConsumer<Character> selfInsert) {
         this.countAware = countAware != null ? countAware : id -> false;
         this.prefixSink = sink != null ? sink : n -> {};
         this.selfInsert = selfInsert;
@@ -117,11 +122,11 @@ public class KeyDispatcher {
         scene.addEventHandler(KeyEvent.KEY_PRESSED, this::consumeClaimedAlt);
         scene.addEventFilter(KeyEvent.KEY_TYPED, this::handleTyped);
         scene.addEventFilter(KeyEvent.KEY_RELEASED, this::handleReleased);
-        scene.addEventFilter(javafx.scene.input.InputMethodEvent.INPUT_METHOD_TEXT_CHANGED, this::handleInputMethod);
+        scene.addEventFilter(InputMethodEvent.INPUT_METHOD_TEXT_CHANGED, this::handleInputMethod);
     }
 
     /** Text committed by an input method never arrives as KEY_TYPED, so a macro has to be told separately. */
-    void handleInputMethod(javafx.scene.input.InputMethodEvent event) {
+    void handleInputMethod(InputMethodEvent event) {
         MacroCapture cap = capture;
         if (cap != null && cap.mode() == MacroCapture.RECORDING) {
             String committed = event.getCommitted();
@@ -565,7 +570,7 @@ public class KeyDispatcher {
         return c == KeyCode.SPACE || c.isLetterKey() || c.isDigitKey() || SELF_INSERT_PUNCT.contains(c);
     }
 
-    private static final java.util.Set<KeyCode> SELF_INSERT_PUNCT = java.util.Set.of(
+    private static final Set<KeyCode> SELF_INSERT_PUNCT = Set.of(
             KeyCode.SLASH,
             KeyCode.BACK_SLASH,
             KeyCode.PERIOD,
@@ -595,7 +600,7 @@ public class KeyDispatcher {
         return ACTION_KEYS.contains(code) || event.isControlDown() || event.isMetaDown();
     }
 
-    private static final java.util.Set<KeyCode> ACTION_KEYS = java.util.EnumSet.of(
+    private static final Set<KeyCode> ACTION_KEYS = EnumSet.of(
             KeyCode.BACK_SPACE,
             KeyCode.DELETE,
             KeyCode.INSERT,
@@ -709,9 +714,7 @@ public class KeyDispatcher {
 
     /** Whether an {@link #OWNED_CHORDS} property value hands {@code token} (bound to {@code commandId}) over. Pure. */
     static boolean chordOwned(@Nullable Object property, String token, @Nullable String commandId) {
-        return property instanceof java.util.Map<?, ?> chords
-                && commandId != null
-                && commandId.equals(chords.get(token));
+        return property instanceof Map<?, ?> chords && commandId != null && commandId.equals(chords.get(token));
     }
 
     /**
@@ -731,7 +734,7 @@ public class KeyDispatcher {
         Node node = target instanceof Node n ? n : null;
         while (node != null) {
             if (node.hasProperties()
-                    && node.getProperties().get(CLAIMED_KEYS) instanceof java.util.Set<?> keys
+                    && node.getProperties().get(CLAIMED_KEYS) instanceof Set<?> keys
                     && keys.contains(token)) {
                 return true;
             }
@@ -759,10 +762,9 @@ public class KeyDispatcher {
     private static boolean handledByFocusOwner(EventTarget target, String commandId) {
         Node node = target instanceof Node n ? n : null;
         while (node != null) {
-            if (node.hasProperties()
-                    && node.getProperties().get(HANDLED_COMMANDS) instanceof java.util.function.Predicate<?> rule) {
+            if (node.hasProperties() && node.getProperties().get(HANDLED_COMMANDS) instanceof Predicate<?> rule) {
                 @SuppressWarnings("unchecked")
-                var runs = (java.util.function.Predicate<String>) rule;
+                var runs = (Predicate<String>) rule;
                 if (runs.test(commandId)) {
                     return true;
                 }
@@ -785,10 +787,9 @@ public class KeyDispatcher {
     private boolean shellKey(EventTarget target, String token) {
         Node node = target instanceof Node n ? n : null;
         while (node != null) {
-            if (node.hasProperties()
-                    && node.getProperties().get(SHELL_KEYS) instanceof java.util.function.BiPredicate<?, ?> rule) {
+            if (node.hasProperties() && node.getProperties().get(SHELL_KEYS) instanceof BiPredicate<?, ?> rule) {
                 @SuppressWarnings("unchecked")
-                var reachesEditora = (java.util.function.BiPredicate<String, String>) rule;
+                var reachesEditora = (BiPredicate<String, String>) rule;
                 return !reachesEditora.test(token, keymap.commandFor(token));
             }
             node = node.getParent();

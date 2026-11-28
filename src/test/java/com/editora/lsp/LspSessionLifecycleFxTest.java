@@ -1,16 +1,21 @@
 package com.editora.lsp;
 
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
 
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -84,9 +89,9 @@ class LspSessionLifecycleFxTest {
     }
 
     /** Polls until {@code condition} holds or the timeout expires, draining FX each round. */
-    private static void awaitFx(java.util.function.BooleanSupplier condition, String what) throws Exception {
+    private static void awaitFx(BooleanSupplier condition, String what) throws Exception {
         drainFx();
-        com.editora.testkit.Await.until(condition, what, java.time.Duration.ofSeconds(10));
+        Await.until(condition, what, Duration.ofSeconds(10));
     }
 
     // --- #669: idle eviction ------------------------------------------------------------------------
@@ -361,8 +366,7 @@ class LspSessionLifecycleFxTest {
         }
         Path lockFile = workspace.resolve(".metadata/.lock");
         Files.createDirectories(lockFile.getParent());
-        try (var channel = java.nio.channels.FileChannel.open(
-                        lockFile, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+        try (var channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 var ignored = channel.lock()) {
             sessions.get(0).simulateServerDeathForTest();
             awaitFx(() -> !crashedServers.isEmpty(), "the failed initialize crash callback");
@@ -395,8 +399,7 @@ class LspSessionLifecycleFxTest {
         Path marker = base.resolve(".abc123.initialize-failed");
         Files.writeString(marker, "initialize failed");
 
-        try (var channel = java.nio.channels.FileChannel.open(
-                        lockFile, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+        try (var channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 var ignored = channel.lock()) {
             String whileLocked = JdtlsWorkspaces.claimUsableJdtlsWorkspaceName(base, "abc123");
             JdtlsWorkspaces.releaseJdtlsWorkspaceName(whileLocked);
@@ -423,10 +426,9 @@ class LspSessionLifecycleFxTest {
         Files.createDirectories(lockFile.getParent());
         Path marker = base.resolve(".def456.initialize-failed");
         manager.setJdtlsWorkspaceBase(base);
-        var exited = new java.util.concurrent.CompletableFuture<Void>();
+        var exited = new CompletableFuture<Void>();
 
-        try (var channel = java.nio.channels.FileChannel.open(
-                        lockFile, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+        try (var channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 var ignored = channel.lock()) { // the dying server still holds its lock
             manager.repairAfterExit("java@x", exited, "def456");
             assertFalse(manager.pendingExitsForTest().isDone(), "the repair waits for the server's exit");

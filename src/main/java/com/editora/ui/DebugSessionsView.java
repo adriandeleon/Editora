@@ -112,7 +112,7 @@ final class DebugSessionsView extends BorderPane {
 
     /**
      * Draws the sessions' tabs again; with fewer than two the strip is hidden. A step (Running, then Suspended)
-     * only changes a tab's words: the buttons are kept and their text set (perf review 2026-11-23, D14).
+     * only changes a tab's words: the buttons are kept and their text set.
      */
     void setTabs(List<Tab> now) {
         if (now.equals(tabs)) {

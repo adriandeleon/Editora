@@ -4,13 +4,23 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
+import javafx.scene.Scene;
 import javafx.scene.control.TextArea;
+import javafx.scene.layout.StackPane;
+import javafx.stage.Stage;
 
+import com.editora.config.ProjectMapState;
+import com.editora.dap.CodeLessLines;
+import com.editora.dap.DapModels;
 import com.editora.diff.ConflictParser;
 import com.editora.diff.DiffEngine;
+import com.editora.diff.DiffLayout;
+import com.editora.diff.PatchParser;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitChanges;
 import com.editora.perf.BlockingSites;
@@ -274,10 +284,10 @@ class HandlersDebugOffFxThreadFxTest {
                 () -> fx.controller.tabPane.getTabs().stream()
                         .anyMatch(t -> t.getUserData() instanceof DiffViewerPane));
         awaitHeard(DiffCoordinator.RENUMBER_SITE); // numbered as the patch numbers it, on the diff's thread
-        awaitHeard(com.editora.diff.DiffLayout.SITE); // the panes' texts, laid out where the model was made
+        awaitHeard(DiffLayout.SITE); // the panes' texts, laid out where the model was made
         awaitHeard(MergeViewerPane.RESULT_SITE); // the resolver's Result, put together from the choices
         // A pull request's file opened as a patch: its sides joined, diffed and numbered off FX.
-        com.editora.diff.PatchParser.FilePatch fp = com.editora.diff.PatchParser.parse(
+        PatchParser.FilePatch fp = PatchParser.parse(
                         "--- a/p.txt\n+++ b/p.txt\n@@ -40,2 +40,2 @@\n keep\n-before\n+after\n")
                 .getFirst();
         FxTestSupport.runOnFx(() -> diff.openPatchFileDiff("pr", "base", "head", "p.txt", fp));
@@ -354,7 +364,7 @@ class HandlersDebugOffFxThreadFxTest {
                 "diff", "left", "right", "x.txt", "x.txt", left, right, model, "Monospaced", 13, true, "x.txt"));
         SettingsRig.awaitFx("the view shown once laid out", () -> FxTestSupport.field(pane, "sideBySideNode") != null);
         awaitHeard(DiffViewerPane.LAYOUT_SITE);
-        awaitHeard(com.editora.diff.DiffLayout.SITE);
+        awaitHeard(DiffLayout.SITE);
         Icons.forgetEditoraForTest(); // the viewer's background load may have kept it already
         Thread warm = Thread.ofVirtual().start(Icons::warmEditora); // what bundled-warm does after the first window
         warm.join();
@@ -374,10 +384,7 @@ class HandlersDebugOffFxThreadFxTest {
                     }
 
                     @Override
-                    public void complete(
-                            String text,
-                            int caret,
-                            java.util.function.Consumer<List<com.editora.dap.DapModels.CompletionTarget>> cb) {
+                    public void complete(String text, int caret, Consumer<List<DapModels.CompletionTarget>> cb) {
                         cb.accept(List.of());
                     }
 
@@ -409,8 +416,8 @@ class HandlersDebugOffFxThreadFxTest {
     /** Two saved Map views are compared property by property, with no JSON. */
     @Test
     void savedMapViewsCompareByTheirProperties() {
-        com.editora.config.ProjectMapState a = new com.editora.config.ProjectMapState();
-        com.editora.config.ProjectMapState b = new com.editora.config.ProjectMapState();
+        ProjectMapState a = new ProjectMapState();
+        ProjectMapState b = new ProjectMapState();
         assertTrue(ProjectMapWorkingSets.sameView(a, b));
         a.setSelected("src/A.java");
         assertFalse(ProjectMapWorkingSets.sameView(a, b));
@@ -440,7 +447,7 @@ class HandlersDebugOffFxThreadFxTest {
         });
         runHeld(held);
         var words = FxTestSupport.callOnFx(card::words);
-        assertEquals(java.util.Set.of(1, 2), words.keySet(), "the second file's lines");
+        assertEquals(Set.of(1, 2), words.keySet(), "the second file's lines");
         assertEquals(0, words.get(1)[0][0], "old → new: the first word of b.txt's lines, not a.txt's 10");
         assertTrue(heard.stream().anyMatch(h -> h.site().equals(ProjectMapChangesCard.WORDS_SITE) && !h.fx()));
         assertNothingOnFx();
@@ -471,8 +478,7 @@ class HandlersDebugOffFxThreadFxTest {
             Boolean[] answer = new Boolean[1];
             command[0] = () -> {
                 asked[0]++;
-                var known = scans.scan(
-                        b, "codeLess:1", t -> com.editora.dap.CodeLessLines.isCodeLess(t, 1, "java"), command[0]);
+                var known = scans.scan(b, "codeLess:1", t -> CodeLessLines.isCodeLess(t, 1, "java"), command[0]);
                 if (known != null) {
                     answer[0] = known.value();
                 }
@@ -494,11 +500,11 @@ class HandlersDebugOffFxThreadFxTest {
         Path project = Files.createDirectories(dir.resolve("project")).toRealPath();
         Path file = Files.writeString(project.resolve("A.java"), "class A {\n    void run() {}\n}\n");
         MapCardEditorAidsFxTest.Server server = new MapCardEditorAidsFxTest.Server();
-        javafx.stage.Stage[] stage = new javafx.stage.Stage[1];
+        Stage[] stage = new Stage[1];
         ProjectMapView view = FxTestSupport.callOnFx(() -> {
             ProjectMapView made = new ProjectMapView(path -> {}, path -> false, path -> false);
-            stage[0] = new javafx.stage.Stage();
-            stage[0].setScene(new javafx.scene.Scene(new javafx.scene.layout.StackPane(made), 1000, 700));
+            stage[0] = new Stage();
+            stage[0].setScene(new Scene(new StackPane(made), 1000, 700));
             stage[0].show();
             made.setRoot(project);
             made.setLinkSource(server);

@@ -1,7 +1,9 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
 
 import com.editora.completion.Completion;
@@ -57,7 +59,7 @@ class SnippetVersusCompletionFxTest {
             completion.updateCompletion(area, false);
             assertTrue(completion.ghostVisible());
             assertEquals("d", completion.ghostLabel().getText());
-            area.fireEvent(EditorFx.pressed(javafx.scene.input.KeyCode.TAB, false, false));
+            area.fireEvent(EditorFx.pressed(KeyCode.TAB, false, false));
             assertEquals("dated", area.getText());
             stage[0].hide();
         });
@@ -74,7 +76,7 @@ class SnippetVersusCompletionFxTest {
 
             completion.updateCompletion(area, false);
             assertFalse(completion.ghostVisible(), "the dictionary word must not take the trigger's Tab");
-            area.fireEvent(EditorFx.pressed(javafx.scene.input.KeyCode.TAB, false, false));
+            area.fireEvent(EditorFx.pressed(KeyCode.TAB, false, false));
             assertEquals("2026-10-11", area.getText());
             stage[0].hide();
         });
@@ -93,7 +95,7 @@ class SnippetVersusCompletionFxTest {
             completion.updateCompletion(area, false);
             assertTrue(completion.ghostVisible());
             assertEquals(" → Current date", completion.ghostLabel().getText());
-            area.fireEvent(EditorFx.pressed(javafx.scene.input.KeyCode.TAB, false, false));
+            area.fireEvent(EditorFx.pressed(KeyCode.TAB, false, false));
             assertEquals("on 2026-10-11", area.getText());
             assertFalse(completion.ghostVisible());
             stage[0].hide();
@@ -116,7 +118,7 @@ class SnippetVersusCompletionFxTest {
             buffer.setAutocomplete(true, true, true, true);
             completion.updateCompletion(area, false);
             assertSame(DATE, completion.ghostSnippet());
-            area.fireEvent(EditorFx.pressed(javafx.scene.input.KeyCode.ESCAPE, false, false));
+            area.fireEvent(EditorFx.pressed(KeyCode.ESCAPE, false, false));
             assertFalse(completion.ghostVisible());
             assertEquals("date", area.getText());
             stage[0].hide();
@@ -193,7 +195,7 @@ class SnippetVersusCompletionFxTest {
     void aLocalSnippetIsKeptBesideTheServersWordOfTheSameName() {
         Snippet caseSnippet = new Snippet("case", "case", "case $1 in\n\t*) ;;\nesac", "A case", "shell");
         Snippet echo = new Snippet("echo", "echo", "echo \"$1\"", "Print", "shell");
-        List<Completion> server = new java.util.ArrayList<>();
+        List<Completion> server = new ArrayList<>();
         server.add(Completion.lsp("case", "case", "keyword"));
         server.add(serverTemplate("case", "case ${1:x} in esac"));
         for (int i = 0; i < 60; i++) {
@@ -213,11 +215,11 @@ class SnippetVersusCompletionFxTest {
 
     /**
      * Every server row stays: `os.` gives 419 members, and a 50-row cap left path, getcwd and sep unreachable by
-     * scrolling (Python review 2 E106). Buffer words only fill a list up to 50 rows.
+     * scrolling. Buffer words only fill a list up to 50 rows.
      */
     @Test
     void serverRowsAreNeverCutAndBufferWordsOnlyFillUpTo50() {
-        List<Completion> server = new java.util.ArrayList<>();
+        List<Completion> server = new ArrayList<>();
         for (int i = 0; i < 419; i++) {
             server.add(Completion.lsp("member" + i, "member" + i, "os"));
         }

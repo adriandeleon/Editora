@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 import com.editora.command.Command;
@@ -13,8 +14,11 @@ import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.todo.TodoMark;
 import com.editora.editor.todo.TodoMatcher;
+import com.editora.todo.TodoComment;
+import com.editora.todo.TodoEdit;
 import com.editora.todo.TodoGrouping;
 import com.editora.todo.TodoMatch;
+import com.editora.todo.TodoPartColors;
 import com.editora.todo.TodoPattern;
 import com.editora.todo.TodoPatterns;
 import com.editora.todo.TodoScanner;
@@ -90,27 +94,23 @@ final class TodoCoordinator {
 
             @Override
             public void setPriority(Path file, TodoMatch m, @Nullable String priority) {
-                com.editora.todo.TodoComment parsed = m.parsed(); // the panel's edit menu needs one
+                TodoComment parsed = m.parsed(); // the panel's edit menu needs one
                 if (parsed != null) {
-                    applyEdit(
-                            file,
-                            m,
-                            com.editora.todo.TodoEdit.withPriority(m.lineText(), m.col() - 1, parsed, priority));
+                    applyEdit(file, m, TodoEdit.withPriority(m.lineText(), m.col() - 1, parsed, priority));
                 }
             }
 
             @Override
             public void setKeyword(Path file, TodoMatch m, String keyword) {
-                com.editora.todo.TodoComment parsed = m.parsed();
+                TodoComment parsed = m.parsed();
                 if (parsed != null) {
-                    applyEdit(
-                            file, m, com.editora.todo.TodoEdit.withKeyword(m.lineText(), m.col() - 1, parsed, keyword));
+                    applyEdit(file, m, TodoEdit.withKeyword(m.lineText(), m.col() - 1, parsed, keyword));
                 }
             }
 
             @Override
             public void editDescription(Path file, TodoMatch m) {
-                com.editora.todo.TodoComment parsed = m.parsed();
+                TodoComment parsed = m.parsed();
                 if (parsed == null) {
                     return;
                 }
@@ -118,10 +118,7 @@ final class TodoCoordinator {
                         tr("todo.editDescription.title"),
                         tr("todo.editDescription.label"),
                         parsed.description(),
-                        text -> applyEdit(
-                                file,
-                                m,
-                                com.editora.todo.TodoEdit.withDescription(m.lineText(), m.col() - 1, parsed, text)));
+                        text -> applyEdit(file, m, TodoEdit.withDescription(m.lineText(), m.col() - 1, parsed, text)));
             }
         };
     }
@@ -297,7 +294,7 @@ final class TodoCoordinator {
         Settings s = host.settings();
         highlightOn = s.isTodoHighlight();
         List<TodoPatterns.Compiled> compiled = highlightOn ? TodoPatterns.compile(s.getTodoPatterns()) : List.of();
-        com.editora.todo.TodoPartColors partColors = com.editora.todo.TodoPartColors.of(
+        TodoPartColors partColors = TodoPartColors.of(
                 s.getTodoTagColor(),
                 s.getTodoPriorityCriticalColor(),
                 s.getTodoPriorityHighColor(),
@@ -332,11 +329,11 @@ final class TodoCoordinator {
      * comment parsed structurally, so the overlay can color each part. Part offsets are line-relative in the
      * parse, so they're rebased to absolute via the line start ({@code keywordStart − (col − 1)}).
      */
-    private static List<TodoMark> toTodoMarks(List<TodoMatch> matches, com.editora.todo.TodoPartColors partColors) {
+    private static List<TodoMark> toTodoMarks(List<TodoMatch> matches, TodoPartColors partColors) {
         List<TodoMark> out = new ArrayList<>(matches.size());
         for (TodoMatch m : matches) {
             int line0 = Math.max(0, m.line() - 1);
-            com.editora.todo.TodoComment p = m.parsed();
+            TodoComment p = m.parsed();
             if (p == null) {
                 out.add(new TodoMark(m.start(), m.end(), line0, m.lineText(), m.color()));
                 continue;
@@ -421,7 +418,7 @@ final class TodoCoordinator {
     /** One-off TODO scan for the MCP bridge — same scope/patterns as {@link #runScan} but delivering the
      *  raw {@link TodoService.Outcome} to {@code cb} (no panel/status side-effects). Empty when the feature
      *  is off. FX-thread call; {@code cb} fires on the FX thread. */
-    void scanForMcp(java.util.function.Consumer<TodoService.Outcome> cb) {
+    void scanForMcp(Consumer<TodoService.Outcome> cb) {
         Settings s = host.settings();
         if (!s.isTodoHighlight()) {
             cb.accept(new TodoService.Outcome(List.of(), 0, 0, false));

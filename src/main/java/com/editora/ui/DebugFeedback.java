@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.util.Collection;
+
 import com.editora.dap.DapModels;
 import com.editora.editor.debug.BreakpointManager;
 import org.jspecify.annotations.Nullable;
@@ -56,7 +58,7 @@ final class DebugFeedback {
      * declared on one line — rather than waiting for its class (B17). It could still be in a nested class that
      * has not run, which the text says too.
      */
-    static String pendingKey(java.util.Collection<DapModels.BreakpointStatus> fileStatuses, String language) {
+    static String pendingKey(Collection<DapModels.BreakpointStatus> fileStatuses, String language) {
         boolean classLoaded = "java".equals(language) // how java-debug binds; other adapters say why themselves
                 && fileStatuses != null
                 && fileStatuses.stream().anyMatch(DapModels.BreakpointStatus::verified);

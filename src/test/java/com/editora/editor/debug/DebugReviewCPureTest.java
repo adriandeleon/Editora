@@ -2,6 +2,7 @@ package com.editora.editor.debug;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntFunction;
 
 import com.editora.config.Breakpoint;
 import org.junit.jupiter.api.Test;
@@ -11,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The pure editor-side decisions of the Java-debugging review's UI fixes (review C). */
+/** The pure editor-side decisions of the Java-debugging review's UI fixes. */
 class DebugReviewCPureTest {
 
     // --- C3: a lambda's own parameters ----------------------------------------------------------------
@@ -36,7 +37,7 @@ class DebugReviewCPureTest {
 
     @Test
     void aLineUnderThePinnedHeadersIsScrolledClearOfThem() {
-        // The viewport starts at 10 with two pinned header rows: lines 10 and 11 are covered (review B6).
+        // The viewport starts at 10 with two pinned header rows: lines 10 and 11 are covered.
         int top = ExecutionLine.revealTop(11, 10, 40, 2, t -> Math.max(0, t - 2));
         assertTrue(top >= 0 && top <= 11 - 2, "the stopped line sits below the two headers, top=" + top);
     }
@@ -80,7 +81,7 @@ class DebugReviewCPureTest {
             "    }"); // 8
 
     private static List<String> on(int p, int frameLine) {
-        java.util.function.IntFunction<String> lineAt = i -> i >= 0 && i < SOURCE.size() ? SOURCE.get(i) : "";
+        IntFunction<String> lineAt = i -> i >= 0 && i < SOURCE.size() ? SOURCE.get(i) : "";
         int header = InlineValueScope.headerOf(lineAt, frameLine);
         return InlineValuesOverlay.namesOn(
                 SOURCE.get(p), p, frameLine, header, Set.of("n", "names", "lengths", "total"), c -> false, lineAt);

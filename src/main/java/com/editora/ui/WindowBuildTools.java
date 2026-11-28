@@ -1,11 +1,16 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import javafx.application.Platform;
 
+import com.editora.build.BuildExecutable;
 import com.editora.build.BuildTool;
+import com.editora.process.CommandLog;
+import com.editora.process.ExecTargets;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -38,8 +43,8 @@ final class WindowBuildTools {
                 return c.trustedExecutable(root);
             }
         }
-        String hostTool = com.editora.process.ExecTargets.remoteTool(root, tool.id());
-        return com.editora.build.BuildExecutable.resolve(
+        String hostTool = ExecTargets.remoteTool(root, tool.id());
+        return BuildExecutable.resolve(
                 List.of(),
                 hostTool != null
                         ? hostTool
@@ -159,7 +164,7 @@ final class WindowBuildTools {
                         Platform.runLater(() -> logCliCommand(ghConsoleOwner, tr("console.tab.github"), entry)));
     }
 
-    private void logCliCommand(Object owner, String tabTitle, com.editora.process.CommandLog.Entry entry) {
+    private void logCliCommand(Object owner, String tabTitle, CommandLog.Entry entry) {
         mc.buildOutputPanel.logCommand(owner, tabTitle, entry);
         showCliTranscript(GitConsoleLog.raisesConsole(entry) ? owner : null);
     }
@@ -221,8 +226,8 @@ final class WindowBuildTools {
     }
 
     /** The ids of build tools whose commands should be hidden from the palette (disabled / Simple mode). */
-    java.util.Set<String> disabledBuildToolIds() {
-        java.util.Set<String> disabled = new java.util.HashSet<>();
+    Set<String> disabledBuildToolIds() {
+        Set<String> disabled = new HashSet<>();
         for (BuildCoordinator c : mc.buildCoordinators) {
             if (!c.isEnabled()) {
                 disabled.add(c.tool().id());

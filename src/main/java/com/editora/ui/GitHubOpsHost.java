@@ -2,6 +2,10 @@ package com.editora.ui;
 
 import javafx.scene.control.Tab;
 
+import com.editora.build.OutputStyle;
+import com.editora.command.KeymapManager;
+import com.editora.editor.TabContent;
+import com.editora.github.ChecksParser;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -30,7 +34,7 @@ final class GitHubOpsHost implements GitHubCoordinator.WindowOps {
     }
 
     @Override
-    public com.editora.command.KeymapManager keymap() {
+    public KeymapManager keymap() {
         return mc.keymap;
     }
 
@@ -59,12 +63,12 @@ final class GitHubOpsHost implements GitHubCoordinator.WindowOps {
     }
 
     @Override
-    public void setStatusBarChecks(com.editora.github.ChecksParser.@Nullable ChecksSummary summary) {
+    public void setStatusBarChecks(ChecksParser.@Nullable ChecksSummary summary) {
         mc.statusBar.setGitHubChecks(mc.github.checksPrNumber(), summary);
     }
 
     @Override
-    public void addReviewTab(com.editora.editor.TabContent pane) {
+    public void addReviewTab(TabContent pane) {
         if (pane instanceof PrReviewPane p) {
             p.setFontScale(mc.config.getSettings().getFontZoom());
         }
@@ -72,7 +76,7 @@ final class GitHubOpsHost implements GitHubCoordinator.WindowOps {
     }
 
     @Override
-    public boolean selectTabOf(com.editora.editor.TabContent pane) {
+    public boolean selectTabOf(TabContent pane) {
         for (Tab t : mc.editorArea.tabs()) {
             if (t.getUserData() == pane) {
                 TabFocus.select(mc.editorArea, t);
@@ -93,7 +97,7 @@ final class GitHubOpsHost implements GitHubCoordinator.WindowOps {
     public void ciLogStarted(String header, Runnable onStop) {
         mc.refreshBuildOutputAvailability(); // a repo with no build tool still gets the CI tab
         mc.toolWindows.open(mc.buildOutputToolWindow);
-        mc.buildOutputPanel.started(mc.github, tr("github.ci.tab"), header, com.editora.build.OutputStyle.ci(), onStop);
+        mc.buildOutputPanel.started(mc.github, tr("github.ci.tab"), header, OutputStyle.ci(), onStop);
     }
 
     @Override

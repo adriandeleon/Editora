@@ -8,6 +8,7 @@ import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -28,8 +29,10 @@ import javafx.scene.layout.VBox;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.editorconfig.EditorConfigCharset;
 import com.editora.markdown.WordCount;
 import com.editora.text.LanguageRegistry;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -371,9 +374,9 @@ public class FileInformationPanel extends VBox implements ToolWindowContent {
     private void refreshTextSettings(EditorBuffer buffer) {
         String charset = buffer.getEffectiveCharset();
         encodingValue.setText(
-                com.editora.editorconfig.EditorConfigCharset.UTF_8.equals(charset)
+                EditorConfigCharset.UTF_8.equals(charset)
                         ? tr("fileinfo.encoding.utf8")
-                        : com.editora.editorconfig.EditorConfigCharset.displayName(charset));
+                        : EditorConfigCharset.displayName(charset));
         lineEndingsValue.setText(buffer.getLineEnding());
         modeValue.setText(modeLabel(buffer));
     }
@@ -426,8 +429,8 @@ public class FileInformationPanel extends VBox implements ToolWindowContent {
             // Shift+arrow copy the document: PERF-08, Pauta 6.2.0). As String.lines(): a selection that ends
             // just after a line break does not count the line it ends on.
             var sel = area.getSelection();
-            var from = area.offsetToPosition(sel.getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
-            var to = area.offsetToPosition(sel.getEnd(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
+            var from = area.offsetToPosition(sel.getStart(), TwoDimensional.Bias.Forward);
+            var to = area.offsetToPosition(sel.getEnd(), TwoDimensional.Bias.Forward);
             selectedLines = selectedLines(from.getMajor(), to.getMajor(), to.getMinor());
         } else {
             selectedLines = 0;
@@ -467,7 +470,7 @@ public class FileInformationPanel extends VBox implements ToolWindowContent {
 
     // --- Formatting helpers ---
 
-    private static String formatTime(java.time.Instant instant) {
+    private static String formatTime(Instant instant) {
         return DATE_FORMAT.format(instant.atZone(ZoneId.systemDefault()));
     }
 

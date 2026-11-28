@@ -2,9 +2,12 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Map;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -128,11 +131,11 @@ class NativeBuildTest {
         assertEquals(other, NativeBuild.makeExecutable(dir, file), "the only one");
         Path newer = Files.write(Files.createDirectories(dir.resolve("build")).resolve("newer"), ELF);
         assertTrue(newer.toFile().setExecutable(true));
-        Files.setLastModifiedTime(other, java.nio.file.attribute.FileTime.fromMillis(1_000));
+        Files.setLastModifiedTime(other, FileTime.fromMillis(1_000));
         assertEquals(newer, NativeBuild.makeExecutable(dir, file), "the newest");
         Path named = Files.write(dir.resolve("shelf"), ELF);
         assertTrue(named.toFile().setExecutable(true));
-        Files.setLastModifiedTime(named, java.nio.file.attribute.FileTime.fromMillis(1_000));
+        Files.setLastModifiedTime(named, FileTime.fromMillis(1_000));
         assertEquals(named, NativeBuild.makeExecutable(dir, file), "the one named after the file");
         assertTrue(NativeBuild.isNativeProgram(named));
         assertFalse(NativeBuild.isNativeProgram(script));
@@ -224,13 +227,11 @@ class NativeBuildTest {
         Files.writeString(reply.resolve("cm.json"), "not json");
         assertNull(NativeBuild.cmakeExecutable(build, file), "a reply that does not parse");
 
-        com.google.gson.JsonObject noArtifacts = com.google.gson.JsonParser.parseString("{\"type\":\"EXECUTABLE\"}")
+        JsonObject noArtifacts =
+                JsonParser.parseString("{\"type\":\"EXECUTABLE\"}").getAsJsonObject();
+        JsonObject emptyArtifacts = JsonParser.parseString("{\"type\":\"EXECUTABLE\",\"artifacts\":[]}")
                 .getAsJsonObject();
-        com.google.gson.JsonObject emptyArtifacts = com.google.gson.JsonParser.parseString(
-                        "{\"type\":\"EXECUTABLE\",\"artifacts\":[]}")
-                .getAsJsonObject();
-        com.google.gson.JsonObject noSources = com.google.gson.JsonParser.parseString(
-                        "{\"type\":\"EXECUTABLE\",\"artifacts\":[{\"path\":\"app\"}]}")
+        JsonObject noSources = JsonParser.parseString("{\"type\":\"EXECUTABLE\",\"artifacts\":[{\"path\":\"app\"}]}")
                 .getAsJsonObject();
         assertEquals(
                 build.resolve("app"),

@@ -276,7 +276,7 @@ final class ProjectFileIndex implements ProjectIndex {
     /**
      * The window was away (a focus regain): what changed meanwhile in folders nobody watches is looked for by the
      * folders' modification times, on the index's thread, before the next search there — instead of a walk of the
-     * whole project after every Alt+Tab (F4, perf review 2026-11-23). A list that look cannot vouch for (a remote
+     * whole project after every Alt+Tab (F4). A list that look cannot vouch for (a remote
      * root, changed ignore rules, many folders moved) is marked out of date and listed again in the background, as
      * before; searches keep answering from it meanwhile.
      */

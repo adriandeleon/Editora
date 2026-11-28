@@ -66,7 +66,7 @@ final class ToolbarCoordinator {
         void afterRebuild();
 
         /** A button built from the catalog runs {@code commandId}: its disabled state follows the command's. */
-        default void trackButton(javafx.scene.control.Button button, String commandId) {}
+        default void trackButton(Button button, String commandId) {}
 
         /** Open the Settings window on the Toolbar page. */
         void openSettingsToolbarPage();
@@ -227,7 +227,7 @@ final class ToolbarCoordinator {
      * having done nothing, while the toolbar is hidden (there is nothing to customize on it).
      */
     boolean toggleCustomizeIfShown() {
-        javafx.scene.Node bar = ops.toolBar();
+        Node bar = ops.toolBar();
         if (bar.getScene() == null || !bar.isVisible()) {
             return false;
         }

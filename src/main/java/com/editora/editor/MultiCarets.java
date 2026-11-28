@@ -1,8 +1,12 @@
 package com.editora.editor;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
 import javafx.event.EventDispatcher;
@@ -11,6 +15,7 @@ import javafx.geometry.Bounds;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.Os;
 import com.editora.editops.CaretPlans;
 import com.editora.editops.MultiTab;
 import org.fxmisc.richtext.CaretNode;
@@ -50,7 +55,7 @@ final class MultiCarets {
 
     private static final String SELECTION_PREFIX = "multi-selection-";
 
-    private static final boolean MAC = com.editora.Os.isMac();
+    private static final boolean MAC = Os.isMac();
 
     private final CodeArea area;
     private final MultiCaretController<?, ?, ?> controller;
@@ -189,7 +194,7 @@ final class MultiCarets {
      * primary selection's text, leaving the one it was on unselected. With no extra carets the primary
      * selection moves. False when there is nothing selected or no other occurrence to move to.
      */
-    void skipOccurrence(java.util.function.Consumer<Boolean> moved) {
+    void skipOccurrence(Consumer<Boolean> moved) {
         syncAnchors();
         String term = area.getSelectedText();
         if (term.isEmpty()) {
@@ -307,7 +312,7 @@ final class MultiCarets {
     /** The extra carets as RichTextFX tracks them, in the order they were created. */
     private List<Extra> extras() {
         List<Extra> out = new ArrayList<>(manager.extraCount());
-        java.util.Map<String, Selection<?, ?, ?>> selections = new java.util.HashMap<>();
+        Map<String, Selection<?, ?, ?>> selections = new HashMap<>();
         for (Selection<?, ?, ?> s : area.getSelectionSet()) {
             String name = s.getSelectionName();
             if (name != null && name.startsWith(SELECTION_PREFIX)) {
@@ -334,7 +339,7 @@ final class MultiCarets {
             }
             out.add(new Extra(parseId(id), anchor, caret));
         }
-        out.sort(java.util.Comparator.comparingInt(Extra::id));
+        out.sort(Comparator.comparingInt(Extra::id));
         return out;
     }
 

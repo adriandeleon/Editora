@@ -1,6 +1,7 @@
 package com.editora.run;
 
 import java.io.File;
+import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -155,7 +156,7 @@ public record PythonRunPlan(
         List<String> pythonPath = List.of();
         Path projectRoot = r.projectRoot();
         if (projectRoot != null) {
-            java.nio.file.FileSystem fs = projectRoot.getFileSystem();
+            FileSystem fs = projectRoot.getFileSystem();
             pythonPath = PythonInterpreters.pythonPathEntries(projectRoot, host.isDirectory()).stream()
                     .map(p -> host.toTarget().apply(fs.getPath(p)))
                     .toList();

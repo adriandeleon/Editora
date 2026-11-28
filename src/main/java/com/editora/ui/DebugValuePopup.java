@@ -2,9 +2,15 @@ package com.editora.ui;
 
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javafx.animation.PauseTransition;
+import javafx.css.PseudoClass;
+import javafx.event.Event;
 import javafx.event.EventHandler;
+import javafx.geometry.Point2D;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
@@ -17,14 +23,19 @@ import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.stage.Window;
+import javafx.stage.WindowEvent;
 import javafx.util.Duration;
 
 import com.editora.dap.DapModels;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.editor.debug.DebugValuePresenter;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -62,10 +73,10 @@ final class DebugValuePopup implements DebugValuePresenter {
     }
 
     /** The Mark Object label of the object a value shows, or null (see {@link ObjectMarks}). */
-    private java.util.function.Function<String, @Nullable String> marks = value -> null;
+    private Function<String, @Nullable String> marks = value -> null;
 
     /** Where the popup's rows find the labels of marked objects. */
-    void setMarks(java.util.function.Function<String, @Nullable String> marks) {
+    void setMarks(Function<String, @Nullable String> marks) {
         this.marks = marks == null ? value -> null : marks;
     }
 
@@ -73,7 +84,7 @@ final class DebugValuePopup implements DebugValuePresenter {
     private int anchorLine = -1;
 
     /** The value line shows an evaluation's failure (Quick Evaluate): drawn as an error, not as a value. */
-    private static final javafx.css.PseudoClass FAILED = javafx.css.PseudoClass.getPseudoClass("failed");
+    private static final PseudoClass FAILED = PseudoClass.getPseudoClass("failed");
 
     static final double MAX_WIDTH = 560;
     static final double MAX_HEIGHT = 340;
@@ -89,11 +100,11 @@ final class DebugValuePopup implements DebugValuePresenter {
     private final TreeView<DebugPanel.VarRow> tree = new TreeView<>();
     private final PauseTransition closing = new PauseTransition(Duration.millis(350));
     private final ContextMenu menu = new ContextMenu();
-    /** A String's whole text (review 2, C105): its header line, the text itself, and Copy. */
+    /** A String's whole text: its header line, the text itself, and Copy. */
     private final Label textHeader = new Label();
 
     private final TextArea text = new TextArea();
-    private final javafx.scene.control.Button copyText = new javafx.scene.control.Button();
+    private final Button copyText = new Button();
     private final VBox textBox = UiZoom.spacing(new VBox(textHeader, text, copyText), 4);
 
     /** The editor the popup was opened for, and the key filter it carries while the popup is keyboard-driven. */
@@ -112,8 +123,7 @@ final class DebugValuePopup implements DebugValuePresenter {
         if (shown == null) {
             return null;
         }
-        javafx.event.Event.fireEvent(
-                shown, new javafx.stage.WindowEvent(shown, javafx.stage.WindowEvent.WINDOW_SHOWING));
+        Event.fireEvent(shown, new WindowEvent(shown, WindowEvent.WINDOW_SHOWING));
         return shown.getItems();
     }
 
@@ -156,10 +166,9 @@ final class DebugValuePopup implements DebugValuePresenter {
         menu.setOnShowing(e -> {
             String expr = selectedExpression();
             watch.setText(tr("debugpanel.addToWatches", expr));
-            com.editora.editor.RowReasons.when(watch, !expr.isEmpty(), "row.unavailable.noSelection");
+            RowReasons.when(watch, !expr.isEmpty(), "row.unavailable.noSelection");
             pin.setText(tr("debugpanel.pinToLine", expr, anchorLine + 1));
-            com.editora.editor.RowReasons.because(
-                    pin, pinReason(expr, "row.unavailable.noSelection", anchorLine >= 0 && owner != null));
+            RowReasons.because(pin, pinReason(expr, "row.unavailable.noSelection", anchorLine >= 0 && owner != null));
         });
         tree.setContextMenu(menu);
         RowContextMenu.anchor(tree, menu); // the Menu key / Shift+F10: at the selected row
@@ -174,7 +183,7 @@ final class DebugValuePopup implements DebugValuePresenter {
         lineMenu.setOnShowing(e -> {
             String expr = expression == null ? "" : expression;
             pinLine.setText(tr("debugpanel.pinToLine", expr, anchorLine + 1));
-            com.editora.editor.RowReasons.because(
+            RowReasons.because(
                     pinLine, pinReason(expr, "row.unavailable.noExpression", anchorLine >= 0 && owner != null));
         });
         line.setContextMenu(lineMenu);
@@ -211,7 +220,7 @@ final class DebugValuePopup implements DebugValuePresenter {
             }
 
             @Override
-            public javafx.scene.Node getNode() {
+            public Node getNode() {
                 return root;
             }
 
@@ -323,20 +332,18 @@ final class DebugValuePopup implements DebugValuePresenter {
         expression = expr;
         if (isText(r)) {
             String value = DebugPanelText.copyValue(r.result());
-            // Characters as the user counts them: an emoji is one, not two UTF-16 units (review 3, B note).
+            // Characters as the user counts them: an emoji is one, not two UTF-16 units (B note).
             textHeader.setText(tr("debugpanel.stringChars", expr, value.codePointCount(0, value.length())));
             text.setText(value);
             UiZoom.prefHeight(text, textHeight(value));
             UiZoom.prefWidth(text, MAX_WIDTH - 16);
             root.getChildren().setAll(textBox);
-            UiZoom.prefSize(
-                    root, javafx.scene.layout.Region.USE_COMPUTED_SIZE, javafx.scene.layout.Region.USE_COMPUTED_SIZE);
+            UiZoom.prefSize(root, Region.USE_COMPUTED_SIZE, Region.USE_COMPUTED_SIZE);
         } else if (r.variablesReference() <= 0) {
             line.setText(r.failed() ? tr("debugpanel.evalFailedLine", expr, r.result()) : expr + " = " + r.result());
             line.pseudoClassStateChanged(FAILED, r.failed());
             root.getChildren().setAll(line);
-            UiZoom.prefSize(
-                    root, javafx.scene.layout.Region.USE_COMPUTED_SIZE, javafx.scene.layout.Region.USE_COMPUTED_SIZE);
+            UiZoom.prefSize(root, Region.USE_COMPUTED_SIZE, Region.USE_COMPUTED_SIZE);
         } else {
             DebugPanel.VarRow top = new DebugPanel.VarRow(
                     expr,
@@ -362,10 +369,9 @@ final class DebugValuePopup implements DebugValuePresenter {
             // Owned by the window, not the editor: a popup owned by a node takes that node as its CSS parent, so the
             // editor's own rules (`.editor-area .text { -fx-fill: … }`, the editor theme's text colour) reached the
             // popup's labels and button. A light editor theme in a dark window made the String header and Copy
-            // Value dark on the dark popup (review 2, C105 follow-up). The window's scene root gives the popup the
+            // Value dark on the dark popup (C105 follow-up). The window's scene root gives the popup the
             // window theme's colours, as every other popup has.
-            javafx.stage.Window window =
-                    area.getScene() == null ? null : area.getScene().getWindow();
+            Window window = area.getScene() == null ? null : area.getScene().getWindow();
             if (window != null) {
                 popup.show(window, x, y);
             } else {
@@ -420,13 +426,12 @@ final class DebugValuePopup implements DebugValuePresenter {
      */
     static int lineAbove(CodeArea area, double x, double y) {
         try {
-            javafx.geometry.Point2D local = area.screenToLocal(x, y - UiZoom.px(6));
+            Point2D local = area.screenToLocal(x, y - UiZoom.px(6));
             if (local == null) {
                 return -1;
             }
             int offset = area.hit(local.getX(), local.getY()).getInsertionIndex();
-            return area.offsetToPosition(offset, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                    .getMajor();
+            return area.offsetToPosition(offset, TwoDimensional.Bias.Forward).getMajor();
         } catch (RuntimeException e) {
             return -1;
         }

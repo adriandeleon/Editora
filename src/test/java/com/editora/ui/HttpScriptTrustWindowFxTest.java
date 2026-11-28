@@ -4,6 +4,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -13,6 +14,7 @@ import javafx.scene.control.DialogPane;
 import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.http.NodeResponseScripts;
 import com.editora.process.ProcessRunner;
@@ -85,10 +87,7 @@ class HttpScriptTrustWindowFxTest {
         try (fx) {
             FxTestSupport.runOnFx(() -> fx.shared.getSettings().setHttpClientSupport(true));
             FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                    fx.controller,
-                    "onSettingsApplied",
-                    new Class<?>[] {com.editora.config.Settings.class},
-                    fx.shared.getSettings()));
+                    fx.controller, "onSettingsApplied", new Class<?>[] {Settings.class}, fx.shared.getSettings()));
             HttpClientCoordinator http = FxTestSupport.field(fx.controller, "httpClient");
             EditorBuffer b = FxTestSupport.callOnFx(fx.controller::activeBuffer);
             CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
@@ -117,15 +116,13 @@ class HttpScriptTrustWindowFxTest {
 
     private static void awaitIdle(HttpClientCoordinator http, EditorBuffer b) throws Exception {
         FxTestSupport.drainFx();
-        FxTestSupport.awaitFxCondition(() -> http.idleForTest(b), "the run to end", java.time.Duration.ofSeconds(60));
+        FxTestSupport.awaitFxCondition(() -> http.idleForTest(b), "the run to end", Duration.ofSeconds(60));
         FxTestSupport.drainFx();
     }
 
     private static DialogPane awaitDialog() throws Exception {
         return FxTestSupport.awaitFxValue(
-                HttpScriptTrustWindowFxTest::showingDialog,
-                "the trust prompt to come up",
-                java.time.Duration.ofSeconds(30));
+                HttpScriptTrustWindowFxTest::showingDialog, "the trust prompt to come up", Duration.ofSeconds(30));
     }
 
     private static DialogPane showingDialog() {

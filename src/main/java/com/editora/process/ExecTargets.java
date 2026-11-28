@@ -3,6 +3,7 @@ package com.editora.process;
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.BiFunction;
@@ -193,7 +194,7 @@ public final class ExecTargets {
 
         @Override
         public String toTargetPath(@Nullable Path path) {
-            return java.util.Objects.requireNonNull(path, "path")
+            return Objects.requireNonNull(path, "path")
                     .toAbsolutePath()
                     .normalize()
                     .toString();

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
@@ -73,7 +74,7 @@ public final class WindowsShells {
     }
 
     /** The install roots this machine's environment names, in the order {@link #find} tries them. */
-    public static List<String> installRoots(java.util.function.Function<String, String> getenv) {
+    public static List<String> installRoots(Function<String, String> getenv) {
         List<String> roots = new ArrayList<>();
         for (String key : List.of("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)")) {
             String v = getenv.apply(key);

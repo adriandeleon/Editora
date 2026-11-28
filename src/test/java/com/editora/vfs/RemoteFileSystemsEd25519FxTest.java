@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
+import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.auth.pubkey.PublickeyAuthenticator;
@@ -59,7 +60,7 @@ class RemoteFileSystemsEd25519FxTest {
         PublickeyAuthenticator onlyThatKey =
                 (user, key, session) -> KeyUtils.compareKeys(key, (PublicKey) userKey.getPublic());
         server.setPublickeyAuthenticator(onlyThatKey);
-        server.setFileSystemFactory(new org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory(served));
+        server.setFileSystemFactory(new VirtualFileSystemFactory(served));
         server.setSubsystemFactories(List.of(new SftpSubsystemFactory()));
         server.start();
         AtomicReference<String> offered = new AtomicReference<>();

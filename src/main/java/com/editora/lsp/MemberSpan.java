@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * A member of a file's symbol tree with its whole extent, for finding the member at a line: unlike {@link SymbolNode}
  * (the Structure window's outline), it starts at the member's annotations and Javadoc and keeps a method's children,
- * so an anonymous or local class inside a method is a member too (eighth review BQ1, BQ2).
+ * so an anonymous or local class inside a method is a member too.
  *
  * @param name       the server's name ({@code area()}, {@code Base(String)}, {@code new Runnable() {...}})
  * @param kind       a lowercase kind id, as {@link DocumentSymbolMapper#kindName} gives it
@@ -16,9 +16,9 @@ import java.util.List;
  * @param children   nested members, in document order
  * @param startColumn 0-based column the full range starts at, on {@code startLine}: jdtls starts a member's range at a
  *                    comment ending the line before it, so a class line's {@code // comment} is its first member's
- *                    (eleventh review DM3)
+ *
  * @param endColumn  0-based column the full range ends at, on {@code endLine}: a one-line type's later member starts
- *                   after it (twelfth review BL3)
+ *                   after it
  */
 public record MemberSpan(
         String name,

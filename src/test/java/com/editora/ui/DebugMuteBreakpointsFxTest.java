@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.List;
 
 import javafx.scene.Node;
@@ -12,7 +13,10 @@ import javafx.scene.control.MenuItem;
 import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.ConfigManager;
 import com.editora.config.SharedConfig;
+import com.editora.dap.DapModels;
+import com.editora.editor.MenuTitles;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -80,13 +84,13 @@ class DebugMuteBreakpointsFxTest {
     }
 
     private String runMenuItem(MainController c, String paletteTitle) throws Exception {
-        String title = com.editora.editor.MenuTitles.of(paletteTitle); // a menu row drops "Debug:" (ET3)
+        String title = MenuTitles.of(paletteTitle); // a menu row drops "Debug:" (ET3)
         return FxTestSupport.callOnFx(() -> {
             MainMenuBar menuBar = FxTestSupport.field(c, "menuBar");
             menuBar.buildAllRows(); // what opening each menu does the first time
             menuBar.refreshEnablement(); // and every time
             MenuBar bar = FxTestSupport.field(menuBar, "bar");
-            java.util.ArrayDeque<MenuItem> todo = new java.util.ArrayDeque<>();
+            ArrayDeque<MenuItem> todo = new ArrayDeque<>();
             for (Menu menu : bar.getMenus()) {
                 todo.addAll(menu.getItems());
             }
@@ -129,7 +133,7 @@ class DebugMuteBreakpointsFxTest {
         DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
         String state = FxTestSupport.callOnFx(() -> ((Label) FxTestSupport.field(debug.panel(), "status")).getText());
         assertTrue(state.contains(tr("debugpanel.muted")), state);
-        com.editora.config.ConfigManager config = FxTestSupport.field(c, "config");
+        ConfigManager config = FxTestSupport.field(c, "config");
         assertTrue(FxTestSupport.callOnFx(() -> config.getWorkspaceState().isDebugBreakpointsMuted()));
 
         FxTestSupport.runOnFx(() -> {
@@ -156,7 +160,7 @@ class DebugMuteBreakpointsFxTest {
                 List.of(),
                 FxTestSupport.callOnFx(() -> {
                     @SuppressWarnings("unchecked")
-                    var all = (List<com.editora.dap.DapModels.FileBreakpoints>)
+                    var all = (List<DapModels.FileBreakpoints>)
                             FxTestSupport.call(debug, "collectBreakpoints", new Class[] {});
                     return all;
                 }),

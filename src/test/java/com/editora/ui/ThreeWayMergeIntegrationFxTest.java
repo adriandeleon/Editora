@@ -6,9 +6,12 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.scene.control.Tab;
 
+import com.editora.diff.ConflictParser;
 import com.editora.diff.ConflictParser.Conflict;
 import com.editora.diff.ConflictParser.ConflictFile;
 import com.editora.diff.ConflictParser.ConflictSegment;
@@ -16,6 +19,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import com.editora.testkit.Await;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -76,7 +80,7 @@ class ThreeWayMergeIntegrationFxTest {
 
         // Git's default merge style writes no ||||||| base marker into the worktree file.
         String markerText = Files.readString(file);
-        org.junit.jupiter.api.Assertions.assertFalse(markerText.contains("|||||||"));
+        Assertions.assertFalse(markerText.contains("|||||||"));
         if (removeMarkers) {
             Files.writeString(file, "before\nmanual work in progress\nafter\n");
         }
@@ -107,7 +111,7 @@ class ThreeWayMergeIntegrationFxTest {
 
             Object diff = FxTestSupport.field(fx.controller, "diffCoordinator");
             // A file that no longer matches Git's merge is not replaced unasked: the resolver asks first.
-            java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+            AtomicInteger asked = new AtomicInteger();
             ((DiffCoordinator) diff).mergeSourceChooser = hasMarkers -> {
                 asked.incrementAndGet();
                 return DiffCoordinator.MergeSource.GIT_VERSIONS;
@@ -122,9 +126,7 @@ class ThreeWayMergeIntegrationFxTest {
             if (editOutsideMarkers) {
                 assertEquals(
                         List.of("before, edited by hand"),
-                        ((com.editora.diff.ConflictParser.PlainSegment)
-                                        conflictFile.segments().get(0))
-                                .lines());
+                        ((ConflictParser.PlainSegment) conflictFile.segments().get(0)).lines());
                 assertEquals(List.of(), conflict.base(), "the file's two-way markers, not the recomputed merge");
             } else {
                 assertEquals(List.of("base"), conflict.base());
@@ -187,7 +189,7 @@ class ThreeWayMergeIntegrationFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

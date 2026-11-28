@@ -1,9 +1,12 @@
 package com.editora.editor;
 
 import java.lang.reflect.Field;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -130,7 +133,7 @@ class InitialLoadFxTest {
         runOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             holder[0] = buffer;
-            buffer.setPath(java.nio.file.Path.of("Long.java"));
+            buffer.setPath(Path.of("Long.java"));
             buffer.setInitialContent(LONG_SOURCE);
             buffer.getFoldManager().recompute(); // detected off the FX thread (PERF-01)
         });
@@ -160,7 +163,7 @@ class InitialLoadFxTest {
         runOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             try {
-                buffer.setPath(java.nio.file.Path.of("Long.java"));
+                buffer.setPath(Path.of("Long.java"));
                 buffer.setInitialContent(LONG_SOURCE);
                 buffer.getFoldManager().restore(List.of(), List.of(1));
                 // What a session save in this instant persists: the saved fold, not an empty list.
@@ -177,7 +180,7 @@ class InitialLoadFxTest {
         runOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             holder[0] = buffer;
-            buffer.setPath(java.nio.file.Path.of("Long.java"));
+            buffer.setPath(Path.of("Long.java"));
             buffer.setInitialContent(LONG_SOURCE);
             buffer.getFoldManager().restore(List.of(), List.of(1));
             buffer.getArea().insertText(0, "// a new first line\n// and a second\n");
@@ -198,7 +201,7 @@ class InitialLoadFxTest {
         runOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             holder[0] = buffer;
-            buffer.setPath(java.nio.file.Path.of("Short.java"));
+            buffer.setPath(Path.of("Short.java"));
             buffer.setInitialContent("class A {\n    void one() {\n        int x;\n    }\n}\n");
             buffer.getFoldManager().restore(List.of(), List.of(1));
             assertTrue(buffer.getFoldManager().regions().isEmpty(), "no scan ran on the FX thread");
@@ -217,11 +220,11 @@ class InitialLoadFxTest {
     @Test
     void theDebouncedDetectionDoesNotRepeatTheRestoresScanButRunsForAnEdit() throws Exception {
         EditorBuffer[] holder = new EditorBuffer[1];
-        java.util.concurrent.atomic.AtomicInteger applied = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger applied = new AtomicInteger();
         runOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             holder[0] = buffer;
-            buffer.setPath(java.nio.file.Path.of("Short.java"));
+            buffer.setPath(Path.of("Short.java"));
             buffer.getFoldManager().setOnRegionsChanged(applied::incrementAndGet);
             buffer.setInitialContent("class A {\n    void one() {\n        int x;\n    }\n}\n");
             buffer.getFoldManager().restore(List.of(), List.of());
@@ -269,7 +272,7 @@ class InitialLoadFxTest {
                     return met[0];
                 }),
                 "condition never held",
-                java.time.Duration.ofSeconds(20));
+                Duration.ofSeconds(20));
     }
 
     private static void runOnFx(Runnable task) throws Exception {

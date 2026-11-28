@@ -1,9 +1,13 @@
 package com.editora.search;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -76,8 +80,7 @@ public final class SourceFileFinder {
                     }
 
                     @Override
-                    public ProjectWalk.Verdict file(
-                            Path file, String rel, java.nio.file.attribute.BasicFileAttributes attrs) {
+                    public ProjectWalk.Verdict file(Path file, String rel, BasicFileAttributes attrs) {
                         if (!attrs.isRegularFile()) {
                             return ProjectWalk.Verdict.SKIP;
                         }
@@ -104,13 +107,12 @@ public final class SourceFileFinder {
     static boolean declaresPackage(Path file, String packageName) {
         try {
             String text = Files.readString(file);
-            java.util.regex.Matcher m = PACKAGE_DECLARATION.matcher(text);
+            Matcher m = PACKAGE_DECLARATION.matcher(text);
             return m.find() && m.group(1).equals(packageName);
-        } catch (java.io.IOException | RuntimeException unreadable) {
+        } catch (IOException | RuntimeException unreadable) {
             return false;
         }
     }
 
-    private static final java.util.regex.Pattern PACKAGE_DECLARATION =
-            java.util.regex.Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)");
+    private static final Pattern PACKAGE_DECLARATION = Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)");
 }

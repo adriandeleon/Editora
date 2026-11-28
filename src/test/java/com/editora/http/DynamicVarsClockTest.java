@@ -1,7 +1,9 @@
 package com.editora.http;
 
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 
 import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
@@ -53,13 +55,13 @@ class DynamicVarsClockTest {
     void localDatetimeIsShownInTheSystemZone() {
         ZoneId zone = ZoneId.systemDefault();
         assertEquals(
-                MONTERREY.withZoneSameInstant(zone).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+                MONTERREY.withZoneSameInstant(zone).format(DateTimeFormatter.ofPattern("HH:mm")),
                 value("$localDatetime \"HH:mm\""));
     }
 
     @Test
     void dayJsFormatsAreTranslatedNotMisreadAsJavaPatterns() {
-        ZonedDateTime newYearsEve = ZonedDateTime.of(2026, 12, 30, 12, 0, 0, 0, java.time.ZoneOffset.UTC);
+        ZonedDateTime newYearsEve = ZonedDateTime.of(2026, 12, 30, 12, 0, 0, 0, ZoneOffset.UTC);
         // In Java "DD" is the day of the year and "YYYY" the week-based year: 364-12-2027.
         assertEquals("30-12-2026", DynamicVars.value("$datetime \"DD-MM-YYYY\"", newYearsEve, null));
         assertEquals("2026-12-31", DynamicVars.value("$datetime \"YYYY-MM-DD\" 1 d", newYearsEve, null));

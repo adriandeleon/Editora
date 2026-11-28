@@ -10,12 +10,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.editora.config.PathKeys;
+import com.editora.perf.BlockingSites;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -144,9 +148,7 @@ public final class WorkspaceEditJournal {
     /** A local file by its path, as journals always held it; a remote one by its {@code sftp://} URI. */
     private static String storable(Path path) {
         Path absolute = path.toAbsolutePath().normalize();
-        return com.editora.vfs.Vfs.isRemote(absolute)
-                ? com.editora.vfs.Vfs.toStorableString(absolute)
-                : absolute.toString();
+        return Vfs.isRemote(absolute) ? Vfs.toStorableString(absolute) : absolute.toString();
     }
 
     // --- recovery -------------------------------------------------------------------------------------
@@ -205,7 +207,7 @@ public final class WorkspaceEditJournal {
             if (kept != null) {
                 return kept;
             }
-            com.editora.perf.BlockingSites.enter("WorkspaceEditJournal.originals");
+            BlockingSites.enter("WorkspaceEditJournal.originals");
             Set<Path> out = new LinkedHashSet<>();
             for (Entry entry : entries) {
                 if (entry.second() != null && Files.exists(entry.second())) {
@@ -229,9 +231,7 @@ public final class WorkspaceEditJournal {
                 for (Path path : new Path[] {entry.first(), entry.second(), entry.third()}) {
                     // A path on another filesystem (a remote host's, or this machine's for a remote root) is
                     // never under it — and comparing the two would throw.
-                    if (path != null
-                            && com.editora.config.PathKeys.sameFileSystem(path, base)
-                            && path.startsWith(base)) {
+                    if (path != null && PathKeys.sameFileSystem(path, base) && path.startsWith(base)) {
                         return true;
                     }
                 }
@@ -326,8 +326,7 @@ public final class WorkspaceEditJournal {
             }
             for (Path stage : leftovers()) {
                 try (var tree = Files.walk(stage)) {
-                    for (Path path :
-                            tree.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    for (Path path : tree.sorted(Comparator.reverseOrder()).toList()) {
                         Files.deleteIfExists(path);
                     }
                 } catch (IOException ignored) {
@@ -442,10 +441,10 @@ public final class WorkspaceEditJournal {
             return null;
         }
         String stored = URLDecoder.decode(field, StandardCharsets.UTF_8);
-        if (!com.editora.vfs.Vfs.isRemoteUri(stored)) {
+        if (!Vfs.isRemoteUri(stored)) {
             return Path.of(stored);
         }
-        Path remote = com.editora.vfs.Vfs.parseStorable(stored);
+        Path remote = Vfs.parseStorable(stored);
         if (remote == null) {
             throw new Unreachable();
         }

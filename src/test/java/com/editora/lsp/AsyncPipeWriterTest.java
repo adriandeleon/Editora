@@ -4,9 +4,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
@@ -56,7 +58,7 @@ class AsyncPipeWriterTest {
         AsyncPipeWriter writer = new AsyncPipeWriter(pipe, "test-writer", () -> {});
         try {
             // Before the fix these calls ran on the caller's thread straight into the blocked pipe.
-            assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
                 writer.write(bytes("first "));
                 assertTrue(pipe.entered.await(5, TimeUnit.SECONDS), "the writer thread never reached the pipe");
                 writer.write(bytes("second "));
@@ -115,7 +117,7 @@ class AsyncPipeWriterTest {
         assertTrue(pipe.entered.await(5, TimeUnit.SECONDS));
 
         // dispose() calls this on the FX thread; it must not wait for the write it cannot finish.
-        assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), writer::close);
+        assertTimeoutPreemptively(Duration.ofSeconds(5), writer::close);
         assertThrows(IOException.class, () -> writer.write(bytes("after close")));
         assertEquals(0, writer.queuedBytes());
         pipe.release.countDown();
@@ -146,7 +148,7 @@ class AsyncPipeWriterTest {
     void aDeferredEntryIsProducedOnTheWriterThreadInItsPlaceInTheQueue() throws Exception {
         ByteArrayOutputStream sink = new ByteArrayOutputStream();
         AsyncPipeWriter writer = new AsyncPipeWriter(sink, "test-writer", () -> {});
-        var producedOn = new java.util.concurrent.atomic.AtomicReference<String>();
+        var producedOn = new AtomicReference<String>();
         try {
             writer.write(bytes("before "));
             writer.writeDeferred(8, () -> {

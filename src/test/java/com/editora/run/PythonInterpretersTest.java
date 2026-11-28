@@ -116,7 +116,7 @@ class PythonInterpretersTest {
 
     /**
      * A uv workspace member opened with no project: its own {@code pyproject.toml} no longer ends the search, so
-     * the workspace's one {@code .venv} two folders up is found (Python review 2, B104).
+     * the workspace's one {@code .venv} two folders up is found.
      */
     @Test
     void aWorkspaceMembersEnvironmentIsTheWorkspacesOne() throws Exception {

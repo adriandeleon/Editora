@@ -18,7 +18,7 @@ public record StartRefusal(Kind kind, String detail) {
         UNTRUSTED_TYPESCRIPT,
         /** No JDK new enough to run the server on ({@code detail}: the major version it needs). */
         NO_JAVA_FOR_SERVER,
-        /** The plain XML server's command would load lemminx-maven (XML/pom review 3, A21). */
+        /** The plain XML server's command would load lemminx-maven. */
         XML_LOADS_MAVEN
     }
 

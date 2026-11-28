@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A server that refuses {@code initialize} is reported as refused, with its own words, and is not a crash that
- * would be restarted into the crash-loop cap (Node review B3); and the TypeScript server is not started at all
+ * would be restarted into the crash-loop cap; and the TypeScript server is not started at all
  * when there is no TypeScript with a tsserver it may run (B1).
  */
 @Tag("fx")

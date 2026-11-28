@@ -2,10 +2,15 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspTestHooks;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.TextEdit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -15,7 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * A window hands the HTML server its settings (HTML review B2, A3, A4, D3): the user's Settings → LSP → HTML values
+ * A window hands the HTML server its settings: the user's Settings → LSP → HTML values
  * and the editor's auto-close switch, pushed again on every apply; a project's {@code html} object; and Format
  * Document carries the buffer's wrap column and final newline.
  */
@@ -90,9 +95,8 @@ class LspHtmlSettingsUiFxTest {
      */
     @Test
     void formatDocumentKeepsTheBuffersFinalNewline() throws Exception {
-        fx.server().formattingResponse = java.util.List.of(new org.eclipse.lsp4j.TextEdit(
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(0, 0), new org.eclipse.lsp4j.Position(3, 0)),
-                "<pre>\n  keep   this\n</pre>\n<p>x</p>"));
+        fx.server().formattingResponse = List.of(new TextEdit(
+                new Range(new Position(0, 0), new Position(3, 0)), "<pre>\n  keep   this\n</pre>\n<p>x</p>"));
         fx.run(() -> fx.coordinator.formatDocument());
         FxTestSupport.runOnFx(
                 () -> assertEquals("<pre>\n  keep   this\n</pre>\n<p>x</p>\n", fx.host.active.getContent()));
@@ -116,8 +120,7 @@ class LspHtmlSettingsUiFxTest {
         Map<String, Object> html = lastPushedHtml();
         assertEquals("force-aligned", format(html).get("wrapAttributes"));
         assertEquals(Boolean.TRUE, html.get("autoClosingTags"), "Editora closes tags: the server must not");
-        String said =
-                com.editora.i18n.Messages.tr("status.html.projectKeysIgnored", "format.wrapAtributes, autoClosingTags");
+        String said = Messages.tr("status.html.projectKeysIgnored", "format.wrapAtributes, autoClosingTags");
         assertEquals(1, fx.host.statuses.stream().filter(said::equals).count());
         fx.run(() -> fx.coordinator.applyXmlSettings()); // another apply, the same keys: not said again
         assertEquals(1, fx.host.statuses.stream().filter(said::equals).count());

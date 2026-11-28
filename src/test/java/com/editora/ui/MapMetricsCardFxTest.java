@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
@@ -189,8 +191,7 @@ class MapMetricsCardFxTest {
         ProjectMapMetricsCard card = card();
         write("core/Small.java", "package core;\nclass Small {\n    int g(int a) { return a > 0 ? a : -a; }\n}\n");
         Files.setLastModifiedTime(
-                root.resolve("core/Small.java"),
-                java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 5_000));
+                root.resolve("core/Small.java"), FileTime.fromMillis(System.currentTimeMillis() + 5_000));
         FxTestSupport.runOnFx(() -> refreshButton(card).fire());
         await(
                 "Small measured again",
@@ -226,7 +227,7 @@ class MapMetricsCardFxTest {
 
     @Test
     void summariesHeatAndNames() throws Exception {
-        Map<String, ProjectMapMetrics.Measure> files = new java.util.LinkedHashMap<>();
+        Map<String, ProjectMapMetrics.Measure> files = new LinkedHashMap<>();
         for (int i = 0; i < ProjectMapMetricsCard.MAX_LANGUAGES + 1; i++) {
             files.put("f" + i + ".lang" + i, new ProjectMapMetrics.Measure("L" + i, 10, 10 - i, 0, 1));
         }

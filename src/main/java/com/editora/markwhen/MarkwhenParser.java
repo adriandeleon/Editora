@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -209,7 +210,7 @@ public final class MarkwhenParser {
     }
 
     private static boolean isStyleSection(String stripped) {
-        String s = stripped.replace(" ", "").toLowerCase(java.util.Locale.ROOT);
+        String s = stripped.replace(" ", "").toLowerCase(Locale.ROOT);
         return s.equals("style:section");
     }
 

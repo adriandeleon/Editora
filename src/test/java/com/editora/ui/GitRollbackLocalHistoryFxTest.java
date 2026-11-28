@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -176,7 +177,7 @@ class GitRollbackLocalHistoryFxTest {
                     return pressed.getCount() == 0;
                 },
                 "the discard confirmation",
-                java.time.Duration.ofSeconds(20));
+                Duration.ofSeconds(20));
     }
 
     private static void pressDialog(ButtonBar.ButtonData buttonData, CountDownLatch pressed) {

@@ -1,28 +1,42 @@
 package com.editora.ui;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.collections.ListChangeListener;
+import javafx.collections.ObservableList;
 import javafx.css.PseudoClass;
+import javafx.event.EventTarget;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.ScrollBar;
 import javafx.scene.control.SplitPane;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.DragEvent;
 import javafx.scene.input.Dragboard;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
@@ -32,10 +46,15 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.stage.Screen;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import javafx.stage.WindowEvent;
 
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
 import com.editora.config.WorkspaceState;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
@@ -63,7 +82,7 @@ public class ToolWindowManager {
     /** The editor side of the workspace: where focus goes back to when a focused tool window closes. */
     private final Node editorNode;
     /** The last focus owner inside {@link #editorNode} (weak: an editor tab may be long closed). */
-    private java.lang.ref.WeakReference<Node> lastEditorFocus = new java.lang.ref.WeakReference<>(null);
+    private WeakReference<Node> lastEditorFocus = new WeakReference<>(null);
 
     private final VBox leftStripe = new VBox();
     private final VBox rightStripe = new VBox();
@@ -88,24 +107,24 @@ public class ToolWindowManager {
     static final int MAX_PER_SIDE = 2;
 
     /** The tool windows open on each side, in stacking order. The first is the side's primary. */
-    private final Map<ToolWindow.Side, List<ToolWindow>> openBySide = new java.util.EnumMap<>(ToolWindow.Side.class);
+    private final Map<ToolWindow.Side, List<ToolWindow>> openBySide = new EnumMap<>(ToolWindow.Side.class);
     /**
      * The node each side currently contributes to the outer split: the lone panel when one window is open,
      * an inner {@link SplitPane} of both when two are. Tracked rather than derived so a rebuild can swap it
      * <em>in place</em> in the outer split, which is what keeps the outer divider (and every index taken
      * against it) undisturbed while a side splits and unsplits.
      */
-    private final Map<ToolWindow.Side, Region> sideContainers = new java.util.EnumMap<>(ToolWindow.Side.class);
+    private final Map<ToolWindow.Side, Region> sideContainers = new EnumMap<>(ToolWindow.Side.class);
 
-    private final Map<ToolWindow.Side, SplitPane> innerSplits = new java.util.EnumMap<>(ToolWindow.Side.class);
+    private final Map<ToolWindow.Side, SplitPane> innerSplits = new EnumMap<>(ToolWindow.Side.class);
     /** Tool windows detached into their own stage, each keyed to the stage holding it. */
-    private final Map<ToolWindow, javafx.stage.Stage> floatingStages = new LinkedHashMap<>();
+    private final Map<ToolWindow, Stage> floatingStages = new LinkedHashMap<>();
 
     private final Map<ToolWindow, Button> stripeButtons = new HashMap<>();
     private final Map<ToolWindow, Region> panels = new HashMap<>();
     /** Tool windows hidden by context rather than user preference (e.g. the Commit window outside a Git
      *  repo). Transient — never persisted, so it doesn't clobber the user's show/hide setting. */
-    private final java.util.Set<ToolWindow> unavailable = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final Set<ToolWindow> unavailable = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** Optional observer notified after a tool window opens ({@code true}) or closes ({@code false}); lets a
      *  controller distinguish a user toggle from its own programmatic open/close (e.g. HTTP auto-show). */
@@ -127,7 +146,7 @@ public class ToolWindowManager {
 
     private double @Nullable [] maximizedRestorePositions;
     /** Min sizes zeroed to let the maximized panel actually take the whole split, and their old values. */
-    private final Map<Region, Double> collapsedMinSizes = new java.util.IdentityHashMap<>();
+    private final Map<Region, Double> collapsedMinSizes = new IdentityHashMap<>();
     /** The open tool window holding keyboard focus, or null — the default target of a maximize request. */
     private @Nullable ToolWindow activeToolWindow;
     /** Non-null only while a count-aware tool-window command is running under {@code C-u}. */
@@ -205,7 +224,7 @@ public class ToolWindowManager {
             return;
         }
         if (!(editorArea.lookup(".tab-header-area") instanceof Region header)) {
-            javafx.scene.Scene scene = editorArea.getScene();
+            Scene scene = editorArea.getScene();
             Runnable[] afterPulse = new Runnable[1];
             afterPulse[0] = () -> {
                 scene.removePostLayoutPulseListener(afterPulse[0]);
@@ -281,7 +300,7 @@ public class ToolWindowManager {
      */
     private void updateActivePanel(Node focusOwner) {
         if (focusOwner != null && isDescendant(focusOwner, editorNode)) {
-            lastEditorFocus = new java.lang.ref.WeakReference<>(focusOwner);
+            lastEditorFocus = new WeakReference<>(focusOwner);
         }
         activeToolWindow = null;
         for (ToolWindow tw : byId.values()) {
@@ -311,7 +330,7 @@ public class ToolWindowManager {
     }
 
     /** Registers an observer notified after any tool window opens (true) / closes (false). */
-    public void setStateListener(java.util.function.BiConsumer<ToolWindow, Boolean> listener) {
+    public void setStateListener(BiConsumer<ToolWindow, Boolean> listener) {
         this.stateListener = listener;
     }
 
@@ -363,7 +382,7 @@ public class ToolWindowManager {
         ContextMenu menu = new ContextMenu(split, hide);
         // Enablement is decided as the menu opens, not when it is built: whether a side can take a second
         // window depends on what is open there, which changes constantly after this runs.
-        menu.setOnShowing(e -> com.editora.editor.RowReasons.because(split, splitReason(tw)));
+        menu.setOnShowing(e -> RowReasons.because(split, splitReason(tw)));
         return menu;
     }
 
@@ -578,7 +597,7 @@ public class ToolWindowManager {
     }
 
     /** Whether a drop lands after the target: past the midpoint along the stripe's axis. */
-    private boolean dropAfter(Button target, ToolWindow tw, javafx.scene.input.DragEvent e) {
+    private boolean dropAfter(Button target, ToolWindow tw, DragEvent e) {
         boolean vertical = currentSide(tw) != ToolWindow.Side.BOTTOM;
         double pos = vertical ? e.getY() : e.getX();
         double extent = vertical ? target.getHeight() : target.getWidth();
@@ -701,8 +720,8 @@ public class ToolWindowManager {
     }
 
     /** The currently open tool windows, ordered by side (left, bottom, right), for focus cycling. */
-    public java.util.List<ToolWindow> getOpenToolWindows() {
-        java.util.List<ToolWindow> open = new java.util.ArrayList<>();
+    public List<ToolWindow> getOpenToolWindows() {
+        List<ToolWindow> open = new ArrayList<>();
         for (ToolWindow.Side side : ToolWindow.Side.values()) {
             open.addAll(openOn(side));
         }
@@ -711,7 +730,7 @@ public class ToolWindowManager {
     }
 
     /** The registered tool window whose content node contains {@code target} (focus), or null. */
-    public @Nullable ToolWindow toolWindowOf(javafx.event.EventTarget target) {
+    public @Nullable ToolWindow toolWindowOf(EventTarget target) {
         Node n = target instanceof Node node ? node : null;
         while (n != null) {
             for (ToolWindow tw : byId.values()) {
@@ -816,8 +835,8 @@ public class ToolWindowManager {
     }
 
     /** Closes every open tool window and returns their ids (most recent layout order), for Zen restore. */
-    public java.util.List<String> closeAllOpen() {
-        java.util.List<String> ids = new java.util.ArrayList<>();
+    public List<String> closeAllOpen() {
+        List<String> ids = new ArrayList<>();
         for (ToolWindow tw : getOpenToolWindows()) {
             ids.add(tw.getId());
         }
@@ -828,7 +847,7 @@ public class ToolWindowManager {
     }
 
     /** Reopens the given tool windows by id (used when leaving Zen mode). */
-    public void openByIds(java.util.List<String> ids) {
+    public void openByIds(List<String> ids) {
         ToolWindow maximizeAfterOpen = null;
         for (String id : ids) {
             ToolWindow tw = visibleById(id);
@@ -855,7 +874,7 @@ public class ToolWindowManager {
         // floating set from the live one — which is empty until the deferred pass below runs. Reading it
         // after the docked sides restore hands back a list this method has just cleared itself.
         List<String> floating = List.copyOf(config.getWorkspaceState().getFloatingToolWindows());
-        Map<ToolWindow.Side, List<String>> docked = new java.util.EnumMap<>(ToolWindow.Side.class);
+        Map<ToolWindow.Side, List<String>> docked = new EnumMap<>(ToolWindow.Side.class);
         for (ToolWindow.Side side : ToolWindow.Side.values()) {
             docked.put(
                     side,
@@ -919,14 +938,14 @@ public class ToolWindowManager {
     }
 
     /** Runs a tool window's command by id; false when there is none to run. See {@link #setStripeCommand}. */
-    private java.util.function.Predicate<String> stripeCommand = id -> false;
+    private Predicate<String> stripeCommand = id -> false;
 
     /**
      * How a stripe button runs its tool window's command ({@code tool.<id>}): a press is the command, so it does
      * what the command does first (tests that the feature is on, refreshes the panel). {@code run} answers false
      * for an id it has no command for, and the button then toggles the window itself.
      */
-    public void setStripeCommand(java.util.function.Predicate<String> run) {
+    public void setStripeCommand(Predicate<String> run) {
         this.stripeCommand = run == null ? id -> false : run;
     }
 
@@ -975,7 +994,7 @@ public class ToolWindowManager {
 
     /** Re-focuses an already-open window, including bringing its detached stage back to the front. */
     private void focus(ToolWindow tw) {
-        javafx.stage.Stage floating = floatingStages.get(tw);
+        Stage floating = floatingStages.get(tw);
         if (floating != null) {
             floating.toFront();
             floating.requestFocus();
@@ -1083,8 +1102,7 @@ public class ToolWindowManager {
      */
     private void floatOut(ToolWindow tw) {
         Region panel = panels.get(tw);
-        javafx.stage.Window owner =
-                vSplit.getScene() == null ? null : vSplit.getScene().getWindow();
+        Window owner = vSplit.getScene() == null ? null : vSplit.getScene().getWindow();
         if (panel == null || owner == null || isFloating(tw)) {
             return;
         }
@@ -1094,20 +1112,19 @@ public class ToolWindowManager {
         rebuildSide(side);
         panel.setStyle(""); // drop the tab-strip top inset — there is no tab strip over a floating stage
 
-        javafx.stage.Stage stage = new javafx.stage.Stage();
+        Stage stage = new Stage();
         stage.initOwner(owner);
         stage.titleProperty().bind(tw.titleProperty());
-        javafx.scene.Scene scene = new javafx.scene.Scene(new javafx.scene.layout.StackPane(panel));
+        Scene scene = new Scene(new StackPane(panel));
         // A fresh Scene carries no stylesheets, and the app's look is an author stylesheet rather than the
         // user-agent one — without copying these the detached panel renders as unstyled default controls.
         // Mirrored while the stage is up, not copied once: an editor-theme switch swaps the owner's list.
         if (owner.getScene() != null) {
-            javafx.collections.ObservableList<String> sheets = owner.getScene().getStylesheets();
+            ObservableList<String> sheets = owner.getScene().getStylesheets();
             scene.getStylesheets().setAll(sheets);
-            javafx.collections.ListChangeListener<String> follow =
-                    change -> scene.getStylesheets().setAll(sheets);
+            ListChangeListener<String> follow = change -> scene.getStylesheets().setAll(sheets);
             sheets.addListener(follow);
-            stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, e -> sheets.removeListener(follow));
+            stage.addEventHandler(WindowEvent.WINDOW_HIDDEN, e -> sheets.removeListener(follow));
         }
         // The window's keys work in the stage too: a floating Terminal still gives M-x and its own toggle back.
         floatingSceneSetup.accept(scene);
@@ -1130,21 +1147,21 @@ public class ToolWindowManager {
         }
     }
 
-    private java.util.function.Consumer<javafx.scene.Scene> floatingSceneSetup = scene -> {};
+    private Consumer<Scene> floatingSceneSetup = scene -> {};
 
     /** What a floating tool window's new scene gets, as the window's own did: its key dispatcher. */
-    public void setFloatingSceneSetup(java.util.function.Consumer<javafx.scene.Scene> setup) {
+    public void setFloatingSceneSetup(Consumer<Scene> setup) {
         this.floatingSceneSetup = setup == null ? scene -> {} : setup;
     }
 
     /** Gives another of this window's own stages (the Project Map's) what a floating tool window's gets. */
-    void setUpSecondaryScene(javafx.scene.Scene scene) {
+    void setUpSecondaryScene(Scene scene) {
         floatingSceneSetup.accept(scene);
     }
 
     /** Returns a floating tool window to its side, where it lands as that side's primary. */
     private void dockBack(ToolWindow tw) {
-        javafx.stage.Stage stage = floatingStages.remove(tw);
+        Stage stage = floatingStages.remove(tw);
         if (stage == null) {
             return;
         }
@@ -1173,18 +1190,18 @@ public class ToolWindowManager {
      * <p>A JavaFX node has exactly one parent, so handing the panel straight to the split while the scene
      * still holds it throws — the scene has to be given something else to own first.
      */
-    private void detachPanelFrom(javafx.stage.Stage stage) {
+    private void detachPanelFrom(Stage stage) {
         if (stage.getScene() != null) {
-            stage.getScene().setRoot(new javafx.scene.layout.StackPane());
+            stage.getScene().setRoot(new StackPane());
         }
     }
 
     /** Positions a floating stage: its remembered bounds when those are still reachable, else on the owner. */
-    private void applyFloatingBounds(ToolWindow tw, javafx.stage.Stage stage, javafx.stage.Window owner) {
+    private void applyFloatingBounds(ToolWindow tw, Stage stage, Window owner) {
         ToolWindowFloat.Bounds b = ToolWindowFloat.fromList(
                 config.getWorkspaceState().getFloatingToolWindowBounds().get(tw.getId()));
-        List<javafx.geometry.Rectangle2D> screens = new ArrayList<>();
-        for (javafx.stage.Screen s : javafx.stage.Screen.getScreens()) {
+        List<Rectangle2D> screens = new ArrayList<>();
+        for (Screen s : Screen.getScreens()) {
             screens.add(s.getVisualBounds());
         }
         if (b != null && ToolWindowFloat.isReachable(b, screens)) {
@@ -1207,15 +1224,15 @@ public class ToolWindowManager {
      * per pixel of a drag would be a blocking disk write on the FX thread. The next ordinary save flushes
      * it, and there always is one, because closing or docking the window persists.
      */
-    private void rememberBoundsAsTheyChange(ToolWindow tw, javafx.stage.Stage stage) {
-        javafx.beans.value.ChangeListener<Number> onMove = (o, was, now) -> rememberFloatingBounds(tw, stage);
+    private void rememberBoundsAsTheyChange(ToolWindow tw, Stage stage) {
+        ChangeListener<Number> onMove = (o, was, now) -> rememberFloatingBounds(tw, stage);
         stage.xProperty().addListener(onMove);
         stage.yProperty().addListener(onMove);
         stage.widthProperty().addListener(onMove);
         stage.heightProperty().addListener(onMove);
     }
 
-    private void rememberFloatingBounds(ToolWindow tw, javafx.stage.Stage stage) {
+    private void rememberFloatingBounds(ToolWindow tw, Stage stage) {
         if (stage.getWidth() < ToolWindowFloat.MIN_USABLE || stage.getHeight() < ToolWindowFloat.MIN_USABLE) {
             return; // mid-construction, before the stage has been sized
         }
@@ -1398,7 +1415,7 @@ public class ToolWindowManager {
     }
 
     /** {@code C-x ^}: grow a bottom window, or shrink it when introduced by {@code C-u}. */
-    public void keyboardResizeBottom(java.util.function.Consumer<String> status) {
+    public void keyboardResizeBottom(Consumer<String> status) {
         ToolWindow tw = maximizeTarget();
         if (tw == null || sideOf(tw) != ToolWindow.Side.BOTTOM) {
             status.accept(tr("status.toolwindow.noResizeTarget"));
@@ -1411,7 +1428,7 @@ public class ToolWindowManager {
     }
 
     /** {@code C-x >}/{@code C-x <}: resize toward the editor, mirrored across left and right sides. */
-    public void keyboardResizeHorizontal(boolean greaterKey, java.util.function.Consumer<String> status) {
+    public void keyboardResizeHorizontal(boolean greaterKey, Consumer<String> status) {
         ToolWindow tw = maximizeTarget();
         if (tw == null || sideOf(tw) == ToolWindow.Side.BOTTOM) {
             status.accept(tr("status.toolwindow.noResizeTarget"));
@@ -1424,7 +1441,7 @@ public class ToolWindowManager {
     }
 
     /** {@code C-x 0}: closes the focused tool window, or the sole open one when focus is elsewhere. */
-    public boolean keyboardClose(java.util.function.Consumer<String> status) {
+    public boolean keyboardClose(Consumer<String> status) {
         ToolWindow tw = maximizeTarget();
         if (tw == null) {
             status.accept(tr("status.toolwindow.noCloseTarget"));
@@ -1629,7 +1646,7 @@ public class ToolWindowManager {
             return; // already closed — must not disturb a maximize belonging to some other window
         }
         // isFloating(tw) means floatingStages holds its stage
-        if (isFloating(tw) && floatingStages.remove(tw) instanceof javafx.stage.Stage stage) {
+        if (isFloating(tw) && floatingStages.remove(tw) instanceof Stage stage) {
             rememberFloatingBounds(tw, stage);
             detachPanelFrom(stage);
             stage.close();
@@ -1659,7 +1676,7 @@ public class ToolWindowManager {
     /** Whether keyboard focus is inside {@code tw}'s panel, or on the stripe button that toggles it. */
     private boolean holdsFocus(@Nullable ToolWindow tw) {
         Region panel = panels.get(tw);
-        javafx.scene.Scene scene = panel == null ? null : panel.getScene();
+        Scene scene = panel == null ? null : panel.getScene();
         Node owner = scene == null ? null : scene.getFocusOwner();
         return owner != null && (isDescendant(owner, panel) || owner == stripeButtons.get(tw));
     }
@@ -1976,9 +1993,7 @@ public class ToolWindowManager {
     /** True while anything inside the panel is showing a horizontal scrollbar. */
     private static boolean overflowsHorizontally(Region panel) {
         for (Node n : panel.lookupAll(".scroll-bar")) {
-            if (n instanceof javafx.scene.control.ScrollBar sb
-                    && sb.getOrientation() == Orientation.HORIZONTAL
-                    && sb.isVisible()) {
+            if (n instanceof ScrollBar sb && sb.getOrientation() == Orientation.HORIZONTAL && sb.isVisible()) {
                 return true;
             }
         }

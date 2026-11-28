@@ -1,10 +1,13 @@
 package com.editora.ui;
 
+import java.util.List;
+
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 
+import com.editora.command.KeymapManager;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -88,8 +91,8 @@ class HelpCommandsFxTest {
 
     @Test
     void everyKeymapThatTakesF10BindsAWayToTheMenuBar() {
-        for (String name : java.util.List.of("emacs", "cua", "vscode", "sublime", "intellij")) {
-            com.editora.command.KeymapManager keymap = new com.editora.command.KeymapManager();
+        for (String name : List.of("emacs", "cua", "vscode", "sublime", "intellij")) {
+            KeymapManager keymap = new KeymapManager();
             keymap.loadNamed(name);
             assertTrue(keymap.displayChord("view.focusMenuBar") != null, name + " binds view.focusMenuBar");
         }

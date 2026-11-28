@@ -2,11 +2,23 @@ package com.editora.lsp;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
+import org.eclipse.lsp4j.CallHierarchyIncomingCall;
+import org.eclipse.lsp4j.CallHierarchyIncomingCallsParams;
+import org.eclipse.lsp4j.CallHierarchyItem;
+import org.eclipse.lsp4j.CallHierarchyOutgoingCall;
+import org.eclipse.lsp4j.CallHierarchyOutgoingCallsParams;
+import org.eclipse.lsp4j.CallHierarchyPrepareParams;
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CodeActionParams;
+import org.eclipse.lsp4j.CodeLens;
+import org.eclipse.lsp4j.CodeLensParams;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionList;
@@ -16,17 +28,24 @@ import org.eclipse.lsp4j.DefinitionParams;
 import org.eclipse.lsp4j.DidChangeConfigurationParams;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams;
+import org.eclipse.lsp4j.DidChangeWorkspaceFoldersParams;
 import org.eclipse.lsp4j.DidCloseTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
 import org.eclipse.lsp4j.DidSaveTextDocumentParams;
+import org.eclipse.lsp4j.DocumentDiagnosticParams;
+import org.eclipse.lsp4j.DocumentDiagnosticReport;
 import org.eclipse.lsp4j.DocumentFormattingParams;
 import org.eclipse.lsp4j.DocumentHighlight;
 import org.eclipse.lsp4j.DocumentHighlightParams;
+import org.eclipse.lsp4j.DocumentLink;
+import org.eclipse.lsp4j.DocumentLinkParams;
 import org.eclipse.lsp4j.DocumentOnTypeFormattingParams;
 import org.eclipse.lsp4j.DocumentRangeFormattingParams;
 import org.eclipse.lsp4j.DocumentSymbol;
 import org.eclipse.lsp4j.DocumentSymbolParams;
 import org.eclipse.lsp4j.ExecuteCommandParams;
+import org.eclipse.lsp4j.FoldingRange;
+import org.eclipse.lsp4j.FoldingRangeRequestParams;
 import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.HoverParams;
 import org.eclipse.lsp4j.ImplementationParams;
@@ -36,11 +55,16 @@ import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.InlayHintParams;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
+import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
 import org.eclipse.lsp4j.PrepareRenameParams;
 import org.eclipse.lsp4j.PrepareRenameResult;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ReferenceParams;
+import org.eclipse.lsp4j.RenameFilesParams;
 import org.eclipse.lsp4j.RenameParams;
 import org.eclipse.lsp4j.SemanticTokens;
+import org.eclipse.lsp4j.SemanticTokensDelta;
+import org.eclipse.lsp4j.SemanticTokensDeltaParams;
 import org.eclipse.lsp4j.SemanticTokensParams;
 import org.eclipse.lsp4j.SemanticTokensRangeParams;
 import org.eclipse.lsp4j.ServerCapabilities;
@@ -49,11 +73,18 @@ import org.eclipse.lsp4j.SignatureHelpParams;
 import org.eclipse.lsp4j.SymbolInformation;
 import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.TypeDefinitionParams;
+import org.eclipse.lsp4j.TypeHierarchyItem;
+import org.eclipse.lsp4j.TypeHierarchyPrepareParams;
+import org.eclipse.lsp4j.TypeHierarchySubtypesParams;
+import org.eclipse.lsp4j.TypeHierarchySupertypesParams;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.WorkspaceSymbol;
 import org.eclipse.lsp4j.WorkspaceSymbolParams;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.jsonrpc.messages.Either3;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.eclipse.lsp4j.services.LanguageServer;
 import org.eclipse.lsp4j.services.TextDocumentService;
 import org.eclipse.lsp4j.services.WorkspaceService;
@@ -114,12 +145,12 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     /** The value {@code workspace/executeCommand} answers with (null unless a test sets it). */
     public Object executeCommandResponse;
     /** When set, answers {@code workspace/executeCommand} per request instead of the canned value above. */
-    public volatile java.util.function.Function<ExecuteCommandParams, Object> executeCommandHandler;
+    public volatile Function<ExecuteCommandParams, Object> executeCommandHandler;
 
     public List<TextEdit> onTypeFormattingResponse = List.of();
     public List<Location> definitionResponse = List.of();
     /** When set, answers each definition request by its position, ahead of {@link #definitionResponse}. */
-    public volatile java.util.function.Function<DefinitionParams, List<Location>> definitionHandler;
+    public volatile Function<DefinitionParams, List<Location>> definitionHandler;
 
     public List<Location> implementationResponse = List.of();
     public List<Location> typeDefinitionResponse = List.of();
@@ -127,15 +158,14 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public List<Location> referenceResponse = List.of();
     public List<Either<SymbolInformation, DocumentSymbol>> documentSymbolResponse = List.of();
     /** Per document URI, ahead of {@link #documentSymbolResponse} (a supertype's outline in another file). */
-    public final java.util.Map<String, List<Either<SymbolInformation, DocumentSymbol>>> documentSymbolByUri =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    public final Map<String, List<Either<SymbolInformation, DocumentSymbol>>> documentSymbolByUri =
+            new ConcurrentHashMap<>();
 
-    /** Answers documentSymbol with lemminx's -32603 "Internal error." + NoClassDefFoundError (Maven review C2). */
+    /** Answers documentSymbol with lemminx's -32603 "Internal error." + NoClassDefFoundError. */
     public boolean documentSymbolFault;
 
     public List<WorkspaceSymbol> workspaceSymbolResponse = List.of();
-    public Either3<org.eclipse.lsp4j.Range, PrepareRenameResult, org.eclipse.lsp4j.PrepareRenameDefaultBehavior>
-            prepareRenameResponse;
+    public Either3<Range, PrepareRenameResult, PrepareRenameDefaultBehavior> prepareRenameResponse;
     public WorkspaceEdit renameResponse;
     /** When set, the next request of that kind completes exceptionally — the error paths must degrade, not throw. */
     public boolean failEverything;
@@ -151,7 +181,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     /** As {@link #holdReplies}, for {@code textDocument/definition}: recorded, kept open in {@link #held}. */
     public volatile boolean holdDefinitions;
 
-    public final List<CompletableFuture<?>> held = new java.util.concurrent.CopyOnWriteArrayList<>();
+    public final List<CompletableFuture<?>> held = new CopyOnWriteArrayList<>();
 
     /** Held requests the client has neither cancelled nor had answered. */
     public long unanswered() {
@@ -171,19 +201,18 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
         return CompletableFuture.completedFuture(value);
     }
 
-    public final List<org.eclipse.lsp4j.FoldingRangeRequestParams> foldingRanges = new ArrayList<>();
-    public final List<org.eclipse.lsp4j.SemanticTokensDeltaParams> semanticDeltas = new ArrayList<>();
+    public final List<FoldingRangeRequestParams> foldingRanges = new ArrayList<>();
+    public final List<SemanticTokensDeltaParams> semanticDeltas = new ArrayList<>();
 
     @Override
-    public CompletableFuture<List<org.eclipse.lsp4j.FoldingRange>> foldingRange(
-            org.eclipse.lsp4j.FoldingRangeRequestParams params) {
+    public CompletableFuture<List<FoldingRange>> foldingRange(FoldingRangeRequestParams params) {
         foldingRanges.add(params);
         return answer(List.of());
     }
 
     @Override
-    public CompletableFuture<Either<SemanticTokens, org.eclipse.lsp4j.SemanticTokensDelta>> semanticTokensFullDelta(
-            org.eclipse.lsp4j.SemanticTokensDeltaParams params) {
+    public CompletableFuture<Either<SemanticTokens, SemanticTokensDelta>> semanticTokensFullDelta(
+            SemanticTokensDeltaParams params) {
         semanticDeltas.add(params);
         if (failEverything) {
             return failed();
@@ -205,7 +234,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
      * When set, answers each raw request per method instead of the canned value above. A {@code CompletableFuture} it
      * returns is the answer itself: a test completes it when the server is to answer (a slow server, without a sleep).
      */
-    public volatile java.util.function.Function<Raw, Object> rawHandler;
+    public volatile Function<Raw, Object> rawHandler;
 
     /** Installs this fake as the session's raw sink, so custom requests/notifications are recorded. */
     public LanguageServerSession.RawSink rawSink() {
@@ -293,39 +322,36 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     }
 
     /** The links {@code textDocument/documentLink} answers with; resolve fills a missing target from data. */
-    public List<org.eclipse.lsp4j.DocumentLink> documentLinkResponse = List.of();
+    public List<DocumentLink> documentLinkResponse = List.of();
 
     @Override
-    public CompletableFuture<List<org.eclipse.lsp4j.DocumentLink>> documentLink(
-            org.eclipse.lsp4j.DocumentLinkParams params) {
+    public CompletableFuture<List<DocumentLink>> documentLink(DocumentLinkParams params) {
         return answer(documentLinkResponse);
     }
 
     @Override
-    public CompletableFuture<org.eclipse.lsp4j.DocumentLink> documentLinkResolve(org.eclipse.lsp4j.DocumentLink link) {
-        var resolved = new org.eclipse.lsp4j.DocumentLink(link.getRange(), String.valueOf(link.getData()));
+    public CompletableFuture<DocumentLink> documentLinkResolve(DocumentLink link) {
+        var resolved = new DocumentLink(link.getRange(), String.valueOf(link.getData()));
         return CompletableFuture.completedFuture(resolved);
     }
 
-    public final List<org.eclipse.lsp4j.CodeLensParams> codeLenses = new ArrayList<>();
+    public final List<CodeLensParams> codeLenses = new ArrayList<>();
     /** The lenses {@code codeLens/resolve} was asked about, in order. */
-    public final List<org.eclipse.lsp4j.CodeLens> resolvedCodeLenses = new ArrayList<>();
+    public final List<CodeLens> resolvedCodeLenses = new ArrayList<>();
     /** Unresolved lenses; resolve gives each one "N references" from the number in its {@code data}. */
-    public List<org.eclipse.lsp4j.CodeLens> codeLensResponse = List.of();
+    public List<CodeLens> codeLensResponse = List.of();
 
     @Override
-    public CompletableFuture<List<? extends org.eclipse.lsp4j.CodeLens>> codeLens(
-            org.eclipse.lsp4j.CodeLensParams params) {
+    public CompletableFuture<List<? extends CodeLens>> codeLens(CodeLensParams params) {
         codeLenses.add(params);
         return answer(codeLensResponse);
     }
 
     @Override
-    public CompletableFuture<org.eclipse.lsp4j.CodeLens> resolveCodeLens(org.eclipse.lsp4j.CodeLens unresolved) {
+    public CompletableFuture<CodeLens> resolveCodeLens(CodeLens unresolved) {
         resolvedCodeLenses.add(unresolved);
-        var resolved = new org.eclipse.lsp4j.CodeLens(unresolved.getRange(), null, unresolved.getData());
-        resolved.setCommand(
-                new org.eclipse.lsp4j.Command(unresolved.getData() + " references", "java.show.references"));
+        var resolved = new CodeLens(unresolved.getRange(), null, unresolved.getData());
+        resolved.setCommand(new Command(unresolved.getData() + " references", "java.show.references"));
         return answer(resolved);
     }
 
@@ -443,11 +469,10 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
             DocumentSymbolParams params) {
         documentSymbols.add(params);
         if (documentSymbolFault) {
-            return CompletableFuture.failedFuture(new org.eclipse.lsp4j.jsonrpc.ResponseErrorException(
-                    new org.eclipse.lsp4j.jsonrpc.messages.ResponseError(
-                            org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode.InternalError,
-                            "Internal error.",
-                            "java.lang.NoClassDefFoundError: com/google/common/cache/CacheBuilder")));
+            return CompletableFuture.failedFuture(new ResponseErrorException(new ResponseError(
+                    ResponseErrorCode.InternalError,
+                    "Internal error.",
+                    "java.lang.NoClassDefFoundError: com/google/common/cache/CacheBuilder")));
         }
         var byUri = params.getTextDocument() == null
                 ? null
@@ -456,12 +481,8 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     }
 
     @Override
-    public CompletableFuture<
-                    Either3<
-                            org.eclipse.lsp4j.Range,
-                            PrepareRenameResult,
-                            org.eclipse.lsp4j.PrepareRenameDefaultBehavior>>
-            prepareRename(PrepareRenameParams params) {
+    public CompletableFuture<Either3<Range, PrepareRenameResult, PrepareRenameDefaultBehavior>> prepareRename(
+            PrepareRenameParams params) {
         prepareRenames.add(params);
         return failEverything ? failed() : CompletableFuture.completedFuture(prepareRenameResponse);
     }
@@ -473,13 +494,12 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     }
 
     /** A future that completes exceptionally, as a real transport failure would. */
-    public final List<org.eclipse.lsp4j.DocumentDiagnosticParams> diagnosticPulls = new ArrayList<>();
+    public final List<DocumentDiagnosticParams> diagnosticPulls = new ArrayList<>();
     /** The report {@code textDocument/diagnostic} answers with (null unless a test sets it). */
-    public org.eclipse.lsp4j.DocumentDiagnosticReport diagnosticResponse;
+    public DocumentDiagnosticReport diagnosticResponse;
 
     @Override
-    public CompletableFuture<org.eclipse.lsp4j.DocumentDiagnosticReport> diagnostic(
-            org.eclipse.lsp4j.DocumentDiagnosticParams params) {
+    public CompletableFuture<DocumentDiagnosticReport> diagnostic(DocumentDiagnosticParams params) {
         diagnosticPulls.add(params);
         return failEverything ? failed() : answer(diagnosticResponse);
     }
@@ -504,11 +524,11 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     /** When set, {@code workspace/symbol} answers in the older {@code SymbolInformation} shape instead. */
     public List<SymbolInformation> symbolInformationResponse;
     /** When set, {@code semanticTokens/full/delta} answers with it rather than with a full set. */
-    public Either<SemanticTokens, org.eclipse.lsp4j.SemanticTokensDelta> semanticDeltaResponse;
+    public Either<SemanticTokens, SemanticTokensDelta> semanticDeltaResponse;
 
     public final List<CodeAction> resolvedCodeActions = new ArrayList<>();
     /** What {@code codeAction/resolve} answers with; identity (the unresolved action) when null. */
-    public volatile java.util.function.UnaryOperator<CodeAction> codeActionResolver;
+    public volatile UnaryOperator<CodeAction> codeActionResolver;
 
     @Override
     public CompletableFuture<CodeAction> resolveCodeAction(CodeAction unresolved) {
@@ -526,7 +546,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
 
     public final List<CompletionItem> resolvedCompletions = new ArrayList<>();
     /** What {@code completionItem/resolve} answers with; identity (the unresolved item) when null. */
-    public volatile java.util.function.UnaryOperator<CompletionItem> completionResolver;
+    public volatile UnaryOperator<CompletionItem> completionResolver;
 
     @Override
     public CompletableFuture<CompletionItem> resolveCompletionItem(CompletionItem unresolved) {
@@ -538,53 +558,50 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
         return CompletableFuture.completedFuture(resolver == null ? unresolved : resolver.apply(unresolved));
     }
 
-    public final List<org.eclipse.lsp4j.CallHierarchyPrepareParams> callHierarchyPrepares = new ArrayList<>();
-    public final List<org.eclipse.lsp4j.CallHierarchyItem> incomingCallRequests = new ArrayList<>();
-    public final List<org.eclipse.lsp4j.CallHierarchyItem> outgoingCallRequests = new ArrayList<>();
-    public List<org.eclipse.lsp4j.CallHierarchyItem> callHierarchyResponse = List.of();
-    public List<org.eclipse.lsp4j.CallHierarchyIncomingCall> incomingCallsResponse = List.of();
-    public List<org.eclipse.lsp4j.CallHierarchyOutgoingCall> outgoingCallsResponse = List.of();
+    public final List<CallHierarchyPrepareParams> callHierarchyPrepares = new ArrayList<>();
+    public final List<CallHierarchyItem> incomingCallRequests = new ArrayList<>();
+    public final List<CallHierarchyItem> outgoingCallRequests = new ArrayList<>();
+    public List<CallHierarchyItem> callHierarchyResponse = List.of();
+    public List<CallHierarchyIncomingCall> incomingCallsResponse = List.of();
+    public List<CallHierarchyOutgoingCall> outgoingCallsResponse = List.of();
 
     @Override
-    public CompletableFuture<List<org.eclipse.lsp4j.CallHierarchyItem>> prepareCallHierarchy(
-            org.eclipse.lsp4j.CallHierarchyPrepareParams params) {
+    public CompletableFuture<List<CallHierarchyItem>> prepareCallHierarchy(CallHierarchyPrepareParams params) {
         callHierarchyPrepares.add(params);
         return failEverything ? failed() : CompletableFuture.completedFuture(callHierarchyResponse);
     }
 
     @Override
-    public CompletableFuture<List<org.eclipse.lsp4j.CallHierarchyIncomingCall>> callHierarchyIncomingCalls(
-            org.eclipse.lsp4j.CallHierarchyIncomingCallsParams params) {
+    public CompletableFuture<List<CallHierarchyIncomingCall>> callHierarchyIncomingCalls(
+            CallHierarchyIncomingCallsParams params) {
         incomingCallRequests.add(params.getItem());
         return failEverything ? failed() : CompletableFuture.completedFuture(incomingCallsResponse);
     }
 
     @Override
-    public CompletableFuture<List<org.eclipse.lsp4j.CallHierarchyOutgoingCall>> callHierarchyOutgoingCalls(
-            org.eclipse.lsp4j.CallHierarchyOutgoingCallsParams params) {
+    public CompletableFuture<List<CallHierarchyOutgoingCall>> callHierarchyOutgoingCalls(
+            CallHierarchyOutgoingCallsParams params) {
         outgoingCallRequests.add(params.getItem());
         return failEverything ? failed() : CompletableFuture.completedFuture(outgoingCallsResponse);
     }
 
-    public final List<org.eclipse.lsp4j.TypeHierarchyPrepareParams> typeHierarchyPrepares = new ArrayList<>();
-    public final List<org.eclipse.lsp4j.TypeHierarchyItem> supertypeRequests = new ArrayList<>();
-    public final List<org.eclipse.lsp4j.TypeHierarchyItem> subtypeRequests = new ArrayList<>();
-    public List<org.eclipse.lsp4j.TypeHierarchyItem> typeHierarchyResponse = List.of();
+    public final List<TypeHierarchyPrepareParams> typeHierarchyPrepares = new ArrayList<>();
+    public final List<TypeHierarchyItem> supertypeRequests = new ArrayList<>();
+    public final List<TypeHierarchyItem> subtypeRequests = new ArrayList<>();
+    public List<TypeHierarchyItem> typeHierarchyResponse = List.of();
     /** When set, answers each prepare by its document and position, ahead of {@link #typeHierarchyResponse}. */
     public volatile java.util.function.@org.jspecify.annotations.Nullable Function<
-                    org.eclipse.lsp4j.TypeHierarchyPrepareParams, List<org.eclipse.lsp4j.TypeHierarchyItem>>
+                    TypeHierarchyPrepareParams, List<TypeHierarchyItem>>
             typeHierarchyHandler;
 
-    public List<org.eclipse.lsp4j.TypeHierarchyItem> supertypesResponse = List.of();
+    public List<TypeHierarchyItem> supertypesResponse = List.of();
     /** Per type name, ahead of {@link #supertypesResponse}: a hierarchy several levels deep. */
-    public final java.util.Map<String, List<org.eclipse.lsp4j.TypeHierarchyItem>> supertypesByName =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    public final Map<String, List<TypeHierarchyItem>> supertypesByName = new ConcurrentHashMap<>();
 
-    public List<org.eclipse.lsp4j.TypeHierarchyItem> subtypesResponse = List.of();
+    public List<TypeHierarchyItem> subtypesResponse = List.of();
 
     @Override
-    public CompletableFuture<List<org.eclipse.lsp4j.TypeHierarchyItem>> prepareTypeHierarchy(
-            org.eclipse.lsp4j.TypeHierarchyPrepareParams params) {
+    public CompletableFuture<List<TypeHierarchyItem>> prepareTypeHierarchy(TypeHierarchyPrepareParams params) {
         typeHierarchyPrepares.add(params);
         var handler = typeHierarchyHandler;
         return failEverything
@@ -593,19 +610,16 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     }
 
     @Override
-    public CompletableFuture<List<org.eclipse.lsp4j.TypeHierarchyItem>> typeHierarchySupertypes(
-            org.eclipse.lsp4j.TypeHierarchySupertypesParams params) {
+    public CompletableFuture<List<TypeHierarchyItem>> typeHierarchySupertypes(TypeHierarchySupertypesParams params) {
         supertypeRequests.add(params.getItem());
-        List<org.eclipse.lsp4j.TypeHierarchyItem> byName =
-                supertypesByName.get(params.getItem().getName());
+        List<TypeHierarchyItem> byName = supertypesByName.get(params.getItem().getName());
         return failEverything
                 ? failed()
                 : CompletableFuture.completedFuture(byName != null ? byName : supertypesResponse);
     }
 
     @Override
-    public CompletableFuture<List<org.eclipse.lsp4j.TypeHierarchyItem>> typeHierarchySubtypes(
-            org.eclipse.lsp4j.TypeHierarchySubtypesParams params) {
+    public CompletableFuture<List<TypeHierarchyItem>> typeHierarchySubtypes(TypeHierarchySubtypesParams params) {
         subtypeRequests.add(params.getItem());
         return failEverything ? failed() : CompletableFuture.completedFuture(subtypesResponse);
     }
@@ -618,23 +632,21 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     }
 
     /** Every {@code workspace/didChangeWorkspaceFolders} received. */
-    public final List<org.eclipse.lsp4j.DidChangeWorkspaceFoldersParams> workspaceFolderChanges =
-            new CopyOnWriteArrayList<>();
+    public final List<DidChangeWorkspaceFoldersParams> workspaceFolderChanges = new CopyOnWriteArrayList<>();
 
     @Override
-    public void didChangeWorkspaceFolders(org.eclipse.lsp4j.DidChangeWorkspaceFoldersParams params) {
+    public void didChangeWorkspaceFolders(DidChangeWorkspaceFoldersParams params) {
         workspaceFolderChanges.add(params);
     }
 
     /** What {@code workspace/willRenameFiles} answers (null: no edit). */
-    public volatile org.eclipse.lsp4j.WorkspaceEdit willRenameResponse;
+    public volatile WorkspaceEdit willRenameResponse;
 
     /** Whether {@code workspace/willRenameFiles} fails, as a timed-out or refused request does. */
     public volatile boolean willRenameFails;
 
     @Override
-    public CompletableFuture<org.eclipse.lsp4j.WorkspaceEdit> willRenameFiles(
-            org.eclipse.lsp4j.RenameFilesParams params) {
+    public CompletableFuture<WorkspaceEdit> willRenameFiles(RenameFilesParams params) {
         if (willRenameFails) {
             return CompletableFuture.failedFuture(new IllegalStateException("no answer"));
         }

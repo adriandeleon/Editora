@@ -2,23 +2,35 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import javafx.animation.AnimationTimer;
+import javafx.application.Platform;
+import javafx.event.Event;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.DialogPane;
+import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.stage.Window;
+import javafx.stage.WindowEvent;
 
 /**
  * Answers the questions the Git and diff features put to the user in a test: a modal dialog, an in-scene
@@ -61,7 +73,7 @@ final class OverlayTestKit {
                                 pane.getHeaderText(),
                                 contentText(pane),
                                 pane.getButtonTypes().stream()
-                                        .map(javafx.scene.control.ButtonType::getText)
+                                        .map(ButtonType::getText)
                                         .toList()));
                     }
                     answered.countDown();
@@ -69,12 +81,9 @@ final class OverlayTestKit {
                     // can run while the dialog is still being shown; closing it there, before showAndWait
                     // has started waiting, leaves showAndWait waiting for good. Posted, the answer arrives
                     // once the dialog is up and waiting.
-                    javafx.application.Platform.runLater(() -> {
+                    Platform.runLater(() -> {
                         if (answer == null) {
-                            javafx.event.Event.fireEvent(
-                                    window,
-                                    new javafx.stage.WindowEvent(
-                                            window, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST));
+                            Event.fireEvent(window, new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
                         } else {
                             ((Button) pane.lookupButton(pane.getButtonTypes().stream()
                                             .filter(type -> type.getButtonData() == answer)
@@ -96,8 +105,7 @@ final class OverlayTestKit {
      * Waits until {@code condition} holds, checking it on every FX pulse (no sleeping, no wall-clock poll);
      * fails after the scope's timeout. The condition runs on the FX thread.
      */
-    static void await(AsyncTestScope async, String what, java.util.concurrent.Callable<Boolean> condition)
-            throws Exception {
+    static void await(AsyncTestScope async, String what, Callable<Boolean> condition) throws Exception {
         CountDownLatch reached = new CountDownLatch(1);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         AnimationTimer timer = new AnimationTimer() {
@@ -134,10 +142,10 @@ final class OverlayTestKit {
 
     /** The text a dialog shows under its header: its content text, or the text of a text control it holds. */
     static String contentText(DialogPane pane) {
-        if (pane.getContent() instanceof javafx.scene.control.TextInputControl text) {
+        if (pane.getContent() instanceof TextInputControl text) {
             return text.getText();
         }
-        if (pane.getContent() instanceof javafx.scene.control.Labeled label) {
+        if (pane.getContent() instanceof Labeled label) {
             return label.getText();
         }
         return pane.getContentText();
@@ -203,7 +211,7 @@ final class OverlayTestKit {
         if (list.getItems().isEmpty()) {
             return false;
         }
-        javafx.event.Event.fireEvent(
+        Event.fireEvent(
                 input, new KeyEvent(KeyEvent.KEY_PRESSED, "\r", "\r", KeyCode.ENTER, false, false, false, false));
         return true;
     }
@@ -220,7 +228,7 @@ final class OverlayTestKit {
             return false;
         }
         list.getSelectionModel().select(index);
-        javafx.event.Event.fireEvent(
+        Event.fireEvent(
                 input, new KeyEvent(KeyEvent.KEY_PRESSED, "\r", "\r", KeyCode.ENTER, false, false, false, false));
         return true;
     }
@@ -239,7 +247,7 @@ final class OverlayTestKit {
     /** The title of the open form, or {@code null} when none is open. Call on the FX thread. */
     static String formTitle(Scene scene) {
         Node card = form(scene);
-        return card == null ? null : ((javafx.scene.control.Label) card.lookup(".palette-title")).getText();
+        return card == null ? null : ((Label) card.lookup(".palette-title")).getText();
     }
 
     /** The text fields of the open form, top to bottom. Call on the FX thread. */
@@ -253,11 +261,11 @@ final class OverlayTestKit {
     }
 
     /** The check boxes of the open form, top to bottom. Call on the FX thread. */
-    static List<javafx.scene.control.CheckBox> formChecks(Scene scene) {
+    static List<CheckBox> formChecks(Scene scene) {
         Node card = form(scene);
-        List<javafx.scene.control.CheckBox> checks = new ArrayList<>();
+        List<CheckBox> checks = new ArrayList<>();
         if (card != null) {
-            collect(card, javafx.scene.control.CheckBox.class, checks);
+            collect(card, CheckBox.class, checks);
         }
         return checks;
     }
@@ -276,11 +284,11 @@ final class OverlayTestKit {
         if (type.isInstance(node)) {
             out.add(type.cast(node));
         }
-        if (node instanceof javafx.scene.control.ScrollPane scroll) {
+        if (node instanceof ScrollPane scroll) {
             if (scroll.getContent() != null) {
                 collect(scroll.getContent(), type, out);
             }
-        } else if (node instanceof javafx.scene.Parent parent) {
+        } else if (node instanceof Parent parent) {
             for (Node child : parent.getChildrenUnmodifiable()) {
                 collect(child, type, out);
             }
@@ -317,7 +325,7 @@ final class OverlayTestKit {
     static void cancelPicker(Scene scene) {
         Node card = picker(scene);
         if (card != null) {
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     card.lookup(".text-field"),
                     new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
         }
@@ -337,7 +345,7 @@ final class OverlayTestKit {
     /** The labels of a menu's entries, separators left out. */
     static List<String> labels(List<MenuItem> items) {
         return items.stream()
-                .filter(item -> !(item instanceof javafx.scene.control.SeparatorMenuItem))
+                .filter(item -> !(item instanceof SeparatorMenuItem))
                 .map(MenuItem::getText)
                 .toList();
     }

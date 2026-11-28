@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.util.Locale;
+
 import com.editora.config.Settings;
 
 import static com.editora.i18n.Messages.tr;
@@ -9,7 +11,7 @@ import static com.editora.i18n.Messages.tr;
  * review A4, B10). Built here so that {@link SettingsWindow} stays under the file-size limit; the rows are its own
  * kinds, keyed {@code lsp.html.*}. A project's {@code .editora/settings.json} may lay an {@code html} object (VS
  * Code's key names) over them. The quotes an attribute gets after its {@code =} are not here but under Settings →
- * Editor, beside "Auto-close tags": a typed {@code =} follows them with the server off too (HTML review 3 C204), and
+ * Editor, beside "Auto-close tags": a typed {@code =} follows them with the server off too, and
  * completion still reads the same value.
  */
 final class SettingsHtmlRows {
@@ -29,7 +31,7 @@ final class SettingsHtmlRows {
     private static String titles(String... keys) {
         StringBuilder sb = new StringBuilder();
         for (String key : keys) {
-            sb.append(' ').append(tr("settings.lsp.html." + key).toLowerCase(java.util.Locale.ROOT));
+            sb.append(' ').append(tr("settings.lsp.html." + key).toLowerCase(Locale.ROOT));
         }
         return sb.toString();
     }

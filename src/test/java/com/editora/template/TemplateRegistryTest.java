@@ -1,9 +1,12 @@
 package com.editora.template;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 import com.editora.config.ConfigManager;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -143,13 +146,13 @@ class TemplateRegistryTest {
         assertTrue(TemplateRegistry.isValidId(".gitignore"));
         assertTrue(TemplateRegistry.isValidId("My Template 2"));
         for (String bad : new String[] {"", " ", "a/b", "../escaped", "a\\b", "c:x", "what?"}) {
-            org.junit.jupiter.api.Assertions.assertFalse(TemplateRegistry.isValidId(bad), bad);
+            Assertions.assertFalse(TemplateRegistry.isValidId(bad), bad);
         }
         TemplateRegistry r = registry(dir);
-        org.junit.jupiter.api.Assertions.assertThrows(
-                java.io.IOException.class,
+        Assertions.assertThrows(
+                IOException.class,
                 () -> r.saveUserTemplate(new Template("../escaped", "x", "", "", "x.txt", "body", null)));
-        org.junit.jupiter.api.Assertions.assertFalse(java.nio.file.Files.exists(dir.resolve("escaped.json")));
+        Assertions.assertFalse(Files.exists(dir.resolve("escaped.json")));
     }
 
     // --- T9: no cache, so a second registry (another window) sees a change at once -----------------
@@ -266,9 +269,8 @@ class TemplateRegistryTest {
         assertTrue(TemplateRegistry.isReservedId("index"));
         assertTrue(TemplateRegistry.isValidId("index2"));
         TemplateRegistry r = registry(dir);
-        org.junit.jupiter.api.Assertions.assertThrows(
-                java.io.IOException.class,
-                () -> r.saveUserTemplate(new Template("index", "Idx", "", "", "a.txt", "b", null)));
+        Assertions.assertThrows(
+                IOException.class, () -> r.saveUserTemplate(new Template("index", "Idx", "", "", "a.txt", "b", null)));
         assertFalse(Files.exists(r.userDir().resolve("index.json")));
         // One already on disk (an older build could write it) is reported, not silently ignored.
         Files.createDirectories(r.userDir());
@@ -284,8 +286,7 @@ class TemplateRegistryTest {
         Path victim = Files.writeString(dir.resolve("victim.json"), "{}");
         TemplateRegistry r = registry(dir);
         Files.createDirectories(r.userDir());
-        org.junit.jupiter.api.Assertions.assertThrows(
-                java.io.IOException.class, () -> r.deleteUserTemplate("../victim"));
+        Assertions.assertThrows(IOException.class, () -> r.deleteUserTemplate("../victim"));
         assertTrue(Files.exists(victim));
         for (String bad : new String[] {"CON", "a?b", "trailing.", "nul.txt"}) {
             assertFalse(TemplateRegistry.isValidId(bad), bad);
@@ -355,11 +356,9 @@ class TemplateRegistryTest {
                 "{\"name\":\"Issue\",\"body\":\"${issueTitle}\",\"labels\":{\"issueTitle\":\"Titel des Tickets\"}}");
         TemplateRegistry r = registry(dir);
         Template t = byId(r, "issue");
-        assertEquals(java.util.Map.of("issueTitle", "Titel des Tickets"), t.labels());
+        assertEquals(Map.of("issueTitle", "Titel des Tickets"), t.labels());
         r.saveUserTemplate(t);
-        assertEquals(
-                java.util.Map.of("issueTitle", "Titel des Tickets"),
-                byId(r, "issue").labels());
+        assertEquals(Map.of("issueTitle", "Titel des Tickets"), byId(r, "issue").labels());
     }
 
     /** A saved template says which format it is in, and a file from before versions were written still loads. */

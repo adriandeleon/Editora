@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
@@ -9,6 +11,8 @@ import javafx.scene.control.Tab;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.MenuChords;
 import com.editora.editor.RowReasons;
+import com.editora.git.GitFileStatus;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -44,18 +48,18 @@ final class TabContextMenu {
         MenuItem closeRight =
                 LazyContextMenu.item(tr("menu.closeRight"), Icons.closeTabsRight(), () -> c.closeTabsToRight(tab));
         MenuItem revealInMap = LazyContextMenu.item(tr("project.map.menu.revealInMap"), Icons.locateFile(), () -> {
-            java.nio.file.Path file = MainController.tabPath(tab);
+            Path file = MainController.tabPath(tab);
             if (file != null && c.projectsEnabled()) {
                 c.projectPanel().showInMap(file);
             }
         });
         MenuItem reveal = LazyContextMenu.item(tr("menu.revealInFileManager"), Icons.revealInFiles(), () -> {
-            java.nio.file.Path file = MainController.tabPath(tab);
-            c.revealInFileManager(file, false, com.editora.vfs.Vfs.isLocal(file));
+            Path file = MainController.tabPath(tab);
+            c.revealInFileManager(file, false, Vfs.isLocal(file));
         });
         MenuItem terminal = LazyContextMenu.item(tr("menu.openTerminal"), Icons.terminal(), () -> {
-            java.nio.file.Path file = MainController.tabPath(tab);
-            c.openTerminalAt(file, false, com.editora.vfs.Vfs.isLocal(file));
+            Path file = MainController.tabPath(tab);
+            c.openTerminalAt(file, false, Vfs.isLocal(file));
         });
         MenuItem copyPath =
                 LazyContextMenu.item(tr("menu.copyPath"), Icons.copy(), () -> c.copyPath(MainController.tabPath(tab)));
@@ -96,7 +100,7 @@ final class TabContextMenu {
                 }
             }
             boolean simple = c.chrome.simpleModeActive();
-            java.nio.file.Path path = MainController.tabPath(tab);
+            Path path = MainController.tabPath(tab);
             boolean hasPath = path != null;
             RowReasons.when(close, tab.isClosable(), "row.unavailable.tabNotClosable");
             closeUnmodified.setVisible(!simple);
@@ -108,7 +112,7 @@ final class TabContextMenu {
             revealInMap.setVisible(hasPath && c.projectsEnabled());
             reveal.setVisible(hasPath);
             // A remote file has no place in this file manager.
-            RowReasons.when(reveal, com.editora.vfs.Vfs.isLocal(path), "row.unavailable.remoteFile");
+            RowReasons.when(reveal, Vfs.isLocal(path), "row.unavailable.remoteFile");
             terminal.setVisible(hasPath && !simple);
             copyPath.setVisible(hasPath);
             // As on a file's tab, Unpin stays reachable in Simple mode for a tab pinned before it was turned on.
@@ -262,7 +266,7 @@ final class TabContextMenu {
                 () -> c.revealInFileManager(buffer.getPath(), false, c.isLocalBuffer(buffer)));
         // Beside Reveal in File Manager: the file's place on the Project Map (Map explore, position 18).
         MenuItem revealInMap = LazyContextMenu.item(tr("project.map.menu.revealInMap"), Icons.locateFile(), () -> {
-            java.nio.file.Path file = buffer.getPath();
+            Path file = buffer.getPath();
             if (file != null && c.projectsEnabled()) {
                 c.projectPanel().showInMap(file);
             }
@@ -324,7 +328,7 @@ final class TabContextMenu {
             pin.setVisible(!simple || c.pinned.contains(tab));
             RowReasons.when(closeLeft, !c.eligibleToLeft(tab).isEmpty(), "row.unavailable.noTabsLeft");
             RowReasons.when(closeRight, !c.eligibleToRight(tab).isEmpty(), "row.unavailable.noTabsRight");
-            java.nio.file.Path path = buffer.getPath();
+            Path path = buffer.getPath();
             boolean hasPath = path != null;
             // Reveal only makes sense for a saved, local file; a terminal also opens on a remote file's host.
             boolean localPath = hasPath && c.isLocalBuffer(buffer);
@@ -351,7 +355,7 @@ final class TabContextMenu {
             RowReasons.when(gitMenu, scope != GitPathScope.NONE, "row.unavailable.notInRepo");
             // Nothing to revert on a clean file; ignore is for untracked ones. For a file of another
             // repository the status is unknown here, so both stay enabled.
-            com.editora.git.GitFileStatus st = c.git.statusFor(buffer.getPath());
+            GitFileStatus st = c.git.statusFor(buffer.getPath());
             RowReasons.because(revert, revertReason(scope, st));
             RowReasons.because(ignore, ignoreReason(scope, st));
             // Save is a no-op for an unchanged, on-disk file; untitled/dirty buffers can always save.
@@ -388,7 +392,7 @@ final class TabContextMenu {
 
     /** Why Git ▸ Add to .gitignore does not fit: only an untracked file of the active repository is ignored. Pure. */
     static @Nullable String ignoreReason(GitPathScope scope, com.editora.git.@Nullable GitFileStatus status) {
-        return scope == GitPathScope.ACTIVE && status != com.editora.git.GitFileStatus.UNTRACKED
+        return scope == GitPathScope.ACTIVE && status != GitFileStatus.UNTRACKED
                 ? "row.unavailable.notUntracked"
                 : null;
     }

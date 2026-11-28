@@ -1,11 +1,15 @@
 package com.editora.markdown;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.core.json.JsonReadFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -132,7 +136,7 @@ public final class MarkdownLintConfig {
             } else if (v.isBoolean()) {
                 entries.add(new Entry(key, v.asBoolean()));
             } else if (v.isObject()) {
-                Map<String, Object> options = new java.util.LinkedHashMap<>();
+                Map<String, Object> options = new LinkedHashMap<>();
                 for (Map.Entry<String, JsonNode> o : (Iterable<Map.Entry<String, JsonNode>>) v::fields) {
                     JsonNode ov = o.getValue();
                     if (ov.isNumber()) {
@@ -217,10 +221,9 @@ public final class MarkdownLintConfig {
         if (!parse(json).valid()) {
             return null;
         }
-        java.util.regex.Matcher entry = java.util.regex.Pattern.compile(
-                        "(\"" + java.util.regex.Pattern.quote(code)
-                                + "\"\\s*:\\s*)(true|false|\"[^\"]*\"|\\{[^{}]*\\})",
-                        java.util.regex.Pattern.CASE_INSENSITIVE)
+        Matcher entry = Pattern.compile(
+                        "(\"" + Pattern.quote(code) + "\"\\s*:\\s*)(true|false|\"[^\"]*\"|\\{[^{}]*\\})",
+                        Pattern.CASE_INSENSITIVE)
                 .matcher(json);
         if (entry.find()) {
             return json.substring(0, entry.start(2)) + "false" + json.substring(entry.end(2));
@@ -280,12 +283,11 @@ public final class MarkdownLintConfig {
     private static @Nullable String yamlTopLevel(String text, String code, String indent) {
         String eol = text.contains("\r\n") ? "\r\n" : "\n";
         String[] lines = text.split("\\r?\\n", -1);
-        java.util.regex.Pattern key = java.util.regex.Pattern.compile(
-                "^" + java.util.regex.Pattern.quote(indent) + "([\"']?)" + java.util.regex.Pattern.quote(code)
-                        + "\\1\\s*:(.*)$",
-                java.util.regex.Pattern.CASE_INSENSITIVE);
+        Pattern key = Pattern.compile(
+                "^" + Pattern.quote(indent) + "([\"']?)" + Pattern.quote(code) + "\\1\\s*:(.*)$",
+                Pattern.CASE_INSENSITIVE);
         for (int i = 0; i < lines.length; i++) {
-            java.util.regex.Matcher m = key.matcher(lines[i]);
+            Matcher m = key.matcher(lines[i]);
             if (!m.matches()) {
                 continue;
             }
@@ -345,12 +347,11 @@ public final class MarkdownLintConfig {
             end++;
         }
         indent = indent == null ? "  " : indent;
-        String body = String.join(eol, java.util.Arrays.copyOfRange(lines, config + 1, end));
-        java.util.regex.Pattern existing = java.util.regex.Pattern.compile(
-                "(?m)^" + java.util.regex.Pattern.quote(indent) + "[\"']?" + java.util.regex.Pattern.quote(code)
-                        + "[\"']?\\s*:",
-                java.util.regex.Pattern.CASE_INSENSITIVE);
-        java.util.List<String> out = new ArrayList<>(List.of(lines));
+        String body = String.join(eol, Arrays.copyOfRange(lines, config + 1, end));
+        Pattern existing = Pattern.compile(
+                "(?m)^" + Pattern.quote(indent) + "[\"']?" + Pattern.quote(code) + "[\"']?\\s*:",
+                Pattern.CASE_INSENSITIVE);
+        List<String> out = new ArrayList<>(List.of(lines));
         if (existing.matcher(body).find()) {
             String edited = yamlTopLevel(body, code, indent);
             if (edited == null) {
@@ -374,8 +375,7 @@ public final class MarkdownLintConfig {
         if (!parse(text).valid()) {
             return null;
         }
-        java.util.regex.Matcher m =
-                java.util.regex.Pattern.compile("\"config\"\\s*:\\s*\\{").matcher(text);
+        Matcher m = Pattern.compile("\"config\"\\s*:\\s*\\{").matcher(text);
         if (!m.find()) {
             int open = text.indexOf('{');
             String rest = text.substring(open + 1);

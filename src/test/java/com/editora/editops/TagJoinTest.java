@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Which closer a hand-typed close tag may join: the innermost open element's only (XML review 2 C2). */
+/** Which closer a hand-typed close tag may join: the innermost open element's only. */
 class TagJoinTest {
 
     @Test

@@ -3,13 +3,16 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TreeCell;
@@ -164,8 +167,7 @@ class LocalHistoryCommandsFxTest {
             // The rows as the list's own cells draw them: each shows its label, and the newest is marked.
             FxTestSupport.runOnFx(() -> {
                 for (int row = 0; row < list.getItems().size(); row++) {
-                    javafx.scene.control.ListCell<HistoryRevision> cell =
-                            list.getCellFactory().call(list);
+                    ListCell<HistoryRevision> cell = list.getCellFactory().call(list);
                     cell.updateListView(list);
                     cell.updateIndex(row);
                     HistoryRevision revision = cell.getItem();
@@ -312,7 +314,7 @@ class LocalHistoryCommandsFxTest {
             TreeView<Object> tree = FxTestSupport.field(panel, "folderTree");
             List<FileHistoryPanel.FileGroup> groups = FxTestSupport.callOnFx(() -> tree.getRoot().getChildren().stream()
                     .map(item -> (FileHistoryPanel.FileGroup) item.getValue())
-                    .sorted(java.util.Comparator.comparing(FileHistoryPanel.FileGroup::display))
+                    .sorted(Comparator.comparing(FileHistoryPanel.FileGroup::display))
                     .toList());
             assertEquals(
                     List.of("gone.txt", "kept.txt"),
@@ -482,13 +484,13 @@ class LocalHistoryCommandsFxTest {
 
     @Test
     void sizesAndReasonsAreSpelledForTheReader() {
-        assertEquals("0 B", HistoryRowText.sizeText(0, java.util.Locale.ROOT));
-        assertEquals("1023 B", HistoryRowText.sizeText(1023, java.util.Locale.ROOT));
-        assertEquals("1.0 KB", HistoryRowText.sizeText(1024, java.util.Locale.ROOT));
-        assertEquals("1.5 KB", HistoryRowText.sizeText(1536, java.util.Locale.ROOT));
-        assertEquals("1.0 MB", HistoryRowText.sizeText(1024 * 1024, java.util.Locale.ROOT));
-        assertEquals("2.5 MB", HistoryRowText.sizeText((long) (2.5 * 1024 * 1024), java.util.Locale.ROOT));
-        assertEquals("2,5 MB", HistoryRowText.sizeText((long) (2.5 * 1024 * 1024), java.util.Locale.GERMANY));
+        assertEquals("0 B", HistoryRowText.sizeText(0, Locale.ROOT));
+        assertEquals("1023 B", HistoryRowText.sizeText(1023, Locale.ROOT));
+        assertEquals("1.0 KB", HistoryRowText.sizeText(1024, Locale.ROOT));
+        assertEquals("1.5 KB", HistoryRowText.sizeText(1536, Locale.ROOT));
+        assertEquals("1.0 MB", HistoryRowText.sizeText(1024 * 1024, Locale.ROOT));
+        assertEquals("2.5 MB", HistoryRowText.sizeText((long) (2.5 * 1024 * 1024), Locale.ROOT));
+        assertEquals("2,5 MB", HistoryRowText.sizeText((long) (2.5 * 1024 * 1024), Locale.GERMANY));
 
         assertEquals(tr("history.reason.autosave"), FileHistoryPanel.reasonLabel(HistoryRevision.REASON_AUTOSAVE));
         assertEquals(tr("history.reason.external"), FileHistoryPanel.reasonLabel(HistoryRevision.REASON_EXTERNAL));

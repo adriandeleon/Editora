@@ -1,24 +1,36 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
+import com.editora.search.ProjectFileList;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -195,7 +207,7 @@ class MapDependencyCardFxTest {
             public void follow(Path file, int line, int column, @Nullable String name, String commandId) {}
 
             @Override
-            public void relatedFiles(Path file, java.util.function.Consumer<List<Path>> found) {
+            public void relatedFiles(Path file, Consumer<List<Path>> found) {
                 found.accept(List.of());
             }
 
@@ -233,8 +245,7 @@ class MapDependencyCardFxTest {
 
         // Repo stops using Db: refresh reads it again (and only it).
         write("core/Repo.java", "package core;\n\npublic class Repo {}\n");
-        Files.setLastModifiedTime(
-                repo, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 5_000));
+        Files.setLastModifiedTime(repo, FileTime.fromMillis(System.currentTimeMillis() + 5_000));
         FxTestSupport.runOnFx(() -> refreshButton(card).fire());
         await("Repo uses nothing now", () -> card.usesShown().isEmpty());
         FxTestSupport.runOnFx(() -> {
@@ -308,8 +319,8 @@ class MapDependencyCardFxTest {
 
     @Test
     void theCardOnItsOwnTogglesKeysMenusAndOverflow() throws Exception {
-        List<ProjectMapImports.Edge> edges = new java.util.ArrayList<>();
-        List<String> files = new java.util.ArrayList<>(List.of("hub/Hub.java", "Root.java", "solo/Solo.java"));
+        List<ProjectMapImports.Edge> edges = new ArrayList<>();
+        List<String> files = new ArrayList<>(List.of("hub/Hub.java", "Root.java", "solo/Solo.java"));
         int many = ProjectMapDependencyCard.MAX_NODES + 3;
         for (int i = 0; i < many; i++) {
             String user = "users/U" + i + ".java";
@@ -319,16 +330,16 @@ class MapDependencyCardFxTest {
         edges.add(new ProjectMapImports.Edge("hub/Hub.java", "Root.java", 1, "Root"));
         edges.add(new ProjectMapImports.Edge("Root.java", "hub/Hub.java", 1, "Hub"));
         ProjectMapDependencies deps = new ProjectMapDependencies(files, edges, false);
-        List<String> revealed = new java.util.ArrayList<>();
-        List<String> opened = new java.util.ArrayList<>();
+        List<String> revealed = new ArrayList<>();
+        List<String> opened = new ArrayList<>();
         Path project = temp.resolve("p");
         Stage[] stage = new Stage[1];
         ProjectMapDependencyCard card = FxTestSupport.callOnFx(() -> {
             ProjectMapDependencyCard made = new ProjectMapDependencyCard();
             made.setOnReveal(path -> revealed.add(project.relativize(path).toString()));
-            made.setOnOpen((path, line) -> opened.add(
-                    project.relativize(path).toString().replace(java.io.File.separatorChar, '/') + ":" + line));
-            javafx.scene.layout.Pane host = new javafx.scene.layout.Pane(made);
+            made.setOnOpen((path, line) ->
+                    opened.add(project.relativize(path).toString().replace(File.separatorChar, '/') + ":" + line));
+            Pane host = new Pane(made);
             Scene scene = new Scene(host, 1000, 800);
             scene.getStylesheets()
                     .add(MapDependencyCardFxTest.class
@@ -383,7 +394,7 @@ class MapDependencyCardFxTest {
                 whyList(card).applyCss();
                 whyList(card).layout();
                 for (Node cell : whyList(card).lookupAll(".list-cell")) {
-                    if (cell instanceof javafx.scene.control.ListCell<?> listCell && listCell.getItem() != null) {
+                    if (cell instanceof ListCell<?> listCell && listCell.getItem() != null) {
                         Event.fireEvent(cell, click(2));
                     }
                 }
@@ -440,11 +451,11 @@ class MapDependencyCardFxTest {
     @Test
     void theCardsFrameMovesResizesAndClosesByKeyAndPointer() throws Exception {
         Stage[] stage = new Stage[1];
-        List<String> closed = new java.util.ArrayList<>();
+        List<String> closed = new ArrayList<>();
         ProjectMapDependencyCard card = FxTestSupport.callOnFx(() -> {
             ProjectMapDependencyCard made = new ProjectMapDependencyCard();
             made.setOnEscape(() -> closed.add("escape"));
-            javafx.scene.layout.Pane host = new javafx.scene.layout.Pane(made);
+            Pane host = new Pane(made);
             host.resize(1000, 800);
             stage[0] = new Stage();
             stage[0].setScene(new Scene(host, 1000, 800));
@@ -500,7 +511,7 @@ class MapDependencyCardFxTest {
         write("big/Big.java", "package big;\n" + "// x\n".repeat(200_000));
         write("cmd/main.go", "package main\nimport \"example.com/p/lib\"\n");
         write("lib/l.go", "package lib\n");
-        List<String> listed = new java.util.ArrayList<>(List.of(
+        List<String> listed = new ArrayList<>(List.of(
                 "app/Main.java",
                 "core/Service.java",
                 "core/Repo.java",
@@ -513,7 +524,7 @@ class MapDependencyCardFxTest {
                 "gone/Gone.java"));
         int[] lists = new int[1];
         MapDependencyIndex index = new MapDependencyIndex();
-        List<ProjectMapDependencies> answers = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<ProjectMapDependencies> answers = new CopyOnWriteArrayList<>();
         try {
             FxTestSupport.runOnFx(() -> {
                 index.load(answers::add); // no root: nothing
@@ -521,7 +532,7 @@ class MapDependencyCardFxTest {
                 index.setRoot(root); // the same: nothing forgotten
                 index.setFileSource(base -> {
                     lists[0]++;
-                    return new com.editora.search.ProjectFileList.Snapshot(listed, List.of(), false);
+                    return new ProjectFileList.Snapshot(listed, List.of(), false);
                 });
                 index.load(answers::add);
                 index.load(answers::add); // asked while reading: once more after, both answered
@@ -575,11 +586,7 @@ class MapDependencyCardFxTest {
 
     // --- helpers ------------------------------------------------------------------------------------------------
 
-    private record ToggleButtons(
-            javafx.scene.control.ToggleButton around,
-            javafx.scene.control.ToggleButton inside,
-            javafx.scene.control.ToggleButton files,
-            javafx.scene.control.ToggleButton folders) {}
+    private record ToggleButtons(ToggleButton around, ToggleButton inside, ToggleButton files, ToggleButton folders) {}
 
     private static ToggleButtons toggles(ProjectMapDependencyCard card) {
         return new ToggleButtons(
@@ -603,12 +610,12 @@ class MapDependencyCardFxTest {
         return FxTestSupport.field(graph, "subject");
     }
 
-    private static javafx.scene.control.ListView<?> whyList(ProjectMapDependencyCard card) {
+    private static ListView<?> whyList(ProjectMapDependencyCard card) {
         return FxTestSupport.field(card, "why");
     }
 
     private static String visibleEmptyText(ProjectMapDependencyCard card) {
-        javafx.scene.control.Label empty = FxTestSupport.field(card, "empty");
+        Label empty = FxTestSupport.field(card, "empty");
         assertTrue(empty.isVisible());
         return empty.getText();
     }
@@ -636,7 +643,7 @@ class MapDependencyCardFxTest {
     }
 
     private static MouseEvent mouse(
-            javafx.event.EventType<MouseEvent> type, double screenX, double screenY, MouseButton button, boolean down) {
+            EventType<MouseEvent> type, double screenX, double screenY, MouseButton button, boolean down) {
         return new MouseEvent(
                 type,
                 1,

@@ -2,8 +2,11 @@ package com.editora.process;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -71,8 +74,7 @@ class ProcessRegistryProcessTest {
     @Test
     void shutdownHookOwnsCapturedChildrenDuringTheGracePeriod() throws Exception {
         Process helper = new ProcessBuilder(
-                        java.nio.file.Path.of(System.getProperty("java.home"), "bin", "java")
-                                .toString(),
+                        Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                         "-cp",
                         System.getProperty("java.class.path"),
                         ExitDuringGrace.class.getName())
@@ -109,7 +111,7 @@ class ProcessRegistryProcessTest {
             reader.getOutputStream().close(); // its own way out: end of input
             assertTrue(ProcessRegistry.awaitExpectedExits(10_000), "an exiting process should be awaited");
             assertTrue(reader.waitFor(5, TimeUnit.SECONDS));
-            org.junit.jupiter.api.Assertions.assertEquals(0, reader.exitValue(), "it left by itself, not by a kill");
+            Assertions.assertEquals(0, reader.exitValue(), "it left by itself, not by a kill");
         } finally {
             reader.destroyForcibly();
         }
@@ -132,7 +134,7 @@ class ProcessRegistryProcessTest {
     private static void exitWithin(ProcessHandle process, long seconds) throws Exception {
         try {
             process.onExit().get(seconds, TimeUnit.SECONDS);
-        } catch (java.util.concurrent.TimeoutException stillRunning) {
+        } catch (TimeoutException stillRunning) {
             // the assertion that follows says so
         }
     }

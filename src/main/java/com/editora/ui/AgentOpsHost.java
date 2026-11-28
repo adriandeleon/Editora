@@ -3,7 +3,14 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.function.Consumer;
 
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+
+import com.editora.config.AgentSessionHistory;
+import com.editora.config.HistoryRevision;
+import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.DocumentWriteSequencer;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -41,8 +48,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
         if (mc.windowManager != null) {
             Path key = MainController.canonicalPath(file);
             for (EditorBuffer other : mc.windowManager.buffersAtOrUnder(file)) {
-                if (other.getPath() != null
-                        && com.editora.config.PathKeys.samePath(MainController.canonicalPath(other.getPath()), key)) {
+                if (other.getPath() != null && PathKeys.samePath(MainController.canonicalPath(other.getPath()), key)) {
                     return other;
                 }
             }
@@ -52,7 +58,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
 
     @Override
     public void recordHistory(Path file, @Nullable String content, Consumer<Boolean> completion) {
-        mc.historyCoordinator.recordDurably(file, content, com.editora.config.HistoryRevision.REASON_AGENT, completion);
+        mc.historyCoordinator.recordDurably(file, content, HistoryRevision.REASON_AGENT, completion);
     }
 
     @Override
@@ -61,7 +67,7 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
-    public com.editora.io.DocumentWriteSequencer.Ticket beginDocumentWrite(Path file) {
+    public DocumentWriteSequencer.Ticket beginDocumentWrite(Path file) {
         return mc.config.shared().documentWrites().begin(file);
     }
 
@@ -113,20 +119,18 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
-    public javafx.collections.ObservableList<com.editora.config.AgentSessionHistory.Entry> sessionHistory() {
-        com.editora.config.AgentSessionHistory history = mc.config.shared().agentSessionsIfRead();
+    public ObservableList<AgentSessionHistory.Entry> sessionHistory() {
+        AgentSessionHistory history = mc.config.shared().agentSessionsIfRead();
         if (history != null) {
             return history.getList();
         }
         // Not read yet: empty for now, never a read here. The read starts; withSessionHistory waits for it.
         mc.config.shared().readAgentSessionsAhead();
-        return javafx.collections.FXCollections.observableArrayList();
+        return FXCollections.observableArrayList();
     }
 
     @Override
-    public void withSessionHistory(
-            java.util.function.Consumer<javafx.collections.ObservableList<com.editora.config.AgentSessionHistory.Entry>>
-                    then) {
+    public void withSessionHistory(Consumer<ObservableList<AgentSessionHistory.Entry>> then) {
         mc.config.shared().agentSessions(history -> then.accept(history.getList()));
     }
 }

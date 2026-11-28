@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.util.Arrays;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -55,8 +57,7 @@ class LspWindowClampTest {
         for (int[] visible : visibles) {
             for (int lineCount : lineCounts) {
                 int[] w = LspCoordinator.paddedWindow(visible, PAD, lineCount);
-                String at = java.util.Arrays.toString(visible) + " in " + lineCount + " lines → "
-                        + java.util.Arrays.toString(w);
+                String at = Arrays.toString(visible) + " in " + lineCount + " lines → " + Arrays.toString(w);
                 assertTrue(w[0] >= 0, "start negative: " + at);
                 assertTrue(w[1] >= w[0], "inverted range: " + at);
                 assertTrue(w[1] <= Math.max(0, lineCount - 1), "end past the last line: " + at);

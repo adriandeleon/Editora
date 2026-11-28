@@ -16,6 +16,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.command.KeymapManager;
 import com.editora.ui.ProjectMapView.FlowDirection;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
@@ -240,7 +241,7 @@ class MapSurfaceKeysFxTest {
 
     /** {@code code} with the platform's shortcut modifier: Cmd on macOS, Ctrl elsewhere. */
     private static void pressShortcut(Harness h, KeyCode code) {
-        boolean mac = com.editora.command.KeymapManager.isMac();
+        boolean mac = KeymapManager.isMac();
         Event.fireEvent(
                 h.surface(),
                 new KeyEvent(h.surface(), h.surface(), KeyEvent.KEY_PRESSED, "", "", code, false, !mac, false, mac));

@@ -75,7 +75,7 @@ public final class JumpReveal {
         area.showParagraphAtTop(firstVisible);
         // Across, the target's own column decides, not where the view happened to be: a column near the line's
         // start shows from column 1, and one past the viewport's width is scrolled to. A jump used to keep the old
-        // horizontal scroll, landing with the line start cut off or the caret off to the right (XML review C19).
+        // horizontal scroll, landing with the line start cut off or the caret off to the right.
         // Only the horizontal scroll moves: following the caret would also nudge the view down a row past the
         // pinned rows it was just placed under.
         area.scrollXToPixel(0);

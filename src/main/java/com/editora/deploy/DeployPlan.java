@@ -3,6 +3,7 @@ package com.editora.deploy;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -171,7 +172,7 @@ public final class DeployPlan {
     public DeployPlan overwritingConflicts() {
         DeployPlan copy = copy();
         copy.uploads.addAll(conflicts);
-        copy.uploads.sort(java.util.Comparator.comparing(LocalFile::relative));
+        copy.uploads.sort(Comparator.comparing(LocalFile::relative));
         copy.conflicts.clear();
         return copy;
     }

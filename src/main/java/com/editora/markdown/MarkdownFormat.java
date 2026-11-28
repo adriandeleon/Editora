@@ -1,6 +1,7 @@
 package com.editora.markdown;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -145,7 +146,7 @@ public final class MarkdownFormat {
                 while (end < lines.length && blocks.isText(end) && MarkdownTable.isRow(lines[end])) {
                     end++;
                 }
-                String block = String.join("\n", java.util.Arrays.copyOfRange(lines, i, end));
+                String block = String.join("\n", Arrays.copyOfRange(lines, i, end));
                 String[] reflowed = MarkdownTable.reflow(block).split("\n", -1);
                 boolean same = reflowed.length == end - i;
                 for (int k = i; k < end; k++) {

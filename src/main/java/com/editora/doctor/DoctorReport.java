@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * The plain-text Doctor report for "Copy report": a header (Editora version, OS, Java) and one line per row,
- * grouped by section — what a user pastes into a bug report or a chat (review C2). It reads as plain text and
+ * grouped by section — what a user pastes into a bug report or a chat. It reads as plain text and
  * as Markdown (sections are {@code ##} headings, rows are list items). Pure; the pane resolves every string.
  */
 public final class DoctorReport {

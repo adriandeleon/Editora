@@ -1,7 +1,19 @@
 package com.editora.editor.highlight;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
+import org.eclipse.tm4e.core.grammar.IGrammar;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,17 +44,16 @@ class GrammarRegistryTest {
         assertNull(GrammarRegistry.shared().forLanguageName("plaintext"));
     }
 
-    /** Groovy's Javadoc include resolves: a doc comment gets its scopes and its tags (thirteenth review CK4). */
+    /** Groovy's Javadoc include resolves: a doc comment gets its scopes and its tags. */
     @Test
     void groovysJavadocCommentIsHighlighted() {
         var groovy = GrammarRegistry.shared().forFileName("build.gradle");
         assertNotNull(groovy);
-        var tokens = groovy.tokenizeLine("/** Builds it. @since 2 */", null, java.time.Duration.ZERO)
+        var tokens = groovy.tokenizeLine("/** Builds it. @since 2 */", null, Duration.ZERO)
                 .getTokens();
         assertTrue(
-                java.util.Arrays.stream(tokens)
-                        .anyMatch(t -> t.getScopes().contains("keyword.other.documentation.javadoc")),
-                java.util.Arrays.toString(tokens));
+                Arrays.stream(tokens).anyMatch(t -> t.getScopes().contains("keyword.other.documentation.javadoc")),
+                Arrays.toString(tokens));
         assertFalse(GrammarRegistry.shared().availableLanguageNames().contains("javadoc"), "embedded only");
     }
 
@@ -212,24 +223,24 @@ class GrammarRegistryTest {
     @Test
     void aGrammarLoadInProgressDoesNotBlockLookupsOfLoadedGrammars() throws Exception {
         GrammarRegistry registry = GrammarRegistry.shared();
-        org.eclipse.tm4e.core.grammar.IGrammar loaded = registry.forLanguageName("java");
+        IGrammar loaded = registry.forLanguageName("java");
         assertNotNull(loaded);
         // A cold load holds the load lock for as long as the grammar takes to compile. Hold it here the
         // same way and ask, from another thread, the questions the FX thread asks when a tab gets its
         // path: every registry method used to be synchronized on the registry, so they all waited.
-        java.util.concurrent.ExecutorService asker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        ExecutorService asker = Executors.newSingleThreadExecutor();
         try {
             registry.loadLock.lock();
             try {
                 synchronized (registry) {
-                    java.util.concurrent.Future<Boolean> answered = asker.submit(() -> registry.hasGrammarFor("B.java")
+                    Future<Boolean> answered = asker.submit(() -> registry.hasGrammarFor("B.java")
                             && registry.cachedForFileName("B.java") == loaded
                             && registry.forFileName("/src/B.java") == loaded
                             && registry.forLanguageName("java") == loaded
                             && registry.cachedForFileName("notes.unknownext") == null
                             && registry.availableLanguageNames().contains("java"));
                     assertTrue(
-                            answered.get(30, java.util.concurrent.TimeUnit.SECONDS),
+                            answered.get(30, TimeUnit.SECONDS),
                             "lookups of an already-loaded grammar answered while a load was in progress");
                 }
             } finally {
@@ -250,13 +261,13 @@ class GrammarRegistryTest {
         GrammarRegistry registry = new GrammarRegistry(); // cold: nothing loaded yet
         String language = "java";
         assertNull(registry.cachedForLanguageName(language));
-        java.util.concurrent.ExecutorService asker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        ExecutorService asker = Executors.newSingleThreadExecutor();
         try {
-            java.util.concurrent.Future<org.eclipse.tm4e.core.grammar.IGrammar> asked;
+            Future<IGrammar> asked;
             registry.loadLock.lock(); // the warm-up, loading a grammar
             try {
                 asked = asker.submit(() -> registry.forLanguageName(language));
-                com.editora.testkit.Await.until(registry.loadLock::hasQueuedThreads, "the asked load waiting");
+                Await.until(registry.loadLock::hasQueuedThreads, "the asked load waiting");
             } finally {
                 registry.loadLock.unlock();
             }
@@ -266,7 +277,7 @@ class GrammarRegistryTest {
             } finally {
                 registry.loadLock.unlock();
             }
-            assertNotNull(asked.get(30, java.util.concurrent.TimeUnit.SECONDS));
+            assertNotNull(asked.get(30, TimeUnit.SECONDS));
         } finally {
             asker.shutdownNow();
         }
@@ -276,11 +287,10 @@ class GrammarRegistryTest {
     void concurrentFirstRequestsLoadAGrammarOnce() throws Exception {
         GrammarRegistry registry = GrammarRegistry.shared();
         int threads = 8;
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
         try {
-            java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
-            java.util.List<java.util.concurrent.Future<org.eclipse.tm4e.core.grammar.IGrammar>> loaded =
-                    new java.util.ArrayList<>();
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<IGrammar>> loaded = new ArrayList<>();
             for (int i = 0; i < threads; i++) {
                 loaded.add(pool.submit(() -> {
                     start.await();
@@ -288,10 +298,10 @@ class GrammarRegistryTest {
                 }));
             }
             start.countDown();
-            org.eclipse.tm4e.core.grammar.IGrammar first = loaded.get(0).get(60, java.util.concurrent.TimeUnit.SECONDS);
+            IGrammar first = loaded.get(0).get(60, TimeUnit.SECONDS);
             assertNotNull(first);
             for (var f : loaded) {
-                assertTrue(first == f.get(60, java.util.concurrent.TimeUnit.SECONDS), "one instance for every caller");
+                assertTrue(first == f.get(60, TimeUnit.SECONDS), "one instance for every caller");
             }
         } finally {
             pool.shutdownNow();
@@ -300,14 +310,14 @@ class GrammarRegistryTest {
 
     @Test
     void scalaAndClojureFilesLoadTheirGrammars() {
-        for (String file : java.util.List.of("Main.scala", "script.sc", "build.sbt", "build.mill")) {
+        for (String file : List.of("Main.scala", "script.sc", "build.sbt", "build.mill")) {
             assertNotNull(GrammarRegistry.shared().forFileName(file), file);
-            org.junit.jupiter.api.Assertions.assertEquals(
+            Assertions.assertEquals(
                     "source.scala", GrammarRegistry.shared().forFileName(file).getScopeName(), file);
         }
-        for (String file : java.util.List.of("core.clj", "app.cljs", "shared.cljc", "old.cljx", "deps.edn", "x.bb")) {
+        for (String file : List.of("core.clj", "app.cljs", "shared.cljc", "old.cljx", "deps.edn", "x.bb")) {
             assertNotNull(GrammarRegistry.shared().forFileName(file), file);
-            org.junit.jupiter.api.Assertions.assertEquals(
+            Assertions.assertEquals(
                     "source.clojure", GrammarRegistry.shared().forFileName(file).getScopeName(), file);
         }
         assertNotNull(GrammarRegistry.shared().forLanguageName("scala"));
@@ -317,24 +327,23 @@ class GrammarRegistryTest {
     /** JSON Lines: its own grammar, which includes JSON's, so every line is coloured as a JSON value. */
     @Test
     void jsonLinesFilesColourEachLineAsJson() {
-        for (String file : java.util.List.of("events.jsonl", "log.ndjson", "data.jsonlines")) {
+        for (String file : List.of("events.jsonl", "log.ndjson", "data.jsonlines")) {
             assertNotNull(GrammarRegistry.shared().forFileName(file), file);
-            org.junit.jupiter.api.Assertions.assertEquals(
+            Assertions.assertEquals(
                     "source.json.lines",
                     GrammarRegistry.shared().forFileName(file).getScopeName(),
                     file);
         }
         var jsonl = GrammarRegistry.shared().forLanguageName("jsonl");
         assertNotNull(jsonl);
-        var first = jsonl.tokenizeLine("{\"a\": 1}", null, java.time.Duration.ZERO);
-        var second = jsonl.tokenizeLine("[true, \"x\"]", first.getRuleStack(), java.time.Duration.ZERO);
+        var first = jsonl.tokenizeLine("{\"a\": 1}", null, Duration.ZERO);
+        var second = jsonl.tokenizeLine("[true, \"x\"]", first.getRuleStack(), Duration.ZERO);
         assertTrue(
-                java.util.Arrays.stream(first.getTokens())
+                Arrays.stream(first.getTokens())
                         .anyMatch(t -> t.getScopes().contains("support.type.property-name.json")),
-                java.util.Arrays.toString(first.getTokens()));
+                Arrays.toString(first.getTokens()));
         assertTrue(
-                java.util.Arrays.stream(second.getTokens())
-                        .anyMatch(t -> t.getScopes().contains("constant.language.json")),
-                java.util.Arrays.toString(second.getTokens()));
+                Arrays.stream(second.getTokens()).anyMatch(t -> t.getScopes().contains("constant.language.json")),
+                Arrays.toString(second.getTokens()));
     }
 }

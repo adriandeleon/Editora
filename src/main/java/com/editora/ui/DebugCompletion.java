@@ -3,12 +3,16 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
+import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
+import javafx.beans.value.ObservableValue;
 import javafx.event.EventHandler;
 import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
@@ -22,6 +26,7 @@ import com.editora.completion.CompletionIconKind;
 import com.editora.dap.DapModels;
 import com.editora.editor.ControlNames;
 import com.editora.editor.completion.CompletionPopup;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -49,9 +54,9 @@ final class DebugCompletion {
 
     /** The field completed in: a plain {@link TextField} or an expression {@link org.fxmisc.richtext.CodeArea}. */
     interface Input {
-        javafx.scene.Node node();
+        Node node();
 
-        javafx.beans.value.ObservableValue<String> textProperty();
+        ObservableValue<String> textProperty();
 
         String text();
 
@@ -65,7 +70,7 @@ final class DebugCompletion {
     }
 
     private final Input field;
-    private final javafx.scene.Node node;
+    private final Node node;
     private final Source source;
     private final CompletionPopup popup = new CompletionPopup();
     private final Tooltip note = ControlNames.tooltip();
@@ -80,13 +85,13 @@ final class DebugCompletion {
     private final EventHandler<KeyEvent> keys = this::onKey;
 
     /** How long typing must pause before the adapter is asked again. */
-    static final javafx.util.Duration ASK_PAUSE = javafx.util.Duration.millis(120);
+    static final Duration ASK_PAUSE = Duration.millis(120);
 
-    private final javafx.animation.PauseTransition askPause = new javafx.animation.PauseTransition(ASK_PAUSE);
+    private final PauseTransition askPause = new PauseTransition(ASK_PAUSE);
 
     /** Asks now if a question is waiting for typing to pause. For tests, which do not wait. */
     void askPendingNow() {
-        if (askPause.getStatus() == javafx.animation.Animation.Status.RUNNING) {
+        if (askPause.getStatus() == Animation.Status.RUNNING) {
             askPause.stop();
             ask(false);
         }
@@ -126,7 +131,7 @@ final class DebugCompletion {
     }
 
     /** Adds completion to an expression {@code area}. */
-    static DebugCompletion attach(org.fxmisc.richtext.CodeArea area, Source source) {
+    static DebugCompletion attach(CodeArea area, Source source) {
         return attach(codeAreaInput(area), source);
     }
 
@@ -137,19 +142,19 @@ final class DebugCompletion {
     }
 
     /** The completion attached to {@code field}, or null. */
-    static @Nullable DebugCompletion of(javafx.scene.Node field) {
+    static @Nullable DebugCompletion of(Node field) {
         return field.getProperties().get(DebugCompletion.class) instanceof DebugCompletion c ? c : null;
     }
 
     private static Input textFieldInput(TextField field) {
         return new Input() {
             @Override
-            public javafx.scene.Node node() {
+            public Node node() {
                 return field;
             }
 
             @Override
-            public javafx.beans.value.ObservableValue<String> textProperty() {
+            public ObservableValue<String> textProperty() {
                 return field.textProperty();
             }
 
@@ -186,15 +191,15 @@ final class DebugCompletion {
         };
     }
 
-    private static Input codeAreaInput(org.fxmisc.richtext.CodeArea area) {
+    private static Input codeAreaInput(CodeArea area) {
         return new Input() {
             @Override
-            public javafx.scene.Node node() {
+            public Node node() {
                 return area;
             }
 
             @Override
-            public javafx.beans.value.ObservableValue<String> textProperty() {
+            public ObservableValue<String> textProperty() {
                 return area.textProperty();
             }
 
@@ -315,7 +320,7 @@ final class DebugCompletion {
         List<DapModels.CompletionTarget> sorted = new ArrayList<>(targets);
         // The adapter's relevance first (java-debug: locals before members before types), then by name.
         sorted.sort(Comparator.comparing((DapModels.CompletionTarget t) -> t.sortText() == null ? "" : t.sortText())
-                .thenComparing(t -> t.label().toLowerCase(java.util.Locale.ROOT)));
+                .thenComparing(t -> t.label().toLowerCase(Locale.ROOT)));
         List<Completion> out = new ArrayList<>();
         for (DapModels.CompletionTarget t : sorted) {
             DebugCompletionText.Shown shown = DebugCompletionText.shown(t.label());

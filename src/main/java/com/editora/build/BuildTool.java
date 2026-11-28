@@ -1,18 +1,27 @@
 package com.editora.build;
 
+import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.editora.config.Settings;
 import com.editora.maven.MavenPluginGoals;
+import com.editora.maven.MavenReactor;
+import com.editora.maven.PomInheritance;
 import com.editora.maven.PomModel;
+import com.editora.perf.Looked;
+import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -48,7 +57,7 @@ public enum BuildTool {
         public Detected parse(Path root, @Nullable Path projectRoot) throws Exception {
             // The pom merged with its on-disk parents (profiles and plugins are declared once in the parent of
             // a multi-module build); the walk never leaves the open project.
-            PomModel model = com.editora.maven.PomInheritance.effective(root.resolve("pom.xml"), projectRoot);
+            PomModel model = PomInheritance.effective(root.resolve("pom.xml"), projectRoot);
             // Local repository only, and best-effort: a plugin that isn't downloaded yet simply contributes
             // no goal group. Never let that sink the detection — the lifecycle/profile sections don't need it.
             List<MavenPluginGoals.Descriptor> goals;
@@ -63,18 +72,17 @@ public enum BuildTool {
             }
             // A module of a multi-module build gets the "build from the reactor root" toggle. The walk stops at
             // the open project (never a folder the user did not open), and the root must list the module.
-            com.editora.maven.MavenReactor.Reactor reactor = com.editora.maven.MavenReactor.describe(
+            MavenReactor.Reactor reactor = MavenReactor.describe(
                     root, projectRoot, dir -> Files.isRegularFile(dir.resolve("pom.xml")), BuildTool::readOrNull);
-            boolean local = com.editora.process.ExecTargets.runsHere(root);
+            boolean local = ExecTargets.runsHere(root);
             String rootPomOnTarget = reactor == null
                     ? null
-                    : com.editora.process.ExecTargets.forPath(root)
+                    : ExecTargets.forPath(root)
                             .toTargetPath(reactor.rootPom().toAbsolutePath().normalize());
             // Profiles ~/.m2/settings.xml activates are on regardless of -P; the tree shows them locked. A
             // remote build reads its host's settings, which this machine cannot see.
-            java.util.Set<String> settingsActive = local
-                    ? new java.util.LinkedHashSet<>(MavenPluginGoals.activeProfiles(userHome()))
-                    : java.util.Set.of();
+            Set<String> settingsActive =
+                    local ? new LinkedHashSet<>(MavenPluginGoals.activeProfiles(userHome())) : Set.of();
             MavenActionsProvider.Extras extras = new MavenActionsProvider.Extras(managed, settingsActive, !local);
             return new Detected(
                     new MavenActionsProvider(model, goals, reactor, rootPomOnTarget, extras), model.artifactId());
@@ -488,7 +496,7 @@ public enum BuildTool {
     private static @Nullable String readOrNull(Path file) {
         try {
             return Files.isRegularFile(file) ? Files.readString(file) : null;
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }
@@ -639,14 +647,14 @@ public enum BuildTool {
         if (wrapper == null) {
             return List.of();
         }
-        isWindows = isWindows && com.editora.process.ExecTargets.runsHere(root);
+        isWindows = isWindows && ExecTargets.runsHere(root);
         // "./mvnw" only names the wrapper when it sits in the working directory; one found in an ancestor is
         // launched by its absolute path (the build still runs in `root`, which is what selects the module),
         // as the machine the build runs on names it.
         boolean inRoot = root.toAbsolutePath().normalize().equals(wrapper.getParent());
         return List.of(
                 isWindows || !inRoot
-                        ? com.editora.process.ExecTargets.forPath(root)
+                        ? ExecTargets.forPath(root)
                                 .toTargetPath(wrapper.toAbsolutePath().normalize())
                         : "./" + unixName);
     }
@@ -671,13 +679,13 @@ public enum BuildTool {
      * The wrapper lookups: made off the FX thread by detection and by a build's or a launch's plan, answered from
      * memory on it — the tasks tree's header, the Settings row, a build before a launch (PERF-01, Pauta 6.2.0).
      */
-    private static final com.editora.perf.Looked<WrapperKey, Path> WRAPPERS = new com.editora.perf.Looked<>(
+    private static final Looked<WrapperKey, Path> WRAPPERS = new Looked<>(
             "BuildTool.wrapperFile",
             k -> lookWrapperFile(k.root(), k.projectRoot(), k.isWindows(), k.unixName(), k.windowsName()));
 
     private static @Nullable Path lookWrapperFile(
             Path root, @Nullable Path projectRoot, boolean isWindows, String unixName, String windowsName) {
-        if (!com.editora.process.ExecTargets.runsHere(root)) {
+        if (!ExecTargets.runsHere(root)) {
             isWindows = false; // a remote host, a container, WSL: POSIX, whatever this machine is
         }
         Path start = root.toAbsolutePath().normalize();
@@ -699,7 +707,7 @@ public enum BuildTool {
     }
 
     private static boolean isLocal(Path path) {
-        return path.getFileSystem() == java.nio.file.FileSystems.getDefault();
+        return path.getFileSystem() == FileSystems.getDefault();
     }
 
     /**
@@ -712,10 +720,10 @@ public enum BuildTool {
         }
         try {
             var permissions = Files.getPosixFilePermissions(wrapper);
-            return permissions.contains(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE)
-                    || permissions.contains(java.nio.file.attribute.PosixFilePermission.GROUP_EXECUTE)
-                    || permissions.contains(java.nio.file.attribute.PosixFilePermission.OTHERS_EXECUTE);
-        } catch (java.io.IOException | RuntimeException unknown) {
+            return permissions.contains(PosixFilePermission.OWNER_EXECUTE)
+                    || permissions.contains(PosixFilePermission.GROUP_EXECUTE)
+                    || permissions.contains(PosixFilePermission.OTHERS_EXECUTE);
+        } catch (IOException | RuntimeException unknown) {
             return false;
         }
     }
@@ -736,15 +744,15 @@ public enum BuildTool {
      * {@link #npmManager} by folder: looked at off the FX thread by detection, a build's or a launch's plan
      * ({@code warmTrust} asks {@code NPM.executable}), answered from memory on it (PERF-01, Pauta 6.2.0).
      */
-    private static final com.editora.perf.Looked<NpmKey, NpmPackageManager.Detection> NPM_MANAGERS =
-            new com.editora.perf.Looked<>("BuildTool.npmManager", k -> npmManagerNow(k.root(), k.projectRoot()));
+    private static final Looked<NpmKey, NpmPackageManager.Detection> NPM_MANAGERS =
+            new Looked<>("BuildTool.npmManager", k -> npmManagerNow(k.root(), k.projectRoot()));
 
     private static NpmPackageManager.Detection npmManagerNow(Path root, @Nullable Path projectRoot) {
         return NpmPackageManager.detect(root, projectRoot, userHome(), Files::exists, p -> {
             try {
-                return Files.isRegularFile(p) ? java.util.Optional.of(Files.readString(p)) : java.util.Optional.empty();
-            } catch (java.io.IOException | RuntimeException e) {
-                return java.util.Optional.empty();
+                return Files.isRegularFile(p) ? Optional.of(Files.readString(p)) : Optional.empty();
+            } catch (IOException | RuntimeException e) {
+                return Optional.empty();
             }
         });
     }

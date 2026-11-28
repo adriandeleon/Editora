@@ -1,15 +1,22 @@
 package com.editora.ui;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.WeakHashMap;
+
 import javafx.application.Platform;
+import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.input.Clipboard;
 import javafx.scene.layout.Region;
 
+import com.editora.AppInfo;
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.perf.AfterFirstPaint;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -28,7 +35,7 @@ final class WindowToolbar {
     ProjectCombo toolbarProjectCombo;
     Region projectToolbarGap;
     /** Id → the existing toolbar widget for each customizable item; built on first use. */
-    private java.util.@Nullable Map<String, javafx.scene.Node> toolbarBaseWidgets;
+    private java.util.@Nullable Map<String, Node> toolbarBaseWidgets;
 
     WindowToolbar(MainController mc) {
         this.mc = mc;
@@ -105,7 +112,7 @@ final class WindowToolbar {
         // Simple UI mode or by disabling Projects. Measured after the first layout pass (skin + CSS applied),
         // and again after a UI zoom change, which gives the combo another height.
         if (mc.toolbarRow != null) {
-            com.editora.editor.UiZoom.follow(mc.toolbarRow, () -> Platform.runLater(this::stabilizeToolbarHeight));
+            UiZoom.follow(mc.toolbarRow, () -> Platform.runLater(this::stabilizeToolbarHeight));
         } else {
             Platform.runLater(this::stabilizeToolbarHeight);
         }
@@ -127,7 +134,7 @@ final class WindowToolbar {
         if (comboH <= 0) {
             return;
         }
-        javafx.geometry.Insets in = mc.toolbarTail.getInsets();
+        Insets in = mc.toolbarTail.getInsets();
         // The row, not the ToolBar: the combo lives in the tail now, so the ToolBar's own height no longer
         // moves when it is hidden — the row's does.
         mc.toolbarRow.setMinHeight(Math.ceil(comboH + in.getTop() + in.getBottom()));
@@ -169,10 +176,10 @@ final class WindowToolbar {
 
         // Snapshot badge when the pom carries -SNAPSHOT, i.e. this was built off master between
         // releases rather than from a release tag — so a test build is obvious without opening About.
-        if (com.editora.AppInfo.isSnapshot()) {
+        if (AppInfo.isSnapshot()) {
             Label snapshotBadge = new Label(tr("badge.snapshot"));
             snapshotBadge.getStyleClass().add("snapshot-badge");
-            ControlNames.tip(snapshotBadge, tr("badge.snapshot.tip", com.editora.AppInfo.VERSION));
+            ControlNames.tip(snapshotBadge, tr("badge.snapshot.tip", AppInfo.VERSION));
             items.addAll(toolbarGap(14), snapshotBadge);
         }
 
@@ -196,9 +203,9 @@ final class WindowToolbar {
     }
 
     /** Id → the existing {@code @FXML} toolbar widget backing each default/special customizable item. */
-    java.util.Map<String, javafx.scene.Node> toolbarBaseWidgets() {
+    Map<String, Node> toolbarBaseWidgets() {
         if (toolbarBaseWidgets == null) {
-            java.util.Map<String, javafx.scene.Node> m = new java.util.HashMap<>();
+            Map<String, Node> m = new HashMap<>();
             m.put("file.new", mc.newButton);
             m.put("template.new", mc.newFromTemplateButton);
             m.put("file.find", mc.openButton);
@@ -258,7 +265,7 @@ final class WindowToolbar {
     }
 
     /** The toolbar's buttons by the command each runs (weak: a rebuilt toolbar drops the buttons it replaces). */
-    private final java.util.Map<Button, String> commandButtons = new java.util.WeakHashMap<>();
+    private final Map<Button, String> commandButtons = new WeakHashMap<>();
 
     /** Records a toolbar button and its command, so that {@link #refreshCommandState} keeps its state. */
     void track(Button button, String commandId) {
@@ -279,7 +286,7 @@ final class WindowToolbar {
         }
         Chrome.PaletteGates gates = mc.paletteGates();
         Chrome.PaletteContext context = mc.paletteContext();
-        for (java.util.Map.Entry<Button, String> e : commandButtons.entrySet()) {
+        for (Map.Entry<Button, String> e : commandButtons.entrySet()) {
             Button button = e.getKey();
             if (!hasOwnState(button)) {
                 button.setDisable(!Chrome.paletteEnabled(e.getValue(), gates, context));
@@ -368,6 +375,6 @@ final class WindowToolbar {
 
     /** {@link #refreshPasteState} after the first painted frame, once however many restored shells land. */
     void schedulePasteStateRefresh() {
-        com.editora.perf.AfterFirstPaint.runOnce(pasteRefreshKey, this::refreshPasteState);
+        AfterFirstPaint.runOnce(pasteRefreshKey, this::refreshPasteState);
     }
 }

@@ -1,5 +1,6 @@
 package com.editora.markdown;
 
+import java.util.HashSet;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -70,7 +71,7 @@ class MarkdownLintConfigTest {
 
     @Test
     void entriesApplyInOrderOnTopOfAnInheritedState() {
-        Set<String> state = new java.util.HashSet<>(Set.of("MD034", "MD040"));
+        Set<String> state = new HashSet<>(Set.of("MD034", "MD040"));
         MarkdownLintConfig.apply(MarkdownLintConfig.parse("{\"MD034\": true, \"MD009\": false}"), state);
         assertEquals(Set.of("MD040", "MD009"), state);
         MarkdownLintConfig.apply(MarkdownLintConfig.parse("{\"default\": true}"), state);
@@ -82,7 +83,7 @@ class MarkdownLintConfigTest {
         var yaml = MarkdownLintConfig.parseFile(
                 ".markdownlint.yaml", "# c\ndefault: true\nMD009: false\nline-length: false\n");
         assertTrue(yaml.valid());
-        Set<String> off = new java.util.HashSet<>();
+        Set<String> off = new HashSet<>();
         MarkdownLintConfig.apply(yaml, off);
         assertEquals(Set.of("MD009", "MD013"), off);
 
@@ -140,8 +141,8 @@ class MarkdownLintConfigTest {
 
     @Test
     void rulesSwitchedOnByNameAreRemembered() {
-        Set<String> off = new java.util.HashSet<>();
-        Set<String> on = new java.util.HashSet<>();
+        Set<String> off = new HashSet<>();
+        Set<String> on = new HashSet<>();
         MarkdownLintConfig.apply(
                 MarkdownLintConfig.parse("{\"default\": true, \"MD034\": true, \"MD009\": {\"br_spaces\": 2},"
                         + " \"MD040\": \"error\", \"MD012\": false, \"MD010\": true, \"no-hard-tabs\": false}"),
@@ -177,7 +178,7 @@ class MarkdownLintConfigTest {
     // --- second gap pass: switching a rule off in YAML and cli2 configs ------------------------------------------
 
     private static Set<String> offAfter(String fileName, String edited) {
-        Set<String> off = new java.util.HashSet<>();
+        Set<String> off = new HashSet<>();
         MarkdownLintConfig.apply(MarkdownLintConfig.parseFile(fileName, edited), off);
         return off;
     }

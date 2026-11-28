@@ -1,6 +1,8 @@
 package com.editora.ui;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -236,7 +238,7 @@ final class DebugMemoryView extends VBox {
     static byte @Nullable [] parseBytes(String text) {
         String t = text.strip();
         if (t.length() >= 2 && t.startsWith("\"") && t.endsWith("\"")) {
-            byte[] bytes = t.substring(1, t.length() - 1).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] bytes = t.substring(1, t.length() - 1).getBytes(StandardCharsets.UTF_8);
             return bytes.length == 0 ? null : bytes;
         }
         StringBuilder digits = new StringBuilder();
@@ -278,6 +280,6 @@ final class DebugMemoryView extends VBox {
                 last = i;
             }
         }
-        return first < 0 ? null : new Edit(from + first, java.util.Arrays.copyOfRange(typed, first, last + 1));
+        return first < 0 ? null : new Edit(from + first, Arrays.copyOfRange(typed, first, last + 1));
     }
 }

@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
+import javafx.scene.control.Label;
+
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.Bookmark;
@@ -127,7 +129,7 @@ class RemovalUndoWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 

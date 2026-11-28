@@ -19,7 +19,7 @@ class LatestVersionsTest {
                 new Source(Registry.NPM, "pyright"),
                 LatestVersions.forServer("python").orElseThrow());
         for (String web : List.of("json", "html", "css")) {
-            // one pinned npm package serves the three (HTML review A12): an Editora release adopts its new versions
+            // one pinned npm package serves the three: an Editora release adopts its new versions
             assertTrue(LatestVersions.forServer(web).isEmpty(), web);
         }
         assertEquals(Registry.GO, LatestVersions.forServer("go").orElseThrow().registry());

@@ -8,6 +8,8 @@ import javafx.scene.control.MenuItem;
 
 import com.editora.config.Breakpoint;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.debug.LineFunctions;
 
 import static com.editora.i18n.Messages.tr;
@@ -121,14 +123,13 @@ final class LambdaBreakpoints {
         var mgr = b.getBreakpointManager();
         CheckMenuItem onLine = new CheckMenuItem(tr("debug.gutter.stopOnLine"));
         onLine.setSelected(bp.stopsOnLine());
-        com.editora.editor.RowReasons.when(
-                onLine, bp.hasLambdas(), "row.unavailable.mustStopOnLine"); // it has to stop somewhere
+        RowReasons.when(onLine, bp.hasLambdas(), "row.unavailable.mustStopOnLine"); // it has to stop somewhere
         onLine.setOnAction(ev -> {
             // As the menu's other rows: the caret goes to the line, and the command for the breakpoint there runs.
             b.getFocusedArea().moveTo(line, 0);
             toggleStopOnLineAtCaret(b);
         });
-        com.editora.editor.MenuChords.tag(onLine, "debug.toggleStopOnLine");
+        MenuChords.tag(onLine, "debug.toggleStopOnLine");
         items.add(onLine);
         for (int i = 0; i < found.size(); i++) {
             int number = i + 1;

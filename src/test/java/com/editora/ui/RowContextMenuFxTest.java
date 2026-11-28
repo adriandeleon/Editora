@@ -3,8 +3,11 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.ListCell;
@@ -78,7 +81,7 @@ class RowContextMenuFxTest {
         return tree;
     }
 
-    private static void show(javafx.scene.Parent root) {
+    private static void show(Parent root) {
         Stage stage = new Stage();
         stage.setScene(new Scene(root, 300, 300));
         stage.show();
@@ -163,7 +166,7 @@ class RowContextMenuFxTest {
     }
 
     private static ListCell<?> cellOf(ListView<?> list, int index) {
-        for (javafx.scene.Node node : list.lookupAll(".list-cell")) {
+        for (Node node : list.lookupAll(".list-cell")) {
             if (node instanceof ListCell<?> cell && cell.getIndex() == index && !cell.isEmpty()) {
                 return cell;
             }
@@ -249,7 +252,7 @@ class RowContextMenuFxTest {
         FxTestSupport.runOnFx(() -> {
             TableView<String> table = new TableView<>();
             TableColumn<String, String> name = new TableColumn<>("Name");
-            name.setCellValueFactory(c -> new javafx.beans.property.ReadOnlyStringWrapper(c.getValue()));
+            name.setCellValueFactory(c -> new ReadOnlyStringWrapper(c.getValue()));
             table.getColumns().add(name);
             table.getItems().addAll("one", "two", "three");
             table.setRowFactory(v -> {

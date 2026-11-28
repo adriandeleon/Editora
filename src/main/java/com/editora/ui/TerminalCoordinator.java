@@ -2,26 +2,43 @@ package com.editora.ui;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.Tab;
+import javafx.scene.layout.VBox;
+import javafx.stage.Window;
 
+import com.editora.Os;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
+import com.editora.editor.MenuChords;
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRegistry;
+import com.editora.process.ProcessRunner;
 import com.editora.process.TerminalChannel;
 import com.editora.process.TerminalSpec;
 import com.editora.terminal.ChannelConnector;
 import com.editora.terminal.LinkActions;
 import com.editora.terminal.LocalPtyConnector;
 import com.editora.terminal.LocalShell;
+import com.editora.terminal.ProgramRun;
 import com.editora.terminal.RunningProgram;
 import com.editora.terminal.ShellIntegration;
 import com.editora.terminal.TerminalConnector;
@@ -29,6 +46,7 @@ import com.editora.terminal.TerminalCursor;
 import com.editora.terminal.TerminalPalette;
 import com.editora.terminal.TerminalPalettes;
 import com.editora.terminal.TerminalThemes;
+import com.editora.terminal.TerminalView;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -77,7 +95,7 @@ final class TerminalCoordinator {
         void openEditorTab(TerminalEditorTab terminal);
 
         /** Removes an editor tab that shows a terminal. */
-        void closeEditorTab(javafx.scene.control.Tab tab);
+        void closeEditorTab(Tab tab);
 
         /** The selected editor tab when it shows a terminal, else null. */
         @Nullable
@@ -85,7 +103,7 @@ final class TerminalCoordinator {
     }
 
     /** The terminals shown in the editor, by their panel tab. */
-    private final java.util.Map<javafx.scene.control.Tab, TerminalEditorTab> inEditor = new java.util.LinkedHashMap<>();
+    private final Map<Tab, TerminalEditorTab> inEditor = new LinkedHashMap<>();
 
     private final CoordinatorHost host;
     private final Ops ops;
@@ -107,25 +125,24 @@ final class TerminalCoordinator {
             p.setMenuExtras(() -> {
                 MenuItem here = new MenuItem(tr("terminal.newHere"));
                 here.setOnAction(e -> p.newTerminalHere());
-                com.editora.editor.MenuChords.tag(here, "terminal.newHere");
+                MenuChords.tag(here, "terminal.newHere");
                 MenuItem find = new MenuItem(tr("terminal.menu.find"));
                 find.setOnAction(e -> p.find());
-                find.setAccelerator(
-                        com.editora.terminal.TerminalView.chord(com.editora.Os.isMac() ? "Meta+F" : "Ctrl+Shift+F"));
+                find.setAccelerator(TerminalView.chord(Os.isMac() ? "Meta+F" : "Ctrl+Shift+F"));
                 // That is the terminal's own fixed key. A chord the user gives the Find command replaces it.
-                com.editora.editor.MenuChords.tag(find, "terminal.find");
+                MenuChords.tag(find, "terminal.find");
                 return List.of(here, find);
             });
             p.setEditorHost(new TerminalPanel.EditorHost() {
                 @Override
-                public void open(javafx.scene.control.Tab tab) {
+                public void open(Tab tab) {
                     TerminalEditorTab shown = new TerminalEditorTab(tab, () -> p.focus(tab));
                     inEditor.put(tab, shown);
                     ops.openEditorTab(shown);
                 }
 
                 @Override
-                public void close(javafx.scene.control.Tab tab) {
+                public void close(Tab tab) {
                     TerminalEditorTab shown = inEditor.remove(tab);
                     if (shown != null && shown.editorTab() != null) {
                         ops.closeEditorTab(shown.editorTab());
@@ -133,9 +150,9 @@ final class TerminalCoordinator {
                 }
 
                 @Override
-                public boolean isShowing(javafx.scene.control.Tab tab) {
+                public boolean isShowing(Tab tab) {
                     TerminalEditorTab shown = inEditor.get(tab);
-                    javafx.scene.control.Tab editorTab = shown == null ? null : shown.editorTab();
+                    Tab editorTab = shown == null ? null : shown.editorTab();
                     if (editorTab == null || !editorTab.isSelected() || editorTab.getTabPane() == null) {
                         return false;
                     }
@@ -189,7 +206,7 @@ final class TerminalCoordinator {
         return panel;
     }
 
-    /** Whether a terminal is open: the commands that act on one are grayed in the palette without (ninth review EP4). */
+    /** Whether a terminal is open: the commands that act on one are grayed in the palette without. */
     boolean hasTerminals() {
         return panel != null && panel.hasAnyTerminals();
     }
@@ -263,7 +280,7 @@ final class TerminalCoordinator {
     /** {@code terminal.find}: the find bar over the selected terminal (opening the window, and a shell, if needed). */
     void find() {
         TerminalPanel shown = panel;
-        javafx.scene.control.Tab current = shown == null ? null : shown.currentTab();
+        Tab current = shown == null ? null : shown.currentTab();
         if (shown != null && current != null && shown.isInEditor(current)) {
             shown.find(current); // a terminal in the editor has the keyboard: its own find bar
             return;
@@ -282,7 +299,7 @@ final class TerminalCoordinator {
      */
     void moveToEditor() {
         TerminalPanel p = panel();
-        javafx.scene.control.Tab tab = p.activeTab();
+        Tab tab = p.activeTab();
         if (tab == null) {
             p.newTerminal();
             tab = p.activeTab();
@@ -301,7 +318,7 @@ final class TerminalCoordinator {
         if (panel == null) {
             return;
         }
-        javafx.scene.control.Tab tab = panel.currentTab();
+        Tab tab = panel.currentTab();
         if (tab == null || !panel.isInEditor(tab)) {
             TerminalEditorTab selected = ops.selectedEditorTerminal();
             tab = selected == null ? null : selected.terminal();
@@ -320,7 +337,7 @@ final class TerminalCoordinator {
 
     // A terminal in the editor was moved there by the panel, so the panel exists: panel() builds nothing below.
 
-    private void moveToToolWindow(javafx.scene.control.Tab tab) {
+    private void moveToToolWindow(Tab tab) {
         TerminalPanel p = panel();
         if (!p.isInEditor(tab)) {
             return;
@@ -377,7 +394,7 @@ final class TerminalCoordinator {
     }
 
     /** How long a window close waits for terminals on other machines to say whether they are busy. */
-    private static final java.time.Duration BUSY_REMOTE_WAIT = java.time.Duration.ofSeconds(2);
+    private static final Duration BUSY_REMOTE_WAIT = Duration.ofSeconds(2);
 
     /** This window's terminals that are running something (see {@link TerminalPanel#busyTabs}); empty when off. */
     List<String> busyTerminals() {
@@ -398,7 +415,7 @@ final class TerminalCoordinator {
     }
 
     /** One question listing every busy terminal; {@code action} names the button that ends them. */
-    static boolean confirmEndingTerminals(javafx.stage.Window owner, List<String> busy, String action) {
+    static boolean confirmEndingTerminals(Window owner, List<String> busy, String action) {
         return Confirm.ask(owner, endTerminalsQuestion(busy, action));
     }
 
@@ -484,8 +501,7 @@ final class TerminalCoordinator {
     }
 
     /** As above, with the shell-integration folder {@code integration} finds on the target (null for none). */
-    static TerminalConnector.Factory remoteShell(
-            Path directory, java.util.function.Function<ExecTarget, @Nullable String> integration) {
+    static TerminalConnector.Factory remoteShell(Path directory, Function<ExecTarget, @Nullable String> integration) {
         // Opened off the FX thread by the panel: a channel open on the host, and the first time the integration
         // scripts written there.
         return TerminalConnector.Factory.slow((columns, rows) -> {
@@ -497,7 +513,7 @@ final class TerminalCoordinator {
     }
 
     /** Integration folders already installed, by target id: installing asks the target, so it is asked once. */
-    private final java.util.Map<String, String> installed = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, String> installed = new ConcurrentHashMap<>();
 
     private @Nullable Path localIntegration;
 
@@ -549,7 +565,7 @@ final class TerminalCoordinator {
     }
 
     /** How long the "still running?" question may take on another machine before the tab closes without asking. */
-    private static final java.time.Duration REMOTE_PROGRAMS_TIMEOUT = java.time.Duration.ofSeconds(3);
+    private static final Duration REMOTE_PROGRAMS_TIMEOUT = Duration.ofSeconds(3);
 
     /**
      * What a shell elsewhere is running: its child processes' names, asked of its machine with one {@code ps} —
@@ -559,8 +575,7 @@ final class TerminalCoordinator {
         if (directory == null || pid == null || pid <= 0) {
             return List.of();
         }
-        var result = com.editora.process.ProcessRunner.run(
-                directory, REMOTE_PROGRAMS_TIMEOUT, List.of("/bin/sh", "-c", PROGRAMS_SCRIPT));
+        var result = ProcessRunner.run(directory, REMOTE_PROGRAMS_TIMEOUT, List.of("/bin/sh", "-c", PROGRAMS_SCRIPT));
         return result.ok() ? childrenOf(result.out(), pid) : List.of();
     }
 
@@ -574,7 +589,7 @@ final class TerminalCoordinator {
 
     /** {@code ps -A -o ppid=,comm=} output → the names of {@code pid}'s children, innermost-first order kept. Pure. */
     static List<String> childrenOf(String psOutput, long pid) {
-        List<String> names = new java.util.ArrayList<>();
+        List<String> names = new ArrayList<>();
         for (String line : psOutput.split("\\R")) {
             String[] f = line.strip().split("\\s+", 2);
             if (f.length == 2 && f[0].equals(Long.toString(pid))) {
@@ -631,7 +646,7 @@ final class TerminalCoordinator {
                 ProcessRegistry.track(connector.trackableProcess());
             } catch (RuntimeException e) {
                 // The shell is already running: losing the crash-time reap is better than losing the shell.
-                java.util.logging.Logger.getLogger(TerminalCoordinator.class.getName())
+                Logger.getLogger(TerminalCoordinator.class.getName())
                         .warning("terminal shell " + connector.pid() + " is not tracked: " + e);
             }
             return connector;
@@ -644,12 +659,8 @@ final class TerminalCoordinator {
      * builds them). {@code env} goes over the user's (here) or the login (there) environment; a null value unsets.
      * Opens the tool window. {@code onExit} gets the exit code on the FX thread, -1 when there was none.
      */
-    com.editora.terminal.ProgramRun runProgram(
-            String title,
-            @Nullable Path directory,
-            List<String> argv,
-            java.util.Map<String, String> env,
-            java.util.function.IntConsumer onExit)
+    ProgramRun runProgram(
+            String title, @Nullable Path directory, List<String> argv, Map<String, String> env, IntConsumer onExit)
             throws IOException {
         ops.showToolWindow();
         String program = argv.isEmpty() ? title : RunningProgram.displayName(argv.getFirst());
@@ -663,7 +674,7 @@ final class TerminalCoordinator {
      * cannot start ends its tab with the error, as one elsewhere does.
      */
     static TerminalConnector.Factory programConnector(
-            @Nullable Path directory, List<String> argv, java.util.Map<String, String> env) {
+            @Nullable Path directory, List<String> argv, Map<String, String> env) {
         ExecTarget remote = directory == null ? null : ExecTargets.forPath(directory);
         if (directory != null && remote != null && !remote.isLocal()) {
             return TerminalConnector.Factory.slow((columns, rows) -> {
@@ -678,7 +689,7 @@ final class TerminalCoordinator {
             try {
                 ProcessRegistry.track(connector.trackableProcess());
             } catch (RuntimeException e) {
-                java.util.logging.Logger.getLogger(TerminalCoordinator.class.getName())
+                Logger.getLogger(TerminalCoordinator.class.getName())
                         .warning("terminal program " + connector.pid() + " is not tracked: " + e);
             }
             return connector;
@@ -698,11 +709,9 @@ final class TerminalCoordinator {
         confirm.initOwner(host.window());
         confirm.setTitle(tr("terminal.paste.title"));
         confirm.setHeaderText(null);
-        javafx.scene.control.CheckBox dontAsk = new javafx.scene.control.CheckBox(tr("terminal.paste.dontAsk"));
+        CheckBox dontAsk = new CheckBox(tr("terminal.paste.dontAsk"));
         confirm.getDialogPane().setExpandableContent(null);
-        confirm.getDialogPane()
-                .setContent(new javafx.scene.layout.VBox(
-                        10, new javafx.scene.control.Label(tr("terminal.paste.lines", lines)), dontAsk));
+        confirm.getDialogPane().setContent(new VBox(10, new Label(tr("terminal.paste.lines", lines)), dontAsk));
         Dialogs.defaultTo(confirm, cancel); // it destroys nothing, so Paste is not red; Enter still keeps the text out
         boolean ok = Dialogs.showAndWait(confirm).orElse(cancel) == paste;
         if (ok && dontAsk.isSelected()) {

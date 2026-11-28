@@ -3,6 +3,7 @@ package com.editora.editops;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -252,7 +253,7 @@ public final class StringCase {
         return Character.isLetterOrDigit(c) || c == '_' || (dashes && c == '-');
     }
 
-    private static final java.util.Set<String> DASH_OPERATOR_LANGUAGES = java.util.Set.of(
+    private static final Set<String> DASH_OPERATOR_LANGUAGES = Set.of(
             "java",
             "c",
             "cpp",

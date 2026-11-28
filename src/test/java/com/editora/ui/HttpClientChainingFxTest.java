@@ -4,6 +4,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -97,8 +98,7 @@ class HttpClientChainingFxTest {
     /** Runs the request at {@code line} as the gutter ▶ does and waits for it to finish. */
     private HttpExchange runLine(EditorBuffer b, int line) throws Exception {
         FxTestSupport.runOnFx(() -> coordinator.runRequest(b, line));
-        FxTestSupport.awaitFxCondition(
-                () -> coordinator.idleForTest(b), "the run to finish", java.time.Duration.ofSeconds(30));
+        FxTestSupport.awaitFxCondition(() -> coordinator.idleForTest(b), "the run to finish", Duration.ofSeconds(30));
         FxTestSupport.drainFx();
         return FxTestSupport.callOnFx(() -> coordinator.panelForTest(b).getSelectedExchange());
     }

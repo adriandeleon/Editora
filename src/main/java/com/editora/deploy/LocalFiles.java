@@ -9,10 +9,13 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermission;
+import java.text.Normalizer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
@@ -60,7 +63,7 @@ public final class LocalFiles {
                 root,
                 Duration.ofMinutes(2),
                 List.of("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"),
-                java.util.Map.of());
+                Map.of());
         if (!result.ok() || result.outTruncated()) {
             return null;
         }
@@ -148,7 +151,7 @@ public final class LocalFiles {
         if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
             try {
                 return Files.getPosixFilePermissions(file, LinkOption.NOFOLLOW_LINKS)
-                        .contains(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE);
+                        .contains(PosixFilePermission.OWNER_EXECUTE);
             } catch (IOException | UnsupportedOperationException e) {
                 return false;
             }
@@ -169,7 +172,7 @@ public final class LocalFiles {
      * (macOS's tar does) and this machine may list it either way (HFS+, a Git index).
      */
     static String nfc(String name) {
-        return java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFC);
+        return Normalizer.normalize(name, Normalizer.Form.NFC);
     }
 
     /**

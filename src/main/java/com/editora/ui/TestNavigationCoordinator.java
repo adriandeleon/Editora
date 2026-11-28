@@ -1,17 +1,39 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
 import com.editora.build.BuildTool;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.LspManager;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.run.RunnerPaths;
+import com.editora.run.StackTraceLinks;
+import com.editora.search.SourceFileFinder;
+import com.editora.test.JavaTestScanner;
+import com.editora.test.PytestScanner;
+import com.editora.test.TestNode;
+import com.editora.test.TestRunRecognizer;
+import com.editora.test.TestSourceLocator;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -31,7 +53,7 @@ final class TestNavigationCoordinator {
 
         ToolWindowManager toolWindows();
 
-        com.editora.lsp.LspManager lspManager();
+        LspManager lspManager();
 
         ToolWindow testResultsToolWindow();
 
@@ -104,7 +126,7 @@ final class TestNavigationCoordinator {
             }
 
             @Override
-            public com.editora.config.Settings settings() {
+            public Settings settings() {
                 return host.config().getSettings();
             }
 
@@ -133,9 +155,8 @@ final class TestNavigationCoordinator {
             }
 
             @Override
-            public void openFrame(com.editora.test.TestNode node, Runnable fallback) {
-                com.editora.run.StackTraceLinks.Link frame =
-                        TestRunCoordinator.firstFrame(node.stackTrace(), node.sourceFileHint());
+            public void openFrame(TestNode node, Runnable fallback) {
+                StackTraceLinks.Link frame = TestRunCoordinator.firstFrame(node.stackTrace(), node.sourceFileHint());
                 if (frame == null) {
                     fallback.run();
                 } else {
@@ -166,7 +187,7 @@ final class TestNavigationCoordinator {
         }
 
         @Override
-        public com.editora.config.Settings settings() {
+        public Settings settings() {
             return host.config().getSettings();
         }
 
@@ -176,8 +197,8 @@ final class TestNavigationCoordinator {
         }
 
         @Override
-        public void openFrame(com.editora.test.TestNode node, Runnable fallback) {
-            com.editora.run.StackTraceLinks.Link frame = node.stackTrace() == null
+        public void openFrame(TestNode node, Runnable fallback) {
+            StackTraceLinks.Link frame = node.stackTrace() == null
                     ? null
                     : TestRunCoordinator.firstFrame(node.stackTrace(), node.sourceFileHint());
             if (frame == null) {
@@ -206,7 +227,7 @@ final class TestNavigationCoordinator {
         }
 
         @Override
-        public void openLink(com.editora.run.StackTraceLinks.Link link, Runnable fallback) {
+        public void openLink(StackTraceLinks.Link link, Runnable fallback) {
             openRunLink(link, fallback);
         }
     });
@@ -244,8 +265,8 @@ final class TestNavigationCoordinator {
     /** Runs the tests of a Python test file (Run File on {@code test_*.py}); false when it has none. */
     boolean runPythonTestFile(Path file, String text) {
         if (file == null
-                || !com.editora.test.PytestScanner.isTestFile(file.getFileName().toString())
-                || com.editora.test.PytestScanner.scan(text).isEmpty()) {
+                || !PytestScanner.isTestFile(file.getFileName().toString())
+                || PytestScanner.scan(text).isEmpty()) {
             return false;
         }
         pythonTests.run(file, text, null);
@@ -254,12 +275,12 @@ final class TestNavigationCoordinator {
 
     /** Whether {@code root} looks like a Python project (for {@code test.run} with no Python file in front). */
     static boolean looksLikePythonProject(@Nullable Path root) {
-        if (root == null || com.editora.vfs.Vfs.isRemote(root)) {
+        if (root == null || Vfs.isRemote(root)) {
             return false;
         }
         for (String marker :
                 List.of("pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini", "conftest.py")) {
-            if (java.nio.file.Files.isRegularFile(root.resolve(marker))) {
+            if (Files.isRegularFile(root.resolve(marker))) {
                 return true;
             }
         }
@@ -270,12 +291,12 @@ final class TestNavigationCoordinator {
      *  path opens directly; a Java frame resolves through its qualified class against the project's source
      *  roots; a bare file name resolves against the open tabs, then the run file's directory, then the
      *  active project root's top level. */
-    void openRunLink(com.editora.run.StackTraceLinks.Link link) {
+    void openRunLink(StackTraceLinks.Link link) {
         openRunLink(link, null);
     }
 
     /** As above; {@code onUnresolved} runs instead of the "file not found" status when nothing resolves. */
-    void openRunLink(com.editora.run.StackTraceLinks.Link link, @Nullable Runnable onUnresolved) {
+    void openRunLink(StackTraceLinks.Link link, @Nullable Runnable onUnresolved) {
         // Ask the Java server first when one is running (#744): it resolves the frame against the real
         // classpath, so it can place a frame inside a dependency or the JDK — which the local
         // regex + filesystem walk below can never do, because there is no such file in the project.
@@ -313,7 +334,7 @@ final class TestNavigationCoordinator {
      * {@code jdt://} answer is a library frame and opens as read-only class-file source (#665). Whether the file is
      * there is looked at off the FX thread (PERF-01, Pauta 6.2.0).
      */
-    void openResolvedFrame(Path anchor, String uri, com.editora.run.StackTraceLinks.Link link, Runnable otherwise) {
+    void openResolvedFrame(Path anchor, String uri, StackTraceLinks.Link link, Runnable otherwise) {
         if (uri.startsWith("jdt:")) {
             host.lspCoordinator().openLibraryFrame(anchor, uri, link.line() - 1);
             return;
@@ -330,15 +351,15 @@ final class TestNavigationCoordinator {
         }
         Path target = file;
         lookupRunner.accept(() -> {
-            com.editora.perf.BlockingSites.enter("TestNavigationCoordinator.openResolvedFrame");
+            BlockingSites.enter("TestNavigationCoordinator.openResolvedFrame");
             boolean there;
             try {
-                there = java.nio.file.Files.isRegularFile(target);
+                there = Files.isRegularFile(target);
             } catch (RuntimeException e) {
                 there = false;
             }
             boolean open = there;
-            com.editora.perf.OffFx.onFx(() -> {
+            OffFx.onFx(() -> {
                 if (open) {
                     host.openAndGoto(target, link.line() - 1, 0); // console lines are 1-based
                 } else {
@@ -348,7 +369,7 @@ final class TestNavigationCoordinator {
         });
     }
 
-    void openRunLinkLocally(com.editora.run.StackTraceLinks.Link link) {
+    void openRunLinkLocally(StackTraceLinks.Link link) {
         openRunLinkLocally(link, null);
     }
 
@@ -360,8 +381,8 @@ final class TestNavigationCoordinator {
      * {@code com/foo/Bar.java} is looked up under the project's source roots off the FX thread; the old
      * bare-name heuristics remain as the fallback for everything that is not such a frame.
      */
-    void openRunLinkLocally(com.editora.run.StackTraceLinks.Link link, @Nullable Runnable onUnresolved) {
-        String sourcePath = com.editora.run.StackTraceLinks.javaSourcePath(link);
+    void openRunLinkLocally(StackTraceLinks.Link link, @Nullable Runnable onUnresolved) {
+        String sourcePath = StackTraceLinks.javaSourcePath(link);
         Path open = sourcePath == null ? null : openFileEndingWith(sourcePath);
         if (open != null) {
             finishRunLink(link, open, onUnresolved);
@@ -380,8 +401,7 @@ final class TestNavigationCoordinator {
         });
     }
 
-    private void finishRunLink(
-            com.editora.run.StackTraceLinks.Link link, @Nullable Path resolved, @Nullable Runnable onUnresolved) {
+    private void finishRunLink(StackTraceLinks.Link link, @Nullable Path resolved, @Nullable Runnable onUnresolved) {
         if (resolved != null) {
             host.openAndGoto(resolved, link.line() - 1, Math.max(0, link.column() - 1)); // both printed 1-based
         } else if (onUnresolved != null) {
@@ -419,11 +439,10 @@ final class TestNavigationCoordinator {
     }
 
     /** Supersedes an in-flight navigation lookup: the latest double-click is the one the user means. */
-    private final java.util.concurrent.atomic.AtomicInteger navigationLookup =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private final AtomicInteger navigationLookup = new AtomicInteger();
 
     /** Test seam: how a blocking lookup is run off the FX thread. */
-    java.util.function.Consumer<Runnable> lookupRunner =
+    Consumer<Runnable> lookupRunner =
             task -> Thread.ofVirtual().name("source-locate").start(task);
 
     /**
@@ -433,17 +452,17 @@ final class TestNavigationCoordinator {
      * @param navigation a jump the user asked for: a newer one supersedes it, so two quick double-clicks do
      *     not land in whichever order the disk answers. False for a lookup something else is waiting on.
      */
-    void locateSource(String relPath, boolean navigation, java.util.function.Consumer<Path> onResult) {
+    void locateSource(String relPath, boolean navigation, Consumer<Path> onResult) {
         Path root = projectRoot();
         if (root == null) {
             onResult.accept(null);
             return;
         }
         int mine = navigation ? navigationLookup.incrementAndGet() : -1;
-        java.util.function.BooleanSupplier superseded = () -> navigation && mine != navigationLookup.get();
+        BooleanSupplier superseded = () -> navigation && mine != navigationLookup.get();
         lookupRunner.accept(() -> {
-            Path found = com.editora.search.SourceFileFinder.find(root, relPath, superseded);
-            javafx.application.Platform.runLater(() -> {
+            Path found = SourceFileFinder.find(root, relPath, superseded);
+            Platform.runLater(() -> {
                 if (!superseded.getAsBoolean()) {
                     onResult.accept(found);
                 }
@@ -456,12 +475,12 @@ final class TestNavigationCoordinator {
      * what the window knows (its project, open tabs, last run folder) is taken here, the stats run on a thread of
      * their own, and {@code onResult} gets the file, or null, on the FX thread.
      */
-    void resolveRunLinkFileAsync(String fileToken, java.util.function.Consumer<@Nullable Path> onResult) {
+    void resolveRunLinkFileAsync(String fileToken, Consumer<@Nullable Path> onResult) {
         RunLinkInputs inputs = runLinkInputs();
         lookupRunner.accept(() -> {
-            com.editora.perf.BlockingSites.enter("TestNavigationCoordinator.resolveRunLinkFile");
+            BlockingSites.enter("TestNavigationCoordinator.resolveRunLinkFile");
             Path found = resolveRunLinkOnDisk(fileToken, inputs);
-            com.editora.perf.OffFx.onFx(() -> onResult.accept(found));
+            OffFx.onFx(() -> onResult.accept(found));
         });
     }
 
@@ -492,7 +511,7 @@ final class TestNavigationCoordinator {
     static @Nullable Path resolveRunLinkOnDisk(String fileToken, RunLinkInputs in) {
         try {
             Path p = Path.of(fileToken);
-            if (p.isAbsolute() && java.nio.file.Files.isRegularFile(p)) {
+            if (p.isAbsolute() && Files.isRegularFile(p)) {
                 return p; // a genuinely local absolute path (a local run/build log)
             }
             // A CI log carries the *runner's* paths (absolute /home/runner/work/<r>/<r>/… or repo-relative),
@@ -501,9 +520,9 @@ final class TestNavigationCoordinator {
             // first (candidate 0), so local behaviour is unchanged.
             Path root = in.root(); // this window's project, not the window opened last
             if (root != null) {
-                for (String candidate : com.editora.run.RunnerPaths.candidates(fileToken)) {
+                for (String candidate : RunnerPaths.candidates(fileToken)) {
                     Path c = root.resolve(candidate);
-                    if (java.nio.file.Files.isRegularFile(c)) {
+                    if (Files.isRegularFile(c)) {
                         return c;
                     }
                 }
@@ -520,7 +539,7 @@ final class TestNavigationCoordinator {
             Path lastRunDir = in.lastRunDir();
             if (lastRunDir != null) {
                 Path sibling = lastRunDir.resolve(name);
-                if (java.nio.file.Files.isRegularFile(sibling)) {
+                if (Files.isRegularFile(sibling)) {
                     return sibling;
                 }
             }
@@ -533,7 +552,7 @@ final class TestNavigationCoordinator {
     }
 
     /** The build coordinator that owns {@code tool} (for the Test Results rerun/stop hooks). */
-    java.util.Optional<BuildCoordinator> buildCoordinatorFor(BuildTool tool) {
+    Optional<BuildCoordinator> buildCoordinatorFor(BuildTool tool) {
         return host.buildCoordinators().stream().filter(c -> c.tool() == tool).findFirst();
     }
 
@@ -546,20 +565,19 @@ final class TestNavigationCoordinator {
         }
         for (BuildCoordinator c : host.buildCoordinators()) {
             if (c.isEnabled() && c.isDetected()) {
-                c.runTask(com.editora.test.TestRunRecognizer.defaultTestTask(c.tool()), List.of());
+                c.runTask(TestRunRecognizer.defaultTestTask(c.tool()), List.of());
                 return;
             }
         }
         // The project's Python markers are looked at off the FX thread (PERF-01, Pauta 6.2.0).
         Path root = projectRoot();
-        com.editora.perf.OffFx.then(
-                "TestNavigationCoordinator.looksLikePythonProject", () -> looksLikePythonProject(root), python -> {
-                    if (Boolean.TRUE.equals(python.value())) {
-                        pythonTests.runAll(null);
-                    } else {
-                        host.setStatus(tr("status.testrunner.noBuildTool"));
-                    }
-                });
+        OffFx.then("TestNavigationCoordinator.looksLikePythonProject", () -> looksLikePythonProject(root), python -> {
+            if (Boolean.TRUE.equals(python.value())) {
+                pythonTests.runAll(null);
+            } else {
+                host.setStatus(tr("status.testrunner.noBuildTool"));
+            }
+        });
     }
 
     /** Whether a JVM build tool (Maven/Gradle) is detected + enabled — the JUnit test gutter's build-side gate. */
@@ -635,15 +653,15 @@ final class TestNavigationCoordinator {
     }
 
     /** jdtls's verdict on whether a path is a test source (#745); session-scoped, cleared on LSP restart. */
-    final Map<Path, Boolean> testFileByPath = new java.util.concurrent.ConcurrentHashMap<>();
+    final Map<Path, Boolean> testFileByPath = new ConcurrentHashMap<>();
 
     /** Gutter test ▶ / {@code test.runAtCaret}: run one class/method via the detected JVM build tool. */
-    void runSingleTest(com.editora.test.JavaTestScanner.TestTarget target) {
+    void runSingleTest(JavaTestScanner.TestTarget target) {
         runSingleTest(host.activeBuffer(), target);
     }
 
     /** As above, for a ▶ in {@code buffer}: a Python test runs through pytest (else unittest). */
-    void runSingleTest(@Nullable EditorBuffer buffer, com.editora.test.JavaTestScanner.TestTarget target) {
+    void runSingleTest(@Nullable EditorBuffer buffer, JavaTestScanner.TestTarget target) {
         if (buffer != null && buffer.isPython() && buffer.getPath() != null) {
             pythonTests.run(buffer.getPath(), buffer.getContent(), target);
             return;
@@ -655,9 +673,7 @@ final class TestNavigationCoordinator {
         for (BuildCoordinator c : host.buildCoordinators()) {
             if ((c.tool() == BuildTool.MAVEN || c.tool() == BuildTool.GRADLE) && c.isEnabled() && c.isDetected()) {
                 c.runTask(
-                        com.editora.test.TestRunRecognizer.singleTestTask(
-                                c.tool(), target.className(), target.methodName()),
-                        List.of());
+                        TestRunRecognizer.singleTestTask(c.tool(), target.className(), target.methodName()), List.of());
                 return;
             }
         }
@@ -676,7 +692,7 @@ final class TestNavigationCoordinator {
         if (!debug && !classLevel && host.runCoordinator().runTestAtCaret(b)) {
             return;
         }
-        // A live or starting debug launch: the same check as F5's — said, or asked about (review 3, A208).
+        // A live or starting debug launch: the same check as F5's — said, or asked about.
         if (debug
                 && host.debugCoordinator() != null
                 && !host.debugCoordinator().fileLaunch.clearToDebugTest()) {
@@ -688,7 +704,7 @@ final class TestNavigationCoordinator {
                 && host.debugCoordinator().python.debugPythonTestAtCaret(b, classLevel)) {
             return;
         }
-        // A JavaScript/TypeScript test file's test at the caret is debugged under node --test (review D7).
+        // A JavaScript/TypeScript test file's test at the caret is debugged under node --test.
         if (debug
                 && host.debugCoordinator() != null
                 && host.debugCoordinator().fileLaunch.debugJsTestAtCaret(b)) {
@@ -757,7 +773,7 @@ final class TestNavigationCoordinator {
 
     /** {@link #runTestAtCaret}'s JUnit test at the caret, after no Rust test was found there. */
     private void runJavaTestAtCaret(@Nullable EditorBuffer b, boolean classLevel, boolean debug) {
-        com.editora.test.JavaTestScanner.TestTarget target = b == null ? null : b.testTargetAtCaret(classLevel);
+        JavaTestScanner.TestTarget target = b == null ? null : b.testTargetAtCaret(classLevel);
         if (target == null) {
             host.setStatus(tr("status.testrunner.noTestAtCaret"));
             return;
@@ -770,10 +786,10 @@ final class TestNavigationCoordinator {
     }
 
     /** Editor context-menu path for a scanned JUnit class/method. */
-    void debugSingleTest(com.editora.test.JavaTestScanner.TestTarget target) {
+    void debugSingleTest(JavaTestScanner.TestTarget target) {
         if (host.debugCoordinator() != null
                 && !host.debugCoordinator().fileLaunch.clearToDebugTest()) {
-            return; // the editor menu's Debug Test: F5's check (review 3, A208)
+            return; // the editor menu's Debug Test: F5's check
         }
         // A pytest test's ▶ (its editor-menu Debug Test): debugpy runs it under pytest (Fixer D's hunk).
         EditorBuffer b = host.activeBuffer();
@@ -814,8 +830,8 @@ final class TestNavigationCoordinator {
      * name-based lookup every passing test gets is used instead; a failed test used to stop at "file not
      * found" there.
      */
-    void jumpToTestSource(com.editora.test.TestNode node, @Nullable BuildTool tool) {
-        com.editora.run.StackTraceLinks.Link frame = node.stackTrace() == null
+    void jumpToTestSource(TestNode node, @Nullable BuildTool tool) {
+        StackTraceLinks.Link frame = node.stackTrace() == null
                 ? null
                 : TestRunCoordinator.firstFrame(node.stackTrace(), node.sourceFileHint());
         if (frame != null) {
@@ -826,10 +842,9 @@ final class TestNavigationCoordinator {
     }
 
     /** Opens the test's source file (found by its class name) and jumps to the method once it has loaded. */
-    private void jumpToTestByName(com.editora.test.TestNode node, @Nullable BuildTool tool) {
+    private void jumpToTestByName(TestNode node, @Nullable BuildTool tool) {
         String className = node.className();
-        String hint =
-                className == null || tool == null ? null : com.editora.test.TestSourceLocator.pathHint(className, tool);
+        String hint = className == null || tool == null ? null : TestSourceLocator.pathHint(className, tool);
         if (hint == null) {
             host.setStatus(tr("status.testrunner.noSource", node.displayName()));
             return;
@@ -855,7 +870,7 @@ final class TestNavigationCoordinator {
      * tab of that class, then the project's source roots and — off the FX thread — a pruned walk of the
      * project, then the bare-name heuristics. Reports the file, or null, on the FX thread.
      */
-    void resolveTestSource(String pathHint, boolean navigation, java.util.function.Consumer<Path> onResult) {
+    void resolveTestSource(String pathHint, boolean navigation, Consumer<Path> onResult) {
         Path open = openFileEndingWith(pathHint);
         if (open != null) {
             onResult.accept(open);
@@ -875,12 +890,12 @@ final class TestNavigationCoordinator {
      * The file a test-JVM debug attach should be anchored to: the test class's source, else the active
      * buffer's file. Never superseded by a navigation lookup — an attach is waiting on the answer.
      */
-    void resolveTestClassAnchor(String className, java.util.function.Consumer<Path> onResult) {
-        java.util.function.Consumer<Path> orActive = found -> {
+    void resolveTestClassAnchor(String className, Consumer<Path> onResult) {
+        Consumer<Path> orActive = found -> {
             EditorBuffer active = host.activeBuffer();
             onResult.accept(found != null ? found : active == null ? null : active.getPath());
         };
-        String hint = com.editora.test.TestSourceLocator.pathHint(className, BuildTool.MAVEN);
+        String hint = TestSourceLocator.pathHint(className, BuildTool.MAVEN);
         if (hint == null) {
             orActive.accept(null);
         } else {
@@ -892,13 +907,12 @@ final class TestNavigationCoordinator {
      * {@link #resolveTestSource} for a JVM test class's {@code .java} hint: when there is no such Java file, the
      * Kotlin one, then the Groovy one ({@code com/foo/BarTest.kt}); a JVM test class may be written in either.
      */
-    void resolveJvmTestSource(String javaHint, boolean navigation, java.util.function.Consumer<Path> onResult) {
+    void resolveJvmTestSource(String javaHint, boolean navigation, Consumer<Path> onResult) {
         resolveJvmTestSource(javaHint, 0, navigation, onResult);
     }
 
-    private void resolveJvmTestSource(
-            String javaHint, int next, boolean navigation, java.util.function.Consumer<Path> onResult) {
-        java.util.List<String> exts = com.editora.test.TestSourceLocator.JVM_SOURCE_EXTENSIONS;
+    private void resolveJvmTestSource(String javaHint, int next, boolean navigation, Consumer<Path> onResult) {
+        List<String> exts = TestSourceLocator.JVM_SOURCE_EXTENSIONS;
         String hint = !javaHint.endsWith(".java") || next == 0
                 ? javaHint
                 : javaHint.substring(0, javaHint.length() - ".java".length()) + exts.get(next);
@@ -918,7 +932,7 @@ final class TestNavigationCoordinator {
         if (buffer == null || methodName == null || methodName.isBlank()) {
             return;
         }
-        String name = com.editora.test.TestSourceLocator.filterMethodName(methodName);
+        String name = TestSourceLocator.filterMethodName(methodName);
         if (name == null) {
             return; // not reached: a method name stays one when filtered
         }
@@ -929,8 +943,7 @@ final class TestNavigationCoordinator {
             }
         }
         String text = buffer.getContent();
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b" + java.util.regex.Pattern.quote(name) + "\\b")
-                .matcher(text);
+        Matcher m = Pattern.compile("\\b" + Pattern.quote(name) + "\\b").matcher(text);
         if (!m.find()) {
             return;
         }

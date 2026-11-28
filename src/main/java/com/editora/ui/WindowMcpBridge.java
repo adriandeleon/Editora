@@ -1,18 +1,70 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
+import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
+import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
+import com.editora.config.HistoryRevision;
+import com.editora.config.PathKeys;
+import com.editora.config.ProjectReviewFile;
+import com.editora.config.ReviewComment;
+import com.editora.config.ReviewThread;
+import com.editora.config.TextAnchor;
+import com.editora.dap.DapModels;
+import com.editora.diff.DiffEngine;
+import com.editora.diff.DiffModels;
+import com.editora.editops.LineEndings;
 import com.editora.editor.EditorBuffer;
+import com.editora.git.GitService;
+import com.editora.git.GitStatus;
+import com.editora.history.HistoryService;
+import com.editora.lsp.LspManager;
+import com.editora.lsp.SymbolNode;
+import com.editora.mcp.McpBridge;
+import com.editora.review.ReviewAnchors;
+import com.editora.review.ReviewKeys;
+import com.editora.search.FileResult;
+import com.editora.search.LineMatch;
+import com.editora.search.SearchQuery;
+import com.editora.search.SearchService;
+import com.editora.test.TestCounts;
+import com.editora.test.TestNode;
+import com.editora.test.TestNodeKind;
+import com.editora.test.TestRun;
+import com.editora.test.TestStatus;
+import com.editora.text.LanguageRegistry;
+import com.editora.text.LspDiagnostic;
+import com.editora.todo.TodoComment;
+import com.editora.todo.TodoMatch;
+import com.editora.todo.TodoService;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /** Adapts MCP operations to the owning window. */
-final class WindowMcpBridge implements com.editora.mcp.McpBridge {
+final class WindowMcpBridge implements McpBridge {
     interface Host {
         WindowSessionCoordinator sessions();
 
@@ -26,7 +78,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         @Nullable
         Path projectRoot();
 
-        com.editora.lsp.LspManager lspManager();
+        LspManager lspManager();
 
         NavigationCoordinator navigation();
 
@@ -97,8 +149,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
          * Asks whether {@code agent} may run the command {@code title} ({@code id}); {@code answered} hears the
          * answer. Returns what closes the question when it is answered too late.
          */
-        default Runnable askToRun(
-                String id, String title, String agent, java.util.concurrent.CompletableFuture<CommandAnswer> answered) {
+        default Runnable askToRun(String id, String title, String agent, CompletableFuture<CommandAnswer> answered) {
             answered.complete(CommandAnswer.RUN);
             return () -> {};
         }
@@ -111,10 +162,10 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
                 EditorBuffer buffer,
                 String before,
                 String after,
-                com.editora.diff.DiffModels.DiffModel model,
+                DiffModels.DiffModel model,
                 @Nullable String why,
                 String agent,
-                java.util.concurrent.CompletableFuture<ProposalPane.Decision> decided);
+                CompletableFuture<ProposalPane.Decision> decided);
 
         /** The window's Local History; null for a host without one (a test's). */
         default @Nullable HistoryCoordinator historyCoordinator() {
@@ -144,7 +195,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
      * untitled buffer has no path); see {@link ServedText}. One record per window, not per client: MCP
      * requests carry no client identity here.
      */
-    private final ServedText served = new ServedText(new java.util.WeakHashMap<>());
+    private final ServedText served = new ServedText(new WeakHashMap<>());
 
     /** Why an MCP client may not read or edit an encrypted file's buffer. */
     static final String ENCRYPTED =
@@ -155,7 +206,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
      * not started when the wait ends is cancelled — a call answered with a timeout is not applied afterwards
      * — and the failure says which of the two it was (see {@link FxCall}).
      */
-    static <T> T mcpOnFx(java.util.function.Supplier<T> task) {
+    static <T> T mcpOnFx(Supplier<T> task) {
         try {
             return FxCall.call(task, FX_TIMEOUT_MILLIS);
         } catch (RuntimeException e) {
@@ -166,10 +217,10 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<OpenFile> listOpenFiles() {
+    public List<OpenFile> listOpenFiles() {
         return mcpOnFx(() -> {
             EditorBuffer active = host.activeBuffer();
-            java.util.List<OpenFile> out = new java.util.ArrayList<>();
+            List<OpenFile> out = new ArrayList<>();
             for (Tab tab : host.editorArea().tabs()) {
                 EditorBuffer b = host.bufferOf(tab);
                 if (b == null) {
@@ -179,8 +230,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
                         out.add(new OpenFile(
                                 placeholder.path().toString(),
                                 placeholder.title(),
-                                com.editora.text.LanguageRegistry.forFileName(
-                                        placeholder.path().toString()),
+                                LanguageRegistry.forFileName(placeholder.path().toString()),
                                 false,
                                 false));
                     }
@@ -198,9 +248,9 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.Map<String, Long> bufferStamps() {
+    public Map<String, Long> bufferStamps() {
         return mcpOnFx(() -> {
-            java.util.Map<String, Long> out = new java.util.TreeMap<>();
+            Map<String, Long> out = new TreeMap<>();
             for (Tab tab : host.editorArea().tabs()) {
                 EditorBuffer b = host.bufferOf(tab);
                 if (b == null) {
@@ -239,21 +289,21 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<Diagnostic> getDiagnostics(@Nullable String path) {
+    public List<Diagnostic> getDiagnostics(@Nullable String path) {
         return mcpOnFx(() -> {
             Path target = path != null
                     ? Path.of(path)
                     : (host.activeBuffer() == null ? null : host.activeBuffer().getPath());
             if (target == null) {
-                return java.util.List.<Diagnostic>of();
+                return List.<Diagnostic>of();
             }
             Path key = host.canonicalPath(target);
-            java.util.List<Diagnostic> out = new java.util.ArrayList<>();
+            List<Diagnostic> out = new ArrayList<>();
             for (var e : host.lspCoordinator().problems().entrySet()) {
-                if (!com.editora.config.PathKeys.samePath(host.canonicalPath(e.getKey()), key)) {
+                if (!PathKeys.samePath(host.canonicalPath(e.getKey()), key)) {
                     continue;
                 }
-                for (com.editora.text.LspDiagnostic d : e.getValue()) {
+                for (LspDiagnostic d : e.getValue()) {
                     out.add(new Diagnostic(
                             d.startLine() + 1, d.startCol() + 1, d.severity().name(), d.message(), d.origin()));
                 }
@@ -263,13 +313,11 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<SearchMatch> findInFiles(
-            String query, boolean caseSensitive, boolean regex, boolean wholeWord) {
-        com.editora.search.SearchQuery q = new com.editora.search.SearchQuery(query, caseSensitive, regex, wholeWord);
-        java.util.concurrent.CompletableFuture<com.editora.search.SearchService.Outcome> fut =
-                new java.util.concurrent.CompletableFuture<>();
-        javafx.application.Platform.runLater(() -> {
-            java.util.Map<Path, String> open = new java.util.HashMap<>();
+    public List<SearchMatch> findInFiles(String query, boolean caseSensitive, boolean regex, boolean wholeWord) {
+        SearchQuery q = new SearchQuery(query, caseSensitive, regex, wholeWord);
+        CompletableFuture<SearchService.Outcome> fut = new CompletableFuture<>();
+        Platform.runLater(() -> {
+            Map<Path, String> open = new HashMap<>();
             for (Tab tab : host.editorArea().tabs()) {
                 EditorBuffer b = host.bufferOf(tab);
                 if (b != null && b.getPath() != null && !b.encryption().isEncrypted()) {
@@ -283,15 +331,15 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
             // second, parallel MCP call) and then wait out the timeout for an answer nobody will send.
             host.searchCoordinator().service().searchDetached(q, root, open, fut::complete, () -> fut.cancel(false));
         });
-        com.editora.search.SearchService.Outcome outcome;
+        SearchService.Outcome outcome;
         try {
-            outcome = fut.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            outcome = fut.get(20, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
-        java.util.List<SearchMatch> out = new java.util.ArrayList<>();
-        for (com.editora.search.FileResult fr : outcome.files()) {
-            for (com.editora.search.LineMatch lm : fr.matches()) {
+        List<SearchMatch> out = new ArrayList<>();
+        for (FileResult fr : outcome.files()) {
+            for (LineMatch lm : fr.matches()) {
                 out.add(new SearchMatch(fr.file().toString(), lm.line(), lm.col(), lm.lineText()));
             }
         }
@@ -299,10 +347,10 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<CommandInfo> listCommands() {
+    public List<CommandInfo> listCommands() {
         return mcpOnFx(() -> {
-            java.util.List<CommandInfo> out = new java.util.ArrayList<>();
-            for (com.editora.command.Command c : host.registry().all()) {
+            List<CommandInfo> out = new ArrayList<>();
+            for (Command c : host.registry().all()) {
                 if (McpAccess.commandRefusal(c.id()) == null) {
                     out.add(new CommandInfo(c.id(), c.title(), c.description()));
                 }
@@ -344,12 +392,12 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         if (title == null) {
             return null; // asked for nothing, or no such command: the run says which
         }
-        java.util.concurrent.CompletableFuture<CommandAnswer> answered = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<CommandAnswer> answered = new CompletableFuture<>();
         Runnable close = mcpOnFx(() -> host.askToRun(id, title, agent, answered));
         CommandAnswer answer;
         try {
-            answer = answered.get(proposalWaitMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
-        } catch (java.util.concurrent.TimeoutException e) {
+            answer = answered.get(proposalWaitMillis, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
             mcpOnFx(() -> {
                 close.run();
                 return null;
@@ -358,7 +406,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return "Interrupted while waiting for the user; " + id + " did not run.";
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             return id + " did not run: " + e.getCause();
         }
         return switch (answer) {
@@ -385,7 +433,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         if (refusal != null) {
             return refusal; // before the existence check: "no such file" would say what is on the disk
         }
-        if (!java.nio.file.Files.exists(file)) {
+        if (!Files.exists(file)) {
             return "No such file: " + path;
         }
         return mcpOnFx(() -> {
@@ -427,7 +475,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
             String next = replaceAll
                     ? text.replace(oldText, replacement)
                     : text.substring(0, first) + replacement + text.substring(first + oldText.length());
-            String nextLf = com.editora.editops.LineEndings.toLf(next);
+            String nextLf = LineEndings.toLf(next);
             EditorBuffer.PreparedEdit prepared = EditorBuffer.PreparedEdit.between(taken.version(), text, nextLf);
             Applied applied = mcpOnFx(() -> {
                 EditorBuffer b = taken.buffer();
@@ -518,7 +566,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         String replacement = newText == null ? "" : newText;
         String next;
         if (wholeBuffer) {
-            next = com.editora.editops.LineEndings.toLf(replacement);
+            next = LineEndings.toLf(replacement);
         } else {
             if (oldText == null || oldText.isEmpty()) {
                 return new ProposalOutcome("refused", "old_text is required unless replace_whole_buffer is true.");
@@ -531,7 +579,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
                 return new ProposalOutcome(
                         "refused", "old_text occurs more than once; pass replace_all or a longer, unique old_text.");
             }
-            next = com.editora.editops.LineEndings.toLf(
+            next = LineEndings.toLf(
                     replaceAll
                             ? text.replace(oldText, replacement)
                             : text.substring(0, first) + replacement + text.substring(first + oldText.length()));
@@ -540,26 +588,24 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
             return new ProposalOutcome(
                     "refused", "The proposed text is the buffer's text: there is nothing to change.");
         }
-        java.util.concurrent.CompletableFuture<ProposalPane.Decision> decided =
-                new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<ProposalPane.Decision> decided = new CompletableFuture<>();
         String proposed = next;
         // The diff is worked out here, off the FX thread (PERF-01); the FX thread only builds the tab.
-        com.editora.diff.DiffModels.DiffModel model =
-                com.editora.diff.DiffEngine.compute(text, proposed, com.editora.diff.DiffEngine.DiffOptions.DEFAULT);
+        DiffModels.DiffModel model = DiffEngine.compute(text, proposed, DiffEngine.DiffOptions.DEFAULT);
         mcpOnFx(() -> {
             host.openProposal(taken.buffer(), text, proposed, model, why, agent, decided);
             return null;
         });
         ProposalPane.Decision d;
         try {
-            d = decided.get(proposalWaitMillis, java.util.concurrent.TimeUnit.MILLISECONDS);
-        } catch (java.util.concurrent.TimeoutException e) {
+            d = decided.get(proposalWaitMillis, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
             decided.complete(ProposalPane.Decision.timeout()); // closes the tab: the answer came too late
             return new ProposalOutcome("timeout", "The user did not answer in time; nothing was changed.");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return new ProposalOutcome("refused", "Interrupted while waiting for the user.");
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             return new ProposalOutcome("refused", String.valueOf(e.getCause()));
         }
         if (!d.accepted()) {
@@ -619,12 +665,12 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         return new Readable(b, lsp, null);
     }
 
-    private static <T> T await(java.util.concurrent.CompletableFuture<T> f, String what) {
+    private static <T> T await(CompletableFuture<T> f, String what) {
         try {
-            return f.get(LSP_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (java.util.concurrent.TimeoutException e) {
+            return f.get(LSP_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
             throw new IllegalStateException("The language server did not answer " + what + " in time.");
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             Throwable cause = e.getCause() == null ? e : e.getCause();
             throw new IllegalStateException(String.valueOf(cause.getMessage()));
         } catch (InterruptedException e) {
@@ -634,16 +680,15 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<Location> navigate(@Nullable String path, int line, int column, boolean references) {
-        java.util.concurrent.CompletableFuture<java.util.List<com.editora.lsp.LspManager.Target>> f =
-                new java.util.concurrent.CompletableFuture<>();
+    public List<Location> navigate(@Nullable String path, int line, int column, boolean references) {
+        CompletableFuture<List<LspManager.Target>> f = new CompletableFuture<>();
         Readable r = mcpOnFx(() -> readable(path, true));
         if (r.refusal() != null) {
             throw new IllegalStateException(r.refusal());
         }
-        Path lsp = java.util.Objects.requireNonNull(r.lspPath());
+        Path lsp = Objects.requireNonNull(r.lspPath());
         mcpOnFx(() -> {
-            java.util.function.Consumer<String> failed = why -> f.completeExceptionally(new IllegalStateException(why));
+            Consumer<String> failed = why -> f.completeExceptionally(new IllegalStateException(why));
             if (references) {
                 host.lspManager().references(lsp, line - 1, Math.max(0, column - 1), f::complete, failed);
             } else {
@@ -651,8 +696,8 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
             }
             return null;
         });
-        java.util.List<Location> out = new java.util.ArrayList<>();
-        for (com.editora.lsp.LspManager.Target t : await(f, references ? "references" : "the definition")) {
+        List<Location> out = new ArrayList<>();
+        for (LspManager.Target t : await(f, references ? "references" : "the definition")) {
             if (t.file() != null) {
                 out.add(new Location(t.file().toString(), t.line() + 1, t.character() + 1));
             } else if (t.classFileUri() != null) {
@@ -664,12 +709,12 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
 
     @Override
     public String hover(@Nullable String path, int line, int column) {
-        java.util.concurrent.CompletableFuture<String> f = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<String> f = new CompletableFuture<>();
         Readable r = mcpOnFx(() -> readable(path, true));
         if (r.refusal() != null) {
             throw new IllegalStateException(r.refusal());
         }
-        Path lsp = java.util.Objects.requireNonNull(r.lspPath());
+        Path lsp = Objects.requireNonNull(r.lspPath());
         mcpOnFx(() -> {
             host.lspManager()
                     .hoverAt(
@@ -685,21 +730,20 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<WorkspaceSymbol> workspaceSymbols(String query) {
-        java.util.concurrent.CompletableFuture<java.util.List<com.editora.lsp.LspManager.WorkspaceSymbolMatch>> f =
-                new java.util.concurrent.CompletableFuture<>();
+    public List<WorkspaceSymbol> workspaceSymbols(String query) {
+        CompletableFuture<List<LspManager.WorkspaceSymbolMatch>> f = new CompletableFuture<>();
         Readable r = mcpOnFx(() -> readable(null, true)); // the active file's server answers for its workspace
         if (r.refusal() != null) {
             throw new IllegalStateException(
                     "workspace_symbols asks the language server of the active file: " + r.refusal());
         }
-        Path lsp = java.util.Objects.requireNonNull(r.lspPath());
+        Path lsp = Objects.requireNonNull(r.lspPath());
         mcpOnFx(() -> {
             host.lspManager().workspaceSymbols(lsp, query, f::complete);
             return null;
         });
-        java.util.List<WorkspaceSymbol> out = new java.util.ArrayList<>();
-        for (com.editora.lsp.LspManager.WorkspaceSymbolMatch s : await(f, "the symbols")) {
+        List<WorkspaceSymbol> out = new ArrayList<>();
+        for (LspManager.WorkspaceSymbolMatch s : await(f, "the symbols")) {
             out.add(new WorkspaceSymbol(
                     s.name(),
                     s.container(),
@@ -711,7 +755,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     /** FX thread: {@code path}'s Local History revisions, or why they cannot be read. */
-    private java.util.List<com.editora.config.HistoryRevision> revisions(String path) {
+    private List<HistoryRevision> revisions(String path) {
         Readable r = readable(path, false);
         if (r.refusal() != null) {
             throw new IllegalStateException(r.refusal());
@@ -725,11 +769,11 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<HistoryEntry> localHistory(String path) {
-        java.util.List<com.editora.config.HistoryRevision> revs = mcpOnFx(() -> revisions(path));
-        java.util.List<HistoryEntry> out = new java.util.ArrayList<>();
+    public List<HistoryEntry> localHistory(String path) {
+        List<HistoryRevision> revs = mcpOnFx(() -> revisions(path));
+        List<HistoryEntry> out = new ArrayList<>();
         for (int i = 0; i < revs.size(); i++) {
-            com.editora.config.HistoryRevision rev = revs.get(i);
+            HistoryRevision rev = revs.get(i);
             out.add(new HistoryEntry(i, rev.timestamp(), rev.reason(), rev.label(), rev.sizeBytes()));
         }
         return out;
@@ -737,21 +781,21 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
 
     @Override
     public String localHistoryText(String path, int index) {
-        java.util.List<com.editora.config.HistoryRevision> revs = mcpOnFx(() -> revisions(path));
+        List<HistoryRevision> revs = mcpOnFx(() -> revisions(path));
         if (index < 0 || index >= revs.size()) {
             throw new IllegalStateException("No revision " + index + ": the file has " + revs.size() + ".");
         }
-        com.editora.history.HistoryService service = host.historyService();
+        HistoryService service = host.historyService();
         if (service == null) {
             throw new IllegalStateException("Local History is not available.");
         }
-        java.util.concurrent.CompletableFuture<String> f = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<String> f = new CompletableFuture<>();
         mcpOnFx(() -> {
             service.content(revs.get(index), text -> f.complete(text == null ? "" : text));
             return null;
         });
         try {
-            return f.get(LSP_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+            return f.get(LSP_WAIT_SECONDS, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new IllegalStateException("The revision could not be read.");
         }
@@ -768,13 +812,13 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     @Override
     public TestSummary testResults(boolean includePassed) {
         return mcpOnFx(() -> {
-            com.editora.test.TestRun run = host.lastTestRun();
+            TestRun run = host.lastTestRun();
             if (run == null) {
-                return new TestSummary(false, false, 0, 0, 0, 0, 0, 0, java.util.List.of());
+                return new TestSummary(false, false, 0, 0, 0, 0, 0, 0, List.of());
             }
-            java.util.List<TestCase> tests = new java.util.ArrayList<>();
+            List<TestCase> tests = new ArrayList<>();
             collectTests(run.root(), "", includePassed, tests);
-            com.editora.test.TestCounts c = run.counts();
+            TestCounts c = run.counts();
             return new TestSummary(
                     true,
                     run.isRunning(),
@@ -789,18 +833,17 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     /** FX thread: the tests under {@code node} (whose suite is {@code suite}), at most {@link #READ_ROWS}. */
-    private static void collectTests(
-            com.editora.test.TestNode node, String suite, boolean includePassed, java.util.List<TestCase> out) {
-        for (com.editora.test.TestNode child : node.children()) {
+    private static void collectTests(TestNode node, String suite, boolean includePassed, List<TestCase> out) {
+        for (TestNode child : node.children()) {
             if (out.size() >= READ_ROWS) {
                 return;
             }
             String name = child.displayName() == null ? String.valueOf(child.id()) : child.displayName();
-            if (child.kind() != com.editora.test.TestNodeKind.TEST) {
+            if (child.kind() != TestNodeKind.TEST) {
                 collectTests(child, name, includePassed, out);
                 continue;
             }
-            if (!includePassed && child.status() == com.editora.test.TestStatus.PASSED) {
+            if (!includePassed && child.status() == TestStatus.PASSED) {
                 continue;
             }
             out.add(new TestCase(
@@ -827,15 +870,15 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         return mcpOnFx(() -> {
             DebugPanel panel = host.debugPanel();
             if (panel == null) {
-                return new DebugState("INACTIVE", java.util.List.of(), -1, java.util.List.of());
+                return new DebugState("INACTIVE", List.of(), -1, List.of());
             }
             DebugPanel.Snapshot s = panel.snapshot(READ_ROWS);
-            java.util.List<Frame> frames = new java.util.ArrayList<>();
-            for (com.editora.dap.DapModels.StackFrameInfo f : s.frames()) {
+            List<Frame> frames = new ArrayList<>();
+            for (DapModels.StackFrameInfo f : s.frames()) {
                 frames.add(new Frame(
                         f.id(), f.name(), f.file() == null ? "" : f.file().toString(), f.line(), f.column()));
             }
-            java.util.List<Variable> vars = new java.util.ArrayList<>();
+            List<Variable> vars = new ArrayList<>();
             for (DebugPanel.VarLine v : s.variables()) {
                 vars.add(new Variable(v.depth(), v.name(), v.type(), v.value()));
             }
@@ -859,7 +902,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
 
         @Override
         public EditorBuffer buffer() {
-            return java.util.Objects.requireNonNull(buffer);
+            return Objects.requireNonNull(buffer);
         }
     }
 
@@ -890,7 +933,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
 
     @Override
     public @Nullable String replaceBuffer(@Nullable String path, String newText) {
-        String nextLf = com.editora.editops.LineEndings.toLf(newText == null ? "" : newText);
+        String nextLf = LineEndings.toLf(newText == null ? "" : newText);
         for (int tries = EDIT_TRIES; tries > 0; tries--) {
             Taken taken = mcpOnFx(() -> take(path));
             if (taken.refusal() != null) {
@@ -949,20 +992,20 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         if (started instanceof String refusal) {
             return refusal;
         }
-        java.util.concurrent.CompletableFuture<?> written = (java.util.concurrent.CompletableFuture<?>) started;
+        CompletableFuture<?> written = (CompletableFuture<?>) started;
         try {
-            return Boolean.TRUE.equals(written.get(SAVE_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS))
+            return Boolean.TRUE.equals(written.get(SAVE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
                     ? null
                     : "Not saved: the buffer is still unsaved and the file on disk was not updated (the file"
                             + " changed on disk, is not writable without elevation, or the write failed).";
-        } catch (java.util.concurrent.TimeoutException pending) {
+        } catch (TimeoutException pending) {
             return "The save has not finished after " + (SAVE_TIMEOUT_MILLIS / 1000) + " s (the editor may be"
                     + " waiting for the user to resolve a conflict). Its outcome is unknown: check 'dirty' in"
                     + " list_open_files before relying on the file.";
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return "Interrupted while waiting for the save; its outcome is unknown.";
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             return "Not saved: " + e.getCause();
         }
     }
@@ -975,7 +1018,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
                 return null;
             }
             CodeArea area = b.getFocusedArea() != null ? b.getFocusedArea() : b.getArea();
-            var fwd = org.fxmisc.richtext.model.TwoDimensional.Bias.Forward;
+            var fwd = TwoDimensional.Bias.Forward;
             var sel = area.getSelection();
             var sp = area.offsetToPosition(sel.getStart(), fwd);
             var ep = area.offsetToPosition(sel.getEnd(), fwd);
@@ -993,10 +1036,9 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<Symbol> documentSymbols(@Nullable String path) {
-        java.util.concurrent.CompletableFuture<java.util.List<com.editora.lsp.SymbolNode>> fut =
-                new java.util.concurrent.CompletableFuture<>();
-        javafx.application.Platform.runLater(() -> {
+    public List<Symbol> documentSymbols(@Nullable String path) {
+        CompletableFuture<List<SymbolNode>> fut = new CompletableFuture<>();
+        Platform.runLater(() -> {
             Path target = path != null
                     ? Path.of(path)
                     : (host.activeBuffer() == null ? null : host.activeBuffer().getPath());
@@ -1004,22 +1046,22 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
                     || !host.lspEnabled()
                     || !host.lspManager().isManaged(target)
                     || !host.lspManager().supportsDocumentSymbols(target)) {
-                fut.complete(java.util.List.of());
+                fut.complete(List.of());
                 return;
             }
             host.lspManager().documentSymbols(target, fut::complete);
         });
         try {
-            return mapMcpSymbols(fut.get(10, java.util.concurrent.TimeUnit.SECONDS));
+            return mapMcpSymbols(fut.get(10, TimeUnit.SECONDS));
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
     }
 
     /** Maps the LSP outline to the bridge's neutral records, shifting lines to 1-based. */
-    static java.util.List<Symbol> mapMcpSymbols(java.util.List<com.editora.lsp.SymbolNode> in) {
-        java.util.List<Symbol> out = new java.util.ArrayList<>(in.size());
-        for (com.editora.lsp.SymbolNode n : in) {
+    static List<Symbol> mapMcpSymbols(List<SymbolNode> in) {
+        List<Symbol> out = new ArrayList<>(in.size());
+        for (SymbolNode n : in) {
             out.add(new Symbol(
                     n.name(), n.detail(), n.kind(), n.line() + 1, n.endLine() + 1, mapMcpSymbols(n.children())));
         }
@@ -1028,29 +1070,28 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
 
     @Override
     public GitState gitStatus() {
-        java.util.concurrent.CompletableFuture<com.editora.git.GitService.RepoState> fut =
-                new java.util.concurrent.CompletableFuture<>();
-        javafx.application.Platform.runLater(() -> {
+        CompletableFuture<GitService.RepoState> fut = new CompletableFuture<>();
+        Platform.runLater(() -> {
             Path context = host.git().isEnabled() ? host.git().contextPath() : null;
             if (context == null) {
-                fut.complete(com.editora.git.GitService.RepoState.NONE);
+                fut.complete(GitService.RepoState.NONE);
                 return;
             }
             host.git().service().status(context, fut::complete);
         });
-        com.editora.git.GitService.RepoState state;
+        GitService.RepoState state;
         try {
-            state = fut.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            state = fut.get(15, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
         Path root = state.root(); // set for a repo
         if (!state.isRepo() || root == null) {
-            return new GitState(false, null, null, null, 0, 0, java.util.List.of());
+            return new GitState(false, null, null, null, 0, 0, List.of());
         }
-        com.editora.git.GitStatus st = state.status();
-        java.util.List<GitFileState> files = new java.util.ArrayList<>();
-        for (com.editora.git.GitStatus.FileEntry f : st.files()) {
+        GitStatus st = state.status();
+        List<GitFileState> files = new ArrayList<>();
+        for (GitStatus.FileEntry f : st.files()) {
             files.add(
                     new GitFileState(f.path(), String.valueOf(f.index()), String.valueOf(f.worktree()), f.origPath()));
         }
@@ -1058,10 +1099,10 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<TabInfo> listTabs() {
+    public List<TabInfo> listTabs() {
         return mcpOnFx(() -> {
             Tab active = host.editorArea().selectedTab();
-            java.util.List<TabInfo> out = new java.util.ArrayList<>();
+            List<TabInfo> out = new ArrayList<>();
             for (Tab tab : host.editorArea().tabs()) {
                 Path p = host.tabPath(tab);
                 out.add(new TabInfo(
@@ -1075,21 +1116,20 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
     }
 
     @Override
-    public java.util.List<TodoItem> todoScan() {
-        java.util.concurrent.CompletableFuture<com.editora.todo.TodoService.Outcome> fut =
-                new java.util.concurrent.CompletableFuture<>();
-        javafx.application.Platform.runLater(() -> host.todoCoordinator().scanForMcp(fut::complete));
-        com.editora.todo.TodoService.Outcome outcome;
+    public List<TodoItem> todoScan() {
+        CompletableFuture<TodoService.Outcome> fut = new CompletableFuture<>();
+        Platform.runLater(() -> host.todoCoordinator().scanForMcp(fut::complete));
+        TodoService.Outcome outcome;
         try {
-            outcome = fut.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            outcome = fut.get(30, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
-        java.util.List<TodoItem> out = new java.util.ArrayList<>();
-        for (com.editora.todo.TodoService.FileTodos ft : outcome.files()) {
+        List<TodoItem> out = new ArrayList<>();
+        for (TodoService.FileTodos ft : outcome.files()) {
             String file = ft.file().toString();
-            for (com.editora.todo.TodoMatch m : ft.matches()) {
-                com.editora.todo.TodoComment c = m.parsed();
+            for (TodoMatch m : ft.matches()) {
+                TodoComment c = m.parsed();
                 out.add(new TodoItem(
                         file,
                         m.line(), // a TodoMatch is 1-based already, unlike an LSP position
@@ -1139,7 +1179,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         Path key = host.canonicalPath(file);
         for (Tab tab : host.editorArea().tabs()) {
             Path shown = host.tabPath(tab);
-            if (shown != null && com.editora.config.PathKeys.samePath(host.canonicalPath(shown), key)) {
+            if (shown != null && PathKeys.samePath(host.canonicalPath(shown), key)) {
                 return true;
             }
         }
@@ -1153,7 +1193,7 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         for (Tab tab : host.editorArea().tabs()) {
             Path shown = host.tabPath(tab);
             if (shown != null
-                    && com.editora.config.PathKeys.samePath(host.canonicalPath(shown), key)
+                    && PathKeys.samePath(host.canonicalPath(shown), key)
                     && (host.bufferOf(tab) != null || RestorePlaceholder.of(tab) != null)) {
                 return host.ensureBuffer(tab); // a restored tab not built yet: the caller asked for its buffer
             }
@@ -1174,17 +1214,16 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         }
         String rel = "";
         if (file != null) {
-            String r = com.editora.review.ReviewKeys.relativePath(root, file);
+            String r = ReviewKeys.relativePath(root, file);
             if (r == null) {
                 throw new IllegalStateException("Not a file of the window's repository (" + root + "): " + file);
             }
             rel = r;
         }
-        ReviewCoordinator.Place place =
-                new ReviewCoordinator.Place(root, com.editora.review.ReviewKeys.repoKey(root), rel);
+        ReviewCoordinator.Place place = new ReviewCoordinator.Place(root, ReviewKeys.repoKey(root), rel);
         ReviewCoordinator reviews = host.reviewCoordinator();
         if (!mcpOnFx(() -> reviews.isLoaded(place))) {
-            java.util.List<com.editora.config.ReviewThread> read = com.editora.config.ProjectReviewFile.read(root);
+            List<ReviewThread> read = ProjectReviewFile.read(root);
             mcpOnFx(() -> {
                 reviews.loaded(place, read);
                 return null;
@@ -1210,36 +1249,35 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
             return open.text();
         }
         try {
-            return java.nio.file.Files.readString(file);
-        } catch (java.io.IOException | java.io.UncheckedIOException e) {
+            return Files.readString(file);
+        } catch (IOException | UncheckedIOException e) {
             return null;
         }
     }
 
     @Override
-    public java.util.List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all) {
+    public List<ReviewThreadInfo> listReviews(@Nullable String path, boolean all) {
         Path file = path == null ? null : Path.of(path);
         ReviewCoordinator.Place place = reviewPlace(file);
         String only = file == null ? null : place.path();
-        java.util.List<com.editora.config.ReviewThread> threads =
-                mcpOnFx(() -> host.reviewCoordinator().threadsOf(place.repoKey()));
-        java.util.Map<String, String> texts = new java.util.HashMap<>();
-        java.util.List<ReviewThreadInfo> out = new java.util.ArrayList<>();
-        for (com.editora.config.ReviewThread t : threads) {
+        List<ReviewThread> threads = mcpOnFx(() -> host.reviewCoordinator().threadsOf(place.repoKey()));
+        Map<String, String> texts = new HashMap<>();
+        List<ReviewThreadInfo> out = new ArrayList<>();
+        for (ReviewThread t : threads) {
             if ((only != null && !only.equals(t.path())) || (!all && !t.open())) {
                 continue;
             }
-            Path abs = com.editora.review.ReviewKeys.resolve(place.root(), t.path());
+            Path abs = ReviewKeys.resolve(place.root(), t.path());
             String text = texts.computeIfAbsent(t.path(), k -> {
                 String read = reviewText(abs);
                 return read == null ? "" : read;
             });
-            var at = com.editora.review.ReviewAnchors.locate(t, text);
-            java.util.List<ReviewCommentInfo> comments = new java.util.ArrayList<>();
-            for (com.editora.config.ReviewComment c : t.comments()) {
+            var at = ReviewAnchors.locate(t, text);
+            List<ReviewCommentInfo> comments = new ArrayList<>();
+            for (ReviewComment c : t.comments()) {
                 comments.add(new ReviewCommentInfo(
                         c.id(),
-                        c.author().kind().name().toLowerCase(java.util.Locale.ROOT),
+                        c.author().kind().name().toLowerCase(Locale.ROOT),
                         c.author().name(),
                         c.body(),
                         c.suggestion(),
@@ -1251,9 +1289,9 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
                     at.startLine() + 1,
                     at.endLine() + 1,
                     at.outdated(),
-                    t.state().name().toLowerCase(java.util.Locale.ROOT),
+                    t.state().name().toLowerCase(Locale.ROOT),
                     t.stateNote(),
-                    t.severity() == null ? null : t.severity().name().toLowerCase(java.util.Locale.ROOT),
+                    t.severity() == null ? null : t.severity().name().toLowerCase(Locale.ROOT),
                     t.category(),
                     comments));
         }
@@ -1277,10 +1315,10 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
         if (refusal != null) {
             return new ReviewAdded(null, refusal, 0, 0);
         }
-        com.editora.config.ReviewThread.Severity level = null;
+        ReviewThread.Severity level = null;
         if (severity != null) {
             try {
-                level = com.editora.config.ReviewThread.Severity.valueOf(severity.toUpperCase(java.util.Locale.ROOT));
+                level = ReviewThread.Severity.valueOf(severity.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 return new ReviewAdded(null, "severity must be one of blocker, important, minor, nit.", 0, 0);
             }
@@ -1296,8 +1334,8 @@ final class WindowMcpBridge implements com.editora.mcp.McpBridge {
             return new ReviewAdded(
                     null, "Lines " + startLine + "-" + last + " are not in the file (it has " + lines + ").", 0, 0);
         }
-        com.editora.config.TextAnchor anchor = com.editora.review.ReviewAnchors.capture(text, startLine - 1, last - 1);
-        com.editora.config.ReviewThread.Severity sev = level;
+        TextAnchor anchor = ReviewAnchors.capture(text, startLine - 1, last - 1);
+        ReviewThread.Severity sev = level;
         if (sev != null) {
             String dismissed = mcpOnFx(() -> host.reviewCoordinator().dismissedOn(place, anchor));
             if (dismissed != null) {

@@ -1,24 +1,80 @@
 package com.editora.lsp;
 
+import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
+import com.editora.completion.CompletionResult;
+import com.editora.config.PathKeys;
+import com.editora.config.Settings;
+import com.editora.editops.HtmlLinks;
+import com.editora.install.JarSignatures;
+import com.editora.install.MavenServerInstall;
+import com.editora.install.NpmServerBins;
+import com.editora.install.TypeScriptServerInstall;
 import com.editora.lsp.WorkspaceEditDrafts.EditBasis;
+import com.editora.perf.AfterFirstPaint;
+import com.editora.perf.BlockingSites;
+import com.editora.process.BlockingTasks;
+import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
+import com.editora.process.TargetCache;
+import com.editora.text.ColorSwatch;
+import com.editora.text.FoldRegions;
+import com.editora.text.LanguageRegistry;
 import com.editora.text.LspDiagnostic;
+import com.editora.text.LspTextEdit;
+import com.editora.text.OccurrenceSpan;
+import com.editora.text.SemanticToken;
+import com.editora.vfs.Vfs;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
+import org.eclipse.lsp4j.CallHierarchyItem;
+import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionItem;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.SignatureHelp;
+import org.eclipse.lsp4j.TextDocumentIdentifier;
+import org.eclipse.lsp4j.TypeHierarchyItem;
+import org.eclipse.lsp4j.WorkspaceEdit;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,7 +87,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class LspManager {
 
-    private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(LspManager.class.getName());
+    private static final Logger LOG = Logger.getLogger(LspManager.class.getName());
 
     /**
      * A resolved navigation target (definition/reference): a file + 0-based line/character. For a definition
@@ -128,8 +184,7 @@ public final class LspManager {
     });
 
     /** Tasks handed to {@link #startExec} that have not finished (see {@link #startsIdleForTest}). */
-    private final java.util.concurrent.atomic.AtomicInteger startsRunning =
-            new java.util.concurrent.atomic.AtomicInteger();
+    private final AtomicInteger startsRunning = new AtomicInteger();
 
     private void onStartExec(Runnable task) {
         startsRunning.incrementAndGet();
@@ -159,26 +214,26 @@ public final class LspManager {
     final Map<String, LanguageServerSession> sessionByDocUri = new ConcurrentHashMap<>();
 
     /**
-     * The Java servers of every window in this process, by session key (Java review C12). A second window on a
+     * The Java servers of every window in this process, by session key. A second window on a
      * project joins the server already running for it instead of starting another jdtls on a second workspace,
      * which cost another 1.5 GB and a cold import. Tests get a registry of their own ({@link
      * #setSessionStarterForTest}), so no test joins another's server unless it asks to.
      */
     private static final Map<String, LanguageServerSession> SHARED_SERVERS = new ConcurrentHashMap<>();
 
-    /** Every window's manager, so an install can stop a server in all of them (third review CT6). */
-    private static final java.util.Set<LspManager> MANAGERS =
-            java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+    /** Every window's manager, so an install can stop a server in all of them. */
+    private static final Set<LspManager> MANAGERS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     /** Servers whose install is being replaced: no window starts one until it is done. */
-    private static final java.util.Set<String> HELD_FOR_INSTALL = ConcurrentHashMap.newKeySet();
+    private static final Set<String> HELD_FOR_INSTALL = ConcurrentHashMap.newKeySet();
 
     /** Stops {@code serverId} in every window and holds new starts until {@link #releaseAfterInstall}. FX thread. */
     public static void holdForInstall(String serverId) {
         HELD_FOR_INSTALL.add(serverId);
-        java.util.List<LspManager> all;
+        List<LspManager> all;
         synchronized (MANAGERS) {
-            all = java.util.List.copyOf(MANAGERS);
+            all = List.copyOf(MANAGERS);
         }
         all.forEach(m -> {
             m.shutdownServer(serverId);
@@ -193,21 +248,21 @@ public final class LspManager {
 
     /**
      * Lets {@code serverId} start again after its install, and tells every window, whose documents on it were left
-     * with no server: only the window that ran the install re-applied its tool support (fourth review CF1).
+     * with no server: only the window that ran the install re-applied its tool support.
      */
     public static void releaseAfterInstall(String serverId) {
         HELD_FOR_INSTALL.remove(serverId);
-        java.util.List<LspManager> all;
+        List<LspManager> all;
         synchronized (MANAGERS) {
-            all = java.util.List.copyOf(MANAGERS);
+            all = List.copyOf(MANAGERS);
         }
         all.forEach(m -> m.onInstallHold.accept(serverId, false));
     }
 
     /** Every manager not closed yet, so a test run can close the ones its tests left open. */
-    static java.util.List<LspManager> openManagersForTest() {
+    static List<LspManager> openManagersForTest() {
         synchronized (MANAGERS) {
-            return java.util.List.copyOf(MANAGERS);
+            return List.copyOf(MANAGERS);
         }
     }
 
@@ -217,19 +272,19 @@ public final class LspManager {
     private final Map<LanguageServerSession, LanguageServerSession.Client> clientOf = new ConcurrentHashMap<>();
 
     /** Sessions this window stopped, so the drop that follows is not taken for another window's doing. */
-    private final java.util.Set<LanguageServerSession> endedHere = ConcurrentHashMap.newKeySet();
+    private final Set<LanguageServerSession> endedHere = ConcurrentHashMap.newKeySet();
 
     /** Whether this window has the focus: a question a shared server asks goes to the focused window. */
-    volatile java.util.function.BooleanSupplier windowFocused = () -> false;
+    volatile BooleanSupplier windowFocused = () -> false;
 
-    public void setWindowFocused(java.util.function.BooleanSupplier focused) {
+    public void setWindowFocused(BooleanSupplier focused) {
         windowFocused = focused == null ? () -> false : focused;
     }
 
     /** Told (on the FX thread) when another window restarted a server this window shared: its documents reopen. */
-    private volatile java.util.function.BiConsumer<String, Path> onSharedServerEnded = (serverId, root) -> {};
+    private volatile BiConsumer<String, Path> onSharedServerEnded = (serverId, root) -> {};
 
-    public void setOnSharedServerEnded(java.util.function.BiConsumer<String, Path> handler) {
+    public void setOnSharedServerEnded(BiConsumer<String, Path> handler) {
         onSharedServerEnded = handler == null ? (serverId, root) -> {} : handler;
     }
 
@@ -237,16 +292,16 @@ public final class LspManager {
      * Told (on the FX thread) of the files this manager's own watchers saw change outside Editora, after the servers
      * were: a pom fixed by a git pull re-imports a failed project as a save does (fourteenth check CJ8).
      */
-    volatile java.util.function.Consumer<List<WatchedFile>> onWatchedFiles = changes -> {};
+    volatile Consumer<List<WatchedFile>> onWatchedFiles = changes -> {};
 
-    public void setOnWatchedFiles(java.util.function.Consumer<List<WatchedFile>> handler) {
+    public void setOnWatchedFiles(Consumer<List<WatchedFile>> handler) {
         onWatchedFiles = handler == null ? changes -> {} : handler;
     }
 
     /** Told (on the FX thread) when an install stops a server in every window ({@code true}) and when it is done. */
-    private volatile java.util.function.BiConsumer<String, Boolean> onInstallHold = (serverId, held) -> {};
+    private volatile BiConsumer<String, Boolean> onInstallHold = (serverId, held) -> {};
 
-    public void setOnInstallHold(java.util.function.BiConsumer<String, Boolean> handler) {
+    public void setOnInstallHold(BiConsumer<String, Boolean> handler) {
         onInstallHold = handler == null ? (serverId, held) -> {} : handler;
     }
 
@@ -279,10 +334,10 @@ public final class LspManager {
 
     /**
      * The one root every loose JavaScript/TypeScript file (no project, no tsconfig/jsconfig/package.json/.git
-     * above it) shares, so ten scripts in ten folders run one server instead of ten (Node review B7). A folder
+     * above it) shares, so ten scripts in ten folders run one server instead of ten. A folder
      * of Editora's own that holds none of them: the server then gives each file an inferred project of its own.
      * Every XML file outside the open project shares it too, markers or not: lemminx keeps no project model
-     * (XML review A7, {@link XmlServer#sharedRoot}). Null until the coordinator sets it.
+     * ({@link XmlServer#sharedRoot}). Null until the coordinator sets it.
      */
     private volatile @Nullable Path looseRoot;
 
@@ -339,7 +394,7 @@ public final class LspManager {
         Path asked = next;
         Thread.ofVirtual().name("loose-root").start(() -> {
             boolean made = makeLooseRoot(asked);
-            javafx.application.Platform.runLater(() -> {
+            Platform.runLater(() -> {
                 if (made && asked.equals(wantedLooseRoot)) {
                     looseRoot = asked;
                 }
@@ -352,14 +407,14 @@ public final class LspManager {
 
     private static boolean onFxThread() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
     }
 
     /** The loose-files roots made in this run: each window's manager sets the same one. */
-    private static final java.util.Set<Path> MADE_LOOSE_ROOTS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<Path> MADE_LOOSE_ROOTS = ConcurrentHashMap.newKeySet();
 
     /**
      * Makes the loose-files root {@code root} (absolute, normalized) unless this run already did. Made before any
@@ -371,13 +426,13 @@ public final class LspManager {
         if (MADE_LOOSE_ROOTS.contains(root)) {
             return true;
         }
-        com.editora.perf.BlockingSites.enter("LspManager.makeLooseRoot");
+        BlockingSites.enter("LspManager.makeLooseRoot");
         try {
             Files.createDirectories(root);
             MADE_LOOSE_ROOTS.add(root);
             return true;
-        } catch (java.io.IOException e) {
-            LOG.log(java.util.logging.Level.FINE, "Could not create the loose-files root " + root, e);
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Could not create the loose-files root " + root, e);
             return false;
         }
     }
@@ -390,7 +445,7 @@ public final class LspManager {
     /** The config dir whose own TypeScript (TypeScriptServerInstall) the TypeScript and Astro servers prefer. */
     private volatile @Nullable Path ownTypeScriptConfigDir;
 
-    /** Sets the config dir Editora's own TypeScript is installed under (JS review B101); null: none. */
+    /** Sets the config dir Editora's own TypeScript is installed under; null: none. */
     public void setOwnTypeScriptConfigDir(@Nullable Path configDir) {
         ownTypeScriptConfigDir = configDir;
     }
@@ -426,8 +481,7 @@ public final class LspManager {
 
     /** Pure: whether a server status announces that the server is ready (jdtls: {@code ServiceReady}). */
     static boolean announcesReady(String statusType) {
-        return statusType != null
-                && statusType.toLowerCase(java.util.Locale.ROOT).contains("ready");
+        return statusType != null && statusType.toLowerCase(Locale.ROOT).contains("ready");
     }
 
     /**
@@ -454,7 +508,7 @@ public final class LspManager {
     /**
      * As {@link #invalidateRequests(Path)}, for one {@code workspace/…/refresh} kind only ({@code diagnostics},
      * {@code semanticTokens}, {@code inlayHints}, {@code foldingRanges}; {@code codeLenses} has nothing cached). Only
-     * that kind is asked again, so cancelling the others dropped their answers until the next edit (review 3, B21).
+     * that kind is asked again, so cancelling the others dropped their answers until the next edit.
      */
     public void invalidateRequests(Path file, String refreshKind) {
         String kind = switch (refreshKind) {
@@ -494,7 +548,7 @@ public final class LspManager {
             watching.closeRootWatchers(); // no server to tell: a folder watcher left running held an inotify instance
             pythonLibraries.closeAll();
             shutdownAll();
-            com.editora.perf.AfterFirstPaint.run(ProcessRunner::warmAugmentedPathAsync);
+            AfterFirstPaint.run(ProcessRunner::warmAugmentedPathAsync);
         }
     }
 
@@ -520,7 +574,7 @@ public final class LspManager {
      * The JDK the user chose in Settings (Build Tools ▸ Default JDK, "" for none). A Java server marks it as its
      * default runtime (else PATH's java, {@link #javaPreferredHome}) and runs Gradle on it; one started after this
      * also runs on it itself when the launcher's own Java is older than jdtls needs. A running local server is
-     * sent the new default at once (Java debug review 2, B102), so what it builds and the JDK sources it shows
+     * sent the new default at once, so what it builds and the JDK sources it shows
      * follow the program's JDK; only the JDK it runs on itself waits for a restart.
      */
     public void setJavaDefaultJdk(@Nullable String home) {
@@ -532,7 +586,7 @@ public final class LspManager {
             List<LanguageServerSession> running = sessionsByRoot.entrySet().stream()
                     .filter(e -> e.getKey().startsWith(prefix))
                     .map(Map.Entry::getValue)
-                    .filter(session -> com.editora.process.ExecTargets.runsHere(session.root()))
+                    .filter(session -> ExecTargets.runsHere(session.root()))
                     .toList();
             if (!running.isEmpty()) {
                 onStartExec(() -> {
@@ -561,7 +615,7 @@ public final class LspManager {
 
     /**
      * Forgets the last error the session on {@code root} logged: what an import that starts again or succeeded says
-     * next is its own (eleventh review CM1).
+     * next is its own.
      */
     public void forgetServerError(@Nullable String serverId, @Nullable Path root) {
         LanguageServerSession s = root == null ? null : sessionsByRoot.get(sessionKey(String.valueOf(serverId), root));
@@ -572,7 +626,7 @@ public final class LspManager {
 
     /**
      * What jdtls's import on {@code root} threw before it said it is ready ("artifactId can neither be null…"): its
-     * files then have no project, under a ready line (thirteenth review CK2). Null when it threw nothing.
+     * files then have no project, under a ready line. Null when it threw nothing.
      */
     public @Nullable String startupError(@Nullable String serverId, @Nullable Path root) {
         LanguageServerSession s = root == null ? null : sessionsByRoot.get(sessionKey(String.valueOf(serverId), root));
@@ -596,7 +650,7 @@ public final class LspManager {
 
     /**
      * The first line of the last error {@code file}'s server logged after {@code mark} ({@link #loggedErrorCount}),
-     * or null when it logged none since: why a request it answered with nothing failed (Bash review B3).
+     * or null when it logged none since: why a request it answered with nothing failed.
      */
     public @Nullable String errorLoggedSince(Path file, long mark) {
         LanguageServerSession s = sessionFor(file);
@@ -605,7 +659,7 @@ public final class LspManager {
 
     /**
      * The last error {@code serverId}'s servers logged (its first line), or null: what a failed import was really
-     * about, which jdtls says only in its log (re-review CN2).
+     * about, which jdtls says only in its log.
      */
     public @Nullable String lastServerError(@Nullable String serverId) {
         for (LanguageServerSession s : sessionsByRoot.values()) {
@@ -646,10 +700,10 @@ public final class LspManager {
             return;
         }
         EditBasis expected = WorkspaceEditDrafts.editBasis(s);
-        s.rawRequest("java/cleanup", new org.eclipse.lsp4j.TextDocumentIdentifier(serverUri(file)))
-                .orTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        s.rawRequest("java/cleanup", new TextDocumentIdentifier(serverUri(file)))
+                .orTimeout(30, TimeUnit.SECONDS)
                 .whenComplete((r, e) -> {
-                    org.eclipse.lsp4j.WorkspaceEdit edit = e != null ? null : JdtlsCommands.asWorkspaceEdit(r);
+                    WorkspaceEdit edit = e != null ? null : JdtlsCommands.asWorkspaceEdit(r);
                     Platform.runLater(() -> {
                         if (e != null) {
                             cb.accept(OrganizeOutcome.FAILED);
@@ -669,9 +723,9 @@ public final class LspManager {
     private volatile boolean javaDownloadSources;
 
     /** Told (on the FX thread) of the libraries whose sources jdtls attached after their class files were read. */
-    private volatile java.util.function.Consumer<java.util.Set<String>> onSourceInvalidated = roots -> {};
+    private volatile Consumer<Set<String>> onSourceInvalidated = roots -> {};
 
-    public void setOnSourceInvalidated(java.util.function.Consumer<java.util.Set<String>> handler) {
+    public void setOnSourceInvalidated(Consumer<Set<String>> handler) {
         onSourceInvalidated = handler == null ? roots -> {} : handler;
     }
 
@@ -712,7 +766,7 @@ public final class LspManager {
     private volatile boolean mavenCentralIndex;
 
     /**
-     * Pushes the Settings → LSP "Search Maven Central" choice (Maven review C10, review 2 D13). It is sent at {@code
+     * Pushes the Settings → LSP "Search Maven Central" choice. It is sent at {@code
      * initialize}, so a running Maven server is shut down when the choice changes; the coordinator's gating
      * reopens the pom buffers on a server started with the new options.
      */
@@ -725,7 +779,7 @@ public final class LspManager {
     }
 
     /** See {@link LspDiagnostics#setHtmlMarkupChecks}. */
-    public void setHtmlMarkupChecks(java.util.function.BooleanSupplier on) {
+    public void setHtmlMarkupChecks(BooleanSupplier on) {
         diagnostics.setHtmlMarkupChecks(on);
     }
 
@@ -741,7 +795,7 @@ public final class LspManager {
 
     /**
      * Sets the XML servers' (lemminx's) settings and hands every running XML and pom server its {@code xml} object,
-     * which it gets pushed when that changed (XML review D3). Called on every settings apply and project reload, so
+     * which it gets pushed when that changed. Called on every settings apply and project reload, so
      * a folder trusted since is read again here: with "trusted" schema downloads, trusting a folder turns them on.
      */
     public void setXmlSettings(XmlServerSettings settings) {
@@ -761,12 +815,11 @@ public final class LspManager {
      * reads the pushed object whole).
      */
     Map<String, Object> xmlSectionFor(String serverId, Path root) {
-        boolean local = com.editora.process.ExecTargets.runsHere(root);
+        boolean local = ExecTargets.runsHere(root);
         // The loose-files root is a folder Editora made, not the user's: a relative grammar or catalog has nothing to
-        // be relative to there, and resolved under it named that internal folder in a false error (XML review 2 B4).
+        // be relative to there, and resolved under it named that internal folder in a false error.
         Path base = root.equals(looseRoot) ? null : root;
-        Map<String, Object> xml =
-                new java.util.LinkedHashMap<>(xmlServerSettings.section(base, folderTrust.test(root), local));
+        Map<String, Object> xml = new LinkedHashMap<>(xmlServerSettings.section(base, folderTrust.test(root), local));
         if (LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)) {
             xml.put(
                     "maven",
@@ -779,12 +832,11 @@ public final class LspManager {
     }
 
     /** Root → the HTML server's settings there (Settings → LSP → HTML, a project's {@code html} object). */
-    private volatile java.util.function.Function<Path, HtmlServerSettings> htmlSettings =
-            root -> HtmlServerSettings.defaults();
+    private volatile Function<Path, HtmlServerSettings> htmlSettings = root -> HtmlServerSettings.defaults();
 
     /**
      * Sets the HTML servers' settings, each server given those for its root; a running one gets them pushed when they
-     * changed (HTML review B2, A4, D3). Called on every settings apply and project reload.
+     * changed. Called on every settings apply and project reload.
      */
     public void setHtmlSettings(java.util.function.@Nullable Function<Path, HtmlServerSettings> forRoot) {
         htmlSettings = forRoot == null ? root -> HtmlServerSettings.defaults() : forRoot;
@@ -801,9 +853,7 @@ public final class LspManager {
      * {@code html} object ({@code projectHtml}) for servers on {@code projectRoot} (null = no project).
      */
     public void setHtmlSettings(
-            com.editora.config.Settings user,
-            java.util.@Nullable Map<String, Object> projectHtml,
-            @Nullable Path projectRoot) {
+            Settings user, java.util.@Nullable Map<String, Object> projectHtml, @Nullable Path projectRoot) {
         HtmlServerSettings own = HtmlServerSettings.of(user);
         setHtmlSettings(HtmlServerSettings.perRoot(own.withProject(projectHtml), own, projectRoot));
     }
@@ -817,7 +867,7 @@ public final class LspManager {
     }
 
     /** As {@link #setBashIde(BashIdeConfig)}, each Bash server given the configuration for its root (A1). */
-    public void setBashIde(java.util.function.Function<Path, BashIdeConfig> forRoot) {
+    public void setBashIde(Function<Path, BashIdeConfig> forRoot) {
         bashIde = forRoot;
         String prefix = sessionKeyPrefix("bash");
         sessionsByRoot.forEach((key, session) -> {
@@ -829,7 +879,7 @@ public final class LspManager {
 
     /**
      * The {@code bashIde} settings a Bash server at {@code root} is sent (null = never set). The shared root of
-     * loose scripts reads nothing in the background: its scripts are wherever the user keeps them (Bash review A9).
+     * loose scripts reads nothing in the background: its scripts are wherever the user keeps them.
      */
     public @Nullable BashIdeConfig bashIdeFor(Path root) {
         var forRoot = bashIde;
@@ -847,10 +897,10 @@ public final class LspManager {
      * Root → the Python interpreter a Pyright session there should analyse with (an absolute executable, or
      * null to leave it to the server). Called off the FX thread (it looks at the file system and PATH).
      */
-    private volatile java.util.function.Function<Path, @Nullable String> pythonInterpreterResolver = root -> null;
+    private volatile Function<Path, @Nullable String> pythonInterpreterResolver = root -> null;
 
-    /** Installs how a Python session's interpreter is found (review B1); {@code null} = the server's own. */
-    public void setPythonInterpreterResolver(java.util.function.Function<Path, @Nullable String> resolver) {
+    /** Installs how a Python session's interpreter is found; {@code null} = the server's own. */
+    public void setPythonInterpreterResolver(Function<Path, @Nullable String> resolver) {
         pythonInterpreterResolver = resolver == null ? root -> null : resolver;
     }
 
@@ -858,12 +908,12 @@ public final class LspManager {
         try {
             return pythonInterpreterResolver.apply(root);
         } catch (RuntimeException e) {
-            LOG.log(java.util.logging.Level.FINE, "Python interpreter resolution failed for " + root, e);
+            LOG.log(Level.FINE, "Python interpreter resolution failed for " + root, e);
             return null;
         }
     }
 
-    /** The library folders of each local Python session's environment, watched for installs (review 2, B102). */
+    /** The library folders of each local Python session's environment, watched for installs. */
     private final PythonLibraryWatchers pythonLibraries = new PythonLibraryWatchers();
 
     /** How many library folders are watched for {@code session} (tests). */
@@ -871,7 +921,7 @@ public final class LspManager {
         return pythonLibraries.watchedFor(session);
     }
 
-    /** Runs on the FX thread when an environment was created or deleted under a server's root (review 2, B103). */
+    /** Runs on the FX thread when an environment was created or deleted under a server's root. */
     private volatile Runnable onPythonEnvironmentChanged = () -> {};
 
     /**
@@ -936,7 +986,7 @@ public final class LspManager {
     final BashReanalysis bashReanalysis = new BashReanalysis(Platform::runLater);
 
     /** See {@link LspFileWatching#scannedRemoteRoots}. */
-    java.util.Set<Path> scannedRemoteRoots() {
+    Set<Path> scannedRemoteRoots() {
         return watching.scannedRemoteRoots();
     }
 
@@ -951,12 +1001,12 @@ public final class LspManager {
     }
 
     /** What waits for build files to stay unchanged before jdtls updates their projects (tests run it themselves). */
-    void setBuildSettleSchedulerForTest(java.util.function.BiConsumer<Long, Runnable> scheduler) {
+    void setBuildSettleSchedulerForTest(BiConsumer<Long, Runnable> scheduler) {
         watching.setBuildSettleSchedulerForTest(scheduler);
     }
 
     /** See {@link LspFileWatching#watchedRoots}. */
-    java.util.Set<Path> watchedRoots() {
+    Set<Path> watchedRoots() {
         return watching.watchedRoots();
     }
 
@@ -1010,8 +1060,7 @@ public final class LspManager {
     }
 
     /** Counts {@link #invalidateDetection} calls (an install ends with one): a server may now be fixed (B112). */
-    private final java.util.concurrent.atomic.AtomicLong detectionGeneration =
-            new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong detectionGeneration = new AtomicLong();
 
     /** See {@link #detectionGeneration}. */
     public long detectionGeneration() {
@@ -1056,7 +1105,7 @@ public final class LspManager {
      */
     public void executeCommand(
             @Nullable Path file, String command, List<Object> args, BiConsumer<Object, Throwable> cb) {
-        executeCommand(file, command, args, java.time.Duration.ofSeconds(30), cb);
+        executeCommand(file, command, args, Duration.ofSeconds(30), cb);
     }
 
     /**
@@ -1067,7 +1116,7 @@ public final class LspManager {
             @Nullable Path file,
             String command,
             List<Object> args,
-            java.time.Duration timeout,
+            Duration timeout,
             BiConsumer<Object, Throwable> cb) {
         LanguageServerSession s = sessionFor(file);
         if (s == null) {
@@ -1075,7 +1124,7 @@ public final class LspManager {
             return;
         }
         s.executeCommand(command, args)
-                .orTimeout(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
+                .orTimeout(timeout.toMillis(), TimeUnit.MILLISECONDS)
                 .whenComplete((r, e) -> Platform.runLater(() -> cb.accept(r, e)));
     }
 
@@ -1111,7 +1160,7 @@ public final class LspManager {
     /** {@link #clientUi} reached from a session's reader thread: every call is posted to the FX thread. */
     private final LspClientUi fxClientUi = new FxClientUi(this);
 
-    /** Whether {@code file}'s server is waiting on the user's answer to an import question (sixth review AS2). */
+    /** Whether {@code file}'s server is waiting on the user's answer to an import question. */
     public boolean questionOpen(Path file) {
         LanguageServerSession s = file == null ? null : sessionFor(file);
         return s != null && s.questionOpen();
@@ -1153,7 +1202,7 @@ public final class LspManager {
         if (s == null) {
             return List.of();
         }
-        Map<String, Path> byUri = new java.util.LinkedHashMap<>();
+        Map<String, Path> byUri = new LinkedHashMap<>();
         poms.forEach(p -> byUri.put(s.uris().toWire(uri(p)), p));
         return s.leaveOutOfWorkspace(byUri);
     }
@@ -1178,7 +1227,7 @@ public final class LspManager {
 
     /**
      * How many coordinate completions the Maven pom server serving {@code file} failed on its workspace's projects
-     * so far (review 3, E21): an answer of markup only after this grew is the broken one, not an honest no-match.
+     * so far: an answer of markup only after this grew is the broken one, not an honest no-match.
      */
     public int mavenCompletionFailures(@Nullable Path file) {
         LanguageServerSession s = mavenSession(file);
@@ -1187,7 +1236,7 @@ public final class LspManager {
 
     /**
      * When the Maven pom server serving {@code file} was launched (epoch millis), or -1 when none serves it: a pom
-     * changed on disk after it may be worth a restart, one older is what it already built (review 4, E31).
+     * changed on disk after it may be worth a restart, one older is what it already built.
      */
     public long mavenStartedMillis(@Nullable Path file) {
         LanguageServerSession s = mavenSession(file);
@@ -1214,7 +1263,7 @@ public final class LspManager {
         List<String> command = LspServerRegistry.commandFor(serverId, commands);
         String node = nodePathSetting;
         detectExec.submit(() -> {
-            boolean ok = available(serverId, com.editora.install.NpmServerBins.resolve(serverId, command, node));
+            boolean ok = available(serverId, NpmServerBins.resolve(serverId, command, node));
             availableCache.put(serverId, ok);
             Platform.runLater(() -> {
                 if (!closed) {
@@ -1234,12 +1283,12 @@ public final class LspManager {
         if (closed) {
             return;
         }
-        Map<String, String> one = new java.util.HashMap<>();
+        Map<String, String> one = new HashMap<>();
         one.put(serverId, command);
         List<String> argv = LspServerRegistry.commandFor(serverId, one);
         String node = nodePathSetting;
         detectExec.submit(() -> {
-            boolean ok = available(serverId, com.editora.install.NpmServerBins.resolve(serverId, argv, node));
+            boolean ok = available(serverId, NpmServerBins.resolve(serverId, argv, node));
             Platform.runLater(() -> {
                 if (!closed) {
                     onResult.accept(ok);
@@ -1253,7 +1302,7 @@ public final class LspManager {
      * WSL) can run commands now — its server runs there.
      */
     static boolean servable(Path file) {
-        return com.editora.process.ExecTargets.forPath(file).isAvailable();
+        return ExecTargets.forPath(file).isAvailable();
     }
 
     /**
@@ -1263,7 +1312,7 @@ public final class LspManager {
      */
     List<String> remoteCommand(String serverId, Path root) {
         return LspServerRegistry.remoteCommandFor(
-                serverId, commands.get(serverId), com.editora.process.ExecTargets.remoteTool(root, "lsp." + serverId));
+                serverId, commands.get(serverId), ExecTargets.remoteTool(root, "lsp." + serverId));
     }
 
     /** Per host and server: whether the server's command is on that host. */
@@ -1276,8 +1325,7 @@ public final class LspManager {
 
     /** What {@link #detectRemote} last found for {@code serverId} on {@code anchor}'s host, or null. */
     public @Nullable Boolean remoteAvailability(Path anchor, String serverId) {
-        return remoteAvailable.get(
-                com.editora.process.ExecTargets.forPath(anchor).id() + SESSION_KEY_SEP + serverId);
+        return remoteAvailable.get(ExecTargets.forPath(anchor).id() + SESSION_KEY_SEP + serverId);
     }
 
     /**
@@ -1286,7 +1334,7 @@ public final class LspManager {
      * asked is not remembered.
      */
     public void detectRemote(Path anchor, String serverId, Consumer<Boolean> onResult) {
-        var target = com.editora.process.ExecTargets.forPath(anchor);
+        var target = ExecTargets.forPath(anchor);
         String key = target.id() + SESSION_KEY_SEP + serverId;
         Boolean hit = remoteAvailable.get(key);
         if (closed || hit != null || !target.isAvailable()) {
@@ -1300,7 +1348,7 @@ public final class LspManager {
             if (!command.isEmpty()) {
                 ProcessRunner.Result r = ProcessRunner.run(
                         anchor.toAbsolutePath().getRoot(),
-                        java.time.Duration.ofSeconds(10),
+                        Duration.ofSeconds(10),
                         List.of("sh", "-c", "command -v \"$1\" >/dev/null", "sh", command.get(0)));
                 ok = r.ok();
                 if (r.exit() >= 0) {
@@ -1321,14 +1369,14 @@ public final class LspManager {
      * pom.xml server, whose executable is just {@code java} — the install folder the command names holds every
      * jar the server needs ({@link com.editora.install.MavenServerInstall}). An emptied folder, or the upstream
      * bundle without the jars it leaves out, used to read "found" while the server could not answer a request
-     * (Maven review C1/C3); now such a pom.xml falls back to the XML server and Settings/Doctor say "incomplete".
+     *; now such a pom.xml falls back to the XML server and Settings/Doctor say "incomplete".
      */
     static boolean available(String serverId, List<String> command) {
         if (!available(command)) {
             return false;
         }
         if (LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)) {
-            return com.editora.install.MavenServerInstall.missingJars(command).isEmpty();
+            return MavenServerInstall.missingJars(command).isEmpty();
         }
         return true;
     }
@@ -1372,12 +1420,12 @@ public final class LspManager {
             return;
         }
         String languageId = LspServerRegistry.protocolLanguageId(routeLanguageId, file);
-        if (JavaScriptShadow.wanted(file, routeLanguageId) && com.editora.process.ExecTargets.runsHere(file)) {
+        if (JavaScriptShadow.wanted(file, routeLanguageId) && ExecTargets.runsHere(file)) {
             // The stand-in must be on disk before jdtls hears of the document: it is written off the FX thread
             // (PERF-01, Pauta 6.2.0) and the document opened when it is, with the text it has by then.
             scriptOpens.put(uri, text == null ? "" : text);
             SHADOW_WORK.execute(() -> {
-                com.editora.perf.BlockingSites.enter("LspManager.javaScriptShadow");
+                BlockingSites.enter("LspManager.javaScriptShadow");
                 Path shadow = javaScriptShadow(uri, file, text);
                 runOnFx(() -> {
                     String latestText = scriptOpens.remove(uri);
@@ -1399,14 +1447,13 @@ public final class LspManager {
     private final Map<String, String> scriptOpens = new ConcurrentHashMap<>();
 
     /** Writes and deletes the Java scripts' stand-ins, in order. */
-    private static final java.util.concurrent.ExecutorService SHADOW_WORK =
-            java.util.concurrent.Executors.newSingleThreadExecutor(
-                    Thread.ofPlatform().daemon().name("java-script-shadow").factory());
+    private static final ExecutorService SHADOW_WORK = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("java-script-shadow").factory());
 
     private static void runOnFx(Runnable r) {
         boolean fx;
         try {
-            fx = javafx.application.Platform.isFxApplicationThread();
+            fx = Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             fx = false;
         }
@@ -1414,7 +1461,7 @@ public final class LspManager {
             r.run();
         } else {
             try {
-                javafx.application.Platform.runLater(r);
+                Platform.runLater(r);
             } catch (IllegalStateException noToolkit) {
                 r.run(); // a unit test without the toolkit
             }
@@ -1450,7 +1497,7 @@ public final class LspManager {
             Files.writeString(shadow, JavaScriptShadow.wireText(text == null ? "" : text));
             javaScriptShadows.put(uri, shadow);
             return shadow;
-        } catch (java.io.IOException | RuntimeException unwritable) {
+        } catch (IOException | RuntimeException unwritable) {
             LOG.fine(() -> "no stand-in for " + file + ": " + unwritable);
             return null;
         }
@@ -1481,7 +1528,7 @@ public final class LspManager {
         try {
             Files.deleteIfExists(shadow);
             Files.deleteIfExists(shadow.getParent());
-        } catch (java.io.IOException | RuntimeException ignored) {
+        } catch (IOException | RuntimeException ignored) {
             // a temporary file: the next one gets a folder of its own anyway
         }
     }
@@ -1559,27 +1606,26 @@ public final class LspManager {
      * tab churn within one project doesn't cold-restart the server (and jdtls's persisted {@code -data} index
      * makes an eventual cold start cheap-ish).
      */
-    static final java.time.Duration IDLE_EVICTION_GRACE = java.time.Duration.ofMinutes(3);
+    static final Duration IDLE_EVICTION_GRACE = Duration.ofMinutes(3);
 
     /** The grace actually used; {@link #IDLE_EVICTION_GRACE} in production, shortened by tests (3 minutes of
      *  real waiting is not a test). */
-    private volatile java.time.Duration idleEvictionGrace = IDLE_EVICTION_GRACE;
+    private volatile Duration idleEvictionGrace = IDLE_EVICTION_GRACE;
 
     /** TEST SEAM — shortens the idle-eviction grace so {@link #maybeScheduleEviction} can be observed. */
-    void setIdleEvictionGraceForTest(java.time.Duration grace) {
+    void setIdleEvictionGraceForTest(Duration grace) {
         this.idleEvictionGrace = grace;
     }
 
     /** Shared timer for idle-session eviction (one daemon thread app-wide; the decision runs on FX). */
-    private static final java.util.concurrent.ScheduledExecutorService evictExec =
-            Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "lsp-evict");
-                t.setDaemon(true);
-                return t;
-            });
+    private static final ScheduledExecutorService evictExec = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "lsp-evict");
+        t.setDaemon(true);
+        return t;
+    });
 
     /** Session key → its pending idle-eviction timer (cancelled when a document reopens on that session). */
-    private final Map<String, java.util.concurrent.ScheduledFuture<?>> pendingEvictions = new ConcurrentHashMap<>();
+    private final Map<String, ScheduledFuture<?>> pendingEvictions = new ConcurrentHashMap<>();
 
     /** The {@code sessionsByRoot} key currently holding {@code session}, or null (it was dropped). */
     private @Nullable String keyOf(LanguageServerSession session) {
@@ -1609,7 +1655,7 @@ public final class LspManager {
         }
         retained.merge(session, 1, Integer::sum);
         cancelEviction(session);
-        var released = new java.util.concurrent.atomic.AtomicBoolean();
+        var released = new AtomicBoolean();
         return () -> {
             if (released.compareAndSet(false, true)) {
                 retained.computeIfPresent(session, (k, n) -> n > 1 ? n - 1 : null);
@@ -1655,7 +1701,7 @@ public final class LspManager {
         if (earlier != null && earlier.session() == session) {
             // Lent already (an outline loan and a question, two quick questions): this loan shares the first one's
             // hold, and the server hears didClose only when the last of them ends — the first to end used to close
-            // it while the other still asked about it (Map review 4, C13).
+            // it while the other still asked about it.
             lentDocuments.put(key, new Loan(session, earlier.count() + 1, earlier.opener(), earlier.heldElsewhere()));
         } else {
             // Another window's editor may hold the document on this (shared) session already: its text is the one
@@ -1667,12 +1713,12 @@ public final class LspManager {
             if (!heldElsewhere) {
                 String name =
                         file.getFileName() == null ? "" : file.getFileName().toString();
-                String language = com.editora.text.LanguageRegistry.forFileName(name);
+                String language = LanguageRegistry.forFileName(name);
                 session.didOpen(
                         key, LspServerRegistry.protocolLanguageId(language, file), text == null ? "" : text, opener);
             }
         }
-        java.util.concurrent.atomic.AtomicBoolean ended = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean ended = new AtomicBoolean();
         return () -> {
             if (ended.compareAndSet(false, true)) {
                 Loan held = lentDocuments.get(key);
@@ -1720,13 +1766,13 @@ public final class LspManager {
      * open in an editor or lent — a Project Map card's problems (Map code browser gap 8). Returns the handle that
      * stops it.
      */
-    public Runnable watchDiagnostics(Path file, java.util.function.Consumer<List<LspDiagnostic>> watcher) {
+    public Runnable watchDiagnostics(Path file, Consumer<List<LspDiagnostic>> watcher) {
         String key = uri(file);
         diagnostics
                 .watchers
-                .computeIfAbsent(key, k -> new java.util.concurrent.CopyOnWriteArrayList<>())
+                .computeIfAbsent(key, k -> new CopyOnWriteArrayList<>())
                 .add(watcher);
-        java.util.concurrent.atomic.AtomicBoolean ended = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean ended = new AtomicBoolean();
         return () -> {
             if (ended.compareAndSet(false, true)) {
                 diagnostics.watchers.computeIfPresent(key, (k, list) -> {
@@ -1769,7 +1815,7 @@ public final class LspManager {
     @Nullable
     LanguageServerSession runningSessionFor(Path file) {
         String name = file.getFileName() == null ? "" : file.getFileName().toString();
-        String serverId = LspServerRegistry.serverIdFor(com.editora.text.LanguageRegistry.forFileName(name));
+        String serverId = LspServerRegistry.serverIdFor(LanguageRegistry.forFileName(name));
         if (serverId == null) {
             return null;
         }
@@ -1781,7 +1827,7 @@ public final class LspManager {
             if (entry.getKey().startsWith(prefix)
                     && !s.isDisposed()
                     && s.isInitialized()
-                    && com.editora.config.PathKeys.isAtOrUnder(file, sessionRoot)
+                    && PathKeys.isAtOrUnder(file, sessionRoot)
                     && (best == null || sessionRoot.getNameCount() > best.root().getNameCount())) {
                 best = s;
             }
@@ -1805,7 +1851,7 @@ public final class LspManager {
                         // so re-checking there means no eviction can race a concurrent re-open.
                         () -> Platform.runLater(() -> evictIfIdle(key, session)),
                         idleEvictionGrace.toMillis(),
-                        java.util.concurrent.TimeUnit.MILLISECONDS));
+                        TimeUnit.MILLISECONDS));
         if (prev != null) {
             prev.cancel(false);
         }
@@ -1842,7 +1888,7 @@ public final class LspManager {
     /**
      * Session key → the exit of a session that was deliberately disposed and has not gone yet, or a Clean Java
      * Workspace still deleting its workspace. Per process: another window sharing the server restarts on the
-     * same key, and must wait for both (re-review CN1).
+     * same key, and must wait for both.
      */
     private static final Map<String, CompletableFuture<Void>> exiting = new ConcurrentHashMap<>();
 
@@ -1885,11 +1931,11 @@ public final class LspManager {
             return;
         }
         try {
-            prior.get(PRIOR_EXIT_WAIT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS);
+            prior.get(PRIOR_EXIT_WAIT_MILLIS, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
-            LOG.log(java.util.logging.Level.FINE, "the previous language server had not exited yet", e);
+        } catch (ExecutionException | TimeoutException e) {
+            LOG.log(Level.FINE, "the previous language server had not exited yet", e);
         }
     }
 
@@ -1929,7 +1975,7 @@ public final class LspManager {
 
     /**
      * Whether a session for {@code (serverId, root)} exists, started or still starting: a second file opened
-     * while jdtls starts said "Starting…" again (Java review C18).
+     * while jdtls starts said "Starting…" again.
      */
     public boolean hasSession(String serverId, Path root) {
         String key = sessionKey(serverId, root);
@@ -1945,7 +1991,7 @@ public final class LspManager {
 
     /**
      * Whether {@code serverId} already runs for {@code root} and has finished its handshake: a file opened into
-     * it starts nothing, so there is no "starting" to announce (Java review C18).
+     * it starts nothing, so there is no "starting" to announce.
      */
     public boolean isRunning(String serverId, Path root) {
         String key = sessionKey(serverId, root);
@@ -1995,10 +2041,10 @@ public final class LspManager {
         if (s != null) {
             return s.documentVersion(uri(file));
         }
-        Path wanted = com.editora.config.PathKeys.canonical(file);
+        Path wanted = PathKeys.canonical(file);
         for (var entry : sessionByDocUri.entrySet()) {
             Path open = DocumentUris.toPath(entry.getKey());
-            if (open != null && wanted.equals(com.editora.config.PathKeys.canonical(open))) {
+            if (open != null && wanted.equals(PathKeys.canonical(open))) {
                 return entry.getValue().documentVersion(entry.getKey());
             }
         }
@@ -2046,15 +2092,14 @@ public final class LspManager {
     }
 
     /** Where a session's status reaches this window: its status bar, and a refresh once the server is ready. */
-    private java.util.function.BiConsumer<String, String> statusSink(
-            String serverId, java.util.function.Supplier<LanguageServerSession> session) {
+    private BiConsumer<String, String> statusSink(String serverId, Supplier<LanguageServerSession> session) {
         return (type, msg) -> Platform.runLater(() -> {
             if (closed) {
                 return;
             }
             ServerStatusListener named = onServerStatus;
             if ("ProjectStatus".equalsIgnoreCase(type) && session.get() != null) {
-                session.get().setLastProjectStatus(msg); // what a window joining later is told (sixth review CS2)
+                session.get().setLastProjectStatus(msg); // what a window joining later is told
             }
             if (named != null) {
                 LanguageServerSession said = session.get();
@@ -2088,7 +2133,7 @@ public final class LspManager {
     }
 
     /**
-     * Joins the server another window runs for this project (Java review C12), or null when it can no longer
+     * Joins the server another window runs for this project, or null when it can no longer
      * take a window (it stopped meanwhile). The documents this window opens on it are counted with the other
      * window's, and it hears the server's diagnostics and status as the other window does.
      */
@@ -2110,20 +2155,19 @@ public final class LspManager {
         // The tree walk (a stat and a read of each folder's .gitignore) is off the FX thread this join runs on.
         Path watchRoot = session.root();
         String watchServer = session.serverId();
-        com.editora.process.BlockingTasks.named("lsp-root-watcher")
-                .execute(() -> watching.ensureRootWatcher(watchRoot, watchServer));
+        BlockingTasks.named("lsp-root-watcher").execute(() -> watching.ensureRootWatcher(watchRoot, watchServer));
         if (session.isInitialized()) {
-            // the project's own problems first, so its verdict can name them (seventh review CR2)
+            // the project's own problems first, so its verdict can name them
             session.projectDiagnostics().forEach(client.diagnostics::accept);
         }
         if (session.isInitialized() && session.stillImporting()) {
             // jdtls is still importing: this window waits for its own ready, as the first window does; the
-            // handshake's replayed ready said "Loaded and ready" over unchecked files (eighth review CQ1)
+            // handshake's replayed ready said "Loaded and ready" over unchecked files
             client.status.accept("Starting", session.lastStarting());
         } else if (session.isInitialized()) {
             // Ready before this window came: it hears so now — its status bar says "Loaded and ready" instead of
-            // a stale progress line, and its documents' gates and data are refreshed (re-review CN5). How the
-            // project imported goes first: a failed import was "Loaded and ready" here (sixth review CS2).
+            // a stale progress line, and its documents' gates and data are refreshed. How the
+            // project imported goes first: a failed import was "Loaded and ready" here.
             String imported = session.lastProjectStatus();
             if (imported != null) {
                 client.status.accept("ProjectStatus", imported);
@@ -2180,8 +2224,7 @@ public final class LspManager {
         if (spec == null) {
             return null;
         }
-        boolean shareable =
-                LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && com.editora.process.ExecTargets.runsHere(root);
+        boolean shareable = LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && ExecTargets.runsHere(root);
         if (shareable) {
             LanguageServerSession running = sharedServers.get(key);
             LanguageServerSession joined = running == null ? null : join(key, running);
@@ -2250,7 +2293,7 @@ public final class LspManager {
             if (claimedWorkspace != null && jdtlsWorkspaceBase != null) {
                 try {
                     Files.createDirectories(jdtlsWorkspaceBase.resolve(claimedWorkspace));
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     dropSession(key, session);
                     throw new IllegalStateException("Could not create test jdtls workspace", e);
                 }
@@ -2268,7 +2311,7 @@ public final class LspManager {
         // otherwise freeze the UI for the first open of a language. The session is already cached, so the caller's
         // didOpen queues (LanguageServerSession.whenReady) until the async initialize completes; a failed start
         // uncaches it so a later open retries.
-        boolean remote = !com.editora.process.ExecTargets.runsHere(root);
+        boolean remote = !ExecTargets.runsHere(root);
         // Where the folder's tools run elsewhere (a remote host, a container, WSL): the server there (its own
         // command for it, else the default), and none of the local workspace and SDK discovery below, which
         // reads this machine's disk and names this machine's paths.
@@ -2311,7 +2354,7 @@ public final class LspManager {
                 workspaceName = JdtlsWorkspaces.claimUsableJdtlsWorkspaceName(workspaceBase, workspaceBaseName);
                 if (!workspaceName.equals(workspaceBaseName)) {
                     // Another window (or an earlier server still exiting) holds this project's workspace: this
-                    // one imports it again on a server of its own. Said, not hidden (Java review C12).
+                    // one imports it again on a server of its own. Said, not hidden.
                     Platform.runLater(() -> {
                         if (!closed) {
                             onSecondServer.accept(serverId, root);
@@ -2332,14 +2375,14 @@ public final class LspManager {
                 try {
                     Files.createDirectories(ws);
                     resolvedSpec = LspServerRegistry.withDataDir(resolvedSpec, ws.toString());
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     // Couldn't create the workspace dir — fall back to the default (better than not starting).
                     JdtlsWorkspaces.jdtlsWorkspaceBySession.remove(session);
                     JdtlsWorkspaces.releaseJdtlsWorkspaceName(workspaceName);
                 }
             }
             List<JavaRuntimes.Jdk> hostJdks = null;
-            java.util.Map<String, String> remoteEnvironment = new java.util.HashMap<>();
+            Map<String, String> remoteEnvironment = new HashMap<>();
             if (remote && LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
                 resolvedSpec = JdtlsWorkspaces.withRemoteJdtlsWorkspace(resolvedSpec, root);
                 hostJdks = RemoteJavaRuntimes.discover(root);
@@ -2350,20 +2393,20 @@ public final class LspManager {
                             resolvedSpec.command(),
                             remoteEnvironment,
                             exe -> JavaServerEnvironment.isRemoteJdtlsLauncher(root, exe))
-                    // an npm -g server in the Settings Node.js's own folder, off PATH (HTML review 3, A203)
-                    : com.editora.install.NpmServerBins.resolve(serverId, resolvedSpec.command(), nodeSetting);
+                    // an npm -g server in the Settings Node.js's own folder, off PATH
+                    : NpmServerBins.resolve(serverId, resolvedSpec.command(), nodeSetting);
             if (!remote && XmlServerSettings.isLemminx(serverId)) {
                 // A Java lemminx (the pom server's, or XML's fallback) keeps lemminx-maven's artifact store under
-                // user.home: Editora's, not the passwd home the JVM would read (review D14).
+                // user.home: Editora's, not the passwd home the JVM would read.
                 startCommand = JvmServerCommand.withUserHome(startCommand, System.getProperty("user.home", ""));
                 // A bundle installed before review 4 still carries Eclipse's jar signatures, which kept lemminx's
                 // RELAX NG plugin from loading (A31): unsigned once, here, before a server runs on it.
-                com.editora.install.JarSignatures.repairBundleOf(startCommand);
+                JarSignatures.repairBundleOf(startCommand);
             }
             if (XmlServerSettings.SERVER_ID.equals(serverId)
                     && LemminxMavenGuard.loadsLemminxMaven(startCommand, !remote)) {
                 // The plain XML server serves the poms trust keeps off lemminx-maven: with that extension on its
-                // classpath it would resolve them and run their plugins anyway (XML/pom review 3, A21). Not a crash.
+                // classpath it would resolve them and run their plugins anyway. Not a crash.
                 LOG.warning("Not starting the XML server on " + root + ": its command loads lemminx-maven");
                 endHere(session);
                 dropSession(key, session);
@@ -2421,7 +2464,7 @@ public final class LspManager {
             Path ownTs = ownTypeScriptConfigDir;
             Path astroTsdk = ServerInitOptions.ASTRO_SERVER_ID.equals(serverId) && !remote
                     ? NodeServerPaths.astroTypeScriptSdk(
-                            root, sdkCeiling, startCommand, com.editora.install.TypeScriptServerInstall.ownSdk(ownTs))
+                            root, sdkCeiling, startCommand, TypeScriptServerInstall.ownSdk(ownTs))
                     : null;
             if (ServerInitOptions.ASTRO_SERVER_ID.equals(serverId) && astroTsdk == null) {
                 // astro-ls cannot initialize without a TypeScript SDK, and the only one on offer belongs
@@ -2435,11 +2478,7 @@ public final class LspManager {
             Path tsserver = null;
             if (TypeScriptServer.SERVER_ID.equals(serverId) && !remote) {
                 TypeScriptServer.Choice choice = NodeServerPaths.typeScriptChoice(
-                        root,
-                        sdkCeiling,
-                        startCommand,
-                        loose,
-                        com.editora.install.TypeScriptServerInstall.ownTsserver(ownTs));
+                        root, sdkCeiling, startCommand, loose, TypeScriptServerInstall.ownTsserver(ownTs));
                 if (!choice.starts()) {
                     // Not a crash and not worth retrying: the same start would only fail (or run a folder's code).
                     endHere(session);
@@ -2465,7 +2504,7 @@ public final class LspManager {
             if (!remote
                     && (TypeScriptServer.SERVER_ID.equals(serverId) || NodeServerPaths.nodeScriptServer(serverId))) {
                 // the Node.js chosen in Settings runs every npm server's "#!/usr/bin/env node", not only tsserver (A8);
-                // a project's .nvmrc picks only tsserver's, since the others are Editora's tools (HTML review 2 A103)
+                // a project's .nvmrc picks only tsserver's, since the others are Editora's tools
                 session.setPathPrepend(
                         NodeServerPaths.nodeBinDir(root, nodeSetting, TypeScriptServer.SERVER_ID.equals(serverId)));
             }
@@ -2533,7 +2572,7 @@ public final class LspManager {
      * version). Empty when there is nothing to offer; debugging then reports the plugin missing.
      */
     static List<String> remoteDebugBundles(Path root, List<String> localJars) {
-        String configured = com.editora.process.ExecTargets.remoteTool(root, "dap.java");
+        String configured = ExecTargets.remoteTool(root, "dap.java");
         if (configured != null && !configured.isBlank()) {
             return List.of(configured.strip());
         }
@@ -2541,8 +2580,7 @@ public final class LspManager {
             return List.of();
         }
         try {
-            com.editora.process.TargetCache cache =
-                    com.editora.process.ExecTargets.forPath(root).cache();
+            TargetCache cache = ExecTargets.forPath(root).cache();
             if (cache == null) {
                 return List.of();
             }
@@ -2552,7 +2590,7 @@ public final class LspManager {
                 out.add(cache.putFile("java-debug/" + source.getFileName(), source));
             }
             return List.copyOf(out);
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return List.of();
         }
     }
@@ -2602,7 +2640,7 @@ public final class LspManager {
     /**
      * Why {@code serverId}'s last session died, when it died before it was ever ready and said something on
      * stderr ("version `GLIBC_2.34' not found"); else null. A crash after it served is not explained here: its
-     * stderr is a log by then, not a reason (XML review A4).
+     * stderr is a log by then, not a reason.
      */
     public @Nullable String crashReason(String serverId) {
         return crashReasons.get(serverId);
@@ -2636,7 +2674,7 @@ public final class LspManager {
         String refused = session.initializeRefusal();
         if (!session.isDisposed() && refused != null && !LspServerRegistry.JAVA_SERVER_ID.equals(session.serverId())) {
             // The server answered initialize with an error and exited: the same start would only be refused
-            // again, so say why instead of restarting it into the crash-loop cap (Node review B3).
+            // again, so say why instead of restarting it into the crash-loop cap.
             endHere(session);
             endedHere.remove(session);
             JdtlsWorkspaces.releaseJdtlsWorkspaceName(workspaceName);
@@ -2698,7 +2736,7 @@ public final class LspManager {
             return;
         }
         CompletableFuture<Void> repaired = exited.copy()
-                .orTimeout(PRIOR_EXIT_WAIT_MILLIS / 2, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .orTimeout(PRIOR_EXIT_WAIT_MILLIS / 2, TimeUnit.MILLISECONDS)
                 .handleAsync((done, error) -> {
                     repair.run();
                     return null;
@@ -2730,7 +2768,7 @@ public final class LspManager {
         return loan == null ? null : loan.session(); // lent for a request with no editor (see lendDocument)
     }
 
-    // --- Request errors (a broken server must not look like a quiet one; Maven review C2) ---------
+    // --- Request errors (a broken server must not look like a quiet one) ---------
 
     /** Told, on the FX thread, when a server answers a request with a fault inside itself. */
     @FunctionalInterface
@@ -2802,13 +2840,13 @@ public final class LspManager {
             int character,
             int triggerKind,
             @Nullable String triggerCharacter,
-            java.util.function.Function<CompletionItem, @Nullable Runnable> onAccept,
-            Consumer<com.editora.completion.CompletionResult> cb) {
+            Function<CompletionItem, @Nullable Runnable> onAccept,
+            Consumer<CompletionResult> cb) {
         return assists.completion(file, line, character, triggerKind, triggerCharacter, onAccept, cb);
     }
 
     /** See {@link LspAssists#resolveCompletion}. */
-    public void resolveCompletion(Path file, CompletionItem item, Consumer<List<com.editora.text.LspTextEdit>> cb) {
+    public void resolveCompletion(Path file, CompletionItem item, Consumer<List<LspTextEdit>> cb) {
         assists.resolveCompletion(file, item, cb);
     }
 
@@ -2850,23 +2888,18 @@ public final class LspManager {
         if (caps == null || caps.getExecuteCommandProvider() == null) {
             return false;
         }
-        java.util.List<String> commands = caps.getExecuteCommandProvider().getCommands();
+        List<String> commands = caps.getExecuteCommandProvider().getCommands();
         return commands != null && commands.contains(JAVA_DEBUG_COMMAND);
     }
 
     /** See {@link LspAssists#signatureTriggerCharacters}. */
-    public java.util.Set<Character> signatureTriggerCharacters(Path file) {
+    public Set<Character> signatureTriggerCharacters(Path file) {
         return assists.signatureTriggerCharacters(file);
     }
 
     /** See {@link LspAssists#signatureHelp}. */
     public void signatureHelp(
-            Path file,
-            int line,
-            int character,
-            String triggerChar,
-            boolean retrigger,
-            Consumer<org.eclipse.lsp4j.SignatureHelp> cb) {
+            Path file, int line, int character, String triggerChar, boolean retrigger, Consumer<SignatureHelp> cb) {
         assists.signatureHelp(file, line, character, triggerChar, retrigger, cb);
     }
 
@@ -2878,7 +2911,7 @@ public final class LspManager {
             @Nullable String triggerChar,
             boolean retrigger,
             org.eclipse.lsp4j.@Nullable SignatureHelp activeHelp,
-            Consumer<org.eclipse.lsp4j.SignatureHelp> cb) {
+            Consumer<SignatureHelp> cb) {
         assists.signatureHelp(file, line, character, triggerChar, retrigger, activeHelp, cb);
     }
 
@@ -2888,8 +2921,7 @@ public final class LspManager {
     }
 
     /** See {@link LspAssists#documentHighlights}. */
-    public void documentHighlights(
-            Path file, int line, int character, Consumer<List<com.editora.text.OccurrenceSpan>> cb) {
+    public void documentHighlights(Path file, int line, int character, Consumer<List<OccurrenceSpan>> cb) {
         assists.documentHighlights(file, line, character, cb);
     }
 
@@ -2954,7 +2986,7 @@ public final class LspManager {
 
         /**
          * The label as drawn, with the space the server asked for on either side: jdtls's lambda type hint
-         * ({@code paddingRight}) read "Strings -> …" without it (re-review DN2).
+         * ({@code paddingRight}) read "Strings -> …" without it.
          */
         public String paddedLabel() {
             return (paddingLeft ? " " : "") + label + (paddingRight ? " " : "");
@@ -3000,7 +3032,7 @@ public final class LspManager {
 
     /** One hierarchy row: display fields + a navigable position ({@code file} null for a non-file URI,
      *  e.g. a JDK class) + the opaque lsp4j item ({@code raw}) used to expand its children; {@code calls} is how
-     *  many call sites the row stands for (a callee called twice is one row, Java review B19). */
+     *  many call sites the row stands for (a callee called twice is one row). */
     public record HierarchyNode(
             String name,
             String detail,
@@ -3022,9 +3054,9 @@ public final class LspManager {
 
         /** The {@code jdt://} class-file URI of a JDK or library node (no file), opened as library source. */
         public @Nullable String libraryUri() {
-            String uri = raw instanceof org.eclipse.lsp4j.CallHierarchyItem c
+            String uri = raw instanceof CallHierarchyItem c
                     ? c.getUri()
-                    : raw instanceof org.eclipse.lsp4j.TypeHierarchyItem t ? t.getUri() : null;
+                    : raw instanceof TypeHierarchyItem t ? t.getUri() : null;
             return file == null && uri != null && uri.startsWith("jdt:") ? uri : null;
         }
     }
@@ -3132,7 +3164,7 @@ public final class LspManager {
             int line,
             int character,
             String newName,
-            java.util.function.BiConsumer<WorkspaceEditMapper.@Nullable Mapped, @Nullable String> cb) {
+            BiConsumer<WorkspaceEditMapper.@Nullable Mapped, @Nullable String> cb) {
         renames.previewRename(file, line, character, newName, cb);
     }
 
@@ -3162,7 +3194,7 @@ public final class LspManager {
     }
 
     /** See {@link LspFormatting#onTypeTriggerCharacters}. */
-    public java.util.Set<Character> onTypeTriggerCharacters(Path file) {
+    public Set<Character> onTypeTriggerCharacters(Path file) {
         return formatting.onTypeTriggerCharacters(file);
     }
 
@@ -3174,7 +3206,7 @@ public final class LspManager {
             char ch,
             int tabSize,
             boolean insertSpaces,
-            Consumer<List<com.editora.text.LspTextEdit>> cb) {
+            Consumer<List<LspTextEdit>> cb) {
         formatting.onTypeFormatting(file, line, character, ch, tabSize, insertSpaces, cb);
     }
 
@@ -3187,7 +3219,7 @@ public final class LspManager {
             int endChar,
             int tabSize,
             boolean insertSpaces,
-            Consumer<List<com.editora.text.LspTextEdit>> cb) {
+            Consumer<List<LspTextEdit>> cb) {
         formatting.rangeFormatting(file, startLine, startChar, endLine, endChar, tabSize, insertSpaces, cb);
     }
 
@@ -3199,7 +3231,7 @@ public final class LspManager {
             int endLine,
             int endChar,
             FormattingIndent indent,
-            Consumer<List<com.editora.text.LspTextEdit>> cb) {
+            Consumer<List<LspTextEdit>> cb) {
         formatting.rangeFormatting(file, startLine, startChar, endLine, endChar, indent, cb);
     }
 
@@ -3209,13 +3241,12 @@ public final class LspManager {
     }
 
     /** See {@link LspFormatting#formatDocument}. */
-    public void formatDocument(
-            Path file, int tabSize, boolean insertSpaces, Consumer<List<com.editora.text.LspTextEdit>> cb) {
+    public void formatDocument(Path file, int tabSize, boolean insertSpaces, Consumer<List<LspTextEdit>> cb) {
         formatting.formatDocument(file, tabSize, insertSpaces, cb);
     }
 
     /** See {@link LspFormatting#formatDocument}. */
-    public void formatDocument(Path file, FormattingIndent indent, Consumer<List<com.editora.text.LspTextEdit>> cb) {
+    public void formatDocument(Path file, FormattingIndent indent, Consumer<List<LspTextEdit>> cb) {
         formatting.formatDocument(file, indent, cb);
     }
 
@@ -3278,7 +3309,7 @@ public final class LspManager {
     }
 
     /** See {@link LspDocumentSymbols#foldingRanges}. */
-    public void foldingRanges(Path file, Consumer<List<com.editora.text.FoldRegions.Region>> cb) {
+    public void foldingRanges(Path file, Consumer<List<FoldRegions.Region>> cb) {
         outline.foldingRanges(file, cb);
     }
 
@@ -3288,7 +3319,7 @@ public final class LspManager {
     }
 
     /** See {@link LspDocumentSymbols#documentColors}. */
-    public void documentColors(Path file, Consumer<List<com.editora.text.ColorSwatch>> cb) {
+    public void documentColors(Path file, Consumer<List<ColorSwatch>> cb) {
         outline.documentColors(file, cb);
     }
 
@@ -3333,7 +3364,7 @@ public final class LspManager {
                     uri.startsWith(JDT_SCHEME + "contents/") ? uri.substring((JDT_SCHEME + "contents/").length()) : "";
             int slash = rest.indexOf('/');
             String head = slash > 0 ? rest.substring(0, slash) : classFileTitle(uri);
-            return java.net.URLDecoder.decode(head, java.nio.charset.StandardCharsets.UTF_8);
+            return URLDecoder.decode(head, StandardCharsets.UTF_8);
         }
     }
 
@@ -3358,7 +3389,7 @@ public final class LspManager {
     }
 
     /** True if an LSP {@code Either<Boolean, ?>} capability is present (right form) or explicitly true. */
-    static boolean eitherTrue(org.eclipse.lsp4j.jsonrpc.messages.Either<Boolean, ?> e) {
+    static boolean eitherTrue(Either<Boolean, ?> e) {
         return e != null && (e.isRight() || Boolean.TRUE.equals(e.getLeft()));
     }
 
@@ -3379,7 +3410,7 @@ public final class LspManager {
             int endLine,
             int lineCount,
             int lastLineLength,
-            Consumer<List<com.editora.text.SemanticToken>> cb) {
+            Consumer<List<SemanticToken>> cb) {
         semanticTokens.requestSemanticTokens(file, startLine, endLine, lineCount, lastLineLength, cb);
     }
 
@@ -3524,8 +3555,7 @@ public final class LspManager {
     }
 
     /** See {@link LspNavigationRequests#documentLinkTarget}. */
-    public void documentLinkTarget(
-            Path file, int line, int character, Consumer<com.editora.editops.HtmlLinks.@Nullable Target> cb) {
+    public void documentLinkTarget(Path file, int line, int character, Consumer<HtmlLinks.@Nullable Target> cb) {
         navigation.documentLinkTarget(file, line, character, cb);
     }
 
@@ -3558,44 +3588,44 @@ public final class LspManager {
 
     /** The command id an opaque code-action payload carries, or null (#741). */
     public static @Nullable String commandIdOf(Object raw) {
-        org.eclipse.lsp4j.Command cmd = commandOf(raw);
+        Command cmd = commandOf(raw);
         return cmd == null ? null : cmd.getCommand();
     }
 
     /** The single argument a {@code java.action.*Prompt} command carries — the original
      *  {@code CodeActionParams}, which the follow-up {@code java/…} requests are addressed with (#741). */
     public static @Nullable Object commandArgument(Object raw) {
-        org.eclipse.lsp4j.Command cmd = commandOf(raw);
+        Command cmd = commandOf(raw);
         List<Object> args = cmd == null ? null : cmd.getArguments();
         return args == null || args.isEmpty() ? null : args.get(0);
     }
 
     /** Every argument of the command an opaque code-action payload carries, as JSON; empty without one. */
     public static List<JsonElement> commandArguments(Object raw) {
-        org.eclipse.lsp4j.Command cmd = commandOf(raw);
+        Command cmd = commandOf(raw);
         List<Object> args = cmd == null ? null : cmd.getArguments();
         if (args == null) {
             return List.of();
         }
         List<JsonElement> out = new ArrayList<>();
         for (Object arg : args) {
-            out.add(arg == null ? com.google.gson.JsonNull.INSTANCE : asJson(arg));
+            out.add(arg == null ? JsonNull.INSTANCE : asJson(arg));
         }
         return out;
     }
 
     private static org.eclipse.lsp4j.@Nullable Command commandOf(Object raw) {
-        if (raw instanceof org.eclipse.lsp4j.Command cmd) {
+        if (raw instanceof Command cmd) {
             return cmd;
         }
-        if (raw instanceof org.eclipse.lsp4j.CodeAction action) {
+        if (raw instanceof CodeAction action) {
             return action.getCommand();
         }
         return null;
     }
 
     /** See {@link LspDiagnostics#rawDiagnosticsFor}. */
-    List<org.eclipse.lsp4j.Diagnostic> rawDiagnosticsFor(Path file) {
+    List<Diagnostic> rawDiagnosticsFor(Path file) {
         return diagnostics.rawDiagnosticsFor(file);
     }
 
@@ -3618,7 +3648,7 @@ public final class LspManager {
     }
 
     /** See {@link LspCodeActions#codeActionsFor}. */
-    public void codeActionsFor(Path file, org.eclipse.lsp4j.Diagnostic diagnostic, Consumer<List<CodeActionItem>> cb) {
+    public void codeActionsFor(Path file, Diagnostic diagnostic, Consumer<List<CodeActionItem>> cb) {
         codeActions.codeActionsFor(file, diagnostic, cb);
     }
 
@@ -3648,17 +3678,14 @@ public final class LspManager {
     }
 
     /** See {@link LspCodeActions#setApplyEditHandler}. */
-    public void setApplyEditHandler(
-            java.util.function.BiConsumer<WorkspaceEditMapper.Mapped, Consumer<Boolean>> handler) {
+    public void setApplyEditHandler(BiConsumer<WorkspaceEditMapper.Mapped, Consumer<Boolean>> handler) {
         codeActions.setApplyEditHandler(handler);
     }
 
     /** Why a request failed, as {@code onError} callbacks hear it: {@code "timeout"}, or the server's message. */
     static String failureReason(Throwable error) {
-        Throwable cause = error instanceof java.util.concurrent.CompletionException && error.getCause() != null
-                ? error.getCause()
-                : error;
-        return cause instanceof java.util.concurrent.TimeoutException ? "timeout" : String.valueOf(cause.getMessage());
+        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        return cause instanceof TimeoutException ? "timeout" : String.valueOf(cause.getMessage());
     }
 
     /** See {@link LspNavigationRequests#references}. */
@@ -3684,7 +3711,7 @@ public final class LspManager {
     }
 
     /** See {@link LspAssists#triggerCharacters}. */
-    public java.util.Set<Character> triggerCharacters(Path file) {
+    public Set<Character> triggerCharacters(Path file) {
         return assists.triggerCharacters(file);
     }
 
@@ -3693,9 +3720,9 @@ public final class LspManager {
      * TypeScript SDK handed to astro-ls. The same per-folder record that gates project LSP commands; nothing
      * is trusted until the coordinator installs the real check.
      */
-    private volatile java.util.function.Predicate<Path> folderTrust = folder -> false;
+    private volatile Predicate<Path> folderTrust = folder -> false;
 
-    public void setFolderTrust(java.util.function.Predicate<Path> trust) {
+    public void setFolderTrust(Predicate<Path> trust) {
         this.folderTrust = trust == null ? folder -> false : trust;
     }
 
@@ -3750,7 +3777,7 @@ public final class LspManager {
     /** Told (on the FX thread) that a server was <b>not started</b> because it would need untrusted code. */
     private volatile BiConsumer<String, Path> onStartWithheld = (id, root) -> {};
 
-    /** Notified (FX thread) with the root, the folder's own TypeScript version and the running one (JS review B109). */
+    /** Notified (FX thread) with the root, the folder's own TypeScript version and the running one. */
     public interface TypeScriptVersionListener {
         void folderTypeScriptIgnored(Path root, String folderVersion, String runningVersion);
     }
@@ -3833,7 +3860,7 @@ public final class LspManager {
                         if (javaScriptShadowRoot != null) {
                             try {
                                 Files.deleteIfExists(javaScriptShadowRoot);
-                            } catch (java.io.IOException | RuntimeException ignored) {
+                            } catch (IOException | RuntimeException ignored) {
                                 // a temporary folder
                             }
                         }
@@ -3860,7 +3887,7 @@ public final class LspManager {
     }
 
     private void endAll(boolean everywhere) {
-        Map<String, LanguageServerSession> sessions = new java.util.HashMap<>(sessionsByRoot);
+        Map<String, LanguageServerSession> sessions = new HashMap<>(sessionsByRoot);
         sessionsByRoot.clear(); // before they stop: this window's own drop must not read as another's
         if (!everywhere) {
             sessions.entrySet().removeIf(e -> leaveShared(e.getKey(), e.getValue()));
@@ -3894,9 +3921,7 @@ public final class LspManager {
             var e = it.next();
             LanguageServerSession s = e.getValue();
             String started = s.targetId();
-            if (started != null
-                    && !started.equals(
-                            com.editora.process.ExecTargets.forPath(s.root()).id())) {
+            if (started != null && !started.equals(ExecTargets.forPath(s.root()).id())) {
                 it.remove(); // before it stops: this window's own drop must not read as another's
                 sessionByDocUri.values().removeIf(v -> v == s);
                 codeActions.pendingApplyExpected.remove(s);
@@ -3909,7 +3934,7 @@ public final class LspManager {
 
     /**
      * Stops {@code serverId}'s sessions on folders that are no longer trusted (a revoke, here or in another window):
-     * the pom server must not keep resolving a folder's poms once its trust is gone (XML/pom review 2, E1).
+     * the pom server must not keep resolving a folder's poms once its trust is gone.
      */
     public void shutdownUntrusted(String serverId) {
         String prefix = sessionKeyPrefix(serverId);
@@ -3929,7 +3954,7 @@ public final class LspManager {
 
     /**
      * Stops {@code serverId}'s session on {@code root} only (null: on every root). Re-importing one project that did
-     * not import restarted every Java server in the window, the healthy projects' too (fifth review CV2).
+     * not import restarted every Java server in the window, the healthy projects' too.
      */
     public void shutdownServerAt(String serverId, @Nullable Path root) {
         String prefix = sessionKeyPrefix(serverId);
@@ -3951,7 +3976,7 @@ public final class LspManager {
 
     // --- Internals -----------------------------------------------------------------------------
 
-    /** Whether Problems shows the whole project, which Pyright then checks file by file (review 2, B105). */
+    /** Whether Problems shows the whole project, which Pyright then checks file by file. */
     private volatile boolean pythonWholeProject;
 
     /**
@@ -3971,10 +3996,10 @@ public final class LspManager {
     /**
      * Whether diagnostics on {@code file} are the project's rather than one file's: on its folder (jdtls: the
      * expected JDK is missing, the compliance level does not match) or its build file. They are listed whatever
-     * Problems shows, so they must not be dropped with the closed files' (re-review C19, CN2).
+     * Problems shows, so they must not be dropped with the closed files'.
      */
     public static boolean projectLevel(@Nullable Path file) {
-        if (file == null || com.editora.vfs.Vfs.isRemote(file)) {
+        if (file == null || Vfs.isRemote(file)) {
             return false;
         }
         String name = file.getFileName() == null ? "" : file.getFileName().toString();
@@ -3987,7 +4012,7 @@ public final class LspManager {
     }
 
     /** Whether each path diagnostics arrived on is a folder: looked at on the reader thread, kept for the FX one. */
-    private static final Map<Path, Boolean> FOLDERS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Path, Boolean> FOLDERS = new ConcurrentHashMap<>();
 
     /**
      * Whether {@code file} is a folder. Off the FX thread it looks and keeps the answer; on it it answers what was
@@ -4001,11 +4026,11 @@ public final class LspManager {
         if (kept != null) {
             return kept;
         }
-        if (javafx.application.Platform.isFxApplicationThread()) {
+        if (Platform.isFxApplicationThread()) {
             return false;
         }
-        com.editora.perf.BlockingSites.enter("LspManager.projectLevel");
-        boolean folder = java.nio.file.Files.isDirectory(key);
+        BlockingSites.enter("LspManager.projectLevel");
+        boolean folder = Files.isDirectory(key);
         if (FOLDERS.size() > 4096) {
             FOLDERS.clear();
         }
@@ -4056,7 +4081,7 @@ public final class LspManager {
             String method,
             Object params,
             Map<Path, String> expectedAtAction,
-            java.util.function.BiConsumer<Boolean, String> cb) {
+            BiConsumer<Boolean, String> cb) {
         jdtls.jdtlsApplyEdit(file, method, params, expectedAtAction, cb);
     }
 
@@ -4067,7 +4092,7 @@ public final class LspManager {
             Object params,
             Map<Path, String> expectedAtAction,
             java.util.function.@Nullable BiConsumer<String, Runnable> confirm,
-            java.util.function.BiConsumer<Boolean, String> cb) {
+            BiConsumer<Boolean, String> cb) {
         jdtls.jdtlsApplyEdit(file, method, params, expectedAtAction, confirm, cb);
     }
 
@@ -4079,7 +4104,7 @@ public final class LspManager {
             Map<Path, String> expectedAtAction,
             java.util.function.@Nullable BiConsumer<String, Runnable> confirm,
             java.util.function.@Nullable Consumer<JdtlsRefactor.RenameAt> onRename,
-            java.util.function.BiConsumer<Boolean, String> cb) {
+            BiConsumer<Boolean, String> cb) {
         jdtls.jdtlsApplyEdit(file, method, params, expectedAtAction, confirm, onRename, cb);
     }
 
@@ -4093,13 +4118,13 @@ public final class LspManager {
             java.util.function.@Nullable Consumer<JdtlsRefactor.RenameAt> onRename,
             java.util.function.@Nullable BiConsumer<WorkspaceEditMapper.Mapped, Consumer<WorkspaceEditMapper.Mapped>>
                     preview,
-            java.util.function.BiConsumer<Boolean, String> cb) {
+            BiConsumer<Boolean, String> cb) {
         jdtls.jdtlsApplyEdit(file, method, params, expectedAtAction, confirm, onRename, preview, cb);
     }
 
     /** The raw result as gson, or null — the custom {@code java/…} requests answer as untyped JSON. */
     public static com.google.gson.@Nullable JsonElement asJson(@Nullable Object raw) {
-        if (raw instanceof com.google.gson.JsonElement json) {
+        if (raw instanceof JsonElement json) {
             return json;
         }
         return raw == null ? null : LanguageServerSession.LSP_GSON.toJsonTree(raw);
@@ -4115,7 +4140,7 @@ public final class LspManager {
             String pastedText,
             int tabSize,
             boolean insertSpaces,
-            java.util.function.BooleanSupplier stillValid,
+            BooleanSupplier stillValid,
             Consumer<Boolean> cb) {
         jdtls.handlePasteEvent(
                 file, startLine, startChar, endLine, endChar, pastedText, tabSize, insertSpaces, stillValid, cb);
@@ -4132,7 +4157,7 @@ public final class LspManager {
             int tabSize,
             boolean insertSpaces,
             @Nullable Path copiedFrom,
-            java.util.function.BooleanSupplier stillValid,
+            BooleanSupplier stillValid,
             java.util.function.@Nullable Supplier<String> current,
             boolean retry,
             Consumer<Boolean> cb) {
@@ -4237,7 +4262,7 @@ public final class LspManager {
     }
 
     /**
-     * Clean Java Workspace (Java review C14): stops the Java server of {@code file}'s project and deletes its
+     * Clean Java Workspace: stops the Java server of {@code file}'s project and deletes its
      * jdtls workspace — the index, the source folders and classpath it worked out — so the next open imports the
      * project afresh. Restart Language Servers kept that workspace, and Clear Java Index Caches skips the ones in
      * use, so a wrong source folder or a corrupt index survived both. {@code done} (FX thread) is told whether
@@ -4265,17 +4290,17 @@ public final class LspManager {
         Path workspace = base.resolve(name);
         // Every start on this key — this window's reopen, and another window's that shared the server — waits
         // for the clean, not only for the process: the other window restarted at once and took the workspace
-        // before it could be deleted, so the clean became a plain restart (re-review CN1).
+        // before it could be deleted, so the clean became a plain restart.
         CompletableFuture<Void> priorExit = exiting.getOrDefault(key, CompletableFuture.completedFuture(null));
         CompletableFuture<Void> cleaned = new CompletableFuture<>();
         exiting.put(key, cleaned);
         Thread.ofVirtual().name("jdtls-clean").start(() -> {
             try {
-                priorExit.get(PRIOR_EXIT_WAIT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                priorExit.get(PRIOR_EXIT_WAIT_MILLIS, TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
-                LOG.log(java.util.logging.Level.FINE, "the Java server had not exited yet", e);
+            } catch (ExecutionException | TimeoutException e) {
+                LOG.log(Level.FINE, "the Java server had not exited yet", e);
             }
             boolean deleted = false;
             for (int attempt = 0; attempt < 50 && !deleted; attempt++) {
@@ -4309,7 +4334,7 @@ public final class LspManager {
 
     /**
      * Whether another Java file is open on {@code saved}'s jdtls, in this window or another sharing it: a save there
-     * can break it, and nothing else rechecks it (eighth review AQ1, ninth review CP1).
+     * can break it, and nothing else rechecks it.
      */
     public boolean otherJavaDocumentOpen(@Nullable Path saved) {
         LanguageServerSession s = javaSessionFor(saved);
@@ -4318,7 +4343,7 @@ public final class LspManager {
 
     /**
      * Has jdtls recheck the other Java files open on {@code saved}'s server against what was just saved, without a
-     * build (tenth review CO1).
+     * build.
      */
     public void revalidateOtherJavaDocuments(@Nullable Path saved) {
         LanguageServerSession s = javaSessionFor(saved);
@@ -4398,7 +4423,7 @@ public final class LspManager {
 
     /**
      * The text {@code anchorFile}'s server holds for {@code file}, open in any window sharing that server; null when
-     * it is not open there. Its outline positions follow this text, not the file on disk (twelfth review BM3).
+     * it is not open there. Its outline positions follow this text, not the file on disk.
      */
     public @Nullable String sentText(Path anchorFile, Path file) {
         LanguageServerSession s = sessionFor(anchorFile);
@@ -4446,7 +4471,7 @@ public final class LspManager {
      * Binds the XML document {@code file} to {@code grammar} with lemminx's {@link XmlServer#ASSOCIATE_GRAMMAR}
      * ({@code bindingType} one of {@link XmlServer#bindingTypes}) and applies the edit it answers — the
      * {@code xsi:noNamespaceSchemaLocation}, DOCTYPE or {@code xml-model} lemminx writes, with a path relative to
-     * the document (XML review D6). {@code cb} hears on the FX thread whether the edit landed.
+     * the document. {@code cb} hears on the FX thread whether the edit landed.
      */
     public void xmlAssociateGrammar(Path file, Path grammar, String bindingType, Consumer<Boolean> cb) {
         LanguageServerSession s = sessionFor(file);
@@ -4457,7 +4482,7 @@ public final class LspManager {
         List<Object> args =
                 List.of(Map.of("uri", s.uris().toWire(uri(file))), s.uris().toWire(uri(grammar)), bindingType);
         s.executeCommand(XmlServer.ASSOCIATE_GRAMMAR, args).whenComplete((result, error) -> {
-            org.eclipse.lsp4j.WorkspaceEdit edit = error == null ? XmlServer.associateEdit(result) : null;
+            WorkspaceEdit edit = error == null ? XmlServer.associateEdit(result) : null;
             if (error != null) {
                 codeActions.lastCodeActionFailure = failureReason(error);
             }

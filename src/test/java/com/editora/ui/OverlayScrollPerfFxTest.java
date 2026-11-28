@@ -5,23 +5,33 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.animation.Animation;
+import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Label;
 import javafx.scene.control.TabPane;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.markdown.MarkdownLint;
+import com.editora.mermaid.MaidOutput;
 import com.editora.text.LspDiagnostic;
+import com.editora.text.OccurrenceSpan;
+import com.editora.text.SearchMatches;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -159,7 +169,7 @@ class OverlayScrollPerfFxTest {
 
                 // The tooltip arrives with the pointer.
                 assertNull(restyled.getProperties().get("javafx.scene.control.Tooltip"));
-                javafx.event.Event.fireEvent(restyled, mouse(MouseEvent.MOUSE_ENTERED));
+                Event.fireEvent(restyled, mouse(MouseEvent.MOUSE_ENTERED));
                 assertNotNull(restyled.getProperties().get("javafx.scene.control.Tooltip"));
                 assertEquals(tooltips + 1, staticInt("com.editora.editor.LazyTooltip", "created"));
             } finally {
@@ -179,7 +189,7 @@ class OverlayScrollPerfFxTest {
     private static String rowText(Node row) {
         StringBuilder sb = new StringBuilder();
         for (Node n : ((Parent) row).getChildrenUnmodifiable()) {
-            sb.append(((javafx.scene.text.Text) n).getText());
+            sb.append(((Text) n).getText());
         }
         return sb.toString();
     }
@@ -212,8 +222,8 @@ class OverlayScrollPerfFxTest {
                 FxTestSupport.call(b, "todoOverlay", new Class[] {}); // attach (lazy) so the loop below finds it
                 // The four overlays that are TabSurface since M4: a find, a word highlight, a suspended
                 // debug session and a jump each hold a full-viewport texture only while their tab is shown.
-                b.setSearchMatches(com.editora.text.SearchMatches.of(0, 3), 0);
-                b.setOccurrenceSpans(List.of(new com.editora.text.OccurrenceSpan(0, 0, 0, 3, false)));
+                b.setSearchMatches(SearchMatches.of(0, 3), 0);
+                b.setOccurrenceSpans(List.of(new OccurrenceSpan(0, 0, 0, 3, false)));
                 b.setInlineValues(Map.of("value", "1", "text", "2"), 0);
                 b.startAceJump();
                 Object md = FxTestSupport.call(b, "mdLintOverlay", new Class[] {}); // attached on first use
@@ -222,14 +232,14 @@ class OverlayScrollPerfFxTest {
                         md,
                         "setDiagnostics",
                         List.class,
-                        List.of(new com.editora.markdown.MarkdownLint.Diagnostic(1, 1, 3, "warning", "MD000", "m")));
+                        List.of(new MarkdownLint.Diagnostic(1, 1, 3, "warning", "MD000", "m")));
                 Object mermaid = FxTestSupport.call(b, "lintOverlay", new Class[] {});
                 FxTestSupport.invokeWith(mermaid, "setActive", boolean.class, true);
                 FxTestSupport.invokeWith(
                         mermaid,
                         "setDiagnostics",
                         List.class,
-                        List.of(new com.editora.mermaid.MaidOutput.Diagnostic(1, 1, 3, "error", "E", "m")));
+                        List.of(new MaidOutput.Diagnostic(1, 1, 3, "error", "E", "m")));
                 Object lsp = FxTestSupport.call(b, "lspOverlay", new Class[] {});
                 FxTestSupport.invokeWith(lsp, "setActive", boolean.class, true);
                 FxTestSupport.invokeWith(lsp, "setDiagnostics", List.class, List.of(diagnostic()));
@@ -313,8 +323,7 @@ class OverlayScrollPerfFxTest {
         EditorBuffer hidden = buffers.get(1);
         FxTestSupport.runOnFx(() -> {
             hidden.setSearchMatches(
-                    com.editora.text.SearchMatches.ofPairs(List.of()),
-                    -1); // unrelated lazy overlay: must not disturb the others
+                    SearchMatches.ofPairs(List.of()), -1); // unrelated lazy overlay: must not disturb the others
             FxTestSupport.invokeWith(
                     FxTestSupport.field(hidden, "lspOverlay"), "setDiagnostics", List.class, List.of(diagnostic()));
         });
@@ -452,8 +461,8 @@ class OverlayScrollPerfFxTest {
                 FxTestSupport.invoke(overlay, "redraw");
                 assertTrue(measured.size() > 20, "the measured rendering drew markers: " + measured.size());
                 assertEquals(measured.size(), fast.size(), "both paths draw the same number of markers");
-                java.util.Comparator<double[]> order = java.util.Comparator.<double[]>comparingDouble(m -> m[2])
-                        .thenComparingDouble(m -> m[1]);
+                Comparator<double[]> order =
+                        Comparator.<double[]>comparingDouble(m -> m[2]).thenComparingDouble(m -> m[1]);
                 fast.sort(order);
                 measured.sort(order);
                 for (int i = 0; i < measured.size(); i++) {
@@ -565,8 +574,8 @@ class OverlayScrollPerfFxTest {
                 region.layout();
             }
             assertFalse((boolean) FxTestSupport.field(shown, "renderPending"), "no render is queued per resize step");
-            javafx.animation.Animation settleTimer = FxTestSupport.field(shown, "resizeRender");
-            assertEquals(javafx.animation.Animation.Status.RUNNING, settleTimer.getStatus());
+            Animation settleTimer = FxTestSupport.field(shown, "resizeRender");
+            assertEquals(Animation.Status.RUNNING, settleTimer.getStatus());
         });
         for (int i = 0; i < 40 && renders.get() == beforeResize && unchanged.get() == beforeResizeSkip; i++) {
             settle();
@@ -703,14 +712,14 @@ class OverlayScrollPerfFxTest {
 
     // ---------------------------------------------------------------- helpers
 
-    private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type) {
+    private static MouseEvent mouse(EventType<MouseEvent> type) {
         return new MouseEvent(
                 type,
                 1,
                 1,
                 1,
                 1,
-                javafx.scene.input.MouseButton.NONE,
+                MouseButton.NONE,
                 0,
                 false,
                 false,

@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
@@ -243,15 +244,15 @@ class SwitcherFxTest {
             Rig r = new Rig();
             KeyEvent release = new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.CONTROL, false, false, false, false);
 
-            javafx.event.Event.fireEvent(r.root, release);
+            Event.fireEvent(r.root, release);
             assertTrue(r.activated.isEmpty(), "a stray release before the switcher is up does nothing");
 
             r.switcher.show(r.stage, false);
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     r.root, new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.SHIFT, false, true, false, false));
             assertTrue(r.switcher.isShown(), "only Ctrl coming up commits");
 
-            javafx.event.Event.fireEvent(r.root, release);
+            Event.fireEvent(r.root, release);
             assertEquals(List.of(r.editedTab), r.activated);
             assertFalse(r.switcher.isShown());
             r.dispose();

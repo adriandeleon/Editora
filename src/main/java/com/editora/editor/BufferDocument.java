@@ -2,6 +2,10 @@ package com.editora.editor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+
+import javafx.event.EventTarget;
+import javafx.scene.Node;
 
 import com.editora.editops.LineEndings;
 import com.editora.editops.WholeDocumentEdit;
@@ -316,15 +320,15 @@ final class BufferDocument {
      * it was, so the rewrite is then dropped. {@code done} hears true once applied (or nothing differed), false when
      * it was dropped or the buffer was closed.
      */
-    void replaceWholeDocumentLater(String text, java.util.function.Consumer<Boolean> done) {
+    void replaceWholeDocumentLater(String text, Consumer<Boolean> done) {
         rewriteLater(b.area, text, true, done);
     }
     /** {@link #replaceVisibleText} worked out off the FX thread, as {@link #replaceWholeDocumentLater}. */
-    void replaceVisibleTextLater(CodeArea view, String text, java.util.function.Consumer<Boolean> done) {
+    void replaceVisibleTextLater(CodeArea view, String text, Consumer<Boolean> done) {
         rewriteLater(view, text, false, done);
     }
 
-    private void rewriteLater(CodeArea view, String text, boolean whole, java.util.function.Consumer<Boolean> done) {
+    private void rewriteLater(CodeArea view, String text, boolean whole, Consumer<Boolean> done) {
         if (b.disposed) {
             done.accept(false);
             return;
@@ -381,10 +385,8 @@ final class BufferDocument {
      * key in the window: without it, the text typed into the command palette or the find bar was recorded
      * and then replayed straight into the document.
      */
-    boolean ownsKeyTarget(javafx.event.EventTarget target) {
-        for (javafx.scene.Node n = target instanceof javafx.scene.Node node ? node : null;
-                n != null;
-                n = n.getParent()) {
+    boolean ownsKeyTarget(EventTarget target) {
+        for (Node n = target instanceof Node node ? node : null; n != null; n = n.getParent()) {
             if (n == b.area || (b.area2 != null && n == b.area2)) {
                 return true;
             }

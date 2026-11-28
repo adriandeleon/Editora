@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -81,8 +83,8 @@ class RunCoordinatorLaunchOrderFxTest {
         public boolean saveBuffer(EditorBuffer b) {
             try {
                 Files.writeString(b.getPath(), b.getContent());
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
             b.markClean();
             saved.add(b.getPath().getFileName().toString());

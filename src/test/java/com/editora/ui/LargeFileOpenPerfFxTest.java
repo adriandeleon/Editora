@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import com.editora.editor.EditorBuffer;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -92,7 +93,7 @@ class LargeFileOpenPerfFxTest {
         }
         long genLater = FxTestSupport.callOnFx(
                 () -> FxTestSupport.<Long>field(FxTestSupport.field(buf, "highlighter"), "highlightGen"));
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 genAfterDispose, genLater, "the debounce pulse re-dispatched highlighting on a disposed buffer");
     }
 

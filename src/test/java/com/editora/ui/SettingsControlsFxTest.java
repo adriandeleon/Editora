@@ -1,17 +1,25 @@
 package com.editora.ui;
 
 import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 
+import javafx.application.Application;
+import javafx.event.ActionEvent;
+import javafx.scene.Node;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.Region;
 
+import atlantafx.base.theme.Styles;
 import com.editora.config.Settings;
 import com.editora.git.GitPullMode;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,8 +58,7 @@ class SettingsControlsFxTest {
     @AfterEach
     void tearDown() throws Exception {
         try {
-            FxTestSupport.runOnFx(
-                    () -> javafx.application.Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT)));
+            FxTestSupport.runOnFx(() -> Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT)));
         } finally {
             rig.close();
         }
@@ -165,7 +172,7 @@ class SettingsControlsFxTest {
             int afterFirst = rig.applied.size();
             assertEquals(1, afterFirst);
 
-            gh.fireEvent(new javafx.event.ActionEvent()); // Enter again on the same text
+            gh.fireEvent(new ActionEvent()); // Enter again on the same text
             assertEquals(afterFirst, rig.applied.size(), "unchanged text is not applied a second time");
 
             // Typing alone changes nothing: a half-typed path is never probed or saved.
@@ -184,7 +191,7 @@ class SettingsControlsFxTest {
             assertEquals(afterFirst + 4, rig.applied.size());
 
             mmdc.setText(null); // a cleared field is the empty setting, not a failure
-            mmdc.fireEvent(new javafx.event.ActionEvent());
+            mmdc.fireEvent(new ActionEvent());
             assertEquals("", settings.getMmdcPath());
         });
     }
@@ -316,7 +323,7 @@ class SettingsControlsFxTest {
             assertEquals(EditorThemes.defaultFor(others.get(0)), settings.getEditorTheme());
             assertEquals("", editorTheme.getValue(), "the combo says Automatic: it follows");
             assertFalse(settings.isEditorThemeUserSet(), "following is not the user's choice");
-            assertEquals(Themes.stylesheetFor(others.get(0)), javafx.application.Application.getUserAgentStylesheet());
+            assertEquals(Themes.stylesheetFor(others.get(0)), Application.getUserAgentStylesheet());
             assertEquals(1, rig.applied.size());
             assertTrue(
                     rig.stage()
@@ -435,24 +442,24 @@ class SettingsControlsFxTest {
             int applied = rig.applied.size();
 
             fill.getEditor().setText("wide");
-            fill.getEditor().fireEvent(new javafx.event.ActionEvent());
+            fill.getEditor().fireEvent(new ActionEvent());
             assertEquals(72, settings.getFillColumn(), "text that is not a number changes nothing");
             assertEquals("wide", fill.getEditor().getText(), "the text stays to be fixed");
-            assertTrue(fill.getEditor().getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
+            assertTrue(fill.getEditor().getPseudoClassStates().contains(Styles.STATE_DANGER));
             assertEquals(applied, rig.applied.size());
 
             fill.getEditor().setText("999999");
-            fill.getEditor().fireEvent(new javafx.event.ActionEvent());
+            fill.getEditor().fireEvent(new ActionEvent());
             assertEquals(72, settings.getFillColumn(), "past the range is not pulled to the bound in silence");
             assertEquals("999999", fill.getEditor().getText());
 
             Spinner<Integer> large = rig.control("largeFileThresholdSpinner");
             int threshold = settings.getLargeFileThreshold();
             large.getEditor().setText("-5");
-            large.getEditor().fireEvent(new javafx.event.ActionEvent());
+            large.getEditor().fireEvent(new ActionEvent());
             assertEquals(threshold, settings.getLargeFileThreshold(), "below 0 (\"never\") is refused");
             large.getEditor().setText("0");
-            large.getEditor().fireEvent(new javafx.event.ActionEvent());
+            large.getEditor().fireEvent(new ActionEvent());
             assertEquals(0, settings.getLargeFileThreshold(), "0 is \"never\", and the lowest it goes");
             large.getValueFactory().setValue(25_000);
             assertEquals(25_000, settings.getLargeFileThreshold());
@@ -466,7 +473,7 @@ class SettingsControlsFxTest {
             minutes.getValueFactory().setValue(45);
             assertEquals(45, settings.getGitAutoFetchMinutes());
             minutes.getEditor().setText("0");
-            minutes.getEditor().fireEvent(new javafx.event.ActionEvent());
+            minutes.getEditor().fireEvent(new ActionEvent());
             assertEquals(45, settings.getGitAutoFetchMinutes(), "0 minutes is refused, not turned into 1");
             autoFetch.setSelected(false);
             assertFalse(settings.isGitAutoFetch());
@@ -581,19 +588,16 @@ class SettingsControlsFxTest {
             assertEquals("", language.getValue());
             assertEquals(tr("settings.language.auto"), language.getConverter().toString(""));
             assertEquals(tr("settings.language.auto"), language.getConverter().toString(null));
-            assertEquals(
-                    com.editora.i18n.Messages.languageName("es"),
-                    language.getConverter().toString("es"));
+            assertEquals(Messages.languageName("es"), language.getConverter().toString("es"));
 
             List<SettingsRig.Shown> dialogs =
                     SettingsRig.answering(ButtonBar.ButtonData.OK_DONE, () -> language.setValue("es"));
 
             assertEquals("es", settings.getUiLanguage());
             assertEquals(List.of(), dialogs, "no dialog: the arrow keys change a closed combo one step at a time");
-            javafx.scene.Node note =
-                    language.getParent().getChildrenUnmodifiable().get(1);
+            Node note = language.getParent().getChildrenUnmodifiable().get(1);
             assertTrue(note.isVisible(), "the row says it");
-            assertEquals(tr("dialog.language.restart"), ((javafx.scene.control.Label) note).getText());
+            assertEquals(tr("dialog.language.restart"), ((Label) note).getText());
             assertEquals(List.of(), rig.applied, "the running windows keep their language until the restart");
 
             assertEquals(
@@ -604,7 +608,7 @@ class SettingsControlsFxTest {
         });
         // The choice is on disk: it is read before any window exists on the next start.
         rig.config.shared().awaitWrites(); // written on the config writer's thread
-        assertTrue(java.nio.file.Files.readString(rig.config.getSettingsFile()).contains("\"es\""));
+        assertTrue(Files.readString(rig.config.getSettingsFile()).contains("\"es\""));
     }
 
     @Test
@@ -660,7 +664,7 @@ class SettingsControlsFxTest {
             rig.window.setMcpActions(new SettingsWindow.McpActions(
                     () -> endpoint[0], () -> copied[0]++, () -> copiedHttp[0]++, () -> rotated[0]++));
             rig.show();
-            javafx.scene.layout.Region page = rig.page("MCP");
+            Region page = rig.page("MCP");
             assertTrue(SettingsRig.texts(page).contains(tr("settings.mcp.off")));
             assertTrue(
                     SettingsRig.button(page, tr("settings.mcp.copyHttp")).isDisabled(), "no port or token while off");

@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 
+import com.editora.Os;
 import com.sun.jna.Library;
 import com.sun.jna.Memory;
 import com.sun.jna.Native;
@@ -26,8 +27,8 @@ public final class ProcessCwd {
 
     private ProcessCwd() {}
 
-    private static final boolean LINUX = com.editora.Os.isLinux();
-    private static final boolean MAC = com.editora.Os.isMac();
+    private static final boolean LINUX = Os.isLinux();
+    private static final boolean MAC = Os.isMac();
 
     /** True where {@link #of(long)} can ever return a value, so callers can skip polling entirely. */
     public static boolean isSupported() {

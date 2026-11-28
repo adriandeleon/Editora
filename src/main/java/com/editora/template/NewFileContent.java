@@ -3,6 +3,7 @@ package com.editora.template;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
@@ -177,9 +178,7 @@ public final class NewFileContent {
         // "Foo.txt" is a type called Foo with someone else's extension, not a class `txt` in package Foo.
         // Extensions are lower case and type names conventionally are not, so a real type is rarely caught.
         String tail = segments.get(last);
-        if (last > 0
-                && tail.equals(tail.toLowerCase(java.util.Locale.ROOT))
-                && PortableFileName.isKnownExtension(tail)) {
+        if (last > 0 && tail.equals(tail.toLowerCase(Locale.ROOT)) && PortableFileName.isKnownExtension(tail)) {
             return Decision.refuse(Refusal.NOT_A_JAVA_FILE);
         }
         for (int i = 0; i < segments.size(); i++) {
@@ -345,7 +344,7 @@ public final class NewFileContent {
      */
     private static int sourceRootEnd(List<String> segments, boolean plainSrc) {
         // src/<source set>/java: Maven's main and test, and Gradle's other source sets (integrationTest,
-        // testFixtures, jmh …), whose folders became part of the package (Java review C9).
+        // testFixtures, jmh …), whose folders became part of the package.
         for (int i = segments.size() - 3; i >= 0; i--) {
             if (segments.get(i).equals("src")
                     && isJavaIdentifier(segments.get(i + 1))

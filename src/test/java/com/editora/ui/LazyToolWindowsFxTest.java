@@ -1,13 +1,19 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import javafx.scene.Node;
+import javafx.scene.control.Tab;
 import javafx.scene.layout.Region;
 
+import com.editora.build.OutputStyle;
+import com.editora.process.CommandLog;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -136,14 +142,14 @@ class LazyToolWindowsFxTest {
             ToolWindow commit = FxTestSupport.field(c, "commitToolWindow");
             assertNull(commit.contentIfBuilt());
             // What the controller recorded while the window was closed (the AI coordinator's host pushes it).
-            java.lang.reflect.Field recorded = MainController.class.getDeclaredField("gitAiAvailable");
+            Field recorded = MainController.class.getDeclaredField("gitAiAvailable");
             recorded.setAccessible(true);
             recorded.setBoolean(c, true);
             FxTestSupport.runOnFx(() -> manager.open(commit, false));
             settle();
             GitPanel git = (GitPanel) commit.contentIfBuilt();
             assertNotNull(git);
-            javafx.scene.Node aiButton = FxTestSupport.field(git, "aiCommitButton");
+            Node aiButton = FxTestSupport.field(git, "aiCommitButton");
             assertTrue(aiButton.isVisible(), "the availability recorded while closed is applied at build");
             assertTrue(failures.isEmpty(), "FX-thread failures: " + failures);
         }
@@ -173,19 +179,13 @@ class LazyToolWindowsFxTest {
                 assertFalse(output.hasTabs());
                 assertNull(output.panelIfBuilt(), "a font and a line for no tab must not build the panel");
 
-                output.started(maven, "Maven", "mvn verify", com.editora.build.OutputStyle.passthrough(), () -> {});
+                output.started(maven, "Maven", "mvn verify", OutputStyle.passthrough(), () -> {});
                 for (int i = 1; i <= 200; i++) {
                     output.appendOutput(maven, "line " + i, false);
                 }
                 output.finished(maven, 0);
-                output.logCommand(
-                        git,
-                        "Git",
-                        new com.editora.process.CommandLog.Entry(List.of("git", "push"), 0, "pushed\n", "", 7));
-                output.logCommand(
-                        git,
-                        "Git",
-                        new com.editora.process.CommandLog.Entry(List.of("git", "fetch"), 0, "fetched\n", "", 7));
+                output.logCommand(git, "Git", new CommandLog.Entry(List.of("git", "push"), 0, "pushed\n", "", 7));
+                output.logCommand(git, "Git", new CommandLog.Entry(List.of("git", "fetch"), 0, "fetched\n", "", 7));
             });
             assertFalse(FxTestSupport.callOnFx(() -> manager.isOpen(window)), "writing must not open the window");
             assertNull(window.contentIfBuilt(), "the window has not asked for its panel yet");
@@ -202,16 +202,14 @@ class LazyToolWindowsFxTest {
             List<String> text = FxTestSupport.callOnFx(() -> {
                 assertEquals(
                         List.of("Maven", "Git"),
-                        written.getTabs().stream()
-                                .map(javafx.scene.control.Tab::getText)
-                                .toList(),
+                        written.getTabs().stream().map(Tab::getText).toList(),
                         "one tab for each writer, in the order they first wrote");
                 List<String> consoles = new ArrayList<>();
-                for (javafx.scene.control.Tab tab : written.getTabs()) {
+                for (Tab tab : written.getTabs()) {
                     BuildToolPanel console = (BuildToolPanel) tab.getContent();
                     FxTestSupport.invoke(FxTestSupport.field(console, "appender"), "flush");
-                    consoles.add(FxTestSupport.<org.fxmisc.richtext.CodeArea>field(console, "output")
-                            .getText());
+                    consoles.add(
+                            FxTestSupport.<CodeArea>field(console, "output").getText());
                 }
                 return consoles;
             });

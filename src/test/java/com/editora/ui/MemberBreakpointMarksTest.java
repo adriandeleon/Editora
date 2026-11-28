@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.editora.config.MemberBreakpoint;
+import com.editora.editor.debug.BreakpointManager;
 import com.editora.lsp.SymbolNode;
 import org.junit.jupiter.api.Test;
 
@@ -73,8 +74,8 @@ class MemberBreakpointMarksTest {
         MemberBreakpoint total = MemberBreakpoint.method("shop.Order", "total");
         MemberBreakpoint count = MemberBreakpoint.field("shop.Order", "count", MemberBreakpoint.WRITE);
         var marks = Map.of(
-                8, new com.editora.editor.debug.BreakpointManager.MemberMark(List.of(total), ""),
-                3, new com.editora.editor.debug.BreakpointManager.MemberMark(List.of(count), ""));
+                8, new BreakpointManager.MemberMark(List.of(total), ""),
+                3, new BreakpointManager.MemberMark(List.of(count), ""));
         var now = MemberBreakpointMarks.current(marks, List.of(total.withEnabled(false)));
         assertEquals(List.of(8), List.copyOf(now.keySet()), "the removed watchpoint's mark is gone");
         assertEquals(List.of(total.withEnabled(false)), now.get(8).members());

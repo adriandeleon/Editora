@@ -3,12 +3,14 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
+import com.editora.testkit.Await;
 import com.editora.vfs.EmbeddedSftpFixture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.testfx.api.FxToolkit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -32,7 +35,7 @@ class GitRemoteWindowFxTest {
 
     @BeforeAll
     static void bootToolkit() throws Exception {
-        org.testfx.api.FxToolkit.registerPrimaryStage();
+        FxToolkit.registerPrimaryStage();
     }
 
     @AfterEach
@@ -41,7 +44,7 @@ class GitRemoteWindowFxTest {
     }
 
     private static void git(Path repo, String... args) {
-        List<String> argv = new java.util.ArrayList<>(List.of("git"));
+        List<String> argv = new ArrayList<>(List.of("git"));
         argv.addAll(List.of(args));
         ProcessRunner.Result r = ProcessRunner.run(repo, Duration.ofSeconds(30), argv);
         assertTrue(r.ok(), String.join(" ", argv) + ": " + r.message());
@@ -67,8 +70,7 @@ class GitRemoteWindowFxTest {
     private static Path awaitRepoRoot(GitCoordinator git) throws Exception {
         for (int round = 0; round < 4; round++) {
             FxTestSupport.runOnFx(git::refresh);
-            if (com.editora.testkit.Await.holdsWithin(
-                    FxTestSupport.fxCondition(() -> git.repoRoot() != null), Duration.ofSeconds(5))) {
+            if (Await.holdsWithin(FxTestSupport.fxCondition(() -> git.repoRoot() != null), Duration.ofSeconds(5))) {
                 break;
             }
         }
@@ -106,7 +108,7 @@ class GitRemoteWindowFxTest {
             assertEquals(sftp.remotePath("app"), root, "the active repository is the one on the host");
             assertEquals("main", FxTestSupport.callOnFx(() -> git.status().branch()));
             EditorArea area = FxTestSupport.field(fx.controller, "editorArea");
-            boolean marked = com.editora.testkit.Await.holdsWithin(
+            boolean marked = Await.holdsWithin(
                     FxTestSupport.fxCondition(
                             () -> area.selectedTab().getStyleClass().contains("git-status-modified")),
                     Duration.ofSeconds(5));
@@ -176,7 +178,7 @@ class GitRemoteWindowFxTest {
             // origin/main is read again each time a fetch has run and the network lane is free again
             String[] fetchedNow = {""};
             int[] checkedAfter = {0};
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     FxTestSupport.unchecked(() -> {
                         boolean[] idle = {false};
                         int ran = FxTestSupport.callOnFx(() -> {

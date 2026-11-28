@@ -3,21 +3,28 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import javafx.animation.Animation;
+import javafx.event.ActionEvent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+import atlantafx.base.theme.Styles;
 import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
 import com.editora.git.QuietGit;
@@ -148,7 +155,7 @@ class SettingsSyncPageFxTest {
      * deleted under it failed with "directory not empty" on macOS.
      */
     private void workerDone() throws Exception {
-        java.util.concurrent.ExecutorService worker = FxTestSupport.field(sync, "worker");
+        ExecutorService worker = FxTestSupport.field(sync, "worker");
         worker.submit(() -> {}).get(60, TimeUnit.SECONDS); // one thread: everything queued before it has run
     }
 
@@ -369,9 +376,9 @@ class SettingsSyncPageFxTest {
             assertEquals(7, settings.getSyncIntervalMinutes());
             assertEquals(7, (int) FxTestSupport.<Integer>field(sync, "timerMinutes"), "the timer runs at it");
             minutes.getEditor().setText("0");
-            minutes.getEditor().fireEvent(new javafx.event.ActionEvent());
+            minutes.getEditor().fireEvent(new ActionEvent());
             assertEquals(7, settings.getSyncIntervalMinutes(), "never below a minute: 0 is refused, not saved");
-            assertTrue(minutes.getEditor().getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
+            assertTrue(minutes.getEditor().getPseudoClassStates().contains(Styles.STATE_DANGER));
 
             // With automatic sync on, a local change schedules a run instead of waiting for the interval.
             Animation dirty = FxTestSupport.field(sync, "dirty");
@@ -516,17 +523,17 @@ class SettingsSyncPageFxTest {
             TextField url = SettingsRig.control(window, "syncUrlField");
             Label state = SettingsRig.control(window, "syncStateLabel");
             url.setText("https://me:ghp_FAKEFAKEFAKE@github.com/me/editora-sync.git");
-            url.fireEvent(new javafx.event.ActionEvent());
+            url.fireEvent(new ActionEvent());
             assertEquals("", settings.getSyncRepoUrl(), "nothing is saved");
-            assertTrue(url.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
+            assertTrue(url.getPseudoClassStates().contains(Styles.STATE_DANGER));
             assertEquals(tr("settings.sync.repo.credentials"), ControlNames.tipText(url));
             assertEquals(tr("settings.sync.repo.credentials"), state.getText());
             SettingsRig.<Button>control(window, "syncConnectButton").fire();
             assertFalse(settings.isSyncEnabled(), "Connect does not reach for the stored URL instead");
 
             url.setText("git@github.com:me/editora-sync.git");
-            assertFalse(url.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
-            url.fireEvent(new javafx.event.ActionEvent());
+            assertFalse(url.getPseudoClassStates().contains(Styles.STATE_DANGER));
+            url.fireEvent(new ActionEvent());
             assertEquals("git@github.com:me/editora-sync.git", settings.getSyncRepoUrl());
         });
     }
@@ -539,7 +546,7 @@ class SettingsSyncPageFxTest {
             TextField branch = control("syncBranchField");
             SettingsRig.typeAndEnter(branch, "a..b");
             assertEquals("main", settings.getSyncBranch());
-            assertTrue(branch.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
+            assertTrue(branch.getPseudoClassStates().contains(Styles.STATE_DANGER));
             assertEquals(tr("settings.sync.branch.invalid"), ControlNames.tipText(branch));
             SettingsRig.typeAndEnter(branch, "editora/sync");
             assertEquals("editora/sync", settings.getSyncBranch());
@@ -554,8 +561,8 @@ class SettingsSyncPageFxTest {
     @Test
     void connectCanBeCancelledWhileItLooksAtTheRepository() throws Exception {
         open(null);
-        java.util.concurrent.CountDownLatch hold = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.ExecutorService worker = FxTestSupport.field(sync, "worker");
+        CountDownLatch hold = new CountDownLatch(1);
+        ExecutorService worker = FxTestSupport.field(sync, "worker");
         worker.execute(
                 () -> { // stands for a slow network: the look waits behind this
                     try {
@@ -590,7 +597,7 @@ class SettingsSyncPageFxTest {
         FxTestSupport.runOnFx(() -> {
             settings.setSyncRepoUrl("https://me:ghp_FAKEFAKEFAKE@github.com/me/editora-sync.git");
             window.showSync(FxTestSupport.field(fx.controller, "stage"));
-            javafx.scene.layout.VBox warning = control("syncCredentialsWarning");
+            VBox warning = control("syncCredentialsWarning");
             assertTrue(warning.isVisible());
             assertTrue(SettingsRig.texts(warning).contains(tr("settings.sync.credentials.stored")));
             // Remove from URL asks first, as the token is kept nowhere else: Cancel leaves the URL as stored.
@@ -632,7 +639,7 @@ class SettingsSyncPageFxTest {
         FxTestSupport.runOnFx(() -> {
             settings.setSyncRepoUrl("https://ghp_FAKEFAKEFAKE0000@github.com/me/editora-sync.git");
             window.showSync(FxTestSupport.field(fx.controller, "stage"));
-            javafx.scene.layout.VBox warning = control("syncCredentialsWarning");
+            VBox warning = control("syncCredentialsWarning");
             ((Button) SettingsRig.button(warning, tr("settings.sync.credentials.keep"))).fire();
             assertFalse(warning.isVisible());
             assertEquals("https://ghp_FAKEFAKEFAKE0000@github.com/me/editora-sync.git", settings.getSyncRepoUrl());
@@ -650,8 +657,8 @@ class SettingsSyncPageFxTest {
         Files.writeString(other.resolve("dictionary.txt"), "zzfromother\n");
         assertTrue(otherSyncs().ok());
 
-        java.util.concurrent.CountDownLatch hold = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.ExecutorService worker = FxTestSupport.field(sync, "worker");
+        CountDownLatch hold = new CountDownLatch(1);
+        ExecutorService worker = FxTestSupport.field(sync, "worker");
         worker.execute(
                 () -> { // stands for a slow network: the sync waits behind this
                     try {
@@ -683,7 +690,7 @@ class SettingsSyncPageFxTest {
     }
 
     /** Puts the sync service in {@code phase} after a run that ended with {@code report} (no git, no network). */
-    private void fakeState(SettingsSync.Phase phase, SyncReport report, java.time.LocalTime at) {
+    private void fakeState(SettingsSync.Phase phase, SyncReport report, LocalTime at) {
         FxTestSupport.call(
                 sync, "setState", new Class<?>[] {SettingsSync.State.class}, new SettingsSync.State(phase, report, at));
     }
@@ -697,7 +704,7 @@ class SettingsSyncPageFxTest {
         pill.getScene().getRoot().applyCss();
         pill.getScene().getRoot().layout();
         double pref = pill.prefWidth(-1);
-        double row = ((javafx.scene.layout.Region) pill.getParent().getParent()).getWidth();
+        double row = ((Region) pill.getParent().getParent()).getWidth();
         assertTrue(
                 Math.abs(pill.getWidth() - Math.min(pref, pill.getMaxWidth())) < 2,
                 pill.getText() + ": " + pill.getWidth() + " wide, its text needs " + pref);
@@ -720,7 +727,7 @@ class SettingsSyncPageFxTest {
 
             settings.setSyncRepoUrl("git@example.invalid:me/editora-sync.git"); // never contacted: no run starts
             settings.setSyncEnabled(true);
-            fakeState(SettingsSync.Phase.IDLE, report(SyncReport.Status.OK, ""), java.time.LocalTime.now());
+            fakeState(SettingsSync.Phase.IDLE, report(SyncReport.Status.OK, ""), LocalTime.now());
             assertEquals(
                     tr("settings.sync.pill.with", tr("settings.sync.pill.connected"), tr("settings.sync.pill.justNow")),
                     pill.getText());
@@ -728,7 +735,7 @@ class SettingsSyncPageFxTest {
             assertTrue(detail.isVisible(), "what the last run did");
             assertHugsItsText(pill);
 
-            fakeState(SettingsSync.Phase.SYNCING, report(SyncReport.Status.OK, ""), java.time.LocalTime.now());
+            fakeState(SettingsSync.Phase.SYNCING, report(SyncReport.Status.OK, ""), LocalTime.now());
             assertEquals(
                     tr("settings.sync.pill.with", tr("settings.sync.pill.connected"), tr("settings.sync.pill.syncing")),
                     pill.getText());
@@ -739,7 +746,7 @@ class SettingsSyncPageFxTest {
                     report(
                             SyncReport.Status.FETCH_FAILED,
                             "fatal: unable to access: Could not resolve host: example.invalid"),
-                    java.time.LocalTime.now());
+                    LocalTime.now());
             assertTrue(pill.getStyleClass().contains("settings-git-warn"), "offline: it retries by itself");
             assertHugsItsText(pill);
             assertTrue(pill.getText().startsWith(tr("settings.sync.pill.notConnected")));
@@ -747,7 +754,7 @@ class SettingsSyncPageFxTest {
             fakeState(
                     SettingsSync.Phase.PROBLEM,
                     report(SyncReport.Status.FETCH_FAILED, "fatal: could not read Username: terminal prompts disabled"),
-                    java.time.LocalTime.now());
+                    LocalTime.now());
             assertEquals(tr("settings.sync.pill.failing"), pill.getText());
             assertTrue(pill.getStyleClass().contains("settings-git-missing"));
             assertHugsItsText(pill);

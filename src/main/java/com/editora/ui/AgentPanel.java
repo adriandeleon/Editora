@@ -1,6 +1,8 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 import javafx.geometry.Pos;
@@ -11,10 +13,14 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
@@ -24,6 +30,8 @@ import com.editora.editor.PressableLabel;
 import com.editora.editor.UiZoom;
 import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.editor.markdown.MathImages;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -137,10 +145,10 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /** How many lines of {@link #currentAgentMarkdown} those final blocks hold: where the tail's lines start. */
     private int settledLines;
 
-    private static final java.util.concurrent.atomic.AtomicLong MESSAGES = new java.util.concurrent.atomic.AtomicLong();
+    private static final AtomicLong MESSAGES = new AtomicLong();
 
     /**
-     * The Mermaid surface of the message streaming now (perf review P1): a fence's key is this plus its line in
+     * The Mermaid surface of the message streaming now: a fence's key is this plus its line in
      * the message, so each render of it — the tail at every tick, the settled block, the finished reply — drops
      * the one still queued for it instead of each running {@code mmdc}.
      */
@@ -228,7 +236,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         input.setPrefRowCount(3);
         input.getStyleClass().add("agent-input");
         // Chat convention: Enter sends, Shift+Enter inserts a newline; Esc stops an in-flight turn.
-        input.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+        input.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ENTER && !e.isShiftDown()) {
                 e.consume();
                 send();
@@ -310,7 +318,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      *  replies keep their own typography — Inter for prose, JetBrains Mono for code — matching the app's
      *  Markdown preview everywhere else, so it isn't overridden here). */
     public void setPanelFont(String family, int size) {
-        input.setFont(javafx.scene.text.Font.font(family, size));
+        input.setFont(Font.font(family, size));
         lineFontFamily = family;
         lineFontSize = size;
     }
@@ -412,13 +420,13 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     private void applyLineFont(Label label) {
         if (lineFontFamily != null) {
-            label.setFont(javafx.scene.text.Font.font(lineFontFamily, lineFontSize));
+            label.setFont(Font.font(lineFontFamily, lineFontSize));
         }
     }
 
     private void applyRunFont(Text run) {
         if (lineFontFamily != null) {
-            run.setFont(javafx.scene.text.Font.font(lineFontFamily, lineFontSize));
+            run.setFont(Font.font(lineFontFamily, lineFontSize));
         }
     }
 
@@ -445,14 +453,14 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * {@link com.editora.perf.OffFx} runs its work (a test may run it in place).
      */
     private final LatestOnly streamParse = new LatestOnly(
-            task -> com.editora.perf.OffFx.then(
+            task -> OffFx.then(
                     PARSE_SITE,
                     () -> {
                         task.run();
                         return Boolean.TRUE;
                     },
                     done -> {}),
-            com.editora.perf.OffFx::onFx);
+            OffFx::onFx);
 
     /** Finished replies whose whole parse is still out. */
     private int finalParses;
@@ -464,7 +472,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
 
     /** A parse of {@code md}, or null when the parser threw (the render then falls back to plain text). */
     private static org.commonmark.node.@Nullable Node parsed(String md, boolean math) {
-        com.editora.perf.BlockingSites.enter(PARSE_SITE);
+        BlockingSites.enter(PARSE_SITE);
         try {
             org.commonmark.node.Node ast = MarkdownRenderer.parseForRender(md, math);
             MarkdownRenderer.warmMath(ast, null); // its formulas drawn here too, not on the FX thread
@@ -480,7 +488,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      */
     private record FinalParse(boolean tailOnly, org.commonmark.node.@Nullable Node doc) {}
 
-    /** Finished replies that kept their settled blocks and rebuilt only the rest (perf review P10). */
+    /** Finished replies that kept their settled blocks and rebuilt only the rest. */
     private int finishTailRenders;
 
     int finishTailRenderCount() {
@@ -490,7 +498,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /** Renders the current message in full and stops streaming it (the next {@link #appendChunk} starts a new
      *  one): the reply is parsed off the JavaFX thread and lands in its wrapper, which keeps what the stream
      *  showed until then. The blocks the stream already settled are kept and only the rest is parsed and built
-     *  again (perf review P10), unless the reply holds what a split render cannot show the same way
+     *  again, unless the reply holds what a split render cannot show the same way
      *  ({@link AgentStreamSplit#needsWholeRender}) or the stream was not block-shaped: then it is rendered
      *  whole. A no-op when nothing is streaming. */
     private void finalizeCurrentMessage() {
@@ -505,12 +513,12 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
             String md = currentAgentMarkdown.toString();
             boolean math = MathImages.isEnabled();
             String surface = diagramSurface;
-            javafx.scene.layout.Pane blocks = streamBlocks;
+            Pane blocks = streamBlocks;
             int from = settledLength;
             int fromLine = settledLines;
             int keep = settledBlocks;
             finalParses++;
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     PARSE_SITE,
                     () -> blocks != null && !AgentStreamSplit.needsWholeRender(md, from)
                             ? new FinalParse(true, parsed(md.substring(from), math))
@@ -546,7 +554,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /** Parses {@code md} whole off the JavaFX thread and puts its render in {@code wrapper}. */
     private void renderWhole(VBox wrapper, String md, boolean math, String surface) {
         finalParses++;
-        com.editora.perf.OffFx.then(PARSE_SITE, () -> parsed(md, math), answer -> {
+        OffFx.then(PARSE_SITE, () -> parsed(md, math), answer -> {
             finalParses--;
             wrapper.getChildren().setAll(rendered(md, answer.value(), surface, 0, false));
             wholeRenders++;
@@ -568,7 +576,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
         }
         String md = currentAgentMarkdown.toString();
         boolean math = MathImages.isEnabled();
-        javafx.scene.layout.Pane blocks = complete ? null : streamBlocks;
+        Pane blocks = complete ? null : streamBlocks;
         if (blocks != null) {
             int from = settledLength;
             int fromLine = settledLines;
@@ -626,7 +634,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /**
      * Builds the nodes of a parsed message; falls back to a plain wrapped label (the parse or render threw).
      * {@code md} starts on line {@code firstLine} of the message whose diagrams are keyed by {@code surface};
-     * while {@code streaming}, a code fence not closed yet is plain code (perf review P1, P5).
+     * while {@code streaming}, a code fence not closed yet is plain code.
      */
     private Node rendered(
             String md, org.commonmark.node.@Nullable Node doc, String surface, int firstLine, boolean streaming) {
@@ -656,7 +664,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * {@code rendered} is not shaped that way (the error fallback) and so cannot be extended block by block.
      */
     private static javafx.scene.layout.@Nullable Pane blocksOf(Node rendered) {
-        if (rendered instanceof javafx.scene.layout.StackPane wrap
+        if (rendered instanceof StackPane wrap
                 && wrap.getChildren().size() == 1
                 && wrap.getChildren().get(0) instanceof VBox blocks
                 && blocks.getStyleClass().contains("markdown-preview")) {
@@ -671,7 +679,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
      * the message is rendered whole at the next render instead.
      */
     private void renderTail(String md, int from, TailParse parse) {
-        javafx.scene.layout.Pane stream = streamBlocks;
+        Pane stream = streamBlocks;
         if (stream == null) {
             return;
         }
@@ -704,11 +712,11 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     /** As {@link #renderBlocks(String, org.commonmark.node.Node, int)} for the message keyed by {@code surface}. */
     private @Nullable List<Node> renderBlocks(
             String md, org.commonmark.node.@Nullable Node doc, String surface, int firstLine, boolean streaming) {
-        javafx.scene.layout.Pane rendered = blocksOf(rendered(md, doc, surface, firstLine, streaming));
+        Pane rendered = blocksOf(rendered(md, doc, surface, firstLine, streaming));
         if (rendered == null) {
             return null;
         }
-        List<Node> blocks = new java.util.ArrayList<>(rendered.getChildren());
+        List<Node> blocks = new ArrayList<>(rendered.getChildren());
         rendered.getChildren().clear();
         return blocks;
     }
@@ -722,7 +730,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
     private void wireInlineCodePaths(Node node) {
         if (node instanceof Label label && label.getStyleClass().contains("md-inline-code")) {
             String text = label.getText();
-            if (looksLikePath(text) && label.getParent() instanceof javafx.scene.layout.Pane pane) {
+            if (looksLikePath(text) && label.getParent() instanceof Pane pane) {
                 // The span becomes a button that opens the file: a click, or Tab and Enter, or a screen reader.
                 PressableLabel link = new PressableLabel(() -> onOpenPath.accept(text));
                 link.setText(text);
@@ -733,7 +741,7 @@ public final class AgentPanel extends VBox implements ToolWindowContent {
                 pane.getChildren().set(pane.getChildren().indexOf(label), link);
             }
         } else if (node instanceof Parent parent) {
-            for (Node child : java.util.List.copyOf(parent.getChildrenUnmodifiable())) {
+            for (Node child : List.copyOf(parent.getChildrenUnmodifiable())) {
                 wireInlineCodePaths(child);
             }
         }

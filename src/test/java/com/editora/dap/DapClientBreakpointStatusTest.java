@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.eclipse.lsp4j.debug.Breakpoint;
 import org.eclipse.lsp4j.debug.BreakpointNotVerifiedReason;
+import org.eclipse.lsp4j.debug.ExceptionBreakMode;
 import org.eclipse.lsp4j.debug.ExceptionDetails;
 import org.eclipse.lsp4j.debug.ExceptionInfoResponse;
 import org.junit.jupiter.api.Test;
@@ -265,11 +266,11 @@ class DapClientBreakpointStatusTest {
         ExceptionInfoResponse java = new ExceptionInfoResponse();
         java.setExceptionId("java.lang.IllegalStateException");
         java.setDescription("java.lang.IllegalStateException: boom");
-        java.setBreakMode(org.eclipse.lsp4j.debug.ExceptionBreakMode.USER_UNHANDLED);
+        java.setBreakMode(ExceptionBreakMode.USER_UNHANDLED);
         DapModels.ExceptionInfo uncaught = DapClient.exceptionInfo(java);
         assertEquals("userUnhandled", uncaught.breakMode());
         assertTrue(uncaught.uncaught());
-        java.setBreakMode(org.eclipse.lsp4j.debug.ExceptionBreakMode.ALWAYS);
+        java.setBreakMode(ExceptionBreakMode.ALWAYS);
         assertTrue(DapClient.exceptionInfo(java).caught());
 
         // debugpy / js-debug: a stack trace and inner exceptions, each with its own.

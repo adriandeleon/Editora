@@ -11,6 +11,7 @@ import javafx.stage.Stage;
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
 import com.editora.config.SharedConfig;
+import com.editora.plugin.PluginManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -137,8 +138,7 @@ class StaggeredWindowRestoreFxTest {
                     c.disposeWindow();
                     ((Stage) FxTestSupport.call(holder, "stage", new Class<?>[] {})).close();
                 }
-                FxTestSupport.<com.editora.plugin.PluginManager>field(wm, "pluginManager")
-                        .closeAll();
+                FxTestSupport.<PluginManager>field(wm, "pluginManager").closeAll();
             });
             FxTestSupport.drainFx();
             shared.shutdown();

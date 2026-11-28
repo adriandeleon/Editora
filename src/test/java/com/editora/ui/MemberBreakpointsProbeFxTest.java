@@ -16,6 +16,7 @@ import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.LspManager;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -94,7 +95,7 @@ class MemberBreakpointsProbeFxTest {
 
             // The caret in bump's body: jdtls's outline says which method that is.
             MemberBreakpoint bump = MemberBreakpoint.method("Main", "bump");
-            com.editora.lsp.LspManager lsp = FxTestSupport.field(c, "lspManager");
+            LspManager lsp = FxTestSupport.field(c, "lspManager");
             await("jdtls's outline of the file", 60, () -> call(() -> lsp.supportsDocumentSymbols(file)));
             FxTestSupport.runOnFx(() -> {
                 b.getFocusedArea().moveTo(BODY_LINE, 4);

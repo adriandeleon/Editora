@@ -10,6 +10,7 @@ import javafx.util.Duration;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.http.HttpFile;
+import com.editora.perf.OffFx;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 import org.reactfx.Subscription;
@@ -88,7 +89,7 @@ final class HttpEmptyStateFeed {
         if (stale) {
             long asked = edits;
             String text = buffer.getContent();
-            com.editora.perf.OffFx.then("HttpEmptyStateFeed.parse", () -> HttpFile.parse(text), parsed -> {
+            OffFx.then("HttpEmptyStateFeed.parse", () -> HttpFile.parse(text), parsed -> {
                 List<HttpFile.Request> found = parsed.value();
                 if (found == null || asked != edits || textEdits == null) {
                     return; // edited since (its own refresh asks again), or no longer followed

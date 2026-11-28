@@ -1,14 +1,45 @@
 package com.editora.ui;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.lang.ref.WeakReference;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.animation.PauseTransition;
 import javafx.application.HostServices;
+import javafx.application.Platform;
+import javafx.collections.ListChangeListener;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
+import javafx.scene.image.Image;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Screen;
@@ -16,17 +47,37 @@ import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 import javafx.util.Duration;
 
+import com.editora.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
 import com.editora.command.KeymapManager;
+import com.editora.command.TextInputKeymap;
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
+import com.editora.config.ProjectSettings;
+import com.editora.config.SessionScan;
 import com.editora.config.Settings;
+import com.editora.config.SettingsFileCheck;
 import com.editora.config.SharedConfig;
 import com.editora.config.WorkspaceState;
+import com.editora.config.migration.ConfigLoadProblem;
+import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.i18n.Messages;
+import com.editora.maven.ArchetypeCatalog;
+import com.editora.perf.AfterFirstPaint;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.Startup;
+import com.editora.plugin.PluginDescriptor;
+import com.editora.plugin.PluginManager;
+import com.editora.plugin.RetiredPlugins;
+import com.editora.process.BlockingTasks;
+import com.editora.recovery.RecoveryService;
+import com.editora.vfs.RemoteConnection;
+import com.editora.vfs.RemoteFileSystems;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -44,8 +95,8 @@ public class WindowManager {
     /** The two paths requested by {@code editora --diff-ui LEFT RIGHT}. */
     public record DiffUiRequest(Path left, Path right) {
         public DiffUiRequest {
-            java.util.Objects.requireNonNull(left, "left");
-            java.util.Objects.requireNonNull(right, "right");
+            Objects.requireNonNull(left, "left");
+            Objects.requireNonNull(right, "right");
         }
     }
 
@@ -53,7 +104,7 @@ public class WindowManager {
     private final KeymapManager keymap; // shared, read-only across windows
     private final HostServices hostServices;
     /** Shared plugin manager: classes load once here; each window builds its own plugin instances/nodes. */
-    private final com.editora.plugin.PluginManager pluginManager;
+    private final PluginManager pluginManager;
     /** Settings sync for the whole process; see {@link SettingsSync}. */
     private final SettingsSync settingsSync;
 
@@ -73,7 +124,7 @@ public class WindowManager {
      * file ever opened from the file manager would come back as a window on the next launch — and, since a
      * {@code --no-session} window never writes a session file, come back empty.
      */
-    private final java.util.Set<String> transientWindows = new java.util.HashSet<>();
+    private final Set<String> transientWindows = new HashSet<>();
 
     /** Set by {@code --no-session}: open only the command line's files, skipping the saved session's.
      *  Session-only — the saved session is never rewritten from a {@code --no-session} run. */
@@ -115,9 +166,9 @@ public class WindowManager {
     private record Holder(String key, Stage stage, MainController controller, ConfigManager config) {}
 
     /** Crash recovery for every window of this process; does nothing on disk until a buffer is unsaved. */
-    private final com.editora.recovery.RecoveryService recovery;
+    private final RecoveryService recovery;
 
-    com.editora.recovery.RecoveryService recovery() {
+    RecoveryService recovery() {
         return recovery;
     }
 
@@ -140,23 +191,22 @@ public class WindowManager {
         RestartPending.captureStart(shared.getSettings()); // what this run uses of the restart-only settings
         this.keymap = keymap;
         this.hostServices = hostServices;
-        this.recovery =
-                new com.editora.recovery.RecoveryService(shared.getConfigDir(), javafx.application.Platform::runLater);
+        this.recovery = new RecoveryService(shared.getConfigDir(), Platform::runLater);
         // Make the (single, shared) keymap available to plain text fields and consoles, so they can install
         // the configured caret/editing chords without threading it through their constructors (see
         // TextInputKeymap). Done here, by the keymap's owner, so every window this manager builds — including
         // the headless test fixture's — gets them, not only one launched through App.
-        com.editora.command.TextInputKeymap.setShared(keymap);
+        TextInputKeymap.setShared(keymap);
         // Discover plugins once (startup I/O + class loaders), unless the launch did so off-thread already.
         this.pluginManager = discoveredPlugins != null ? discoveredPlugins : discoverPlugins(shared);
         openSetReconcile.setOnFinished(e -> reconcileOpenSet());
         // Surface durable config-write failures (full disk, read-only ~/.editora) instead of silently
         // swallowing them — a setting/session change would otherwise vanish next launch with no sign (#418).
-        shared.setOnWriteError((file, err) -> javafx.application.Platform.runLater(() -> notifyConfigWriteError(file)));
+        shared.setOnWriteError((file, err) -> Platform.runLater(() -> notifyConfigWriteError(file)));
         // An uncaught exception goes to the Debug Log; say so in the window the user is in, or the action
         // they took just silently does nothing. Through a weak reference: the echo is held by a static, and a
         // strong one would keep this manager, and with it every window it has closed, reachable for good.
-        java.lang.ref.WeakReference<WindowManager> self = new java.lang.ref.WeakReference<>(this);
+        WeakReference<WindowManager> self = new WeakReference<>(this);
         DebugLog.setUncaughtEcho(message -> {
             WindowManager manager = self.get();
             if (manager != null) {
@@ -175,7 +225,7 @@ public class WindowManager {
         // works from its own in-memory copy of settings, notes, bookmarks, breakpoints, projects and recents.
         // Say so once, after the first window exists, instead of letting one editor silently undo the other.
         if (!shared.isPrimaryInstance()) {
-            javafx.application.Platform.runLater(this::warnSecondaryInstance);
+            Platform.runLater(this::warnSecondaryInstance);
         }
         // Preferences are one object shared by every window, but each window applies them to its own buffers
         // and services. A save that carries a change no other window has applied yet re-applies it there.
@@ -190,9 +240,8 @@ public class WindowManager {
         // The recent-files and search-history lists are single shared instances; a change made through any
         // window refreshes what every window shows. Registered once here (not per window) so a closed window
         // is never kept alive by — or called back from — a list that outlives it.
-        shared.recentFiles().getList().addListener((javafx.collections.ListChangeListener<Path>)
-                c -> scheduleSharedHistoryBroadcast());
-        shared.searchHistory().getList().addListener((javafx.collections.ListChangeListener<String>)
+        shared.recentFiles().getList().addListener((ListChangeListener<Path>) c -> scheduleSharedHistoryBroadcast());
+        shared.searchHistory().getList().addListener((ListChangeListener<String>)
                 c -> scheduleSharedHistoryBroadcast());
         this.settingsSync = new SettingsSync(shared, this);
     }
@@ -209,16 +258,16 @@ public class WindowManager {
      * com.editora.config.PluginStore#reconcile}). Safe off the FX thread: the launch runs it on the
      * config-prefetch thread, before any window exists.
      */
-    public static com.editora.plugin.PluginManager discoverPlugins(SharedConfig shared) {
+    public static PluginManager discoverPlugins(SharedConfig shared) {
         retirePlugins(shared);
-        var manager = new com.editora.plugin.PluginManager(
+        var manager = new PluginManager(
                 shared.getPluginsDir(),
                 (id, digest) -> shared.getSettings().isPluginSupport()
-                        && !com.editora.plugin.PluginManager.disabledForSession()
+                        && !PluginManager.disabledForSession()
                         && shared.getPluginStore().allows(id, digest));
         manager.discover();
-        java.util.Map<String, String> present = new java.util.HashMap<>();
-        for (com.editora.plugin.PluginDescriptor d : manager.descriptors()) {
+        Map<String, String> present = new HashMap<>();
+        for (PluginDescriptor d : manager.descriptors()) {
             present.put(d.id(), d.loadError() == null ? d.digest() : null);
         }
         if (shared.getPluginStore().reconcile(present)) {
@@ -233,23 +282,23 @@ public class WindowManager {
      * files settings, unless those are already set.
      */
     static void retirePlugins(SharedConfig shared) {
-        com.editora.config.Settings settings = shared.getSettings();
+        Settings settings = shared.getSettings();
         boolean[] settingsChanged = {false};
-        java.util.List<String> removed = com.editora.plugin.RetiredPlugins.retire(shared.getPluginsDir(), carried -> {
+        List<String> removed = RetiredPlugins.retire(shared.getPluginsDir(), carried -> {
             if (settings.getEncryptionGpgPath().isEmpty() && !carried.gpgPath().isEmpty()) {
                 settings.setEncryptionGpgPath(carried.gpgPath());
                 settingsChanged[0] = true;
             }
             if (!carried.recipient().isEmpty()
                     && !settings.getEncryptionRecentRecipients().contains(carried.recipient())) {
-                settings.rememberEncryptionRecipients(java.util.List.of(carried.recipient()));
+                settings.rememberEncryptionRecipients(List.of(carried.recipient()));
                 settingsChanged[0] = true;
             }
         });
         if (removed.isEmpty()) {
             return;
         }
-        shared.getPluginStore().enabled.remove(com.editora.plugin.RetiredPlugins.GPG_TOOLS);
+        shared.getPluginStore().enabled.remove(RetiredPlugins.GPG_TOOLS);
         shared.savePlugins();
         if (settingsChanged[0]) {
             shared.saveSettings();
@@ -359,11 +408,11 @@ public class WindowManager {
     /** One-time notice, in the focused window, that another Editora process shares this configuration. Shown
      *  as an error so it stays flagged in the message log after routine startup messages replace the echo. */
     private void warnSecondaryInstance() {
-        java.util.logging.Logger.getLogger(WindowManager.class.getName())
+        Logger.getLogger(WindowManager.class.getName())
                 .warning("Another Editora instance is already using " + shared.getConfigDir());
         Holder h = focusedHolder();
         if (h != null && h.controller() != null) {
-            h.controller().setError(com.editora.i18n.Messages.tr("status.config.secondaryInstance"));
+            h.controller().setError(Messages.tr("status.config.secondaryInstance"));
         }
     }
 
@@ -380,13 +429,12 @@ public class WindowManager {
             return;
         }
         softwareRenderingReported = true;
-        java.util.logging.Logger.getLogger(WindowManager.class.getName())
+        Logger.getLogger(WindowManager.class.getName())
                 .warning("JavaFX fell back to software rendering (prism.order=" + System.getProperty("prism.order")
                         + "); run with -Dprism.verbose=true to see why");
         // Deferred past startup's own status messages, so the warning is the line left showing.
-        javafx.application.Platform.runLater(() -> controller
-                .statusBar()
-                .setMessage(com.editora.i18n.Messages.tr("status.renderingSoftware"), MessageLog.Severity.WARN));
+        Platform.runLater(() ->
+                controller.statusBar().setMessage(Messages.tr("status.renderingSoftware"), MessageLog.Severity.WARN));
     }
 
     /**
@@ -395,19 +443,19 @@ public class WindowManager {
      * they stay flagged in the message log after routine startup messages replace the status line.
      */
     private void reportConfigLoadProblems(MainController controller) {
-        List<com.editora.config.migration.ConfigLoadProblem> problems = shared.takeLoadProblems();
+        List<ConfigLoadProblem> problems = shared.takeLoadProblems();
         if (problems.isEmpty() && unshownWriteErrors.isEmpty()) {
             return;
         }
         // Deferred past startup's own status messages, so the report is the line left showing.
-        javafx.application.Platform.runLater(() -> {
-            for (com.editora.config.migration.ConfigLoadProblem problem : problems) {
+        Platform.runLater(() -> {
+            for (ConfigLoadProblem problem : problems) {
                 controller.setError(ConfigLoadMessages.describe(problem, shared.isWriteProtected(problem.file())));
             }
             List<Path> failed = new ArrayList<>(unshownWriteErrors);
             unshownWriteErrors.clear();
             for (Path file : failed) {
-                controller.setError(com.editora.i18n.Messages.tr(
+                controller.setError(Messages.tr(
                         "status.config.saveFailed", file.getFileName().toString()));
             }
         });
@@ -418,7 +466,7 @@ public class WindowManager {
      * full config folder fails its first write while the config is still loading; the first window reports
      * these with the load problems.
      */
-    private final java.util.Set<Path> unshownWriteErrors = new java.util.LinkedHashSet<>();
+    private final Set<Path> unshownWriteErrors = new LinkedHashSet<>();
 
     /** Shows an uncaught exception's echo message in the focused window's status bar, as an error. */
     private void announceUncaughtError(String message) {
@@ -435,7 +483,7 @@ public class WindowManager {
             // A lost config write is exactly the failure that used to vanish: it happens in the background,
             // and the next routine status message replaced it a moment later (#418, #770).
             h.controller()
-                    .setError(com.editora.i18n.Messages.tr(
+                    .setError(Messages.tr(
                             "status.config.saveFailed", file.getFileName().toString()));
         } else {
             unshownWriteErrors.add(file); // no window yet: the first one reports it
@@ -447,8 +495,8 @@ public class WindowManager {
      * edits them as a whole list, so one left showing the old list would write it back over the change.
      */
     private void onSharedStoreChanged() {
-        if (!javafx.application.Platform.isFxApplicationThread()) {
-            javafx.application.Platform.runLater(this::onSharedStoreChanged);
+        if (!Platform.isFxApplicationThread()) {
+            Platform.runLater(this::onSharedStoreChanged);
             return;
         }
         for (Holder h : new ArrayList<>(windows)) {
@@ -459,7 +507,7 @@ public class WindowManager {
     }
 
     /** The shared plugin manager (also read by the Settings → Plugins page to list installed plugins). */
-    public com.editora.plugin.PluginManager pluginManager() {
+    public PluginManager pluginManager() {
         return pluginManager;
     }
 
@@ -584,7 +632,7 @@ public class WindowManager {
             return true;
         }
         Path file = sessionFileOf(w);
-        java.util.concurrent.CompletableFuture<ConfigManager> read = readsAhead.get(file);
+        CompletableFuture<ConfigManager> read = readsAhead.get(file);
         if (read == null) {
             readAhead(w);
             read = readsAhead.get(file);
@@ -652,7 +700,7 @@ public class WindowManager {
             String key, @Nullable Project project, @Nullable Path stateFile) {}
 
     /** Restored windows not built yet, in build order. Their saved sessions are untouched until they are. */
-    private final java.util.ArrayDeque<PendingWindow> pendingRestore = new java.util.ArrayDeque<>();
+    private final ArrayDeque<PendingWindow> pendingRestore = new ArrayDeque<>();
 
     /** External launches that arrived while windows were still pending; run once every window exists. */
     private final List<Runnable> deferredExternalLaunches = new ArrayList<>();
@@ -664,13 +712,13 @@ public class WindowManager {
     private boolean restorePaused;
 
     /** How the next pending window's build is scheduled (a seam: tests step the queue by hand). */
-    java.util.function.Consumer<Runnable> restoreScheduler = WindowSessionCoordinator::afterNextPaint;
+    Consumer<Runnable> restoreScheduler = WindowSessionCoordinator::afterNextPaint;
 
     /**
      * The longest the probes a launch holds back ({@link com.editora.perf.AfterFirstPaint}) wait after the
      * first window is shown, when no content paint lets them go sooner.
      */
-    static final javafx.util.Duration FIRST_PAINT_FALLBACK = javafx.util.Duration.millis(1500);
+    static final Duration FIRST_PAINT_FALLBACK = Duration.millis(1500);
 
     /** True while restored windows are still waiting to be built. */
     boolean restorePending() {
@@ -691,8 +739,8 @@ public class WindowManager {
             // One window failing to build (corrupt session, etc.) must NOT abort restoring the rest —
             // launch runs in App.start with no catch, so an uncaught throw here would silently leave only
             // the windows built before it. Log and continue with the remaining windows.
-            java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                    .log(java.util.logging.Level.WARNING, "Failed to build window for key '" + w.key() + "'", t);
+            Logger.getLogger(WindowManager.class.getName())
+                    .log(Level.WARNING, "Failed to build window for key '" + w.key() + "'", t);
         }
     }
 
@@ -706,14 +754,11 @@ public class WindowManager {
             return; // a cancelled quit reschedules; an emptied queue was finished by whoever emptied it
         }
         PendingWindow first = pendingRestore.peek();
-        java.util.concurrent.CompletableFuture<ConfigManager> read =
-                sessionReady(first) ? null : readsAhead.get(sessionFileOf(first));
+        CompletableFuture<ConfigManager> read = sessionReady(first) ? null : readsAhead.get(sessionFileOf(first));
         if (read != null && !read.isDone()) {
             // Its session is still being read: carry on when it lands, rather than wait for it here.
             read.handle((config, error) -> null)
-                    .thenRunAsync(
-                            () -> restoreScheduler.accept(this::buildNextRestoredWindow),
-                            javafx.application.Platform::runLater);
+                    .thenRunAsync(() -> restoreScheduler.accept(this::buildNextRestoredWindow), Platform::runLater);
             return;
         }
         PendingWindow next = pendingRestore.poll();
@@ -739,8 +784,7 @@ public class WindowManager {
      * The sessions of the restored windows not built yet, being read (or read) off the FX thread by
      * {@link #readAhead}, by session file. {@link #buildWindow} takes a window's from here.
      */
-    private final java.util.Map<Path, java.util.concurrent.CompletableFuture<ConfigManager>> readsAhead =
-            new java.util.HashMap<>();
+    private final Map<Path, CompletableFuture<ConfigManager>> readsAhead = new HashMap<>();
 
     /**
      * Starts reading {@code w}'s session, and its project's settings, on a thread of their own: what
@@ -758,9 +802,9 @@ public class WindowManager {
         Path root = w.project() == null ? null : w.project().rootPath();
         readsAhead.put(
                 file,
-                java.util.concurrent.CompletableFuture.supplyAsync(
+                CompletableFuture.supplyAsync(
                         () -> readWindowConfigReporting(shared, file, root, w.key()),
-                        com.editora.process.BlockingTasks.named("window-session-read")));
+                        BlockingTasks.named("window-session-read")));
     }
 
     /** {@link com.editora.perf.BlockingSites} name of a window's session read, off the FX thread. */
@@ -778,16 +822,12 @@ public class WindowManager {
         try {
             return readWindowConfig(shared, stateFile, projectRoot);
         } catch (RuntimeException failure) {
-            java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                    .log(
-                            java.util.logging.Level.WARNING,
-                            "Could not read the session of window '" + key + "'",
-                            failure);
-            com.editora.perf.BlockingSites.enter(REPORTING_READ_SITE);
+            Logger.getLogger(WindowManager.class.getName())
+                    .log(Level.WARNING, "Could not read the session of window '" + key + "'", failure);
+            BlockingSites.enter(REPORTING_READ_SITE);
             ConfigManager c = new ConfigManager(shared, stateFile);
             c.setWorkspaceStateFile(stateFile);
-            c.setStartupSessionScan(com.editora.config.SessionScan.of(
-                    c.getWorkspaceState().getOpenFiles(), com.editora.vfs.Vfs::parseStorable));
+            c.setStartupSessionScan(SessionScan.of(c.getWorkspaceState().getOpenFiles(), Vfs::parseStorable));
             return c;
         }
     }
@@ -798,20 +838,19 @@ public class WindowManager {
      * prefetch reads its first window's this way too.
      */
     public static ConfigManager readWindowConfig(SharedConfig shared, Path stateFile, @Nullable Path projectRoot) {
-        com.editora.perf.BlockingSites.enter(SESSION_READ_SITE);
+        BlockingSites.enter(SESSION_READ_SITE);
         ConfigManager config = new ConfigManager(shared, stateFile);
         config.setWorkspaceStateFile(stateFile);
-        config.setStartupSessionScan(com.editora.config.SessionScan.of(
-                config.getWorkspaceState().getOpenFiles(), com.editora.vfs.Vfs::parseStorable));
+        config.setStartupSessionScan(SessionScan.of(config.getWorkspaceState().getOpenFiles(), Vfs::parseStorable));
         if (projectRoot != null) {
-            config.setStartupProjectSettings(projectRoot, com.editora.config.ProjectSettings.load(projectRoot));
+            config.setStartupProjectSettings(projectRoot, ProjectSettings.load(projectRoot));
         }
         return config;
     }
 
     /** The session {@link #readAhead} read for {@code stateFile}, when it read one and it is ready; else null. */
     private @Nullable ConfigManager takeReadAhead(Path stateFile) {
-        java.util.concurrent.CompletableFuture<ConfigManager> read = readsAhead.remove(stateFile);
+        CompletableFuture<ConfigManager> read = readsAhead.remove(stateFile);
         if (read == null || !read.isDone() || read.isCompletedExceptionally()) {
             return null; // not read ahead, or even the reporting read failed
         }
@@ -854,7 +893,7 @@ public class WindowManager {
         this.noSession = true;
         this.singleWindowSession = true;
         String key = WindowKeys.UNTITLED_PREFIX + "diff-"
-                + java.util.UUID.randomUUID().toString().substring(0, 8);
+                + UUID.randomUUID().toString().substring(0, 8);
         try {
             readForBuild = freshConfig(key); // a new key: no session to read
             buildWindow(key, null, untitledStateFile(key), List.of(), false, false, null, false, request);
@@ -863,8 +902,8 @@ public class WindowManager {
             focusKey(key);
         } catch (RuntimeException | Error t) {
             readForBuild = null;
-            java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                    .log(java.util.logging.Level.WARNING, "Failed to build standalone diff window", t);
+            Logger.getLogger(WindowManager.class.getName())
+                    .log(Level.WARNING, "Failed to build standalone diff window", t);
             throw t;
         }
     }
@@ -893,7 +932,7 @@ public class WindowManager {
         if (projectsOn && name != null && !name.isBlank()) {
             project = findProjectByName(name.trim());
             if (project == null) {
-                java.util.logging.Logger.getLogger(WindowManager.class.getName())
+                Logger.getLogger(WindowManager.class.getName())
                         .warning("--single-window: no project named '" + name.trim()
                                 + "'; opening the no-project window");
             } else {
@@ -910,11 +949,8 @@ public class WindowManager {
             try {
                 buildWindow(windowKey, windowProject, windowStateFile, targets, zen, expert, newFile, simple);
             } catch (RuntimeException | Error t) {
-                java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                        .log(
-                                java.util.logging.Level.WARNING,
-                                "Failed to build single window for key '" + windowKey + "'",
-                                t);
+                Logger.getLogger(WindowManager.class.getName())
+                        .log(Level.WARNING, "Failed to build single window for key '" + windowKey + "'", t);
             }
             focusKey(windowKey);
             bootstrapConfig = null; // the launch is over; see the field
@@ -923,11 +959,11 @@ public class WindowManager {
         if (sessionReady(single)) {
             build.run();
         } else {
-            java.util.concurrent.CompletableFuture<ConfigManager> read = readsAhead.get(sessionFileOf(single));
+            CompletableFuture<ConfigManager> read = readsAhead.get(sessionFileOf(single));
             if (read == null) {
                 build.run(); // not expected: sessionReady starts the read
             } else {
-                read.handle((config, error) -> null).thenRunAsync(build, javafx.application.Platform::runLater);
+                read.handle((config, error) -> null).thenRunAsync(build, Platform::runLater);
             }
         }
     }
@@ -962,8 +998,7 @@ public class WindowManager {
             setActiveAndSave("");
             return existing.stage;
         }
-        java.util.concurrent.atomic.AtomicReference<@Nullable Stage> stage =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<@Nullable Stage> stage = new AtomicReference<>();
         openWhenRead("", null, null, List.of(), (holder, built) -> {
             if (built) {
                 projects().markOpen("");
@@ -979,11 +1014,10 @@ public class WindowManager {
     // --- a window opened by a command: its session read off the FX thread ---
 
     /** Windows whose session is being read for a command, by key, with what waits for each (FX thread only). */
-    private final java.util.Map<String, List<java.util.function.BiConsumer<@Nullable Holder, Boolean>>> opening =
-            new java.util.HashMap<>();
+    private final Map<String, List<BiConsumer<@Nullable Holder, Boolean>>> opening = new HashMap<>();
 
     /** Where a command's window has its session read: a thread of its own (a seam: a test may read in place). */
-    java.util.concurrent.Executor sessionReads = com.editora.process.BlockingTasks.named("window-session-read");
+    Executor sessionReads = BlockingTasks.named("window-session-read");
 
     /**
      * TEST SEAM — builds every window decorated whatever {@code extendedWindow} says, without touching the
@@ -992,7 +1026,7 @@ public class WindowManager {
     boolean decoratedForTest;
 
     /** TEST SEAM — told of each window's controller right after its {@code init}; a test sets its own seams. */
-    java.util.function.Consumer<MainController> builtForTest = controller -> {};
+    Consumer<MainController> builtForTest = controller -> {};
 
     /** The config a window about to be built was read into by {@link #openWhenRead}; taken by buildWindow. */
     private @Nullable ConfigManager readForBuild;
@@ -1010,8 +1044,8 @@ public class WindowManager {
             @Nullable Project project,
             @Nullable Path stateFile,
             List<MainController.OpenTarget> targets,
-            java.util.function.BiConsumer<@Nullable Holder, Boolean> then) {
-        List<java.util.function.BiConsumer<@Nullable Holder, Boolean>> joined = opening.get(key);
+            BiConsumer<@Nullable Holder, Boolean> then) {
+        List<BiConsumer<@Nullable Holder, Boolean>> joined = opening.get(key);
         if (joined != null) {
             joined.add(then);
             return;
@@ -1019,28 +1053,28 @@ public class WindowManager {
         opening.put(key, new ArrayList<>());
         Path file = stateFile != null ? stateFile : new ConfigManager(shared).getWorkspaceStateFile();
         Path root = project == null ? null : project.rootPath();
-        java.util.concurrent.CompletableFuture<ConfigManager> read = java.util.concurrent.CompletableFuture.supplyAsync(
+        CompletableFuture<ConfigManager> read = CompletableFuture.supplyAsync(
                 () -> {
-                    if (!javafx.application.Platform.isFxApplicationThread()) {
+                    if (!Platform.isFxApplicationThread()) {
                         shared.awaitWrites(); // never on the FX thread (a test's in-place read)
                     }
                     return readWindowConfig(shared, file, root);
                 },
                 sessionReads);
-        if (read.isDone() && javafx.application.Platform.isFxApplicationThread()) {
+        if (read.isDone() && Platform.isFxApplicationThread()) {
             // Read before the executor returned (a test's seam): built now, so the command can hand it back.
             ConfigManager config = null;
             Throwable failure = null;
             try {
                 config = read.join();
-            } catch (java.util.concurrent.CompletionException e) {
+            } catch (CompletionException e) {
                 failure = e.getCause() == null ? e : e.getCause();
             }
             landOpen(key, project, stateFile, targets, config, failure, then);
             return;
         }
-        read.whenComplete((config, failure) -> javafx.application.Platform.runLater(
-                () -> landOpen(key, project, stateFile, targets, config, failure, then)));
+        read.whenComplete((config, failure) ->
+                Platform.runLater(() -> landOpen(key, project, stateFile, targets, config, failure, then)));
     }
 
     private void landOpen(
@@ -1050,8 +1084,8 @@ public class WindowManager {
             List<MainController.OpenTarget> targets,
             @Nullable ConfigManager config,
             @Nullable Throwable failure,
-            java.util.function.BiConsumer<@Nullable Holder, Boolean> then) {
-        List<java.util.function.BiConsumer<@Nullable Holder, Boolean>> joined = opening.remove(key);
+            BiConsumer<@Nullable Holder, Boolean> then) {
+        List<BiConsumer<@Nullable Holder, Boolean>> joined = opening.remove(key);
         Holder holder = findHolder(key);
         boolean built = false;
         if (holder == null && failure != null && config == null && !fallbackRead.contains(key)) {
@@ -1059,24 +1093,21 @@ public class WindowManager {
             // but that read goes off the FX thread too (PERF-01, Pauta 6.2.0): read it again the reporting way on
             // the session reader, then land here with what it read (or build from the in-place fallback if even
             // that cannot be read).
-            java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                    .log(
-                            java.util.logging.Level.WARNING,
-                            "Could not read the session of window '" + key + "'",
-                            failure);
+            Logger.getLogger(WindowManager.class.getName())
+                    .log(Level.WARNING, "Could not read the session of window '" + key + "'", failure);
             fallbackRead.add(key);
             opening.put(key, joined != null ? joined : new ArrayList<>()); // a second ask still joins this one
             Path file = stateFile;
-            java.util.concurrent.CompletableFuture.supplyAsync(
+            CompletableFuture.supplyAsync(
                             () -> {
-                                com.editora.perf.BlockingSites.enter("WindowManager.fallbackSessionRead");
+                                BlockingSites.enter("WindowManager.fallbackSessionRead");
                                 ConfigManager c =
                                         file == null ? new ConfigManager(shared) : new ConfigManager(shared, file);
                                 c.setWorkspaceStateFile(c.getWorkspaceStateFile());
                                 return c;
                             },
                             sessionReads)
-                    .whenComplete((read, again) -> javafx.application.Platform.runLater(() -> {
+                    .whenComplete((read, again) -> Platform.runLater(() -> {
                         try {
                             landOpen(key, project, stateFile, targets, read, again, then);
                         } finally {
@@ -1089,11 +1120,8 @@ public class WindowManager {
             if (failure != null) {
                 // Rare (the read reports what it cannot read itself): the window then reads its session as it is
                 // built, and reports what is wrong, rather than open over an empty one and save that.
-                java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                        .log(
-                                java.util.logging.Level.WARNING,
-                                "Could not read the session of window '" + key + "'",
-                                failure);
+                Logger.getLogger(WindowManager.class.getName())
+                        .log(Level.WARNING, "Could not read the session of window '" + key + "'", failure);
             }
             // A session not read even the reporting way (both reads threw) is not read here either: buildWindow
             // refuses, which is logged below, rather than read on the FX thread (PERF-01, Pauta 6.2.0).
@@ -1102,8 +1130,8 @@ public class WindowManager {
                 buildWindow(key, project, stateFile, targets, false, false, null, false);
                 built = true;
             } catch (RuntimeException | Error t) {
-                java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                        .log(java.util.logging.Level.WARNING, "Failed to build window for key '" + key + "'", t);
+                Logger.getLogger(WindowManager.class.getName())
+                        .log(Level.WARNING, "Failed to build window for key '" + key + "'", t);
             } finally {
                 readForBuild = null;
             }
@@ -1125,18 +1153,17 @@ public class WindowManager {
     private static byte @Nullable [] mainFxmlBytes;
 
     /** Whether this process has built a window from {@code main.fxml} yet: only the first is. */
-    private static final java.util.concurrent.atomic.AtomicBoolean FIRST_FRAME_BUILT =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private static final AtomicBoolean FIRST_FRAME_BUILT = new AtomicBoolean();
 
-    private static byte[] mainFxml() throws java.io.IOException {
+    private static byte[] mainFxml() throws IOException {
         byte[] kept = mainFxmlBytes;
         if (kept != null) {
             return kept;
         }
-        com.editora.perf.BlockingSites.enter("WindowManager.mainFxml");
-        try (java.io.InputStream in = WindowManager.class.getResourceAsStream("main.fxml")) {
+        BlockingSites.enter("WindowManager.mainFxml");
+        try (InputStream in = WindowManager.class.getResourceAsStream("main.fxml")) {
             if (in == null) {
-                throw new java.io.IOException("main.fxml is missing");
+                throw new IOException("main.fxml is missing");
             }
             kept = in.readAllBytes();
         }
@@ -1144,8 +1171,7 @@ public class WindowManager {
         return kept;
     }
 
-    private static final java.util.concurrent.atomic.AtomicBoolean BUNDLED_WARMED =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private static final AtomicBoolean BUNDLED_WARMED = new AtomicBoolean();
 
     /**
      * Reads, once and on a thread of its own, the bundled resources a later window or dialog would otherwise read
@@ -1162,14 +1188,14 @@ public class WindowManager {
             } catch (RuntimeException | LinkageError e) {
                 // the Settings window reads it itself
             }
-            com.editora.editor.highlight.GrammarRegistry.warmAllLater(); // every bundled grammar, loaded once and kept
+            GrammarRegistry.warmAllLater(); // every bundled grammar, loaded once and kept
             try {
                 Icons.warmEditora(); // the diff viewers' application mark, read and decoded once
             } catch (RuntimeException | LinkageError e) {
                 // a viewer loads it in the background itself
             }
             try {
-                com.editora.maven.ArchetypeCatalog.curated(); // New Maven Project's bundled catalog, parsed once
+                ArchetypeCatalog.curated(); // New Maven Project's bundled catalog, parsed once
             } catch (RuntimeException e) {
                 // the form reads it itself
             }
@@ -1191,7 +1217,7 @@ public class WindowManager {
     }
 
     /** Window keys whose session is being read again the reporting way after the first read threw. */
-    private final java.util.Set<String> fallbackRead = new java.util.HashSet<>();
+    private final Set<String> fallbackRead = new HashSet<>();
 
     /** Whether a command's window is waiting for its session to be read (a test waits for none to be). */
     boolean openingWindows() {
@@ -1207,7 +1233,7 @@ public class WindowManager {
      * window (when Projects are enabled). Works whether or not Projects are enabled.
      */
     public Stage newWindow() {
-        String uuid = java.util.UUID.randomUUID().toString().substring(0, 8);
+        String uuid = UUID.randomUUID().toString().substring(0, 8);
         String key = WindowKeys.UNTITLED_PREFIX + uuid;
         // A key nobody has had: there is no session to read, so the window is built at once, from nothing.
         readForBuild = freshConfig(key);
@@ -1282,8 +1308,7 @@ public class WindowManager {
             holding.controller().openExternalFiles(files); // focuses the tab, honours a :line
             return;
         }
-        String key = WindowKeys.UNTITLED_PREFIX
-                + java.util.UUID.randomUUID().toString().substring(0, 8);
+        String key = WindowKeys.UNTITLED_PREFIX + UUID.randomUUID().toString().substring(0, 8);
         boolean restoreNoSession = noSession;
         // This window shows the requested file and nothing else — restoring the saved session into it would
         // reproduce exactly the tab-pile the user is trying to get away from. It also keeps the window from
@@ -1295,8 +1320,8 @@ public class WindowManager {
             transientWindows.add(key);
             presentForExternalLaunch(stage);
         } catch (RuntimeException | Error t) {
-            java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                    .log(java.util.logging.Level.WARNING, "Failed to open a window for an external launch", t);
+            Logger.getLogger(WindowManager.class.getName())
+                    .log(Level.WARNING, "Failed to open a window for an external launch", t);
             // Fall back to the old behaviour rather than dropping the user's file on the floor.
             openExternalFiles(files, zen, expert, simple);
         } finally {
@@ -1316,7 +1341,7 @@ public class WindowManager {
             return;
         }
         String key = WindowKeys.UNTITLED_PREFIX + "diff-"
-                + java.util.UUID.randomUUID().toString().substring(0, 8);
+                + UUID.randomUUID().toString().substring(0, 8);
         boolean restoreNoSession = noSession;
         noSession = true; // the diff and nothing else: no saved tabs restored into it, no session written
         try {
@@ -1325,8 +1350,8 @@ public class WindowManager {
             transientWindows.add(key);
             presentForExternalLaunch(stage);
         } catch (RuntimeException | Error t) {
-            java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                    .log(java.util.logging.Level.WARNING, "Failed to open a diff window for an external launch", t);
+            Logger.getLogger(WindowManager.class.getName())
+                    .log(Level.WARNING, "Failed to open a diff window for an external launch", t);
             presentForExternalLaunch(); // the editor comes forward, so the launch is not silent
         } finally {
             readForBuild = null;
@@ -1425,8 +1450,8 @@ public class WindowManager {
     }
 
     /** All open document owners at or below a resource path, across every live window. */
-    List<com.editora.editor.EditorBuffer> buffersAtOrUnder(Path path) {
-        List<com.editora.editor.EditorBuffer> out = new ArrayList<>();
+    List<EditorBuffer> buffersAtOrUnder(Path path) {
+        List<EditorBuffer> out = new ArrayList<>();
         for (Holder holder : windows) {
             out.addAll(holder.controller().buffersAtOrUnderLocal(path));
         }
@@ -1464,15 +1489,14 @@ public class WindowManager {
      * @param discardApproved the buffers whose owner was asked and agreed to lose them; an unsaved buffer
      *     this does not accept stays open, wherever it is
      */
-    void fileDeletedAcrossWindows(
-            Path path, java.util.function.Predicate<com.editora.editor.EditorBuffer> discardApproved) {
+    void fileDeletedAcrossWindows(Path path, Predicate<EditorBuffer> discardApproved) {
         for (Holder holder : List.copyOf(windows)) {
             holder.controller().removeProjectFileLocal(path, discardApproved);
         }
     }
 
     /** The window whose tab holds {@code buffer}, or {@code fallback} when no live window does. */
-    MainController ownerOf(com.editora.editor.EditorBuffer buffer, MainController fallback) {
+    MainController ownerOf(EditorBuffer buffer, MainController fallback) {
         for (Holder holder : windows) {
             if (holder.controller() != null && holder.controller().holdsBufferLocal(buffer)) {
                 return holder.controller();
@@ -1492,7 +1516,7 @@ public class WindowManager {
     /**
      * Reports {@code message}, a failure from the window of {@code from} that has closed since, in another open window
      * — the focused one when it is one of them — as an unread error on its status line and in its message log
-     * (HTML review 3, A204). False when no other window is showing.
+     *. False when no other window is showing.
      */
     boolean errorInAnotherWindow(MainController from, String message) {
         Holder to = null;
@@ -1536,8 +1560,7 @@ public class WindowManager {
 
     /** Opens (or focuses) {@code project}'s window. A null/empty-id project routes to the global window. */
     public @Nullable Stage openOrFocus(@Nullable Project project) {
-        java.util.concurrent.atomic.AtomicReference<@Nullable Stage> stage =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<@Nullable Stage> stage = new AtomicReference<>();
         openOrFocus(project, holder -> stage.set(holder == null ? null : holder.stage()));
         return stage.get();
     }
@@ -1547,7 +1570,7 @@ public class WindowManager {
      * be built). An open window is focused at once; one to build has its session read off the FX thread first
      * ({@link #openWhenRead}), and a second ask while that read is under way joins it.
      */
-    void openOrFocus(@Nullable Project project, java.util.function.Consumer<@Nullable Holder> then) {
+    void openOrFocus(@Nullable Project project, Consumer<@Nullable Holder> then) {
         String key = project == null ? "" : project.id();
         Holder existing = findHolder(key);
         if (existing != null) {
@@ -1583,8 +1606,8 @@ public class WindowManager {
      */
     void openRemoteProject(
             Project project,
-            com.editora.vfs.RemoteConnection conn,
-            com.editora.vfs.RemoteFileSystems.@Nullable LiveConnection live,
+            RemoteConnection conn,
+            RemoteFileSystems.@Nullable LiveConnection live,
             char @Nullable [] secret) {
         openOrFocus(project, holder -> {
             MainController window = holder == null ? null : holder.controller();
@@ -1597,7 +1620,7 @@ public class WindowManager {
                     live.close(); // no window to take it: don't leave a logged-in session behind
                 }
                 if (secret != null) {
-                    java.util.Arrays.fill(secret, '\0');
+                    Arrays.fill(secret, '\0');
                 }
             }
         });
@@ -1640,7 +1663,7 @@ public class WindowManager {
             }
             setActiveAndSave(windowKey);
             if (created != null && created.controller() != null && (line < 0 || !built)) {
-                javafx.application.Platform.runLater(() -> created.controller().openAndNavigate(file, line));
+                Platform.runLater(() -> created.controller().openAndNavigate(file, line));
             }
         });
     }
@@ -1737,7 +1760,7 @@ public class WindowManager {
         if (target != null) {
             target.controller().registry.run(commandId);
         } else if ("app.quit".equals(commandId)) {
-            javafx.application.Platform.exit();
+            Platform.exit();
         }
     }
 
@@ -1780,8 +1803,7 @@ public class WindowManager {
 
     private boolean confirmAndDisposeAllWindows() {
         List<Holder> closing = new ArrayList<>(windows);
-        java.util.IdentityHashMap<MainController, CloseCoordinator.ApprovalState> approvals =
-                new java.util.IdentityHashMap<>();
+        IdentityHashMap<MainController, CloseCoordinator.ApprovalState> approvals = new IdentityHashMap<>();
         for (Holder holder : closing) {
             approvals.put(holder.controller(), new CloseCoordinator.ApprovalState());
         }
@@ -1812,14 +1834,14 @@ public class WindowManager {
             try {
                 h.controller().disposePlugins();
             } catch (RuntimeException | Error t) {
-                java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                        .log(java.util.logging.Level.WARNING, "plugin disposal failed during quit", t);
+                Logger.getLogger(WindowManager.class.getName())
+                        .log(Level.WARNING, "plugin disposal failed during quit", t);
             }
             try {
                 h.controller().disposeWindow(); // shut this window's services + kill its subprocesses
             } catch (RuntimeException | Error t) {
-                java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                        .log(java.util.logging.Level.WARNING, "disposeWindow failed during quit", t);
+                Logger.getLogger(WindowManager.class.getName())
+                        .log(Level.WARNING, "disposeWindow failed during quit", t);
             }
         }
         pluginManager.closeAll();
@@ -1941,7 +1963,7 @@ public class WindowManager {
      * line saying so. The file is read and parsed off the FX thread (PERF-01, Pauta 6.2.0); the rest runs here
      * when it lands.
      */
-    public void settingsFileSaved(java.util.function.Consumer<String> status) {
+    public void settingsFileSaved(Consumer<String> status) {
         shared.reloadSettings(issues -> status.accept(applyReloadedSettings(issues)));
     }
 
@@ -1962,7 +1984,7 @@ public class WindowManager {
     }
 
     /** Applies settings just re-read everywhere; returns the status line saying so. */
-    String applyReloadedSettings(@Nullable List<com.editora.config.SettingsFileCheck.Issue> issues) {
+    String applyReloadedSettings(@Nullable List<SettingsFileCheck.Issue> issues) {
         if (issues == null) {
             return Messages.tr("status.settings.reloadFailed");
         }
@@ -1982,8 +2004,8 @@ public class WindowManager {
      * command or key binding, which applies it only in its own window. Schedules the others to catch up.
      */
     private void onSharedSettingsChanged(@Nullable ConfigManager changer) {
-        if (!javafx.application.Platform.isFxApplicationThread()) {
-            javafx.application.Platform.runLater(() -> onSharedSettingsChanged(changer));
+        if (!Platform.isFxApplicationThread()) {
+            Platform.runLater(() -> onSharedSettingsChanged(changer));
             return;
         }
         // Who made it was decided at the save (setSettingsChanger), when the windows' pending saves still said.
@@ -2050,7 +2072,7 @@ public class WindowManager {
             return;
         }
         sharedHistoryBroadcastQueued = true;
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             sharedHistoryBroadcastQueued = false;
             for (Holder h : new ArrayList<>(windows)) {
                 if (h.stage().isShowing()) {
@@ -2079,7 +2101,7 @@ public class WindowManager {
         }
         localHistoryBroadcastQueued = true;
         localHistoryOrigin = origin;
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             MainController changedBy = localHistoryOrigin;
             localHistoryBroadcastQueued = false;
             localHistoryOrigin = null;
@@ -2162,13 +2184,13 @@ public class WindowManager {
     public void reloadSharedKeymap() {
         // Every bundled keymap is parsed off the FX thread first (PERF-01, Pauta 6.2.0): at once after the launch's
         // warm-up, else when it lands.
-        com.editora.command.KeymapManager.whenParsed(this::reloadSharedKeymapParsed);
+        KeymapManager.whenParsed(this::reloadSharedKeymapParsed);
     }
 
     private void reloadSharedKeymapParsed() {
         Settings settings = shared.getSettings();
-        List<java.util.Map<String, String>> pluginKeymaps = KeymapLayers.pluginKeymaps(
-                settings, pluginManager, com.editora.command.KeymapManager.resolveName(settings.getKeymap()));
+        List<Map<String, String>> pluginKeymaps =
+                KeymapLayers.pluginKeymaps(settings, pluginManager, KeymapManager.resolveName(settings.getKeymap()));
         KeymapLayers.rebuild(keymap, settings, pluginKeymaps);
         settingsSync.keymapReloaded(); // a changed key binding is synced like a changed snippet
         broadcastSettingsApplied();
@@ -2193,8 +2215,8 @@ public class WindowManager {
         }
         String unknown = keymap.takeUnknownName();
         if (unknown != null) {
-            controller.setError(com.editora.i18n.Messages.tr(
-                    "status.keymap.unknown", unknown, KeymapManager.displayName(keymap.activeName())));
+            controller.setError(
+                    Messages.tr("status.keymap.unknown", unknown, KeymapManager.displayName(keymap.activeName())));
         }
     }
 
@@ -2227,18 +2249,14 @@ public class WindowManager {
             primaryStage = null; // only the first window reuses the JavaFX primary stage
             // Before anything else touches the stage: initStyle throws once a stage has been shown, and
             // this is read per window at construction, which is why the setting applies on restart.
-            if (!decoratedForTest
-                    && ExtendedWindow.enabled(shared.getSettings().isExtendedWindow(), com.editora.Os.current())) {
+            if (!decoratedForTest && ExtendedWindow.enabled(shared.getSettings().isExtendedWindow(), Os.current())) {
                 try {
                     stage.initStyle(StageStyle.EXTENDED);
                 } catch (RuntimeException e) {
                     // A window is not something a chrome preference gets to prevent. Fall back to a
                     // decorated one if the platform rejects extended decorations despite the OS gate.
-                    java.util.logging.Logger.getLogger(WindowManager.class.getName())
-                            .log(
-                                    java.util.logging.Level.WARNING,
-                                    "Extended window unavailable; using a decorated window",
-                                    e);
+                    Logger.getLogger(WindowManager.class.getName())
+                            .log(Level.WARNING, "Extended window unavailable; using a decorated window", e);
                 }
             }
             CommandRegistry registry = new CommandRegistry();
@@ -2260,7 +2278,7 @@ public class WindowManager {
                 if (!sessionReadInPlaceForTest) {
                     throw new IllegalStateException("the session of window '" + key + "' was not read");
                 }
-                com.editora.perf.BlockingSites.enter(SESSION_READ_IN_PLACE_SITE);
+                BlockingSites.enter(SESSION_READ_IN_PLACE_SITE);
                 config = stateFile == null ? new ConfigManager(shared) : new ConfigManager(shared, stateFile);
                 config.setWorkspaceStateFile(config.getWorkspaceStateFile()); // load this window's session
             }
@@ -2274,17 +2292,17 @@ public class WindowManager {
                 // Set the classloader explicitly: FXMLLoader otherwise falls back to the FX thread's context
                 // classloader, which is non-null at launch but can become null later.
                 loader.setClassLoader(WindowManager.class.getClassLoader());
-                root = loader.load(new java.io.ByteArrayInputStream(mainFxml()));
+                root = loader.load(new ByteArrayInputStream(mainFxml()));
                 controller = loader.getController();
             } else {
                 controller = new MainController();
                 root = MainView.build(controller);
             }
-            com.editora.perf.Startup.mark(com.editora.perf.Startup.FXML_LOADED);
+            Startup.mark(Startup.FXML_LOADED);
             controller.setPluginManager(pluginManager); // before init: applyPlugins() runs inside init
             controller.init(stage, config, registry, keymap);
             builtForTest.accept(controller);
-            com.editora.perf.Startup.mark(com.editora.perf.Startup.CONTROLLER_INIT);
+            Startup.mark(Startup.CONTROLLER_INIT);
             controller.setHostServices(hostServices);
             controller.setWindowContext(this, project);
 
@@ -2299,10 +2317,10 @@ public class WindowManager {
             scene.setFill(Themes.backgroundFor(settings.getTheme()));
             scene.getStylesheets()
                     .addAll(
-                            com.editora.editor.UiZoom.sheet(WindowManager.class
+                            UiZoom.sheet(WindowManager.class
                                     .getResource("/com/editora/styles/app.css")
                                     .toExternalForm()),
-                            com.editora.editor.UiZoom.sheet(WindowManager.class
+                            UiZoom.sheet(WindowManager.class
                                     .getResource("/com/editora/styles/syntax.css")
                                     .toExternalForm()));
 
@@ -2310,7 +2328,7 @@ public class WindowManager {
             keyDispatcher.install(scene);
             controller.setKeyDispatcher(keyDispatcher);
 
-            scene.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, e -> {
+            scene.addEventFilter(ScrollEvent.SCROLL, e -> {
                 if (e.isControlDown() && e.getDeltaY() != 0) {
                     controller.zoomFromWheel(e);
                     e.consume();
@@ -2336,15 +2354,15 @@ public class WindowManager {
             if (secondary && stage.isMaximized()) {
                 stage.setMaximized(false);
             }
-            com.editora.perf.Startup.mark(com.editora.perf.Startup.WINDOW_BUILT);
+            Startup.mark(Startup.WINDOW_BUILT);
             stage.show();
-            com.editora.perf.Startup.mark(com.editora.perf.Startup.WINDOW_SHOWN);
-            if (!secondary && com.editora.perf.AfterFirstPaint.held()) {
+            Startup.mark(Startup.WINDOW_SHOWN);
+            if (!secondary && AfterFirstPaint.held()) {
                 // The held startup probes are normally let go by the frame after the first content lands
                 // (FileWorkflowCoordinator.firstPainted). A window that never loads content that way — the
                 // standalone diff, a failed restore — must not hold them forever.
-                javafx.animation.PauseTransition fallback = new javafx.animation.PauseTransition(FIRST_PAINT_FALLBACK);
-                fallback.setOnFinished(e -> com.editora.perf.AfterFirstPaint.release());
+                PauseTransition fallback = new PauseTransition(FIRST_PAINT_FALLBACK);
+                fallback.setOnFinished(e -> AfterFirstPaint.release());
                 fallback.play();
             }
             // AOT-cache training hook (build-time only; see the dist profile in pom.xml). When
@@ -2388,8 +2406,8 @@ public class WindowManager {
             reportConfigLoadProblems(controller);
             reportSoftwareRendering(controller);
             return stage;
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException("Failed to build a window for project '" + key + "'", e);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to build a window for project '" + key + "'", e);
         }
     }
 
@@ -2470,7 +2488,7 @@ public class WindowManager {
             x += step;
             y += step;
         }
-        javafx.geometry.Rectangle2D vis = visualBoundsFor(x, y);
+        Rectangle2D vis = visualBoundsFor(x, y);
         if (x + stage.getWidth() > vis.getMaxX() || y + stage.getHeight() > vis.getMaxY()) {
             x = vis.getMinX() + step; // cascaded off-screen — wrap back near the top-left
             y = vis.getMinY() + step;
@@ -2491,7 +2509,7 @@ public class WindowManager {
         return false;
     }
 
-    private static javafx.geometry.Rectangle2D visualBoundsFor(double x, double y) {
+    private static Rectangle2D visualBoundsFor(double x, double y) {
         var screens = Screen.getScreensForRectangle(x, y, 1, 1);
         Screen screen = screens.isEmpty() ? Screen.getPrimary() : screens.get(0);
         return screen.getVisualBounds();
@@ -2507,14 +2525,14 @@ public class WindowManager {
      * untitled window was closed", and sweeping against it deleted every untitled window's tabs, layout and
      * run configurations because {@code projects.json} was zero-length, truncated or written by a newer build.
      */
-    private void gcOrphanWindowSessions(java.util.Collection<String> openKeys) {
+    private void gcOrphanWindowSessions(Collection<String> openKeys) {
         ProjectManager pm = projects();
         Path dir = windowsDir();
-        java.util.Set<String> keys = java.util.Set.copyOf(openKeys);
+        Set<String> keys = Set.copyOf(openKeys);
         // The check for a set-aside index, the listing and the deletes are disk I/O with nothing on screen
         // waiting for them: a virtual thread, off the FX thread the first frame is about to be painted on. The
         // set is decided here, now.
-        sessionGc = java.util.concurrent.CompletableFuture.runAsync(
+        sessionGc = CompletableFuture.runAsync(
                 () -> {
                     if (pm.openSetIsComplete()) {
                         sweepOrphanSessions(dir, keys);
@@ -2524,29 +2542,28 @@ public class WindowManager {
     }
 
     /** The launch-time sweep in flight — a test joins it; already complete when nothing was swept. */
-    java.util.concurrent.CompletableFuture<Void> sessionGc =
-            java.util.concurrent.CompletableFuture.completedFuture(null);
+    CompletableFuture<Void> sessionGc = CompletableFuture.completedFuture(null);
 
     /** The sweep itself; {@code openKeys} is the restore set as it was when the launch decided it. */
-    private static void sweepOrphanSessions(Path dir, java.util.Set<String> openKeys) {
-        if (!java.nio.file.Files.isDirectory(dir)) {
+    private static void sweepOrphanSessions(Path dir, Set<String> openKeys) {
+        if (!Files.isDirectory(dir)) {
             return;
         }
-        try (var stream = java.nio.file.Files.list(dir)) {
-            java.util.List<Path> files = stream.toList();
-            java.util.List<String> names =
+        try (var stream = Files.list(dir)) {
+            List<Path> files = stream.toList();
+            List<String> names =
                     files.stream().map(p -> p.getFileName().toString()).toList();
-            java.util.Set<String> orphans = WindowKeys.orphanSessionFiles(openKeys, names);
+            Set<String> orphans = WindowKeys.orphanSessionFiles(openKeys, names);
             for (Path p : files) {
                 if (orphans.contains(p.getFileName().toString())) {
                     try {
-                        java.nio.file.Files.deleteIfExists(p);
-                    } catch (java.io.IOException ignored) {
+                        Files.deleteIfExists(p);
+                    } catch (IOException ignored) {
                         // leave it; a later launch retries
                     }
                 }
             }
-        } catch (java.io.IOException ignored) {
+        } catch (IOException ignored) {
             // best-effort cleanup
         }
     }
@@ -2674,7 +2691,7 @@ public class WindowManager {
     /** Adds the app icon (multiple sizes) so it shows in the title bar, dock, and taskbar. */
     private static void loadAppIcons(Stage stage) {
         for (int size : AppIcons.WINDOW_SIZES) {
-            javafx.scene.image.Image icon = AppIcons.icon(size); // read for the first window, kept for the rest
+            Image icon = AppIcons.icon(size); // read for the first window, kept for the rest
             if (icon != null) {
                 stage.getIcons().add(icon);
             }

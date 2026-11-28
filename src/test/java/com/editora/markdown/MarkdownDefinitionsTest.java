@@ -6,6 +6,7 @@ import java.util.List;
 import com.editora.markdown.MarkdownDefinitions.DefinitionList;
 import com.editora.markdown.MarkdownDefinitions.Description;
 import com.editora.markdown.MarkdownDefinitions.Term;
+import org.commonmark.Extension;
 import org.commonmark.node.BlockQuote;
 import org.commonmark.node.Code;
 import org.commonmark.node.FencedCodeBlock;
@@ -27,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MarkdownDefinitionsTest {
 
-    private static final List<org.commonmark.Extension> EXT = List.of(MarkdownDefinitions.extension());
+    private static final List<Extension> EXT = List.of(MarkdownDefinitions.extension());
     private static final Parser PARSER = Parser.builder()
             .extensions(EXT)
             .includeSourceSpans(IncludeSourceSpans.BLOCKS)

@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A column's order, filters aside, worked out for that column alone and once per listing (perf review 2026-11-23 S1):
+ * A column's order, filters aside, worked out for that column alone and once per listing:
  * the same order {@code columnsById} gives, and a row's place found by a lookup rather than a scan.
  */
 class MapColumnOrdersTest {

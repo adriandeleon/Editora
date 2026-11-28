@@ -2,6 +2,7 @@ package com.editora.maven;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -108,8 +109,8 @@ class PomUpgradesTest {
                         "org.apache.maven.plugins:maven-compiler-plugin",
                         "org.springframework.boot:spring-boot-starter-parent"),
                 plan.coordinates());
-        assertEquals(java.util.Set.of("org.junit:junit-bom"), plan.boms());
-        assertEquals(java.util.Set.of("org.apache.maven.plugins:maven-compiler-plugin"), plan.plugins());
+        assertEquals(Set.of("org.junit:junit-bom"), plan.boms());
+        assertEquals(Set.of("org.apache.maven.plugins:maven-compiler-plugin"), plan.plugins());
         assertEquals(
                 Map.of(
                         "junit.version",

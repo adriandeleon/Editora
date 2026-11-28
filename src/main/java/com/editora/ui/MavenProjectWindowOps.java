@@ -1,7 +1,13 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+import java.util.function.Consumer;
+
 import com.editora.build.BuildTool;
+import com.editora.command.KeymapManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.maven.GeneratedProject;
+import com.editora.maven.MavenArchetype;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,19 +30,17 @@ final class MavenProjectWindowOps implements MavenProjectCoordinator.Ops {
     }
 
     @Override
-    public @Nullable EditorBuffer openBuffer(java.nio.file.Path file) {
+    public @Nullable EditorBuffer openBuffer(Path file) {
         return MainController.bufferOf(c.tabForPath(file));
     }
 
     @Override
-    public void recordBeforeReplace(
-            java.nio.file.Path file, String text, java.util.function.Consumer<Boolean> completion) {
+    public void recordBeforeReplace(Path file, String text, Consumer<Boolean> completion) {
         c.historyCoordinator.recordBeforeReplace(file, text, completion);
     }
 
     @Override
-    public void openProject(
-            java.nio.file.Path root, String name, com.editora.maven.GeneratedProject.@Nullable MainClass main) {
+    public void openProject(Path root, String name, GeneratedProject.@Nullable MainClass main) {
         if (projectsEnabled()) { // else still generated on disk; just not registered as a project
             NewMavenProjectSession.open(c.projects, c.config, c.windowManager, root, name, main);
         }
@@ -53,7 +57,7 @@ final class MavenProjectWindowOps implements MavenProjectCoordinator.Ops {
     }
 
     @Override
-    public void openPath(java.nio.file.Path file) {
+    public void openPath(Path file) {
         c.fileWorkflows.openPath(file);
     }
 
@@ -65,17 +69,17 @@ final class MavenProjectWindowOps implements MavenProjectCoordinator.Ops {
     }
 
     @Override
-    public com.editora.command.KeymapManager keymap() {
+    public KeymapManager keymap() {
         return c.keymap;
     }
 
     @Override
-    public boolean confirmArchetype(com.editora.maven.MavenArchetype archetype) {
+    public boolean confirmArchetype(MavenArchetype archetype) {
         return consentFor(archetype) != MavenProjectCoordinator.Consent.CANCEL;
     }
 
     @Override
-    public MavenProjectCoordinator.Consent consentFor(com.editora.maven.MavenArchetype archetype) {
+    public MavenProjectCoordinator.Consent consentFor(MavenArchetype archetype) {
         return NewMavenProjectSession.confirmArchetype(c.stage, archetype);
     }
 

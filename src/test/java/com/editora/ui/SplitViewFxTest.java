@@ -2,14 +2,25 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
+import javafx.event.Event;
+import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ContextMenuEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assumptions;
@@ -233,9 +244,8 @@ class SplitViewFxTest {
 
         run("bookmarks.toggle");
         assertEquals(
-                java.util.List.of(30),
-                java.util.List.copyOf(
-                        FxTestSupport.callOnFx(() -> b.getBookmarkManager().lines())));
+                List.of(30),
+                List.copyOf(FxTestSupport.callOnFx(() -> b.getBookmarkManager().lines())));
         // debug.toggleBreakpoint is gated on the debugger feature (off by default), and so is the toggle itself.
         FxTestSupport.runOnFx(() -> fx.shared.getSettings().setDebugSupport(true));
         Object debug = FxTestSupport.field(fx.controller, "debugCoordinator");
@@ -403,15 +413,15 @@ class SplitViewFxTest {
                 .skip(1) // the first belongs to the class; take the first method
                 .findFirst()
                 .orElseThrow());
-        FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
+        FxTestSupport.runOnFx(() -> Event.fireEvent(
                 chevron,
-                new javafx.scene.input.MouseEvent(
-                        javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                new MouseEvent(
+                        MouseEvent.MOUSE_CLICKED,
                         1,
                         1,
                         1,
                         1,
-                        javafx.scene.input.MouseButton.PRIMARY,
+                        MouseButton.PRIMARY,
                         1,
                         false,
                         false,
@@ -444,13 +454,13 @@ class SplitViewFxTest {
             second.showParagraphAtTop(8);
             second.layout();
             int inSelection = second.getAbsolutePosition(10, 6);
-            javafx.geometry.Bounds on = second.getCharacterBoundsOnScreen(inSelection, inSelection + 1)
+            Bounds on = second.getCharacterBoundsOnScreen(inSelection, inSelection + 1)
                     .orElseThrow();
-            javafx.geometry.Point2D at = new javafx.geometry.Point2D(on.getMinX() + 1, on.getCenterY());
-            javafx.geometry.Point2D local = second.screenToLocal(at);
+            Point2D at = new Point2D(on.getMinX() + 1, on.getCenterY());
+            Point2D local = second.screenToLocal(at);
             second.getOnContextMenuRequested()
-                    .handle(new javafx.scene.input.ContextMenuEvent(
-                            javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                    .handle(new ContextMenuEvent(
+                            ContextMenuEvent.CONTEXT_MENU_REQUESTED,
                             local.getX(),
                             local.getY(),
                             at.getX(),
@@ -459,21 +469,20 @@ class SplitViewFxTest {
                             null));
         });
         settle();
-        javafx.scene.control.ContextMenu menu =
+        ContextMenu menu =
                 FxTestSupport.field(FxTestSupport.field(b, "editorMenu"), "contextMenu"); // built by that request
         try {
             assertTrue(FxTestSupport.callOnFx(menu::isShowing));
             assertSame(second, FxTestSupport.callOnFx(menu::getOwnerNode), "shown on the pane that was clicked");
-            javafx.scene.control.MenuItem copy = FxTestSupport.callOnFx(() -> menu.getItems().stream()
-                    .filter(i -> com.editora.i18n.Messages.tr("editmenu.copy").equals(i.getText()))
+            MenuItem copy = FxTestSupport.callOnFx(() -> menu.getItems().stream()
+                    .filter(i -> Messages.tr("editmenu.copy").equals(i.getText()))
                     .findFirst()
                     .orElseThrow());
             assertFalse(FxTestSupport.callOnFx(copy::isDisable), "pane 2 has a selection");
             FxTestSupport.runOnFx(copy::fire);
             assertEquals(
                     "11",
-                    FxTestSupport.callOnFx(() ->
-                            javafx.scene.input.Clipboard.getSystemClipboard().getString()),
+                    FxTestSupport.callOnFx(() -> Clipboard.getSystemClipboard().getString()),
                     "pane 2's selection (\"11\" of \"line 11\"), not pane 1's (\"line\")");
         } finally {
             FxTestSupport.runOnFx(menu::hide);

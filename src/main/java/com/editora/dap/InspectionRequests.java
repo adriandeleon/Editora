@@ -3,6 +3,7 @@ package com.editora.dap;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
@@ -290,7 +291,7 @@ final class InspectionRequests {
 
     private static boolean isTimeout(Throwable t) {
         for (Throwable x = t; x != null; x = x.getCause()) {
-            if (x instanceof java.util.concurrent.TimeoutException) {
+            if (x instanceof TimeoutException) {
                 return true;
             }
         }
@@ -350,7 +351,7 @@ final class InspectionRequests {
      * {@link #setVariable(int, String, String, Consumer)}, and when the adapter cannot set a variable of that type
      * (java-debug sets only primitives and Strings: an {@code Integer}, a record or an enum failed with "Set value
      * is not supported yet for type java.lang.Integer"), assigns it instead by evaluating {@code assignTo = value}
-     * in frame {@code frameId}, as IntelliJ does (review 3, B208). {@code assignTo} null: no such fallback.
+     * in frame {@code frameId}, as IntelliJ does. {@code assignTo} null: no such fallback.
      */
     void setVariable(int ref, String name, String value, @Nullable String assignTo, int frameId, Consumer<String> cb) {
         DapClient c = dap.client;

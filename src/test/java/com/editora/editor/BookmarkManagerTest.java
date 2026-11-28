@@ -1,7 +1,9 @@
 package com.editora.editor;
 
+import java.util.List;
 import java.util.NavigableMap;
 import java.util.TreeMap;
+import java.util.function.IntFunction;
 
 import com.editora.config.Bookmark;
 import org.junit.jupiter.api.Test;
@@ -88,12 +90,12 @@ class BookmarkManagerTest {
     // --- reanchor(...): re-find a bookmark by its saved lineText after an external edit -------------
 
     /** A document as an array of raw line texts, exposed as the IntFunction reanchor expects. */
-    private static java.util.function.IntFunction<String> doc(String... lines) {
+    private static IntFunction<String> doc(String... lines) {
         return i -> (i >= 0 && i < lines.length) ? lines[i] : "";
     }
 
-    private static java.util.List<Bookmark> saved(Bookmark... bms) {
-        return java.util.List.of(bms);
+    private static List<Bookmark> saved(Bookmark... bms) {
+        return List.of(bms);
     }
 
     @Test

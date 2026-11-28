@@ -1,25 +1,38 @@
 package com.editora.editor;
 
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import com.editora.cron.Crontab;
 import com.editora.diagram.DiagramKind;
+import com.editora.dockerfile.Dockerfile;
 import com.editora.editor.EditorBuffer.MarkdownViewMode;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.markdown.DiagramImages;
@@ -42,14 +55,23 @@ import com.editora.editor.structured.GithubActionsPreview;
 import com.editora.editor.structured.MarkwhenCalendar;
 import com.editora.editor.structured.MarkwhenTimeline;
 import com.editora.editor.structured.OpenApiDoc;
+import com.editora.editor.structured.ParseErrorView;
 import com.editora.editor.structured.PomPreview;
 import com.editora.editor.structured.PreviewSnapshots;
 import com.editora.editor.structured.SshConfigPreview;
 import com.editora.editor.structured.StructuredTree;
 import com.editora.editor.structured.SystemdPreview;
 import com.editora.editor.structured.XmlTree;
+import com.editora.fstab.Fstab;
+import com.editora.fstab.FstabEntry;
+import com.editora.ghactions.Workflow;
+import com.editora.markwhen.MarkwhenParser;
+import com.editora.markwhen.Timeline;
+import com.editora.maven.PomSummary;
+import com.editora.sshconfig.SshConfig;
 import com.editora.structured.StructuredParser;
 import com.editora.structured.XmlParser;
+import com.editora.systemd.SystemdUnit;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -245,8 +267,7 @@ final class BufferPreview {
             // (C-v / M-v go through nav.pageDown/Up → pagePreview). Focus it on click so the keys land.
             previewPane.setFocusTraversable(true);
             previewPane.addEventFilter(
-                    javafx.scene.input.MouseEvent.MOUSE_PRESSED,
-                    e -> previewPane().requestFocus());
+                    MouseEvent.MOUSE_PRESSED, e -> previewPane().requestFocus());
             // Right-click menu: Copy (rendered text), the link or code block under the pointer, exports, Print.
             previewPane.setOnContextMenuRequested(e -> {
                 Node hit = e.getPickResult() == null ? null : e.getPickResult().getIntersectedNode();
@@ -364,7 +385,7 @@ final class BufferPreview {
             long gen = ++previewGen;
             PREVIEW_POOL.submit(() -> {
                 try {
-                    com.editora.ghactions.Workflow parsed = com.editora.ghactions.Workflow.parse(src);
+                    Workflow parsed = Workflow.parse(src);
                     Platform.runLater(() -> {
                         if (gen == previewGen) {
                             structuredContentHolder().getChildren().setAll(GithubActionsPreview.build(parsed));
@@ -405,11 +426,11 @@ final class BufferPreview {
             // self-scrolling host. Must precede the XML branch — a pom is XML, and its summary wins unless
             // the user switched this buffer to the generic tree.
             String src = b.documentTextSnapshot();
-            Path pomPath = b.path; // a local pom's parent chain and BOMs are read beside it (Maven review C6)
+            Path pomPath = b.path; // a local pom's parent chain and BOMs are read beside it
             long gen = ++previewGen;
             PREVIEW_POOL.submit(() -> {
                 try {
-                    com.editora.maven.PomSummary parsed = com.editora.maven.PomSummary.parse(src, pomPath);
+                    PomSummary parsed = PomSummary.parse(src, pomPath);
                     Platform.runLater(() -> {
                         if (gen == previewGen) {
                             structuredContentHolder()
@@ -447,11 +468,11 @@ final class BufferPreview {
             // fire times, build the preview node on the FX thread into the shared self-scrolling host. The
             // "now" is captured here on the FX thread so the render is deterministic (mirrors the tree branch).
             String src = b.documentTextSnapshot();
-            java.time.LocalDateTime now = java.time.LocalDateTime.now();
+            LocalDateTime now = LocalDateTime.now();
             long gen = ++previewGen;
             PREVIEW_POOL.submit(() -> {
                 try {
-                    com.editora.cron.Crontab parsed = com.editora.cron.Crontab.parse(src);
+                    Crontab parsed = Crontab.parse(src);
                     Platform.runLater(() -> {
                         if (gen == previewGen) {
                             structuredContentHolder().getChildren().setAll(CrontabPreview.build(parsed, now));
@@ -470,7 +491,7 @@ final class BufferPreview {
             long gen = ++previewGen;
             PREVIEW_POOL.submit(() -> {
                 try {
-                    java.util.List<com.editora.fstab.FstabEntry> parsed = com.editora.fstab.Fstab.parse(src);
+                    List<FstabEntry> parsed = Fstab.parse(src);
                     Platform.runLater(() -> {
                         if (gen == previewGen) {
                             structuredContentHolder().getChildren().setAll(FstabPreview.build(parsed));
@@ -486,11 +507,11 @@ final class BufferPreview {
             // Whole file is a systemd unit: parse off-thread, decode directives (+ OnCalendar next runs) into
             // English, build the preview node on the FX thread into the shared self-scrolling host.
             String src = b.documentTextSnapshot();
-            java.time.LocalDateTime now = java.time.LocalDateTime.now();
+            LocalDateTime now = LocalDateTime.now();
             long gen = ++previewGen;
             PREVIEW_POOL.submit(() -> {
                 try {
-                    com.editora.systemd.SystemdUnit parsed = com.editora.systemd.SystemdUnit.parse(src);
+                    SystemdUnit parsed = SystemdUnit.parse(src);
                     Platform.runLater(() -> {
                         if (gen == previewGen) {
                             structuredContentHolder().getChildren().setAll(SystemdPreview.build(parsed, now));
@@ -508,8 +529,7 @@ final class BufferPreview {
             long gen = ++previewGen;
             PREVIEW_POOL.submit(() -> {
                 try {
-                    java.util.List<com.editora.sshconfig.SshConfig.Block> parsed =
-                            com.editora.sshconfig.SshConfig.parse(src);
+                    List<SshConfig.Block> parsed = SshConfig.parse(src);
                     Platform.runLater(() -> {
                         if (gen == previewGen) {
                             structuredContentHolder().getChildren().setAll(SshConfigPreview.build(parsed));
@@ -527,7 +547,7 @@ final class BufferPreview {
             long gen = ++previewGen;
             PREVIEW_POOL.submit(() -> {
                 try {
-                    com.editora.dockerfile.Dockerfile parsed = com.editora.dockerfile.Dockerfile.parse(src);
+                    Dockerfile parsed = Dockerfile.parse(src);
                     Platform.runLater(() -> {
                         if (gen == previewGen) {
                             structuredContentHolder().getChildren().setAll(DockerfilePreview.build(parsed));
@@ -549,8 +569,7 @@ final class BufferPreview {
             // A stable per-buffer surface key so live-editing pulses coalesce (only the latest render spawns
             // mmdc) instead of piling up ~4 s Chromium renders on every 250 ms pause (#458).
             String surfaceKey = PreviewSurfaces.mermaid(b.path, b);
-            javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(
-                    MermaidImages.node(b.documentTextSnapshot(), lw -> lw * scale, surfaceKey));
+            VBox box = new VBox(MermaidImages.node(b.documentTextSnapshot(), lw -> lw * scale, surfaceKey));
             box.getStyleClass().add("markdown-preview");
             StackPane wrap = new StackPane(box);
             wrap.getStyleClass().add("markdown-preview-wrap");
@@ -564,8 +583,7 @@ final class BufferPreview {
             // re-render a cheap re-fit.
             double v = previewPane().getVvalue();
             double scale = previewFontScale;
-            javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(
-                    SvgImages.node(b.documentTextSnapshot(), lw -> lw * scale, this::jumpToSource));
+            VBox box = new VBox(SvgImages.node(b.documentTextSnapshot(), lw -> lw * scale, this::jumpToSource));
             box.getStyleClass().add("markdown-preview");
             StackPane wrap = new StackPane(box);
             wrap.getStyleClass().add("markdown-preview-wrap");
@@ -581,8 +599,7 @@ final class BufferPreview {
             double v = previewPane().getVvalue();
             double scale = previewFontScale;
             String surfaceKey = "diagram@" + System.identityHashCode(b);
-            javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(
-                    DiagramImages.node(dk, b.documentTextSnapshot(), lw -> lw * scale, surfaceKey));
+            VBox box = new VBox(DiagramImages.node(dk, b.documentTextSnapshot(), lw -> lw * scale, surfaceKey));
             box.getStyleClass().add("markdown-preview");
             StackPane wrap = new StackPane(box);
             wrap.getStyleClass().add("markdown-preview-wrap");
@@ -601,14 +618,13 @@ final class BufferPreview {
             // on disk; --root is that folder or a higher project root (via the injected resolver) so a
             // multi-file project's up-references resolve too. Local saved files only — a remote (SFTP) path
             // can't be a working dir for the local typst process, so both fall back to an isolated temp root.
-            java.nio.file.Path localPath =
-                    b.path != null && b.path.getFileSystem() == java.nio.file.FileSystems.getDefault() ? b.path : null;
-            java.nio.file.Path fileDir = localPath != null ? localPath.getParent() : null;
-            java.nio.file.Path root =
+            Path localPath = b.path != null && b.path.getFileSystem() == FileSystems.getDefault() ? b.path : null;
+            Path fileDir = localPath != null ? localPath.getParent() : null;
+            Path root =
                     localPath != null && b.typstRootResolver != null ? b.typstRootResolver.apply(localPath) : fileDir;
             String retainKey = PreviewSurfaces.typstRetain(b.path, b);
             String surfaceKey = PreviewSurfaces.typst(b);
-            javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(TypstImages.node(
+            VBox box = new VBox(TypstImages.node(
                     b.documentTextSnapshot(),
                     lw -> lw * scale,
                     retainKey,
@@ -632,7 +648,7 @@ final class BufferPreview {
             double scale = previewFontScale;
             long gen = ++previewGen;
             PREVIEW_POOL.submit(() -> {
-                com.editora.markwhen.Timeline model = com.editora.markwhen.MarkwhenParser.parse(src);
+                Timeline model = MarkwhenParser.parse(src);
                 Platform.runLater(() -> {
                     if (gen != previewGen) {
                         return;
@@ -642,7 +658,7 @@ final class BufferPreview {
                     Node timeline = b.markwhenView == EditorBuffer.MarkwhenView.CALENDAR
                             ? MarkwhenCalendar.build(model, scale, vw)
                             : MarkwhenTimeline.build(model, scale, vw);
-                    javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(timeline);
+                    VBox box = new VBox(timeline);
                     box.getStyleClass().add("markdown-preview");
                     StackPane wrap = new StackPane(box);
                     wrap.getStyleClass().add("markdown-preview-wrap");
@@ -720,8 +736,8 @@ final class BufferPreview {
             // Too large to follow every edit: say so, and offer the render the pulse no longer does.
             Node strip = PreviewButtons.pausedStrip(this::refreshPreview);
             // Its Refresh's command: the strip is shown while the preview is too large to follow every edit.
-            MenuChords.offerButton(strip, "preview.refresh", (javafx.scene.control.ButtonBase)
-                    ((javafx.scene.Parent) strip).getChildrenUnmodifiable().get(1));
+            MenuChords.offerButton(strip, "preview.refresh", (ButtonBase)
+                    ((Parent) strip).getChildrenUnmodifiable().get(1));
             previewHost.getChildren().add(strip);
         }
         return previewHost;
@@ -771,7 +787,7 @@ final class BufferPreview {
         lastStructuredOpenApi = parsed.isOpenApi();
         Node node;
         if (!parsed.ok() && parsed.line() > 0) { // JSON Lines: where the bad line is, as a link
-            node = com.editora.editor.structured.ParseErrorView.of(
+            node = ParseErrorView.of(
                     String.valueOf(parsed.error()),
                     parsed.line(),
                     parsed.column(),
@@ -793,7 +809,7 @@ final class BufferPreview {
     private void renderXml(XmlParser.Parsed parsed) {
         Node node = parsed.ok()
                 ? XmlTree.build(parsed.root())
-                : com.editora.editor.structured.ParseErrorView.of(
+                : ParseErrorView.of(
                         String.valueOf(parsed.error()),
                         parsed.line(),
                         parsed.column(),
@@ -802,15 +818,14 @@ final class BufferPreview {
         structuredContentHolder().getChildren().setAll(node);
     }
 
-    /** A preview's parse-error link: the caret to that 1-based line and column (XML review C15). */
+    /** A preview's parse-error link: the caret to that 1-based line and column. */
     private void jumpToSource(int line, int column) {
-        com.editora.editor.structured.ParseErrorView.jump(b, line, column);
+        ParseErrorView.jump(b, line, column);
     }
 
     /** The {@link #surfaceTreePreviewError} counterpart for the Markdown preview, which has its own pane. */
     private void surfaceMarkdownPreviewError(long gen, Throwable t) {
-        java.util.logging.Logger.getLogger(EditorBuffer.class.getName())
-                .log(java.util.logging.Level.WARNING, "markdown preview render failed", t);
+        Logger.getLogger(EditorBuffer.class.getName()).log(Level.WARNING, "markdown preview render failed", t);
         String msg = t.getMessage() != null ? t.getMessage() : t.toString();
         Platform.runLater(() -> {
             if (gen != previewGen) {
@@ -830,8 +845,7 @@ final class BufferPreview {
      * in the shared holder, so a failed render is diagnosable rather than a blank pane.
      */
     private void surfaceTreePreviewError(long gen, Throwable t) {
-        java.util.logging.Logger.getLogger(EditorBuffer.class.getName())
-                .log(java.util.logging.Level.WARNING, "tree preview render failed", t);
+        Logger.getLogger(EditorBuffer.class.getName()).log(Level.WARNING, "tree preview render failed", t);
         String msg = t.getMessage() != null ? t.getMessage() : t.toString();
         Platform.runLater(() -> {
             if (gen != previewGen) {
@@ -858,18 +872,16 @@ final class BufferPreview {
 
     private void showTreePreviewContextMenu(double screenX, double screenY) {
         if (treePreviewContextMenu == null) {
-            MenuItem pdf = com.editora.editor.MenuChords.tag(
-                    new MenuItem(tr("command.preview.exportPdf")), "preview.exportPdf");
+            MenuItem pdf = MenuChords.tag(new MenuItem(tr("command.preview.exportPdf")), "preview.exportPdf");
             pdf.setGraphic(MenuIcons.download());
             pdf.setOnAction(ev -> b.previewMenu.exportPdf());
-            MenuItem print =
-                    com.editora.editor.MenuChords.tag(new MenuItem(tr("command.preview.print")), "preview.print");
+            MenuItem print = MenuChords.tag(new MenuItem(tr("command.preview.print")), "preview.print");
             print.setGraphic(MenuIcons.print());
             print.setOnAction(ev -> b.previewMenu.print());
-            pomViewItem = com.editora.editor.MenuChords.tag(new MenuItem(), "pom.toggleView");
+            pomViewItem = MenuChords.tag(new MenuItem(), "pom.toggleView");
             pomViewItem.setGraphic(MenuIcons.code());
             pomViewItem.setOnAction(ev -> pomViewToggleHandler.run());
-            treePreviewContextMenu = new javafx.scene.control.ContextMenu(pomViewItem, pdf, print);
+            treePreviewContextMenu = new ContextMenu(pomViewItem, pdf, print);
             treePreviewContextMenu.getStyleClass().add("editor-context-menu");
         }
         // The pom summary is the only tree-hosted preview with a second rendering of the same file, so its
@@ -1069,9 +1081,7 @@ final class BufferPreview {
      * thread only; {@code progress} gets (chunks done, chunks in all).
      */
     void snapshotPreviewChunks(
-            String lightUaStylesheet,
-            java.util.function.BiConsumer<Integer, Integer> progress,
-            java.util.function.Consumer<PreviewSnapshots.Result> done) {
+            String lightUaStylesheet, BiConsumer<Integer, Integer> progress, Consumer<PreviewSnapshots.Result> done) {
         PreviewSnapshots.capture(b, lightUaStylesheet, progress, done);
     }
 }

@@ -3,9 +3,12 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.Callable;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.mcp.McpBridge;
+import com.editora.review.ReviewKeys;
+import com.editora.review.ReviewThreads;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -82,7 +85,7 @@ class McpReviewToolsFxTest {
         return onFx(b::getContent);
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> c) {
+    private static <T> T onFx(Callable<T> c) {
         try {
             return FxTestSupport.callOnFx(c);
         } catch (Exception e) {
@@ -171,8 +174,7 @@ class McpReviewToolsFxTest {
         String path = b.getPath().toString();
         String id = mcp.addReview(path, 2, 2, "Spacing.", null, "nit", "style", "Claude Code")
                 .id();
-        ReviewCoordinator.Place place =
-                new ReviewCoordinator.Place(repo, com.editora.review.ReviewKeys.repoKey(repo), "Dismissed.java");
+        ReviewCoordinator.Place place = new ReviewCoordinator.Place(repo, ReviewKeys.repoKey(repo), "Dismissed.java");
         assertNull(mcp.resolveReview(id, "fixed", "Claude Code"), "resolved is not dismissed: it may come back");
         assertNull(
                 mcp.addReview(path, 2, 2, "Spacing again.", null, "nit", "style", "Claude Code")
@@ -184,9 +186,9 @@ class McpReviewToolsFxTest {
             FxTestSupport.call(
                     reviews,
                     "change",
-                    new Class<?>[] {ReviewCoordinator.Place.class, java.util.List.class},
+                    new Class<?>[] {ReviewCoordinator.Place.class, List.class},
                     place,
-                    new com.editora.review.ReviewThreads(System::currentTimeMillis)
+                    new ReviewThreads(System::currentTimeMillis)
                             .dismiss(reviews.threadsOf(place.repoKey()), second, "house style"));
         });
         McpBridge.ReviewAdded again = mcp.addReview(path, 2, 2, "Spacing!", null, "nit", "style", "Claude Code");

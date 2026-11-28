@@ -1,8 +1,17 @@
 package com.editora.ui;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.highlight.GrammarRegistry;
+import com.editora.editor.highlight.TextMateHighlighter;
 import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
@@ -41,8 +50,7 @@ class BracketColorsFxTest {
             + "}\n";
 
     /** Uncaught FX-thread exceptions, collected so a throw inside a runLater apply is not invisible. */
-    private static final java.util.List<Throwable> fxUncaught =
-            java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+    private static final List<Throwable> fxUncaught = Collections.synchronizedList(new ArrayList<>());
 
     @BeforeAll
     void setUp() throws Exception {
@@ -139,7 +147,7 @@ class BracketColorsFxTest {
      * which the bare timeout could not distinguish — and only one of those is this change's fault.
      */
     private static void awaitColored(EditorBuffer b, int probe) throws Exception {
-        if (Await.holdsWithin(holds(() -> depthAt(b, probe) >= 0), java.time.Duration.ofSeconds(30))) {
+        if (Await.holdsWithin(holds(() -> depthAt(b, probe) >= 0), Duration.ofSeconds(30))) {
             return;
         }
         String diagnosis = FxTestSupport.callOnFx(() -> {
@@ -177,17 +185,16 @@ class BracketColorsFxTest {
      * (a bounded join, so a hang is reported rather than hanging the diagnosis).
      */
     private static String directTokenize() {
-        java.util.concurrent.atomic.AtomicReference<String> out = new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<String> out = new AtomicReference<>();
         Thread t = new Thread(
                 () -> {
                     try {
-                        var g = com.editora.editor.highlight.GrammarRegistry.shared()
-                                .forLanguageName("java");
+                        var g = GrammarRegistry.shared().forLanguageName("java");
                         if (g == null) {
                             out.set("grammar=null");
                             return;
                         }
-                        var a = com.editora.editor.highlight.TextMateHighlighter.analyzeFrom(SRC, g, 0, null);
+                        var a = TextMateHighlighter.analyzeFrom(SRC, g, 0, null);
                         out.set(
                                 a == null
                                         ? "analysis=null"
@@ -269,7 +276,7 @@ class BracketColorsFxTest {
         awaitColored(b, classBrace);
 
         FxTestSupport.runOnFx(() -> b.setBracketColorsEnabled(false));
-        Await.holdsWithin(holds(() -> depthAt(b, classBrace) < 0), java.time.Duration.ofSeconds(30));
+        Await.holdsWithin(holds(() -> depthAt(b, classBrace) < 0), Duration.ofSeconds(30));
         assertEquals(-1, depthAt(b, classBrace), "disabling re-highlights the buffer without depth classes");
     }
 
@@ -289,7 +296,7 @@ class BracketColorsFxTest {
         });
 
         int outerParen = SRC.indexOf("(1 + (2))") + 1; // shifted by the inserted char
-        Await.holdsWithin(holds(() -> depthAt(b, outerParen) == 3), java.time.Duration.ofSeconds(30));
+        Await.holdsWithin(holds(() -> depthAt(b, outerParen) == 3), Duration.ofSeconds(30));
         assertEquals(3, depthAt(b, outerParen), "the added level pushed everything below it one deeper");
     }
     /**
@@ -328,7 +335,7 @@ class BracketColorsFxTest {
     }
 
     /** {@code condition} for {@link Await}, a checked exception it throws rethrown unchecked. */
-    private static java.util.function.BooleanSupplier holds(java.util.concurrent.Callable<Boolean> condition) {
+    private static BooleanSupplier holds(Callable<Boolean> condition) {
         return () -> {
             try {
                 return condition.call();

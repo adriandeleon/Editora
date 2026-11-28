@@ -1,21 +1,31 @@
 package com.editora.plugin;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.PublicKey;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
+import com.editora.io.LazyHttpClient;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -62,13 +72,13 @@ public final class PluginRegistry {
         return t;
     });
     /** Built by the first fetch, not with the registry (constructed for every window at startup). */
-    private final com.editora.io.LazyHttpClient client;
+    private final LazyHttpClient client;
 
     /** The key an index signature must verify against: the bundled registry key in production. */
-    private final java.util.function.Supplier<java.security.PublicKey> registryKey;
+    private final Supplier<PublicKey> registryKey;
 
     public PluginRegistry() {
-        this(com.editora.io.LazyHttpClient.following(CONNECT_TIMEOUT), PluginSignature::bundledPublicKey);
+        this(LazyHttpClient.following(CONNECT_TIMEOUT), PluginSignature::bundledPublicKey);
     }
 
     /**
@@ -76,8 +86,7 @@ public final class PluginRegistry {
      * checked against — so a test can serve a registry from a loopback server, signed with a key pair it
      * generated. The HTTPS rule and the size caps are not part of the seam.
      */
-    PluginRegistry(
-            com.editora.io.LazyHttpClient client, java.util.function.Supplier<java.security.PublicKey> registryKey) {
+    PluginRegistry(LazyHttpClient client, Supplier<PublicKey> registryKey) {
         this.client = client;
         this.registryKey = registryKey;
     }
@@ -85,7 +94,7 @@ public final class PluginRegistry {
     private final ObjectMapper mapper = new ObjectMapper().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     private final ConcurrentHashMap<String, Result> cache = new ConcurrentHashMap<>();
     /** URL → the callbacks waiting for its fetch: a second Browse while one runs joins it instead of queueing. */
-    private final java.util.Map<String, List<Consumer<Result>>> inFlight = new java.util.HashMap<>();
+    private final Map<String, List<Consumer<Result>>> inFlight = new HashMap<>();
 
     /** Stops the worker and releases the HTTP client (window dispose). */
     public void shutdown() {
@@ -102,12 +111,12 @@ public final class PluginRegistry {
      * Reads an input stream fully but aborts if it exceeds {@code max} bytes, so a hostile/oversized HTTP
      * response can't exhaust memory. Throws {@link java.io.IOException} when the cap is exceeded.
      */
-    public static byte[] readCapped(java.io.InputStream in, long max) throws java.io.IOException {
+    public static byte[] readCapped(InputStream in, long max) throws IOException {
         return readCapped(in, max, null);
     }
 
     /** The exception {@link #readCapped} throws when the body is over its cap. */
-    public static final class TooLargeException extends java.io.IOException {
+    public static final class TooLargeException extends IOException {
         TooLargeException(long max) {
             super("response exceeds " + max + " bytes");
         }
@@ -118,10 +127,9 @@ public final class PluginRegistry {
      * passed since the read began. The JDK's request timeout ends when the headers arrive; a server that then
      * sends a byte every few seconds kept Browse "Fetching…" for minutes.
      */
-    public static byte[] readCapped(java.io.InputStream in, long max, @Nullable Duration deadline)
-            throws java.io.IOException {
+    public static byte[] readCapped(InputStream in, long max, @Nullable Duration deadline) throws IOException {
         long end = deadline == null ? Long.MAX_VALUE : System.nanoTime() + deadline.toNanos();
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         long total = 0;
         int n;
@@ -132,7 +140,7 @@ public final class PluginRegistry {
             }
             out.write(buf, 0, n);
             if (deadline != null && System.nanoTime() - end > 0) {
-                throw new java.io.IOException(PluginProblem.DEADLINE + deadline.toSeconds() + " s");
+                throw new IOException(PluginProblem.DEADLINE + deadline.toSeconds() + " s");
             }
         }
         return out.toByteArray();
@@ -172,7 +180,7 @@ public final class PluginRegistry {
                 waiting.add(onResult); // a second click while the first fetch runs: one fetch, both answered
                 return;
             }
-            inFlight.put(key, new java.util.ArrayList<>(List.of(onResult)));
+            inFlight.put(key, new ArrayList<>(List.of(onResult)));
         }
         exec.submit(() -> {
             Result r;
@@ -211,20 +219,20 @@ public final class PluginRegistry {
                     .header("Accept", "application/json")
                     .GET()
                     .build();
-            HttpResponse<java.io.InputStream> resp = client.get().send(req, HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> resp = client.get().send(req, HttpResponse.BodyHandlers.ofInputStream());
             if (resp.statusCode() / 100 != 2) {
                 resp.body().close();
                 return Result.failed(
                         PluginProblem.of(PluginProblem.Kind.HTTP_STATUS, String.valueOf(resp.statusCode())));
             }
             byte[] body;
-            try (java.io.InputStream in = resp.body()) {
+            try (InputStream in = resp.body()) {
                 body = readCapped(in, MAX_INDEX_BYTES, BODY_DEADLINE);
             }
             RegistryIndex idx;
             try {
                 idx = RegistryIndex.parse(mapper, new ByteArrayInputStream(body));
-            } catch (java.io.IOException | RuntimeException bad) {
+            } catch (IOException | RuntimeException bad) {
                 return Result.failed(new PluginProblem(
                         PluginProblem.Kind.INDEX_INVALID, List.of(), PluginManager.readableError(bad)));
             }
@@ -246,7 +254,7 @@ public final class PluginRegistry {
      * with the bundled registry key. Returns false (unverified) on any miss/failure — never throws.
      */
     private boolean verifyIndexSignature(String indexUrl, byte[] indexBytes) {
-        java.security.PublicKey key = registryKey.get();
+        PublicKey key = registryKey.get();
         if (key == null) {
             return false;
         }
@@ -255,15 +263,14 @@ public final class PluginRegistry {
                     .timeout(REQUEST_TIMEOUT)
                     .GET()
                     .build();
-            HttpResponse<java.io.InputStream> resp = client.get().send(req, HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> resp = client.get().send(req, HttpResponse.BodyHandlers.ofInputStream());
             if (resp.statusCode() / 100 != 2) {
                 resp.body().close();
                 return false;
             }
             String sig;
-            try (java.io.InputStream in = resp.body()) {
-                sig = new String(readCapped(in, MAX_SIG_BYTES, BODY_DEADLINE), java.nio.charset.StandardCharsets.UTF_8)
-                        .strip();
+            try (InputStream in = resp.body()) {
+                sig = new String(readCapped(in, MAX_SIG_BYTES, BODY_DEADLINE), StandardCharsets.UTF_8).strip();
             }
             return PluginSignature.verify(indexBytes, sig, key);
         } catch (Exception e) {

@@ -10,6 +10,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.jspecify.annotations.Nullable;
 
@@ -24,8 +26,7 @@ import org.jspecify.annotations.Nullable;
  */
 final class BuildDetection {
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(BuildDetection.class.getName());
+    private static final Logger LOG = Logger.getLogger(BuildDetection.class.getName());
     private static final AtomicInteger THREADS_STARTED = new AtomicInteger();
     private static final AtomicLong PARSES = new AtomicLong();
 
@@ -45,7 +46,7 @@ final class BuildDetection {
             } catch (RuntimeException e) {
                 // One tool's failed detection must not take the shared worker (and every later detection)
                 // down with it; what was applied before simply stays.
-                LOG.log(java.util.logging.Level.WARNING, "build detection failed", e);
+                LOG.log(Level.WARNING, "build detection failed", e);
             }
         });
     }

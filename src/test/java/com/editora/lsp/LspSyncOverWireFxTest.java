@@ -1,14 +1,21 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.ConcurrentModificationException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import com.editora.perf.BlockingSites;
+import com.editora.testkit.Await;
+import com.google.gson.JsonObject;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.ServerCapabilities;
@@ -16,6 +23,7 @@ import org.eclipse.lsp4j.TextDocumentContentChangeEvent;
 import org.eclipse.lsp4j.TextDocumentSyncKind;
 import org.eclipse.lsp4j.TextDocumentSyncOptions;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -131,35 +139,32 @@ class LspSyncOverWireFxTest {
         FakeLanguageServer fake = new FakeLanguageServer();
         LanguageServerSession s = wired(fake, TextDocumentSyncKind.Incremental);
         BlockingSites.listenForTest((site, thread) -> heardOn.add(site + "@" + thread.getName()));
-        java.util.Map<String, Object> arg = new java.util.HashMap<>();
+        Map<String, Object> arg = new HashMap<>();
         arg.put("uri", "file:///a");
         List<Object> args = new ArrayList<>(List.of(arg, "two"));
         var answer = s.executeCommand("editora.test", args);
         arg.put("uri", "file:///changed"); // what a caller might do with its own map
         args.add("three");
-        answer.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        answer.get(10, TimeUnit.SECONDS);
         var sent = fake.executedCommands.get(0).getArguments();
         assertEquals(2, sent.size(), "the list as it was sent: " + sent);
-        assertEquals(
-                "file:///a",
-                ((com.google.gson.JsonObject) sent.get(0)).get("uri").getAsString());
+        assertEquals("file:///a", ((JsonObject) sent.get(0)).get("uri").getAsString());
         assertTrue(heardOn.stream().anyMatch(h -> h.startsWith(DeferredSyncConsumer.SITE + "@lsp-writer")));
         s.dispose();
     }
 
     @Test
     void frozenCopiesMapsListsAndJsonAndKeepsTheRest() {
-        var json = new com.google.gson.JsonObject();
+        var json = new JsonObject();
         json.addProperty("a", 1);
-        java.util.Map<String, Object> map = new java.util.HashMap<>(java.util.Map.of("j", json, "s", "x"));
+        Map<String, Object> map = new HashMap<>(Map.of("j", json, "s", "x"));
         Object frozen = LanguageServerSession.frozen(map);
         json.addProperty("a", 2);
         map.put("s", "y");
-        var copy = (java.util.Map<?, ?>) frozen;
+        var copy = (Map<?, ?>) frozen;
         assertEquals("x", copy.get("s"));
-        assertEquals(1, ((com.google.gson.JsonObject) copy.get("j")).get("a").getAsInt());
-        org.junit.jupiter.api.Assertions.assertThrows(
-                UnsupportedOperationException.class, () -> ((java.util.Map<Object, Object>) copy).put("k", "v"));
+        assertEquals(1, ((JsonObject) copy.get("j")).get("a").getAsInt());
+        Assertions.assertThrows(UnsupportedOperationException.class, () -> ((Map<Object, Object>) copy).put("k", "v"));
     }
 
     /** A random edit of {@code text}: an insert, a delete or a replace, sometimes of a newline or a surrogate. */
@@ -201,7 +206,7 @@ class LspSyncOverWireFxTest {
 
     private static List<DidChangeTextDocumentParams> await(FakeLanguageServer fake, int count) throws Exception {
         List<DidChangeTextDocumentParams> copy = new ArrayList<>();
-        boolean got = com.editora.testkit.Await.holdsWithin(
+        boolean got = Await.holdsWithin(
                 () -> {
                     try {
                         copy.clear();
@@ -211,14 +216,14 @@ class LspSyncOverWireFxTest {
                         return false; // the fake is still adding: look again
                     }
                 },
-                java.time.Duration.ofSeconds(30));
+                Duration.ofSeconds(30));
         if (!got) {
             throw new AssertionError("the fake got " + fake.changed.size() + " of " + count + " changes");
         }
         return copy;
     }
 
-    private static void waitFor(java.util.function.BooleanSupplier done) throws Exception {
-        com.editora.testkit.Await.holdsWithin(done, java.time.Duration.ofSeconds(10)); // re-checked after each FX pulse
+    private static void waitFor(BooleanSupplier done) throws Exception {
+        Await.holdsWithin(done, Duration.ofSeconds(10)); // re-checked after each FX pulse
     }
 }

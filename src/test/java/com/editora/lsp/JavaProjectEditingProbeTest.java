@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.lsp4j.*;
@@ -72,7 +73,7 @@ class JavaProjectEditingProbeTest {
                     resolved = true;
                     break;
                 }
-                new java.util.concurrent.CountDownLatch(1).await(150, TimeUnit.MILLISECONDS);
+                new CountDownLatch(1).await(150, TimeUnit.MILLISECONDS);
             }
             assertTrue(resolved, "sibling module must resolve, not merely java.lang: " + kind);
             System.out.printf(

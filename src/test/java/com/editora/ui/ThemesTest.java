@@ -1,7 +1,12 @@
 package com.editora.ui;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
 
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -105,18 +110,18 @@ class ThemesTest {
     }
 
     /** The {@code -color-*} token names declared in a theme's leading {@code .root} block. */
-    private static java.util.Set<String> paletteTokens(String base) throws Exception {
+    private static Set<String> paletteTokens(String base) throws Exception {
         var url = Themes.class.getResource("/com/editora/styles/atlantafx-themes/" + base + ".css");
         assertNotNull(url, "missing " + base + ".css");
         String css;
         try (var in = url.openStream()) {
-            css = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            css = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
         int start = css.indexOf(".root {");
         assertTrue(start >= 0, base + ".css has no .root block");
         String block = css.substring(start, css.indexOf("\n}", start));
-        var names = new java.util.TreeSet<String>();
-        var m = java.util.regex.Pattern.compile("(-color-[a-z0-9-]+)\\s*:").matcher(block);
+        var names = new TreeSet<String>();
+        var m = Pattern.compile("(-color-[a-z0-9-]+)\\s*:").matcher(block);
         while (m.find()) {
             names.add(m.group(1));
         }
@@ -140,7 +145,7 @@ class ThemesTest {
 
     private static String rulesAfterPalette(String base) throws Exception {
         try (var in = Themes.class.getResourceAsStream("/com/editora/styles/atlantafx-themes/" + base + ".css")) {
-            String css = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            String css = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             return css.substring(css.indexOf("\n}", css.indexOf(".root {")));
         }
     }
@@ -157,7 +162,7 @@ class ThemesTest {
         assertEquals(Themes.stylesheetFor("Editora Light"), Themes.stylesheetFor(SystemTheme.SYSTEM));
         assertEquals(EditorThemes.stylesheetFor("Editora Light"), EditorThemes.stylesheetFor(SystemTheme.SYSTEM));
         assertTrue(!Themes.isDark(SystemTheme.SYSTEM));
-        assertEquals(com.editora.i18n.Messages.tr("settings.theme.system"), Themes.label(SystemTheme.SYSTEM));
+        assertEquals(Messages.tr("settings.theme.system"), Themes.label(SystemTheme.SYSTEM));
         assertEquals("Dracula", Themes.label("Dracula"));
     }
 

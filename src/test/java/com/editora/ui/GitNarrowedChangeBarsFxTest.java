@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 
@@ -56,7 +57,7 @@ class GitNarrowedChangeBarsFxTest {
             async.await(loaded, "document load");
             FxTestSupport.runOnFx(() -> FxTestSupport.invoke(git, "refresh"));
             settle(async, gitLane);
-            assertEquals(java.util.Set.of(1), bars(b).keySet(), "precondition: the widened buffer marks file line 2");
+            assertEquals(Set.of(1), bars(b).keySet(), "precondition: the widened buffer marks file line 2");
 
             FxTestSupport.runOnFx(() -> b.narrowTo(WORKING.indexOf("four"), WORKING.indexOf("six")));
             settle(async, gitLane);
@@ -66,7 +67,7 @@ class GitNarrowedChangeBarsFxTest {
 
             FxTestSupport.runOnFx(b::widen);
             settle(async, gitLane);
-            assertEquals(java.util.Set.of(1), bars(b).keySet(), "widening brings the bars back");
+            assertEquals(Set.of(1), bars(b).keySet(), "widening brings the bars back");
         }
     }
 

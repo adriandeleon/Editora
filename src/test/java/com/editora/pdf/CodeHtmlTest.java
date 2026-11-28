@@ -1,7 +1,10 @@
 package com.editora.pdf;
 
+import java.awt.Color;
 import java.util.Collection;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.fxmisc.richtext.model.StyleSpans;
 import org.fxmisc.richtext.model.StyleSpansBuilder;
@@ -110,9 +113,8 @@ class CodeHtmlTest {
     @Test
     void everyTokenColourOfTheLightPaletteHasAClassAndADarkColourThatReadsOnADarkPage() {
         String css = CodeHtml.classCss(".x");
-        java.awt.Color darkPage = PdfTheme.hex("#0d1117");
-        java.util.regex.Matcher dark = java.util.regex.Pattern.compile(
-                        "  \\.x \\.(hl-[a-z]) \\{ color: (#[0-9a-f]{6}); }")
+        Color darkPage = PdfTheme.hex("#0d1117");
+        Matcher dark = Pattern.compile("  \\.x \\.(hl-[a-z]) \\{ color: (#[0-9a-f]{6}); }")
                 .matcher(css.substring(css.indexOf("prefers-color-scheme: dark"), css.indexOf("@media print")));
         int rules = 0;
         while (dark.find()) {
@@ -123,7 +125,7 @@ class CodeHtmlTest {
         }
         assertEquals(9, rules);
         // Every colour the theme gives a token is one the table knows (else it would fall back to inline).
-        for (String token : java.util.List.of(
+        for (String token : List.of(
                 "keyword",
                 "operator",
                 "string",
@@ -142,7 +144,7 @@ class CodeHtmlTest {
                 "heading",
                 "link",
                 "quote")) {
-            java.awt.Color c = PdfTheme.colorFor(java.util.List.of(token));
+            Color c = PdfTheme.colorFor(List.of(token));
             assertTrue(css.contains("color: " + CodeHtml.hex(c) + ";"), token + " " + CodeHtml.hex(c));
         }
     }

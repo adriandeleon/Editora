@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.editora.process.ConfiguredCommand;
 import com.editora.process.ProcessRunner;
 
 /**
@@ -29,7 +30,7 @@ public final class Ripgrep {
      */
     public static List<String> command(String configured) {
         String raw = configured == null || configured.isBlank() ? DEFAULT_COMMAND : configured.strip();
-        if (raw.chars().anyMatch(Character::isWhitespace) && com.editora.process.ConfiguredCommand.isFileKept(raw)) {
+        if (raw.chars().anyMatch(Character::isWhitespace) && ConfiguredCommand.isFileKept(raw)) {
             return List.of(raw);
         }
         return List.of(raw.split("\\s+"));

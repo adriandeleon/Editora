@@ -4,6 +4,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -17,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  * <p>The command's executable is the caller's: the same argv prefix the Maven tasks tree launches
  * ({@code BuildTool.MAVEN.executable} — the project's {@code ./mvnw} once the folder is trusted, else the
  * Settings command override, else {@code mvn} on PATH), so Run resolves with the Maven version the project
- * pins and with the command the user configured (review D3).
+ * pins and with the command the user configured.
  */
 public final class MavenClasspath {
 
@@ -25,7 +26,7 @@ public final class MavenClasspath {
 
     /** Which classpath a launch needs: a class under {@code src/main} runs on the runtime one, a test class on the test one. */
     public enum Scope {
-        /** {@code compile} + the runtime dependencies (no test scope on a program's classpath, review D6). */
+        /** {@code compile} + the runtime dependencies (no test scope on a program's classpath). */
         RUNTIME("compile", "runtime"),
         /** {@code test-compile} + every dependency, for a main class under {@code src/test}. */
         TEST("test-compile", "test");
@@ -122,7 +123,7 @@ public final class MavenClasspath {
     }
 
     /**
-     * The tasks tree's active toggle args as a launch's Maven takes them (review D13): the profiles
+     * The tasks tree's active toggle args as a launch's Maven takes them: the profiles
      * ({@code -Pdev}) and flags ({@code -o}, {@code -U}, {@code -s …}) are kept; the reactor toggle's
      * {@code -f <pom> -pl <module> -am} is dropped, because a launch chooses its own reactor (the module of
      * the class it runs, found through the {@code <modules>} walk) and a second {@code -pl} would select the
@@ -196,7 +197,7 @@ public final class MavenClasspath {
             cp.add(classesFolder);
         }
         if (dependencyClasspath != null) {
-            for (String e : dependencyClasspath.split(java.util.regex.Pattern.quote(pathSeparator))) {
+            for (String e : dependencyClasspath.split(Pattern.quote(pathSeparator))) {
                 String t = e.strip();
                 if (!t.isEmpty()) {
                     cp.add(t);

@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -24,12 +26,12 @@ class ExportCoordinatorEmptyPrintFxTest {
     }
 
     private static final class Host extends CoordinatorHostStub {
-        final com.editora.config.Settings settings = new com.editora.config.Settings();
+        final Settings settings = new Settings();
         final List<String> statuses = new ArrayList<>();
         EditorBuffer active;
 
         @Override
-        public com.editora.config.Settings settings() {
+        public Settings settings() {
             return settings;
         }
 
@@ -56,7 +58,7 @@ class ExportCoordinatorEmptyPrintFxTest {
                     jobs[0]++;
                     return null;
                 };
-                exports[0].noPrinterPrompt = alert -> java.util.Optional.empty(); // never show the modal dialog
+                exports[0].noPrinterPrompt = alert -> Optional.empty(); // never show the modal dialog
                 for (String[] file :
                         new String[][] {{"Empty.java", ""}, {"blank.txt", " \n\t\n"}, {"notes.md", "\n  \n"}}) {
                     EditorBuffer b = new EditorBuffer();

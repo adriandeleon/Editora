@@ -2,11 +2,14 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import com.editora.command.Command;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -48,7 +51,7 @@ class PaletteContextFxTest {
         // The predicate reads live window state (active buffer, repo root, debug session), so evaluate the
         // whole batch on the FX thread in one hop.
         return FxTestSupport.callOnFx(() -> {
-            Map<String, Boolean> out = new java.util.LinkedHashMap<>();
+            Map<String, Boolean> out = new LinkedHashMap<>();
             for (String id : ids) {
                 items.stream().filter(c -> c.id().equals(id)).findFirst().ifPresent(c -> out.put(id, enabled.test(c)));
             }
@@ -121,26 +124,23 @@ class PaletteContextFxTest {
     void grayedRowsCarryAnExplanatoryTooltip() throws Exception {
         FxWindowFixture fx = FxWindowFixture.create();
         CommandPalette palette = FxTestSupport.field(fx.controller, "palette");
-        java.util.function.Function<com.editora.command.Command, String> reason =
-                FxTestSupport.field(palette, "disabledReason");
+        Function<Command, String> reason = FxTestSupport.field(palette, "disabledReason");
 
-        String lsp = FxTestSupport.callOnFx(
-                () -> reason.apply(com.editora.command.Command.of("lsp.gotoDefinition", () -> {})));
+        String lsp = FxTestSupport.callOnFx(() -> reason.apply(Command.of("lsp.gotoDefinition", () -> {})));
         // LSP is off by default: the reason names the toggle by its localized title, not its id.
         assertTrue(lsp != null && !lsp.isBlank(), "a grayed row must say why");
         assertTrue(
-                lsp.contains(com.editora.i18n.Messages.tr("command.view.toggleLsp")),
+                lsp.contains(Messages.tr("command.view.toggleLsp")),
                 "the tooltip should name the toggle command's title, was: " + lsp);
         assertFalse(lsp.contains("view.toggleLsp"), "the raw command id must not leak into the tooltip");
 
         // A context reason needs no command argument, and must not leave an unsubstituted placeholder.
-        String markdown =
-                FxTestSupport.callOnFx(() -> reason.apply(com.editora.command.Command.of("markdown.bold", () -> {})));
+        String markdown = FxTestSupport.callOnFx(() -> reason.apply(Command.of("markdown.bold", () -> {})));
         assertTrue(markdown != null && !markdown.isBlank(), "a context-grayed row must say why");
         assertFalse(markdown.contains("{0}"), "no unsubstituted MessageFormat placeholder, was: " + markdown);
 
         // An actionable command has nothing to explain.
-        String open = FxTestSupport.callOnFx(() -> reason.apply(com.editora.command.Command.of("file.open", () -> {})));
+        String open = FxTestSupport.callOnFx(() -> reason.apply(Command.of("file.open", () -> {})));
         assertTrue(open == null || open.isBlank(), "an enabled command needs no tooltip, was: " + open);
     }
 

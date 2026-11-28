@@ -3,9 +3,15 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
+import javafx.scene.control.Label;
+import javafx.stage.Stage;
+
+import com.editora.command.CommandRegistry;
 import com.editora.config.Project;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.LspServerRegistry;
 import com.editora.lsp.LspTestHooks;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -62,7 +68,7 @@ class SettingsKeepsProjectLspCommandFxTest {
             assertEquals(override, LspTestHooks.configuredCommand(manager, "python"), "precondition");
 
             SettingsWindow settings = FxTestSupport.field(window, "settingsWindow");
-            javafx.stage.Stage stage = FxTestSupport.field(window, "stage");
+            Stage stage = FxTestSupport.field(window, "stage");
             FxTestSupport.runOnFx(() -> settings.show(stage)); // the user opens Settings and changes nothing
             // Whatever opening it started lands: its looks off the FX thread (a command applied again is looked at
             // there first, PERF-01) and their answers back on it.
@@ -72,7 +78,7 @@ class SettingsKeepsProjectLspCommandFxTest {
                     override,
                     LspTestHooks.configuredCommand(manager, "python"),
                     "the project's command must still be the one the manager launches");
-            javafx.stage.Stage settingsStage = FxTestSupport.field(settings, "stage");
+            Stage settingsStage = FxTestSupport.field(settings, "stage");
             FxTestSupport.runOnFx(settingsStage::close);
         } finally {
             fx.dispose();
@@ -102,7 +108,7 @@ class SettingsKeepsProjectLspCommandFxTest {
             MainController window = controllerFor(fx, p.id());
             LspManager manager = FxTestSupport.field(window, "lspManager");
             LspCoordinator coordinator = FxTestSupport.field(window, "lspCoordinator");
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(window, "registry");
+            CommandRegistry registry = FxTestSupport.field(window, "registry");
             FxTestSupport.runOnFx(() -> {
                 LspTestHooks.useFakeSessions(manager);
                 coordinator.applySupport();
@@ -117,7 +123,7 @@ class SettingsKeepsProjectLspCommandFxTest {
             FxTestSupport.drainFx();
 
             assertEquals(
-                    com.editora.lsp.LspServerRegistry.defaultCommandFor("python"),
+                    LspServerRegistry.defaultCommandFor("python"),
                     LspTestHooks.configuredCommand(manager, "python"),
                     "an untrusted folder no longer chooses what runs");
         } finally {
@@ -149,10 +155,10 @@ class SettingsKeepsProjectLspCommandFxTest {
             LspManager manager = FxTestSupport.field(window, "lspManager");
             FxTestSupport.runOnFx(() -> LspTestHooks.useFakeSessions(manager));
             SettingsWindow settings = FxTestSupport.field(window, "settingsWindow");
-            javafx.stage.Stage stage = FxTestSupport.field(window, "stage");
+            Stage stage = FxTestSupport.field(window, "stage");
             FxTestSupport.runOnFx(() -> settings.show(stage));
             FxTestSupport.drainFx();
-            java.util.Map<String, javafx.scene.control.Label> notes = SettingsRig.control(settings, "lspProjectLabels");
+            Map<String, Label> notes = SettingsRig.control(settings, "lspProjectLabels");
             FxTestSupport.runOnFx(() -> {
                 assertEquals(
                         tr("settings.lsp.project.command", override),
@@ -160,7 +166,7 @@ class SettingsKeepsProjectLspCommandFxTest {
                 assertTrue(notes.get("python").isVisible());
                 assertEquals(tr("settings.lsp.project.off"), notes.get("rust").getText());
                 assertFalse(notes.get("java").isVisible(), "nothing overridden");
-                FxTestSupport.<javafx.stage.Stage>field(settings, "stage").close();
+                FxTestSupport.<Stage>field(settings, "stage").close();
             });
         } finally {
             fx.dispose();

@@ -4,14 +4,21 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import com.editora.git.QuietGit;
+import com.editora.secrets.EncryptedFileStore;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -80,7 +87,7 @@ class SyncEngineTest {
     }
 
     private static String git(Path dir, String... args) throws Exception {
-        List<String> argv = new java.util.ArrayList<>(List.of("git"));
+        List<String> argv = new ArrayList<>(List.of("git"));
         argv.addAll(List.of(args));
         Process p = new ProcessBuilder(argv)
                 .directory(dir.toFile())
@@ -105,8 +112,8 @@ class SyncEngineTest {
     void noCategoryOwnsTheSettingsFileOrTheEncryptedKeys() {
         for (String path : List.of(
                 "settings.json",
-                com.editora.secrets.EncryptedFileStore.DIR + "/" + com.editora.secrets.EncryptedFileStore.DATA_FILE,
-                com.editora.secrets.EncryptedFileStore.DIR + "/" + com.editora.secrets.EncryptedFileStore.KEY_FILE)) {
+                EncryptedFileStore.DIR + "/" + EncryptedFileStore.DATA_FILE,
+                EncryptedFileStore.DIR + "/" + EncryptedFileStore.KEY_FILE)) {
             for (SyncCategory c : ALL) {
                 assertFalse(c.owns(path), c + " owns " + path);
             }
@@ -465,8 +472,7 @@ class SyncEngineTest {
         b.write("dictionary.txt", "zim\n");
         String remoteBefore = git(remote, "rev-parse", "main");
 
-        java.util.concurrent.atomic.AtomicReference<SyncEngine> engine =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<SyncEngine> engine = new AtomicReference<>();
         FileSyncTarget files = new FileSyncTarget(b.config);
         SyncTarget pressingCancel = new SyncTarget() {
             @Override
@@ -498,11 +504,7 @@ class SyncEngineTest {
     @Test
     @org.junit.jupiter.api.Timeout(30)
     void cancelStopsAFetchThatIsStillRunning() throws Exception {
-        assumeTrue(
-                !System.getProperty("os.name")
-                        .toLowerCase(java.util.Locale.ROOT)
-                        .contains("win"),
-                "POSIX sh");
+        assumeTrue(!System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win"), "POSIX sh");
         assumeTrue(System.getenv("GIT_SSH_COMMAND") == null && System.getenv("GIT_SSH") == null, "ssh is ours");
         Path started = tmp.resolve("ssh-started");
         // The "ssh" git runs for the fetch: says it started, then hangs as an unreachable host would.
@@ -511,11 +513,9 @@ class SyncEngineTest {
         b.write("dictionary.txt", "zim\n");
         SyncEngine engine =
                 new SyncEngine(git, "ssh://example.invalid/sync.git", "main", new FileSyncTarget(b.config), "b");
-        java.util.concurrent.CompletableFuture<SyncReport> run =
-                java.util.concurrent.CompletableFuture.supplyAsync(() -> engine.run(ALL, false));
+        CompletableFuture<SyncReport> run = CompletableFuture.supplyAsync(() -> engine.run(ALL, false));
         // Waits for the fetch to be under way: the stand-in ssh is another process, which says so in a file.
-        com.editora.testkit.Await.holdsWithin(
-                () -> Files.exists(started) || run.isDone(), java.time.Duration.ofSeconds(20));
+        Await.holdsWithin(() -> Files.exists(started) || run.isDone(), Duration.ofSeconds(20));
         if (!Files.exists(started)) {
             if (run.isDone()) {
                 fail("the run ended before its fetch began: " + run.get().detail());

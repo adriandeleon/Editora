@@ -1,12 +1,21 @@
 package com.editora.lsp;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
 /**
- * What Go to Super Method reads from the text and the symbol tree around the caret (eighth review BQ1, BQ2, BR2): the
+ * What Go to Super Method reads from the text and the symbol tree around the caret: the
  * members enclosing a line, the arrow of the lambda the caret is in, a constructor's {@code super(...)} call, and
  * whether two method symbols are the same method. Pure: no server, no UI.
  */
@@ -17,7 +26,7 @@ public final class JavaMembers {
     /**
      * The symbols whose whole range (annotations and Javadoc included) holds {@code line}, outermost first; the last is
      * the innermost. Fields, constants and enum constants count, so an anonymous class or a lambda they hold is found
-     * (ninth review DP2). Empty when the line is outside every symbol.
+     *. Empty when the line is outside every symbol.
      */
     public static List<MemberSpan> enclosing(List<MemberSpan> members, int line) {
         return enclosing(members, line, Integer.MAX_VALUE);
@@ -26,7 +35,7 @@ public final class JavaMembers {
     /**
      * As {@link #enclosing(List, int)} at {@code column} of {@code line}: a member holds the caret only from its start
      * column on its first line to its end column on its last, so on a one-line type ({@code class V { void v() {} }})
-     * the class name and a later member are not the first member's (eleventh review DM3, twelfth review BL3).
+     * the class name and a later member are not the first member's.
      */
     public static List<MemberSpan> enclosing(List<MemberSpan> members, int line, int column) {
         return enclosing(members, line, column, null);
@@ -35,7 +44,7 @@ public final class JavaMembers {
     /**
      * As {@link #enclosing(List, int, int)}, reading {@code text} for a range that jdtls starts at a comment ending
      * code on the line before the member ({@code implements Runnable { // note}): that line is not the member's, so the
-     * comment and the code before it belong to whatever holds them (twelfth review BL3).
+     * comment and the code before it belong to whatever holds them.
      */
     public static List<MemberSpan> enclosing(List<MemberSpan> members, int line, int column, @Nullable String text) {
         List<MemberSpan> chain = new ArrayList<>();
@@ -133,7 +142,7 @@ public final class JavaMembers {
     public static int lambdaArrow(String text, int from, int caret) {
         String code = code(text);
         record Frame(int blockArrow, int[] pending, boolean[] switchLabel) {}
-        java.util.ArrayDeque<Frame> frames = new java.util.ArrayDeque<>();
+        ArrayDeque<Frame> frames = new ArrayDeque<>();
         frames.push(new Frame(-1, new int[] {-1}, new boolean[] {false}));
         int arrowBeforeBrace = -1;
         int end = Math.min(caret, code.length());
@@ -163,7 +172,7 @@ public final class JavaMembers {
                 arrowBeforeBrace = -1;
             } else if (c == ',' || c == ';') {
                 top.pending()[0] = -1;
-                if (c == ';') { // a rule's labels run on across commas: case 1, 2 -> (ninth review BP1)
+                if (c == ';') { // a rule's labels run on across commas: case 1, 2 ->
                     top.switchLabel()[0] = false;
                 }
                 arrowBeforeBrace = -1;
@@ -200,7 +209,7 @@ public final class JavaMembers {
     /**
      * The offset of the {@code ->} of the lambda whose parameters hold {@code caret} ({@code (String item) ->},
      * {@code x ->}), reading from {@code from} (the enclosing member's start); -1 when the caret is in no lambda's
-     * parameters (tenth review BO3).
+     * parameters.
      */
     public static int lambdaParameterArrow(String text, int from, int caret) {
         String code = code(text);
@@ -210,9 +219,9 @@ public final class JavaMembers {
         }
         boolean beforeParen = start < code.length() && code.charAt(start) == '(';
         if (beforeParen) {
-            start++; // the caret just before the parameters' "(" (eleventh review BO3)
+            start++; // the caret just before the parameters' "("
         }
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[\\w$\\s,.<>\\[\\]@?&]*?(\\))?\\s*->")
+        Matcher m = Pattern.compile("[\\w$\\s,.<>\\[\\]@?&]*?(\\))?\\s*->")
                 .matcher(code)
                 .region(start, code.length());
         if (!m.lookingAt()) {
@@ -243,7 +252,7 @@ public final class JavaMembers {
                 char c = code.charAt(left - 1);
                 if (Character.isJavaIdentifierPart(c) || c == '.') {
                     left--;
-                } else if (c == ']' || c == '>') { // String[]::new, List<String>::new (eleventh review BO3)
+                } else if (c == ']' || c == '>') { // String[]::new, List<String>::new
                     int open = matching(code, left - 1, c == ']' ? '[' : '<', c);
                     if (open < 0) {
                         break;
@@ -258,7 +267,7 @@ public final class JavaMembers {
                 right++;
             }
             if (right < code.length() && code.charAt(right) == '<') { // Collections::<List<String>>emptyList
-                int close = closing(code, right, '<', '>', to); // nested type arguments (twelfth review BO3)
+                int close = closing(code, right, '<', '>', to); // nested type arguments
                 right = close >= to ? right : close + 1;
             }
             while (right < code.length() && Character.isJavaIdentifierPart(code.charAt(right))) {
@@ -293,7 +302,7 @@ public final class JavaMembers {
      */
     public static int superCall(String text, int from, int to) {
         String code = code(text);
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?<![\\w.])super\\s*\\(")
+        Matcher m = Pattern.compile("(?<![\\w.])super\\s*\\(")
                 .matcher(code)
                 .region(Math.max(0, from), Math.min(to, code.length()));
         return m.find() ? m.start() : -1;
@@ -305,7 +314,7 @@ public final class JavaMembers {
      */
     public static int thisCall(String text, int from, int to) {
         String code = code(text);
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?<![\\w.])this\\s*\\(")
+        Matcher m = Pattern.compile("(?<![\\w.])this\\s*\\(")
                 .matcher(code)
                 .region(Math.max(0, from), Math.min(to, code.length()));
         return m.find() ? m.start() : -1;
@@ -313,14 +322,14 @@ public final class JavaMembers {
 
     /**
      * The modifiers written before a declaration's name, from {@code from} (its first line) to {@code name}: the words
-     * outside comments, strings and annotations. A static or private method overrides nothing (ninth review DP1).
+     * outside comments, strings and annotations. A static or private method overrides nothing.
      */
-    public static java.util.Set<String> modifiers(String text, int from, int name) {
+    public static Set<String> modifiers(String text, int from, int name) {
         String code = code(text);
         String head = declarationHead(code, from, name);
         head = head.replaceAll("@[\\w.]+\\s*(\\([^()]*\\))?", " ");
-        java.util.Set<String> out = new java.util.HashSet<>();
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+        Set<String> out = new HashSet<>();
+        Matcher m = Pattern.compile(
                         "\\b(public|protected|private|static|abstract|final|default|synchronized|native|strictfp)\\b")
                 .matcher(head);
         while (m.find()) {
@@ -332,7 +341,7 @@ public final class JavaMembers {
     /**
      * The code before a declaration's name at {@code name}, from {@code from} (its line's start) or from what ends the
      * statement or block before it on that line, outside parentheses: {@code private static class V { void v()} gives
-     * {@code  void } (tenth review DO1).
+     * {@code  void }.
      */
     private static String declarationHead(String code, int from, int name) {
         int start = Math.max(0, from);
@@ -358,7 +367,7 @@ public final class JavaMembers {
     public static boolean annotated(String text, int from, int name, String annotation) {
         String code = code(text);
         String head = declarationHead(code, from, name);
-        return java.util.regex.Pattern.compile("@(?:\\w+\\s*\\.\\s*)*" + annotation + "\\b")
+        return Pattern.compile("@(?:\\w+\\s*\\.\\s*)*" + annotation + "\\b")
                 .matcher(head)
                 .find();
     }
@@ -366,7 +375,7 @@ public final class JavaMembers {
     /**
      * In a library source, whose outline has no anonymous classes: the offsets of the instantiated type's name and of
      * the method's name when the caret, after {@code from} (the enclosing member's start), is in a method of an
-     * anonymous class ({@code new X() { ... void m() { | } }}); else null (ninth review BP2).
+     * anonymous class ({@code new X() { ... void m() { | } }}); else null.
      */
     public static int @Nullable [] anonymousMethod(String text, int from, int caret) {
         String code = code(text);
@@ -375,13 +384,13 @@ public final class JavaMembers {
         if (header >= 0) {
             return new int[] {header, -1}; // on its header, from the type's name to its '{': the class (thirteenth BK2)
         }
-        java.util.ArrayDeque<int[]> braces = new java.util.ArrayDeque<>(); // {offset of '{', anonymous type name or -1}
+        ArrayDeque<int[]> braces = new ArrayDeque<>(); // {offset of '{', anonymous type name or -1}
         for (int i = Math.max(0, from); i < end; i++) {
             char c = code.charAt(i);
             if (c == '{') {
-                java.util.regex.Matcher m = ANONYMOUS.matcher(code.substring(Math.max(from, i - 300), i));
+                Matcher m = ANONYMOUS.matcher(code.substring(Math.max(from, i - 300), i));
                 // the name's last segment: jdtls prepares Comparator's hierarchy there, the anonymous class's at
-                // "java" of java.util.Comparator (eleventh review BM1)
+                // "java" of java.util.Comparator
                 int type = m.find() ? lastSegmentIn(code, Math.max(from, i - 300) + m.start(1)) : -1;
                 braces.push(new int[] {i, type});
             } else if (c == '}' && !braces.isEmpty()) {
@@ -393,7 +402,7 @@ public final class JavaMembers {
         if (!open.isEmpty() && open.get(0)[1] >= 0) {
             // in an anonymous class's body, outside its methods: on a method's header (its name, modifiers,
             // annotations, parameters, Javadoc), that method, as IntelliJ takes the member the caret's leaf is in
-            // (eleventh review EM2, twelfth review DL1); elsewhere in the body (a field, between members), the
+            // ; elsewhere in the body (a field, between members), the
             // anonymous class itself, whose name offset stands for it with -1 as the method's (EL2)
             int name = methodHeaderName(text, code, open.get(0)[0] + 1, end);
             return new int[] {open.get(0)[1], name};
@@ -408,8 +417,7 @@ public final class JavaMembers {
             }
             int bodyStart = body[0];
             int methodBrace = open.get(k)[0];
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                            "([\\w$]+)\\s*\\([^(){};]*\\)\\s*(throws\\s+[\\w.,\\s]+)?\\s*$")
+            Matcher m = Pattern.compile("([\\w$]+)\\s*\\([^(){};]*\\)\\s*(throws\\s+[\\w.,\\s]+)?\\s*$")
                     .matcher(code.substring(bodyStart + 1, methodBrace));
             if (m.find()) {
                 return new int[] {body[1], bodyStart + 1 + m.start(1)};
@@ -420,7 +428,7 @@ public final class JavaMembers {
     }
 
     /** An anonymous class's header before its body's {@code '{'}: {@code new}, its (wrapped) name, type arguments and arguments. */
-    private static final java.util.regex.Pattern ANONYMOUS = java.util.regex.Pattern.compile(
+    private static final Pattern ANONYMOUS = Pattern.compile(
             "new\\s+([\\w$]+(?:\\s*\\.\\s*[\\w$]+)*)\\s*(<[^{};]*?>)?\\s*\\((?:[^(){};]|\\([^(){};]*\\))*\\)\\s*$");
 
     /**
@@ -435,7 +443,7 @@ public final class JavaMembers {
     /**
      * The offset of the last segment of the type an anonymous class instantiates when {@code caret} is on its header,
      * from the type's name to the body's {@code '{'} ({@code new} itself is the enclosing member's, as in IntelliJ);
-     * else -1 (thirteenth review BK2, EL2).
+     * else -1.
      */
     private static int anonymousHeader(String code, int from, int caret) {
         int depth = 0;
@@ -449,7 +457,7 @@ public final class JavaMembers {
                 return -1;
             } else if (depth <= 0 && c == '{') {
                 int window = Math.max(from, i - 300);
-                java.util.regex.Matcher m = ANONYMOUS.matcher(code.substring(window, i));
+                Matcher m = ANONYMOUS.matcher(code.substring(window, i));
                 return m.find() && window + m.start(1) <= caret ? lastSegmentIn(code, window + m.start(1)) : -1;
             }
         }
@@ -462,7 +470,7 @@ public final class JavaMembers {
      * Javadoc right above it included; -1 when the caret is in no method header (a field, between members). The
      * member's start is found back past the parameter list the caret may be in (an unmatched {@code (}), the header's
      * end forward from that start, so a caret inside the parentheses or an annotated parameter does not lose the
-     * method (twelfth review DL1).
+     * method.
      */
     private static int methodHeaderName(String text, String code, int bodyStart, int caret) {
         int at = Math.min(caret, code.length());
@@ -562,7 +570,7 @@ public final class JavaMembers {
                                 && gap.substring(lineStart, i)
                                         .replaceAll("(?s)/\\*.*?\\*/", "")
                                         .isBlank() // its own line, or after a Javadoc
-                                && !java.util.regex.Pattern.compile("\n[ \t]*\n")
+                                && !Pattern.compile("\n[ \t]*\n")
                                         .matcher(gap.substring(end))
                                         .find());
             }
@@ -618,19 +626,18 @@ public final class JavaMembers {
     /**
      * The methods among {@code members} that {@code method} (a symbol name) may override: the same name and parameter
      * types, as written without type arguments or package; a type variable ({@code T}, {@code E}) of the super method
-     * matches any. An overload of another type does not (ninth review DP1).
+     * matches any. An overload of another type does not.
      */
     public static List<MemberSpan> overridden(List<MemberSpan> members, String method) {
-        return overridden(members, method, java.util.Set.of());
+        return overridden(members, method, Set.of());
     }
 
     /**
      * As {@link #overridden(List, String)}, where {@code typeVariables} are also type variables of the super method's
-     * type, whatever their names ({@code Item}, {@code Req}; tenth review EO1).
+     * type, whatever their names ({@code Item}, {@code Req}).
      */
-    public static List<MemberSpan> overridden(
-            List<MemberSpan> members, String method, java.util.Set<String> typeVariables) {
-        return overridden(members, method, typeVariables, java.util.Map.of());
+    public static List<MemberSpan> overridden(List<MemberSpan> members, String method, Set<String> typeVariables) {
+        return overridden(members, method, typeVariables, Map.of());
     }
 
     /**
@@ -639,24 +646,21 @@ public final class JavaMembers {
      * DO2).
      */
     public static List<MemberSpan> overridden(
-            List<MemberSpan> members,
-            String method,
-            java.util.Set<String> typeVariables,
-            java.util.Map<String, String> bindings) {
-        return overridden(members, method, typeVariables, bindings, m -> java.util.Map.of());
+            List<MemberSpan> members, String method, Set<String> typeVariables, Map<String, String> bindings) {
+        return overridden(members, method, typeVariables, bindings, m -> Map.of());
     }
 
     /**
      * As {@link #overridden(List, String, java.util.Set, java.util.Map)}, with each candidate's own method type
      * variables from {@code ownTypeVariables}: each key is a type variable of that method, bound to the asked method's
-     * type variable at its position, or to null (any type) when the two do not pair up (eleventh review BM2).
+     * type variable at its position, or to null (any type) when the two do not pair up.
      */
     public static List<MemberSpan> overridden(
             List<MemberSpan> members,
             String method,
-            java.util.Set<String> typeVariables,
-            java.util.Map<String, String> bindings,
-            java.util.function.Function<MemberSpan, java.util.Map<String, @Nullable String>> ownTypeVariables) {
+            Set<String> typeVariables,
+            Map<String, String> bindings,
+            Function<MemberSpan, Map<String, @Nullable String>> ownTypeVariables) {
         String name = methodName(method);
         List<String> params = parameters(method);
         List<MemberSpan> out = new ArrayList<>();
@@ -666,13 +670,13 @@ public final class JavaMembers {
                 List<String> theirs = parameters(m.name());
                 boolean same = theirs.size() == params.size();
                 boolean equal = same;
-                java.util.Map<String, @Nullable String> own = same ? ownTypeVariables.apply(m) : java.util.Map.of();
-                java.util.Set<String> vars = typeVariables;
-                java.util.Map<String, String> bound = bindings;
+                Map<String, @Nullable String> own = same ? ownTypeVariables.apply(m) : Map.of();
+                Set<String> vars = typeVariables;
+                Map<String, String> bound = bindings;
                 if (!own.isEmpty()) {
-                    vars = new java.util.HashSet<>(typeVariables);
+                    vars = new HashSet<>(typeVariables);
                     vars.addAll(own.keySet());
-                    java.util.Map<String, String> withOwn = new java.util.HashMap<>(bindings);
+                    Map<String, String> withOwn = new HashMap<>(bindings);
                     own.forEach((k, v) -> {
                         if (v != null) {
                             withOwn.put(k, v);
@@ -699,7 +703,7 @@ public final class JavaMembers {
 
     /** Whether {@code mine} may override a super method's parameter {@code theirs}. */
     static boolean sameParameter(String mine, String theirs) {
-        return sameParameter(mine, theirs, java.util.Set.of());
+        return sameParameter(mine, theirs, Set.of());
     }
 
     /**
@@ -707,12 +711,11 @@ public final class JavaMembers {
      * is one of {@code typeVariables} or is shaped like one ({@code T}, {@code E2}: a method's own are not in its
      * type's outline name).
      */
-    static boolean sameParameter(String mine, String theirs, java.util.Set<String> typeVariables) {
-        return sameParameter(mine, theirs, typeVariables, java.util.Map.of());
+    static boolean sameParameter(String mine, String theirs, Set<String> typeVariables) {
+        return sameParameter(mine, theirs, typeVariables, Map.of());
     }
 
-    static boolean sameParameter(
-            String mine, String theirs, java.util.Set<String> typeVariables, java.util.Map<String, String> bindings) {
+    static boolean sameParameter(String mine, String theirs, Set<String> typeVariables, Map<String, String> bindings) {
         String a = bare(mine);
         String b = bare(theirs);
         if (a.equals(b)) {
@@ -746,7 +749,7 @@ public final class JavaMembers {
     /**
      * The type {@code name}d whose name is on {@code line} among {@code members} and their children; else the first
      * type of that name: jdtls's hierarchy item for an anonymous class's type gives a line apart from its outline's
-     * (ninth review DP3).
+     *.
      */
     public static @Nullable MemberSpan typeAt(List<MemberSpan> members, int line, String name) {
         String simple = name.replaceAll("<.*", "").replaceAll(".*[$.]", "").strip(); // jdtls's Outer$Inner too
@@ -792,7 +795,7 @@ public final class JavaMembers {
      * {@code {}; empty when it gives none (a raw type, {@code <>}) or does not name it. Only a mention outside every
      * {@code <…>} counts, the first that gives arguments: not a bound in the header's own type parameters
      * ({@code <T extends Comparable<T>>}), nor an argument of it or of another supertype ({@code List<List<Double>>},
-     * {@code Comparable<Store<Integer>>}) (tenth review DO2, eleventh review DM1).
+     * {@code Comparable<Store<Integer>>}).
      */
     public static List<String> typeArguments(String text, int from, String type) {
         return typeArguments(text, from, type, false);
@@ -816,7 +819,7 @@ public final class JavaMembers {
 
     /**
      * Whether a declaration's header names {@code type} raw ({@code interface R extends Store}), outside every
-     * {@code <…>}: its type variables are then their erasure (eleventh review BM4). A {@code <>} is no raw type.
+     * {@code <…>}: its type variables are then their erasure. A {@code <>} is no raw type.
      */
     public static boolean namesRaw(String text, int from, String type, boolean ownName) {
         boolean[] raw = {false};
@@ -831,8 +834,7 @@ public final class JavaMembers {
      * Calls {@code at} with the offset after each mention of {@code type}'s simple name (and the blanks after it)
      * outside every {@code <…>}, from {@code from} to the header's {@code {}, until it answers true.
      */
-    private static void mentions(
-            String text, int from, String type, boolean ownName, java.util.function.BiPredicate<String, Integer> at) {
+    private static void mentions(String text, int from, String type, boolean ownName, BiPredicate<String, Integer> at) {
         String code = code(text);
         int start = Math.max(0, Math.min(from, code.length()));
         int brace = code.indexOf('{', start);
@@ -878,7 +880,7 @@ public final class JavaMembers {
 
     /**
      * The offset of the last segment of the (qualified) type name at {@code at}, after an optional {@code new}:
-     * {@code Comparator} of {@code new java.util.Comparator<>()} (eleventh review BM1).
+     * {@code Comparator} of {@code new java.util.Comparator<>()}.
      */
     public static int lastSegment(String text, int at) {
         return lastSegmentIn(code(text), at);
@@ -886,7 +888,7 @@ public final class JavaMembers {
 
     private static int lastSegmentIn(String code, int at) {
         int i = Math.max(0, Math.min(at, code.length()));
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:new\\s+)?([\\w$]+(?:\\s*\\.\\s*[\\w$]+)*)")
+        Matcher m = Pattern.compile("(?:new\\s+)?([\\w$]+(?:\\s*\\.\\s*[\\w$]+)*)")
                 .matcher(code)
                 .region(i, code.length());
         if (!m.lookingAt()) {
@@ -903,9 +905,9 @@ public final class JavaMembers {
 
     /**
      * The offset where the qualified type name whose last segment is at {@code last} starts ({@code Wrong12} of
-     * {@code new Wrong12.Mid.Sink<>()}), and its segments (twelfth review BL1).
+     * {@code new Wrong12.Mid.Sink<>()}), and its segments.
      */
-    public static java.util.Map.Entry<Integer, List<String>> qualifiedName(String text, int last) {
+    public static Map.Entry<Integer, List<String>> qualifiedName(String text, int last) {
         String code = code(text);
         int start = Math.max(0, Math.min(last, code.length()));
         while (start > 0) {
@@ -939,7 +941,7 @@ public final class JavaMembers {
                 segments.add(part.strip());
             }
         }
-        return java.util.Map.entry(start, segments);
+        return Map.entry(start, segments);
     }
 
     /** The nested type {@code path} names under {@code outer} ({@code Mid}, {@code Sink}), or null. */
@@ -949,7 +951,7 @@ public final class JavaMembers {
 
     /**
      * As above, also among {@code members}, the outline {@code outer} is in: jdtls lists a class file's member types
-     * flat, beside their outer type, nested only by range (thirteenth review DK1).
+     * flat, beside their outer type, nested only by range.
      */
     public static @Nullable MemberSpan nestedType(List<MemberSpan> members, MemberSpan outer, List<String> path) {
         MemberSpan at = outer;
@@ -982,7 +984,7 @@ public final class JavaMembers {
 
     /**
      * The type whose name starts at {@code line} and {@code column}: one of several types declared on one line
-     * (thirteenth review BK4); else the type whose name is on {@code line}, else the innermost type holding it, the
+     *; else the type whose name is on {@code line}, else the innermost type holding it, the
      * class of a constructor a definition answered (BK3). Null for none.
      */
     public static @Nullable MemberSpan typeAt(List<MemberSpan> members, int line, int column) {
@@ -1033,7 +1035,7 @@ public final class JavaMembers {
 
     /**
      * A method's own type parameters ({@code <K, V>} of {@code public <K, V> Map<K, V> f()}), read from its declaration
-     * in {@code text} from {@code from} (its line's start) to its name at {@code name} (eleventh review BM2).
+     * in {@code text} from {@code from} (its line's start) to its name at {@code name}.
      */
     public static List<String> methodTypeParameters(String text, int from, int name) {
         String head = declarationHead(code(text), from, name)
@@ -1058,16 +1060,15 @@ public final class JavaMembers {
     }
 
     /** Each type parameter's erasure in a type's outline name: {@code Narrow<T extends Number>} gives T as Number. */
-    public static java.util.Map<String, String> typeParameterErasures(String typeName) {
-        java.util.Map<String, String> out = new java.util.HashMap<>();
+    public static Map<String, String> typeParameterErasures(String typeName) {
+        Map<String, String> out = new HashMap<>();
         int open = typeName.indexOf('<');
         int close = typeName.lastIndexOf('>');
         if (open < 0 || close < open) {
             return out;
         }
         for (String p : arguments(typeName.substring(0, close + 1), open)) {
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                            "^(?:@[\\w.]+\\s*)*([A-Za-z_$][\\w$]*)(?:\\s+extends\\s+([\\w$.]+))?")
+            Matcher m = Pattern.compile("^(?:@[\\w.]+\\s*)*([A-Za-z_$][\\w$]*)(?:\\s+extends\\s+([\\w$.]+))?")
                     .matcher(p);
             if (m.find()) {
                 String bound = m.group(2) == null ? "Object" : m.group(2);
@@ -1079,7 +1080,7 @@ public final class JavaMembers {
 
     /**
      * A method's symbol name read from its declaration in {@code text}, the name at {@code name}: {@code compare(String,
-     * String)}, as jdtls names it in an outline (for a method no outline holds, tenth review BO2).
+     * String)}, as jdtls names it in an outline (for a method no outline holds).
      */
     public static String signatureAt(String text, int name) {
         String code = code(text);
@@ -1119,16 +1120,15 @@ public final class JavaMembers {
     }
 
     /** {@code type} with each type variable in {@code bindings} replaced by what it stands for. */
-    public static String substitute(String type, java.util.Map<String, String> bindings) {
+    public static String substitute(String type, Map<String, String> bindings) {
         if (bindings.isEmpty()) {
             return type;
         }
-        java.util.regex.Matcher m =
-                java.util.regex.Pattern.compile("[A-Za-z_$][\\w$]*").matcher(type);
+        Matcher m = Pattern.compile("[A-Za-z_$][\\w$]*").matcher(type);
         StringBuilder out = new StringBuilder();
         while (m.find()) {
             String bound = bindings.get(m.group());
-            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(bound != null ? bound : m.group()));
+            m.appendReplacement(out, Matcher.quoteReplacement(bound != null ? bound : m.group()));
         }
         m.appendTail(out);
         return out.toString();
@@ -1136,15 +1136,15 @@ public final class JavaMembers {
 
     /**
      * The type variables {@code type} sees: its own and its enclosing types', from their outline names
-     * ({@code Store<Item>}, {@code EnumMap<K extends Enum<K>, V>}; tenth review EO1).
+     * ({@code Store<Item>}, {@code EnumMap<K extends Enum<K>, V>}).
      */
-    public static java.util.Set<String> typeParameters(List<MemberSpan> members, MemberSpan type) {
-        java.util.Set<String> out = new java.util.HashSet<>();
+    public static Set<String> typeParameters(List<MemberSpan> members, MemberSpan type) {
+        Set<String> out = new HashSet<>();
         typeParameters(members, type, out);
         return out;
     }
 
-    private static boolean typeParameters(List<MemberSpan> members, MemberSpan type, java.util.Set<String> out) {
+    private static boolean typeParameters(List<MemberSpan> members, MemberSpan type, Set<String> out) {
         for (MemberSpan m : members) {
             if (m == type || typeParameters(m.children(), type, out)) {
                 if (m.isType()) {
@@ -1157,12 +1157,11 @@ public final class JavaMembers {
     }
 
     /** A type parameter's name, after any annotations: {@code K} in {@code K extends Enum<K>}. */
-    private static final java.util.regex.Pattern TYPE_PARAMETER =
-            java.util.regex.Pattern.compile("^\\s*(?:@[\\w.]+\\s*)*([A-Za-z_$][\\w$]*)");
+    private static final Pattern TYPE_PARAMETER = Pattern.compile("^\\s*(?:@[\\w.]+\\s*)*([A-Za-z_$][\\w$]*)");
 
     /**
      * {@code name} with the type parameters written after it at {@code at} in {@code text} ({@code LKeyed<Key>} of a
-     * decompiled {@code public interface LKeyed<Key> {}), or {@code name} when none are (twelfth review DL2).
+     * decompiled {@code public interface LKeyed<Key> {}), or {@code name} when none are.
      */
     public static String withTypeParameters(String text, int at, String name) {
         String code = code(text);
@@ -1197,7 +1196,7 @@ public final class JavaMembers {
             if (c == '<') {
                 depth++;
             } else if ((c == '>' && depth-- == 0) || (c == ',' && depth == 0)) {
-                java.util.regex.Matcher m = TYPE_PARAMETER.matcher(typeName.substring(start, i));
+                Matcher m = TYPE_PARAMETER.matcher(typeName.substring(start, i));
                 if (m.find()) {
                     out.add(m.group(1));
                 }

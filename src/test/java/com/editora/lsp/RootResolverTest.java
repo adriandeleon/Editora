@@ -5,6 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.web.SiteRoots;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -17,7 +20,7 @@ class RootResolverTest {
 
     /**
      * In a project window a Python sub-project with its own {@code pyproject.toml} (or {@code pyrightconfig.json})
-     * gets a server of its own; a file with none keeps the project root (Python review 2, B101).
+     * gets a server of its own; a file with none keeps the project root.
      */
     @Test
     void aPythonSubProjectIsAServerRootOfItsOwn(@TempDir Path tmp) throws IOException {
@@ -54,7 +57,7 @@ class RootResolverTest {
         assertEquals(ws, RootResolver.pythonProjectRootUncached(ws, member.resolve("src/a/m.py"), ws));
     }
 
-    /** A definition in a project's own {@code .venv} is a library file too (Python review 2, B106). */
+    /** A definition in a project's own {@code .venv} is a library file too. */
     @Test
     void installedPackagesAreLibraryFilesEvenInsideTheProject() {
         Path proj = Path.of("/home/u/proj").toAbsolutePath();
@@ -179,7 +182,7 @@ class RootResolverTest {
         try {
             link = Files.createSymbolicLink(tmp.resolve("work"), tmp.resolve("data"));
         } catch (UnsupportedOperationException | IOException e) {
-            org.junit.jupiter.api.Assumptions.abort("symbolic links are not available here");
+            Assumptions.abort("symbolic links are not available here");
             return;
         }
         Path project = link.resolve("proj");
@@ -189,7 +192,7 @@ class RootResolverTest {
 
     /**
      * A {@code docs/requirements.txt} (Read the Docs) made {@code docs/} a Python server root of its own, where
-     * the project's own package did not resolve (Python review B9): a pyproject (or setup.py/cfg) above wins,
+     * the project's own package did not resolve: a pyproject (or setup.py/cfg) above wins,
      * then the repository, and only then the nearest requirements file.
      */
     @Test
@@ -309,7 +312,7 @@ class RootResolverTest {
         assertEquals(proj.toAbsolutePath().normalize(), RootResolver.outermostContiguous(proj, "pom.xml", null, home));
     }
 
-    /** A reactor beside the open project widens like a loose one: one server for it, not one per module (review 2 A4). */
+    /** A reactor beside the open project widens like a loose one: one server for it, not one per module. */
     @Test
     void aReactorOutsideTheOpenProjectStillWidensToItsTop(@TempDir Path tmp) throws IOException {
         Path project = Files.createDirectories(tmp.resolve("project"));
@@ -331,27 +334,26 @@ class RootResolverTest {
                 RootResolver.outermostContiguous(inner, "pom.xml", project, null));
     }
 
-    /** One jdtls per Maven reactor or Gradle build, not per module, outside a project too (Java review C10). */
+    /** One jdtls per Maven reactor or Gradle build, not per module, outside a project too. */
     @org.junit.jupiter.api.Test
-    void javaRootsWidenToTheirBuild(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    void javaRootsWidenToTheirBuild(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         var home = dir.resolve("home");
-        var reactor = java.nio.file.Files.createDirectories(home.resolve("work/reactor/app"));
-        java.nio.file.Files.writeString(reactor.resolve("pom.xml"), "<project/>");
-        java.nio.file.Files.writeString(reactor.getParent().resolve("pom.xml"), "<project/>");
-        org.junit.jupiter.api.Assertions.assertEquals(
+        var reactor = Files.createDirectories(home.resolve("work/reactor/app"));
+        Files.writeString(reactor.resolve("pom.xml"), "<project/>");
+        Files.writeString(reactor.getParent().resolve("pom.xml"), "<project/>");
+        Assertions.assertEquals(
                 reactor.getParent(), RootResolver.javaBuildRoot(reactor, null, home), "the reactor's root");
 
-        var gradle = java.nio.file.Files.createDirectories(home.resolve("work/build/lib"));
-        java.nio.file.Files.writeString(gradle.resolve("build.gradle"), "");
-        java.nio.file.Files.writeString(gradle.getParent().resolve("settings.gradle"), "include 'lib'");
-        org.junit.jupiter.api.Assertions.assertEquals(
+        var gradle = Files.createDirectories(home.resolve("work/build/lib"));
+        Files.writeString(gradle.resolve("build.gradle"), "");
+        Files.writeString(gradle.getParent().resolve("settings.gradle"), "include 'lib'");
+        Assertions.assertEquals(
                 gradle.getParent(), RootResolver.javaBuildRoot(gradle, null, home), "the Gradle build's root");
-        org.junit.jupiter.api.Assertions.assertEquals(
-                gradle, RootResolver.javaBuildRoot(gradle, gradle, home), "never above the project");
+        Assertions.assertEquals(gradle, RootResolver.javaBuildRoot(gradle, gradle, home), "never above the project");
 
-        var single = java.nio.file.Files.createDirectories(home.resolve("work/single"));
-        java.nio.file.Files.writeString(single.resolve("pom.xml"), "<project/>");
-        org.junit.jupiter.api.Assertions.assertEquals(single, RootResolver.javaBuildRoot(single, null, home));
+        var single = Files.createDirectories(home.resolve("work/single"));
+        Files.writeString(single.resolve("pom.xml"), "<project/>");
+        Assertions.assertEquals(single, RootResolver.javaBuildRoot(single, null, home));
     }
 
     /**
@@ -395,8 +397,7 @@ class RootResolverTest {
         Path pages = Files.createDirectories(site.resolve("pages"));
         Path about = Files.writeString(pages.resolve("about.html"), "");
         assertEquals(site, RootResolver.siteRoot(blog, post, null, home));
-        assertEquals(
-                com.editora.web.SiteRoots.siteRoot(post, null, home), RootResolver.siteRoot(blog, post, null, home));
+        assertEquals(SiteRoots.siteRoot(post, null, home), RootResolver.siteRoot(blog, post, null, home));
 
         Files.createDirectories(home.resolve(".git")); // a dotfiles repository
         Files.writeString(home.resolve("package.json"), "{}");
@@ -441,27 +442,26 @@ class RootResolverTest {
         assertEquals(project, RootResolver.htmlRoot(project, null), "an untitled page: the project's");
     }
 
-    /** A JS monorepo opened with No Project is one TypeScript server, not one per package (JS review B106). */
+    /** A JS monorepo opened with No Project is one TypeScript server, not one per package. */
     @Test
     void aPackageOfAJsMonorepoIsServedFromTheWorkspaceRoot(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
         Path home = dir.resolve("home");
-        Path repo = java.nio.file.Files.createDirectories(home.resolve("repo/packages/a"));
+        Path repo = Files.createDirectories(home.resolve("repo/packages/a"));
         Path root = home.resolve("repo");
-        java.nio.file.Files.writeString(
-                root.resolve("package.json"), "{ \"private\": true, \"workspaces\": [\"packages/*\"] }");
-        java.nio.file.Files.writeString(repo.resolve("tsconfig.json"), "{}");
+        Files.writeString(root.resolve("package.json"), "{ \"private\": true, \"workspaces\": [\"packages/*\"] }");
+        Files.writeString(repo.resolve("tsconfig.json"), "{}");
         assertEquals(root, RootResolver.typeScriptWorkspaceRoot(repo, null, home));
         // pnpm and a solution-style tsconfig are workspace roots too; the home folder never is
-        Path pnpm = java.nio.file.Files.createDirectories(home.resolve("p/libs/x"));
-        java.nio.file.Files.writeString(home.resolve("p/pnpm-workspace.yaml"), "packages: ['libs/*']\n");
+        Path pnpm = Files.createDirectories(home.resolve("p/libs/x"));
+        Files.writeString(home.resolve("p/pnpm-workspace.yaml"), "packages: ['libs/*']\n");
         assertEquals(home.resolve("p"), RootResolver.typeScriptWorkspaceRoot(pnpm, null, home));
-        Path refs = java.nio.file.Files.createDirectories(home.resolve("s/apps/web"));
-        java.nio.file.Files.writeString(
+        Path refs = Files.createDirectories(home.resolve("s/apps/web"));
+        Files.writeString(
                 home.resolve("s/tsconfig.json"), "{ \"files\": [], \"references\": [{ \"path\": \"apps/web\" }] }");
         assertEquals(home.resolve("s"), RootResolver.typeScriptWorkspaceRoot(refs, null, home));
-        java.nio.file.Files.writeString(home.resolve("package.json"), "{ \"workspaces\": [] }");
-        Path lone = java.nio.file.Files.createDirectories(home.resolve("lone"));
+        Files.writeString(home.resolve("package.json"), "{ \"workspaces\": [] }");
+        Path lone = Files.createDirectories(home.resolve("lone"));
         assertEquals(lone, RootResolver.typeScriptWorkspaceRoot(lone, null, home), "not widened to the home folder");
         // never outside the project
         assertEquals(repo, RootResolver.typeScriptWorkspaceRoot(repo, repo, home));

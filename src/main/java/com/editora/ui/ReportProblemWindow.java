@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -25,11 +26,15 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import com.editora.AppInfo;
+import com.editora.config.Settings;
 import com.editora.editor.UiZoom;
+import com.editora.io.StagedExport;
+import com.editora.perf.OffFx;
 import com.editora.plugin.PluginDescriptor;
 import com.editora.plugin.PluginManager;
 import com.editora.report.ProblemReport;
 import com.editora.report.Redactor;
+import com.editora.report.SettingsSummary;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -76,14 +81,14 @@ public final class ReportProblemWindow {
     static ReportProblemWindow forConfigDir(
             Path configDir,
             Supplier<@Nullable PluginManager> plugins,
-            Supplier<com.editora.config.Settings> settings,
+            Supplier<Settings> settings,
             Consumer<String> openUrl) {
         return new ReportProblemWindow(
                 () -> ProblemReport.assemble(
                         Objects.requireNonNull(DebugLog.sessionFile(configDir)),
                         Objects.requireNonNull(DebugLog.previousSessionFile(configDir)),
                         pluginLines(plugins.get()),
-                        com.editora.report.SettingsSummary.of(settings.get()),
+                        SettingsSummary.of(settings.get()),
                         DebugLog.snapshot(),
                         Redactor.forThisMachine()),
                 openUrl);
@@ -167,10 +172,10 @@ public final class ReportProblemWindow {
         Scene scene = new Scene(root, UiZoom.px(820), UiZoom.px(620));
         scene.getStylesheets()
                 .addAll(
-                        com.editora.editor.UiZoom.sheet(ReportProblemWindow.class
+                        UiZoom.sheet(ReportProblemWindow.class
                                 .getResource("/com/editora/styles/app.css")
                                 .toExternalForm()),
-                        com.editora.editor.UiZoom.sheet(ReportProblemWindow.class
+                        UiZoom.sheet(ReportProblemWindow.class
                                 .getResource("/com/editora/styles/syntax.css")
                                 .toExternalForm()));
         stage.setScene(scene);
@@ -251,13 +256,13 @@ public final class ReportProblemWindow {
         chooser.setTitle(tr("report.save"));
         chooser.setInitialFileName(ProblemReport.fileName(LocalDateTime.now()));
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Text", "*.txt"));
-        java.io.File target = chooser.showSaveDialog(stage);
+        File target = chooser.showSaveDialog(stage);
         if (target != null) {
             String text = area.getText();
             // written off the FX thread (PERF-01, Pauta 6.2.0)
-            com.editora.perf.OffFx.run(
+            OffFx.run(
                     "report-save",
-                    () -> com.editora.io.StagedExport.writeString(target.toPath(), text),
+                    () -> StagedExport.writeString(target.toPath(), text),
                     failure -> status.setText(
                             failure == null
                                     ? tr("report.saved", target.toPath().toString())

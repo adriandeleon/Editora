@@ -1,12 +1,16 @@
 package com.editora.editor;
 
+import java.util.Set;
+
 import javafx.scene.layout.AnchorPane;
 
+import com.editora.editops.Abbrev;
 import com.editora.editor.completion.BufferCompletion;
 import com.editora.editor.completion.SnippetTyping;
 import com.editora.editor.lsp.LspEditPlacement;
 import com.editora.editor.undo.CompletionUndoManager;
 import com.editora.snippet.Snippet;
+import com.editora.snippet.TabExpansion;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -61,12 +65,12 @@ final class BufferCompletionHost implements BufferCompletion.Host {
     }
 
     @Override
-    public java.util.Set<Character> lspTriggerChars() {
+    public Set<Character> lspTriggerChars() {
         return b.lspTriggerChars;
     }
 
     @Override
-    public java.util.Set<Character> lspSignatureTriggerChars() {
+    public Set<Character> lspSignatureTriggerChars() {
         return b.lspSignatureTriggerChars;
     }
 
@@ -158,7 +162,7 @@ final class BufferCompletionHost implements BufferCompletion.Host {
     }
 
     @Override
-    public com.editora.snippet.TabExpansion.@Nullable Match snippetTrigger(CodeArea a, boolean tabOnly) {
+    public TabExpansion.@Nullable Match snippetTrigger(CodeArea a, boolean tabOnly) {
         if (tabOnly && !b.snippetKeys.snippetTabExpansion) {
             return null;
         }
@@ -171,7 +175,7 @@ final class BufferCompletionHost implements BufferCompletion.Host {
     }
 
     @Override
-    public com.editora.editops.Abbrev.@Nullable Edit abbrevAtCaret(CodeArea a) {
+    public Abbrev.@Nullable Edit abbrevAtCaret(CodeArea a) {
         if (!b.snippetKeys.abbrevMode
                 || b.snippetKeys.applyingAbbrev
                 || b.hugeFile

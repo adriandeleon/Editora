@@ -1,9 +1,11 @@
 package com.editora.github;
 
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -147,7 +149,7 @@ public final class PrViewed {
         String id = null;
         String oid = "";
         Map<String, String> files = new LinkedHashMap<>();
-        try (com.fasterxml.jackson.core.JsonParser parser = MAPPER.getFactory().createParser(json)) {
+        try (JsonParser parser = MAPPER.getFactory().createParser(json)) {
             while (parser.nextToken() != null) {
                 JsonNode root = MAPPER.readTree(parser);
                 JsonNode pr = (root == null ? MAPPER.missingNode() : root)
@@ -171,7 +173,7 @@ public final class PrViewed {
                     }
                 }
             }
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             // keep what was read
         }
         return id == null ? State.NONE : new State(id, Map.copyOf(files), oid);
@@ -188,7 +190,7 @@ public final class PrViewed {
         }
         try {
             return MAPPER.readTree(json).path("status").asText("");
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return "";
         }
     }
@@ -200,7 +202,7 @@ public final class PrViewed {
         }
         try {
             return MAPPER.readTree(json).path("files").toString();
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return "";
         }
     }

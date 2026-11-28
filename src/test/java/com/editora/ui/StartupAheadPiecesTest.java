@@ -3,16 +3,22 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.editora.config.ConfigManager;
+import com.editora.config.RecentFiles;
 import com.editora.config.Settings;
+import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.UiZoom;
 import com.editora.perf.BlockingSites;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -94,19 +100,19 @@ class StartupAheadPiecesTest {
         LspServerCommands.launchCommandsForAllServers(settings, config);
         assertFalse(heard.isEmpty(), "forgotten: looked up again");
 
-        java.util.concurrent.CountDownLatch never = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch never = new CountDownLatch(1);
         LspServerCommands.refreshOwnCopies(never::countDown);
-        assertFalse(never.await(300, java.util.concurrent.TimeUnit.MILLISECONDS), "nothing changed on disk");
+        assertFalse(never.await(300, TimeUnit.MILLISECONDS), "nothing changed on disk");
     }
 
     @Test
     void theJavaDebugPluginIsLookedUpOnceUntilForgotten(@TempDir Path home) throws Exception {
-        com.editora.dap.DebugAdapterLocator.prepareLocate("", home);
+        DebugAdapterLocator.prepareLocate("", home);
         listen();
-        assertTrue(com.editora.dap.DebugAdapterLocator.locateKept("", home).isEmpty());
+        assertTrue(DebugAdapterLocator.locateKept("", home).isEmpty());
         assertEquals(List.of(), heard);
-        com.editora.dap.DebugAdapterLocator.forgetLocated();
-        assertTrue(com.editora.dap.DebugAdapterLocator.locateKept(null, home).isEmpty());
+        DebugAdapterLocator.forgetLocated();
+        assertTrue(DebugAdapterLocator.locateKept(null, home).isEmpty());
         assertEquals(List.of("java-debug-locate"), heard);
     }
 
@@ -118,7 +124,7 @@ class StartupAheadPiecesTest {
         listen();
         UiZoom.prepare(List.of(sheet), Settings.DEFAULT_UI_ZOOM);
         assertEquals(List.of(), heard, "nothing to make at 100%");
-        UiZoom.prepare(java.util.Arrays.asList(sheet, null), 170);
+        UiZoom.prepare(Arrays.asList(sheet, null), 170);
         int made = heard.size();
         assertTrue(made <= 1, "made once at most (an earlier test may have made it): " + heard);
         UiZoom.prepare(List.of(sheet), 170);
@@ -133,7 +139,7 @@ class StartupAheadPiecesTest {
         Path kept = Files.createDirectories(dir.resolve("kept"));
         Path gone = dir.resolve("gone");
         RecentFilesCheck roots = new RecentFilesCheck(worker::add, Runnable::run, Files::isDirectory);
-        roots.revalidate(java.util.Arrays.asList(kept, gone, null), changed::incrementAndGet);
+        roots.revalidate(Arrays.asList(kept, gone, null), changed::incrementAndGet);
         assertFalse(roots.isMissing(gone), "not checked yet: shown");
         worker.remove().run();
         assertTrue(roots.isMissing(gone));
@@ -158,7 +164,7 @@ class StartupAheadPiecesTest {
         } finally {
             bootstrap.shared().shutdown();
         }
-        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> FirstWindowPrep.step("a failing piece", () -> {
+        Assertions.assertDoesNotThrow(() -> FirstWindowPrep.step("a failing piece", () -> {
             throw new IllegalStateException("broken");
         }));
     }
@@ -169,9 +175,9 @@ class StartupAheadPiecesTest {
                 LspServerCommands.withOwnCopy("xml", "", config, ""),
                 LspServerCommands.withOwnCopy("xml", null, config, null),
                 "null is the same question as blank");
-        com.editora.dap.DebugAdapterLocator.prepareLocate(null, config);
+        DebugAdapterLocator.prepareLocate(null, config);
         listen();
-        com.editora.dap.DebugAdapterLocator.locateKept("", config);
+        DebugAdapterLocator.locateKept("", config);
         assertEquals(List.of(), heard, "a null path was prepared as the blank one");
     }
 
@@ -179,7 +185,7 @@ class StartupAheadPiecesTest {
     void noRecentFilesListIsNothingToCheck() {
         Deque<Runnable> worker = new ArrayDeque<>();
         RecentFilesCheck check = new RecentFilesCheck(worker::add, Runnable::run, p -> false);
-        check.revalidate((com.editora.config.RecentFiles) null, () -> {});
+        check.revalidate((RecentFiles) null, () -> {});
         assertTrue(worker.isEmpty(), "nothing to ask the disk");
     }
 }

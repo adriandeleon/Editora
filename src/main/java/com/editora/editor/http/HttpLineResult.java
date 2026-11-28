@@ -1,6 +1,7 @@
 package com.editora.editor.http;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
@@ -42,7 +43,7 @@ public record HttpLineResult(
                 && line == other.line
                 && anchor.equals(other.anchor)
                 && segments.equals(other.segments)
-                && java.util.Objects.equals(glyphClass, other.glyphClass)
-                && java.util.Objects.equals(tooltip, other.tooltip);
+                && Objects.equals(glyphClass, other.glyphClass)
+                && Objects.equals(tooltip, other.tooltip);
     }
 }

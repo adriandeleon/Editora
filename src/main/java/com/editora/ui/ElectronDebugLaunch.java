@@ -1,14 +1,20 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import com.editora.dap.BrowserLaunch;
 import com.editora.dap.LaunchJson;
+import com.editora.i18n.Messages;
+import com.editora.process.ExecTargets;
 import com.editora.run.ElectronApps;
 import org.jspecify.annotations.Nullable;
 
@@ -40,14 +46,14 @@ final class ElectronDebugLaunch {
     static @Nullable String read(Path file) {
         try {
             return Files.readString(file);
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }
 
     /** The app {@code file} starts, looked for on this machine's disk (off the FX thread). */
     static Optional<ElectronApps.App> appOf(Path file) {
-        if (!com.editora.process.ExecTargets.runsHere(file)) {
+        if (!ExecTargets.runsHere(file)) {
             return Optional.empty(); // Electron needs this machine's display
         }
         String text = read(file);
@@ -64,7 +70,7 @@ final class ElectronDebugLaunch {
             if (app == null || app.isEmpty()) {
                 otherwise.run();
             } else if (notDownloaded(app.get()) != null) {
-                d.host.setStatus(java.util.Objects.requireNonNull(notDownloaded(app.get())));
+                d.host.setStatus(Objects.requireNonNull(notDownloaded(app.get())));
             } else {
                 debug(app.get(), args, d.host.activeBuffer());
             }
@@ -78,7 +84,7 @@ final class ElectronDebugLaunch {
     static @Nullable String notDownloaded(ElectronApps.App app) {
         return app.electron() != null
                 ? null
-                : com.editora.i18n.Messages.tr(
+                : Messages.tr(
                         "status.run.electronNotDownloaded",
                         String.valueOf(app.root().getFileName()));
     }
@@ -126,9 +132,9 @@ final class ElectronDebugLaunch {
 
     /** A port free on this machine's loopback address now. */
     static int freePort() {
-        try (var socket = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             return socket.getLocalPort();
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return 9223; // VS Code's recipe's
         }
     }

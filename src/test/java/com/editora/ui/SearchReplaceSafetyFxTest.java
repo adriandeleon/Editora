@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -68,7 +69,7 @@ class SearchReplaceSafetyFxTest {
         SearchCoordinator.ClosedReplace result = SearchCoordinator.replaceClosedFile(file, QUERY, "new", ignored -> {
             try {
                 Files.writeString(file, "external edit");
-            } catch (java.io.IOException e) {
+            } catch (IOException e) {
                 throw new RuntimeException(e);
             }
         });
@@ -98,7 +99,7 @@ class SearchReplaceSafetyFxTest {
                 SearchCoordinator.replaceClosedFile(file, QUERY, "new", ignored -> {}, () -> {
                     try {
                         Files.writeString(file, "external edit");
-                    } catch (java.io.IOException e) {
+                    } catch (IOException e) {
                         throw new RuntimeException(e);
                     }
                     return true;

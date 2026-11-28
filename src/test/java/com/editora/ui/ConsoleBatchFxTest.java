@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
@@ -195,7 +196,7 @@ class ConsoleBatchFxTest {
     }
 
     private static <P> void assertSameBatchedAsPerLine(
-            java.util.function.Supplier<P> newPanel, String areaField, BiConsumer<P, Out> append) throws Exception {
+            Supplier<P> newPanel, String areaField, BiConsumer<P, Out> append) throws Exception {
         FxTestSupport.runOnFx(() -> {
             P perLine = newPanel.get();
             mixedOutput().forEach(out -> append.accept(perLine, out));

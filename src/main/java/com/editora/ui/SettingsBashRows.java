@@ -2,9 +2,12 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 
 import com.editora.config.Settings;
 import com.editora.lsp.BashIdeConfig;
+import com.editora.lsp.BashLsp;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -145,8 +148,8 @@ final class SettingsBashRows {
             SettingsWindow w,
             SettingsWindow.Card c,
             String key,
-            java.util.function.Predicate<Settings> get,
-            java.util.function.BiConsumer<Settings, Boolean> set,
+            Predicate<Settings> get,
+            BiConsumer<Settings, Boolean> set,
             String words) {
         w.switchRow(c, SettingsWindow.Category.LSP, "lsp.bash." + key, false, get, set, WORDS + words);
     }
@@ -154,11 +157,11 @@ final class SettingsBashRows {
     /**
      * The project line on {@code serverId}'s card: the window's {@link LspCoordinator#projectOverrideNote}, and on
      * the Bash card also which of its rows the project's {@code bashIde} object overrides, and an explainshell
-     * endpoint that is not sent (Bash review A10, B10). Null when there is nothing to say.
+     * endpoint that is not sent. Null when there is nothing to say.
      */
     static @Nullable String projectNote(LspCoordinator lsp, String serverId) {
         String note = lsp.projectOverrideNote(serverId);
-        if (!com.editora.lsp.BashLsp.SERVER_ID.equals(serverId)) {
+        if (!BashLsp.SERVER_ID.equals(serverId)) {
             return note;
         }
         List<String> parts = new ArrayList<>();

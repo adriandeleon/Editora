@@ -1,12 +1,21 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.scene.control.Button;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.HBox;
 
 import com.editora.build.BuildAction;
 import com.editora.build.BuildActionsProvider;
@@ -156,8 +165,7 @@ class BuildActionsTreeFxTest {
     void stopIsDisabledUntilSomethingRuns() throws Exception {
         boolean disabled = FxTestSupport.callOnFx(() -> {
             BuildActionsTree p = new BuildActionsTree();
-            return FxTestSupport.<javafx.scene.control.Button>field(p, "stopButton")
-                    .isDisabled();
+            return FxTestSupport.<Button>field(p, "stopButton").isDisabled();
         });
         assertTrue(disabled, "a fresh window has nothing to stop");
     }
@@ -191,7 +199,7 @@ class BuildActionsTreeFxTest {
         assertEquals(List.of(), ranToggle.get(), "the vanished toggle must not still contribute its argv");
     }
 
-    private static javafx.scene.control.TextField filterOf(BuildActionsTree panel) {
+    private static TextField filterOf(BuildActionsTree panel) {
         return FxTestSupport.field(panel, "filterField");
     }
 
@@ -294,13 +302,13 @@ class BuildActionsTreeFxTest {
         // The panel marks itself editora.ownsKeys, so the global dispatcher hands these chords over —
         // without the panel's own handler they do nothing at all.
         FxTestSupport.runOnFx(() -> treeOf(panel).getSelectionModel().select(0));
-        FxTestSupport.runOnFx(() -> pressCtrl(panel, javafx.scene.input.KeyCode.N));
+        FxTestSupport.runOnFx(() -> pressCtrl(panel, KeyCode.N));
         assertEquals(
                 1,
                 (int) FxTestSupport.callOnFx(
                         () -> treeOf(panel).getSelectionModel().getSelectedIndex()),
                 "C-n moves down");
-        FxTestSupport.runOnFx(() -> pressCtrl(panel, javafx.scene.input.KeyCode.P));
+        FxTestSupport.runOnFx(() -> pressCtrl(panel, KeyCode.P));
         assertEquals(
                 0,
                 (int) FxTestSupport.callOnFx(
@@ -309,10 +317,8 @@ class BuildActionsTreeFxTest {
     }
 
     /** Fires a Ctrl+&lt;code&gt; KEY_PRESSED at the panel's tree, as the scene would. */
-    private static void pressCtrl(BuildActionsTree panel, javafx.scene.input.KeyCode code) {
-        treeOf(panel)
-                .fireEvent(new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, true, false, false));
+    private static void pressCtrl(BuildActionsTree panel, KeyCode code) {
+        treeOf(panel).fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, true, false, false));
     }
 
     @Test
@@ -411,7 +417,7 @@ class BuildActionsTreeFxTest {
     void aTriStateToggleCyclesThroughMinusPBang() throws Exception {
         BuildAction.Toggle dev =
                 new BuildAction.Toggle("dev", "dev", "(active unless another profile is)", true, false);
-        java.util.Set<String> shared = new java.util.LinkedHashSet<>();
+        Set<String> shared = new LinkedHashSet<>();
         BuildActionsTree panel = FxTestSupport.callOnFx(() -> {
             BuildActionsTree p = new BuildActionsTree();
             p.setActiveToggles(shared);
@@ -420,27 +426,26 @@ class BuildActionsTreeFxTest {
         });
         assertEquals(BuildActionsTree.ToggleState.OFF, BuildActionsTree.stateOf(shared, dev));
         FxTestSupport.call(panel, "cycle", new Class<?>[] {BuildAction.Toggle.class}, dev);
-        assertEquals(java.util.Set.of("dev"), shared);
+        assertEquals(Set.of("dev"), shared);
         assertEquals(BuildActionsTree.ToggleState.ON, BuildActionsTree.stateOf(shared, dev));
         FxTestSupport.call(panel, "cycle", new Class<?>[] {BuildAction.Toggle.class}, dev);
-        assertEquals(java.util.Set.of("!dev"), shared, "Maven's own spelling of a deactivated profile");
+        assertEquals(Set.of("!dev"), shared, "Maven's own spelling of a deactivated profile");
         assertEquals(BuildActionsTree.ToggleState.EXPLICIT_OFF, BuildActionsTree.stateOf(shared, dev));
         FxTestSupport.call(panel, "cycle", new Class<?>[] {BuildAction.Toggle.class}, dev);
-        assertEquals(java.util.Set.of(), shared);
+        assertEquals(Set.of(), shared);
 
         BuildAction.Toggle plain = new BuildAction.Toggle("dist", "dist");
         FxTestSupport.call(panel, "cycle", new Class<?>[] {BuildAction.Toggle.class}, plain);
         FxTestSupport.call(panel, "cycle", new Class<?>[] {BuildAction.Toggle.class}, plain);
-        assertEquals(java.util.Set.of(), shared, "a two-state toggle has no third state");
+        assertEquals(Set.of(), shared, "a two-state toggle has no third state");
     }
 
     @Test
     void theProjectsSectionListsRootsAndSelectingOneCallsBack() throws Exception {
-        java.nio.file.Path project =
-                java.nio.file.Path.of("/x").toAbsolutePath().normalize().resolve("ws");
-        java.nio.file.Path backend = project.resolve("backend");
-        java.nio.file.Path billing = project.resolve("services").resolve("billing");
-        AtomicReference<java.nio.file.Path> picked = new AtomicReference<>();
+        Path project = Path.of("/x").toAbsolutePath().normalize().resolve("ws");
+        Path backend = project.resolve("backend");
+        Path billing = project.resolve("services").resolve("billing");
+        AtomicReference<Path> picked = new AtomicReference<>();
         BuildActionsTree panel = FxTestSupport.callOnFx(() -> {
             BuildActionsTree p = new BuildActionsTree();
             p.setOnSelectProject(picked::set);
@@ -460,18 +465,14 @@ class BuildActionsTreeFxTest {
         assertEquals("ws", BuildActionsTree.displayName(project, project));
         FxTestSupport.runOnFx(() -> tree.getSelectionModel()
                 .select(tree.getRoot().getChildren().get(0).getChildren().get(0)));
-        assertTrue(
-                FxTestSupport.<javafx.scene.control.Button>field(panel, "runButton")
-                        .isDisabled(),
-                "Run needs a task row");
+        assertTrue(FxTestSupport.<Button>field(panel, "runButton").isDisabled(), "Run needs a task row");
         FxTestSupport.invoke(panel, "runSelected");
         assertEquals(backend, picked.get(), "Enter / double-click on a project row switches the root");
     }
 
     @Test
     void theHeaderShowsTheRootAndItsTrustWithRevoke() throws Exception {
-        java.nio.file.Path root =
-                java.nio.file.Path.of("/x").toAbsolutePath().normalize().resolve("repo");
+        Path root = Path.of("/x").toAbsolutePath().normalize().resolve("repo");
         AtomicReference<Boolean> revoked = new AtomicReference<>(false);
         BuildActionsTree panel = FxTestSupport.callOnFx(() -> {
             BuildActionsTree p = new BuildActionsTree();
@@ -479,9 +480,9 @@ class BuildActionsTreeFxTest {
             p.setHeader(root, root, BuildActionsTree.TrustState.TRUSTED);
             return p;
         });
-        javafx.scene.control.Label pill = FxTestSupport.field(panel, "trustPill");
-        javafx.scene.control.Hyperlink revoke = FxTestSupport.field(panel, "revokeLink");
-        javafx.scene.control.Label rootLabel = FxTestSupport.field(panel, "rootLabel");
+        Label pill = FxTestSupport.field(panel, "trustPill");
+        Hyperlink revoke = FxTestSupport.field(panel, "revokeLink");
+        Label rootLabel = FxTestSupport.field(panel, "rootLabel");
         assertEquals(tr("buildtree.trusted"), pill.getText());
         assertEquals(tr("buildtree.root", "repo"), rootLabel.getText());
         assertTrue(revoke.isVisible());
@@ -494,7 +495,6 @@ class BuildActionsTreeFxTest {
         FxTestSupport.runOnFx(() -> panel.setHeader(root, root, BuildActionsTree.TrustState.NOT_GATED));
         assertFalse(pill.isVisible(), "npm and friends are not gated: no pill");
         FxTestSupport.runOnFx(() -> panel.setHeader(null, null, BuildActionsTree.TrustState.NOT_GATED));
-        assertFalse(
-                FxTestSupport.<javafx.scene.layout.HBox>field(panel, "header").isVisible());
+        assertFalse(FxTestSupport.<HBox>field(panel, "header").isVisible());
     }
 }

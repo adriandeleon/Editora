@@ -1,5 +1,8 @@
 package com.editora.editor;
 
+import java.util.Collections;
+import java.util.List;
+
 import javafx.application.Platform;
 
 import com.editora.editor.todo.TodoMark;
@@ -52,13 +55,13 @@ final class BufferTodos {
         }
         long gen = ++todoGen; // any newer pulse (or dispose) supersedes an in-flight scan
         if (!todoEnabled || todoMatcher == null || b.largeFile) {
-            applyTodoMarks(java.util.List.of());
+            applyTodoMarks(List.of());
             return;
         }
         TodoMatcher matcher = todoMatcher; // may be reassigned on the FX thread; capture the current one
-        DocumentText document = b.documentText(); // O(1); its text is built on the pool (perf review 2026-11-23 E2)
+        DocumentText document = b.documentText(); // O(1); its text is built on the pool
         EditorBuffer.HIGHLIGHT_POOL.execute(() -> {
-            java.util.List<TodoMark> marks;
+            List<TodoMark> marks;
             try {
                 marks = matcher.match(document.text());
             } catch (RuntimeException e) {
@@ -75,10 +78,10 @@ final class BufferTodos {
 
     /** Pushes a scan result to the overlay, the stripe and the minimap; the first non-empty one attaches the
      *  overlay and the stripe (an empty result for a buffer that never had them leaves them unbuilt). */
-    private void applyTodoMarks(java.util.List<TodoMark> marks) {
+    private void applyTodoMarks(List<TodoMark> marks) {
         if (marks.equals(todoMarks)) {
             // The same marks (a mark is a value: offsets, line and line text): an edit away from every TODO, or
-            // one that moved none of them. Nothing to lay out, repaint or refresh (perf review 2026-11-23 E8).
+            // one that moved none of them. Nothing to lay out, repaint or refresh.
             return;
         }
         if (!marks.isEmpty() || b.todoOverlay != null) {
@@ -88,25 +91,25 @@ final class BufferTodos {
             b.todoStripe().setMarks(marks);
         }
         b.minimap.setTodoMarks(marks);
-        todoMarks = java.util.Collections.unmodifiableList(marks);
+        todoMarks = Collections.unmodifiableList(marks);
         if (onTodoMarksChanged != null) {
             onTodoMarksChanged.run();
         }
     }
 
     /** The last applied TODO/highlight marks (empty when off, unscanned, or a huge file). */
-    java.util.List<TodoMark> todoMarks = java.util.List.of();
+    List<TodoMark> todoMarks = List.of();
 
     private @Nullable Runnable onTodoMarksChanged;
 
     /** The TODO/highlight marks currently shown in this buffer (read-only; empty when the highlight is off). */
-    java.util.List<TodoMark> todoMarks() {
+    List<TodoMark> todoMarks() {
         return todoMarks;
     }
 
     /** Called on the FX thread when a TODO re-scan of this buffer (on load, after debounced edits, and when the
      *  patterns or the on/off setting change) found marks other than those shown; an unchanged result is not
-     *  pushed anywhere (perf review 2026-11-23 E8). */
+     *  pushed anywhere. */
     void setOnTodoMarksChanged(Runnable callback) {
         this.onTodoMarksChanged = callback;
     }
@@ -128,7 +131,7 @@ final class BufferTodos {
         if (todoMatcher == null || !todoEnabled || b.largeFile) {
             return false;
         }
-        java.util.List<TodoMark> marks = todoMatcher.match(b.documentTextSnapshot());
+        List<TodoMark> marks = todoMatcher.match(b.documentTextSnapshot());
         if (marks.isEmpty()) {
             return false;
         }

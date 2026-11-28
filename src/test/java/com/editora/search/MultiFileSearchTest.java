@@ -1,7 +1,9 @@
 package com.editora.search;
 
+import java.lang.management.ManagementFactory;
 import java.util.List;
 
+import com.sun.management.ThreadMXBean;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,7 +51,7 @@ class MultiFileSearchTest {
 
     @Test
     void denseSingleLineStopsAllocationAtTheRequestedLimitAndHonorsCancellation() {
-        var bean = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        var bean = (ThreadMXBean) ManagementFactory.getThreadMXBean();
         bean.setThreadAllocatedMemoryEnabled(true);
         String text = "x".repeat(500_000);
         long before = bean.getThreadAllocatedBytes(Thread.currentThread().threadId());

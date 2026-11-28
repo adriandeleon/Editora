@@ -14,6 +14,7 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
@@ -87,7 +88,7 @@ final class StepFiltersEditor {
                 list,
                 ListRowCommands.buttonRow(list, ListRowCommands.OPEN, edit, null),
                 ListRowCommands.copyRow(list, () -> ListRowCommands.selectedText(list, StepFilter::getPattern)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(ListRowCommands.buttonRow(list, ListRowCommands.REMOVE, remove, null)));
         for (Button b : List.of(add, edit, remove)) {
             b.setMaxWidth(Double.MAX_VALUE);

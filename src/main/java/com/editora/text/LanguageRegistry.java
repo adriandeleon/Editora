@@ -1,7 +1,13 @@
 package com.editora.text;
 
+import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Supplier;
+
+import com.editora.logviewer.LogFileNames;
 
 /**
  * Resolves a file name to a short language identifier. Syntax highlighting itself is handled by
@@ -25,7 +31,7 @@ public final class LanguageRegistry {
             Map.entry("pom", "xml"),
             Map.entry("rss", "xml"),
             Map.entry("wsdl", "xml"),
-            // XML dialects, so they reach the XML grammar and server (XML review A8): DTDs and their entity and
+            // XML dialects, so they reach the XML grammar and server: DTDs and their entity and
             // module files (lemminx tells a DTD by its URI), RELAX NG, XSLT-FO, XSpec and Schematron, MSBuild and
             // NuGet project files, .NET resources and XAML, XLIFF, property lists, Mozilla XUL, KML and GPX, JSP
             // tag libraries, Java Web Start, XMI and DITA. A go.mod is not a DTD module: see forFileName.
@@ -58,7 +64,7 @@ public final class LanguageRegistry {
             Map.entry("html", "html"),
             Map.entry("htm", "html"),
             Map.entry("xhtml", "html"),
-            // HTML templates (HTML review C7): the HTML grammar and Editora's tag features, never the HTML server
+            // HTML templates: the HTML grammar and Editora's tag features, never the HTML server
             // (the template syntax would come back as errors and formatting edits); Handlebars, which the server
             // serves too, under its own id. A name like config.yaml.j2 is the inner file's language: see forFileName.
             Map.entry("erb", HtmlElements.TEMPLATE_LANGUAGE),
@@ -114,7 +120,7 @@ public final class LanguageRegistry {
             Map.entry("json", "json"),
             Map.entry("ipynb", "json"), // Jupyter notebooks: JSON until there is a notebook view
             Map.entry("jsonc", "json"),
-            Map.entry("code-workspace", "json"), // VS Code workspace files: JSONC (JS review A102)
+            Map.entry("code-workspace", "json"), // VS Code workspace files: JSONC
             Map.entry("json5", "json"),
             // JSON Lines / NDJSON: a JSON value per line (logs, datasets) — its own language, as the JSON server
             // and a whole-document parse would call every line after the first an error.
@@ -268,7 +274,7 @@ public final class LanguageRegistry {
             return special;
         }
         // Rotated and extensionless logs (app.log.1, access_log, syslog): the extension is a number or absent.
-        if (com.editora.logviewer.LogFileNames.isLog(base)) {
+        if (LogFileNames.isLog(base)) {
             return "log";
         }
         int dot = base.lastIndexOf('.');
@@ -326,10 +332,9 @@ public final class LanguageRegistry {
     /**
      * Extensions XML shares with other formats: a DTD module and a Modula-2 module ({@code .mod}), Schematron and a
      * KiCad schematic ({@code .sch}), MSBuild and Java/INI-style properties ({@code .props}, {@code .targets}),
-     * XSL-FO and other {@code .fo} files. Such a file is XML only when its text says so (XML review 2 C13).
+     * XSL-FO and other {@code .fo} files. Such a file is XML only when its text says so.
      */
-    private static final java.util.Set<String> SNIFFED_XML_EXTENSIONS =
-            java.util.Set.of("mod", "sch", "props", "targets", "fo");
+    private static final Set<String> SNIFFED_XML_EXTENSIONS = Set.of("mod", "sch", "props", "targets", "fo");
 
     /**
      * The language a buffer for {@code file}, now in {@code current}, moves to once its text starts with
@@ -337,8 +342,8 @@ public final class LanguageRegistry {
      * {@link #sniffXml}. Any other language (the user's pick, a shebang's) is kept.
      */
     public static @org.jspecify.annotations.Nullable String sniffedXmlLanguage(
-            java.nio.file.Path file, String current, java.util.function.Supplier<String> head) {
-        java.nio.file.Path name = file.getFileName();
+            Path file, String current, Supplier<String> head) {
+        Path name = file.getFileName();
         if (!(PLAINTEXT.equals(current) || "xml".equals(current)) || name == null || !xmlBySniff(name.toString())) {
             return null; // read only for these few extensions: this runs after every settled edit
         }
@@ -372,15 +377,15 @@ public final class LanguageRegistry {
     }
 
     /** Every language name an extension maps to (not the file-name rules of {@link ConfigFileType}). */
-    public static java.util.Set<String> names() {
-        java.util.Set<String> names = new java.util.TreeSet<>(BY_EXTENSION.values());
+    public static Set<String> names() {
+        Set<String> names = new TreeSet<>(BY_EXTENSION.values());
         names.add("shell");
         return names;
     }
 
     /** Every extension mapped to a language (lower case, no dot), the shell ones included. */
-    public static java.util.Set<String> extensions() {
-        java.util.Set<String> all = new java.util.TreeSet<>(BY_EXTENSION.keySet());
+    public static Set<String> extensions() {
+        Set<String> all = new TreeSet<>(BY_EXTENSION.keySet());
         all.addAll(ShellFiles.EXTENSIONS);
         return all;
     }

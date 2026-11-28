@@ -1,10 +1,17 @@
 package com.editora.editor;
 
+import java.io.File;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
+import javafx.scene.image.Image;
 import javafx.scene.input.DragEvent;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.TransferMode;
 
+import com.editora.markdown.MarkdownImagePaste;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -18,8 +25,8 @@ final class ImageDrop {
     private final BooleanSupplier eligible;
     private final BooleanSupplier markdownLinks;
     private final BiConsumer<CodeArea, DragEvent> caretToDrop;
-    private java.util.function.@Nullable Consumer<java.util.List<java.io.File>> imageDropHandler;
-    private java.util.function.@Nullable BiConsumer<javafx.scene.image.Image, String> webImageDropHandler;
+    private java.util.function.@Nullable Consumer<List<File>> imageDropHandler;
+    private java.util.function.@Nullable BiConsumer<Image, String> webImageDropHandler;
 
     /** @param eligible whether a drop is accepted right now (a Markdown/Typst buffer that is editable)
      *  @param markdownLinks whether a dropped hyperlink becomes a Markdown link (a Markdown buffer)
@@ -31,26 +38,25 @@ final class ImageDrop {
     }
 
     /** The handler for image files dropped onto the buffer; null disables the drop affordance. */
-    void setImageDropHandler(java.util.function.Consumer<java.util.List<java.io.File>> handler) {
+    void setImageDropHandler(Consumer<List<File>> handler) {
         this.imageDropHandler = handler;
     }
 
     /** The handler for a raw image (or image URL) dragged from a web browser; null disables it. */
-    void setWebImageDropHandler(java.util.function.BiConsumer<javafx.scene.image.Image, String> handler) {
+    void setWebImageDropHandler(BiConsumer<Image, String> handler) {
         this.webImageDropHandler = handler;
     }
 
     /** The Markdown link for a dragged hyperlink that is not an image, or null. Typst has its own link form. */
-    private @Nullable String link(javafx.scene.input.Dragboard db) {
+    private @Nullable String link(Dragboard db) {
         return markdownLinks.getAsBoolean()
-                ? com.editora.markdown.MarkdownImagePaste.linkFromDrag(
-                        db.hasUrl() ? db.getUrl() : null, db.hasHtml() ? db.getHtml() : null)
+                ? MarkdownImagePaste.linkFromDrag(db.hasUrl() ? db.getUrl() : null, db.hasHtml() ? db.getHtml() : null)
                 : null;
     }
 
     /** The image URL a browser drag carries (its URL, an {@code <img src>} in the HTML, or an image string). */
-    private static @Nullable String webImageUrl(javafx.scene.input.Dragboard db) {
-        return com.editora.markdown.MarkdownImagePaste.imageUrlFromDrag(
+    private static @Nullable String webImageUrl(Dragboard db) {
+        return MarkdownImagePaste.imageUrlFromDrag(
                 db.hasUrl() ? db.getUrl() : null,
                 db.hasHtml() ? db.getHtml() : null,
                 db.hasString() ? db.getString() : null);
@@ -61,26 +67,26 @@ final class ImageDrop {
      * image <em>files</em> from the OS, and a raw image / image URL dragged from a web browser.
      */
     void install(CodeArea a) {
-        a.addEventHandler(javafx.scene.input.DragEvent.DRAG_OVER, e -> {
+        a.addEventHandler(DragEvent.DRAG_OVER, e -> {
             if (!eligible.getAsBoolean()) {
                 return;
             }
-            javafx.scene.input.Dragboard db = e.getDragboard();
+            Dragboard db = e.getDragboard();
             boolean file = imageDropHandler != null && db.hasFiles() && hasImageFile(db.getFiles());
             boolean web = webImageDropHandler != null && (db.hasImage() || webImageUrl(db) != null);
             if (file || web || link(db) != null) {
-                e.acceptTransferModes(javafx.scene.input.TransferMode.COPY);
+                e.acceptTransferModes(TransferMode.COPY);
                 e.consume();
             }
         });
-        a.addEventHandler(javafx.scene.input.DragEvent.DRAG_DROPPED, e -> {
+        a.addEventHandler(DragEvent.DRAG_DROPPED, e -> {
             if (!eligible.getAsBoolean()) {
                 return;
             }
-            javafx.scene.input.Dragboard db = e.getDragboard();
+            Dragboard db = e.getDragboard();
             // Prefer real image files (self-contained copy); fall back to a browser image (download/encode).
             if (imageDropHandler != null && db.hasFiles()) {
-                java.util.List<java.io.File> images =
+                List<File> images =
                         db.getFiles().stream().filter(ImageDrop::isImageFile).toList();
                 if (!images.isEmpty()) {
                     caretToDrop.accept(a, e);
@@ -92,7 +98,7 @@ final class ImageDrop {
             }
             if (webImageDropHandler != null) {
                 String url = webImageUrl(db);
-                javafx.scene.image.Image img = db.hasImage() ? db.getImage() : null;
+                Image img = db.hasImage() ? db.getImage() : null;
                 if (url != null || img != null) {
                     caretToDrop.accept(a, e);
                     webImageDropHandler.accept(img, url);
@@ -113,11 +119,11 @@ final class ImageDrop {
         });
     }
 
-    private static boolean hasImageFile(java.util.List<java.io.File> files) {
+    private static boolean hasImageFile(List<File> files) {
         return files.stream().anyMatch(ImageDrop::isImageFile);
     }
 
-    private static boolean isImageFile(java.io.File f) {
-        return com.editora.markdown.MarkdownImagePaste.isImageFileName(f.getName());
+    private static boolean isImageFile(File f) {
+        return MarkdownImagePaste.isImageFileName(f.getName());
     }
 }

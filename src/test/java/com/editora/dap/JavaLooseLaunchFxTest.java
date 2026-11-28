@@ -1,25 +1,33 @@
 package com.editora.dap;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 import javafx.application.Platform;
 
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.editora.run.StackTraceLinks;
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.testfx.api.FxToolkit;
 
@@ -38,7 +46,7 @@ class JavaLooseLaunchFxTest {
     @BeforeAll
     static void bootToolkit() throws Exception {
         FxToolkit.registerPrimaryStage();
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     @TempDir
@@ -51,7 +59,7 @@ class JavaLooseLaunchFxTest {
     private final List<String> errors = new CopyOnWriteArrayList<>();
     private final List<String> console = new CopyOnWriteArrayList<>();
     private final List<ExecuteCommandParams> commands = new CopyOnWriteArrayList<>();
-    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new java.util.HashMap<>();
+    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new HashMap<>();
 
     private final DapManager.MainClassPicker noPicker = (options, chosen) -> {
         errors.add("the main-class picker was shown with " + options.size() + " options");
@@ -173,8 +181,8 @@ class JavaLooseLaunchFxTest {
                 .toString();
     }
 
-    private static void awaitTrue(java.util.function.BooleanSupplier condition, String what) throws Exception {
-        com.editora.testkit.Await.until(condition, "until " + what, java.time.Duration.ofSeconds(30));
+    private static void awaitTrue(BooleanSupplier condition, String what) throws Exception {
+        Await.until(condition, "until " + what, Duration.ofSeconds(30));
     }
 
     /** The session's class folder holds the class file of {@code fqn}. */
@@ -325,7 +333,7 @@ class JavaLooseLaunchFxTest {
 
     /**
      * A class file in jdtls's output is no reason to launch it: jdtls built that output once, at import, and every
-     * later launch ran the code as it was then (review 2, A101). With no build for this launch, the file is compiled.
+     * later launch ran the code as it was then. With no build for this launch, the file is compiled.
      */
     @Test
     void anOldClassInJdtlsOutputIsNeverLaunchedWithoutABuild() throws Exception {
@@ -376,8 +384,7 @@ class JavaLooseLaunchFxTest {
         String report = String.join("", console);
         assertTrue(report.contains("stderr:"), "as error output: " + console);
         assertTrue(report.contains(file + ":3: error"), "javac's file:line is in the console: " + report);
-        assertTrue(
-                com.editora.run.StackTraceLinks.parse(file + ":3: error: incompatible types") != null, "and is a link");
+        assertTrue(StackTraceLinks.parse(file + ":3: error: incompatible types") != null, "and is a link");
         assertTrue(errors.get(0).contains("Broken.java"), errors.toString());
         assertFalse(errors.get(0).contains("incompatible"), "the status line says where, not the whole report");
     }
@@ -457,11 +464,11 @@ class JavaLooseLaunchFxTest {
     /**
      * java-debug's {@code exited} carries 0 whatever the program exited with, and the program is a child of
      * jdtls. With the program console off it is now started through a wrapper that records its real code: the
-     * console says "exited with 3" for {@code System.exit(3)} (follow-up to review A10). The arguments reach the
+     * console says "exited with 3" for {@code System.exit(3)}. The arguments reach the
      * program untouched, and the runtime version is read from the real java, never through the wrapper.
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS)
     void theRealExitCodeIsReportedWhenTheAdapterStartsTheProgram() throws Exception {
         Path folder = Files.createDirectories(dir.resolve("wrapped"));
         Path file = folder.resolve("Quit.java");
@@ -486,7 +493,7 @@ class JavaLooseLaunchFxTest {
         Process p = new ProcessBuilder(wrapper, "-cp", classes, "Quit", "a b", "\"q\"", "$HOME", "ünï", "")
                 .redirectErrorStream(true)
                 .start();
-        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertEquals(3, p.waitFor(), "the wrapper exits as the program did");
         assertEquals("a b|\"q\"|$HOME|ünï|\n", out, "every argument as it was given");
         lastSession.exited(0);

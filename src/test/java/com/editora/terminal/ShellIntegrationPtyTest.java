@@ -3,10 +3,12 @@ package com.editora.terminal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import com.editora.testkit.Await;
 import com.pty4j.PtyProcessBuilder;
@@ -192,8 +194,8 @@ class ShellIntegrationPtyTest {
         return major > 4 || (major == 4 && Integer.parseInt(v[1]) >= 4);
     }
 
-    private void await(String what, java.util.function.BooleanSupplier done) throws InterruptedException {
-        Await.holdsWithin(done, java.time.Duration.ofSeconds(20));
+    private void await(String what, BooleanSupplier done) throws InterruptedException {
+        Await.holdsWithin(done, Duration.ofSeconds(20));
         assertTrue(done.getAsBoolean(), () -> "timed out waiting for " + what + ": " + events);
     }
 }

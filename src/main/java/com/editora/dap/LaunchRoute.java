@@ -1,10 +1,13 @@
 package com.editora.dap;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.editora.config.RunConfiguration;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -226,7 +229,7 @@ public final class LaunchRoute {
      * the {@code script} and its {@code args}.
      */
     public static List<String> rdbgTail(Map<String, Object> body) {
-        List<String> out = new java.util.ArrayList<>(List.of("--"));
+        List<String> out = new ArrayList<>(List.of("--"));
         String command = text(body.get("command")).strip();
         List<String> words = command.isEmpty() ? List.of("ruby") : List.of(command.split("\\s+"));
         if (Boolean.TRUE.equals(body.get("useBundler")) && !"bundle".equals(words.getFirst())) {
@@ -402,9 +405,8 @@ public final class LaunchRoute {
     }
 
     /** A {@code java} configuration as a run configuration: its arguments quoted, its environment as pairs. */
-    public static com.editora.config.RunConfiguration javaRunConfiguration(
-            String name, Map<String, Object> body, java.nio.file.Path workspace) {
-        return new com.editora.config.RunConfiguration(
+    public static RunConfiguration javaRunConfiguration(String name, Map<String, Object> body, Path workspace) {
+        return new RunConfiguration(
                 "launch.json: " + name,
                 "java",
                 "",
@@ -428,7 +430,7 @@ public final class LaunchRoute {
             return s;
         }
         if (value instanceof List<?> l) {
-            List<String> out = new java.util.ArrayList<>();
+            List<String> out = new ArrayList<>();
             l.forEach(w -> out.add(LaunchJson.shellQuote(String.valueOf(w))));
             return String.join(" ", out);
         }
@@ -436,15 +438,15 @@ public final class LaunchRoute {
     }
 
     private static String pairs(Map<String, String> env) {
-        List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         env.forEach((k, v) -> out.add(k + "=" + LaunchJson.shellQuote(v)));
         return String.join(" ", out);
     }
 
     /** The JDK folder of {@code javaExec} ({@code /jdk/bin/java} → {@code /jdk}). */
     private static String javaHomeOf(String javaExec) {
-        java.nio.file.Path bin = java.nio.file.Path.of(javaExec).getParent();
-        java.nio.file.Path home = bin == null ? null : bin.getParent();
+        Path bin = Path.of(javaExec).getParent();
+        Path home = bin == null ? null : bin.getParent();
         return home == null ? "" : home.toString();
     }
 }

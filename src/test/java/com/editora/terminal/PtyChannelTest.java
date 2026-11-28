@@ -1,12 +1,18 @@
 package com.editora.terminal;
 
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.editora.process.PosixShell;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -39,7 +45,7 @@ class PtyChannelTest {
                 while ((n = channel.output().read(buf)) > 0) {
                     seen.append(new String(buf, 0, n, StandardCharsets.UTF_8));
                 }
-            } catch (java.io.IOException ended) {
+            } catch (IOException ended) {
                 // closed
             }
         });
@@ -65,8 +71,8 @@ class PtyChannelTest {
         // A container keeps a shell whose exec client went, so a quit must not exit before the hang-up is sent.
         CompletableFuture<Long> hungUp = new CompletableFuture<>();
         CompletableFuture<Long> recorded = new CompletableFuture<>();
-        java.util.concurrent.CountDownLatch hangingUp = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch answer = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch hangingUp = new CountDownLatch(1);
+        CountDownLatch answer = new CountDownLatch(1);
         var env = new HashMap<>(System.getenv());
         env.put("SHELL", "/bin/sh");
         PtyChannel channel = PtyChannel.start(
@@ -90,23 +96,22 @@ class PtyChannelTest {
                 });
         Thread.ofVirtual().start(() -> {
             try {
-                channel.output().transferTo(java.io.OutputStream.nullOutputStream());
-            } catch (java.io.IOException ended) {
+                channel.output().transferTo(OutputStream.nullOutputStream());
+            } catch (IOException ended) {
                 // closed
             }
         });
         var shell = channel.shell();
         try {
-            Await.holdsWithin(
-                    () -> com.editora.process.ProcessRegistry.isTracked(shell), java.time.Duration.ofSeconds(20));
-            assertTrue(com.editora.process.ProcessRegistry.isTracked(shell), "tracked once its pid is known");
+            Await.holdsWithin(() -> ProcessRegistry.isTracked(shell), Duration.ofSeconds(20));
+            assertTrue(ProcessRegistry.isTracked(shell), "tracked once its pid is known");
             assertEquals(channel.pid(), recorded.get(10, TimeUnit.SECONDS), "and recorded for a crash-time reap");
 
             channel.close(); // the window closing: the hang-up starts on its own thread
             // The hang-up finishes only once the hook below is waiting for it (or has returned without, which fails).
             Thread hook = Thread.currentThread();
-            java.util.concurrent.atomic.AtomicBoolean signalling = new java.util.concurrent.atomic.AtomicBoolean();
-            java.util.concurrent.atomic.AtomicBoolean returned = new java.util.concurrent.atomic.AtomicBoolean();
+            AtomicBoolean signalling = new AtomicBoolean();
+            AtomicBoolean returned = new AtomicBoolean();
             Thread answerer = Thread.ofVirtual().start(() -> {
                 try {
                     hangingUp.await();
@@ -132,17 +137,17 @@ class PtyChannelTest {
         }
     }
 
-    private static void type(PtyChannel channel, String text) throws java.io.IOException {
+    private static void type(PtyChannel channel, String text) throws IOException {
         channel.input().write(text.getBytes(StandardCharsets.UTF_8));
         channel.input().flush();
     }
 
     private static void await(StringBuffer seen, String needle) throws InterruptedException {
-        Await.holdsWithin(() -> seen.toString().contains(needle), java.time.Duration.ofSeconds(20));
+        Await.holdsWithin(() -> seen.toString().contains(needle), Duration.ofSeconds(20));
         assertTrue(seen.toString().contains(needle), () -> "\"" + needle + "\" in: [" + seen + "]");
     }
 
     private static boolean waitForEnd(PtyChannel channel) throws InterruptedException {
-        return Await.holdsWithin(() -> !channel.isOpen(), java.time.Duration.ofSeconds(10));
+        return Await.holdsWithin(() -> !channel.isOpen(), Duration.ofSeconds(10));
     }
 }

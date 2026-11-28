@@ -3,9 +3,13 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import com.editora.dap.DapManager;
+import com.editora.run.DenoRun;
+import com.editora.run.NodeRunPlan;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -70,8 +74,7 @@ final class NodeDebugConfigs {
         return -1;
     }
 
-    private static final java.util.regex.Pattern SCRIPT =
-            java.util.regex.Pattern.compile(".*\\.(?:[cm]?[jt]s|[jt]sx)$", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final Pattern SCRIPT = Pattern.compile(".*\\.(?:[cm]?[jt]s|[jt]sx)$", Pattern.CASE_INSENSITIVE);
 
     private static String stem(String path) {
         String name = path.replace('\\', '/');
@@ -86,9 +89,7 @@ final class NodeDebugConfigs {
      */
     static boolean nodeRuns(NodeRunLauncher.Ready ready, Path file) {
         List<String> argv = ready.plan().argv();
-        return ready.target().equals(file.toString())
-                && !argv.isEmpty()
-                && !com.editora.run.DenoRun.isDeno(argv.getFirst());
+        return ready.target().equals(file.toString()) && !argv.isEmpty() && !DenoRun.isDeno(argv.getFirst());
     }
 
     /**
@@ -101,11 +102,11 @@ final class NodeDebugConfigs {
             return false;
         }
         String exe = runtime.get(0);
-        if (com.editora.run.NodeRunPlan.isNodeName(exe) || com.editora.run.DenoRun.isDeno(exe)) {
+        if (NodeRunPlan.isNodeName(exe) || DenoRun.isDeno(exe)) {
             return true;
         }
         String name = exe.replace('\\', '/');
-        name = name.substring(name.lastIndexOf('/') + 1).toLowerCase(java.util.Locale.ROOT);
+        name = name.substring(name.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
         name = name.replaceFirst("\\.(cmd|exe|ps1)$", "");
         return name.equals("tsx") || name.equals("ts-node") || name.equals("ts-node-esm");
     }

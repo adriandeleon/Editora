@@ -1,9 +1,11 @@
 package com.editora.ui;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.dap.DapModels;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -51,7 +53,7 @@ class LowLevelViewsTextTest {
 
     @Test
     void memoryReadsAsHexEditorRows() {
-        byte[] data = "Hello, world!\n\0\u0001ABC".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        byte[] data = "Hello, world!\n\0\u0001ABC".getBytes(StandardCharsets.ISO_8859_1);
         List<String> rows = DebugMemoryView.rows("0x7ffc0a10", data, 3);
         assertEquals(2, rows.size());
         assertEquals("0x00007ffc0a10  48 65 6c 6c 6f 2c 20 77  6f 72 6c 64 21 0a 00 01  Hello, world!...", rows.get(0));
@@ -61,7 +63,7 @@ class LowLevelViewsTextTest {
                 "unreadable bytes after the data, then nothing");
         List<String> named = DebugMemoryView.rows("main+4", new byte[1], 0);
         assertEquals(1, named.size());
-        org.junit.jupiter.api.Assertions.assertTrue(
+        Assertions.assertTrue(
                 named.getFirst().startsWith("main+4  00 ") && named.getFirst().endsWith(" ."),
                 "an address that is not a number: written once: " + named);
         assertEquals("+16", DebugMemoryView.rows("sym", new byte[20], 0).get(1).split(" ")[0]);
@@ -76,7 +78,7 @@ class LowLevelViewsTextTest {
         assertArrayEquals(new byte[] {0x48, 0x65, 0x6c}, DebugMemoryView.parseBytes("48 65 6c"));
         assertArrayEquals(new byte[] {0x48, 0x65, 0x6c}, DebugMemoryView.parseBytes(" 48656C "));
         assertArrayEquals(new byte[] {(byte) 0xff, 0x01}, DebugMemoryView.parseBytes("0xff, 0x01"));
-        assertArrayEquals("Hé".getBytes(java.nio.charset.StandardCharsets.UTF_8), DebugMemoryView.parseBytes("\"Hé\""));
+        assertArrayEquals("Hé".getBytes(StandardCharsets.UTF_8), DebugMemoryView.parseBytes("\"Hé\""));
         assertNull(DebugMemoryView.parseBytes(""));
         assertNull(DebugMemoryView.parseBytes("\"\""), "no bytes");
         assertNull(DebugMemoryView.parseBytes("486"), "half a byte");

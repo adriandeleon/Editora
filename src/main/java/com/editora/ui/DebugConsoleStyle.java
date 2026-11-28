@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
+import com.editora.run.AnsiText;
 import com.editora.run.StackTraceLinks;
 import org.fxmisc.richtext.model.StyleSpans;
 import org.fxmisc.richtext.model.StyleSpansBuilder;
@@ -12,7 +13,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Pure: the style spans of a chunk of Debug console output — its category's colour ({@code run-stderr},
  * {@code run-command}) and, on a line that names a source location ({@code at Main.main(Main.java:22)}), the
- * {@code console-link} look that says it can be clicked (review C21). Null when the chunk is plain text.
+ * {@code console-link} look that says it can be clicked. Null when the chunk is plain text.
  */
 final class DebugConsoleStyle {
 
@@ -54,14 +55,14 @@ final class DebugConsoleStyle {
 
     /**
      * The spans of {@link #spans(String, String)} with the program's own colours from {@code ansi} laid over them
-     * (review D104): each run's {@code ansi-*} classes join the line's category and link classes. Null when the
+     *: each run's {@code ansi-*} classes join the line's category and link classes. Null when the
      * chunk has neither.
      */
     static @Nullable StyleSpans<Collection<String>> spans(
-            String text, @Nullable String baseStyle, List<com.editora.run.AnsiText.Run> ansi) {
+            String text, @Nullable String baseStyle, List<AnsiText.Run> ansi) {
         StyleSpans<Collection<String>> base = spans(text, baseStyle);
         boolean coloured = false;
-        for (com.editora.run.AnsiText.Run r : ansi) {
+        for (AnsiText.Run r : ansi) {
             coloured |= !r.classes().isEmpty();
         }
         if (!coloured || text == null || text.isEmpty()) {
@@ -69,7 +70,7 @@ final class DebugConsoleStyle {
         }
         StyleSpansBuilder<Collection<String>> runs = new StyleSpansBuilder<>();
         int covered = 0;
-        for (com.editora.run.AnsiText.Run r : ansi) {
+        for (AnsiText.Run r : ansi) {
             int length = Math.min(r.length(), text.length() - covered);
             if (length <= 0) {
                 break;

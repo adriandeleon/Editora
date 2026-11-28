@@ -10,9 +10,12 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.DoubleUnaryOperator;
+import java.util.function.ToIntFunction;
 
 import javafx.application.Platform;
 import javafx.scene.Node;
@@ -23,6 +26,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import com.editora.i18n.Messages;
+import com.editora.perf.BlockingSites;
 import com.editora.typst.TypstRenderer;
 import org.jspecify.annotations.Nullable;
 
@@ -96,8 +100,8 @@ public final class TypstImages {
         t.setDaemon(true);
         return t;
     });
-    private static final Map<String, Long> LATEST = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.concurrent.atomic.AtomicLong SEQ = new java.util.concurrent.atomic.AtomicLong();
+    private static final Map<String, Long> LATEST = new ConcurrentHashMap<>();
+    private static final AtomicLong SEQ = new AtomicLong();
 
     /** The newest cached render of each preview surface; an older one of the same surface is dropped. */
     private static final PreviewSurfaces.Newest NEWEST = new PreviewSurfaces.Newest();
@@ -194,8 +198,7 @@ public final class TypstImages {
      * Evicts the least-recently-used entries of an access-ordered {@code cache} until the total page count
      * (via {@code pages}) is within {@code maxPages}, never removing the most-recent (just-inserted) entry.
      */
-    private static <V> void evictToPageBudget(
-            Map<String, V> cache, java.util.function.ToIntFunction<V> pages, int maxPages) {
+    private static <V> void evictToPageBudget(Map<String, V> cache, ToIntFunction<V> pages, int maxPages) {
         synchronized (cache) {
             List<Map.Entry<String, Integer>> oldestFirst = new ArrayList<>();
             for (Map.Entry<String, V> e : cache.entrySet()) {
@@ -411,7 +414,7 @@ public final class TypstImages {
      * other's render.
      */
     private static String key(String source, @Nullable Path fileDir, @Nullable Path root) {
-        com.editora.perf.BlockingSites.enter("SourceKeys.hash"); // a hash of the whole source: never on FX
+        BlockingSites.enter("SourceKeys.hash"); // a hash of the whole source: never on FX
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             md.update(source.getBytes(StandardCharsets.UTF_8));

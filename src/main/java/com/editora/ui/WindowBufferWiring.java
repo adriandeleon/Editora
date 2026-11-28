@@ -3,11 +3,18 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tab;
 
+import com.editora.command.KeymapManager;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.http.HttpHooks;
+import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -27,7 +34,7 @@ final class WindowBufferWiring {
     }
 
     /** The .http ▶ tooltip: "Run this request (C-M-r) · Run all requests: C-M-S-enter", with the keymap's chords. */
-    static String httpRunTooltip(com.editora.command.KeymapManager keymap) {
+    static String httpRunTooltip(KeymapManager keymap) {
         String run = keymap == null ? null : keymap.displayChord("http.runRequest");
         String all = keymap == null ? null : keymap.displayChord("http.runFile");
         if (run != null && !run.isEmpty() && all != null && !all.isEmpty()) {
@@ -43,7 +50,7 @@ final class WindowBufferWiring {
      * unhighlighted ({@link EditorBuffer#setHighlightDeferred}) until the tab is first selected.
      */
     Tab attachRestoredBuffer(Tab tab, EditorBuffer buffer, boolean shown) {
-        wireBuffer(buffer, com.editora.editorconfig.EditorConfigProperties.EMPTY); // prepared on the worker
+        wireBuffer(buffer, EditorConfigProperties.EMPTY); // prepared on the worker
         if (!shown) {
             DeferredTabContent.defer(buffer.getNode()); // filled in the background, laid out when shown
         }
@@ -135,16 +142,16 @@ final class WindowBufferWiring {
         boolean local = mc.isLocalBuffer(buffer);
         // A remote (SFTP) file runs on its host; whether that host may run commands is asked at launch, and a
         // refusal is reported then.
-        buffer.setRunEnabled(local || com.editora.vfs.Vfs.isRemote(buffer.getPath()));
+        buffer.setRunEnabled(local || Vfs.isRemote(buffer.getPath()));
         buffer.setAdminEditAvailable(
                 mc.fileWorkflows.elevationAvailable() && local); // "Edit as Administrator" on a locked file
         // .http: the request ▶, the editor menu's Run All Requests (active buffer), the running request's ■
-        buffer.setHttpHooks(new com.editora.editor.http.HttpHooks(
+        buffer.setHttpHooks(new HttpHooks(
                 line -> mc.httpClient.runRequest(buffer, line),
                 mc.httpClient::runFile,
                 () -> mc.httpClient.cancelRun(buffer),
                 () -> httpRunTooltip(mc.keymap),
-                com.editora.editor.http.HttpHooks.NO_LINT,
+                HttpHooks.NO_LINT,
                 null));
         buffer.setHttpDebugHandler(line -> mc.httpClient.debugRequest(buffer, line)); // editor menu → Debug Request
         mc.httpVariableHints.wire(buffer); // {{variable}} squiggles + {{ completion (on for .http buffers)
@@ -164,7 +171,7 @@ final class WindowBufferWiring {
         mc.debugCoordinator.wireBuffer(buffer);
         buffer.setAddNoteHandler(mc.notesCoordinator::addNoteFromContext);
         buffer.setNotesEnabled(mc.notesCoordinator.isEnabled());
-        java.util.function.Function<Path, @Nullable EditorBuffer> open = mc::openBufferFor;
+        Function<Path, @Nullable EditorBuffer> open = mc::openBufferFor;
         buffer.setOpenUrlHandler(u -> HeadingLinks.open(
                 u,
                 buffer,
@@ -203,18 +210,17 @@ final class WindowBufferWiring {
         // A Maven submenu only on a pom.xml — mavenMenu itself enforces that, so this surface and the
         // project tree's cannot disagree about when it appears.
         buffer.setBuildMenuContributor(() -> {
-            javafx.scene.control.Menu maven = mc.mavenProjectCoordinator.mavenMenu(buffer.getPath());
+            Menu maven = mc.mavenProjectCoordinator.mavenMenu(buffer.getPath());
             if (maven != null) {
                 return List.of(maven);
             }
-            List<javafx.scene.control.MenuItem> items =
-                    new ArrayList<>(mc.previews.lint().editorMenu(buffer));
+            List<MenuItem> items = new ArrayList<>(mc.previews.lint().editorMenu(buffer));
             items.addAll(mc.runCoordinator.editorMenuItems(buffer)); // Run with Trace on a runnable shell script
             return items;
         });
         buffer.setMenuContributor(
                 () -> { // External Tools submenu + plugin-contributed right-click items
-                    List<javafx.scene.control.MenuItem> extra = new ArrayList<>(
+                    List<MenuItem> extra = new ArrayList<>(
                             mc.exports.editorMenuItems(buffer, mc.externalToolCoordinator.editorMenuItems()));
                     extra.addAll(mc.pluginCoordinator.editorMenuItems(buffer));
                     return extra;

@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -13,6 +14,8 @@ import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -89,7 +92,7 @@ class JsColumnBreakpointsProbeFxTest {
             // what the gutter last showed for the line, for a failure's message: looked at after each pulse
             Thread watch = Thread.ofVirtual().start(() -> {
                 try {
-                    com.editora.testkit.Await.holdsWithin(
+                    Await.holdsWithin(
                             () -> {
                                 Object live =
                                         call(() -> b.getBreakpointManager().live(LINE));
@@ -98,7 +101,7 @@ class JsColumnBreakpointsProbeFxTest {
                                 }
                                 return false;
                             },
-                            java.time.Duration.ofSeconds(10));
+                            Duration.ofSeconds(10));
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -130,7 +133,7 @@ class JsColumnBreakpointsProbeFxTest {
                     () -> call(() -> {
                         Object panel = debug.panel();
                         return panel != null
-                                && FxTestSupport.<org.fxmisc.richtext.CodeArea>field(panel, "console")
+                                && FxTestSupport.<CodeArea>field(panel, "console")
                                         .getText()
                                         .contains("sum 120");
                     }));
@@ -156,7 +159,7 @@ class JsColumnBreakpointsProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        com.editora.testkit.Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
     /** A stop on {@link #LINE}; which one (in the arrow, or on the line) its variables tell. */
@@ -173,8 +176,8 @@ class JsColumnBreakpointsProbeFxTest {
                     ? "no frames"
                     : debug.panel().callStack().get(0).name() + " at "
                             + (debug.panel().callStack().get(0).line() + 1));
-            String console = call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                    .getText());
+            String console = call(() ->
+                    FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
             throw new AssertionError(
                     e.getMessage() + " (" + call(dap::state) + ", " + top + ", " + lastLive + ")\n" + console, e);
         }

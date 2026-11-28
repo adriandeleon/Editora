@@ -1,6 +1,9 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
@@ -8,6 +11,7 @@ import javafx.scene.input.ClipboardContent;
 import com.editora.command.CommandRegistry;
 import com.editora.editops.KillRing;
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.JdtlsPaste;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -93,7 +97,7 @@ class KillRingFxTest {
             run("edit.copy");
             run("edit.cut");
             assertEquals(
-                    java.util.List.of("A", "B"),
+                    List.of("A", "B"),
                     FxTestSupport.callOnFx(
                             () -> ring.entries().stream().sorted().toList()));
             assertEquals("alpha\nbeta\n", text(b));
@@ -130,7 +134,7 @@ class KillRingFxTest {
 
     /**
      * An import a paste needs, landing above the yank, moves it: M-y still replaces the yanked text, where it said
-     * "Yank pop only works immediately after a yank" (thirteenth review AK4).
+     * "Yank pop only works immediately after a yank".
      */
     @Test
     void yankPopAfterThePastesImportLandedReplacesTheYank() throws Exception {
@@ -247,13 +251,12 @@ class KillRingFxTest {
 
     /**
      * A kill in a Java file records where the text came from, as a cut does, and M-y asks for the swapped-in text's
-     * imports, as a yank does (twelfth review AL4).
+     * imports, as a yank does.
      */
     @Test
-    void killsRecordTheirFileAndYankPopAsksForImports(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path src = java.nio.file.Files.writeString(dir.resolve("Src.java"), "class Src {}\n");
-        List<int[]> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+    void killsRecordTheirFileAndYankPopAsksForImports(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path src = Files.writeString(dir.resolve("Src.java"), "class Src {}\n");
+        List<int[]> asked = new CopyOnWriteArrayList<>();
         EditorBuffer b = FxTestSupport.callOnFx(() -> {
             ring.clear();
             setClipboard("");
@@ -271,7 +274,7 @@ class KillRingFxTest {
             return buffer;
         });
         run("edit.killLine");
-        assertEquals(src, FxTestSupport.callOnFx(() -> com.editora.lsp.JdtlsPaste.copiedFrom("Duration d;")));
+        assertEquals(src, FxTestSupport.callOnFx(() -> JdtlsPaste.copiedFrom("Duration d;")));
         FxTestSupport.runOnFx(() -> ring.kill("older", KillRing.Direction.FORWARD, false));
         run("edit.paste");
         asked.clear();

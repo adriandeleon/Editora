@@ -6,7 +6,9 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 
 import com.editora.config.Settings;
+import com.editora.perf.OffFx;
 import com.editora.process.ExecTargets;
+import com.editora.run.ProgramArgs;
 import com.editora.run.PythonRunPlan;
 import org.jspecify.annotations.Nullable;
 
@@ -34,9 +36,7 @@ final class PythonRunLauncher {
         if (tool != null && !tool.isBlank()) {
             return tool.strip();
         }
-        String first = com.editora.run.ProgramArgs.tokenize(global).stream()
-                .findFirst()
-                .orElse("");
+        String first = ProgramArgs.tokenize(global).stream().findFirst().orElse("");
         return first.indexOf('/') < 0 && first.indexOf('\\') < 0 ? global : "";
     }
 
@@ -58,7 +58,7 @@ final class PythonRunLauncher {
         PythonRunPlan.Host host = hostFor(where);
         if (host.local()) {
             // The interpreter's file checks run off the FX thread too (PERF-01, Pauta 6.2.0).
-            com.editora.perf.OffFx.then("python-run-plan", () -> PythonRunPlan.plan(request, host), a -> {
+            OffFx.then("python-run-plan", () -> PythonRunPlan.plan(request, host), a -> {
                 PythonRunPlan done = a.value();
                 onPlan.accept(done != null ? done : PythonRunPlan.plan(request, host.withoutLookups()));
             });

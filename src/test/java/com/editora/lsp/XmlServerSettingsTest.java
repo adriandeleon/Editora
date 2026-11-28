@@ -2,6 +2,7 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -18,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The XML server's (lemminx's) settings (XML review D3): what Editora sends at initialize, pushes on a change and
+ * The XML server's (lemminx's) settings: what Editora sends at initialize, pushes on a change and
  * answers to {@code workspace/configuration}. Before, lemminx got nothing and ran on its defaults: remote schemas
  * always downloaded (B2), its cache in {@code ~/.lemminx} (D4), no catalogs or associations (D2), a no-grammar hint
  * on every plain file (B6), {@code [null, null]} for the document's indentation (B12).
@@ -116,7 +117,7 @@ class XmlServerSettingsTest {
 
     /**
      * Files outside the project share Editora's own loose-files folder as their root: a relative grammar resolved
-     * under it failed with an error naming that folder (XML review 2 B4). The manager sends no root for it, and a
+     * under it failed with an error naming that folder. The manager sends no root for it, and a
      * relative grammar or catalog is then left out; absolute ones and URLs stay.
      */
     @Test
@@ -175,7 +176,7 @@ class XmlServerSettingsTest {
     @Test
     void theFormatObjectIsCompleteSoLemminxRegistersFormattingAndKeepsTheLayout() {
         // lemminx reads xml.format as a whole: a key left out is Java's default, not lemminx's. Without "enabled" it
-        // never registered formatting (XML review 2 C1); without the rest it dropped blank lines and joined a pom's
+        // never registered formatting; without the rest it dropped blank lines and joined a pom's
         // multi-line <project> start tag (E8), and joined comment and CDATA lines.
         Map<String, Object> format =
                 map(XmlServerSettings.defaults().section(root, true, true).get("format"));
@@ -188,7 +189,7 @@ class XmlServerSettingsTest {
         assertEquals(false, format.get("preserveEmptyContent"));
         assertEquals("ignore", format.get("enforceQuoteStyle"));
         assertEquals(Settings.XML_PRESERVE_SPACE_DEFAULT, format.get("preserveSpace"));
-        // the request's own options decide it, and they never carry it: a dead key (XML/pom review 4, B's gap)
+        // the request's own options decide it, and they never carry it: a dead key (B's gap)
         assertFalse(format.containsKey("trimFinalNewlines"));
         assertEquals(
                 true,
@@ -300,7 +301,7 @@ class XmlServerSettingsTest {
         ConfigurationItem noGrammar = new ConfigurationItem();
         noGrammar.setSection("xml.validation.noGrammar");
         assertEquals(
-                java.util.Arrays.asList(3, true, "ignore"),
+                Arrays.asList(3, true, "ignore"),
                 session.configuration(new ConfigurationParams(List.of(tab, spaces, noGrammar)))
                         .get());
     }

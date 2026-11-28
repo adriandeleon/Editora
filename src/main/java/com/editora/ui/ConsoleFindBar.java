@@ -2,10 +2,14 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -17,8 +21,17 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.util.Duration;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.command.KeymapManager;
+import com.editora.command.TextInputKeymap;
+import com.editora.editor.search.SearchHighlightOverlay;
+import com.editora.perf.OffFx;
+import com.editora.text.SearchMatches;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -76,7 +89,7 @@ final class ConsoleFindBar extends HBox {
     }
 
     /** Waits for typing to pause before a refine. */
-    private final javafx.animation.PauseTransition typing = new javafx.animation.PauseTransition();
+    private final PauseTransition typing = new PauseTransition();
 
     /** The latest search asked for: an answer for an earlier one is dropped. */
     private long generation;
@@ -106,16 +119,15 @@ final class ConsoleFindBar extends HBox {
      * The layer that paints every match of {@code area}, for the caller to lay over the console's scroll pane
      * (a panel that already stacks things over its console adds it to that stack).
      */
-    static com.editora.editor.search.SearchHighlightOverlay marks(CodeArea area) {
-        com.editora.editor.search.SearchHighlightOverlay marks =
-                new com.editora.editor.search.SearchHighlightOverlay(area);
+    static SearchHighlightOverlay marks(CodeArea area) {
+        SearchHighlightOverlay marks = new SearchHighlightOverlay(area);
         area.getProperties().put(MARKS, marks);
         return marks;
     }
 
     /** {@code scroll}, the console's scroll pane, under the layer that paints its matches: laid out in its place. */
-    static javafx.scene.layout.StackPane withMarks(CodeArea area, Node scroll) {
-        return new javafx.scene.layout.StackPane(scroll, marks(area));
+    static StackPane withMarks(CodeArea area, Node scroll) {
+        return new StackPane(scroll, marks(area));
     }
 
     /** The text a bar searches: what it reads, where its selection is, and how it selects and takes focus. */
@@ -155,7 +167,7 @@ final class ConsoleFindBar extends HBox {
          * Calls {@code changed} whenever the text changes, with {@code {position, removed, inserted}} lengths or
          * null when it cannot say what changed; the returned action stops that.
          */
-        default Runnable watch(java.util.function.Consumer<int @Nullable []> changed) {
+        default Runnable watch(Consumer<int @Nullable []> changed) {
             return () -> {};
         }
 
@@ -186,7 +198,7 @@ final class ConsoleFindBar extends HBox {
 
                 @Override
                 public int lineStart(int offset) {
-                    int paragraph = area.offsetToPosition(offset, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+                    int paragraph = area.offsetToPosition(offset, TwoDimensional.Bias.Forward)
                             .getMajor();
                     return area.getAbsolutePosition(paragraph, 0);
                 }
@@ -209,14 +221,13 @@ final class ConsoleFindBar extends HBox {
 
                 @Override
                 public void paint(List<int[]> matches, int active) {
-                    if (area.getProperties().get(MARKS)
-                            instanceof com.editora.editor.search.SearchHighlightOverlay marks) {
-                        marks.setMatches(com.editora.text.SearchMatches.ofPairs(matches), active);
+                    if (area.getProperties().get(MARKS) instanceof SearchHighlightOverlay marks) {
+                        marks.setMatches(SearchMatches.ofPairs(matches), active);
                     }
                 }
 
                 @Override
-                public Runnable watch(java.util.function.Consumer<int @Nullable []> changed) {
+                public Runnable watch(Consumer<int @Nullable []> changed) {
                     return area.multiPlainChanges().subscribe(list -> {
                         for (var c : list) {
                             changed.accept(new int[] {
@@ -267,8 +278,8 @@ final class ConsoleFindBar extends HBox {
                 }
 
                 @Override
-                public Runnable watch(java.util.function.Consumer<int @Nullable []> changed) {
-                    javafx.beans.value.ChangeListener<String> listener = (o, was, now) -> changed.accept(null);
+                public Runnable watch(Consumer<int @Nullable []> changed) {
+                    ChangeListener<String> listener = (o, was, now) -> changed.accept(null);
                     control.textProperty().addListener(listener);
                     return () -> control.textProperty().removeListener(listener);
                 }
@@ -332,7 +343,7 @@ final class ConsoleFindBar extends HBox {
             if (pause <= 0) {
                 refine();
             } else {
-                typing.setDuration(javafx.util.Duration.millis(pause));
+                typing.setDuration(Duration.millis(pause));
                 typing.playFromStart();
             }
         });
@@ -350,7 +361,7 @@ final class ConsoleFindBar extends HBox {
             }
         });
         // The keymap's caret and editing chords (C-a, C-e, C-k, C-y; Ctrl+V/X/C/Z) act on the field.
-        com.editora.command.TextInputKeymap.installShared(query);
+        TextInputKeymap.installShared(query);
 
         getChildren().addAll(query, OptionToggle.viewOf(matchCase, tr("search.caseTip")), count, previous, next, close);
         setVisible(false);
@@ -359,8 +370,8 @@ final class ConsoleFindBar extends HBox {
 
     /** Whether {@code e} is the chord the active keymap binds to {@code find.show}. */
     static boolean isFindChord(KeyEvent e) {
-        com.editora.command.KeymapManager keymap = com.editora.command.TextInputKeymap.sharedKeymap();
-        String chord = com.editora.command.KeyDispatcher.chord(e);
+        KeymapManager keymap = TextInputKeymap.sharedKeymap();
+        String chord = KeyDispatcher.chord(e);
         return keymap != null && chord != null && "find.show".equals(keymap.commandFor(chord));
     }
 
@@ -409,7 +420,7 @@ final class ConsoleFindBar extends HBox {
             return;
         }
         repaintQueued = true;
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             repaintQueued = false;
             Target text = target.get();
             if (text == null || !isShowing() || query.getText().isEmpty()) {
@@ -543,7 +554,7 @@ final class ConsoleFindBar extends HBox {
         String text = area.text();
         List<int[]> changedSince = inflight;
         pending = ask;
-        com.editora.perf.OffFx.then(SEARCH_SITE, () -> matches(text, needle, caseSensitive), answer -> {
+        OffFx.then(SEARCH_SITE, () -> matches(text, needle, caseSensitive), answer -> {
             Target now = target.get();
             if (mine != generation || now == null || now.source() != area.source()) {
                 return; // superseded, or the bar now searches another console
@@ -570,7 +581,7 @@ final class ConsoleFindBar extends HBox {
     }
 
     /**
-     * A repaint that searches only the text after the last line already searched (perf review P6): the matches
+     * A repaint that searches only the text after the last line already searched: the matches
      * before it are known, kept current as output was appended and its oldest lines cut. A query never spans a
      * line, so the line that was still growing is searched again from its start.
      */
@@ -582,7 +593,7 @@ final class ConsoleFindBar extends HBox {
         Object source = area.source();
         List<int[]> changedSince = inflight;
         pending = Ask.REPAINT;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 SEARCH_SITE,
                 () -> {
                     List<int[]> all = new ArrayList<>(before);

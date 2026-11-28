@@ -6,6 +6,9 @@ import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.config.ConfigManager;
+import com.editora.i18n.Messages;
+import com.editora.process.ProcessRegistry;
+import com.editora.ui.DebugLog;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,9 +26,9 @@ class StartupPrepTest {
 
     @AfterEach
     void putBack() {
-        com.editora.ui.DebugLog.detachFileForTest();
-        com.editora.process.ProcessRegistry.setLedgerFile(null);
-        com.editora.i18n.Messages.init("en");
+        DebugLog.detachFileForTest();
+        ProcessRegistry.setLedgerFile(null);
+        Messages.init("en");
     }
 
     @Test

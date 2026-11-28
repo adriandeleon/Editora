@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -76,7 +77,7 @@ class OpenMainClassOnProjectOpenFxTest {
         // The candidate files are looked at off the FX thread, and the one found is opened back on it.
         WindowSessionCoordinator sessions =
                 FxTestSupport.callOnFx(() -> FxTestSupport.field(fx.controller, "sessions"));
-        sessions.mainClassLookup.get(30, java.util.concurrent.TimeUnit.SECONDS);
+        sessions.mainClassLookup.get(30, TimeUnit.SECONDS);
         FxTestSupport.drainFx();
     }
 

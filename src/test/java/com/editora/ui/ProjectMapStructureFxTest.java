@@ -5,13 +5,17 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
+import javafx.geometry.BoundingBox;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
@@ -24,6 +28,7 @@ import javafx.scene.input.PickResult;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.text.Text;
 
 import com.editora.editor.ControlNames;
 import com.editora.lsp.SymbolNode;
@@ -100,7 +105,7 @@ class ProjectMapStructureFxTest {
                         .filter(row -> type.equals(row.parent()))
                         .map(ProjectMapModel.Entry::name)
                         .toList();
-                assertEquals(List.of("count", "add(int, int)", "reset()"), members); // its field too (review 3, C6)
+                assertEquals(List.of("count", "add(int, int)", "reset()"), members); // its field too
             });
         } finally {
             map.close();
@@ -210,7 +215,7 @@ class ProjectMapStructureFxTest {
                 assertEquals(tr("project.map.preview.lines", 6, 11, 17), status.getText());
 
                 // Open, and the menu's Open Narrowed, open the file narrowed to the declaration's block.
-                javafx.scene.control.Button open = FxTestSupport.field(card, "open");
+                Button open = FxTestSupport.field(card, "open");
                 assertEquals(tr("project.map.preview.openNarrowedHelp"), ControlNames.tipText(open));
                 open.fire();
                 FxTestSupport.call(card, "rebuildEditorContextMenu", new Class<?>[] {int.class}, 0);
@@ -229,7 +234,7 @@ class ProjectMapStructureFxTest {
             // A declaration that is gone from its file has no block to narrow to: Open goes to its last line.
             FxTestSupport.runOnFx(() -> {
                 card.setSymbolMissing(true);
-                FxTestSupport.<javafx.scene.control.Button>field(card, "open").fire();
+                FxTestSupport.<Button>field(card, "open").fire();
                 card.setSymbolMissing(false);
             });
             assertEquals(1, openedAt.size());
@@ -326,7 +331,7 @@ class ProjectMapStructureFxTest {
             // The labels take the card's colours: the method name is coloured as the card colours it.
             waitFor(
                     () -> column.tree().lookupAll(".project-map-card-structure-run").stream()
-                            .anyMatch(node -> node instanceof javafx.scene.text.Text run
+                            .anyMatch(node -> node instanceof Text run
                                     && run.getText().equals("add")
                                     && run.getStyleClass().contains("text")
                                     && run.getStyleClass().size() > 2),
@@ -553,7 +558,7 @@ class ProjectMapStructureFxTest {
                                 tr("project.map.menu.closeColumn")),
                         menu.getItems().stream()
                                 .map(MenuItem::getText)
-                                .filter(java.util.Objects::nonNull)
+                                .filter(Objects::nonNull)
                                 .toList());
                 // F2 / Delete never reach a declaration.
                 FxTestSupport.call(map.surface(), "select", new Class<?>[] {Path.class}, add);
@@ -704,9 +709,9 @@ class ProjectMapStructureFxTest {
     }
 
     /** A card as drawn, without its shadow. */
-    private static javafx.geometry.Bounds cardBox(ProjectMapPreview card) {
+    private static Bounds cardBox(ProjectMapPreview card) {
         double scale = card.mapScale();
-        return new javafx.geometry.BoundingBox(
+        return new BoundingBox(
                 card.getLayoutX() + 1,
                 card.getLayoutY() + 1,
                 card.getWidth() * scale - 2,

@@ -1,7 +1,10 @@
 package com.editora.config;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 import com.editora.i18n.Messages;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -40,9 +43,9 @@ class ProjectSettingsTest {
 
         assertFalse(ps.isEmpty());
         assertEquals(
-                java.util.Map.of(
+                Map.of(
                         "format",
-                        java.util.Map.of("wrapLineLength", 90),
+                        Map.of("wrapLineLength", 90),
                         "format.wrapAttributes",
                         "force-expand-multiline",
                         "validate.styles",
@@ -50,8 +53,7 @@ class ProjectSettingsTest {
                 ps.getHtml());
         write(root, "{\"html.format.wrapLineLength\": 80}");
         assertEquals(
-                java.util.Map.of("format.wrapLineLength", 80),
-                ProjectSettings.load(root).getHtml());
+                Map.of("format.wrapLineLength", 80), ProjectSettings.load(root).getHtml());
         write(root, "{\"vscode.thing\": 1}");
         assertTrue(ProjectSettings.load(root).isEmpty());
     }
@@ -86,7 +88,7 @@ class ProjectSettingsTest {
     @Test
     void aBlankCommandFallsThroughRatherThanDisabling() throws Exception {
         ProjectSettings ps = new ProjectSettings();
-        ps.setLspCommands(java.util.Map.of("java", "   "));
+        ps.setLspCommands(Map.of("java", "   "));
 
         assertEquals("jdtls", ps.commandFor("java", "jdtls"));
     }
@@ -142,7 +144,7 @@ class ProjectSettingsTest {
         String malformed = "[lspCommands\nthis is not toml";
         Files.writeString(legacy, malformed);
 
-        assertThrows(java.io.IOException.class, () -> ProjectSettings.migrateLegacyForEditing(root));
+        assertThrows(IOException.class, () -> ProjectSettings.migrateLegacyForEditing(root));
         assertEquals(malformed, Files.readString(legacy));
         assertFalse(Files.exists(ProjectSettings.fileFor(root)));
     }
@@ -191,12 +193,12 @@ class ProjectSettingsTest {
                 "{\"lspCommands\": {\"java\": \"/opt/jdk17/bin/jdtls\", \"go\": \"gopls\", \"python\": \" \"},"
                         + " \"lspEnabled\": {\"rust\": true, \"yaml\": true, \"xml\": false}}");
         ProjectSettings ps = ProjectSettings.load(root);
-        java.util.Map<String, String> global = java.util.Map.of("java", "jdtls", "go", "gopls", "python", "pyright");
+        Map<String, String> global = Map.of("java", "jdtls", "go", "gopls", "python", "pyright");
 
         var requests = ps.trustRequests(global::get, id -> !id.equals("rust"));
 
         assertEquals(
-                java.util.List.of("java: /opt/jdk17/bin/jdtls", "rust"),
+                List.of("java: /opt/jdk17/bin/jdtls", "rust"),
                 requests,
                 "a command equal to the global one, a blank one, an already-enabled server and a disable need none");
         assertTrue(new ProjectSettings().trustRequests(global::get, id -> false).isEmpty());

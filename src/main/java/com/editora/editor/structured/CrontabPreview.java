@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.StringJoiner;
 
+import javafx.beans.binding.Bindings;
 import javafx.beans.binding.DoubleBinding;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
@@ -71,7 +72,7 @@ public final class CrontabPreview {
             list.getItems().add(new JobRow(job));
         }
         // A wrapping label needs a definite width to say how tall it is: the list's, less its own chrome.
-        DoubleBinding rowWidth = javafx.beans.binding.Bindings.createDoubleBinding(
+        DoubleBinding rowWidth = Bindings.createDoubleBinding(
                 () -> Math.max(UiZoom.px(60), list.getWidth() - UiZoom.px(ROW_CHROME)),
                 list.widthProperty(),
                 UiZoom.factorProperty());

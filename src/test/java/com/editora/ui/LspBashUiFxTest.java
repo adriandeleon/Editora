@@ -2,8 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.layout.HBox;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspTestHooks;
@@ -13,6 +16,7 @@ import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.RenameOptions;
 import org.eclipse.lsp4j.TextEdit;
@@ -33,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * What the editor makes of bash-language-server's answers (Bash review, 2026-10-27), against a scripted server:
+ * What the editor makes of bash-language-server's answers, against a scripted server:
  * rename on a command word, a format shfmt could not parse, ShellCheck's quick fixes and suppressions, the problem
  * counter over notes and over a zsh script, and Next Problem's echo.
  */
@@ -100,7 +104,7 @@ class LspBashUiFxTest {
         assertEquals(tr("status.lsp.renameInvalidShellName", "1bad name"), fx.host.lastStatus());
         assertTrue(fx.server().renames.isEmpty(), "never sent to the server");
 
-        fx.server().renameResponse = new WorkspaceEdit(java.util.Map.of(
+        fx.server().renameResponse = new WorkspaceEdit(Map.of(
                 uri, List.of(new TextEdit(range(1, 0, 5), "say-hi"), new TextEdit(range(4, 0, 5), "say-hi"))));
         fx.run(() -> fx.lastPrompt().onAccept().accept("say-hi"));
         fx.settle();
@@ -171,13 +175,12 @@ class LspBashUiFxTest {
         LspTestHooks.publishDiagnostics(
                 fx.manager,
                 b.getPath(),
-                new org.eclipse.lsp4j.PublishDiagnosticsParams(
-                        b.getPath().toUri().toString(), List.of(quote)));
+                new PublishDiagnosticsParams(b.getPath().toUri().toString(), List.of(quote)));
         fx.settle();
         CodeAction fix = new CodeAction("Apply fix for SC2086");
         fix.setKind("quickfix");
         fix.setDiagnostics(List.of(quote));
-        fix.setEdit(new WorkspaceEdit(java.util.Map.of()));
+        fix.setEdit(new WorkspaceEdit(Map.of()));
         fx.server().codeActionResponse = List.of(Either.forRight(fix));
         fx.caret(b, 4, 8);
 
@@ -210,7 +213,7 @@ class LspBashUiFxTest {
 
     private static String summaryOf(Node counter) throws Exception {
         return FxTestSupport.callOnFx(
-                () -> ((javafx.scene.layout.HBox) counter).getChildren().get(0).getAccessibleText());
+                () -> ((HBox) counter).getChildren().get(0).getAccessibleText());
     }
 
     @Test
@@ -230,7 +233,7 @@ class LspBashUiFxTest {
 
         fx.run(() -> fx.coordinator.onDiagnostics(b.getPath(), List.of(note, error)));
         fx.caret(b, 1, 0);
-        FxTestSupport.runOnFx(() -> ((javafx.scene.control.Button) counter.lookup(".problem-counter-next")).fire());
+        FxTestSupport.runOnFx(() -> ((Button) counter.lookup(".problem-counter-next")).fire());
         assertEquals(
                 4,
                 FxTestSupport.callOnFx(() -> b.getArea().getCurrentParagraph()).intValue(),

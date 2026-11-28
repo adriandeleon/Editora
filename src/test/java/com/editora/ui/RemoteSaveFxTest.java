@@ -1,17 +1,28 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.CopyOption;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
+import javafx.animation.AnimationTimer;
+import javafx.event.Event;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
@@ -23,12 +34,16 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.AtomicFileWrite;
 import com.editora.vfs.EmbeddedSftpFixture;
 import com.editora.vfs.EmbeddedSftpFixture.StageBlock;
+import com.editora.vfs.RemoteConnection;
 import com.editora.vfs.RemoteFileSystems;
 import com.editora.vfs.Vfs;
+import org.apache.sshd.sftp.client.fs.SftpFileSystem;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -96,7 +111,7 @@ class RemoteSaveFxTest {
 
             assertTrue(FxTestSupport.callOnFx(buffer::isViewMode), "read-only on the server: opened to look at");
             // The banner says why, as it does for a local file; "Enable Editing" would promise a plain save.
-            javafx.scene.control.Button enable = FxTestSupport.field(
+            Button enable = FxTestSupport.field(
                     FxTestSupport.field(FxTestSupport.field(buffer, "banners"), "viewModeBar"), "enableEditing");
             Label readOnlyNote = FxTestSupport.field(
                     FxTestSupport.field(FxTestSupport.field(buffer, "banners"), "viewModeBar"), "note");
@@ -106,7 +121,7 @@ class RemoteSaveFxTest {
             Files.writeString(sftp.serverPath("rw.txt"), "open\n");
             EditorBuffer writable = openRemote(async, fx, sftp.remotePath("rw.txt"));
             FxTestSupport.runOnFx(() -> writable.setViewMode(true));
-            javafx.scene.control.Button enableWritable = FxTestSupport.field(
+            Button enableWritable = FxTestSupport.field(
                     FxTestSupport.field(FxTestSupport.field(writable, "banners"), "viewModeBar"), "enableEditing");
             assertTrue(FxTestSupport.callOnFx(enableWritable::isVisible), "a writable remote file still offers it");
             FxTestSupport.runOnFx(() -> editorArea(fx)
@@ -161,9 +176,7 @@ class RemoteSaveFxTest {
 
             assertEquals("v1\nv2\n", Files.readString(file));
             assertFalse(FxTestSupport.callOnFx(buffer::isDirty));
-            assertEquals(
-                    tr("status.savedInPlace", com.editora.config.PathDisplay.of(sftp.remotePath("locked/conf.txt"))),
-                    echo(fx));
+            assertEquals(tr("status.savedInPlace", PathDisplay.of(sftp.remotePath("locked/conf.txt"))), echo(fx));
             assertEquals(List.of(), backups(fx), "the previous bytes are not kept once the write is done");
         }
     }
@@ -183,14 +196,14 @@ class RemoteSaveFxTest {
             // old ones can be written any more.
             AtomicFileWrite.FileOperations dying = new ForwardingFileOperations() {
                 @Override
-                public void overwrite(Path path, byte[] bytes) throws java.io.IOException {
+                public void overwrite(Path path, byte[] bytes) throws IOException {
                     Files.write(file, new byte[0]);
-                    throw new java.io.IOException("connection reset");
+                    throw new IOException("connection reset");
                 }
             };
 
-            java.io.IOException failure = org.junit.jupiter.api.Assertions.assertThrows(
-                    java.io.IOException.class,
+            IOException failure = Assertions.assertThrows(
+                    IOException.class,
                     () -> AtomicFileWrite.writeDocument(
                             sftp.remotePath("locked/conf.txt"), "new\n".getBytes(), () -> true, backups, dying));
 
@@ -207,13 +220,13 @@ class RemoteSaveFxTest {
             Files.writeString(file, "previous\n");
             AtomicFileWrite.FileOperations refused = new ForwardingFileOperations() {
                 @Override
-                public void overwrite(Path path, byte[] bytes) throws java.io.IOException {
-                    throw new java.nio.file.AccessDeniedException(path.toString());
+                public void overwrite(Path path, byte[] bytes) throws IOException {
+                    throw new AccessDeniedException(path.toString());
                 }
             };
             Path unused = dir.resolve("unused-backups");
-            org.junit.jupiter.api.Assertions.assertThrows(
-                    java.io.IOException.class,
+            Assertions.assertThrows(
+                    IOException.class,
                     () -> AtomicFileWrite.writeDocument(
                             sftp.remotePath("locked/conf.txt"), "new\n".getBytes(), () -> true, unused, refused));
             assertEquals("previous\n", Files.readString(file));
@@ -239,7 +252,7 @@ class RemoteSaveFxTest {
             Path alone = Files.writeString(sftp.serverPath("alone.txt"), "one name\n");
             try {
                 Files.createLink(second, first);
-            } catch (UnsupportedOperationException | java.io.IOException noHardLinks) {
+            } catch (UnsupportedOperationException | IOException noHardLinks) {
                 Assumptions.abort("no hard links here: " + noHardLinks);
             }
             // MINA's server reads a file's link count from the "unix" attribute view, which Windows has not: it
@@ -247,8 +260,8 @@ class RemoteSaveFxTest {
             Assumptions.assumeTrue(
                     first.getFileSystem().supportedFileAttributeViews().contains("unix"),
                     "the embedded server reports link counts only where unix:nlink is read");
-            Object aloneKey = Files.readAttributes(alone, java.nio.file.attribute.BasicFileAttributes.class)
-                    .fileKey();
+            Object aloneKey =
+                    Files.readAttributes(alone, BasicFileAttributes.class).fileKey();
             switch (server) {
                 case "protocol 3 listing" -> sftp.speakProtocolVersion(3);
                 case "protocol 6 attribute" -> {
@@ -274,7 +287,7 @@ class RemoteSaveFxTest {
             assertEquals("one name\nmore\n", Files.readString(alone));
             if (aloneKey != null) {
                 assertFalse(
-                        aloneKey.equals(Files.readAttributes(alone, java.nio.file.attribute.BasicFileAttributes.class)
+                        aloneKey.equals(Files.readAttributes(alone, BasicFileAttributes.class)
                                 .fileKey()),
                         "a file with a single name is replaced by a new one");
             }
@@ -282,9 +295,7 @@ class RemoteSaveFxTest {
     }
 
     private static int sftpVersion(EmbeddedSftpFixture sftp) {
-        return ((org.apache.sshd.sftp.client.fs.SftpFileSystem)
-                        sftp.remotePath("x").getFileSystem())
-                .getVersion();
+        return ((SftpFileSystem) sftp.remotePath("x").getFileSystem()).getVersion();
     }
 
     @Test
@@ -324,7 +335,7 @@ class RemoteSaveFxTest {
                 assertTrue(target.getText().endsWith("notes.txt"), "the remote name is suggested: " + target.getText());
                 assertTrue(Vfs.isLocal(Path.of(target.getText()).getParent()));
                 target.setText(copy.toString());
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
             });
             settle(async, workflows);
@@ -424,8 +435,7 @@ class RemoteSaveFxTest {
                 assertTrue(workflows.save(buffer));
             });
             async.await(block.staged(), "remote save staging");
-            java.util.Map<?, ?> connections =
-                    FxTestSupport.field(FxTestSupport.field(sftp, "fileSystems"), "byAuthority");
+            Map<?, ?> connections = FxTestSupport.field(FxTestSupport.field(sftp, "fileSystems"), "byAuthority");
             String id = sftp.connection().id();
             CountDownLatch disconnected = new CountDownLatch(1);
             async.start("drop-the-connection-mid-save", () -> {
@@ -450,8 +460,7 @@ class RemoteSaveFxTest {
             assertTrue(Files.exists(ledger), "the leftover is written down");
             if (restarted) {
                 // What the next run starts with: nothing in memory, only the list beside the save backups.
-                java.lang.reflect.Method forget =
-                        Class.forName("com.editora.io.SftpFiles").getDeclaredMethod("forgetOrphansInMemory");
+                Method forget = Class.forName("com.editora.io.SftpFiles").getDeclaredMethod("forgetOrphansInMemory");
                 forget.setAccessible(true);
                 forget.invoke(null);
             }
@@ -505,7 +514,7 @@ class RemoteSaveFxTest {
             // Disconnect closes every connection of the window, not only the mounted one.
             FxTestSupport.runOnFx(remote::disconnect);
             async.awaitFx();
-            assertEquals(java.util.Set.of(), engine.connectedAuthorities());
+            assertEquals(Set.of(), engine.connectedAuthorities());
             FxTestSupport.runOnFx(remote::disconnect);
             assertEquals(tr("status.remote.notConnected"), echo(fx));
         }
@@ -557,60 +566,58 @@ class RemoteSaveFxTest {
         }
 
         @Override
-        public boolean exists(Path path, java.nio.file.LinkOption... options) {
+        public boolean exists(Path path, LinkOption... options) {
             return files.exists(path, options);
         }
 
         @Override
-        public void createDirectories(Path path) throws java.io.IOException {
+        public void createDirectories(Path path) throws IOException {
             files.createDirectories(path);
         }
 
         @Override
-        public Path createTempFile(
-                Path directory, String prefix, String suffix, java.nio.file.attribute.FileAttribute<?>... attributes)
-                throws java.io.IOException {
+        public Path createTempFile(Path directory, String prefix, String suffix, FileAttribute<?>... attributes)
+                throws IOException {
             return files.createTempFile(directory, prefix, suffix, attributes);
         }
 
         @Override
-        public Path createTempFile(String prefix, String suffix, java.nio.file.attribute.FileAttribute<?>... attributes)
-                throws java.io.IOException {
+        public Path createTempFile(String prefix, String suffix, FileAttribute<?>... attributes) throws IOException {
             return files.createTempFile(prefix, suffix, attributes);
         }
 
         @Override
-        public void write(Path path, byte[] bytes) throws java.io.IOException {
+        public void write(Path path, byte[] bytes) throws IOException {
             files.write(path, bytes);
         }
 
         @Override
-        public void force(Path path) throws java.io.IOException {
+        public void force(Path path) throws IOException {
             files.force(path);
         }
 
         @Override
-        public void writeNew(Path path, byte[] bytes) throws java.io.IOException {
+        public void writeNew(Path path, byte[] bytes) throws IOException {
             files.writeNew(path, bytes);
         }
 
         @Override
-        public void overwrite(Path path, byte[] bytes) throws java.io.IOException {
+        public void overwrite(Path path, byte[] bytes) throws IOException {
             files.overwrite(path, bytes);
         }
 
         @Override
-        public void move(Path source, Path target, java.nio.file.CopyOption... options) throws java.io.IOException {
+        public void move(Path source, Path target, CopyOption... options) throws IOException {
             files.move(source, target, options);
         }
 
         @Override
-        public byte[] readAllBytes(Path path) throws java.io.IOException {
+        public byte[] readAllBytes(Path path) throws IOException {
             return files.readAllBytes(path);
         }
 
         @Override
-        public boolean deleteIfExists(Path path) throws java.io.IOException {
+        public boolean deleteIfExists(Path path) throws IOException {
             return files.deleteIfExists(path);
         }
     }
@@ -629,11 +636,7 @@ class RemoteSaveFxTest {
     /** What the connect form does once the connection is up. */
     private static void mount(RemoteCoordinator remote, EmbeddedSftpFixture sftp, Path root) {
         FxTestSupport.call(
-                remote,
-                "mount",
-                new Class<?>[] {com.editora.vfs.RemoteConnection.class, Path.class},
-                sftp.connection(),
-                root);
+                remote, "mount", new Class<?>[] {RemoteConnection.class, Path.class}, sftp.connection(), root);
     }
 
     /** Opens {@code server}'s connection on {@code engine}, as a second connect from the same window does. */
@@ -685,7 +688,7 @@ class RemoteSaveFxTest {
 
     private static CountDownLatch pressNextDialog(
             AsyncTestScope async, ButtonBar.ButtonData buttonData, AtomicReference<String> content) throws Exception {
-        FxTestSupport.runOnFx(() -> new javafx.animation.AnimationTimer() {
+        FxTestSupport.runOnFx(() -> new AnimationTimer() {
             @Override
             public void handle(long now) {
                 for (Window window : List.copyOf(Window.getWindows())) {

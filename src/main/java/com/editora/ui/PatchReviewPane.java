@@ -1,10 +1,12 @@
 package com.editora.ui;
 
+import java.util.BitSet;
 import java.util.List;
 
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -20,6 +22,7 @@ import javafx.scene.layout.VBox;
 import com.editora.editor.LazyTooltip;
 import com.editora.editor.TabContent;
 import com.editora.editor.UiZoom;
+import com.editora.review.ReviewFileGroups;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -42,7 +45,7 @@ final class PatchReviewPane implements TabContent {
 
     /** Viewed state for this tab only. */
     static final class TabViewed implements Viewed {
-        private final java.util.BitSet bits = new java.util.BitSet();
+        private final BitSet bits = new BitSet();
 
         @Override
         public boolean viewed(int index) {
@@ -70,7 +73,7 @@ final class PatchReviewPane implements TabContent {
     PatchReviewPane(String title, List<Entry> entries) {
         this.title = title;
         // Source first, then tests, configuration, docs, and generated files last (each group as it came).
-        List<Integer> order = com.editora.review.ReviewFileGroups.order(
+        List<Integer> order = ReviewFileGroups.order(
                 entries.stream().map(e -> e.label() == null ? "" : e.label()).toList());
         this.entries = order.stream().map(entries::get).toList();
         root.getStyleClass().add("patch-review");
@@ -236,9 +239,9 @@ final class PatchReviewPane implements TabContent {
         position.setText(tr("diff.filePosition", index + 1, entries.size()));
     }
 
-    private com.editora.review.ReviewFileGroups.Group groupOf(int index) {
+    private ReviewFileGroups.Group groupOf(int index) {
         Entry e = index >= 0 && index < entries.size() ? entries.get(index) : null;
-        return com.editora.review.ReviewFileGroups.classify(e == null || e.label() == null ? "" : e.label());
+        return ReviewFileGroups.classify(e == null || e.label() == null ? "" : e.label());
     }
 
     /** Whether the files are of more than one kind: a review of one kind has no headings. */
@@ -309,7 +312,7 @@ final class PatchReviewPane implements TabContent {
             status.setVisible(!entry.status().isBlank());
             status.setManaged(!entry.status().isBlank());
             int index = getIndex();
-            javafx.scene.control.CheckBox box = new javafx.scene.control.CheckBox();
+            CheckBox box = new CheckBox();
             box.getStyleClass().add("patch-file-viewed");
             box.setSelected(viewed.viewed(index));
             box.setAccessibleText(tr("diff.viewedFile", entry.label()));
@@ -320,8 +323,8 @@ final class PatchReviewPane implements TabContent {
                 row.getStyleClass().add("patch-file-row-viewed");
             }
             row.setAlignment(Pos.CENTER_LEFT);
-            com.editora.review.ReviewFileGroups.Group group = groupOf(index);
-            if (group == com.editora.review.ReviewFileGroups.Group.GENERATED) {
+            ReviewFileGroups.Group group = groupOf(index);
+            if (group == ReviewFileGroups.Group.GENERATED) {
                 row.getStyleClass().add("patch-file-generated");
             }
             if (index >= 0 && (index == 0 || groupOf(index - 1) != group) && groupsShown()) {

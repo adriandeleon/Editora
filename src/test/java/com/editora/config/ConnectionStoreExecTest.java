@@ -1,10 +1,15 @@
 package com.editora.config;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.config.migration.ConfigMigrations;
+import com.editora.config.migration.ConfigSchema;
 import com.editora.vfs.RemoteConnection;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,7 +57,7 @@ class ConnectionStoreExecTest {
         store.allowExec("ana@other:22");
 
         store.remove("ana@build:22");
-        store.connections = new java.util.ArrayList<>(List.of()); // the Settings editor removed the rest
+        store.connections = new ArrayList<>(List.of()); // the Settings editor removed the rest
 
         assertTrue(store.connections.isEmpty());
         store.put(conn("build"));
@@ -63,7 +68,7 @@ class ConnectionStoreExecTest {
 
     /** Through the store's owner, as Remote Sites' Remove and the Settings editor save, and across a restart. */
     @Test
-    void removingSitesKeepsTheirHostsSettingsOnDisk(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+    void removingSitesKeepsTheirHostsSettingsOnDisk(@org.junit.jupiter.api.io.TempDir Path dir) {
         SharedConfig shared = new SharedConfig(dir, false);
         shared.load();
         shared.putConnection(conn("build"));
@@ -124,11 +129,9 @@ class ConnectionStoreExecTest {
     @Test
     void theStepFromVersionOneIsRegisteredAndAddsNothing() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
-        var v1 = (com.fasterxml.jackson.databind.node.ObjectNode)
-                mapper.readTree("{\"schemaVersion\":1,\"connections\":[]}");
+        var v1 = (ObjectNode) mapper.readTree("{\"schemaVersion\":1,\"connections\":[]}");
 
-        var up = com.editora.config.migration.ConfigMigrations.upgrade(
-                com.editora.config.migration.ConfigSchema.CONNECTIONS, v1, mapper);
+        var up = ConfigMigrations.upgrade(ConfigSchema.CONNECTIONS, v1, mapper);
 
         assertEquals(ConnectionStore.SCHEMA_VERSION, up.get("schemaVersion").asInt());
         assertFalse(up.has("exec"), "left to the default: nothing allowed anywhere");

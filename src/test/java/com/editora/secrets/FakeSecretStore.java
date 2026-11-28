@@ -1,8 +1,10 @@
 package com.editora.secrets;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /** An in-memory keychain for tests — the real one is never touched. Can be told to refuse or garble. */
 public final class FakeSecretStore implements SecretStore {
@@ -13,7 +15,7 @@ public final class FakeSecretStore implements SecretStore {
     /** Hands back something other than what was written (a keychain that mangles text). */
     public volatile boolean garbleReads;
     /** The thread each write and delete ran on. */
-    public final java.util.List<String> threads = new java.util.concurrent.CopyOnWriteArrayList<>();
+    public final List<String> threads = new CopyOnWriteArrayList<>();
 
     @Override
     public String name() {

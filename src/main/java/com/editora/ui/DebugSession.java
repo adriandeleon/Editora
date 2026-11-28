@@ -1,7 +1,10 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +12,7 @@ import java.util.Set;
 
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
+import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -54,18 +58,17 @@ final class DebugSession {
 
     /**
      * JVMs of this session's run that printed their banner while one of them was being debugged (several surefire
-     * forks, a multi-module build), attached in turn as each one-shot session of it ends (review D11). Each waits
+     * forks, a multi-module build), attached in turn as each one-shot session of it ends. Each waits
      * suspended. Stop on this session ends them with the run; another session's Stop leaves them be.
      */
-    final java.util.ArrayDeque<Runnable> queuedAttaches = new java.util.ArrayDeque<>();
+    final ArrayDeque<Runnable> queuedAttaches = new ArrayDeque<>();
 
     /**
      * The breakpoints this session was told of in files with no open tab, by file key: re-anchored at its start
      * ({@code DebugCoordinator.withClosedBreakpoints}) and updated as they are edited from the Breakpoints list, a Map
      * card or an import. Its own: another session started later, past other triggers, has its own set.
      */
-    final java.util.Map<String, com.editora.dap.DapModels.FileBreakpoints> closedBreakpoints =
-            new java.util.LinkedHashMap<>();
+    final Map<String, DapModels.FileBreakpoints> closedBreakpoints = new LinkedHashMap<>();
 
     /**
      * Answers still to come for this session (a save, a plan, a scan made off the FX thread), and since when: while
@@ -111,7 +114,7 @@ final class DebugSession {
 
     boolean stopDeferred;
 
-    com.editora.dap.DapModels.@Nullable ExceptionInfo heldExceptionInfo;
+    DapModels.@Nullable ExceptionInfo heldExceptionInfo;
 
     /** The text each file of the session was launched from (see {@link LaunchedLines}). */
     final LaunchedLines launchedLines = new LaunchedLines();
@@ -121,7 +124,7 @@ final class DebugSession {
 
     /**
      * The session start waiting for {@code DebugCoordinator.withClosedBreakpoints}'s file reads, else null. Stop and a
-     * newer start clear or replace it, and the start it stands for is then not made (review D104).
+     * newer start clear or replace it, and the start it stands for is then not made.
      */
     @Nullable
     Object closedBreakpointsRead;
@@ -149,7 +152,7 @@ final class DebugSession {
     @Nullable
     Runnable pendingAttachStop;
 
-    /** The test file of {@link #pendingAttachStop}'s run: F5 there again says it is starting (review 3, A208). */
+    /** The test file of {@link #pendingAttachStop}'s run: F5 there again says it is starting. */
     @Nullable
     Path pendingAttachFile;
 
@@ -167,38 +170,38 @@ final class DebugSession {
     @Nullable
     Path pendingBuildFile;
 
-    /** The test or build run that started the JVM of the attached session; Stop ends it too (review A4). */
+    /** The test or build run that started the JVM of the attached session; Stop ends it too. */
     @Nullable
     Runnable ownerStop;
 
     // --- breakpoints ------------------------------------------------------------------------------------
 
     /** What each open file's breakpoints were when last sent to the live session (cleared between sessions). */
-    final Map<Path, DapModels.FileBreakpoints> sentBreakpoints = new java.util.HashMap<>();
+    final Map<Path, DapModels.FileBreakpoints> sentBreakpoints = new HashMap<>();
 
     /**
      * The ids of the breakpoints hit in this session that triggered breakpoints wait for: those that wait for them
      * are sent from then on (cleared between sessions; see {@link TriggeredBreakpoints}).
      */
-    final java.util.Set<String> hitTriggers = new java.util.HashSet<>();
+    final Set<String> hitTriggers = new HashSet<>();
 
     /**
      * The read-only tabs opened for code the debugger has only by reference, by its {@code sourceReference}: asked for
      * again, the tab is shown rather than opened twice. A reference holds for one session only.
      */
-    final Map<Integer, SourceDoc> sourceDocs = new java.util.HashMap<>();
+    final Map<Integer, SourceDoc> sourceDocs = new HashMap<>();
 
     /** A read-only tab holding code the debugger has only by reference, and that code's source. */
-    record SourceDoc(com.editora.dap.DapModels.LoadedSource source, com.editora.editor.EditorBuffer buffer) {}
+    record SourceDoc(DapModels.LoadedSource source, EditorBuffer buffer) {}
 
     /** The objects marked in this session (Mark Object); cleared when it starts again. */
     final ObjectMarks marks = new ObjectMarks();
 
     /** What the live session said about each file's breakpoints, by document line (cleared between sessions). */
-    final Map<Path, Map<Integer, DapModels.BreakpointStatus>> breakpointStatus = new java.util.HashMap<>();
+    final Map<Path, Map<Integer, DapModels.BreakpointStatus>> breakpointStatus = new HashMap<>();
 
     /** Evaluation failures of this session, by file and document line; one ends when its expression is edited. */
-    final Map<Path, Map<Integer, DebugCoordinator.EvaluationFailure>> evaluationFailures = new java.util.HashMap<>();
+    final Map<Path, Map<Integer, DebugCoordinator.EvaluationFailure>> evaluationFailures = new HashMap<>();
 
     /** Rejections already reported in the status bar this session, so a re-sent file does not repeat them. */
     final Set<String> reportedRejections = new HashSet<>();
@@ -232,12 +235,12 @@ final class DebugSession {
     /**
      * A stop the window does not show yet: the session is suspended, and whether the user sees the stop is still being
      * decided (breakpoint filters, a token logpoint, exception breakpoints, a dump's pause). The window shows it as
-     * running meanwhile, and a resume that ends it changes nothing on screen (perf review 2026-11-23, D4).
+     * running meanwhile, and a resume that ends it changes nothing on screen.
      */
     boolean suspendHeld;
 
     /** The state the window last showed for this session. */
-    com.editora.dap.DapManager.State uiState = com.editora.dap.DapManager.State.INACTIVE;
+    DapManager.State uiState = DapManager.State.INACTIVE;
 
     /** How many times the window showed this session go Suspended (a test's measure of quiet stops). */
     int suspendsShown;
@@ -258,7 +261,7 @@ final class DebugSession {
     Path coreProgram;
 
     /** Each filtered breakpoint's hits that passed its filters this session ({@code file:line}), for its hit count. */
-    final java.util.Map<String, Integer> filteredHits = new java.util.HashMap<>();
+    final Map<String, Integer> filteredHits = new HashMap<>();
 
     /** The type renderers at work in this session's stop (built on first use, see DebugCoordinator.rendering). */
     @Nullable

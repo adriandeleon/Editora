@@ -2,17 +2,24 @@ package com.editora.editor.markdown;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Collections;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.DoubleUnaryOperator;
 
 import javafx.application.Platform;
+import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
 
+import com.editora.editor.structured.ParseErrorView;
 import com.editora.i18n.Messages;
+import com.editora.perf.BlockingSites;
+import com.editora.structured.XmlParser;
 import com.github.weisj.jsvg.SVGDocument;
 import com.github.weisj.jsvg.ui.jfx.FXSVGCanvas;
 import com.github.weisj.jsvg.view.ViewBox;
@@ -70,9 +77,9 @@ public final class SvgImages {
     private static final int MAX_CACHED = 48;
 
     private static final Map<String, Cached> CACHE =
-            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, Cached>(32, 0.75f, true) {
+            Collections.synchronizedMap(new LinkedHashMap<String, Cached>(32, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(java.util.Map.Entry<String, Cached> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, Cached> eldest) {
                     return size() > MAX_CACHED;
                 }
             });
@@ -92,18 +99,15 @@ public final class SvgImages {
      * or a {@code .svg-error} label on a parse failure. Cache hits apply immediately. {@code sizer} maps the
      * SVG's logical width to the displayed width (a standalone preview multiplies by the zoom).
      */
-    public static Node node(String source, java.util.function.DoubleUnaryOperator sizer) {
+    public static Node node(String source, DoubleUnaryOperator sizer) {
         return node(source, sizer, null);
     }
 
     /**
      * As {@link #node(String, java.util.function.DoubleUnaryOperator)}; a parse failure names where the source
-     * stops being well-formed XML, as a link that runs {@code jump} (XML review C15).
+     * stops being well-formed XML, as a link that runs {@code jump}.
      */
-    public static Node node(
-            String source,
-            java.util.function.DoubleUnaryOperator sizer,
-            com.editora.editor.structured.ParseErrorView.@Nullable Jump jump) {
+    public static Node node(String source, DoubleUnaryOperator sizer, ParseErrorView.@Nullable Jump jump) {
         StackPane host = new StackPane();
         host.getStyleClass().add("md-svg");
         fill(host, source, sizer, jump);
@@ -111,10 +115,7 @@ public final class SvgImages {
     }
 
     private static void fill(
-            StackPane host,
-            String source,
-            java.util.function.DoubleUnaryOperator sizer,
-            com.editora.editor.structured.ParseErrorView.@Nullable Jump jump) {
+            StackPane host, String source, DoubleUnaryOperator sizer, ParseErrorView.@Nullable Jump jump) {
         // The key is a hash of the whole source: worked out off the FX thread (PERF-01, Pauta 6.2.0). A source seen
         // before has its key remembered, so an unchanged image is shown from the cache at once.
         String knownKey = KEYS.knownKey("", source);
@@ -147,7 +148,7 @@ public final class SvgImages {
         if (doc != null) {
             return cachedFor(doc, source.length());
         }
-        com.editora.structured.XmlParser.Parsed problem = com.editora.structured.XmlParser.firstError(source);
+        XmlParser.Parsed problem = XmlParser.firstError(source);
         if (problem == null || problem.error() == null) {
             return cachedFor(null, source.length());
         }
@@ -192,10 +193,7 @@ public final class SvgImages {
     private static final double DEFAULT_HEIGHT = 20;
 
     private static void applyCached(
-            StackPane host,
-            Cached c,
-            java.util.function.DoubleUnaryOperator sizer,
-            com.editora.editor.structured.ParseErrorView.@Nullable Jump jump) {
+            StackPane host, Cached c, DoubleUnaryOperator sizer, ParseErrorView.@Nullable Jump jump) {
         if (c.document() == null) {
             host.getChildren().setAll(errorNode(c, jump));
             return;
@@ -219,7 +217,7 @@ public final class SvgImages {
      * {@code StackPane} stretch it to fill the pane, distorting the drawing (measured: 800x600 for a box
      * that should be 800x200).
      */
-    private static FXSVGCanvas canvasFor(Cached c, java.util.function.DoubleUnaryOperator sizer) {
+    private static FXSVGCanvas canvasFor(Cached c, DoubleUnaryOperator sizer) {
         double w = Math.max(1, sizer.applyAsDouble(c.width()));
         double h = Math.max(1, w * (c.height() / c.width()));
         FXSVGCanvas canvas = new FXSVGCanvas();
@@ -235,7 +233,7 @@ public final class SvgImages {
         canvas.setMinSize(w, h);
         canvas.setMaxSize(w, h);
         // A screen reader names the picture (ACC-01): the canvas is a Control with no text of its own.
-        canvas.setAccessibleRole(javafx.scene.AccessibleRole.IMAGE_VIEW);
+        canvas.setAccessibleRole(AccessibleRole.IMAGE_VIEW);
         canvas.setAccessibleText(Messages.tr("svg.image.name"));
         return canvas;
     }
@@ -246,9 +244,9 @@ public final class SvgImages {
         return label;
     }
 
-    private static Node errorNode(Cached c, com.editora.editor.structured.ParseErrorView.@Nullable Jump jump) {
+    private static Node errorNode(Cached c, ParseErrorView.@Nullable Jump jump) {
         String message = c.error();
-        return com.editora.editor.structured.ParseErrorView.of(
+        return ParseErrorView.of(
                 message == null || message.isBlank() ? Messages.tr("svg.renderFailed") : message,
                 c.errorLine(),
                 c.errorColumn(),
@@ -258,7 +256,7 @@ public final class SvgImages {
 
     /** Cache key = sha-256 of the SVG source, so editing invalidates but a re-render of the same text hits. */
     private static String key(String source) {
-        com.editora.perf.BlockingSites.enter("SourceKeys.hash"); // a hash of the whole source: never on FX
+        BlockingSites.enter("SourceKeys.hash"); // a hash of the whole source: never on FX
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(md.digest(source.getBytes(StandardCharsets.UTF_8)));

@@ -2,13 +2,17 @@ package com.editora.dap;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -103,11 +107,10 @@ public final class DotnetLaunch {
      * Runs {@code dotnet} with {@code plan}'s assembly query in its folder (an evaluation: nothing is built), in the C
      * locale since its output is parsed. Blocking.
      */
-    public static com.editora.process.ProcessRunner.Result queryTargetPath(
-            List<String> dotnet, Plan plan, java.time.Duration timeout) {
+    public static ProcessRunner.Result queryTargetPath(List<String> dotnet, Plan plan, Duration timeout) {
         List<String> argv = new ArrayList<>(dotnet);
         argv.addAll(plan.pathArgs());
-        return com.editora.process.ProcessRunner.run(plan.root(), timeout, argv);
+        return ProcessRunner.run(plan.root(), timeout, argv);
     }
 
     /**
@@ -127,7 +130,7 @@ public final class DotnetLaunch {
                 if (p.isAbsolute()) {
                     return p;
                 }
-            } catch (java.nio.file.InvalidPathException e) {
+            } catch (InvalidPathException e) {
                 // not a path
             }
         }
@@ -151,7 +154,7 @@ public final class DotnetLaunch {
 
     /** netcoredbg's {@code attach} to the .NET process {@code pid}. */
     public static Map<String, Object> attach(long pid) {
-        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        Map<String, Object> m = new LinkedHashMap<>();
         m.put("type", DebugLanguages.CSHARP.launchType());
         m.put("request", "attach");
         m.put("processId", pid);

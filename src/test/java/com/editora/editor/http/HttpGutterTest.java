@@ -3,6 +3,8 @@ package com.editora.editor.http;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.IntPredicate;
 
 import org.junit.jupiter.api.Test;
 
@@ -82,8 +84,8 @@ class HttpGutterTest {
         // X14: Fold All hid every ▶; a folded request's glyph moves up to its ### header.
         HttpGutter g = new HttpGutter();
         g.setRequestLines(List.of(1, 5), Map.of(1, "GET http://a.test/", 5, "POST http://b.test/")::get);
-        java.util.Set<Integer> hidden = java.util.Set.of(1, 2, 3, 5, 6);
-        java.util.function.IntPredicate folded = hidden::contains;
+        Set<Integer> hidden = Set.of(1, 2, 3, 5, 6);
+        IntPredicate folded = hidden::contains;
         assertEquals(0, HttpGutter.glyphLine(1, folded));
         assertEquals(4, HttpGutter.glyphLine(5, folded));
         assertEquals(true, g.isGlyphLine(0, folded));

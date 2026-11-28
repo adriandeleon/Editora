@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** The Structure window's HTML outline without the language server (HTML review C14). */
+/** The Structure window's HTML outline without the language server. */
 class HtmlOutlineTest {
 
     private static final String PAGE = """

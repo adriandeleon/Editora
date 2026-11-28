@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.event.Event;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.input.ContextMenuEvent;
@@ -35,7 +36,7 @@ class ProjectMapPreviewMenuEscapeFxTest {
     }
 
     private static void escape(ProjectMapPreview card) {
-        javafx.event.Event.fireEvent(
+        Event.fireEvent(
                 card.editor(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
     }
 

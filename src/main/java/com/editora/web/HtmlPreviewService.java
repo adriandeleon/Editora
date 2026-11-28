@@ -1,6 +1,7 @@
 package com.editora.web;
 
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -8,6 +9,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -244,7 +246,7 @@ public final class HtmlPreviewService {
      * encrypted file's plaintext above all (E201). The site reloads: its file set changed.
      */
     public void moved(Path old) {
-        if (old.getFileSystem() != java.nio.file.FileSystems.getDefault()) {
+        if (old.getFileSystem() != FileSystems.getDefault()) {
             return; // a remote file is never served, and comparing it with local paths throws
         }
         Path p = normalized(old);
@@ -270,7 +272,7 @@ public final class HtmlPreviewService {
         roots.clear();
         try {
             exec.submit(server::stop);
-        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+        } catch (RejectedExecutionException shuttingDown) {
             server.stop();
         }
     }

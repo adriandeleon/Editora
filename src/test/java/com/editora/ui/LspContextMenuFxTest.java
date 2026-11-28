@@ -1,11 +1,13 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuTitles;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -89,7 +91,7 @@ class LspContextMenuFxTest {
                     "command.lsp.generate",
                     "command.lsp.callHierarchy",
                     "command.lsp.typeHierarchy")) {
-                String label = com.editora.editor.MenuTitles.of(tr(key));
+                String label = MenuTitles.of(tr(key));
                 assertTrue(labels.contains(label), label + " is missing from the LSP submenu");
                 assertFalse(label.startsWith("LSP"), "the submenu is already called LSP (B14)");
             }
@@ -101,12 +103,12 @@ class LspContextMenuFxTest {
     void aServerWithNoOptionalCapabilitiesStillGetsTheNavigationActions() throws Exception {
         FxTestSupport.runOnFx(() -> {
             assertEquals(
-                    java.util.stream.Stream.of(
+                    Stream.of(
                                     "command.lsp.gotoDefinition",
                                     "command.lsp.peekDefinition",
                                     "command.lsp.findReferences",
                                     "command.lsp.hover")
-                            .map(k -> com.editora.editor.MenuTitles.of(tr(k)))
+                            .map(k -> MenuTitles.of(tr(k)))
                             .toList(),
                     labels(lspMenu(false)));
         });

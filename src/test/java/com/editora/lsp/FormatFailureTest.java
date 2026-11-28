@@ -2,6 +2,7 @@ package com.editora.lsp;
 
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
@@ -21,7 +22,7 @@ class FormatFailureTest {
                 FormatFailure.of(new CancellationException()).kind());
         assertEquals(
                 FormatFailure.Kind.NO_ANSWER,
-                FormatFailure.of(new CompletionException(new java.util.concurrent.TimeoutException()))
+                FormatFailure.of(new CompletionException(new TimeoutException()))
                         .kind());
         FormatFailure lost = FormatFailure.of(new IllegalStateException("language server not available"));
         assertEquals(FormatFailure.Kind.LOST, lost.kind());

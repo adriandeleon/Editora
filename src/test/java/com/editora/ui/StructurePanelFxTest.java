@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.lang.reflect.Field;
+import java.nio.file.Path;
 import java.util.List;
 
 import javafx.scene.Scene;
@@ -185,7 +186,7 @@ class StructurePanelFxTest {
         ContextMenu menu = FxTestSupport.callOnFx(() -> {
             StructurePanel panel = shownPanel();
             EditorBuffer buffer = new EditorBuffer();
-            buffer.setPath(java.nio.file.Path.of("Example.java"));
+            buffer.setPath(Path.of("Example.java"));
             buffer.setContent("class Example {\n  void target() {}\n}\n");
             panel.setMarkerActions(new StructurePanel.MarkerActions() {
                 @Override

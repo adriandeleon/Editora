@@ -3,7 +3,10 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -15,6 +18,7 @@ import javafx.application.Platform;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 import com.editora.config.ConfigManager;
@@ -28,6 +32,7 @@ import com.editora.deploy.Deployer;
 import com.editora.editor.EditorBuffer;
 import com.editora.process.ExecTarget;
 import com.editora.process.ExecTargets;
+import com.editora.vfs.RemoteConnection;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -53,9 +58,9 @@ final class DeploymentCoordinator {
          * onReady} gets its {@code /}, or null (said why), on the FX thread. See
          * {@link RemoteCoordinator#holdForDeployment}.
          */
-        void hold(com.editora.vfs.RemoteConnection conn, Consumer<Path> onReady);
+        void hold(RemoteConnection conn, Consumer<Path> onReady);
 
-        javafx.stage.Window window();
+        Window window();
 
         void setStatus(String message);
 
@@ -113,7 +118,7 @@ final class DeploymentCoordinator {
     private final Set<String> saveUploadsOff = new HashSet<>();
 
     private final PauseTransition saveDebounce = new PauseTransition(Duration.millis(600));
-    private final Set<String> pendingSaveUploads = new java.util.LinkedHashSet<>();
+    private final Set<String> pendingSaveUploads = new LinkedHashSet<>();
 
     /** Test seam: answers the decisions a deploy asks for (production: dialogs). */
     Deployer.Decisions decisions = new DialogDecisions();
@@ -256,8 +261,8 @@ final class DeploymentCoordinator {
             }
             case REFUSED -> {
                 // Deployer refuses only with a problem named
-                DeployRoot.Problem problem = java.util.Objects.requireNonNull(outcome.rootProblem());
-                String why = tr("deploy.root." + problem.name().toLowerCase(java.util.Locale.ROOT), d.remoteRoot());
+                DeployRoot.Problem problem = Objects.requireNonNull(outcome.rootProblem());
+                String why = tr("deploy.root." + problem.name().toLowerCase(Locale.ROOT), d.remoteRoot());
                 console.ended(false, why);
                 host.setStatus(tr("status.deploy.refused", d.name(), why));
                 host.editDeployments(d.name());
@@ -284,9 +289,9 @@ final class DeploymentCoordinator {
             return bytes + " B";
         }
         if (bytes < 1024 * 1024) {
-            return String.format(java.util.Locale.ROOT, "%.1f KB", bytes / 1024.0);
+            return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
         }
-        return String.format(java.util.Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024));
+        return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024));
     }
 
     /** A console on the status bar alone: Deploy Now and upload on save have no program to show. */

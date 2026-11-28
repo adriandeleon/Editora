@@ -2,12 +2,13 @@ package com.editora.ui;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.FormattingIndent;
+import com.editora.lsp.LspServerRegistry;
 import org.fxmisc.richtext.CodeArea;
 
 /**
  * What Editora tells a language server about one buffer's layout ({@link FormattingIndent}): its indentation, its
  * EditorConfig {@code max_line_length}, and whether its text ends with a line break — the HTML server wraps and keeps
- * the final newline only as its settings say (HTML review A3, D6). Recorded on every sync and edit, so it stays cheap:
+ * the final newline only as its settings say. Recorded on every sync and edit, so it stays cheap:
  * no text is copied.
  */
 final class LspDocumentFacts {
@@ -27,6 +28,6 @@ final class LspDocumentFacts {
     static int lines(EditorBuffer buffer) {
         CodeArea area = buffer.getArea();
         int paragraphs = area.getParagraphs().size();
-        return com.editora.lsp.LspServerRegistry.lineCount(paragraphs, area.getParagraphLength(paragraphs - 1) == 0);
+        return LspServerRegistry.lineCount(paragraphs, area.getParagraphLength(paragraphs - 1) == 0);
     }
 }

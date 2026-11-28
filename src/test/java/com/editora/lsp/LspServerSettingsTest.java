@@ -1,10 +1,14 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.editora.config.Settings;
+import com.google.gson.JsonObject;
 import org.eclipse.lsp4j.ConfigurationItem;
 import org.eclipse.lsp4j.ConfigurationParams;
 import org.eclipse.lsp4j.ServerCapabilities;
@@ -27,16 +31,13 @@ class LspServerSettingsTest {
             assertNull(LspServerSettings.push(id, true), id + " must not be pushed another server's settings");
         }
         assertNull(LspServerSettings.push(null, false));
-        assertEquals(
-                java.util.Set.of("python"),
-                LspServerSettings.push("python", false).keySet());
-        assertEquals(
-                java.util.Set.of("java"), LspServerSettings.push("java", false).keySet());
+        assertEquals(Set.of("python"), LspServerSettings.push("python", false).keySet());
+        assertEquals(Set.of("java"), LspServerSettings.push("java", false).keySet());
     }
 
     /**
      * The JSON server is pushed its schemas, and always {@code json.validate.enable}: without it the push would
-     * switch validation off (JS review A102).
+     * switch validation off.
      */
     @SuppressWarnings("unchecked")
     @Test
@@ -48,15 +49,15 @@ class LspServerSettingsTest {
         assertEquals(2, schemas.size(), "package.json and tsconfig/jsconfig, both bundled");
         assertEquals(List.of("package.json"), schemas.get(0).get("fileMatch"));
         assertTrue(((List<String>) schemas.get(1).get("fileMatch")).contains("jsconfig.json"));
-        var tsconfig = (com.google.gson.JsonObject) schemas.get(1).get("schema");
+        var tsconfig = (JsonObject) schemas.get(1).get("schema");
         var options = tsconfig.getAsJsonObject("properties").getAsJsonObject("compilerOptions");
         assertEquals(false, options.get("additionalProperties").getAsBoolean(), "a typo like strictt is flagged");
         assertTrue(options.getAsJsonObject("properties").has("strict"));
-        var pkg = (com.google.gson.JsonObject) schemas.get(0).get("schema");
+        var pkg = (JsonObject) schemas.get(0).get("schema");
         assertTrue(pkg.getAsJsonObject("properties").has("workspaces"));
     }
 
-    /** JSON with comments opens as jsonc, where the server allows comments and trailing commas (JS review A102). */
+    /** JSON with comments opens as jsonc, where the server allows comments and trailing commas. */
     @Test
     void commentedConfigFilesOpenAsJsonc() {
         for (String f : List.of(
@@ -73,10 +74,10 @@ class LspServerSettingsTest {
                 "app.code-workspace",
                 ".vscode/settings.json",
                 "bun.lock")) {
-            assertEquals("jsonc", LspServerRegistry.protocolLanguageId("json", java.nio.file.Path.of("/p/" + f)), f);
+            assertEquals("jsonc", LspServerRegistry.protocolLanguageId("json", Path.of("/p/" + f)), f);
         }
         for (String f : List.of("package.json", "data.json", "composer.json")) {
-            assertEquals("json", LspServerRegistry.protocolLanguageId("json", java.nio.file.Path.of("/p/" + f)), f);
+            assertEquals("json", LspServerRegistry.protocolLanguageId("json", Path.of("/p/" + f)), f);
         }
     }
 
@@ -103,7 +104,7 @@ class LspServerSettingsTest {
     /**
      * A {@code null} answer makes the CSS validator throw, so these servers' own sections get an object. The HTML
      * server's {@code html} section is VS Code's defaults: {@code {}} left {@code <pre>} and {@code <textarea>}
-     * unprotected from Format Document (HTML review B2).
+     * unprotected from Format Document.
      */
     @SuppressWarnings("unchecked")
     @Test
@@ -111,7 +112,7 @@ class LspServerSettingsTest {
         for (String section : List.of("css", "scss", "less")) {
             assertEquals(Map.of(), LspServerSettings.answer("css", section));
         }
-        for (String section : List.of("css", "javascript")) { // VS Code's format defaults (HTML review 2 B105)
+        for (String section : List.of("css", "javascript")) { // VS Code's format defaults
             var embedded = (Map<String, Object>) LspServerSettings.answer("html", section);
             assertTrue(embedded.get("format") instanceof Map, section);
         }
@@ -141,7 +142,7 @@ class LspServerSettingsTest {
     }
 
     private static List<Object> ask(LanguageServerSession session, String... sections) {
-        var items = java.util.Arrays.stream(sections)
+        var items = Arrays.stream(sections)
                 .map(section -> {
                     var item = new ConfigurationItem();
                     item.setSection(section);
@@ -153,7 +154,7 @@ class LspServerSettingsTest {
 
     /**
      * jdtls asks for a document's indentation before every code action and formats quick fixes and generated
-     * members with the answer (Java review B8, D9).
+     * members with the answer.
      */
     @Test
     void jdtlsIsToldEachDocumentsIndentation() {
@@ -165,7 +166,7 @@ class LspServerSettingsTest {
 
         var s = session("java");
         s.setIndentForUri(uri -> uri.endsWith("Tabbed.java") ? new FormattingIndent(8, false) : null);
-        var items = new java.util.ArrayList<ConfigurationItem>();
+        var items = new ArrayList<ConfigurationItem>();
         for (String section : List.of("java.format.tabSize", "java.format.insertSpaces")) {
             var item = new ConfigurationItem();
             item.setScopeUri("file:///p/src/Tabbed.java");
@@ -176,7 +177,7 @@ class LspServerSettingsTest {
         unscoped.setSection("java.format.tabSize");
         items.add(unscoped);
         assertEquals(
-                java.util.Arrays.asList(8, false, null),
+                Arrays.asList(8, false, null),
                 s.configuration(new ConfigurationParams(items)).join());
     }
 
@@ -185,16 +186,14 @@ class LspServerSettingsTest {
     void aSessionAnswersConfigurationForItsOwnServer() {
         List<Object> html = ask(session("html"), "css", "html", "javascript", "js/ts");
         HtmlServerSettings d = HtmlServerSettings.defaults();
-        assertEquals(
-                java.util.Arrays.asList(d.answer("css", null), d.section(null), d.answer("javascript", null), null),
-                html);
-        assertEquals(java.util.Arrays.asList((Object) null), ask(session("json"), "css"));
+        assertEquals(Arrays.asList(d.answer("css", null), d.section(null), d.answer("javascript", null), null), html);
+        assertEquals(Arrays.asList((Object) null), ask(session("json"), "css"));
         assertTrue(ask(session("python"), "python").get(0) instanceof Map);
     }
 
     /**
      * The HTML server asks per document: the answer carries that document's wrap column and final newline
-     * (HTML review A3, D6), and the session's own settings — a change of them is pushed, which makes the server ask
+     *, and the session's own settings — a change of them is pushed, which makes the server ask
      * again (D3: the auto-close switch takes effect without a restart).
      */
     @SuppressWarnings("unchecked")
@@ -249,7 +248,7 @@ class LspServerSettingsTest {
 
     /**
      * Problems → Whole project: Pyright is told to check every file ({@code diagnosticMode = "workspace"}), and
-     * the open ones again when it is turned off (Python review 2, B105).
+     * the open ones again when it is turned off.
      */
     @SuppressWarnings("unchecked")
     @Test

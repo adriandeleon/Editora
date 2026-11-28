@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.time.Duration;
+
 import javafx.scene.Scene;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.StackPane;
@@ -80,7 +82,7 @@ class MinimapDeferredRenderFxTest {
 
     /** Polls for the cached snapshot to appear, for up to ~5 s. */
     private static WritableImage waitForCachedImage(EditorBuffer buffer) throws Exception {
-        Await.holdsWithin(OnFx.checked(() -> cachedImage(buffer) != null), java.time.Duration.ofSeconds(5));
+        Await.holdsWithin(OnFx.checked(() -> cachedImage(buffer) != null), Duration.ofSeconds(5));
         return cachedImage(buffer);
     }
 }

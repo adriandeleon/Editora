@@ -11,7 +11,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * The start backstop for the plain XML server (XML/pom review 3, A21): an {@code xml} server whose command would load
+ * The start backstop for the plain XML server: an {@code xml} server whose command would load
  * lemminx-maven is not started.
  *
  * <p>lemminx-maven is a ServiceLoader extension: any lemminx whose classpath holds its jar loads it, and it then

@@ -2,14 +2,20 @@ package com.editora.dap;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import javafx.application.Platform;
+
+import com.editora.install.PinnedVersions;
+import com.editora.perf.OffFx;
 import com.editora.process.BusyExecutable;
 import com.editora.process.ProcessRunner;
+import com.editora.run.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -51,16 +57,15 @@ final class AdapterDetection {
             // (PERF-01, Pauta 6.2.0), and the bundles in effect so far kept until it lands; then the owner applies
             // the support again ({@link DapManager#setOnJavaDebugLocated}), which pushes the new bundles to jdtls.
             String asked = dap.shared.pluginPath;
-            com.editora.perf.OffFx.then(
-                    "java-debug-locate", () -> DebugAdapterLocator.locate(asked, home()), located -> {
-                        if (asked.equals(dap.shared.pluginPath) && dap.shared.enabled) {
-                            dap.shared.bundlePaths = locateKept();
-                            Runnable then = dap.onJavaDebugLocated;
-                            if (then != null) {
-                                then.run();
-                            }
-                        }
-                    });
+            OffFx.then("java-debug-locate", () -> DebugAdapterLocator.locate(asked, home()), located -> {
+                if (asked.equals(dap.shared.pluginPath) && dap.shared.enabled) {
+                    dap.shared.bundlePaths = locateKept();
+                    Runnable then = dap.onJavaDebugLocated;
+                    if (then != null) {
+                        then.run();
+                    }
+                }
+            });
         }
         dap.shared.pythonEnabled = pythonEnabled;
         dap.shared.pythonCommand = pythonCommand == null ? "" : pythonCommand;
@@ -84,7 +89,7 @@ final class AdapterDetection {
 
     private static boolean onFx() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
@@ -194,8 +199,7 @@ final class AdapterDetection {
         dap.io.submit(() -> {
             Path server =
                     DebugAdapterLocator.locateJsDebugServer(configured, home()).orElse(null);
-            String serverVersion =
-                    server == null ? null : com.editora.install.PinnedVersions.jsDebugServerVersion(server);
+            String serverVersion = server == null ? null : PinnedVersions.jsDebugServerVersion(server);
             String node = adapterNode();
             String nodeVersion = nodeVersion(node);
             String runner = dap.jsSessions.adapterNodeFor(node, nodeVersion);
@@ -206,8 +210,7 @@ final class AdapterDetection {
 
     /** The Node.js the settings name (or {@code node} on PATH) — what runs js-debug when no file is involved. */
     String adapterNode() {
-        return com.editora.run.NodeRuntimes.resolveLocal(null, null, "", dap.shared.nodePath)
-                .executable();
+        return NodeRuntimes.resolveLocal(null, null, "", dap.shared.nodePath).executable();
     }
 
     /** Runs {@code <node> --version}; true on a clean exit. */
@@ -218,8 +221,7 @@ final class AdapterDetection {
     /** What {@code <node> --version} prints ({@code v24.18.1}), or null when it does not run. Off the FX thread. */
     static @Nullable String nodeVersion(String node) {
         try {
-            ProcessRunner.Result r =
-                    ProcessRunner.run(null, java.time.Duration.ofSeconds(5), List.of(node, "--version"));
+            ProcessRunner.Result r = ProcessRunner.run(null, Duration.ofSeconds(5), List.of(node, "--version"));
             return r.exit() == 0 ? JsLaunch.version(r.out()) : null;
         } catch (RuntimeException e) {
             return null;

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import javafx.application.Platform;
+import javafx.scene.Node;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
@@ -81,7 +82,7 @@ final class StepFilterDialog {
             UiZoom.prefWidth(pattern, 360);
         }
 
-        private static Label label(String text, javafx.scene.Node field) {
+        private static Label label(String text, Node field) {
             Label l = new Label(text);
             l.setLabelFor(field);
             return l;
@@ -125,7 +126,7 @@ final class StepFilterDialog {
         ButtonType cancel = Dialogs.cancel();
         dialog.getDialogPane().getButtonTypes().setAll(cancel, save);
         dialog.getDialogPane().setContent(form.node);
-        javafx.scene.Node saveButton = dialog.getDialogPane().lookupButton(save);
+        Node saveButton = dialog.getDialogPane().lookupButton(save);
         saveButton.disableProperty().bind(form.pattern.textProperty().isEmpty());
         Platform.runLater(form.pattern::requestFocus);
         Dialogs.adoptOwner(dialog);

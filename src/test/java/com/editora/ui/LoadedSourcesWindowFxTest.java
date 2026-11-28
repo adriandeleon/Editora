@@ -1,10 +1,14 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+
+import javafx.scene.control.Label;
+import javafx.scene.input.Clipboard;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
@@ -44,7 +48,7 @@ class LoadedSourcesWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -113,7 +117,7 @@ class LoadedSourcesWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 
@@ -184,8 +188,7 @@ class LoadedSourcesWindowFxTest {
         FxTestSupport.runOnFx(() -> OverlayDriver.pick(fx.controller, modules.get(1)));
         assertEquals(tr("status.debug.modulePathCopied", "/usr/lib/libruby.so"), status());
         assertEquals(
-                "/usr/lib/libruby.so",
-                call(() -> javafx.scene.input.Clipboard.getSystemClipboard().getString()));
+                "/usr/lib/libruby.so", call(() -> Clipboard.getSystemClipboard().getString()));
     }
 
     @Test

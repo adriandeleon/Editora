@@ -5,13 +5,16 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -38,7 +41,7 @@ class LoadedSourcesProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static final Path HOME = Path.of(System.getProperty("user.home"));
@@ -136,13 +139,7 @@ class LoadedSourcesProbeFxTest {
     }
 
     /** Opens {@code file} in a window, starts it with a breakpoint on {@code line}, and runs {@code atStop} there. */
-    private void inWindow(
-            Path dir,
-            Path file,
-            int line,
-            String language,
-            java.util.function.Consumer<com.editora.config.Settings> settings,
-            AtStop atStop)
+    private void inWindow(Path dir, Path file, int line, String language, Consumer<Settings> settings, AtStop atStop)
             throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);

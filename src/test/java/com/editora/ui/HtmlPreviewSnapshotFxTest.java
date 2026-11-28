@@ -7,9 +7,13 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.editora.web.Browsers;
 import com.editora.web.HtmlPreviewService;
@@ -35,7 +39,7 @@ class HtmlPreviewSnapshotFxTest {
         Path file = Files.writeString(dir.resolve("index.html"), "disk");
         HtmlPreviewService service = new HtmlPreviewService(url -> {});
         CountDownLatch ready = new CountDownLatch(1);
-        var result = new java.util.concurrent.atomic.AtomicReference<HtmlPreviewService.Result>();
+        var result = new AtomicReference<HtmlPreviewService.Result>();
         try {
             FxTestSupport.runOnFx(() -> {
                 service.preview(
@@ -69,7 +73,7 @@ class HtmlPreviewSnapshotFxTest {
 
     @Test
     void stoppedQueuedPreviewCannotRestartTheServerOrOpenABrowser(@TempDir Path dir) throws Exception {
-        java.util.concurrent.atomic.AtomicInteger opened = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger opened = new AtomicInteger();
         HtmlPreviewService service = new HtmlPreviewService(url -> opened.incrementAndGet());
         ExecutorService worker = FxTestSupport.field(service, "exec");
         LivePreviewServer server = FxTestSupport.field(service, "server");
@@ -151,7 +155,7 @@ class HtmlPreviewSnapshotFxTest {
     @Test
     void aBrowserThatIsGoneFallsBackToTheDefaultAndSaysSo(@TempDir Path dir) throws Exception {
         Path page = Files.writeString(dir.resolve("index.html"), "<p>x</p>");
-        java.util.List<String> opened = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> opened = new CopyOnWriteArrayList<>();
         HtmlPreviewService service = new HtmlPreviewService(opened::add);
         try {
             HtmlPreviewService.Result r = open(service, page, dir, new Browsers.Browser("brave-gone", "Brave"));
@@ -187,7 +191,7 @@ class HtmlPreviewSnapshotFxTest {
     private static HtmlPreviewService.Result open(
             HtmlPreviewService service, Path page, Path root, Browsers.Browser browser) throws Exception {
         CountDownLatch done = new CountDownLatch(1);
-        var result = new java.util.concurrent.atomic.AtomicReference<HtmlPreviewService.Result>();
+        var result = new AtomicReference<HtmlPreviewService.Result>();
         FxTestSupport.runOnFx(() -> service.preview(page, root, "<p>live</p>", browser, r -> {
             result.set(r);
             done.countDown();

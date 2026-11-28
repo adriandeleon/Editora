@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -9,6 +10,8 @@ import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
+import javafx.geometry.Dimension2D;
+import javafx.geometry.Point2D;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.layout.Region;
@@ -56,7 +59,7 @@ final class ProjectMapWindow {
     private Consumer<Scene> sceneSetup = scene -> {};
     private Supplier<@Nullable List<Double>> loadBounds = () -> null;
     private Consumer<List<Double>> storeBounds = bounds -> {};
-    private java.util.function.BooleanSupplier loadMaximized = () -> false;
+    private BooleanSupplier loadMaximized = () -> false;
     private Consumer<Boolean> storeMaximized = maximized -> {};
     /** A move or resize is waiting to be remembered, once the window's maximized/iconified state has settled. */
     private boolean boundsPending;
@@ -85,7 +88,7 @@ final class ProjectMapWindow {
      * Where the window's maximized state is remembered. A maximized window keeps its last normal bounds as
      * the size it restores to, and opens maximized again.
      */
-    void setMaximizedMemory(java.util.function.BooleanSupplier load, Consumer<Boolean> store) {
+    void setMaximizedMemory(BooleanSupplier load, Consumer<Boolean> store) {
         loadMaximized = load == null ? () -> false : load;
         storeMaximized = store == null ? maximized -> {} : store;
     }
@@ -285,7 +288,7 @@ final class ProjectMapWindow {
         }
         Rectangle2D visual =
                 editorWindow == null ? Screen.getPrimary().getVisualBounds() : WindowPlacement.screenOf(editorWindow);
-        javafx.geometry.Dimension2D size = WindowPlacement.clampSize(
+        Dimension2D size = WindowPlacement.clampSize(
                 b == null ? UiZoom.px(DEFAULT_WIDTH) : b.width(),
                 b == null ? UiZoom.px(DEFAULT_HEIGHT) : b.height(),
                 visual,
@@ -297,7 +300,7 @@ final class ProjectMapWindow {
                         editorWindow.getY(),
                         Math.max(1, editorWindow.getWidth()),
                         Math.max(1, editorWindow.getHeight()));
-        javafx.geometry.Point2D at = WindowPlacement.centered(around, size.getWidth(), size.getHeight(), visual);
+        Point2D at = WindowPlacement.centered(around, size.getWidth(), size.getHeight(), visual);
         s.setWidth(size.getWidth());
         s.setHeight(size.getHeight());
         s.setX(at.getX());

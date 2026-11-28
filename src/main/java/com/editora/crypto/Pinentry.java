@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import com.editora.config.PathDisplay;
 import com.editora.process.ProcessRunner;
@@ -27,7 +28,7 @@ public final class Pinentry {
      * Finds the pinentry gpg-agent uses — {@code pinentry-program} in {@code gpg-agent.conf} in the GnuPG home
      * {@code gpgconf} reports (beside {@code gpgExecutable}), else {@code pinentry} on PATH — and judges it.
      */
-    public static Verdict check(String gpgExecutable, java.util.Map<String, String> env) {
+    public static Verdict check(String gpgExecutable, Map<String, String> env) {
         String gpgconf = gpgconfBeside(gpgExecutable);
         ProcessRunner.Result r =
                 ProcessRunner.run(null, Duration.ofSeconds(15), List.of(gpgconf, "--list-dirs", "homedir"), env);

@@ -1,7 +1,10 @@
 package com.editora.config;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,6 +13,7 @@ import java.util.stream.Stream;
 
 import com.editora.history.HistoryBlobStore;
 import com.editora.macro.Macro;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -281,12 +285,12 @@ class TwoWritersTest {
         sharedA.saveHistory();
         assertTrue(sharedA.flushWrites());
         // The collection runs on the history worker. A body nothing references is the witness that it ran.
-        com.editora.testkit.Await.holdsWithin(
+        Await.holdsWithin(
                 () -> {
                     try {
                         return blobCount() == 4;
-                    } catch (java.io.UncheckedIOException e) {
-                        if (e.getCause() instanceof java.nio.file.NoSuchFileException) {
+                    } catch (UncheckedIOException e) {
+                        if (e.getCause() instanceof NoSuchFileException) {
                             return false; // the collection removed a folder mid-walk (seen on Windows): look again
                         }
                         throw e;
@@ -294,7 +298,7 @@ class TwoWritersTest {
                         throw new IllegalStateException(e);
                     }
                 },
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
 
         String index = read("history/index.json");
         assertTrue(index.contains("/x/b.txt"), "the other process's revisions are still listed: " + index);

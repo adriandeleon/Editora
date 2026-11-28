@@ -9,11 +9,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javafx.event.ActionEvent;
+import javafx.scene.control.Label;
+
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.ConsoleEvaluation;
 import com.editora.dap.DapManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -50,7 +55,7 @@ class MemoryWriteProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     @Test
@@ -66,7 +71,7 @@ class MemoryWriteProbeFxTest {
         probe(dir, s -> s.setCppDebugger("gdb"));
     }
 
-    private static void probe(Path dir, Consumer<com.editora.config.Settings> settings) throws Exception {
+    private static void probe(Path dir, Consumer<Settings> settings) throws Exception {
         Path file = Files.writeString(
                 Files.createDirectory(dir.resolve("word")).toRealPath().resolve("word.c"), C_BUFFER);
         Path configDir = Files.createDirectory(dir.resolve("config"));
@@ -98,7 +103,7 @@ class MemoryWriteProbeFxTest {
             DebugMemoryView memory = call(() -> debug.panel().memoryView());
             FxTestSupport.runOnFx(() -> {
                 memory.addressField().setText("word");
-                memory.addressField().fireEvent(new javafx.event.ActionEvent());
+                memory.addressField().fireEvent(new ActionEvent());
             });
             try {
                 await(
@@ -109,9 +114,7 @@ class MemoryWriteProbeFxTest {
             } catch (AssertionError e) {
                 throw new AssertionError(
                         e.getMessage() + "; the view says: "
-                                + call(() -> ((javafx.scene.control.Label)
-                                                memory.rowList().getPlaceholder())
-                                        .getText())
+                                + call(() -> ((Label) memory.rowList().getPlaceholder()).getText())
                                 + " " + call(() -> List.copyOf(memory.rowList().getItems())),
                         e);
             }

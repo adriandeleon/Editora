@@ -1,12 +1,16 @@
 package com.editora.ui;
 
+import java.util.Objects;
+
 import javafx.collections.ObservableList;
 import javafx.scene.control.Tab;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.paint.Color;
 
 import com.editora.config.Settings;
 import com.editora.config.WorkspaceState;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -200,7 +204,7 @@ final class WindowViewModes {
      * in every other case (Editor or Split) it zooms the editor text. Called from the scene-level
      * scroll filter in {@code App}.
      */
-    void zoomFromWheel(javafx.scene.input.ScrollEvent e) {
+    void zoomFromWheel(ScrollEvent e) {
         int direction = e.getDeltaY() > 0 ? 1 : -1;
         EditorBuffer b = mc.activeBuffer();
         if (b != null && b.getMarkdownViewMode() == EditorBuffer.MarkdownViewMode.PREVIEW) {
@@ -251,9 +255,7 @@ final class WindowViewModes {
     void uiZoom(int direction) {
         Settings s = mc.config.getSettings();
         int now = s.getUiZoom();
-        int next = direction > 0
-                ? com.editora.editor.UiZoom.in(now)
-                : direction < 0 ? com.editora.editor.UiZoom.out(now) : Settings.DEFAULT_UI_ZOOM;
+        int next = direction > 0 ? UiZoom.in(now) : direction < 0 ? UiZoom.out(now) : Settings.DEFAULT_UI_ZOOM;
         if (next == now) {
             mc.setStatus(
                     direction > 0
@@ -281,8 +283,7 @@ final class WindowViewModes {
             String wanted = EditorThemes.stylesheetFor(themeName);
             // Removing and re-adding the same sheet forces a full scene CSS reapply. This runs on every
             // settings apply (most of which don't touch the theme), so only swap when it actually changed.
-            if (!java.util.Objects.equals(wanted, currentEditorThemeCss)
-                    || (wanted != null && !sheets.contains(wanted))) {
+            if (!Objects.equals(wanted, currentEditorThemeCss) || (wanted != null && !sheets.contains(wanted))) {
                 if (currentEditorThemeCss != null) {
                     sheets.remove(currentEditorThemeCss);
                 }

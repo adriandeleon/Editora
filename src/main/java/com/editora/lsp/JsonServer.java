@@ -9,13 +9,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What Editora tells vscode-json-language-server (JS review A102).
+ * What Editora tells vscode-json-language-server.
  *
  * <ul>
  *   <li>The JSON-with-comments files are opened as {@code jsonc}, not {@code json}: the server relaxes comments and
@@ -89,7 +92,7 @@ public final class JsonServer {
     }
 
     private static void addSchema(List<Object> out, String resource, String id, List<String> fileMatch) {
-        com.google.gson.JsonElement schema = bundled(resource);
+        JsonElement schema = bundled(resource);
         if (schema == null) {
             return;
         }
@@ -100,11 +103,10 @@ public final class JsonServer {
         out.add(entry);
     }
 
-    private static final Map<String, com.google.gson.JsonElement> BUNDLED =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, JsonElement> BUNDLED = new ConcurrentHashMap<>();
 
     private static com.google.gson.@Nullable JsonElement bundled(String resource) {
-        com.google.gson.JsonElement known = BUNDLED.get(resource);
+        JsonElement known = BUNDLED.get(resource);
         if (known != null) {
             return known;
         }
@@ -112,8 +114,7 @@ public final class JsonServer {
             if (in == null) {
                 return null;
             }
-            com.google.gson.JsonElement parsed =
-                    com.google.gson.JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            JsonElement parsed = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8));
             BUNDLED.put(resource, parsed);
             return parsed;
         } catch (IOException | RuntimeException e) {

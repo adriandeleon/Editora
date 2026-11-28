@@ -3,6 +3,7 @@ package com.editora.editor.lsp;
 import java.util.List;
 
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 
 /**
  * Keeps the caret, the selection and the viewport where the user left them across a set of server edits
@@ -23,8 +24,8 @@ public final class LspEditView {
     static Before capture(CodeArea a) {
         int caret = a.getCaretPosition();
         int anchor = a.getAnchor();
-        var caretAt = a.offsetToPosition(caret, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
-        var anchorAt = a.offsetToPosition(anchor, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
+        var caretAt = a.offsetToPosition(caret, TwoDimensional.Bias.Forward);
+        var anchorAt = a.offsetToPosition(anchor, TwoDimensional.Bias.Forward);
         return new Before(
                 caret,
                 anchor,

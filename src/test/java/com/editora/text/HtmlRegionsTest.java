@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The embedded-language scan behind HTML comments, indentation and spell checking (HTML review C3, C10, C13). */
+/** The embedded-language scan behind HTML comments, indentation and spell checking. */
 class HtmlRegionsTest {
 
     private static final String PAGE = "<p>x</p>\n" // 0

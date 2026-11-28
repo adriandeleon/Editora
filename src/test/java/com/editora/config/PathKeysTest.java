@@ -1,11 +1,18 @@
 package com.editora.config;
 
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -25,7 +32,7 @@ class PathKeysTest {
      */
     @Test
     void aPathTypedForAnotherFileSystemIsOnThatFileSystem(@TempDir Path tmp) throws IOException {
-        try (var zip = java.nio.file.FileSystems.newFileSystem(tmp.resolve("host.zip"), Map.of("create", "true"))) {
+        try (var zip = FileSystems.newFileSystem(tmp.resolve("host.zip"), Map.of("create", "true"))) {
             Path base = zip.getPath("/srv/projects");
 
             Path absolute = PathKeys.resolveUserInputOn("/opt/app", base, "/home/ana");
@@ -130,7 +137,7 @@ class PathKeysTest {
     }
 
     /** Every real file "still exists" — the production predicate. */
-    private static final java.util.function.Predicate<String> ON_DISK = p -> !p.isBlank() && Files.exists(Path.of(p));
+    private static final Predicate<String> ON_DISK = p -> !p.isBlank() && Files.exists(Path.of(p));
 
     @Test
     void findKeyByIdentityMatchesByCanonicalPathAcrossBucketKeys(@TempDir Path tmp) throws IOException {
@@ -193,12 +200,12 @@ class PathKeysTest {
     void theContentHashIsComputedOnlyForAGoneFileOfTheSameSize(@TempDir Path tmp) throws IOException {
         Path annotated = Files.writeString(tmp.resolve("annotated.ts"), "export const a = 1;\n");
         Path opened = Files.writeString(tmp.resolve("opened.ts"), "export const b = 22;\n");
-        Map<String, List<PersonalNote>> map = new java.util.LinkedHashMap<>();
+        Map<String, List<PersonalNote>> map = new LinkedHashMap<>();
         map.put(
                 annotated.toString(),
                 List.of(PersonalNote.create(FileIdentity.of(annotated), NoteScope.LINE, null, "n", List.of())));
-        java.util.concurrent.atomic.AtomicInteger hashed = new java.util.concurrent.atomic.AtomicInteger();
-        java.util.function.Supplier<String> hash = () -> {
+        AtomicInteger hashed = new AtomicInteger();
+        Supplier<String> hash = () -> {
             hashed.incrementAndGet();
             return FileIdentity.hashOf(opened);
         };
@@ -211,7 +218,7 @@ class PathKeysTest {
         assertNull(PathKeys.findKeyByIdentity(map, FileIdentity.unhashed(opened), hash, ON_DISK));
         assertEquals(0, hashed.get(), "gone, but a different size: these cannot be the same bytes");
 
-        java.util.function.Supplier<String> renamedHash = () -> {
+        Supplier<String> renamedHash = () -> {
             hashed.incrementAndGet();
             return FileIdentity.hashOf(renamed);
         };
@@ -270,7 +277,7 @@ class PathKeysTest {
         assertEquals(dir.toRealPath().resolve("link.txt"), before);
         try {
             Files.createSymbolicLink(link, realFile);
-        } catch (UnsupportedOperationException | java.io.IOException e) {
+        } catch (UnsupportedOperationException | IOException e) {
             return; // platform without symlink support — nothing to prove here
         }
         // Now it exists, as a link — canonical must resolve it, proving no stale cache entry.
@@ -289,21 +296,20 @@ class PathKeysTest {
     @Test
     void theHistoryKeyOfAFileIsTheSameThroughALinkAndDirectly(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
-        Path real = java.nio.file.Files.createDirectories(dir.resolve("real"));
-        Path file = java.nio.file.Files.writeString(real.resolve("a.txt"), "x");
+        Path real = Files.createDirectories(dir.resolve("real"));
+        Path file = Files.writeString(real.resolve("a.txt"), "x");
         Path link = dir.resolve("link");
         try {
-            java.nio.file.Files.createSymbolicLink(link, real);
-        } catch (java.io.IOException | UnsupportedOperationException noLinks) {
-            org.junit.jupiter.api.Assumptions.abort("no symbolic links here");
+            Files.createSymbolicLink(link, real);
+        } catch (IOException | UnsupportedOperationException noLinks) {
+            Assumptions.abort("no symbolic links here");
         }
         PathKeys.invalidateCanonicalCache();
-        org.junit.jupiter.api.Assertions.assertNotEquals(
+        Assertions.assertNotEquals(
                 PathKeys.normalizedKey(file), PathKeys.normalizedKey(link.resolve("a.txt")), "today's key: two");
-        org.junit.jupiter.api.Assertions.assertEquals(
-                PathKeys.historyKey(file), PathKeys.historyKey(link.resolve("a.txt")));
+        Assertions.assertEquals(PathKeys.historyKey(file), PathKeys.historyKey(link.resolve("a.txt")));
         // …and for a file that is gone (its pre-delete copy must stay reachable).
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Assertions.assertEquals(
                 PathKeys.historyKey(real.resolve("deleted.txt")), PathKeys.historyKey(link.resolve("deleted.txt")));
     }
 }

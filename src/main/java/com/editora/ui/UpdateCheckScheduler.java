@@ -4,6 +4,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
+import javafx.animation.PauseTransition;
 import javafx.util.Duration;
 
 import com.editora.config.Settings;
@@ -77,7 +78,7 @@ final class UpdateCheckScheduler {
     }
 
     private static void afterDelay(Duration wait, Runnable then) {
-        javafx.animation.PauseTransition pause = new javafx.animation.PauseTransition(wait);
+        PauseTransition pause = new PauseTransition(wait);
         pause.setOnFinished(e -> then.run());
         pause.play();
     }

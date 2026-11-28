@@ -5,24 +5,37 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
+import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.SnapshotParameters;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.Line;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.debug.DebugHover;
+import com.editora.editor.debug.DebugValuePresenter;
 import com.editora.markdown.MarkdownLint;
 import com.editora.mermaid.MaidOutput;
+import com.editora.testkit.Await;
 import com.editora.text.LspDiagnostic;
 import com.editora.text.OccurrenceSpan;
+import com.editora.text.SearchMatches;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -83,7 +96,7 @@ class SplitPaneOverlaysFxTest {
      */
     private static void settle() throws Exception {
         FxPulses.await(2);
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> {
                     try {
                         return FxTestSupport.callOnFx(() -> {
@@ -168,13 +181,12 @@ class SplitPaneOverlaysFxTest {
 
     /** Waits until the buffer's caret-idle timer (document highlight, #675) has fired: the caret is at rest. */
     private static void caretAtRest(EditorBuffer b) throws Exception {
-        javafx.animation.PauseTransition idle = FxTestSupport.callOnFx(
+        PauseTransition idle = FxTestSupport.callOnFx(
                 () -> FxTestSupport.field(FxTestSupport.field(b, "lspAssists"), "occurrenceIdle"));
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> {
                     try {
-                        return FxTestSupport.callOnFx(
-                                () -> idle.getStatus() != javafx.animation.Animation.Status.RUNNING);
+                        return FxTestSupport.callOnFx(() -> idle.getStatus() != Animation.Status.RUNNING);
                     } catch (Exception e) {
                         throw new IllegalStateException(e);
                     }
@@ -226,7 +238,7 @@ class SplitPaneOverlaysFxTest {
             b.setLspActive(true);
             b.setLspDiagnostics(List.of(error(3, 12, 17, "cannot find symbol value")));
             int at = first.getText().indexOf("value");
-            b.setSearchMatches(com.editora.text.SearchMatches.of(at, at + 5), 0);
+            b.setSearchMatches(SearchMatches.of(at, at + 5), 0);
         });
         CodeArea second = split(b);
         Node squiggles = drawn(b, "lsp-diagnostic-overlay");
@@ -360,7 +372,7 @@ class SplitPaneOverlaysFxTest {
         });
         settle();
         moveOver(second, 3, 14);
-        javafx.scene.control.Tooltip tip =
+        Tooltip tip =
                 FxTestSupport.callOnFx(() -> FxTestSupport.field(FxTestSupport.field(b, "lspAssists"), "lspTooltip"));
         assertNotNull(tip, "hovering a squiggle in pane 2 opens the diagnostic popup");
         assertTrue(FxTestSupport.callOnFx(tip::isShowing));
@@ -381,12 +393,12 @@ class SplitPaneOverlaysFxTest {
                 sink.accept("42");
             });
             b.setDebugHoverActive(true);
-            com.editora.editor.debug.DebugHover.setDebounceForTest(javafx.util.Duration.ZERO);
+            DebugHover.setDebounceForTest(Duration.ZERO);
         });
         moveOver(second, 4, 9);
-        com.editora.editor.debug.DebugHover.setDebounceForTest(null);
+        DebugHover.setDebounceForTest(null);
         assertEquals("total", asked[0]);
-        javafx.scene.control.Tooltip value =
+        Tooltip value =
                 FxTestSupport.callOnFx(() -> FxTestSupport.field(FxTestSupport.field(b, "debugHover"), "tooltip"));
         assertNotNull(value);
         assertEquals("total = 42", FxTestSupport.callOnFx(value::getText));
@@ -396,7 +408,7 @@ class SplitPaneOverlaysFxTest {
         // The expandable popup (follow-up 6) is opened for the pane the pointer is in, too.
         CodeArea[] shownFor = new CodeArea[1];
         FxTestSupport.runOnFx(() -> {
-            b.setDebugValuePresenter(new com.editora.editor.debug.DebugValuePresenter() {
+            b.setDebugValuePresenter(new DebugValuePresenter() {
                 @Override
                 public void show(CodeArea area, String expression, double x, double y, boolean keyboard) {
                     shownFor[0] = area;
@@ -419,11 +431,11 @@ class SplitPaneOverlaysFxTest {
                 }
             });
             b.setDebugHoverActive(true);
-            com.editora.editor.debug.DebugHover.setDebounceForTest(javafx.util.Duration.ZERO);
+            DebugHover.setDebounceForTest(Duration.ZERO);
         });
         moveOver(second, 3, 9);
         moveOver(second, 4, 9);
-        com.editora.editor.debug.DebugHover.setDebounceForTest(null);
+        DebugHover.setDebounceForTest(null);
         assertEquals(second, shownFor[0]);
         FxTestSupport.runOnFx(() -> b.setDebugHoverActive(false));
     }
@@ -439,11 +451,10 @@ class SplitPaneOverlaysFxTest {
             b.setRulerColumn(40);
         });
         Parent pane = pane2(b);
-        javafx.scene.Group rulers = (javafx.scene.Group) overlay(pane, "column-rulers");
+        Group rulers = (Group) overlay(pane, "column-rulers");
         assertNotNull(rulers, "pane 2 has a column ruler");
         settle();
-        javafx.scene.shape.Line ruler = FxTestSupport.callOnFx(
-                () -> (javafx.scene.shape.Line) rulers.getChildren().get(0));
+        Line ruler = FxTestSupport.callOnFx(() -> (Line) rulers.getChildren().get(0));
         assertTrue(FxTestSupport.callOnFx(ruler::isVisible), "shown with pane 1's");
         assertEquals(columnX(pane, second, 40), FxTestSupport.callOnFx(ruler::getStartX), 1.0, "at column 40");
         assertTrue(FxTestSupport.callOnFx(ruler::getEndY) > 300, "as tall as the pane");
@@ -456,10 +467,8 @@ class SplitPaneOverlaysFxTest {
                 FxTestSupport.callOnFx(ruler::getStartX),
                 1.0,
                 "it stays on the column when pane 2 scrolls sideways");
-        javafx.scene.shape.Line primary = FxTestSupport.callOnFx(
-                () -> (javafx.scene.shape.Line) FxTestSupport.<javafx.scene.Group>field(b, "columnRuler")
-                        .getChildren()
-                        .get(0));
+        Line primary = FxTestSupport.callOnFx(() -> (Line)
+                FxTestSupport.<Group>field(b, "columnRuler").getChildren().get(0));
         assertTrue(
                 FxTestSupport.callOnFx(primary::getStartX) - FxTestSupport.callOnFx(ruler::getStartX) > 100,
                 "while pane 1's did not move");
@@ -487,7 +496,7 @@ class SplitPaneOverlaysFxTest {
             second.requestFocus();
         });
         settle();
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 FxTestSupport.callOnFx(second::isFocused), "headless window could not focus the editor view");
         run("nav.aceJumpLine");
         Node labels = drawn(b, "acejump-overlay");
@@ -495,15 +504,8 @@ class SplitPaneOverlaysFxTest {
         assertTrue(!FxTestSupport.callOnFx(primary::isVisible), "pane 1 is not labelled");
         shot("split-acejump");
         // Typing the label of the third line jumps pane 2's caret, not pane 1's.
-        FxTestSupport.runOnFx(() -> second.fireEvent(new javafx.scene.input.KeyEvent(
-                javafx.scene.input.KeyEvent.KEY_TYPED,
-                "d",
-                "",
-                javafx.scene.input.KeyCode.UNDEFINED,
-                false,
-                false,
-                false,
-                false)));
+        FxTestSupport.runOnFx(() -> second.fireEvent(
+                new KeyEvent(KeyEvent.KEY_TYPED, "d", "", KeyCode.UNDEFINED, false, false, false, false)));
         settle();
         assertEquals(2, FxTestSupport.callOnFx(second::getCurrentParagraph));
         assertEquals(0, FxTestSupport.callOnFx(() -> b.getArea().getCurrentParagraph()));

@@ -19,9 +19,11 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 
+import atlantafx.base.theme.Styles;
 import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.editor.todo.TodoColors;
 import com.editora.todo.TodoPattern;
 import com.editora.todo.TodoPatterns;
 import org.jspecify.annotations.Nullable;
@@ -197,7 +199,7 @@ final class TodoSettingsPane {
 
     /** Marks {@code field} red with {@code why} as its tooltip, or clears that when {@code why} is null. */
     private static void flag(TextField field, @Nullable String why) {
-        field.pseudoClassStateChanged(atlantafx.base.theme.Styles.STATE_DANGER, why != null);
+        field.pseudoClassStateChanged(Styles.STATE_DANGER, why != null);
         field.setTooltip(why == null ? null : ControlNames.tooltip(why));
         field.setAccessibleHelp(why);
     }
@@ -287,7 +289,7 @@ final class TodoSettingsPane {
         try {
             return Color.web(web == null || web.isBlank() ? "#E5C07B" : web);
         } catch (RuntimeException e) {
-            return com.editora.editor.todo.TodoColors.solid(null); // not a colour: the neutral fallback
+            return TodoColors.solid(null); // not a colour: the neutral fallback
         }
     }
 

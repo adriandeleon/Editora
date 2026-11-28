@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.Map;
 
 import javafx.scene.input.Clipboard;
@@ -57,7 +58,7 @@ class EditingCoreFxTest {
     private EditorBuffer open(String name, String content, int anchor, int caret) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             EditorBuffer b = new EditorBuffer();
-            b.setPath(java.nio.file.Path.of("/nonexistent-editing-core/" + name));
+            b.setPath(Path.of("/nonexistent-editing-core/" + name));
             b.setContent(content);
             FxTestSupport.call(fx.controller, "addBuffer", new Class[] {EditorBuffer.class, boolean.class}, b, true);
             b.getArea().requestFocus();

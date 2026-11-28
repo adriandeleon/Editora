@@ -1,5 +1,6 @@
 package com.editora.report;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -67,7 +68,7 @@ public final class SettingsSummary {
             ObjectMapper json = new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
             Settings read = json.readValue(settingsFile.toFile(), Settings.class);
             return read == null ? "Settings: the settings file is empty" : of(read);
-        } catch (java.io.IOException | RuntimeException unreadable) {
+        } catch (IOException | RuntimeException unreadable) {
             return "Settings: the settings file could not be read ("
                     + unreadable.getClass().getSimpleName() + ")";
         }

@@ -1,10 +1,14 @@
 package com.editora.template;
 
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import com.editora.config.ConfigManager;
 import com.editora.editorconfig.EditorConfigParser;
@@ -13,6 +17,7 @@ import com.editora.http.HttpFile;
 import com.editora.markwhen.MarkwhenParser;
 import com.editora.markwhen.MwNode;
 import com.editora.markwhen.Timeline;
+import com.editora.structured.XmlParser;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -38,7 +43,7 @@ class BundledTemplatesTest {
 
     /** Each file the template would create in a fresh folder, by relative path, with the wizard's defaults. */
     private static Map<String, String> rendered(Path tmp, Template t) throws Exception {
-        Path dir = java.nio.file.Files.createDirectories(tmp.resolve("out").resolve(t.id()));
+        Path dir = Files.createDirectories(tmp.resolve("out").resolve(t.id()));
         TemplateOutput.Plan plan = TemplateOutput.plan(new TemplateOutput.Request(
                 t, dir, Map.of(), "Ada", "demo", null, LocalDateTime.of(2026, 3, 4, 5, 6), p -> null));
         assertFalse(plan.refused(), t.id());
@@ -74,10 +79,10 @@ class BundledTemplatesTest {
 
     @Test
     void everyAskedForVariableHasATranslatedLabel(@TempDir Path tmp) throws Exception {
-        java.util.Properties catalog = new java.util.Properties();
+        Properties catalog = new Properties();
         try (var in = BundledTemplatesTest.class.getResourceAsStream("/com/editora/i18n/messages.properties")) {
             assertNotNull(in);
-            catalog.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+            catalog.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         for (Template t : bundled(tmp)) {
             assertTrue(t.labels().isEmpty(), t.id() + ": a bundled label would be English in every language");
@@ -103,8 +108,8 @@ class BundledTemplatesTest {
 
     /**
      * The Node TypeScript project pins a TypeScript that ships {@code tsserver} and keeps TypeScript 5's handling of
-     * {@code @types}: TypeScript 7 has no tsserver (Node review A9/B1), and the language server runs TypeScript 5.9
-     * (JS review B101).
+     * {@code @types}: TypeScript 7 has no tsserver, and the language server runs TypeScript 5.9
+     *.
      */
     @Test
     void theNodeTypescriptProjectPinsATypescriptWithATsserver(@TempDir Path tmp) throws Exception {
@@ -115,7 +120,7 @@ class BundledTemplatesTest {
 
     /**
      * Its sources import {@code ./greet.js} (NodeNext), which plain Node cannot map to {@code greet.ts}: start and
-     * test go through tsx, which Run also uses when the project has it (JS review C102).
+     * test go through tsx, which Run also uses when the project has it.
      */
     @Test
     void theNodeTypescriptProjectRunsItsSourcesThroughTsx(@TempDir Path tmp) throws Exception {
@@ -206,14 +211,14 @@ class BundledTemplatesTest {
         assertEquals("javascript", t.language());
     }
 
-    /** The XML starters (XML review D9) render as well-formed XML with the wizard's defaults. */
+    /** The XML starters render as well-formed XML with the wizard's defaults. */
     @Test
     void theXmlTemplatesAreWellFormed(@TempDir Path tmp) throws Exception {
         for (String id : List.of("xml-schema", "xslt-stylesheet", "xml-with-schema")) {
             Map<String, String> files = rendered(tmp, bundled(tmp, id));
             assertEquals(1, files.size(), id);
             String text = files.values().iterator().next();
-            assertEquals(null, com.editora.structured.XmlParser.firstError(text), id + ":\n" + text);
+            assertEquals(null, XmlParser.firstError(text), id + ":\n" + text);
         }
         assertTrue(rendered(tmp, bundled(tmp, "xml-schema")).containsKey("schema.xsd"));
     }

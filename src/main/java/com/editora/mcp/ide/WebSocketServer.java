@@ -10,12 +10,14 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.logging.Level;
@@ -191,7 +193,7 @@ public final class WebSocketServer implements AutoCloseable {
             byte[] sha =
                     MessageDigest.getInstance("SHA-1").digest((key.strip() + GUID).getBytes(StandardCharsets.US_ASCII));
             return Base64.getEncoder().encodeToString(sha);
-        } catch (java.security.NoSuchAlgorithmException e) {
+        } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
     }
@@ -323,7 +325,7 @@ public final class WebSocketServer implements AutoCloseable {
     }
 
     /** For a handler that ignores opens and closes. */
-    public static Handler onMessage(java.util.function.BiConsumer<Connection, String> message) {
+    public static Handler onMessage(BiConsumer<Connection, String> message) {
         Consumer<Connection> none = c -> {};
         return new Handler() {
             @Override

@@ -1,23 +1,56 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
+import java.io.BufferedOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
 
+import javafx.animation.Animation;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.collections.ObservableList;
+import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
+import javafx.geometry.Side;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -26,10 +59,15 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.image.PixelFormat;
+import javafx.scene.image.WritableImage;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -41,15 +79,35 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.transform.Transform;
+import javafx.stage.FileChooser;
 import javafx.stage.Popup;
+import javafx.stage.Window;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.config.PathDisplay;
+import com.editora.config.PathKeys;
+import com.editora.config.ProjectMapState;
+import com.editora.config.ProjectMapWorkingSet;
+import com.editora.dap.DapModels;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.git.BlameParser;
+import com.editora.git.GitChanges;
 import com.editora.git.GitFileStatus;
+import com.editora.git.GitService;
+import com.editora.git.LineHistory;
+import com.editora.lsp.SymbolNode;
+import com.editora.perf.Looked;
 import com.editora.perf.OffFx;
+import com.editora.search.ProjectFileList;
+import com.editora.text.FoldRegions;
+import com.editora.text.LspDiagnostic;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -87,10 +145,10 @@ final class ProjectMapView extends VBox {
     private final ToggleButton gitFilter = filterButton("project.map.filter.gitChanged");
     private final ToggleButton bookmarksFilter = filterButton("project.map.filter.bookmarks");
     private final ToggleButton personalNotesFilter = filterButton("project.map.filter.personalNotes");
-    /** Files with errors or warnings (Map code browser round 2). */
+    /** Files with errors or warnings. */
     private final ToggleButton problemsFilter = filterButton("project.map.filter.problems");
     /** The Problems window's diagnostics, last given; counted again for a new root. */
-    private java.util.Map<Path, List<com.editora.text.LspDiagnostic>> problemSource = java.util.Map.of();
+    private Map<Path, List<LspDiagnostic>> problemSource = Map.of();
     // The three session options and the two output actions live in the options (⋯) menu, not in the filter row.
     private final CheckMenuItem hideOpenNotes = optionItem("project.map.filter.hideOpenNotes", false);
     private final CheckMenuItem keepZoomOnOpen = optionItem("project.map.navigation.keepZoom", true);
@@ -102,11 +160,11 @@ final class ProjectMapView extends VBox {
 
     /** "Compact folder chains": a run of single-child folders opens, and is drawn, as one column. */
     private final CheckMenuItem compactChainsOption = optionItem("project.map.layout.compactChains", true);
-    /** "Compact rows" (review 3 B15): shorter rows, and each column's controls only when it is in use. */
+    /** "Compact rows": shorter rows, and each column's controls only when it is in use. */
     private final CheckMenuItem layoutCompactRowsOption = optionItem("project.map.layout.compactRows", false);
-    /** "Hide ignored and generated" (review 3 A11): such rows leave the map instead of being dimmed. */
+    /** "Hide ignored and generated": such rows leave the map instead of being dimmed. */
     private final CheckMenuItem layoutHideIgnoredOption = optionItem("project.map.layout.hideIgnored", false);
-    /** "Project overview" (review 3 B4): opens the Overview card. */
+    /** "Project overview": opens the Overview card. */
     private final MenuItem layoutOverviewItem = new MenuItem(tr("project.map.overview.open"));
     /** The card switcher, when the panel gives one: the first item of ⋯ → Open cards. */
     private @Nullable Runnable onSwitchCard;
@@ -115,7 +173,7 @@ final class ProjectMapView extends VBox {
     private final MenuItem dependenciesItem = new MenuItem(tr("project.map.deps.projectMenu"));
     /** Which project file uses which, for the Dependencies card (gap 14). */
     private final MapDependencyIndex dependencyIndex = new MapDependencyIndex();
-    /** ⋯ → Review Changes: the Changes card on the working tree's changes (Map code browser round 2). */
+    /** ⋯ → Review Changes: the Changes card on the working tree's changes. */
     private final MenuItem changesItem = new MenuItem(tr("project.map.changes.review"));
     /** ⋯ → Project Code Metrics: the Code Metrics card on the whole project (gap 15). */
     private final MenuItem metricsItem = new MenuItem(tr("project.map.metrics.projectMenu"));
@@ -129,25 +187,25 @@ final class ProjectMapView extends VBox {
             optionItem("project.map.activity.showRecentChanges", false);
 
     private Consumer<Boolean> onShowRecentChangesChanged = ignored -> {};
-    /** "Show dependencies of the selection" (round 2): the rows the selection uses and that use it, tinted. */
+    /** "Show dependencies of the selection": the rows the selection uses and that use it, tinted. */
     private final CheckMenuItem dependencyOverlayOption = optionItem("project.map.deps.showOverlay", false);
 
     private Consumer<Boolean> onShowDependenciesChanged = ignored -> {};
-    /** "Follow the Debugger" (round 3, item 2): a stop opens its card on the Map, marked, with the call stack. */
+    /** "Follow the Debugger": a stop opens its card on the Map, marked, with the call stack. */
     private final CheckMenuItem debugFollowOption = optionItem("project.map.debug.follow", true);
 
     private Consumer<Boolean> onFollowDebuggerChanged = ignored -> {};
     /** What the debugger last said it shows. */
     private MapDebugStop debugStop = MapDebugStop.RUNNING;
     /** A frame picked in the Map's call stack goes to the debugger through this. */
-    private Consumer<com.editora.dap.DapModels.StackFrameInfo> onDebugFramePicked = frame -> {};
+    private Consumer<DapModels.StackFrameInfo> onDebugFramePicked = frame -> {};
     /** A stop is waiting for the next pulse: the stops of one step (a clear, then the frame) are applied once. */
     private boolean debugStopPending;
     /** When the overlay last asked for the project's imports to be read again (System.nanoTime), 0 for never. */
     private long dependencyOverlayReadAt;
     /** How often rows changed lately and who owns them (Map explore positions 3, 4). */
     final ProjectMapActivity activity = new ProjectMapActivity(this::activityChanged);
-    /** Why rows are dimmed, and the project's facts for the Overview card and the folder rows (review 3 A11, B4). */
+    /** Why rows are dimmed, and the project's facts for the Overview card and the folder rows. */
     final ProjectMapOrientation orientation = new ProjectMapOrientation(this::layoutOrientationChanged);
     /**
      * Whether the Overview card opens by itself the first time this session shows a folder; false until the owner
@@ -171,19 +229,17 @@ final class ProjectMapView extends VBox {
     private final Label narrowedBadge = new Label();
     private Consumer<Boolean> onHideUnmatchedChanged = hide -> {};
     /** ⋯ → Flow ▸ the four directions (Map explore, position 17: the selector left the filter row). */
-    private final javafx.scene.control.Menu canvasFlowMenu = new javafx.scene.control.Menu(tr("project.map.flow.menu"));
+    private final Menu canvasFlowMenu = new Menu(tr("project.map.flow.menu"));
 
-    private final Map<FlowDirection, javafx.scene.control.RadioMenuItem> canvasFlowItems =
-            new java.util.EnumMap<>(FlowDirection.class);
+    private final Map<FlowDirection, RadioMenuItem> canvasFlowItems = new EnumMap<>(FlowDirection.class);
     /** ⋯ → Collapse All (position 13). */
     private final MenuItem canvasCollapseAllItem = new MenuItem(tr("project.map.collapseAll"));
     /** ⋯ → Export ▸ PNG… / SVG… (position 16). */
-    private final javafx.scene.control.Menu canvasExportMenu =
-            new javafx.scene.control.Menu(tr("project.map.export.menu"));
+    private final Menu canvasExportMenu = new Menu(tr("project.map.export.menu"));
 
     private final MenuItem canvasExportPngItem = new MenuItem(tr("project.map.export.png"));
     private final MenuItem canvasExportSvgItem = new MenuItem(tr("project.map.export.svg"));
-    /** "Reveal active file", beside the breadcrumb and in the ⋯ menu (review 3 B13, E9). */
+    /** "Reveal active file", beside the breadcrumb and in the ⋯ menu. */
     private final Button revealActiveButton = new Button();
 
     private final MenuItem revealActiveItem = new MenuItem(tr("project.map.revealActiveFile"));
@@ -193,8 +249,8 @@ final class ProjectMapView extends VBox {
     private final Button help = new Button("?");
     private final MenuButton options = new MenuButton();
     private final MenuItem printButton = new MenuItem(tr("project.map.print"));
-    /** The options menu's list of the open cards (review 3, C10). */
-    private final javafx.scene.control.Menu openCardsMenu = new javafx.scene.control.Menu(tr("project.map.openCards"));
+    /** The options menu's list of the open cards. */
+    private final Menu openCardsMenu = new Menu(tr("project.map.openCards"));
 
     private final MenuItem exportPdfButton = new MenuItem(tr("project.map.exportPdf"));
     private final HBox breadcrumbs = UiZoom.spacing(new HBox(), 2);
@@ -231,7 +287,7 @@ final class ProjectMapView extends VBox {
     /** Directory listings: cached for the folders the Project watcher follows, each one with a timeout. */
     final ListingService listings;
     /** How many queued loads actually began listing (the rest were superseded first). */
-    final java.util.concurrent.atomic.AtomicInteger loadsStartedForTest;
+    final AtomicInteger loadsStartedForTest;
     /** The folders the user opened by hand ({@link MapLoader#expanded}). */
     private final Set<Path> expanded;
     /** How many names the current query matched in all, and whether its walk stopped short of the project. */
@@ -240,14 +296,14 @@ final class ProjectMapView extends VBox {
     private boolean searchMatchesPartial;
     /**
      * How many of a search's matches the map opens the folders of and keeps loaded (the best ones), plus the one
-     * the results strip stands on; the rest are in {@link #searchResult()} and its list (Map review 3 B1, A9).
+     * the results strip stands on; the rest are in {@link #searchResult()} and its list.
      */
     static final int SEARCH_OPEN_LIMIT = 30;
 
     /** {@link #SEARCH_OPEN_LIMIT}, which a layout test raises to open many branches with one search. */
     private int searchOpenLimit = SEARCH_OPEN_LIMIT;
 
-    /** The current query's whole answer: its files, folders and declarations, best first (review 3 A5, E2). */
+    /** The current query's whole answer: its files, folders and declarations, best first. */
     private ProjectMapSearchResult searchResult = ProjectMapSearchResult.EMPTY;
     /** The match the results strip stands on, an index into {@link #searchResult}'s matches; -1 for none (B1). */
     private int resultsCursor = -1;
@@ -271,8 +327,7 @@ final class ProjectMapView extends VBox {
     private @Nullable Path searchSelected;
 
     private final Label loadingLabel = new Label(tr("project.map.loading"));
-    private final javafx.animation.PauseTransition loadingDelay =
-            new javafx.animation.PauseTransition(Duration.millis(LOADING_NOTICE_MILLIS));
+    private final PauseTransition loadingDelay = new PauseTransition(Duration.millis(LOADING_NOTICE_MILLIS));
     /** Back and Forward: the Map's places and the cards the code was followed through, in one list. */
     final MapHistory<ProjectMapPreview> history;
 
@@ -301,9 +356,9 @@ final class ProjectMapView extends VBox {
     private boolean announceLimit;
     private boolean announceMatches;
     private boolean wasCapped;
-    java.util.function.Supplier<java.util.Collection<Path>> openFiles = List::of;
-    java.util.function.Supplier<java.util.Collection<Path>> markerCandidates = List::of;
-    private java.util.function.BiConsumer<Boolean, Boolean> onNavigationChanged = (keepZoom, focusColumn) -> {};
+    Supplier<Collection<Path>> openFiles = List::of;
+    Supplier<Collection<Path>> markerCandidates = List::of;
+    private BiConsumer<Boolean, Boolean> onNavigationChanged = (keepZoom, focusColumn) -> {};
     private String query = "";
     private Map<Path, GitFileStatus> gitStatus = Map.of();
     private Set<Path> gitChangedDirectories = Set.of();
@@ -330,9 +385,9 @@ final class ProjectMapView extends VBox {
             super.layoutChildren();
             if (cards != null) {
                 // The pass would lay the children out next: done here first — the surface may pan the cards (its
-                // first fit), a card may settle — so the connectors are drawn once, after all of it (review 3, D5).
+                // first fit), a card may settle — so the connectors are drawn once, after all of it.
                 for (Node child : List.copyOf(getChildren())) {
-                    if (child instanceof javafx.scene.Parent parent) {
+                    if (child instanceof Parent parent) {
                         parent.layout();
                     }
                 }
@@ -347,10 +402,9 @@ final class ProjectMapView extends VBox {
     /** The open structure columns and the outlines behind them. */
     final ProjectMapStructure structure;
 
-    private java.util.function.BiConsumer<Path, Integer> onOpenAt = (file, line) -> {};
-    private java.util.function.BiConsumer<MapLibrarySources.Library, Integer> onOpenLibrary = (library, line) -> {};
-    private java.util.function.BiConsumer<Path, com.editora.text.FoldRegions.Region> onOpenNarrowed =
-            (file, block) -> {};
+    private BiConsumer<Path, Integer> onOpenAt = (file, line) -> {};
+    private BiConsumer<MapLibrarySources.Library, Integer> onOpenLibrary = (library, line) -> {};
+    private BiConsumer<Path, FoldRegions.Region> onOpenNarrowed = (file, block) -> {};
 
     ProjectMapView(Consumer<Path> onOpenFile, Predicate<Path> isOpen, Predicate<Path> isModified) {
         this(onOpenFile, isOpen, isModified, path -> null);
@@ -381,8 +435,7 @@ final class ProjectMapView extends VBox {
         cards.setUsages(usages);
         history = new MapHistory<>(cards::isOpen, ProjectMapPreview::caretOffset, ProjectMapPreview::fileLineAt);
         // Back and Forward typed on the map walk its history, not the editor's (a card's own handler is asked first).
-        getProperties()
-                .put(com.editora.command.KeyDispatcher.HANDLED_COMMANDS, (Predicate<String>) this::historyCommand);
+        getProperties().put(KeyDispatcher.HANDLED_COMMANDS, (Predicate<String>) this::historyCommand);
         previews = cards.previews;
         notePreviews = cards.notePreviews;
         cardStructures = cards.cardStructures;
@@ -446,7 +499,7 @@ final class ProjectMapView extends VBox {
             label.setMinWidth(Region.USE_PREF_SIZE);
         }
 
-        // Where am I? The file being edited, selected and brought into view (review 3 B13, E9).
+        // Where am I? The file being edited, selected and brought into view.
         revealActiveButton.setGraphic(Icons.locateFile());
         revealActiveButton.getStyleClass().addAll("project-map-nav-button", "project-map-reveal-active");
         revealActiveButton.setMinWidth(Region.USE_PREF_SIZE);
@@ -525,7 +578,7 @@ final class ProjectMapView extends VBox {
         canvasExportPngItem.setOnAction(event -> canvasExport(true));
         canvasExportSvgItem.setOnAction(event -> canvasExport(false));
         // Each row is a command's (MapMenuCommands), which fires the row: the row shows the command's chord.
-        java.util.Map<MenuItem, String> commands = new java.util.LinkedHashMap<>();
+        Map<MenuItem, String> commands = new LinkedHashMap<>();
         commands.put(keepZoomOnOpen, "projectMap.toggleKeepZoom");
         commands.put(focusNewColumn, "projectMap.toggleFocusNewColumn");
         commands.put(singleClickOpens, "projectMap.toggleSingleClickOpens");
@@ -584,7 +637,7 @@ final class ProjectMapView extends VBox {
             }
         });
         changesItem.setOnAction(event -> openChanges(null));
-        activity.setOnExplain(message -> onStatus.accept(message)); // why no heat shows (Map review 4 B11)
+        activity.setOnExplain(message -> onStatus.accept(message)); // why no heat shows
         activityRecentChangesOption.selectedProperty().addListener((obs, old, selected) -> {
             activity.setHeat(selected);
             onShowRecentChangesChanged.accept(selected);
@@ -610,7 +663,7 @@ final class ProjectMapView extends VBox {
 
     /**
      * The options menu's Open cards: one item per open card, the most recently used first, that brings the card into
-     * view (review 3, C10) — cards stay where they were opened, and the map may have moved far from them.
+     * view — cards stay where they were opened, and the map may have moved far from them.
      */
     private void fillOpenCardsMenu() {
         List<MenuItem> items = new ArrayList<>();
@@ -628,12 +681,12 @@ final class ProjectMapView extends VBox {
             MenuItem item = new MenuItem(label, card.note() ? Icons.notes() : null);
             item.setMnemonicParsing(false);
             // Hidden by "Hide unmatched" or "Hide all open Personal Notes".
-            com.editora.editor.RowReasons.when(item, card.node().isVisible(), "row.unavailable.cardHidden");
+            RowReasons.when(item, card.node().isVisible(), "row.unavailable.cardHidden");
             item.setOnAction(event -> cards.bringIntoView(card.node()));
             items.add(item);
         }
         if (items.isEmpty()) {
-            MenuItem none = com.editora.editor.RowReasons.placeholder(new MenuItem(tr("project.map.openCards.none")));
+            MenuItem none = RowReasons.placeholder(new MenuItem(tr("project.map.openCards.none")));
             items.add(none);
         }
         openCardsMenu.getItems().setAll(items);
@@ -660,7 +713,7 @@ final class ProjectMapView extends VBox {
         reload();
     }
 
-    /** Whether "Compact rows" is on: shorter rows, and column controls only on the column in use (review 3 B15). */
+    /** Whether "Compact rows" is on: shorter rows, and column controls only on the column in use. */
     boolean isCompactRows() {
         return layoutCompactRowsOption.isSelected();
     }
@@ -676,7 +729,7 @@ final class ProjectMapView extends VBox {
 
     /**
      * Whether "Hide ignored and generated" is on: gitignored, dependency, vendored and generated rows are left out
-     * instead of dimmed (review 3 A11).
+     * instead of dimmed.
      */
     boolean isHideIgnored() {
         return layoutHideIgnoredOption.isSelected();
@@ -710,7 +763,7 @@ final class ProjectMapView extends VBox {
 
     /**
      * Whether "Show dependencies of the selection" is on: the rows the selected file or folder uses, and those that
-     * use it, are tinted (round 2).
+     * use it, are tinted.
      */
     boolean isShowDependencies() {
         return dependencyOverlayOption.isSelected();
@@ -720,7 +773,7 @@ final class ProjectMapView extends VBox {
         dependencyOverlayOption.setSelected(show);
     }
 
-    /** Whether "Follow the Debugger" is on (round 3, item 2). */
+    /** Whether "Follow the Debugger" is on. */
     boolean isFollowDebugger() {
         return debugFollowOption.isSelected();
     }
@@ -735,12 +788,12 @@ final class ProjectMapView extends VBox {
     }
 
     /** Where a frame picked in the Map's call stack goes: the debugger, which shows it. */
-    void setOnDebugFramePicked(@Nullable Consumer<com.editora.dap.DapModels.StackFrameInfo> callback) {
+    void setOnDebugFramePicked(@Nullable Consumer<DapModels.StackFrameInfo> callback) {
         onDebugFramePicked = callback == null ? frame -> {} : callback;
     }
 
     /**
-     * The debugger shows {@code stop} (round 3, item 2): with "Follow the Debugger" on and the Map showing, its card
+     * The debugger shows {@code stop}: with "Follow the Debugger" on and the Map showing, its card
      * marks the frame's line with the call stack beside it, at the next pulse; a Map shown later shows the stop then.
      */
     void setDebugStop(MapDebugStop stop) {
@@ -753,7 +806,7 @@ final class ProjectMapView extends VBox {
             return;
         }
         debugStopPending = true;
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             debugStopPending = false;
             applyDebugStop();
         });
@@ -828,7 +881,7 @@ final class ProjectMapView extends VBox {
         }
     }
 
-    /** Where the dependency overlay is worked out (perf review S5). */
+    /** Where the dependency overlay is worked out. */
     static final String DEPENDENCY_OVERLAY_SITE = "project-map-dependency-overlay";
 
     /** The selection's dependency overlay, worked out off the FX thread: only the latest selection's lands. */
@@ -860,7 +913,7 @@ final class ProjectMapView extends VBox {
     }
 
     /** How old the imports read may be before a new selection reads the changed files again. */
-    private static final long DEPENDENCY_OVERLAY_REREAD_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+    private static final long DEPENDENCY_OVERLAY_REREAD_NANOS = TimeUnit.SECONDS.toNanos(5);
 
     /** The window's Git service: the recent changes are read on its activity lane. Null: none are read. */
     void setActivityGit(com.editora.git.@Nullable GitService service) {
@@ -904,13 +957,13 @@ final class ProjectMapView extends VBox {
      * Where the Overview card and the folder tooltips get the project's file list (called off the FX thread): the
      * Map search's list, when the panel has one. Without it the view lists the project itself once.
      */
-    void setOverviewFileSource(@Nullable Function<Path, com.editora.search.ProjectFileList.@Nullable Snapshot> source) {
+    void setOverviewFileSource(@Nullable Function<Path, ProjectFileList.@Nullable Snapshot> source) {
         orientation.setFileSource(source);
         dependencyIndex.setFileSource(source);
         metricsIndex.setFileSource(source);
     }
 
-    /** Whether the Map search leaves ignored files out: its "no files match" banner then says so (review 3 A11). */
+    /** Whether the Map search leaves ignored files out: its "no files match" banner then says so. */
     void setSearchSkipsIgnored(boolean skips) {
         layoutSearchSkipsIgnored = skips;
     }
@@ -940,19 +993,17 @@ final class ProjectMapView extends VBox {
         }
         String rel = current.relativize(normalized).toString().replace('\\', '/');
         // a folder? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
-                "map-look", () -> rel.isEmpty() || java.nio.file.Files.isDirectory(normalized), folder -> {
-                    if (disposed || root != current) {
-                        return; // closed, or another folder shown, meanwhile
-                    }
-                    ProjectMapDependencyCard card =
-                            cards.openDependencyCard(current, rel, folder.or(false), beside, made -> {
-                                made.setOnReveal(this::revealPath);
-                                made.setOnRefresh(() -> readDependencies(made));
-                            });
-                    readDependencies(card);
-                    card.focusContent();
-                });
+        OffFx.then("map-look", () -> rel.isEmpty() || Files.isDirectory(normalized), folder -> {
+            if (disposed || root != current) {
+                return; // closed, or another folder shown, meanwhile
+            }
+            ProjectMapDependencyCard card = cards.openDependencyCard(current, rel, folder.or(false), beside, made -> {
+                made.setOnReveal(this::revealPath);
+                made.setOnRefresh(() -> readDependencies(made));
+            });
+            readDependencies(card);
+            card.focusContent();
+        });
     }
 
     private void readDependencies(ProjectMapDependencyCard card) {
@@ -969,8 +1020,8 @@ final class ProjectMapView extends VBox {
         onSwitchCard = action;
     }
 
-    /** Where the code cards read which of the editor's reading aids to show (round 2): the editor's settings. */
-    void setCardAids(java.util.function.Supplier<MapCardAids> aids) {
+    /** Where the code cards read which of the editor's reading aids to show: the editor's settings. */
+    void setCardAids(Supplier<MapCardAids> aids) {
         cards.setCardAids(aids);
     }
 
@@ -1027,7 +1078,7 @@ final class ProjectMapView extends VBox {
     }
 
     /**
-     * Opens the Changes card (Map code browser round 2) on the working tree's changes against HEAD below the Map's
+     * Opens the Changes card on the working tree's changes against HEAD below the Map's
      * folder, with {@code select} — a changed file, or a folder whose first changed file is wanted — picked, or brings
      * the open one up on it; Git is asked again each time.
      */
@@ -1056,8 +1107,8 @@ final class ProjectMapView extends VBox {
                 if (code == null) {
                     return;
                 }
-                com.editora.git.GitService.ChangesBase base = made.base();
-                com.editora.git.GitChanges.Result read = made.changes();
+                GitService.ChangesBase base = made.base();
+                GitChanges.Result read = made.changes();
                 if (base.head() || read == null || !read.ok()) {
                     code.compareWithHead(file);
                 } else {
@@ -1099,10 +1150,10 @@ final class ProjectMapView extends VBox {
             return;
         }
         if (code == null) {
-            card.setChanges(com.editora.git.GitChanges.Result.UNAVAILABLE);
+            card.setChanges(GitChanges.Result.UNAVAILABLE);
             return;
         }
-        com.editora.git.GitService.ChangesBase base = card.base();
+        GitService.ChangesBase base = card.base();
         code.workingChanges(folder, base, found -> {
             if (cards.changesCard() == card && folder.equals(card.root()) && base.equals(card.base())) {
                 card.setChanges(found);
@@ -1112,16 +1163,15 @@ final class ProjectMapView extends VBox {
     }
 
     /**
-     * The files a branch changes, by absolute path with their status letters, for the Map's rows (round 3, item 3):
+     * The files a branch changes, by absolute path with their status letters, for the Map's rows:
      * none while the card shows the uncommitted changes, which the rows' Git marks show already. Pure.
      */
-    static Map<Path, Character> reviewChanges(
-            Path folder, com.editora.git.GitService.ChangesBase base, com.editora.git.GitChanges.Result found) {
+    static Map<Path, Character> reviewChanges(Path folder, GitService.ChangesBase base, GitChanges.Result found) {
         if (base.head() || !found.ok()) {
             return Map.of();
         }
         Map<Path, Character> out = new HashMap<>();
-        for (com.editora.git.GitChanges.FileDiff file : found.files()) {
+        for (GitChanges.FileDiff file : found.files()) {
             out.put(ProjectMapModel.normalize(folder.resolve(file.path())), file.status());
         }
         return out;
@@ -1161,7 +1211,7 @@ final class ProjectMapView extends VBox {
     }
 
     private void layoutShowOverview(Path forRoot, ProjectMapOverview.Facts facts) {
-        if (disposed || !com.editora.config.PathKeys.samePath(forRoot, root)) {
+        if (disposed || !PathKeys.samePath(forRoot, root)) {
             return;
         }
         activityOverviewShown(cards.openOverviewCard(forRoot, facts, this::revealPath, onOpenFile), facts);
@@ -1173,7 +1223,7 @@ final class ProjectMapView extends VBox {
         if (!overviewOnFirstShow || !active || current == null || disposed || surface.isEmpty()) {
             return;
         }
-        if (!overviewOpenedFor.add(com.editora.config.PathKeys.key(current))) {
+        if (!overviewOpenedFor.add(PathKeys.key(current))) {
             return; // this folder's card opened once this session already
         }
         orientation.loadFacts(false, facts -> layoutShowOverview(current, facts));
@@ -1273,9 +1323,9 @@ final class ProjectMapView extends VBox {
         typeFilter.setCellFactory(list -> typeCell());
         nameSelector(typeFilter, ProjectMapView::typeLabel);
 
-        javafx.scene.control.ToggleGroup flows = new javafx.scene.control.ToggleGroup();
+        ToggleGroup flows = new ToggleGroup();
         for (FlowDirection flow : FlowDirection.values()) {
-            javafx.scene.control.RadioMenuItem item = new javafx.scene.control.RadioMenuItem(flowName(flow));
+            RadioMenuItem item = new RadioMenuItem(flowName(flow));
             item.setToggleGroup(flows);
             item.setSelected(flow == DEFAULT_FLOW);
             item.setOnAction(event -> canvasApplyFlow(flow, true));
@@ -1429,7 +1479,7 @@ final class ProjectMapView extends VBox {
         });
         // Ctrl+Shift+arrows: the keyboard goes to the nearest card that way, from a card or from the map's selected
         // row (gap 13). Claimed here, so a keymap binding of the chord does not take it from the cards or the map.
-        host.getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, MapCards.TOWARD_KEYS);
+        host.getProperties().put(KeyDispatcher.CLAIMED_KEYS, MapCards.TOWARD_KEYS);
         host.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             MapCards.Toward toward = MapCards.toward(event);
             if (toward != null
@@ -1508,7 +1558,7 @@ final class ProjectMapView extends VBox {
             return;
         }
         String message = resultsBannerText();
-        // The search skips what .gitignore leaves out, while the map lists it dimmed (review 3 A11).
+        // The search skips what .gitignore leaves out, while the map lists it dimmed.
         noMatchesLabel.setText(
                 !query.isBlank() && layoutSearchSkipsIgnored
                         ? message + " " + tr("project.map.noMatches.ignoredNotSearched")
@@ -1528,7 +1578,7 @@ final class ProjectMapView extends VBox {
      * row {@code current} (-1 for the first), and what choosing row {@code index} does.
      */
     interface Picker {
-        void pick(String title, List<String> rows, int current, java.util.function.IntConsumer chosen);
+        void pick(String title, List<String> rows, int current, IntConsumer chosen);
     }
 
     /** Shows the pickers the Map's commands open; nothing until the owner gives one (a view on its own). */
@@ -1539,7 +1589,7 @@ final class ProjectMapView extends VBox {
     }
 
     /** Shows a picker for command {@code commandId}, titled as the command; with no rows it says so instead. */
-    void pick(String commandId, List<String> rows, int current, java.util.function.IntConsumer chosen) {
+    void pick(String commandId, List<String> rows, int current, IntConsumer chosen) {
         if (rows.isEmpty()) {
             onStatus.accept(tr("status.projectMap.nothingToPick", CommandTips.title(commandId)));
             return;
@@ -1618,7 +1668,7 @@ final class ProjectMapView extends VBox {
             helpPopup.getContent().add(ProjectMapHelp.build());
             helpPopup.setOnHidden(event -> helpHiddenAt = System.nanoTime());
         }
-        javafx.geometry.Bounds bounds = help.localToScreen(help.getBoundsInLocal());
+        Bounds bounds = help.localToScreen(help.getBoundsInLocal());
         if (bounds != null) {
             helpPopup.show(help, bounds.getMinX(), bounds.getMaxY() + UiZoom.px(4));
         }
@@ -1654,23 +1704,23 @@ final class ProjectMapView extends VBox {
         if (type == null) {
             type = ProjectMapModel.TypeFilter.ALL;
         }
-        return tr("project.map.type.name." + type.name().toLowerCase(java.util.Locale.ROOT));
+        return tr("project.map.type.name." + type.name().toLowerCase(Locale.ROOT));
     }
 
     private static String typeLabel(ProjectMapModel.TypeFilter type) {
         if (type == null) {
             type = ProjectMapModel.TypeFilter.ALL;
         }
-        return tr("project.map.type." + type.name().toLowerCase(java.util.Locale.ROOT));
+        return tr("project.map.type." + type.name().toLowerCase(Locale.ROOT));
     }
 
     private static String flowName(FlowDirection flow) {
-        return tr("project.map.flow.name." + flow.name().toLowerCase(java.util.Locale.ROOT));
+        return tr("project.map.flow.name." + flow.name().toLowerCase(Locale.ROOT));
     }
 
     /** The flow ticked in ⋯ → Flow. */
     FlowDirection canvasFlow() {
-        for (Map.Entry<FlowDirection, javafx.scene.control.RadioMenuItem> item : canvasFlowItems.entrySet()) {
+        for (Map.Entry<FlowDirection, RadioMenuItem> item : canvasFlowItems.entrySet()) {
             if (item.getValue().isSelected()) {
                 return item.getKey();
             }
@@ -1679,8 +1729,8 @@ final class ProjectMapView extends VBox {
     }
 
     /** ⋯ → Flow's item for {@code flow}; firing it is what picking it does. */
-    javafx.scene.control.RadioMenuItem canvasFlowItem(FlowDirection flow) {
-        return java.util.Objects.requireNonNull(canvasFlowItems.get(flow));
+    RadioMenuItem canvasFlowItem(FlowDirection flow) {
+        return Objects.requireNonNull(canvasFlowItems.get(flow));
     }
 
     /** Ticks {@code flow} and lays the map out along it; {@code picked}: the user chose it, so it is stored. */
@@ -1696,12 +1746,11 @@ final class ProjectMapView extends VBox {
         Path normalized = ProjectMapModel.normalize(root);
         // Not Objects.equals: two SFTP paths on different connections throw from equals() instead of
         // answering false, which made mounting a second host (or reconnecting to the first) fail half-way.
-        if (com.editora.config.PathKeys.samePath(this.root, normalized)) {
+        if (PathKeys.samePath(this.root, normalized)) {
             return;
         }
-        boolean otherFileSystem = this.root != null
-                && normalized != null
-                && !com.editora.config.PathKeys.sameFileSystem(this.root, normalized);
+        boolean otherFileSystem =
+                this.root != null && normalized != null && !PathKeys.sameFileSystem(this.root, normalized);
         mapLoader.rememberRoot(surface.selectedPath());
         bearingsFlush(); // what the workspace keeps is the folder being left, as it was
         bearingsReady = false;
@@ -1748,19 +1797,18 @@ final class ProjectMapView extends VBox {
         reload();
     }
 
-    // --- bearings: what the Map keeps of an exploration across restarts (Project Map review 3 B6) ------------
+    // --- bearings: what the Map keeps of an exploration across restarts ------------
 
     /** What the workspace remembered, waiting for the first show of its folder; null once applied or for none. */
     private com.editora.config.@Nullable ProjectMapState bearingsStored;
 
-    private Consumer<com.editora.config.ProjectMapState> bearingsSink = state -> {};
+    private Consumer<ProjectMapState> bearingsSink = state -> {};
     /** Whether the current folder's state may be written: its first show has restored (or had nothing to restore). */
     private boolean bearingsReady;
     /** The last session's code cards, waiting for the first view of the map (declarations: for their outline). */
-    private final List<com.editora.config.ProjectMapState.Card> bearingsPendingCards = new ArrayList<>();
+    private final List<ProjectMapState.Card> bearingsPendingCards = new ArrayList<>();
 
-    private final javafx.animation.PauseTransition bearingsDebounce =
-            new javafx.animation.PauseTransition(BEARINGS_QUIET);
+    private final PauseTransition bearingsDebounce = new PauseTransition(BEARINGS_QUIET);
     private boolean bearingsDebounceArmed;
     /** How soon after a change what the map shows is written to the workspace state (at most this often). */
     private static final Duration BEARINGS_QUIET = Duration.millis(600);
@@ -1770,9 +1818,7 @@ final class ProjectMapView extends VBox {
      * window shows that folder, and hands later states to {@code onChanged} (into the workspace state, which the
      * window writes with its session). Local folders only: a remote folder's paths are not checked from here.
      */
-    void setRememberedPlace(
-            com.editora.config.@Nullable ProjectMapState stored,
-            Consumer<com.editora.config.ProjectMapState> onChanged) {
+    void setRememberedPlace(com.editora.config.@Nullable ProjectMapState stored, Consumer<ProjectMapState> onChanged) {
         bearingsStored = stored;
         bearingsLookAt(stored);
         bearingsSink = onChanged == null ? state -> {} : onChanged;
@@ -1795,7 +1841,7 @@ final class ProjectMapView extends VBox {
     void bearingsFlush() {
         bearingsDebounce.stop();
         bearingsDebounceArmed = false;
-        com.editora.config.ProjectMapState state = bearingsReady ? bearingsState() : null;
+        ProjectMapState state = bearingsReady ? bearingsState() : null;
         if (state != null) {
             bearingsSink.accept(state);
         }
@@ -1807,14 +1853,14 @@ final class ProjectMapView extends VBox {
      */
     com.editora.config.@Nullable ProjectMapState bearingsState() {
         Path current = root;
-        if (current == null || !com.editora.vfs.Vfs.isLocal(current)) {
+        if (current == null || !Vfs.isLocal(current)) {
             return null;
         }
-        com.editora.config.ProjectMapState state = new com.editora.config.ProjectMapState();
+        ProjectMapState state = new ProjectMapState();
         state.setRoot(current.toString());
         state.setExpanded(expanded.stream()
                 .map(path -> bearingsRelative(current, path))
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .filter(relative -> !relative.isEmpty())
                 .sorted()
                 .toList());
@@ -1841,11 +1887,11 @@ final class ProjectMapView extends VBox {
         state.setZoom(surface.zoom);
         state.setOffsetX(surface.offsetX);
         state.setOffsetY(surface.offsetY);
-        List<com.editora.config.ProjectMapState.Card> open = new ArrayList<>();
+        List<ProjectMapState.Card> open = new ArrayList<>();
         for (MapCards.OpenCard card : cards.openCards().reversed()) {
             String relative = bearingsRelative(current, card.key());
             if (!card.note() && card.node() instanceof ProjectMapPreview code && relative != null) {
-                com.editora.config.ProjectMapState.Card kept = new com.editora.config.ProjectMapState.Card(
+                ProjectMapState.Card kept = new ProjectMapState.Card(
                         relative,
                         code.getLayoutX(),
                         code.getLayoutY(),
@@ -1868,7 +1914,7 @@ final class ProjectMapView extends VBox {
     /** {@code path} relative to {@code base} with {@code /} separators ("" for the base), or null outside it. */
     static @Nullable String bearingsRelative(Path base, @Nullable Path path) {
         if (path == null
-                || !com.editora.config.PathKeys.sameFileSystem(base, path)
+                || !PathKeys.sameFileSystem(base, path)
                 || !path.normalize().startsWith(base)) {
             return null;
         }
@@ -1906,8 +1952,8 @@ final class ProjectMapView extends VBox {
      * state over ({@link #bearingsLookAt}), answered from memory when the folder is first shown (PERF-01, Pauta
      * 6.2.0).
      */
-    private static final com.editora.perf.Looked<Path, Boolean> BEARINGS_EXIST =
-            new com.editora.perf.Looked<>("ProjectMapView.bearingsExists", java.nio.file.Files::exists, Boolean.TRUE);
+    private static final Looked<Path, Boolean> BEARINGS_EXIST =
+            new Looked<>("ProjectMapView.bearingsExists", Files::exists, Boolean.TRUE);
 
     /** Looks at every place {@code stored} names, off the FX thread, for {@link #bearingsExists}. */
     private static void bearingsLookAt(com.editora.config.@Nullable ProjectMapState stored) {
@@ -1920,7 +1966,7 @@ final class ProjectMapView extends VBox {
         } catch (RuntimeException invalid) {
             return;
         }
-        if (!com.editora.vfs.Vfs.isLocal(base)) {
+        if (!Vfs.isLocal(base)) {
             return;
         }
         List<String> named = new ArrayList<>(stored.getHistory());
@@ -1950,10 +1996,8 @@ final class ProjectMapView extends VBox {
             return;
         }
         bearingsReady = true;
-        com.editora.config.ProjectMapState stored = bearingsStored;
-        if (stored == null
-                || !com.editora.vfs.Vfs.isLocal(current)
-                || !current.toString().equals(stored.getRoot())) {
+        ProjectMapState stored = bearingsStored;
+        if (stored == null || !Vfs.isLocal(current) || !current.toString().equals(stored.getRoot())) {
             return;
         }
         bearingsStored = null;
@@ -1985,12 +2029,12 @@ final class ProjectMapView extends VBox {
         if (stored.getZoom() > 0) {
             surface.bearingsViewport = new double[] {stored.getZoom(), stored.getOffsetX(), stored.getOffsetY()};
             // The stored zoom and pan already frame the selection: it is selected when its row lands, not revealed
-            // as a place, whose zoom-out and pan would replace them (review 4 A1).
+            // as a place, whose zoom-out and pan would replace them.
             viewsRestoredSelection = pendingSelection;
         }
         bearingsPendingCards.clear();
         viewsCardThen.clear();
-        for (com.editora.config.ProjectMapState.Card card : stored.getCards()) {
+        for (ProjectMapState.Card card : stored.getCards()) {
             Path key = bearingsResolve(current, card.getPath());
             if (key != null && !key.equals(current) && bearingsExists(key)) {
                 bearingsPendingCards.add(card);
@@ -2017,7 +2061,7 @@ final class ProjectMapView extends VBox {
         if (disposed || current == null || bearingsPendingCards.isEmpty()) {
             return;
         }
-        for (com.editora.config.ProjectMapState.Card card : List.copyOf(bearingsPendingCards)) {
+        for (ProjectMapState.Card card : List.copyOf(bearingsPendingCards)) {
             Path key = bearingsResolve(current, card.getPath());
             if (key == null) {
                 bearingsPendingCards.remove(card);
@@ -2043,7 +2087,7 @@ final class ProjectMapView extends VBox {
                 || structure.view(file).problem() == ProjectMapStructure.Problem.LOADING) {
             return;
         }
-        for (com.editora.config.ProjectMapState.Card card : List.copyOf(bearingsPendingCards)) {
+        for (ProjectMapState.Card card : List.copyOf(bearingsPendingCards)) {
             Path key = bearingsResolve(current, card.getPath());
             if (key != null
                     && ProjectMapStructure.isSymbolPath(key)
@@ -2054,7 +2098,7 @@ final class ProjectMapView extends VBox {
         }
     }
 
-    private void bearingsOpenCard(Path key, com.editora.config.ProjectMapState.Card card) {
+    private void bearingsOpenCard(Path key, ProjectMapState.Card card) {
         Consumer<@Nullable ProjectMapPreview> then = viewsCardThen.remove(card);
         ProjectMapPreview opened = Double.isNaN(card.getX())
                 ? cards.viewsOpenCard(key) // a trail stop's: placed beside its row, as a click would place it
@@ -2087,14 +2131,14 @@ final class ProjectMapView extends VBox {
     /** The ⋯ menu's Trails: guided tours kept in the project's {@code .editora/map-trails/}. */
     final ProjectMapTrails trails;
     /** What to do with a card asked for by {@link #viewsShowCard} once it opened (null: it could not open). */
-    private final Map<com.editora.config.ProjectMapState.Card, Consumer<@Nullable ProjectMapPreview>> viewsCardThen =
-            new java.util.IdentityHashMap<>();
+    private final Map<ProjectMapState.Card, Consumer<@Nullable ProjectMapPreview>> viewsCardThen =
+            new IdentityHashMap<>();
     /** A card asked for before its file's row was on the map: opened when the next load lands. */
     private boolean viewsCardsAwaitRows;
     /** Where the views ask for a name or a note: the Map window's overlay, set by the panel. */
     OverlayInput.@Nullable Prompt viewsPrompt;
     /**
-     * The selection a restart or a working set brought back with its own zoom and pan (review 4 A1): when its row
+     * The selection a restart or a working set brought back with its own zoom and pan: when its row
      * lands it is selected, not revealed as a place. Compared by identity with {@code pendingSelection}, so any later
      * selection asked for meanwhile is revealed as usual.
      */
@@ -2121,9 +2165,7 @@ final class ProjectMapView extends VBox {
     }
 
     /** The workspace's working sets, and where a change to them is written (see {@link ProjectMapWorkingSets}). */
-    void setRememberedWorkingSets(
-            List<com.editora.config.ProjectMapWorkingSet> stored,
-            Consumer<List<com.editora.config.ProjectMapWorkingSet>> onChanged) {
+    void setRememberedWorkingSets(List<ProjectMapWorkingSet> stored, Consumer<List<ProjectMapWorkingSet>> onChanged) {
         workingSets.setRemembered(stored, onChanged);
     }
 
@@ -2133,7 +2175,7 @@ final class ProjectMapView extends VBox {
      * the map is laid out (missing paths pruned, as a restart prunes them). The Back/Forward places stay; the set's
      * selection is one more. Nothing for another folder's state.
      */
-    void viewsApply(com.editora.config.ProjectMapState state) {
+    void viewsApply(ProjectMapState state) {
         Path current = root;
         if (disposed || current == null || state == null || !current.toString().equals(state.getRoot())) {
             return;
@@ -2167,7 +2209,7 @@ final class ProjectMapView extends VBox {
      * laid out with the file's row on it, and for a declaration once its file is outlined; placed beside its row.
      * {@code then} gets the card, or null when a declaration is no longer in its file's outline. Returns what
      * withdraws the request while the card still waits (it then never opens, and {@code then} is not called): a
-     * trail moving on before its stop's card landed (review 4 A2).
+     * trail moving on before its stop's card landed.
      */
     Runnable viewsShowCard(Path key, Consumer<@Nullable ProjectMapPreview> then) {
         Path current = root;
@@ -2176,8 +2218,7 @@ final class ProjectMapView extends VBox {
             then.accept(null);
             return () -> {};
         }
-        com.editora.config.ProjectMapState.Card card =
-                new com.editora.config.ProjectMapState.Card(relative, Double.NaN, Double.NaN, 0, 0, 1.0, false);
+        ProjectMapState.Card card = new ProjectMapState.Card(relative, Double.NaN, Double.NaN, 0, 0, 1.0, false);
         bearingsPendingCards.add(card);
         viewsCardThen.put(card, then);
         if (surface.viewsLaidOut() && surface.contains(bearingsFileOf(key))) {
@@ -2189,7 +2230,7 @@ final class ProjectMapView extends VBox {
     }
 
     /** Withdraws a card {@link #viewsShowCard} asked for and that has not opened yet. */
-    private void viewsCancelCard(com.editora.config.ProjectMapState.Card card) {
+    private void viewsCancelCard(ProjectMapState.Card card) {
         bearingsPendingCards.removeIf(pending -> pending == card);
         viewsCardThen.remove(card);
     }
@@ -2257,14 +2298,14 @@ final class ProjectMapView extends VBox {
     }
 
     /** Open editor files, for the Open / Modified chips to mark the collapsed folders that hold them. */
-    void setOpenFiles(java.util.function.Supplier<java.util.Collection<Path>> supplier) {
+    void setOpenFiles(Supplier<Collection<Path>> supplier) {
         openFiles = supplier == null ? List::of : supplier;
         showingOpenFilesGiven = supplier != null;
         showingUpdateStateCandidates();
     }
 
     /** Paths that may carry a bookmark or Personal Note (the stores' keys); the predicates decide. */
-    void setMarkerCandidates(java.util.function.Supplier<java.util.Collection<Path>> supplier) {
+    void setMarkerCandidates(Supplier<Collection<Path>> supplier) {
         markerCandidates = supplier == null ? List::of : supplier;
         showingMarkersGiven = supplier != null;
         showingUpdateStateCandidates();
@@ -2380,7 +2421,7 @@ final class ProjectMapView extends VBox {
     }
 
     /**
-     * The global search's answer: files, folders and declarations, best first (Project Map review 3 A5, E2).
+     * The global search's answer: files, folders and declarations, best first.
      * The map opens the folders that lead to every match and lands on the first: a file or folder is selected
      * (a folder is opened too); a declaration's file is selected, its Structure column opened, and the
      * declaration selected once the outline is in. Ignored unless {@code result} answers the query in the field.
@@ -2446,7 +2487,7 @@ final class ProjectMapView extends VBox {
      * Lands on one match of the current query, as the search does on its first: selects and reveals it; a
      * folder is opened; a declaration's file gets its Structure column and the declaration is selected.
      * {@code open} also opens it: a file in the editor, a declaration's card (a folder is opened either way).
-     * For stepping through the results (Project Map review 3 B1).
+     * For stepping through the results.
      */
     void showSearchMatch(ProjectMapSearchResult.Match match, boolean open) {
         Path currentRoot = root;
@@ -2487,16 +2528,14 @@ final class ProjectMapView extends VBox {
      * What marks a text search's hit in its card: the text of {@code query} ({@code %text}) as typed, any case
      * unless it has a capital (smart case, as the search itself). Pure.
      */
-    static java.util.regex.Pattern textMark(String query) {
+    static Pattern textMark(String query) {
         String text = ProjectMapSearch.Query.parse(query).text();
-        return java.util.regex.Pattern.compile(
-                java.util.regex.Pattern.quote(text),
-                text.equals(text.toLowerCase(java.util.Locale.ROOT))
-                        ? java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE
-                        : 0);
+        return Pattern.compile(
+                Pattern.quote(text),
+                text.equals(text.toLowerCase(Locale.ROOT)) ? Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE : 0);
     }
 
-    // --- Search results: the strip's cursor, the banner, the notices (Project Map review 3 B1, A2, B12) ---
+    // --- Search results: the strip's cursor, the banner, the notices ---
 
     /** Told whenever the search's answer or the match the results strip stands on changes. */
     void setOnResultsChanged(Runnable callback) {
@@ -2680,16 +2719,13 @@ final class ProjectMapView extends VBox {
         if (searchMatchesPartial && ProjectMapSearch.Query.parse(query).contents()) {
             parts.add(tr("project.map.status.search.textPartial")); // Find in Files' own limits (gap 10)
         } else if (searchMatchesPartial) {
-            parts.add(tr(
-                    "project.map.status.search.partial",
-                    com.editora.search.ProjectFileList.MAX_FILES,
-                    com.editora.search.ProjectFileList.MAX_DEPTH));
+            parts.add(tr("project.map.status.search.partial", ProjectFileList.MAX_FILES, ProjectFileList.MAX_DEPTH));
         }
         return parts.isEmpty() ? "" : tr("project.map.status.search.notice", String.join(" ", parts));
     }
 
     private void resultsNotify(String notice) {
-        java.util.function.Consumer<String> sink = resultsOnNotice;
+        Consumer<String> sink = resultsOnNotice;
         (sink == null ? onStatus : sink).accept(notice);
     }
 
@@ -2822,7 +2858,7 @@ final class ProjectMapView extends VBox {
 
     /**
      * A Git refresh came in, whether or not the status changed: it may follow a commit, checkout or pull, which on a
-     * clean tree moves HEAD and changes no status (Map review 4, B1). The recent changes are asked for again (one
+     * clean tree moves HEAD and changes no status. The recent changes are asked for again (one
      * rev-parse while HEAD has not moved).
      */
     void activityGitRefreshed() {
@@ -2839,7 +2875,7 @@ final class ProjectMapView extends VBox {
     void setGitStatus(Map<Path, GitFileStatus> status) {
         activityGitRefreshed();
         Map<Path, GitFileStatus> given = status == null ? Map.of() : status;
-        if (given.equals(dataGitStatusGiven) && java.util.Objects.equals(root, dataGitStatusRoot)) {
+        if (given.equals(dataGitStatusGiven) && Objects.equals(root, dataGitStatusRoot)) {
             return; // every Git refresh (a tab switch, a save, a focus regain) pushes the status, mostly unchanged
         }
         dataGitStatusGiven = given;
@@ -2894,7 +2930,7 @@ final class ProjectMapView extends VBox {
         cards.setMarkerActions(actions);
     }
 
-    /** Where the cards' gutters read breakpoints, bookmarks, ▶ and change bars (Map gaps round 3, item 1). */
+    /** Where the cards' gutters read breakpoints, bookmarks, ▶ and change bars. */
     void setCardGutterSource(MapCardGutter.@Nullable Source source) {
         cards.setGutterSource(source);
     }
@@ -2917,7 +2953,7 @@ final class ProjectMapView extends VBox {
     /**
      * Editora came back from another program (a real focus regain): each watched folder's cached listing is
      * kept when the folder's modification time did not move, which the loader reads off the FX thread; only
-     * the folders that changed, and the unwatched ones, are listed again (position 22 of Map review 3).
+     * the folders that changed, and the unwatched ones, are listed again.
      */
     void revalidate() {
         mapLoader.revalidate();
@@ -2925,7 +2961,7 @@ final class ProjectMapView extends VBox {
     }
 
     /** The Project watcher saw entries come or go in {@code directories}: those are listed again, the rest kept. */
-    void refresh(java.util.Collection<Path> directories) {
+    void refresh(Collection<Path> directories) {
         activity.ownerFilesMayHaveChanged(directories);
         mapLoader.refresh(directories);
         scheduleCardRefresh();
@@ -2935,8 +2971,8 @@ final class ProjectMapView extends VBox {
      * Files in {@code directories} were rewritten (sizes and times changed, no entry came or went): their next
      * listing reads them again, but nothing is reloaded for it now.
      */
-    void listingsChanged(java.util.Collection<Path> directories) {
-        activity.ownerFilesMayHaveChanged(directories); // an edited CODEOWNERS or OWNERS (Map review 4 B9)
+    void listingsChanged(Collection<Path> directories) {
+        activity.ownerFilesMayHaveChanged(directories); // an edited CODEOWNERS or OWNERS
         mapLoader.listingsChanged(directories);
     }
 
@@ -3013,7 +3049,7 @@ final class ProjectMapView extends VBox {
 
     /** Escape: close the open cards, else clear the search, else leave the map for the editor. */
     void escapePressed() {
-        // A playing trail closes first: its bar would otherwise outlive the cards Escape closes (review 4 A4).
+        // A playing trail closes first: its bar would otherwise outlive the cards Escape closes.
         if (trails.viewsEscape()) {
             return;
         }
@@ -3047,8 +3083,7 @@ final class ProjectMapView extends VBox {
     }
 
     /** Restores the two navigation options and reports later changes to {@code callback} (keep zoom, focus). */
-    void setRememberedNavigation(
-            boolean keepZoom, boolean focusColumn, java.util.function.BiConsumer<Boolean, Boolean> callback) {
+    void setRememberedNavigation(boolean keepZoom, boolean focusColumn, BiConsumer<Boolean, Boolean> callback) {
         onNavigationChanged = (keep, focus) -> {};
         keepZoomOnOpen.setSelected(keepZoom);
         focusNewColumn.setSelected(focusColumn);
@@ -3158,7 +3193,7 @@ final class ProjectMapView extends VBox {
         }
         FollowCode code = followCode;
         if (code != null && (entry.isFile() || entry.directory())) {
-            // The file's or folder's web address at HEAD (Map code browser round 2).
+            // The file's or folder's web address at HEAD.
             items.add(mapMenuItem(
                     "project.map.permalink.copy",
                     "projectMap.copyPermalink",
@@ -3171,7 +3206,7 @@ final class ProjectMapView extends VBox {
                     "project.map.deps.menu", "projectMap.dependencies", () -> openDependencies(entry.path(), null)));
         }
         if (!entry.isSymbol() && surface.gitChanged(entry.path())) {
-            // Its changes against HEAD (a folder's: its first changed file's), in the Changes card (round 2).
+            // Its changes against HEAD (a folder's: its first changed file's), in the Changes card.
             items.add(mapMenuItem("project.map.changes.menu", "projectMap.changes", () -> openChanges(entry.path())));
         }
         if (entry.directory()) {
@@ -3300,9 +3335,7 @@ final class ProjectMapView extends VBox {
                 MapButtonCommands.row(new MenuItem(tr("project.map.preview.openNarrowed")), "projectMap.openNarrowed");
         openNarrowed.setOnAction(event -> onOpenNarrowed.accept(
                 symbol.file(),
-                symbol.block() != null
-                        ? symbol.block()
-                        : new com.editora.text.FoldRegions.Region(symbol.line(), symbol.endLine())));
+                symbol.block() != null ? symbol.block() : new FoldRegions.Region(symbol.line(), symbol.endLine())));
         menu.getItems().setAll(preview, openAt, openNarrowed);
         menu.getItems().addAll(linksItems(entry, onMap));
         menu.getItems().addAll(followItems(symbol.file(), symbol.line(), followName(symbol.label()), () -> {
@@ -3392,17 +3425,17 @@ final class ProjectMapView extends VBox {
         return true;
     }
 
-    // --- problems on the Map (Map code browser round 2) -------------------------------------------------------
+    // --- problems on the Map -------------------------------------------------------
 
     /**
      * The errors and warnings the editor's Problems window holds (each file's): the rows show them, folders add up
      * theirs, the Problems chip filters by them, and Next and Previous Problem step through them on the Map.
      */
-    void setProblems(java.util.Map<Path, List<com.editora.text.LspDiagnostic>> byFile) {
+    void setProblems(Map<Path, List<LspDiagnostic>> byFile) {
         problemSource = byFile;
         if (!active) {
             // Nobody sees the Map: keep the reference (the Problems window's map, FX-owned) and count on the next
-            // show, not every 100 ms of a workspace build (perf review S4).
+            // show, not every 100 ms of a workspace build.
             problemsStale = true;
             return;
         }
@@ -3415,7 +3448,7 @@ final class ProjectMapView extends VBox {
     /** Counts the problems the Map was last given, below the current root. */
     private void problemsRebuild() {
         problemsStale = false;
-        problemSource = java.util.Map.copyOf(problemSource);
+        problemSource = Map.copyOf(problemSource);
         surface.setProblems(new ProjectMapProblems(problemSource, root));
     }
 
@@ -3464,7 +3497,7 @@ final class ProjectMapView extends VBox {
                 place.message()));
     }
 
-    // --- the card switcher (Map code browser round 2, item 6) ------------------------------------------------
+    // --- the card switcher ------------------------------------------------
 
     /** The open cards in sight, the most recently used first: what the card switcher lists. */
     List<MapCards.OpenCard> switchableCards() {
@@ -3491,7 +3524,7 @@ final class ProjectMapView extends VBox {
 
     /** The card the switcher starts on now. */
     MapCards.@Nullable OpenCard switcherStart(List<MapCards.OpenCard> open) {
-        javafx.scene.Scene scene = getScene();
+        Scene scene = getScene();
         return switcherStart(open, scene == null ? null : scene.getFocusOwner());
     }
 
@@ -3542,7 +3575,7 @@ final class ProjectMapView extends VBox {
     /** The card the keyboard is in, or null: the place Go to File and Go to Symbol typed on the Map start from. */
     @Nullable
     ProjectMapPreview focusedCard() {
-        javafx.scene.Scene scene = surface.getScene();
+        Scene scene = surface.getScene();
         for (Node node = scene == null ? null : scene.getFocusOwner(); node != null; node = node.getParent()) {
             if (node instanceof ProjectMapPreview card) {
                 return card;
@@ -3582,12 +3615,12 @@ final class ProjectMapView extends VBox {
         Path currentRoot = root;
         if (normalized == null
                 || currentRoot == null
-                || !com.editora.config.PathKeys.sameFileSystem(normalized, currentRoot)
+                || !PathKeys.sameFileSystem(normalized, currentRoot)
                 || !normalized.startsWith(currentRoot)) {
             return false;
         }
         // a file or a folder? looked at off the FX thread (PERF-01, Pauta 6.2.0); then shown
-        com.editora.perf.OffFx.then("map-look", () -> !java.nio.file.Files.isDirectory(normalized), isFile -> {
+        OffFx.then("map-look", () -> !Files.isDirectory(normalized), isFile -> {
             if (!disposed && root == currentRoot) {
                 showOnMap(from, normalized, isFile.or(true), line, name);
             }
@@ -3622,7 +3655,7 @@ final class ProjectMapView extends VBox {
         cards.setLinkSource(source);
     }
 
-    /** How the Map follows the code out of a card or a declaration row (review 3 C12); the panel provides it. */
+    /** How the Map follows the code out of a card or a declaration row; the panel provides it. */
     interface FollowCode {
         /**
          * Opens {@code file} in the editor at the 0-based {@code line} and {@code column} (or, with a negative
@@ -3644,10 +3677,7 @@ final class ProjectMapView extends VBox {
          * startLine >= 0}; null, on the FX thread, when Git knows none (Map explore round, position 9).
          */
         default void lastChange(
-                Path file,
-                int startLine,
-                int endLine,
-                Consumer<com.editora.git.GitService.@Nullable LastChange> found) {
+                Path file, int startLine, int endLine, Consumer<GitService.@Nullable LastChange> found) {
             found.accept(null);
         }
 
@@ -3658,13 +3688,12 @@ final class ProjectMapView extends VBox {
          * Every commit that changed {@code file}'s 0-based lines {@code startLine..endLine}, newest first, at most
          * {@code max}, with the part of each diff that touched them; on the FX thread (Map gap 12).
          */
-        default void lineHistory(
-                Path file, int startLine, int endLine, int max, Consumer<com.editora.git.LineHistory.Result> found) {
-            found.accept(com.editora.git.LineHistory.Result.unavailable());
+        default void lineHistory(Path file, int startLine, int endLine, int max, Consumer<LineHistory.Result> found) {
+            found.accept(LineHistory.Result.unavailable());
         }
 
         /** Who last changed each line of {@code file} in the repository at {@code root}; on the FX thread. */
-        default void blame(Path root, Path file, Consumer<List<com.editora.git.BlameParser.BlameLine>> found) {
+        default void blame(Path root, Path file, Consumer<List<BlameParser.BlameLine>> found) {
             found.accept(List.of());
         }
 
@@ -3674,35 +3703,32 @@ final class ProjectMapView extends VBox {
          */
         default void openCommitFile(Path root, String hash, String path, @Nullable String previousPath) {}
 
-        /** Copy Permalink of a file (its lines), or a folder, at HEAD (Map code browser round 2). */
+        /** Copy Permalink of a file (its lines), or a folder, at HEAD. */
         default void copyPermalink(Path target, int startLine, int endLine) {}
 
         /**
          * The working tree's changes against HEAD below {@code folder}, file by file with their hunks, for the Changes
-         * card (Map code browser round 2); on the FX thread.
+         * card; on the FX thread.
          */
-        default void workingChanges(Path folder, Consumer<com.editora.git.GitChanges.Result> found) {
-            found.accept(com.editora.git.GitChanges.Result.UNAVAILABLE);
+        default void workingChanges(Path folder, Consumer<GitChanges.Result> found) {
+            found.accept(GitChanges.Result.UNAVAILABLE);
         }
 
         /** Opens the editor's diff of {@code file} against HEAD. */
         default void compareWithHead(Path file) {}
 
-        /** As {@link #workingChanges(Path, Consumer)}, against {@code base} (Map gaps round 3, item 3). */
-        default void workingChanges(
-                Path folder,
-                com.editora.git.GitService.ChangesBase base,
-                Consumer<com.editora.git.GitChanges.Result> found) {
+        /** As {@link #workingChanges(Path, Consumer)}, against {@code base}. */
+        default void workingChanges(Path folder, GitService.ChangesBase base, Consumer<GitChanges.Result> found) {
             if (base.head()) {
                 workingChanges(folder, found);
             } else {
-                found.accept(com.editora.git.GitChanges.Result.UNAVAILABLE);
+                found.accept(GitChanges.Result.UNAVAILABLE);
             }
         }
 
         /** The branches the Changes card may compare with; on the FX thread. */
-        default void reviewRefs(Path folder, Consumer<com.editora.git.GitService.ReviewRefs> found) {
-            found.accept(com.editora.git.GitService.ReviewRefs.NONE);
+        default void reviewRefs(Path folder, Consumer<GitService.ReviewRefs> found) {
+            found.accept(GitService.ReviewRefs.NONE);
         }
 
         /** Opens the editor's diff of {@code file} against the commit {@code ref}, named {@code label} there. */
@@ -3748,7 +3774,7 @@ final class ProjectMapView extends VBox {
                                     Path file,
                                     int startLine,
                                     int endLine,
-                                    Consumer<com.editora.git.GitService.@Nullable LastChange> found) {
+                                    Consumer<GitService.@Nullable LastChange> found) {
                                 code.lastChange(file, startLine, endLine, found);
                             }
 
@@ -3758,13 +3784,12 @@ final class ProjectMapView extends VBox {
                                     int startLine,
                                     int endLine,
                                     int max,
-                                    Consumer<com.editora.git.LineHistory.Result> found) {
+                                    Consumer<LineHistory.Result> found) {
                                 code.lineHistory(file, startLine, endLine, max, found);
                             }
 
                             @Override
-                            public void blame(
-                                    Path root, Path file, Consumer<List<com.editora.git.BlameParser.BlameLine>> found) {
+                            public void blame(Path root, Path file, Consumer<List<BlameParser.BlameLine>> found) {
                                 code.blame(root, file, found);
                             }
 
@@ -3803,7 +3828,7 @@ final class ProjectMapView extends VBox {
             inEditor.add(item);
         }
         if (cards.linksAvailable()) {
-            javafx.scene.control.Menu editorMenu = new javafx.scene.control.Menu(tr("project.map.follow.inEditor"));
+            Menu editorMenu = new Menu(tr("project.map.follow.inEditor"));
             editorMenu.getItems().setAll(inEditor);
             items.add(editorMenu);
         } else {
@@ -3855,7 +3880,7 @@ final class ProjectMapView extends VBox {
     }
 
     /**
-     * Related Test / Subject (review 3 C12): the file's test, or the subject a test tests, found by {@link
+     * Related Test / Subject: the file's test, or the subject a test tests, found by {@link
      * com.editora.search.RelatedFiles} and revealed on the Map. When several exist the rest are offered in a menu
      * under the breadcrumb.
      */
@@ -3869,14 +3894,13 @@ final class ProjectMapView extends VBox {
             List<Path> shown = currentRoot == null
                     ? List.of()
                     : found.stream()
-                            .filter(path -> com.editora.config.PathKeys.sameFileSystem(path, currentRoot)
-                                    && path.startsWith(currentRoot))
+                            .filter(path -> PathKeys.sameFileSystem(path, currentRoot) && path.startsWith(currentRoot))
                             .toList();
             if (disposed) {
                 return;
             }
             if (shown.isEmpty()) {
-                onStatus.accept(tr("status.related.none", com.editora.config.PathDisplay.fileName(file)));
+                onStatus.accept(tr("status.related.none", PathDisplay.fileName(file)));
                 return;
             }
             revealPath(shown.getFirst());
@@ -3889,7 +3913,7 @@ final class ProjectMapView extends VBox {
                     menu.getItems().add(item);
                 }
                 if (breadcrumbs.getScene() != null) {
-                    menu.show(breadcrumbs, javafx.geometry.Side.BOTTOM, 0, 0);
+                    menu.show(breadcrumbs, Side.BOTTOM, 0, 0);
                 }
             }
         });
@@ -3983,20 +4007,19 @@ final class ProjectMapView extends VBox {
 
     /** Makes the Map's print and export rows available, or unavailable while it shows nothing to print. */
     private void setOutputEnabled(boolean enabled) {
-        com.editora.editor.RowReasons.when(printButton, enabled, "row.unavailable.mapEmpty");
-        com.editora.editor.RowReasons.when(exportPdfButton, enabled, "row.unavailable.mapEmpty");
-        com.editora.editor.RowReasons.when(canvasExportMenu, enabled, "row.unavailable.mapEmpty");
+        RowReasons.when(printButton, enabled, "row.unavailable.mapEmpty");
+        RowReasons.when(exportPdfButton, enabled, "row.unavailable.mapEmpty");
+        RowReasons.when(canvasExportMenu, enabled, "row.unavailable.mapEmpty");
     }
 
     /** Pixels per point of the PNG export: the current view at twice its size, as a sharp screenshot is. */
     static final double CANVAS_PNG_SCALE = 2;
 
     /** Where an Export ▸ PNG… / SVG… is written: asks with a Save dialog; a test hands in its own file. */
-    java.util.function.BiFunction<String, String, java.io.@Nullable File> canvasExportChooser =
-            this::canvasChooseExportFile;
+    BiFunction<String, String, java.io.@Nullable File> canvasExportChooser = this::canvasChooseExportFile;
 
     /** How the PNG and SVG files are written: on a thread of their own, so a big map never holds the window. */
-    java.util.concurrent.Executor canvasExportWriter =
+    Executor canvasExportWriter =
             task -> Thread.ofVirtual().name("project-map-export").start(task);
 
     /**
@@ -4012,12 +4035,12 @@ final class ProjectMapView extends VBox {
         }
         Path folder = current.getFileName();
         String base = (folder == null ? "project" : folder.toString()) + "-map";
-        java.io.File file = canvasExportChooser.apply(png ? "png" : "svg", base);
+        File file = canvasExportChooser.apply(png ? "png" : "svg", base);
         if (file == null) {
             return;
         }
         if (png) {
-            javafx.scene.image.WritableImage image = canvasViewImage();
+            WritableImage image = canvasViewImage();
             if (image == null) {
                 onStatus.accept(tr("status.projectMap.outputEmpty"));
                 return;
@@ -4025,15 +4048,12 @@ final class ProjectMapView extends VBox {
             int width = (int) image.getWidth();
             int height = (int) image.getHeight();
             int[] argb = new int[width * height];
-            image.getPixelReader()
-                    .getPixels(
-                            0, 0, width, height, javafx.scene.image.PixelFormat.getIntArgbInstance(), argb, 0, width);
+            image.getPixelReader().getPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), argb, 0, width);
             canvasWrite(file, out -> {
-                java.awt.image.BufferedImage buffered =
-                        new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                BufferedImage buffered = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
                 buffered.setRGB(0, 0, width, height, argb, 0, width);
-                if (!javax.imageio.ImageIO.write(buffered, "png", out)) {
-                    throw new java.io.IOException("no PNG writer");
+                if (!ImageIO.write(buffered, "png", out)) {
+                    throw new IOException("no PNG writer");
                 }
             });
         } else {
@@ -4042,36 +4062,34 @@ final class ProjectMapView extends VBox {
                 onStatus.accept(tr("status.projectMap.outputEmpty"));
                 return;
             }
-            byte[] bytes = svg.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] bytes = svg.getBytes(StandardCharsets.UTF_8);
             canvasWrite(file, out -> out.write(bytes));
         }
     }
 
     /** What a writer puts in the file it is given. */
     private interface CanvasFileWrite {
-        void write(java.io.OutputStream out) throws java.io.IOException;
+        void write(OutputStream out) throws IOException;
     }
 
     /** Writes {@code file} through a temporary sibling, off the FX thread, and says how it went. */
-    private void canvasWrite(java.io.File file, CanvasFileWrite write) {
+    private void canvasWrite(File file, CanvasFileWrite write) {
         Path target = file.toPath().toAbsolutePath();
         canvasExportWriter.execute(() -> {
             String message;
             try {
                 Path parent = target.getParent();
-                Path temp = java.nio.file.Files.createTempFile(
-                        parent == null ? Path.of(".") : parent, ".editora-map-", ".part");
+                Path temp = Files.createTempFile(parent == null ? Path.of(".") : parent, ".editora-map-", ".part");
                 try {
-                    try (java.io.OutputStream out =
-                            new java.io.BufferedOutputStream(java.nio.file.Files.newOutputStream(temp))) {
+                    try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(temp))) {
                         write.write(out);
                     }
-                    java.nio.file.Files.move(temp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
                 } finally {
-                    java.nio.file.Files.deleteIfExists(temp);
+                    Files.deleteIfExists(temp);
                 }
                 message = tr("project.map.export.done", target.getFileName());
-            } catch (java.io.IOException | RuntimeException failed) {
+            } catch (IOException | RuntimeException failed) {
                 message = tr("project.map.export.failed", String.valueOf(failed.getMessage()));
             }
             String said = message;
@@ -4101,13 +4119,13 @@ final class ProjectMapView extends VBox {
         }
         surface.canvasHoldOverview(true);
         try {
-            javafx.scene.SnapshotParameters parameters = new javafx.scene.SnapshotParameters();
-            parameters.setTransform(javafx.scene.transform.Transform.scale(scale, scale));
+            SnapshotParameters parameters = new SnapshotParameters();
+            parameters.setTransform(Transform.scale(scale, scale));
             // A node's snapshot is taken in its parent's coordinates, where the map area starts below the filter
-            // row and the breadcrumbs: the viewport starts there too, not at the parent's top (Map review 4 D2).
-            javafx.geometry.Point2D origin = canvasHost.localToParent(0, 0);
-            parameters.setViewport(new javafx.geometry.Rectangle2D(
-                    origin.getX() * scale, origin.getY() * scale, width * scale, height * scale));
+            // row and the breadcrumbs: the viewport starts there too, not at the parent's top.
+            Point2D origin = canvasHost.localToParent(0, 0);
+            parameters.setViewport(
+                    new Rectangle2D(origin.getX() * scale, origin.getY() * scale, width * scale, height * scale));
             return canvasHost.snapshot(parameters, null);
         } finally {
             visible.forEach(Node::setVisible);
@@ -4117,14 +4135,13 @@ final class ProjectMapView extends VBox {
 
     /** The Save dialog of Export ▸ PNG… / SVG…, over the Map's window, in the project folder. */
     private java.io.@Nullable File canvasChooseExportFile(String extension, String baseName) {
-        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+        FileChooser chooser = new FileChooser();
         chooser.setTitle(tr(extension.equals("png") ? "project.map.export.pngTitle" : "project.map.export.svgDialog"));
         chooser.setInitialFileName(baseName + "." + extension);
         chooser.getExtensionFilters()
-                .add(new javafx.stage.FileChooser.ExtensionFilter(
-                        extension.toUpperCase(java.util.Locale.ROOT), "*." + extension));
+                .add(new FileChooser.ExtensionFilter(extension.toUpperCase(Locale.ROOT), "*." + extension));
         ChooserStart.set(chooser, root); // no look at the disk on the FX thread first (PERF-01, Pauta 6.2.0)
-        javafx.stage.Window owner = getScene() == null ? null : getScene().getWindow();
+        Window owner = getScene() == null ? null : getScene().getWindow();
         return ChooserStart.show(chooser, c -> c.showSaveDialog(owner));
     }
 
@@ -4133,10 +4150,10 @@ final class ProjectMapView extends VBox {
         (png ? canvasExportPngItem : canvasExportSvgItem).fire();
     }
 
-    java.util.function.Consumer<String> onStatus = message -> {};
+    Consumer<String> onStatus = message -> {};
 
     /** Where a folder that could not be read, or the limits, are reported (the window's status bar). */
-    void setOnStatus(java.util.function.Consumer<String> onStatus) {
+    void setOnStatus(Consumer<String> onStatus) {
         this.onStatus = onStatus == null ? message -> {} : onStatus;
     }
 
@@ -4228,7 +4245,7 @@ final class ProjectMapView extends VBox {
     private void loadStarted() {
         loadInFlight = true;
         surface.setLoadPending(true);
-        if (loadingDelay.getStatus() != javafx.animation.Animation.Status.RUNNING && !loadingLabel.isVisible()) {
+        if (loadingDelay.getStatus() != Animation.Status.RUNNING && !loadingLabel.isVisible()) {
             loadingDelay.playFromStart();
         }
     }
@@ -4278,7 +4295,7 @@ final class ProjectMapView extends VBox {
         }
         // A selection that landed with the load (a reveal, a search, a history step) is not a select(): the
         // dependency overlay follows it here.
-        dependencyOverlayUpdate(!java.util.Objects.equals(surface.selectedPath(), selectedBefore));
+        dependencyOverlayUpdate(!Objects.equals(surface.selectedPath(), selectedBefore));
         searchResolveSymbol(); // a search landing on a declaration: its file's row may have just arrived
         viewsLoadLanded(); // a trail stop's card waiting for its row
         finishLoadMore(loaded, loadedPaths, selectedBefore);
@@ -4402,7 +4419,7 @@ final class ProjectMapView extends VBox {
         if (entry.directory()) {
             toggleDirectory(entry.path());
         } else {
-            historyMarkPlace(entry.path()); // an opened file is a place the history keeps (review 3 B5)
+            historyMarkPlace(entry.path()); // an opened file is a place the history keeps
             onOpenFile.accept(entry.path());
         }
     }
@@ -4533,7 +4550,7 @@ final class ProjectMapView extends VBox {
             return;
         }
         // The map's rows change only when the file has a Structure column of the Map's own open: an outline that
-        // feeds only a card's column leaves the rows, their caches and the tooltip alone (review 3, D8).
+        // feeds only a card's column leaves the rows, their caches and the tooltip alone.
         if (structure.isOpen(file)) {
             showRows();
         }
@@ -4547,7 +4564,7 @@ final class ProjectMapView extends VBox {
 
     /** The files whose declarations are listed now: a Structure column of the Map's, or a card's (gap 11). */
     private Set<Path> usagesFiles() {
-        Set<Path> files = new java.util.HashSet<>(structure.openFiles());
+        Set<Path> files = new HashSet<>(structure.openFiles());
         files.addAll(cards.structureColumnFiles());
         return files;
     }
@@ -4565,7 +4582,7 @@ final class ProjectMapView extends VBox {
     }
 
     /** Where the cards' editor font comes from: the editor window this Map belongs to. */
-    void setEditorFontSource(java.util.function.Supplier<javafx.stage.@Nullable Window> source) {
+    void setEditorFontSource(Supplier<javafx.stage.@Nullable Window> source) {
         cards.setEditorFontSource(source);
     }
 
@@ -4579,9 +4596,7 @@ final class ProjectMapView extends VBox {
      * Where a declaration card's Open and Open Narrowed go: the file opened at a line, and the file opened
      * narrowed to a block (both 0-based lines, the file's own).
      */
-    void setOpenActions(
-            java.util.function.BiConsumer<Path, Integer> openAt,
-            java.util.function.BiConsumer<Path, com.editora.text.FoldRegions.Region> openNarrowed) {
+    void setOpenActions(BiConsumer<Path, Integer> openAt, BiConsumer<Path, FoldRegions.Region> openNarrowed) {
         onOpenAt = openAt == null ? (file, line) -> {} : openAt;
         onOpenNarrowed = openNarrowed == null ? (file, block) -> {} : openNarrowed;
     }
@@ -4590,7 +4605,7 @@ final class ProjectMapView extends VBox {
      * Where a library card's Open goes (Map code browser gap 5): the editor's library tab of the class, at a 0-based
      * line — never the Map's read-only copy of its source.
      */
-    void setOpenLibrary(java.util.function.BiConsumer<MapLibrarySources.Library, Integer> open) {
+    void setOpenLibrary(BiConsumer<MapLibrarySources.Library, Integer> open) {
         onOpenLibrary = open == null ? (library, line) -> {} : open;
     }
 
@@ -4605,7 +4620,7 @@ final class ProjectMapView extends VBox {
     }
 
     /** The language server's outline of an open buffer, when the editor has one (see ProjectMapStructure). */
-    void setServerSymbols(Function<Path, java.util.@Nullable List<com.editora.lsp.SymbolNode>> symbols) {
+    void setServerSymbols(Function<Path, java.util.@Nullable List<SymbolNode>> symbols) {
         structure.setServerSymbols(symbols);
     }
 
@@ -4864,7 +4879,7 @@ final class ProjectMapView extends VBox {
             }
 
             @Override
-            public void openNarrowed(Path file, com.editora.text.FoldRegions.Region block) {
+            public void openNarrowed(Path file, FoldRegions.Region block) {
                 if (!openLibrary(file, block.startLine())) {
                     onOpenNarrowed.accept(file, block);
                 }
@@ -4899,7 +4914,7 @@ final class ProjectMapView extends VBox {
                 return false;
             }
         }
-        java.util.ArrayDeque<Path> holders = new java.util.ArrayDeque<>();
+        ArrayDeque<Path> holders = new ArrayDeque<>();
         for (Path holder = declaration.getParent(); holder != null && !holder.equals(file); ) {
             holders.push(holder);
             holder = holder.getParent();
@@ -4929,7 +4944,7 @@ final class ProjectMapView extends VBox {
         return Math.max(minimum, Math.min(maximum, value));
     }
 
-    /** How long a pause starts a new type-ahead prefix in a column (review 3 B14). */
+    /** How long a pause starts a new type-ahead prefix in a column. */
     static final long TYPE_AHEAD_RESET_MILLIS = 1000;
 
     /**
@@ -4941,11 +4956,11 @@ final class ProjectMapView extends VBox {
         if (names.isEmpty() || prefix.isEmpty()) {
             return -1;
         }
-        String wanted = prefix.toLowerCase(java.util.Locale.ROOT);
+        String wanted = prefix.toLowerCase(Locale.ROOT);
         int start = current < 0 ? 0 : advance ? current + 1 : current;
         for (int step = 0; step < names.size(); step++) {
             int index = Math.floorMod(start + step, names.size());
-            if (names.get(index).toLowerCase(java.util.Locale.ROOT).startsWith(wanted)) {
+            if (names.get(index).toLowerCase(Locale.ROOT).startsWith(wanted)) {
                 return index;
             }
         }
@@ -5007,7 +5022,7 @@ final class ProjectMapView extends VBox {
         if (menu.getItems().isEmpty()) {
             return;
         }
-        menu.show(owner, javafx.geometry.Side.BOTTOM, 0, 0);
+        menu.show(owner, Side.BOTTOM, 0, 0);
         event.consume();
     }
 
@@ -5017,12 +5032,12 @@ final class ProjectMapView extends VBox {
         if (menu.getItems().isEmpty()) {
             return false;
         }
-        menu.show(backButton, javafx.geometry.Side.BOTTOM, 0, 0);
+        menu.show(backButton, Side.BOTTOM, 0, 0);
         return true;
     }
 
     /**
-     * The history as menu items (review 3 B5): each place's name and the folder it is in, the newest first; a stop on
+     * The history as menu items: each place's name and the folder it is in, the newest first; a stop on
      * a card says the line its caret was on.
      */
     ContextMenu historyMenu() {
@@ -5150,7 +5165,7 @@ final class ProjectMapView extends VBox {
         Path normalized = ProjectMapModel.normalize(path);
         if (normalized == null
                 || root == null
-                || !com.editora.config.PathKeys.sameFileSystem(normalized, root)
+                || !PathKeys.sameFileSystem(normalized, root)
                 || !normalized.startsWith(root)) {
             return;
         }
@@ -5186,11 +5201,11 @@ final class ProjectMapView extends VBox {
         Path selected = surface.selectedEntry()
                 .map(entry -> entry.isPlaceholder() ? entry.parent() : entry.path())
                 .orElse(pendingSelection);
-        javafx.collections.ObservableList<Node> children = breadcrumbs.getChildren();
+        ObservableList<Node> children = breadcrumbs.getChildren();
         // The surface may still hold the previous root's selection, which can be on another connection.
         if (selected == null
                 || root == null
-                || !com.editora.config.PathKeys.sameFileSystem(selected, root)
+                || !PathKeys.sameFileSystem(selected, root)
                 || !selected.startsWith(root)) {
             children.clear();
             crumbTrail.clear();
@@ -5206,12 +5221,12 @@ final class ProjectMapView extends VBox {
         }
         List<Path> paths = trail.reversed();
         // Only the crumbs after the part the old and new trails share are replaced: an arrow key in one column
-        // changes the last crumb, not the whole row of buttons (Map review D15).
+        // changes the last crumb, not the whole row of buttons.
         children.removeAll(List.of(breadcrumbEllipsis, breadcrumbEllipsisSeparator));
         int kept = 0;
         while (kept < paths.size()
                 && kept < crumbTrail.size()
-                && com.editora.config.PathKeys.samePath(crumbTrail.get(kept), paths.get(kept))
+                && PathKeys.samePath(crumbTrail.get(kept), paths.get(kept))
                 && crumbButtons.get(kept).getText().equals(crumbLabel(paths.get(kept)))) {
             kept++;
         }
@@ -5243,7 +5258,7 @@ final class ProjectMapView extends VBox {
     /** One crumb; its tooltip (the full path) is made the first time the pointer rests on it ({@link ControlNames#tip}). */
     private Button breadcrumbButton(Path path) {
         Button crumb = new Button(crumbLabel(path));
-        crumb.setMnemonicParsing(false); // "zz_generated.go" keeps its underscore (review 3 E4)
+        crumb.setMnemonicParsing(false); // "zz_generated.go" keeps its underscore
         crumb.getStyleClass().add("project-map-breadcrumb");
         ControlNames.tip(crumb, path.toString());
         crumb.setOnAction(event -> revealPath(path));

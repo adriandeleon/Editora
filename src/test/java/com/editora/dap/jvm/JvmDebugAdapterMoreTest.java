@@ -1,6 +1,7 @@
 package com.editora.dap.jvm;
 
 import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,8 +13,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import javax.tools.ToolProvider;
 
 import org.eclipse.lsp4j.debug.ContinueArguments;
+import org.eclipse.lsp4j.debug.DisconnectArguments;
 import org.eclipse.lsp4j.debug.EvaluateArguments;
 import org.eclipse.lsp4j.debug.EvaluateResponse;
 import org.eclipse.lsp4j.debug.ExitedEventArguments;
@@ -207,7 +210,7 @@ class JvmDebugAdapterMoreTest {
     void caughtAndUncaughtExceptionsStopOnceEachAndTheStopsCanBeInspected(@TempDir Path dir) throws Exception {
         Path source = Files.createDirectories(dir.resolve("p")).resolve("Boom.java");
         Files.writeString(source, PROGRAM);
-        var javac = javax.tools.ToolProvider.getSystemJavaCompiler();
+        var javac = ToolProvider.getSystemJavaCompiler();
         assertNotNull(javac, "tests run on a JDK");
         assertEquals(
                 0, javac.run(null, null, null, "-g", "-d", dir.resolve("out").toString(), source.toString()));
@@ -420,7 +423,7 @@ class JvmDebugAdapterMoreTest {
                     "Nothing to attach to: the request names no port",
                     noPort.getCause().getMessage());
             int closed;
-            try (java.net.ServerSocket free = new java.net.ServerSocket(0)) {
+            try (ServerSocket free = new ServerSocket(0)) {
                 closed = free.getLocalPort();
             }
             int port = closed;
@@ -434,9 +437,7 @@ class JvmDebugAdapterMoreTest {
                     refused.getCause().getMessage());
 
             // Ending a session that never ran a program still tells the client it ended.
-            s.server()
-                    .disconnect(new org.eclipse.lsp4j.debug.DisconnectArguments())
-                    .get(WAIT, TimeUnit.SECONDS);
+            s.server().disconnect(new DisconnectArguments()).get(WAIT, TimeUnit.SECONDS);
             s.client().terminated.get(WAIT, TimeUnit.SECONDS);
             assertTrue(s.client().stops.isEmpty());
         } finally {

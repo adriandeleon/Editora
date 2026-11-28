@@ -1,12 +1,14 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import javafx.scene.Scene;
 import javafx.scene.layout.VBox;
 
 import com.editora.config.Breakpoint;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.debug.BreakpointManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -111,7 +113,7 @@ class BreakpointReviveFxTest {
     void aLaterUnrelatedPasteDoesNotReviveAnOldBreakpoint() throws Exception {
         EditorBuffer b = buffer();
         long[] now = {0};
-        com.editora.editor.debug.BreakpointManager.clockForTest(() -> now[0]);
+        BreakpointManager.clockForTest(() -> now[0]);
         try {
             FxTestSupport.runOnFx(() -> {
                 b.toggleBreakpoint(1);
@@ -119,12 +121,12 @@ class BreakpointReviveFxTest {
                 var area = b.getArea();
                 area.insertText(area.getAbsolutePosition(0, 4), "!"); // other typing in between
                 area.getUndoManager().preventMerge();
-                now[0] += java.util.concurrent.TimeUnit.MINUTES.toNanos(3); // much later
+                now[0] += TimeUnit.MINUTES.toNanos(3); // much later
                 area.insertText(area.getLength(), "foo()\n");
             });
             assertEquals(List.of(), lines(b));
         } finally {
-            com.editora.editor.debug.BreakpointManager.clockForTest(null);
+            BreakpointManager.clockForTest(null);
         }
     }
 

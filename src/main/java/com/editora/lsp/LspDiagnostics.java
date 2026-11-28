@@ -3,13 +3,21 @@ package com.editora.lsp;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javafx.application.Platform;
 
+import com.editora.config.PathKeys;
 import com.editora.text.LspDiagnostic;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DocumentDiagnosticReport;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,11 +34,11 @@ final class LspDiagnostics {
         this.m = m;
     }
 
-    /** Whether Editora's own markup check joins the HTML server's diagnostics (HTML review D5); read off the FX thread. */
-    private volatile java.util.function.BooleanSupplier htmlMarkupChecks = () -> true;
+    /** Whether Editora's own markup check joins the HTML server's diagnostics; read off the FX thread. */
+    private volatile BooleanSupplier htmlMarkupChecks = () -> true;
 
     /** Sets what says whether the markup check runs (Settings → Editor → HTML markup checks). */
-    public void setHtmlMarkupChecks(java.util.function.BooleanSupplier on) {
+    public void setHtmlMarkupChecks(BooleanSupplier on) {
         htmlMarkupChecks = on == null ? () -> true : on;
     }
 
@@ -49,8 +57,7 @@ final class LspDiagnostics {
     /** Source of {@link #diagnosticRequestGeneration} values. One counter for every document, so a value is
      *  never reused: an entry can then be removed when its document closes without a late reply for the
      *  closed document ever matching the generation of a reopened one. */
-    private final java.util.concurrent.atomic.AtomicLong diagnosticGenerations =
-            new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong diagnosticGenerations = new AtomicLong();
 
     long nextDiagnosticGeneration(String uri) {
         long generation = diagnosticGenerations.incrementAndGet();
@@ -73,7 +80,7 @@ final class LspDiagnostics {
      * missed, the request went out with empty {@code context.diagnostics}, and every quick fix that keys off
      * a diagnostic silently disappeared.
      */
-    final Map<String, List<org.eclipse.lsp4j.Diagnostic>> rawDiagnostics = new ConcurrentHashMap<>();
+    final Map<String, List<Diagnostic>> rawDiagnostics = new ConcurrentHashMap<>();
 
     /**
      * The diagnostics last delivered for each <b>managed document URI</b> (an editor's open document or one lent to a
@@ -112,7 +119,7 @@ final class LspDiagnostics {
     }
 
     /** The retained raw diagnostics for {@code file}. */
-    List<org.eclipse.lsp4j.Diagnostic> rawDiagnosticsFor(Path file) {
+    List<Diagnostic> rawDiagnosticsFor(Path file) {
         return rawDiagnostics.getOrDefault(LspManager.uri(file), List.of());
     }
 
@@ -142,7 +149,7 @@ final class LspDiagnostics {
         // The generation is taken when the request is really sent: a call that finds the same pull still
         // unanswered sends nothing and must not outdate the answer it is waiting for along with it.
         long[] sent = new long[1];
-        java.util.function.Supplier<CompletableFuture<org.eclipse.lsp4j.DocumentDiagnosticReport>> send = () -> {
+        Supplier<CompletableFuture<DocumentDiagnosticReport>> send = () -> {
             sent[0] = nextDiagnosticGeneration(documentUri);
             return s.diagnostic(documentUri);
         };
@@ -159,20 +166,19 @@ final class LspDiagnostics {
                         // its marks on the edit, so say so rather than leave it showing a clean file.
                         Platform.runLater(() -> {
                             if (m.sessionFor(file) == s
-                                    && java.util.Objects.equals(
-                                            diagnosticRequestGeneration.get(documentUri), generation)) {
+                                    && Objects.equals(diagnosticRequestGeneration.get(documentUri), generation)) {
                                 onDiagnosticsUnchanged.accept(file);
                             }
                         });
                         return;
                     }
                     var full = report == null ? null : report.getRelatedFullDocumentDiagnosticReport();
-                    List<org.eclipse.lsp4j.Diagnostic> raw =
+                    List<Diagnostic> raw =
                             full == null || full.getItems() == null ? List.of() : List.copyOf(full.getItems());
                     Platform.runLater(() -> {
                         if (m.sessionFor(file) == s
-                                && java.util.Objects.equals(diagnosticRequestGeneration.get(documentUri), generation)
-                                && java.util.Objects.equals(s.documentVersion(documentUri), requestedVersion)) {
+                                && Objects.equals(diagnosticRequestGeneration.get(documentUri), generation)
+                                && Objects.equals(s.documentVersion(documentUri), requestedVersion)) {
                             // The code-action context is built from these. A pull-only server (vscode-css, ruby-lsp)
                             // never publishes, so without this it was always asked with an empty context and offered
                             // no quick fix for a diagnostic the editor was showing.
@@ -186,7 +192,7 @@ final class LspDiagnostics {
     /** Whether diagnostics published for a file that is not open on the publishing server are dropped. */
     volatile boolean openDocumentDiagnosticsOnly;
 
-    void onPublishDiagnostics(LanguageServerSession source, org.eclipse.lsp4j.PublishDiagnosticsParams params) {
+    void onPublishDiagnostics(LanguageServerSession source, PublishDiagnosticsParams params) {
         if (source == null || source.isDisposed()) {
             return;
         }
@@ -198,8 +204,7 @@ final class LspDiagnostics {
         params.setDiagnostics(BashLsp.diagnostics(source.serverId(), file, params.getDiagnostics())); // D2, A15
         String sourceUri = managedDocumentUri(source, file, reported);
         if (params.getVersion() != null
-                && (sourceUri == null
-                        || !java.util.Objects.equals(params.getVersion(), source.documentVersion(sourceUri)))) {
+                && (sourceUri == null || !Objects.equals(params.getVersion(), source.documentVersion(sourceUri)))) {
             return; // ranges from an older server snapshot must never replace current diagnostics
         }
         if (!m.builds.buildCaptures.isEmpty()) {
@@ -215,8 +220,8 @@ final class LspDiagnostics {
         }
         // The FX side keys the file by its canonical path: resolved here, off the FX thread, so that ask is answered
         // from memory. Asked first on the FX thread, each file a build publishes started a resolving thread of its
-        // own and a hop back (perf review 2026-11-23 L1).
-        com.editora.config.PathKeys.canonical(file);
+        // own and a hop back.
+        PathKeys.canonical(file);
         // Only an open document is tracked: successive publishes for any other file are applied in the
         // order they were queued, and one entry per file a server ever mentioned was never released.
         long generation = sourceUri == null ? 0 : nextDiagnosticGeneration(sourceUri);
@@ -225,8 +230,7 @@ final class LspDiagnostics {
         // LspDiagnostic loses them). Open-documents-only, so a server's project-wide publishes don't
         // accumulate (#670).
         Integer acceptedVersion = params.getVersion();
-        List<org.eclipse.lsp4j.Diagnostic> raw =
-                params.getDiagnostics() == null ? List.of() : List.copyOf(params.getDiagnostics());
+        List<Diagnostic> raw = params.getDiagnostics() == null ? List.of() : List.copyOf(params.getDiagnostics());
         List<LspDiagnostic> mapped = withMarkupChecks(
                 source,
                 sourceUri,
@@ -236,11 +240,9 @@ final class LspDiagnostics {
         Platform.runLater(() -> {
             if (source.isDisposed()
                     || !m.sessionsByRoot.containsValue(source)
-                    || sourceUri != null
-                            && !java.util.Objects.equals(diagnosticRequestGeneration.get(sourceUri), generation)
+                    || sourceUri != null && !Objects.equals(diagnosticRequestGeneration.get(sourceUri), generation)
                     || sourceUri != null && !m.manages(sourceUri, source)
-                    || acceptedVersion != null
-                            && !java.util.Objects.equals(acceptedVersion, source.documentVersion(sourceUri))) {
+                    || acceptedVersion != null && !Objects.equals(acceptedVersion, source.documentVersion(sourceUri))) {
                 return;
             }
             if (sourceUri != null) {
@@ -271,15 +273,15 @@ final class LspDiagnostics {
                 if (openPath == null) {
                     continue;
                 }
-                if (com.editora.config.PathKeys.sameNormalized(openPath, file)) {
+                if (PathKeys.sameNormalized(openPath, file)) {
                     return entry.getKey();
                 }
                 // A server may report the symlink-resolved path (/private/tmp for /tmp). Off the FX thread
                 // (the reader thread), and the resolution is cached.
                 if (canonical == null) {
-                    canonical = com.editora.config.PathKeys.canonical(file);
+                    canonical = PathKeys.canonical(file);
                 }
-                if (canonical.equals(com.editora.config.PathKeys.canonical(openPath))) {
+                if (canonical.equals(PathKeys.canonical(openPath))) {
                     return entry.getKey();
                 }
             }

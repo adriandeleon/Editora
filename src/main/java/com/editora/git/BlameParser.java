@@ -1,5 +1,9 @@
 package com.editora.git;
 
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -95,18 +99,15 @@ public final class BlameParser {
      * and the Git Log agree on a commit's day. The system zone when {@code tz} is missing or unreadable.
      */
     public static String authorDate(long epochSeconds, @Nullable String tz) {
-        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        ZoneId zone = ZoneId.systemDefault();
         if (tz != null && tz.matches("[+-]\\d{4}")) {
             try {
-                zone = java.time.ZoneOffset.of(tz.substring(0, 3) + ":" + tz.substring(3));
-            } catch (java.time.DateTimeException e) {
+                zone = ZoneOffset.of(tz.substring(0, 3) + ":" + tz.substring(3));
+            } catch (DateTimeException e) {
                 // keep the system zone
             }
         }
-        return java.time.Instant.ofEpochSecond(epochSeconds)
-                .atZone(zone)
-                .toLocalDate()
-                .toString();
+        return Instant.ofEpochSecond(epochSeconds).atZone(zone).toLocalDate().toString();
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.editora.editorconfig;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -55,7 +56,7 @@ class EditorConfigResolveTest {
     void aFileThatIsNotUtf8IsStillRead() throws IOException {
         Files.write(
                 root.resolve(".editorconfig"),
-                "# caf\u00e9\n[*]\nend_of_line = crlf\n".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+                "# caf\u00e9\n[*]\nend_of_line = crlf\n".getBytes(StandardCharsets.ISO_8859_1));
         assertEquals("crlf", EditorConfig.resolveFor(root.resolve("a.txt")).endOfLine());
     }
 

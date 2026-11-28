@@ -1,10 +1,14 @@
 package com.editora.install;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,17 +54,17 @@ class WebServerInstallTest {
     void anInstallWithoutTypeScriptFails(@TempDir Path dir) throws Exception {
         Path pkg = npmLayout(dir, true);
         try (var files = Files.walk(dir.resolve("node_modules/typescript"))) {
-            for (Path p : files.sorted(java.util.Comparator.reverseOrder()).toList()) {
+            for (Path p : files.sorted(Comparator.reverseOrder()).toList()) {
                 Files.delete(p);
             }
         }
-        assertThrows(java.io.IOException.class, () -> WebServerInstall.linkTypeScriptLibs(dir));
+        assertThrows(IOException.class, () -> WebServerInstall.linkTypeScriptLibs(dir));
         assertTrue(WebServerInstall.typeScriptLibsMissing(pkg.resolve("bin/vscode-html-language-server")));
     }
 
     /** A dangling link left by an earlier install is replaced by a working one. */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS) // symlinks need a right
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS) // symlinks need a right
     void aDanglingLinkFromAnEarlierInstallIsReplaced(@TempDir Path dir) throws Exception {
         Path pkg = npmLayout(dir, true);
         Path wanted = WebServerInstall.expectedTypeScript(pkg);
@@ -109,8 +113,8 @@ class WebServerInstallTest {
         Path link = bin.resolve("vscode-html-language-server");
         try {
             Files.createSymbolicLink(link, bin.relativize(pkg.resolve("bin/vscode-html-language-server")));
-        } catch (UnsupportedOperationException | java.io.IOException e) {
-            org.junit.jupiter.api.Assumptions.abort("no symbolic links here");
+        } catch (UnsupportedOperationException | IOException e) {
+            Assumptions.abort("no symbolic links here");
         }
         assertEquals(pkg.toRealPath(), WebServerInstall.packageOf(link));
         assertTrue(WebServerInstall.typeScriptLibsMissing(link), "the package's global install has the hole too");

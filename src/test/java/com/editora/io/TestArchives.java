@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -124,7 +125,7 @@ public final class TestArchives {
             put(header, 257, 6, "ustar");
             header[263] = '0';
             header[264] = '0';
-            java.util.Arrays.fill(header, 148, 156, (byte) ' ');
+            Arrays.fill(header, 148, 156, (byte) ' ');
             int sum = 0;
             for (byte b : header) {
                 sum += b & 0xFF;

@@ -1,22 +1,43 @@
 package com.editora.config.migration;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import com.editora.Os;
 import com.editora.command.KeymapManager;
 import com.editora.command.UserKeyBindings;
+import com.editora.config.PluginStore;
+import com.editora.config.Settings;
+import com.editora.macro.MacroIds;
+import com.editora.perf.BlockingSites;
+import com.editora.todo.TodoPattern;
+import com.editora.todo.TodoPatterns;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -28,8 +49,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ConfigMigrations {
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(ConfigMigrations.class.getName());
+    private static final Logger LOG = Logger.getLogger(ConfigMigrations.class.getName());
 
     /** Cap on how many numbered backups of one file we keep before reusing the last name. */
     private static final int MAX_BACKUPS = 20;
@@ -73,7 +93,7 @@ public final class ConfigMigrations {
     }
 
     /** Applies the {@code from → to} migration chain in order, one step per version. Pure. */
-    static JsonNode applySteps(JsonNode tree, int from, int to, java.util.function.IntFunction<Migration> stepFor) {
+    static JsonNode applySteps(JsonNode tree, int from, int to, IntFunction<Migration> stepFor) {
         JsonNode node = tree;
         for (int v = from; v < to; v++) {
             Migration step = stepFor.apply(v);
@@ -109,7 +129,7 @@ public final class ConfigMigrations {
         if (file == null) {
             return defaults;
         }
-        com.editora.perf.BlockingSites.enter("readVersioned " + file.getFileName());
+        BlockingSites.enter("readVersioned " + file.getFileName());
         restoreSetAsideCopy(file, mapper, defaults, schema, problems);
         if (!Files.isReadable(file)) {
             return defaults;
@@ -219,26 +239,22 @@ public final class ConfigMigrations {
         String text = new String(bytes, StandardCharsets.UTF_8);
         boolean replaced = text.indexOf('\uFFFD') >= 0 && !isValidUtf8(bytes);
         if (replaced && file != null) {
-            LOG.log(
-                    java.util.logging.Level.WARNING,
-                    "Config file {0} is not valid UTF-8; the undecodable bytes were replaced",
-                    file);
+            LOG.log(Level.WARNING, "Config file {0} is not valid UTF-8; the undecodable bytes were replaced", file);
         }
         return new Decoded(!text.isEmpty() && text.charAt(0) == '\uFEFF' ? text.substring(1) : text, replaced);
     }
 
     private static boolean isValidUtf8(byte @Nullable [] bytes) {
         try {
-            StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes));
+            StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes));
             return true;
-        } catch (java.nio.charset.CharacterCodingException malformed) {
+        } catch (CharacterCodingException malformed) {
             return false;
         }
     }
 
     /** {@code .v<n>.bak}, optionally numbered ({@code .v<n>.bak.2}): a file {@link #backup} moved aside. */
-    private static final java.util.regex.Pattern SET_ASIDE =
-            java.util.regex.Pattern.compile("\\.v(\\d+)\\.bak(\\.\\d+)?");
+    private static final Pattern SET_ASIDE = Pattern.compile("\\.v(\\d+)\\.bak(\\.\\d+)?");
 
     /**
      * Brings back a copy of {@code file} that an older build moved aside, when this build can read it.
@@ -270,24 +286,18 @@ public final class ConfigMigrations {
         try {
             if (holdsOnlyDefaults(file, mapper, defaults, schema)) {
                 try {
-                    Files.move(
-                            copy,
-                            file,
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                            java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-                } catch (java.nio.file.AtomicMoveNotSupportedException notAtomic) {
-                    Files.move(copy, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    Files.move(copy, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException notAtomic) {
+                    Files.move(copy, file, StandardCopyOption.REPLACE_EXISTING);
                 }
-                LOG.log(java.util.logging.Level.INFO, "Restored config file {0} from {1}", new Object[] {file, copy});
+                LOG.log(Level.INFO, "Restored config file {0} from {1}", new Object[] {file, copy});
                 problems.accept(
                         new ConfigLoadProblem(file, ConfigLoadProblem.Kind.NEWER_COPY_RESTORED, List.of(), null));
             } else {
                 problems.accept(new ConfigLoadProblem(file, ConfigLoadProblem.Kind.NEWER_COPY_KEPT, List.of(), copy));
             }
         } catch (IOException | RuntimeException e) {
-            LOG.log(java.util.logging.Level.WARNING, "Could not restore config file {0} from {1}: {2}", new Object[] {
-                file, copy, e
-            });
+            LOG.log(Level.WARNING, "Could not restore config file {0} from {1}: {2}", new Object[] {file, copy, e});
             problems.accept(new ConfigLoadProblem(file, ConfigLoadProblem.Kind.NEWER_COPY_KEPT, List.of(), copy));
         }
     }
@@ -305,10 +315,10 @@ public final class ConfigMigrations {
         Path best = null;
         int bestVersion = -1;
         long bestTime = Long.MIN_VALUE;
-        try (java.nio.file.DirectoryStream<Path> copies = Files.newDirectoryStream(dir, name + ".v*.bak*")) {
+        try (DirectoryStream<Path> copies = Files.newDirectoryStream(dir, name + ".v*.bak*")) {
             for (Path candidate : copies) {
                 String suffix = candidate.getFileName().toString().substring(name.length());
-                java.util.regex.Matcher m = SET_ASIDE.matcher(suffix);
+                Matcher m = SET_ASIDE.matcher(suffix);
                 if (!m.matches() || !Files.isRegularFile(candidate)) {
                     continue;
                 }
@@ -433,15 +443,12 @@ public final class ConfigMigrations {
             }
             Path kept = freeName(file, ".corrupt.bak");
             Files.copy(file, kept);
-            LOG.log(
-                    java.util.logging.Level.WARNING,
-                    "Could not read all of config file {0} — kept a copy at {1}",
-                    new Object[] {file, kept});
+            LOG.log(Level.WARNING, "Could not read all of config file {0} — kept a copy at {1}", new Object[] {
+                file, kept
+            });
             return kept;
         } catch (IOException | RuntimeException e) {
-            LOG.log(java.util.logging.Level.WARNING, "Could not keep a copy of config file {0}: {1}", new Object[] {
-                file, e
-            });
+            LOG.log(Level.WARNING, "Could not keep a copy of config file {0}: {1}", new Object[] {file, e});
             return null;
         }
     }
@@ -488,9 +495,7 @@ public final class ConfigMigrations {
         } catch (IOException | RuntimeException e) {
             // The newer file is still in place. The caller reports the failed backup so its owner stops
             // saving the file for this session (ConfigLoadProblem.mustNotOverwrite) instead of replacing it.
-            LOG.log(java.util.logging.Level.WARNING, "Could not back up newer config file {0}: {1}", new Object[] {
-                file, e
-            });
+            LOG.log(Level.WARNING, "Could not back up newer config file {0}: {1}", new Object[] {file, e});
             return null;
         }
     }
@@ -507,23 +512,22 @@ public final class ConfigMigrations {
      * An XML command an install from before the pin wrote: Editora's per-platform lemminx copy and nothing else — the
      * path whole, in double or single quotes or bare, with no argument after it (the program's name has no space).
      */
-    private static final java.util.regex.Pattern PRE_PIN_XML =
-            java.util.regex.Pattern.compile("^(?:\"([^\"]+)\"|'([^']+)'|(.+))$");
+    private static final Pattern PRE_PIN_XML = Pattern.compile("^(?:\"([^\"]+)\"|'([^']+)'|(.+))$");
 
     /** The program file of {@link #PRE_PIN_XML}: {@code …/plugins/lsp/xml/lemminx-<platform>[.exe]}. */
-    private static final java.util.regex.Pattern PRE_PIN_XML_PATH = java.util.regex.Pattern.compile(
-            ".*[/\\\\]plugins[/\\\\]lsp[/\\\\]xml[/\\\\]lemminx-(?:linux|osx|win32)[^/\\\\\\s\"']*");
+    private static final Pattern PRE_PIN_XML_PATH =
+            Pattern.compile(".*[/\\\\]plugins[/\\\\]lsp[/\\\\]xml[/\\\\]lemminx-(?:linux|osx|win32)[^/\\\\\\s\"']*");
 
     /**
      * v151 → v152 for {@code settings.json}: blanks {@code xmlLspCommand} when it is the path an install from before
      * the pin stored ({@code <config>/plugins/lsp/xml/lemminx-linux-x86_64} and the like) and nothing else. A blank
      * command runs that same copy (or the pinned one once installed), and the path stopped counting as the user's own
-     * choice in Settings' Modified badge (XML/pom review 2, A7). Any other command is the user's and is kept — the
-     * same path with an argument of the user's ({@code -Xmx512m}) too (XML/pom review 3, A25).
+     * choice in Settings' Modified badge. Any other command is the user's and is kept — the
+     * same path with an argument of the user's ({@code -Xmx512m}) too.
      */
     static JsonNode blankPrePinXmlCommand(JsonNode input) {
         if (input instanceof ObjectNode o
-                && o.get("xmlLspCommand") instanceof com.fasterxml.jackson.databind.node.TextNode t
+                && o.get("xmlLspCommand") instanceof TextNode t
                 && isPrePinXmlCommand(t.asText())) {
             o.put("xmlLspCommand", "");
         }
@@ -532,7 +536,7 @@ public final class ConfigMigrations {
 
     /** Whether {@code command} is exactly the path a pre-pin XML install stored (see {@link #PRE_PIN_XML}). Pure. */
     static boolean isPrePinXmlCommand(String command) {
-        java.util.regex.Matcher m = PRE_PIN_XML.matcher(command.strip());
+        Matcher m = PRE_PIN_XML.matcher(command.strip());
         if (!m.matches()) {
             return false;
         }
@@ -586,7 +590,7 @@ public final class ConfigMigrations {
         if (input instanceof ObjectNode o
                 && o.path("largeFileThreshold").isInt()
                 && o.get("largeFileThreshold").asInt() == 10_000) {
-            o.put("largeFileThreshold", com.editora.config.Settings.DEFAULT_LARGE_FILE_THRESHOLD);
+            o.put("largeFileThreshold", Settings.DEFAULT_LARGE_FILE_THRESHOLD);
         }
         return input;
     }
@@ -614,7 +618,7 @@ public final class ConfigMigrations {
      * the entry's identity, so switching language orphaned it; these literals are frozen here (not read from
      * the catalogs, which may change) only to recognize the old entries.
      */
-    private static final java.util.Set<String> LEGACY_UNNAMED_MACRO = java.util.Set.of(
+    private static final Set<String> LEGACY_UNNAMED_MACRO = Set.of(
             "unnamed macro",
             "macro sin nombre",
             "macro sans nom",
@@ -639,7 +643,7 @@ public final class ConfigMigrations {
         if (!(input instanceof ObjectNode o) || !(o.get("macros") instanceof ArrayNode macros)) {
             return input;
         }
-        java.util.Set<String> taken = new java.util.HashSet<>();
+        Set<String> taken = new HashSet<>();
         String lastId = "";
         ObjectNode last = null;
         for (int i = macros.size() - 1; i >= 0; i--) {
@@ -648,7 +652,7 @@ public final class ConfigMigrations {
             }
             JsonNode nameNode = m.get("name");
             String name = nameNode != null && nameNode.isTextual() ? nameNode.asText() : "";
-            String id = com.editora.macro.MacroIds.unique(com.editora.macro.MacroIds.legacySlug(name), taken);
+            String id = MacroIds.unique(MacroIds.legacySlug(name), taken);
             taken.add(id);
             m.put("id", id);
             if (last == null && LEGACY_UNNAMED_MACRO.contains(name)) {
@@ -722,7 +726,7 @@ public final class ConfigMigrations {
         if (enabled instanceof ObjectNode e) {
             e.properties().forEach(entry -> {
                 if (entry.getValue().isBoolean() && entry.getValue().booleanValue() && !consent.has(entry.getKey())) {
-                    consent.put(entry.getKey(), com.editora.config.PluginStore.ADOPT);
+                    consent.put(entry.getKey(), PluginStore.ADOPT);
                 }
             });
         }
@@ -765,14 +769,14 @@ public final class ConfigMigrations {
             return input;
         }
         ArrayNode arr = (ArrayNode) node;
-        java.util.Set<String> present = new java.util.HashSet<>();
+        Set<String> present = new HashSet<>();
         for (JsonNode e : arr) {
             JsonNode nm = e.get("name");
             if (nm != null && nm.isTextual()) {
                 present.add(nm.asText());
             }
         }
-        for (com.editora.todo.TodoPattern p : com.editora.todo.TodoPatterns.defaults()) {
+        for (TodoPattern p : TodoPatterns.defaults()) {
             if (present.contains(p.getName())) {
                 continue;
             }
@@ -796,7 +800,7 @@ public final class ConfigMigrations {
      * the platform running the migration and move it into that slot, clearing the other so the leak can't happen.
      */
     static JsonNode splitKeybindingsByPlatform(JsonNode input) {
-        boolean mac = com.editora.Os.isMac();
+        boolean mac = Os.isMac();
         return input instanceof ObjectNode o ? splitKeybindings(o, mac) : input;
     }
 
@@ -834,7 +838,7 @@ public final class ConfigMigrations {
         ObjectNode shared = o.get("keyBindings") instanceof ObjectNode s ? s : JsonNodeFactory.instance.objectNode();
         ObjectNode macOnly =
                 o.get("keyBindingsMacOnly") instanceof ObjectNode m ? m : JsonNodeFactory.instance.objectNode();
-        java.util.Set<String> keymaps = new java.util.LinkedHashSet<>(windowsLinux.keySet());
+        Set<String> keymaps = new LinkedHashSet<>(windowsLinux.keySet());
         keymaps.addAll(mac.keySet());
         for (String keymap : keymaps) {
             UserKeyBindings.Store store = UserKeyBindings.fromSplit(
@@ -1156,8 +1160,8 @@ public final class ConfigMigrations {
     static JsonNode clampTerminalScrollback(JsonNode input) {
         if (input instanceof ObjectNode o) {
             JsonNode v = o.get("terminalScrollback");
-            if (v != null && v.isNumber() && v.asLong() > com.editora.config.Settings.TERMINAL_SCROLLBACK_MAX) {
-                o.put("terminalScrollback", com.editora.config.Settings.TERMINAL_SCROLLBACK_MAX);
+            if (v != null && v.isNumber() && v.asLong() > Settings.TERMINAL_SCROLLBACK_MAX) {
+                o.put("terminalScrollback", Settings.TERMINAL_SCROLLBACK_MAX);
             }
         }
         return input;

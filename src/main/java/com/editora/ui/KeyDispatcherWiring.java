@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import com.editora.command.KeyDispatcher;
 import com.editora.editor.EditorBuffer;
 
 /**
@@ -19,7 +20,7 @@ final class KeyDispatcherWiring {
      * Wires the key dispatcher's first-look hook so that <b>M-g</b>, while a tool window is focused,
      * closes that window and returns focus to the editor (instead of starting the go-to prefix).
      */
-    void setKeyDispatcher(com.editora.command.KeyDispatcher dispatcher) {
+    void setKeyDispatcher(KeyDispatcher dispatcher) {
         mc.toolWindows.setFloatingSceneSetup(dispatcher::install);
         PrefixKeyHint hint = mc.prefixHint;
         if (hint != null) {

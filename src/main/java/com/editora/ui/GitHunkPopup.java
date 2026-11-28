@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.function.Function;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -100,7 +101,7 @@ final class GitHunkPopup {
         return b;
     }
 
-    private void closeThen(java.util.function.Function<Actions, Runnable> pick) {
+    private void closeThen(Function<Actions, Runnable> pick) {
         Actions shown = actions; // set by show(), before any button can be clicked
         if (shown == null) {
             return;

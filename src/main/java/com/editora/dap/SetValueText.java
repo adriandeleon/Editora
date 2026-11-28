@@ -5,7 +5,7 @@ import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Set Value on an object variable (Java debugging review 3, B208). java-debug's {@code setVariable} sets only
+ * Set Value on an object variable. java-debug's {@code setVariable} sets only
  * primitives and Strings; for an {@code Integer}, a record or an enum it fails with "Set value is not supported yet
  * for type java.lang.Integer". Editora then assigns the value with an evaluation ({@code boxed = 44}), as IntelliJ
  * does. Pure (unit-tested).

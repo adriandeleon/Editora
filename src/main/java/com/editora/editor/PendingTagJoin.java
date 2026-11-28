@@ -4,7 +4,7 @@ import org.fxmisc.richtext.CodeArea;
 
 /**
  * The public face of a pending close-tag join (see {@link TagTyping}) for commands outside this package that read the
- * text before they edit it — the Emacs kill, case and transpose commands (XML/pom review 4, C32). Settling first lets
+ * text before they edit it — the Emacs kill, case and transpose commands. Settling first lets
  * such a command compute its edit on the user's own {@code </} and partial name instead of on the joined closer,
  * whose name auto-rename would carry to the start tag.
  */

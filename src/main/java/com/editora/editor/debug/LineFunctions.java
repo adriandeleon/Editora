@@ -3,6 +3,7 @@ package com.editora.editor.debug;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
@@ -68,7 +69,7 @@ public final class LineFunctions {
         if (name == null) {
             return null;
         }
-        String n = name.toString().toLowerCase(java.util.Locale.ROOT);
+        String n = name.toString().toLowerCase(Locale.ROOT);
         if (n.endsWith(".java")) {
             return "java";
         }

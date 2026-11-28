@@ -1,7 +1,9 @@
 package com.editora.process;
 
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -89,17 +91,17 @@ class ProcessRegistryShutdownProcessTest {
         }
 
         @Override
-        public java.io.OutputStream getOutputStream() {
+        public OutputStream getOutputStream() {
             return p.getOutputStream();
         }
 
         @Override
-        public java.io.InputStream getInputStream() {
+        public InputStream getInputStream() {
             return p.getInputStream();
         }
 
         @Override
-        public java.io.InputStream getErrorStream() {
+        public InputStream getErrorStream() {
             return p.getErrorStream();
         }
 

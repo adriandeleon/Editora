@@ -16,6 +16,7 @@ import javafx.stage.Stage;
 
 import com.editora.config.FileIdentity;
 import com.editora.config.NoteScope;
+import com.editora.config.NoteStatus;
 import com.editora.config.PersonalNote;
 import com.editora.config.TextAnchor;
 import com.editora.editor.EditorBuffer;
@@ -156,7 +157,7 @@ class NoteOverlayInertFxTest {
             assertEquals(
                     List.of(6 + 10, 10 + 10),
                     List.of(notes.activeSpans().get(0)[0], notes.activeSpans().get(0)[1]));
-            notes.setStatus(note.id(), com.editora.config.NoteStatus.RESOLVED);
+            notes.setStatus(note.id(), NoteStatus.RESOLVED);
             notes.remove(note.id());
             notes.restore(List.of(note));
             assertEquals(4, signals.get(), "resolved, removed, restored");

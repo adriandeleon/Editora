@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.time.Duration;
+import java.util.concurrent.Callable;
 import java.util.function.DoubleUnaryOperator;
 
 import javafx.scene.Node;
@@ -120,7 +121,7 @@ class SvgPreviewCanvasFxTest {
     @Test
     void unparseableSvgShowsAnError() throws Exception {
         Node host = FxTestSupport.callOnFx(() -> SvgImages.node("this is not svg at all", w -> w));
-        // the message label, under a "Line N, column M" link when the parser said where (XML review C15)
+        // the message label, under a "Line N, column M" link when the parser said where
         if (Await.holdsWithin(() -> onFx(() -> host.lookup(".svg-error") != null), Duration.ofSeconds(2))) {
             return;
         }
@@ -177,7 +178,7 @@ class SvgPreviewCanvasFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

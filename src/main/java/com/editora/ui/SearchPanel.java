@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.beans.binding.BooleanBinding;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -116,8 +117,7 @@ public final class SearchPanel extends VBox implements ToolWindowContent {
 
         // Disable the search controls (case/regex/word toggles + Search) while the query is empty, and the
         // Replace All button while the replacement field is empty — nothing useful can run in those states.
-        javafx.beans.binding.BooleanBinding queryEmpty =
-                queryCombo.getEditor().textProperty().isEmpty();
+        BooleanBinding queryEmpty = queryCombo.getEditor().textProperty().isEmpty();
         searchBtn.disableProperty().bind(queryEmpty);
         caseBox.disableProperty().bind(queryEmpty);
         regexBox.disableProperty().bind(queryEmpty);

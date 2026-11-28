@@ -2,15 +2,29 @@ package com.editora.lsp;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javafx.application.Platform;
 
+import com.editora.completion.CompletionEngine;
+import com.editora.completion.CompletionResult;
+import com.editora.completion.CompletionTrace;
+import com.editora.text.LspTextEdit;
 import com.editora.text.OccurrenceSpan;
+import org.eclipse.lsp4j.CompletionContext;
 import org.eclipse.lsp4j.CompletionItem;
+import org.eclipse.lsp4j.CompletionTriggerKind;
+import org.eclipse.lsp4j.DocumentHighlightKind;
 import org.eclipse.lsp4j.Hover;
+import org.eclipse.lsp4j.MarkupKind;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.SignatureHelp;
+import org.eclipse.lsp4j.TextEdit;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -45,26 +59,25 @@ final class LspAssists {
             int character,
             int triggerKind,
             @Nullable String triggerCharacter,
-            java.util.function.Function<CompletionItem, @Nullable Runnable> onAccept,
-            Consumer<com.editora.completion.CompletionResult> cb) {
+            Function<CompletionItem, @Nullable Runnable> onAccept,
+            Consumer<CompletionResult> cb) {
         LanguageServerSession session = m.sessionFor(file);
         if (session == null) {
-            cb.accept(com.editora.completion.CompletionResult.EMPTY);
+            cb.accept(CompletionResult.EMPTY);
             return () -> {};
         }
-        var context =
-                new org.eclipse.lsp4j.CompletionContext(org.eclipse.lsp4j.CompletionTriggerKind.forValue(triggerKind));
+        var context = new CompletionContext(CompletionTriggerKind.forValue(triggerKind));
         context.setTriggerCharacter(triggerCharacter);
-        long sent = com.editora.completion.CompletionTrace.now();
+        long sent = CompletionTrace.now();
         var request = session.completion(LspManager.uri(file), new Position(line, character), context);
-        if (sent != 0) request.whenComplete((r, e) -> com.editora.completion.CompletionTrace.elapsed("server", sent));
-        var cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        if (sent != 0) request.whenComplete((r, e) -> CompletionTrace.elapsed("server", sent));
+        var cancelled = new AtomicBoolean();
         request.whenCompleteAsync((result, error) -> {
             if (cancelled.get()) return;
-            long mapping = com.editora.completion.CompletionTrace.now();
+            long mapping = CompletionTrace.now();
             var items = error == null ? CompletionMapper.itemsOf(result) : List.<CompletionItem>of();
             if (BashCompletions.SERVER_ID.equals(session.serverId())) {
-                // ranked by the server's own categories, and variables only after `$` (Bash review C11)
+                // ranked by the server's own categories, and variables only after `$`
                 items = BashCompletions.adjust(
                         items,
                         BashCompletions.lineBefore(session.documentSnapshot(LspManager.uri(file)), line, character));
@@ -78,15 +91,14 @@ final class LspAssists {
                         item.setCommitCharacters(options.getAllCommitCharacters());
                 }
             }
-            var mapped =
-                    com.editora.completion.CompletionEngine.sortLspByRelevance(CompletionMapper.map(items, onAccept));
+            var mapped = CompletionEngine.sortLspByRelevance(CompletionMapper.map(items, onAccept));
             boolean incomplete = error == null
                     && result != null
                     && result.isRight()
                     && result.getRight() != null
                     && result.getRight().isIncomplete();
-            var batch = new com.editora.completion.CompletionResult(mapped, incomplete);
-            com.editora.completion.CompletionTrace.elapsed("map-and-rank", mapping);
+            var batch = new CompletionResult(mapped, incomplete);
+            CompletionTrace.elapsed("map-and-rank", mapping);
             Platform.runLater(() -> {
                 if (!cancelled.get() && m.sessionFor(file) == session) cb.accept(batch);
             });
@@ -102,19 +114,19 @@ final class LspAssists {
      * edits a completion implies, e.g. a TypeScript auto-import's {@code import} line — to {@code cb} on
      * the FX thread (empty list if none or unresolved).
      */
-    public void resolveCompletion(Path file, CompletionItem item, Consumer<List<com.editora.text.LspTextEdit>> cb) {
+    public void resolveCompletion(Path file, CompletionItem item, Consumer<List<LspTextEdit>> cb) {
         LanguageServerSession s = m.sessionFor(file);
         if (s == null || item == null) {
             Platform.runLater(() -> cb.accept(List.of()));
             return;
         }
         s.resolveCompletion(item).whenComplete((resolved, error) -> {
-            List<com.editora.text.LspTextEdit> edits = new ArrayList<>();
+            List<LspTextEdit> edits = new ArrayList<>();
             CompletionItem use = error == null && resolved != null ? resolved : item;
             if (use.getAdditionalTextEdits() != null) {
-                for (org.eclipse.lsp4j.TextEdit e : use.getAdditionalTextEdits()) {
+                for (TextEdit e : use.getAdditionalTextEdits()) {
                     if (e != null && e.getRange() != null) {
-                        edits.add(new com.editora.text.LspTextEdit(
+                        edits.add(new LspTextEdit(
                                 e.getRange().getStart().getLine(),
                                 e.getRange().getStart().getCharacter(),
                                 e.getRange().getEnd().getLine(),
@@ -159,7 +171,7 @@ final class LspAssists {
      * {@code doc} led by the signature {@code completionItem/resolve} brought, as a fenced code block, when it says
      * more than the item's own detail ({@code before}): typescript-language-server puts a member's signature, and an
      * auto-import's "Auto import from './math.js'", only in the resolved {@code detail}, which the doc pane never
-     * showed (JS review B107). Null when there is neither. Pure.
+     * showed. Null when there is neither. Pure.
      */
     static @Nullable String withResolvedDetail(
             @Nullable String before, @Nullable String resolved, @Nullable String doc, String fence) {
@@ -173,7 +185,7 @@ final class LspAssists {
 
     /**
      * The item's documentation as Markdown for the doc popup, or null/blank → null. Text marked {@code plaintext}
-     * is escaped first, as a hover's is, so a {@code *} or {@code <tag>} in it shows as written (HTML review D7).
+     * is escaped first, as a hover's is, so a {@code *} or {@code <tag>} in it shows as written.
      */
     static @Nullable String documentationOf(CompletionItem item) {
         var doc = item.getDocumentation();
@@ -185,9 +197,7 @@ final class LspAssists {
         if (s == null || s.isBlank()) {
             return null;
         }
-        return markup != null && org.eclipse.lsp4j.MarkupKind.PLAINTEXT.equals(markup.getKind())
-                ? HoverMarkdown.escapePlainText(s)
-                : s;
+        return markup != null && MarkupKind.PLAINTEXT.equals(markup.getKind()) ? HoverMarkdown.escapePlainText(s) : s;
     }
 
     /** True if {@code file}'s server is ready and advertises signature help (#674). */
@@ -203,23 +213,23 @@ final class LspAssists {
 
     /** The signature-help trigger characters {@code file}'s server advertised (usually {@code (} and
      *  {@code ,}), retrigger characters included; empty when not ready / none. */
-    public java.util.Set<Character> signatureTriggerCharacters(Path file) {
+    public Set<Character> signatureTriggerCharacters(Path file) {
         LanguageServerSession s = m.sessionFor(file);
-        return s == null ? java.util.Set.of() : signatureTriggerCharsOf(s.capabilities());
+        return s == null ? Set.of() : signatureTriggerCharsOf(s.capabilities());
     }
 
     /** Pure extraction of signature-help trigger + retrigger characters (null-safe). */
-    static java.util.Set<Character> signatureTriggerCharsOf(org.eclipse.lsp4j.@Nullable ServerCapabilities caps) {
+    static Set<Character> signatureTriggerCharsOf(org.eclipse.lsp4j.@Nullable ServerCapabilities caps) {
         if (caps == null || caps.getSignatureHelpProvider() == null) {
-            return java.util.Set.of();
+            return Set.of();
         }
-        java.util.Set<Character> out = new java.util.HashSet<>();
+        Set<Character> out = new HashSet<>();
         addFirstChars(out, caps.getSignatureHelpProvider().getTriggerCharacters());
         addFirstChars(out, caps.getSignatureHelpProvider().getRetriggerCharacters());
         return out;
     }
 
-    private static void addFirstChars(java.util.Set<Character> out, List<String> tokens) {
+    private static void addFirstChars(Set<Character> out, List<String> tokens) {
         if (tokens != null) {
             for (String t : tokens) {
                 if (t != null && !t.isEmpty()) {
@@ -235,12 +245,7 @@ final class LspAssists {
      * fired it ({@code null} = the explicit command), {@code retrigger} that a popup is already open (#725).
      */
     public void signatureHelp(
-            Path file,
-            int line,
-            int character,
-            String triggerChar,
-            boolean retrigger,
-            Consumer<org.eclipse.lsp4j.SignatureHelp> cb) {
+            Path file, int line, int character, String triggerChar, boolean retrigger, Consumer<SignatureHelp> cb) {
         signatureHelp(file, line, character, triggerChar, retrigger, null, cb);
     }
 
@@ -251,7 +256,7 @@ final class LspAssists {
             @Nullable String triggerChar,
             boolean retrigger,
             org.eclipse.lsp4j.@Nullable SignatureHelp activeHelp,
-            Consumer<org.eclipse.lsp4j.SignatureHelp> cb) {
+            Consumer<SignatureHelp> cb) {
         LanguageServerSession s = m.sessionFor(file);
         if (s == null) {
             Platform.runLater(() -> cb.accept(null));
@@ -286,8 +291,7 @@ final class LspAssists {
 
     /** Occurrences of the symbol at a 0-based position, mapped to neutral {@link OccurrenceSpan}s
      *  (Write kind flagged) and delivered on the FX thread — empty when unavailable (#675). */
-    public void documentHighlights(
-            Path file, int line, int character, Consumer<List<com.editora.text.OccurrenceSpan>> cb) {
+    public void documentHighlights(Path file, int line, int character, Consumer<List<OccurrenceSpan>> cb) {
         LanguageServerSession s = m.sessionFor(file);
         if (s == null) {
             Platform.runLater(() -> cb.accept(List.of()));
@@ -302,19 +306,19 @@ final class LspAssists {
                 true,
                 () -> s.documentHighlight(uri, at),
                 (result, error) -> {
-                    List<com.editora.text.OccurrenceSpan> spans = new ArrayList<>();
+                    List<OccurrenceSpan> spans = new ArrayList<>();
                     if (error == null && result != null) {
                         for (var h : result) {
                             if (h == null || h.getRange() == null) {
                                 continue;
                             }
                             var r = h.getRange();
-                            spans.add(new com.editora.text.OccurrenceSpan(
+                            spans.add(new OccurrenceSpan(
                                     r.getStart().getLine(),
                                     r.getStart().getCharacter(),
                                     r.getEnd().getLine(),
                                     r.getEnd().getCharacter(),
-                                    h.getKind() == org.eclipse.lsp4j.DocumentHighlightKind.Write));
+                                    h.getKind() == DocumentHighlightKind.Write));
                         }
                     }
                     Platform.runLater(() -> cb.accept(spans));
@@ -328,7 +332,7 @@ final class LspAssists {
     /**
      * As {@link #hover(Path, int, int, Consumer)}, but a request the server answered with a fault reaches
      * {@code onFailure} (with the server's message) instead of reading as "no documentation" — the one place
-     * a user looks when hover does nothing (Maven review C2). Both callbacks run on the FX thread.
+     * a user looks when hover does nothing. Both callbacks run on the FX thread.
      */
     public void hover(Path file, int line, int character, Consumer<String> cb, Consumer<String> onFailure) {
         hoverAt(file, null, line, character, cb, onFailure);
@@ -366,7 +370,7 @@ final class LspAssists {
                     }
                     String raw = error == null ? hoverText(hover) : "";
                     String text = LspServerRegistry.MAVEN_POM_SERVER_ID.equals(s.serverId())
-                            ? MavenPomServer.fixHoverLinks(raw) // a plugin's "managed in" link (review 2, E6)
+                            ? MavenPomServer.fixHoverLinks(raw) // a plugin's "managed in" link
                             : raw;
                     Platform.runLater(() -> cb.accept(text));
                 });
@@ -378,21 +382,21 @@ final class LspAssists {
      * completion when one of these is typed — so HTML/CSS/etc. complete like VS Code, not just on a word
      * prefix (see {@code EditorBuffer.setLspTriggerChars}).
      */
-    public java.util.Set<Character> triggerCharacters(Path file) {
+    public Set<Character> triggerCharacters(Path file) {
         LanguageServerSession s = m.sessionFor(file);
-        return s == null ? java.util.Set.of() : triggerCharsOf(s.capabilities());
+        return s == null ? Set.of() : triggerCharsOf(s.capabilities());
     }
 
     /** Pure extraction of completion trigger characters from a server's capabilities (null-safe). */
-    static java.util.Set<Character> triggerCharsOf(org.eclipse.lsp4j.@Nullable ServerCapabilities caps) {
+    static Set<Character> triggerCharsOf(org.eclipse.lsp4j.@Nullable ServerCapabilities caps) {
         if (caps == null || caps.getCompletionProvider() == null) {
-            return java.util.Set.of();
+            return Set.of();
         }
         List<String> triggers = caps.getCompletionProvider().getTriggerCharacters();
         if (triggers == null) {
-            return java.util.Set.of();
+            return Set.of();
         }
-        java.util.Set<Character> out = new java.util.HashSet<>();
+        Set<Character> out = new HashSet<>();
         for (String t : triggers) {
             if (t != null && !t.isEmpty()) {
                 out.add(t.charAt(0));

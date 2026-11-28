@@ -8,6 +8,7 @@ import java.util.List;
 import com.editora.config.Settings;
 import com.editora.install.InstallCatalog;
 import com.editora.install.MavenServerInstall;
+import com.editora.lsp.JvmServerCommand;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,10 +38,7 @@ class LspCoordinatorPomOwnCopyTest {
         String own = InstallCatalog.jvmClasspathCommand(dir, InstallCatalog.LEMMINX_MAIN_CLASS);
         assertEquals(own, LspServerCommands.withOwnCopy("maven-pom", "", config, ""), "no Maven JDK: java on PATH");
         String onJdk = LspServerCommands.withOwnCopy("maven-pom", " ", config, "/jdk");
-        assertEquals(
-                com.editora.lsp.JvmServerCommand.withJdk(own, "/jdk"),
-                onJdk,
-                "the Maven JDK, as a stored command gets");
+        assertEquals(JvmServerCommand.withJdk(own, "/jdk"), onJdk, "the Maven JDK, as a stored command gets");
         assertEquals(
                 "my-server", LspServerCommands.withOwnCopy("maven-pom", "my-server", config, "/jdk"), "the user's own");
 

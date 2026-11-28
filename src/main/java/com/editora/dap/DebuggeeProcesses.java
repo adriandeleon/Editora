@@ -1,13 +1,25 @@
 package com.editora.dap;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
+import com.editora.i18n.Messages;
+import com.editora.perf.BlockingSites;
+import com.editora.process.BlockingTasks;
+import com.editora.process.ExecTargets;
+import com.editora.run.RunService;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -34,7 +46,7 @@ final class DebuggeeProcesses {
     void startDebuggee(
             long epoch, String cwd, List<String> argv, Map<String, String> env, CompletableFuture<Long> started) {
         if (!dap.isCurrent(epoch)) {
-            started.completeExceptionally(new java.util.concurrent.CancellationException("the session has ended"));
+            started.completeExceptionally(new CancellationException("the session has ended"));
             return;
         }
         killDebuggee(); // a session has one program
@@ -43,7 +55,7 @@ final class DebuggeeProcesses {
             dap.programStartedEpoch = epoch; // its exit is the program's: the adapter's exited event is not reported
         }
         // A Node.js program's stdout and stderr share one pipe: two pipes read by two threads reordered its lines
-        // (review D102). Java and Python keep their red stderr.
+        // . Java and Python keep their red stderr.
         Debuggee program = new Debuggee(dap.shared.programTerminal, programTitle(), dap.jsSession);
         try {
             // The adapter names the folder as its machine does: on a remote file's host, a path there.
@@ -55,9 +67,8 @@ final class DebuggeeProcesses {
             }
             if (dap.jsSession && !program.inTerminal()) {
                 // What runs, first in the console (muted), as for Python: exactly what js-debug asked for, which
-                // for a compiled project's .ts source is its built .js (review D106).
-                dap.sessionEvents.onOutput(
-                        epoch, com.editora.run.RunService.commandLine(argv) + "\n", DapManager.COMMAND_CATEGORY);
+                // for a compiled project's .ts source is its built .js.
+                dap.sessionEvents.onOutput(epoch, RunService.commandLine(argv) + "\n", DapManager.COMMAND_CATEGORY);
                 Path source = dap.debugFile;
                 Path built = JsLaunch.compiledInstead(source, dir, argv);
                 if (built != null && source != null) {
@@ -70,8 +81,7 @@ final class DebuggeeProcesses {
                             if (!dap.isCurrent(epoch)) {
                                 // Stop or Restart while the times were read: no program for a session that is gone.
                                 program.kill();
-                                started.completeExceptionally(
-                                        new java.util.concurrent.CancellationException("the session has ended"));
+                                started.completeExceptionally(new CancellationException("the session has ended"));
                                 return;
                             }
                             if (stale) {
@@ -113,7 +123,7 @@ final class DebuggeeProcesses {
                 return;
             }
             dap.outputPump.flush();
-            dap.listener.onOutput(com.editora.i18n.Messages.tr("debug.console.programEnded") + "\n", "console");
+            dap.listener.onOutput(Messages.tr("debug.console.programEnded") + "\n", "console");
         }
         dap.sessionEvents.endSession(epoch);
     }
@@ -130,7 +140,7 @@ final class DebuggeeProcesses {
             return false;
         }
         String first = argv.getFirst().replace('\\', '/');
-        String name = first.substring(first.lastIndexOf('/') + 1).toLowerCase(java.util.Locale.ROOT);
+        String name = first.substring(first.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
         if (name.endsWith(".exe")) {
             name = name.substring(0, name.length() - ".exe".length());
         }
@@ -217,10 +227,10 @@ final class DebuggeeProcesses {
         }
     }
 
-    static Optional<java.time.Instant> modifiedTime(Path file) {
+    static Optional<Instant> modifiedTime(Path file) {
         try {
-            return Optional.of(java.nio.file.Files.getLastModifiedTime(file).toInstant());
-        } catch (java.io.IOException | RuntimeException e) {
+            return Optional.of(Files.getLastModifiedTime(file).toInstant());
+        } catch (IOException | RuntimeException e) {
             return Optional.empty();
         }
     }
@@ -231,7 +241,7 @@ final class DebuggeeProcesses {
         String name = file == null || file.getFileName() == null
                 ? ""
                 : file.getFileName().toString();
-        return com.editora.i18n.Messages.tr("terminal.debugTitle", name);
+        return Messages.tr("terminal.debugTitle", name);
     }
 
     /**
@@ -249,7 +259,7 @@ final class DebuggeeProcesses {
             if (dap.javaAdapterEpoch == epoch) {
                 // java-debug reports 0 whatever the program exited with (System.exit(3) included, seen live).
                 // The wrapper the program was started through recorded its real code; without one the console
-                // says only that the program ended, not a code that is not its own (review A10). It waits for
+                // says only that the program ended, not a code that is not its own. It waits for
                 // the output still on its way, which would otherwise come after it (E104).
                 dap.exitAwaitingOutput = epoch;
                 dap.sessionEvents.outputTrailing(epoch);
@@ -278,8 +288,7 @@ final class DebuggeeProcesses {
     private volatile @Nullable ExitWrapper exitWrapper;
 
     /** An exit-code wrapper made ahead of time for each {@code java}, off the FX thread (PERF-01). */
-    private static final Map<String, JavaExitCodeWrapper> SPARE_EXIT_WRAPPERS =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, JavaExitCodeWrapper> SPARE_EXIT_WRAPPERS = new ConcurrentHashMap<>();
 
     /** Makes a spare wrapper for {@code java} on a virtual thread, unless one is ready (not on Windows). */
     static void prepareExitWrapper(@Nullable String java) {
@@ -290,13 +299,13 @@ final class DebuggeeProcesses {
             return;
         }
         Thread.ofVirtual().name("dap-java-exit-wrapper").start(() -> {
-            com.editora.perf.BlockingSites.enter("JavaExitCodeWrapper.create");
+            BlockingSites.enter("JavaExitCodeWrapper.create");
             try {
                 JavaExitCodeWrapper made = JavaExitCodeWrapper.create(java);
                 if (SPARE_EXIT_WRAPPERS.putIfAbsent(java, made) != null) {
                     made.delete(); // another was made meanwhile
                 }
-            } catch (java.io.IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException e) {
                 DapManager.LOG.log(Level.FINE, "No exit-code wrapper made ahead", e);
             }
         });
@@ -313,7 +322,7 @@ final class DebuggeeProcesses {
         Object java = args.get("javaExec");
         if (!(java instanceof String real)
                 || real.isBlank()
-                || !com.editora.process.ExecTargets.runsHere(file)
+                || !ExecTargets.runsHere(file)
                 || LaunchConfig.Target.LOCAL.windows()) {
             return;
         }
@@ -331,7 +340,7 @@ final class DebuggeeProcesses {
             releaseExitWrapper();
             exitWrapper = new ExitWrapper(epoch, wrapper, real);
             args.put("javaExec", wrapper.script().toString());
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             DapManager.LOG.log(Level.FINE, "No exit-code wrapper; the program runs as before", e);
         }
     }
@@ -344,15 +353,15 @@ final class DebuggeeProcesses {
     void reportJavaExit(long epoch) {
         ExitWrapper own = exitWrapper;
         if (own == null || own.epoch() != epoch) {
-            dap.listener.onOutput(com.editora.i18n.Messages.tr("debug.console.programEnded") + "\n", "console");
+            dap.listener.onOutput(Messages.tr("debug.console.programEnded") + "\n", "console");
             return;
         }
         exitWrapper = null;
         // On a thread of its own, not the common pool: the wait polls a file for up to three seconds. Not the
         // connect thread either, which the next session's start-up would then queue behind.
         CompletableFuture.supplyAsync(
-                        () -> own.wrapper().awaitExitCode(java.time.Duration.ofSeconds(3)),
-                        com.editora.process.BlockingTasks.named("dap-java-exit-code"))
+                        () -> own.wrapper().awaitExitCode(Duration.ofSeconds(3)),
+                        BlockingTasks.named("dap-java-exit-code"))
                 .whenComplete((code, e) -> dap.fx(() -> {
                     // Its folder is removed off the FX thread (PERF-01, Pauta 6.2.0).
                     Thread.ofVirtual()
@@ -365,8 +374,7 @@ final class DebuggeeProcesses {
                     if (code != null) {
                         dap.listener.onProgramExit(code);
                     } else {
-                        dap.listener.onOutput(
-                                com.editora.i18n.Messages.tr("debug.console.programEnded") + "\n", "console");
+                        dap.listener.onOutput(Messages.tr("debug.console.programEnded") + "\n", "console");
                     }
                 }));
     }
@@ -376,7 +384,7 @@ final class DebuggeeProcesses {
         Object output = dap.goDebugBinary;
         dap.goDebugBinary = null;
         if (output != null) {
-            GoLaunch.releaseDebugBinary(output, com.editora.process.BlockingTasks.named("dap-remove-go-binary"));
+            GoLaunch.releaseDebugBinary(output, BlockingTasks.named("dap-remove-go-binary"));
         }
     }
 

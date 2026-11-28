@@ -1,8 +1,11 @@
 package com.editora.editor;
 
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.layout.Region;
@@ -10,6 +13,7 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.Caret;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -43,7 +47,7 @@ class AfterLayoutPaintFxTest {
         EditorFx.onFx(() -> {
             area[0] = new CodeArea("    alpha\n    beta\n    gamma\n");
             area[0].setFocusTraversable(false); // no caret blink: the only pulses are the ones this test makes
-            area[0].setShowCaret(org.fxmisc.richtext.Caret.CaretVisibility.OFF);
+            area[0].setShowCaret(Caret.CaretVisibility.OFF);
             Region a = new Region();
             Region b = new Region();
             a.setMouseTransparent(true);
@@ -118,7 +122,7 @@ class AfterLayoutPaintFxTest {
 
     /** Runs one pulse, and waits for it (and the FX tasks queued by then). */
     private static void pulse(Scene scene) throws Exception {
-        java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch ran = new CountDownLatch(1);
         EditorFx.onFx(() -> {
             Runnable[] once = new Runnable[1];
             once[0] = () -> {
@@ -126,9 +130,9 @@ class AfterLayoutPaintFxTest {
                 ran.countDown();
             };
             scene.addPostLayoutPulseListener(once[0]);
-            javafx.application.Platform.requestNextPulse();
+            Platform.requestNextPulse();
         });
-        assertTrue(ran.await(10, java.util.concurrent.TimeUnit.SECONDS), "the pulse ran");
+        assertTrue(ran.await(10, TimeUnit.SECONDS), "the pulse ran");
         EditorFx.drain();
     }
 }

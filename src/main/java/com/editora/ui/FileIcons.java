@@ -2,6 +2,8 @@ package com.editora.ui;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -10,6 +12,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 
 import com.editora.editor.UiZoom;
+import com.editora.text.EncryptedNames;
 import com.editora.text.LanguageRegistry;
 import org.jspecify.annotations.Nullable;
 
@@ -420,8 +423,8 @@ public final class FileIcons {
     }
 
     /** Every glyph key {@link #iconKeyFor(String)} can give a file (the Project Map rasterises them ahead). */
-    static java.util.Set<String> iconKeys() {
-        java.util.Set<String> keys = new java.util.TreeSet<>(PATHS.keySet());
+    static Set<String> iconKeys() {
+        Set<String> keys = new TreeSet<>(PATHS.keySet());
         keys.add(iconKeyFor("")); // the fallback a name of no known type gets
         return keys;
     }
@@ -456,8 +459,8 @@ public final class FileIcons {
      */
     static boolean isEncryptedWithInnerType(String fileName) {
         return fileName != null
-                && com.editora.text.EncryptedNames.extensionOf(fileName) != null
-                && !com.editora.text.EncryptedNames.languageName(fileName).equals(fileName);
+                && EncryptedNames.extensionOf(fileName) != null
+                && !EncryptedNames.languageName(fileName).equals(fileName);
     }
 
     /** {@code glyph} with a small lock at its lower right: the file is encrypted. */
@@ -534,7 +537,7 @@ public final class FileIcons {
         if (fileName == null) {
             return "generic";
         }
-        fileName = com.editora.text.EncryptedNames.languageName(fileName); // notes.md.gpg: a Markdown glyph
+        fileName = EncryptedNames.languageName(fileName); // notes.md.gpg: a Markdown glyph
         String base = fileName;
         int slash = Math.max(base.lastIndexOf('/'), base.lastIndexOf('\\'));
         if (slash >= 0) {

@@ -1,10 +1,15 @@
 package com.editora.markdown;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import com.editora.markdown.MarkdownLint.Diagnostic;
+import org.commonmark.node.AbstractVisitor;
+import org.commonmark.node.CustomNode;
+import org.commonmark.node.Node;
+import org.commonmark.parser.Parser;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,7 +42,7 @@ class MarkdownLintMoreTest {
 
     /** Fixes rule {@code code} only. */
     private static String fix(String code, String md) {
-        Set<String> off = new java.util.HashSet<>(MarkdownLint.CODES);
+        Set<String> off = new HashSet<>(MarkdownLint.CODES);
         off.remove(code);
         return MarkdownLintFix.fix(md, off, 4);
     }
@@ -539,14 +544,14 @@ class MarkdownLintMoreTest {
                 "see [[note]](https://x.io)",
                 "\\[[gone]]",
                 "![[gone.png]]")) {
-            org.commonmark.node.Node doc = org.commonmark.parser.Parser.builder()
+            Node doc = Parser.builder()
                     .extensions(List.of(MarkdownWikiLinks.extension()))
                     .build()
                     .parse(md);
             boolean[] found = {false};
-            doc.accept(new org.commonmark.node.AbstractVisitor() {
+            doc.accept(new AbstractVisitor() {
                 @Override
-                public void visit(org.commonmark.node.CustomNode node) {
+                public void visit(CustomNode node) {
                     found[0] |= node instanceof MarkdownWikiLinks.WikiLink;
                     visitChildren(node);
                 }

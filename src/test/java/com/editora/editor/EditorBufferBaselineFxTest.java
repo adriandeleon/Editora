@@ -1,9 +1,13 @@
 package com.editora.editor;
 
 import java.lang.reflect.Method;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
 
@@ -56,8 +60,8 @@ class EditorBufferBaselineFxTest {
     @Test
     void anUndoBackToTheSavedTextOfALargeDocumentIsHashedOffTheFxThread() throws Exception {
         OffFx.runnerForTest(null); // as the app runs it
-        java.util.List<String> onFx = new java.util.concurrent.CopyOnWriteArrayList<>();
-        java.util.List<String> offFx = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> onFx = new CopyOnWriteArrayList<>();
+        List<String> offFx = new CopyOnWriteArrayList<>();
         BlockingSites.listenForTest((site, thread) -> (Platform.isFxApplicationThread() ? onFx : offFx).add(site));
         String loaded = "0123456789abcdef\n".repeat(200_000); // 3.4 MB
         EditorBuffer[] holder = new EditorBuffer[1];
@@ -84,14 +88,14 @@ class EditorBufferBaselineFxTest {
             // the hash of the changed text has been made and has landed
             waitFor(() -> hashes(offFx) > hashesBefore && EditorFx.<Long>field(buffer, "hashingVersion") == -1L);
             runOnFx(() -> assertTrue(buffer.isDirty(), "a different text of the same length stays modified"));
-            assertEquals(java.util.List.of(), onFx, "nothing hashed on the FX thread");
+            assertEquals(List.of(), onFx, "nothing hashed on the FX thread");
             assertTrue(offFx.contains(EditorBuffer.DIRTY_HASH_SITE), "hashed off it: " + offFx);
         } finally {
             runOnFx(buffer::dispose);
         }
     }
 
-    private static void waitFor(java.util.function.BooleanSupplier onFxCondition) throws Exception {
+    private static void waitFor(BooleanSupplier onFxCondition) throws Exception {
         Await.until(
                 EditorFx.check(() -> {
                     boolean[] met = {false};
@@ -99,10 +103,10 @@ class EditorBufferBaselineFxTest {
                     return met[0];
                 }),
                 "the condition on the FX thread",
-                java.time.Duration.ofSeconds(20));
+                Duration.ofSeconds(20));
     }
 
-    private static long hashes(java.util.List<String> sites) {
+    private static long hashes(List<String> sites) {
         return sites.stream().filter(EditorBuffer.DIRTY_HASH_SITE::equals).count();
     }
 

@@ -10,12 +10,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import javafx.application.Platform;
+
 import com.editora.i18n.Messages;
+import com.editora.process.ProcessRunner;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -51,17 +56,17 @@ class PreRequestScriptsIntegrationTest {
     @BeforeAll
     static void bootFx() {
         try {
-            javafx.application.Platform.startup(() -> {});
+            Platform.startup(() -> {});
         } catch (IllegalStateException alreadyRunning) {
             // another test booted it
         }
-        javafx.application.Platform.setImplicitExit(false);
+        Platform.setImplicitExit(false);
         Messages.init("en");
     }
 
     private static boolean nodeAvailable() {
-        return NodeResponseScripts.version(com.editora.process.ProcessRunner.resolveExecutable(List.of("node"))
-                        .get(0))
+        return NodeResponseScripts.version(
+                        ProcessRunner.resolveExecutable(List.of("node")).get(0))
                 != null;
     }
 
@@ -69,7 +74,7 @@ class PreRequestScriptsIntegrationTest {
     void start() throws Exception {
         assumeTrue(nodeAvailable(), "node is not installed");
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -117,7 +122,7 @@ class PreRequestScriptsIntegrationTest {
                 new NodeResponseScripts.Settings(true, "node", timeout, cache),
                 new NodeResponseScripts.Trust() {
                     @Override
-                    public SecretGate.Verdict allowRun(java.util.function.BooleanSupplier cancelled) {
+                    public SecretGate.Verdict allowRun(BooleanSupplier cancelled) {
                         return trusted ? SecretGate.Verdict.ALLOWED : SecretGate.Verdict.REFUSED;
                     }
 

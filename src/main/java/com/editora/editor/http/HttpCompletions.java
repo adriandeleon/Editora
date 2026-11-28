@@ -1,6 +1,7 @@
 package com.editora.editor.http;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -81,7 +82,7 @@ public final class HttpCompletions {
         }
         Set<String> seen = new LinkedHashSet<>();
         List<String> variables = HttpVariableIndex.variablesAt(document, line, c);
-        Set<String> all = new java.util.HashSet<>(variables);
+        Set<String> all = new HashSet<>(variables);
         for (String name : variables) {
             if (nextLevel(name, partial, all) && seen.add(name)) {
                 add(items, partial, name, closed, tr("http.complete.variable"), CompletionIconKind.VARIABLE);

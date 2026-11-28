@@ -1,5 +1,8 @@
 package com.editora.markdown;
 
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -144,7 +147,7 @@ class MarkdownLinesTest {
         // Enter runs this on every line of a Markdown file; only a real item needs the text above it (the
         // fence test), so an editor must not have to build its whole document to hear "no marker".
         int[] asked = new int[1];
-        java.util.function.Supplier<String> document = () -> {
+        Supplier<String> document = () -> {
             asked[0]++;
             return "intro\n\n- item\nplain text\n- - -\n";
         };
@@ -167,7 +170,7 @@ class MarkdownLinesTest {
     // ---- caret mapping, block bounds, one line model ----
 
     /** {@code ‸} marks a collapsed caret, {@code «»} a selection; the result is marked the same way. */
-    private static String run(String marked, java.util.function.BiFunction<String, int[], MarkdownEdit> op) {
+    private static String run(String marked, BiFunction<String, int[], MarkdownEdit> op) {
         int caret = marked.indexOf('‸');
         int a = marked.indexOf('«');
         int b = marked.indexOf('»') - 1;

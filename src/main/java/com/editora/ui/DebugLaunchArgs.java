@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.List;
+import java.util.Map;
 
 import com.editora.dap.DapManager;
 import org.jspecify.annotations.Nullable;
@@ -11,9 +12,9 @@ final class DebugLaunchArgs {
     private DebugLaunchArgs() {}
 
     /** {@code host:port} an attach configuration names ({@code connect: {host, port}}, or {@code address} / {@code port}). */
-    static String[] attachAddress(java.util.Map<String, Object> body, int defaultPort) {
+    static String[] attachAddress(Map<String, Object> body, int defaultPort) {
         Object connect = body.get("connect");
-        java.util.Map<?, ?> where = connect instanceof java.util.Map<?, ?> m ? m : body;
+        Map<?, ?> where = connect instanceof Map<?, ?> m ? m : body;
         Object host = where.get("host") != null ? where.get("host") : where.get("address");
         Object port = where.get("port");
         String p = port instanceof Number n ? String.valueOf(n.longValue()) : port == null ? "" : String.valueOf(port);

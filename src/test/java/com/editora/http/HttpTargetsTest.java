@@ -1,5 +1,6 @@
 package com.editora.http;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -10,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class HttpTargetsTest {
 
     private static List<String[]> headers(String... nameValues) {
-        java.util.ArrayList<String[]> out = new java.util.ArrayList<>();
+        ArrayList<String[]> out = new ArrayList<>();
         for (int i = 0; i < nameValues.length; i += 2) {
             out.add(new String[] {nameValues[i], nameValues[i + 1]});
         }

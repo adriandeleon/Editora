@@ -1,13 +1,17 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
 import com.editora.dap.FakeDebugAdapter;
+import com.editora.testkit.Await;
+import org.eclipse.lsp4j.debug.EvaluateArguments;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -40,7 +44,7 @@ class GoroutinesWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in dlv is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in dlv is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -88,7 +92,7 @@ class GoroutinesWindowFxTest {
     }
 
     private static void await(String what, BooleanSupplier condition) throws InterruptedException {
-        com.editora.testkit.Await.until(condition, what, java.time.Duration.ofSeconds(20));
+        Await.until(condition, what, Duration.ofSeconds(20));
     }
 
     private void run(String command) throws Exception {
@@ -98,7 +102,7 @@ class GoroutinesWindowFxTest {
     private static List<String> console(FakeDebugAdapter.Session session) {
         return session.evaluateRequests.stream()
                 .filter(a -> "repl".equals(a.getContext()))
-                .map(org.eclipse.lsp4j.debug.EvaluateArguments::getExpression)
+                .map(EvaluateArguments::getExpression)
                 .toList();
     }
 

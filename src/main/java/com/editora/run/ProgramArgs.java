@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
+import com.editora.process.ConfiguredCommand;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -176,7 +177,7 @@ public final class ProgramArgs {
         String raw = text.strip();
         if (raw.indexOf(' ') >= 0 && raw.indexOf('"') < 0 && raw.indexOf('\'') < 0) {
             // Kept from the look the settings' arrival made off the FX thread (ConfiguredCommand.prepareAllIn).
-            if (com.editora.process.ConfiguredCommand.isFileKept(raw)) {
+            if (ConfiguredCommand.isFileKept(raw)) {
                 return new ArrayList<>(List.of(raw));
             }
         }

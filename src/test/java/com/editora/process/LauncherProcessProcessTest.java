@@ -8,7 +8,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.editora.testkit.Await;
@@ -136,9 +138,9 @@ class LauncherProcessProcessTest {
     @Test
     @DisabledOnOs(OS.WINDOWS)
     void atShutdownTheLastSignalIsSentBeforeReturning() throws Exception {
-        java.util.concurrent.atomic.AtomicBoolean asked = new java.util.concurrent.atomic.AtomicBoolean();
-        java.util.concurrent.CountDownLatch asking = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch answer = new java.util.concurrent.CountDownLatch(1);
+        AtomicBoolean asked = new AtomicBoolean();
+        CountDownLatch asking = new CountDownLatch(1);
+        CountDownLatch answer = new CountDownLatch(1);
         LauncherProcess p = LauncherProcess.start(
                 "test:here", launch(List.of("sleep", "300"), null), Duration.ofSeconds(10), (pid, force) -> {
                     asking.countDown();
@@ -153,7 +155,7 @@ class LauncherProcessProcessTest {
 
         // The target answers only once the caller is waiting for it (or has returned without waiting, which fails).
         Thread caller = Thread.currentThread();
-        java.util.concurrent.atomic.AtomicBoolean returned = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean returned = new AtomicBoolean();
         Thread answerer = Thread.ofVirtual().start(() -> {
             try {
                 asking.await();

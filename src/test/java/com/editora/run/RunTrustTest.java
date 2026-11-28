@@ -1,6 +1,7 @@
 package com.editora.run;
 
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -19,7 +20,7 @@ class RunTrustTest {
     }
 
     private static Predicate<Path> files(String... paths) {
-        Set<Path> set = new java.util.HashSet<>();
+        Set<Path> set = new HashSet<>();
         for (String p : paths) {
             set.add(abs(p));
         }

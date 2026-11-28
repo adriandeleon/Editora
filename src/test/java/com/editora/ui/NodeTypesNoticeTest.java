@@ -5,6 +5,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.editora.i18n.Messages;
+import com.editora.lsp.NodeTypesHint;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -15,13 +17,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The "no Node.js types" hint takes the place of the server's ready line, where it can be read: posted while the
- * file opened, "Opened …" and "Loaded and ready" replaced it at once (JS review B108).
+ * file opened, "Opened …" and "Loaded and ready" replaced it at once.
  */
 class NodeTypesNoticeTest {
 
     @BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     @Test
@@ -32,7 +34,7 @@ class NodeTypesNoticeTest {
         List<Path> looked = new ArrayList<>();
         notice.typesLook = (file, then) -> {
             looked.add(file);
-            then.accept(com.editora.lsp.NodeTypesHint.hasNodeTypes(file));
+            then.accept(NodeTypesHint.hasNodeTypes(file));
         };
         List<String> said = new ArrayList<>();
         notice.opened("javascript", Files.readString(a), a, dir, false, () -> false, said::add);

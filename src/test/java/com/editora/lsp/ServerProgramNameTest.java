@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** The "LSP:" segment names the server, not the wrapper that starts it (JS review B114). */
+/** The "LSP:" segment names the server, not the wrapper that starts it. */
 class ServerProgramNameTest {
 
     @Test

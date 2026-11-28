@@ -13,7 +13,11 @@ import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import org.eclipse.lsp4j.ApplyWorkspaceEditParams;
+import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.TextDocumentEdit;
@@ -189,7 +193,7 @@ class LspEditPlanFxTest {
             applied.set(mapped);
             done.accept(true);
         });
-        var action = new org.eclipse.lsp4j.CodeAction("change closed file");
+        var action = new CodeAction("change closed file");
         action.setEdit(new WorkspaceEdit(Map.of(closed.toUri().toString(), List.of(edit(0, 6, 7, "Changed")))));
         var listed = new LspManager.CodeActionItem(
                 "change closed file", "quickfix", false, action, Map.of(), System.currentTimeMillis());
@@ -204,17 +208,15 @@ class LspEditPlanFxTest {
 
     private Boolean serverApplies(WorkspaceEdit edit) throws Exception {
         return sessions.get(0)
-                .applyEdit(new org.eclipse.lsp4j.ApplyWorkspaceEditParams(edit))
+                .applyEdit(new ApplyWorkspaceEditParams(edit))
                 .get(10, TimeUnit.SECONDS)
                 .isApplied();
     }
 
     private WorkspaceEdit versionedEditOfOpenFile(Integer version) {
-        var id = new org.eclipse.lsp4j.VersionedTextDocumentIdentifier(
-                open.toUri().toString(), version);
+        var id = new VersionedTextDocumentIdentifier(open.toUri().toString(), version);
         return new WorkspaceEdit(List.of(
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(new org.eclipse.lsp4j.TextDocumentEdit(
-                        id, List.of(org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(edit(0, 6, 7, "Renamed")))))));
+                Either.forLeft(new TextDocumentEdit(id, List.of(Either.forLeft(edit(0, 6, 7, "Renamed")))))));
     }
 
     /**
@@ -264,9 +266,9 @@ class LspEditPlanFxTest {
         String ours = open.toUri().toString();
         String theirs = ours.replace("A.java", "%41.java"); // the same path, percent-encoded
         assertFalse(ours.equals(theirs));
-        var diagnostic = new org.eclipse.lsp4j.Diagnostic(new Range(new Position(0, 0), new Position(0, 5)), "bad");
+        var diagnostic = new Diagnostic(new Range(new Position(0, 0), new Position(0, 5)), "bad");
 
-        sessions.get(0).publishDiagnostics(new org.eclipse.lsp4j.PublishDiagnosticsParams(theirs, List.of(diagnostic)));
+        sessions.get(0).publishDiagnostics(new PublishDiagnosticsParams(theirs, List.of(diagnostic)));
         drainFx();
         manager.codeActions(open, 0, 0, 0, 5, actions -> {});
 

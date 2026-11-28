@@ -1,12 +1,14 @@
 package com.editora.ui;
 
 import java.lang.reflect.Field;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import javafx.scene.text.Font;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -58,7 +60,7 @@ class FontsDeferredLoadFxTest {
 
             // The deferred load, as App.start arms it after the first painted frame.
             FxTestSupport.runOnFx(Fonts::loadRemainingAfterNextPaint);
-            com.editora.testkit.Await.holdsWithin(Fonts::allLoaded, java.time.Duration.ofSeconds(20));
+            Await.holdsWithin(Fonts::allLoaded, Duration.ofSeconds(20));
             assertTrue(Fonts.allLoaded(), "the deferred load did not register every family in time");
             CompletableFuture<Void> load = Fonts.loadRemainingAsync();
             assertTrue(load.isDone(), "a second request returns the finished load");

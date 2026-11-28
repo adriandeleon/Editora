@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -440,9 +441,9 @@ record HttpHistoryEntry(
                 s.environment());
     }
 
-    private static java.nio.charset.Charset charset(@Nullable String name) {
+    private static Charset charset(@Nullable String name) {
         try {
-            return name == null ? StandardCharsets.UTF_8 : java.nio.charset.Charset.forName(name);
+            return name == null ? StandardCharsets.UTF_8 : Charset.forName(name);
         } catch (RuntimeException unknown) {
             return StandardCharsets.UTF_8;
         }

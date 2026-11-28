@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Python's Enter / Tab / clause / Backspace indentation (review findings A1, A2, A4; review 2 A101, A110, D103, D106, D109). */
+/** Python's Enter / Tab / clause / Backspace indentation (review findings A1, A2, A4). */
 class PythonIndentTest {
 
     /** The indent Enter gives at the end of {@code text} (a Python buffer, four-space unit). */

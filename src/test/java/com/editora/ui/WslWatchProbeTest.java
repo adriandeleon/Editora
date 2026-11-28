@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -99,7 +100,7 @@ class WslWatchProbeTest {
             Files.writeString(folder.resolve("windows.txt"), "out");
             fromWindows = drain(service, 8000);
             key.cancel();
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             System.out.println("WSL watch probe: Windows cannot watch the share at all: " + e);
             return;
         }

@@ -1,13 +1,19 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 import javafx.application.Platform;
 
+import com.editora.config.Settings;
+import com.editora.perf.OffFx;
 import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
 import com.editora.run.PythonLaunch;
@@ -18,6 +24,7 @@ import com.editora.test.PytestScanner;
 import com.editora.test.TestNode;
 import com.editora.test.TestNodeKind;
 import com.editora.test.UnittestOutputParser;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -47,7 +54,7 @@ final class PythonTestRunner {
         /** The interpreter picked for the project ("" = detect). */
         String interpreterChoice();
 
-        com.editora.config.Settings settings();
+        Settings settings();
 
         void setStatus(String message);
 
@@ -108,9 +115,9 @@ final class PythonTestRunner {
         }
         Path tests = root.resolve("tests");
         // Whether there is a tests folder: looked at off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "PythonTestRunner.runAll",
-                () -> !com.editora.vfs.Vfs.isRemote(tests) && Files.isDirectory(tests),
+                () -> !Vfs.isRemote(tests) && Files.isDirectory(tests),
                 hasTests -> start(new Scope(
                         root,
                         List.of(),
@@ -125,7 +132,7 @@ final class PythonTestRunner {
     /** The scope of a file or one target in it (pure apart from the path arithmetic; tested). */
     static Scope scopeFor(
             Path file, String text, JavaTestScanner.@Nullable TestTarget target, @Nullable Path projectRoot) {
-        Path folder = java.util.Objects.requireNonNull(file.getParent(), "a test file is in a folder");
+        Path folder = Objects.requireNonNull(file.getParent(), "a test file is in a folder");
         Path root = projectRoot != null && file.normalize().startsWith(projectRoot.normalize()) ? projectRoot : folder;
         String rel = root.relativize(file).toString().replace('\\', '/');
         String fileName = file.getFileName().toString();
@@ -188,7 +195,7 @@ final class PythonTestRunner {
                 List.of(),
                 host.interpreterChoice(),
                 PythonRunLauncher.setting(dir, host.settings()),
-                java.util.Map.of());
+                Map.of());
     }
 
     private void launch(Scope scope, boolean hasPytest, String python) {
@@ -205,7 +212,7 @@ final class PythonTestRunner {
         Path where = scope.rootDir();
         boolean here = ExecTargets.runsHere(where);
         if (!here) {
-            String reportArg = "/tmp/editora-pytest-" + java.util.UUID.randomUUID() + ".xml";
+            String reportArg = "/tmp/editora-pytest-" + UUID.randomUUID() + ".xml";
             Path report;
             try {
                 report = ExecTargets.forPath(where).toPath(reportArg);
@@ -217,7 +224,7 @@ final class PythonTestRunner {
             return;
         }
         // The local report's temporary file is made off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "PythonTestRunner.launchPytest",
                 () -> {
                     Path report = Files.createTempFile("editora-pytest", ".xml");
@@ -259,7 +266,7 @@ final class PythonTestRunner {
                             if (here) {
                                 Files.deleteIfExists(reportFile);
                             }
-                        } catch (java.io.IOException | RuntimeException e) {
+                        } catch (IOException | RuntimeException e) {
                             xml = "";
                         }
                         var suites = PytestReportParser.parse(xml);
@@ -481,7 +488,7 @@ final class PythonTestRunner {
         Path source = file;
         int hinted = line;
         String method = node.methodName();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "PythonTestRunner.jumpByName",
                 () -> !Files.isRegularFile(source)
                         ? -2
@@ -505,7 +512,7 @@ final class PythonTestRunner {
                     return t.line();
                 }
             }
-        } catch (java.io.IOException | RuntimeException ignored) {
+        } catch (IOException | RuntimeException ignored) {
             // unreadable: the top of the file
         }
         return 0;

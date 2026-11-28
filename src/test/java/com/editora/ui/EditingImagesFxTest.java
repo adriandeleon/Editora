@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,17 +12,26 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 
+import javafx.event.Event;
+import javafx.scene.control.TextField;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.DataFormat;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.paint.Color;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.io.Trash;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -318,20 +328,10 @@ class EditingImagesFxTest {
             assertEquals("", text(b));
             assertEquals(List.of("notes-shot.png"), names(assets(b)), "not yet");
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.TextField field =
-                        (javafx.scene.control.TextField) b.getArea().getScene().getFocusOwner();
+                TextField field = (TextField) b.getArea().getScene().getFocusOwner();
                 field.setText("A red pixel");
-                javafx.event.Event.fireEvent(
-                        field,
-                        new javafx.scene.input.KeyEvent(
-                                javafx.scene.input.KeyEvent.KEY_PRESSED,
-                                "",
-                                "",
-                                javafx.scene.input.KeyCode.ENTER,
-                                false,
-                                false,
-                                false,
-                                false));
+                Event.fireEvent(
+                        field, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
             });
             FxTestSupport.drainFx();
             assertEquals("![A red pixel](assets/notes-shot-1.png)", text(b));
@@ -348,9 +348,9 @@ class EditingImagesFxTest {
         Path theirs = Files.write(Files.createDirectories(assets(b)).resolve("theirs.png"), png(1, 1));
         Path trashDir = Files.createDirectory(dir.resolve("trash" + counter++));
         Object workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
-        java.lang.reflect.Field seam = workflows.getClass().getDeclaredField("pastedImageBin");
+        Field seam = workflows.getClass().getDeclaredField("pastedImageBin");
         seam.setAccessible(true);
-        seam.set(workflows, com.editora.io.Trash.directory(trashDir));
+        seam.set(workflows, Trash.directory(trashDir));
         try {
             clipboardImage();
             FxTestSupport.runOnFx(() -> registry.run("edit.paste"));
@@ -410,8 +410,8 @@ class EditingImagesFxTest {
     /** The pasted-image clean-up runs after the save, off the FX thread: wait until it has settled. */
     private void awaitCleanup() throws Exception {
         Object workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
-        java.util.concurrent.CompletableFuture<?> cleanup = FxTestSupport.field(workflows, "pastedImageCleanup");
-        cleanup.get(20, java.util.concurrent.TimeUnit.SECONDS);
+        CompletableFuture<?> cleanup = FxTestSupport.field(workflows, "pastedImageCleanup");
+        cleanup.get(20, TimeUnit.SECONDS);
         FxTestSupport.drainFx();
     }
 
@@ -420,17 +420,17 @@ class EditingImagesFxTest {
         EditorBuffer b = document("notes.md", "");
         Path trashDir = Files.createDirectory(dir.resolve("trash" + counter++));
         Object workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
-        java.lang.reflect.Field bin = workflows.getClass().getDeclaredField("pastedImageBin");
-        java.lang.reflect.Field hook = workflows.getClass().getDeclaredField("beforePastedImageRecheck");
+        Field bin = workflows.getClass().getDeclaredField("pastedImageBin");
+        Field hook = workflows.getClass().getDeclaredField("beforePastedImageRecheck");
         bin.setAccessible(true);
         hook.setAccessible(true);
-        bin.set(workflows, com.editora.io.Trash.directory(trashDir));
-        java.util.concurrent.CountDownLatch scanned = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.CountDownLatch restored = new java.util.concurrent.CountDownLatch(1);
+        bin.set(workflows, Trash.directory(trashDir));
+        CountDownLatch scanned = new CountDownLatch(1);
+        CountDownLatch restored = new CountDownLatch(1);
         hook.set(workflows, (Runnable) () -> {
             scanned.countDown();
             try {
-                restored.await(20, java.util.concurrent.TimeUnit.SECONDS);
+                restored.await(20, TimeUnit.SECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -445,7 +445,7 @@ class EditingImagesFxTest {
                 registry.run("file.save");
             });
             // The background scan has found the picture unused; before it is trashed, the user undoes.
-            assertTrue(scanned.await(20, java.util.concurrent.TimeUnit.SECONDS), "the clean-up never started");
+            assertTrue(scanned.await(20, TimeUnit.SECONDS), "the clean-up never started");
             FxTestSupport.runOnFx(() -> b.getArea().replaceText(withLink));
             restored.countDown();
             awaitCleanup();
@@ -580,7 +580,7 @@ class EditingImagesFxTest {
         clipboardImage();
         boolean supported =
                 FxTestSupport.callOnFx(() -> Clipboard.getSystemClipboard().hasImage());
-        org.junit.jupiter.api.Assumptions.assumeTrue(supported, "this toolkit's clipboard does not carry images");
+        Assumptions.assumeTrue(supported, "this toolkit's clipboard does not carry images");
         try {
             FxTestSupport.runOnFx(() -> registry.run("edit.paste"));
             assertEquals(List.of("pasted-image.png"), names(assets(b)));

@@ -1,9 +1,15 @@
 package com.editora.markdown;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -98,7 +104,7 @@ public final class MarkdownBlocks {
     private static final int[] NO_RANGES = new int[0];
     private static final String[] VERBATIM_TAGS = {"pre", "script", "style", "textarea"};
     /** The element names that open a CommonMark "type 6" HTML block (it ends at the next blank line). */
-    private static final java.util.Set<String> BLOCK_TAGS = java.util.Set.of(
+    private static final Set<String> BLOCK_TAGS = Set.of(
             "address",
             "article",
             "aside",
@@ -181,7 +187,7 @@ public final class MarkdownBlocks {
         fenceOf = new int[lines.length];
         commentRanges = new int[lines.length][];
         codeSpans = new int[lines.length][];
-        java.util.Arrays.fill(fenceOf, -1);
+        Arrays.fill(fenceOf, -1);
         scan();
     }
 
@@ -193,13 +199,13 @@ public final class MarkdownBlocks {
 
     /** Scans {@code text} (lines split on {@code \n}; {@code null} is the empty document). */
     public static MarkdownBlocks scan(String text) {
-        com.editora.perf.BlockingSites.enter(SCAN_SITE);
+        BlockingSites.enter(SCAN_SITE);
         return new MarkdownBlocks(text == null ? new String[] {""} : text.split("\n", -1));
     }
 
     /** Scans already-split {@code lines} (each may still end in {@code \r}). */
     public static MarkdownBlocks scan(String[] lines) {
-        com.editora.perf.BlockingSites.enter(SCAN_SITE);
+        BlockingSites.enter(SCAN_SITE);
         return new MarkdownBlocks(lines == null ? new String[0] : lines);
     }
 
@@ -264,7 +270,7 @@ public final class MarkdownBlocks {
 
     /** Every fenced code block, in document order. */
     public List<Fence> fences() {
-        return java.util.Collections.unmodifiableList(fences);
+        return Collections.unmodifiableList(fences);
     }
 
     /** The fenced block {@code line} belongs to (its fence lines included), or {@code null}. */
@@ -336,7 +342,7 @@ public final class MarkdownBlocks {
         }
         // For each run, the next run of the same length (found right-to-left, so the whole pass is linear).
         int[] next = new int[runs.size()];
-        java.util.Map<Integer, Integer> seen = new java.util.HashMap<>();
+        Map<Integer, Integer> seen = new HashMap<>();
         for (int r = runs.size() - 1; r >= 0; r--) {
             Integer later = seen.get(runs.get(r)[1]);
             next[r] = later == null ? -1 : later;

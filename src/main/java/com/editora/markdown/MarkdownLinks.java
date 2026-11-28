@@ -1,5 +1,6 @@
 package com.editora.markdown;
 
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -161,7 +162,7 @@ public final class MarkdownLinks {
     }
 
     private static String normal(String label) {
-        return label.strip().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT);
+        return label.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
     /** Whether the document has a link reference definition {@code [label]: …}. */

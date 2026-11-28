@@ -1,7 +1,15 @@
 package com.editora.ui;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import javafx.scene.Node;
@@ -10,6 +18,7 @@ import javafx.stage.Window;
 
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.crypto.EncryptionState;
 import com.editora.i18n.Messages;
 import com.editora.web.Browsers;
 import com.editora.web.Browsers.Browser;
@@ -233,7 +242,7 @@ class HtmlPreviewCoordinatorFxTest {
                 Messages.tr("htmlPreview.systemDefault"),
                 HtmlPreviewCoordinator.label(new Browser(Browsers.SYSTEM_DEFAULT, "System Default")));
         assertEquals("Firefox", HtmlPreviewCoordinator.label(new Browser("firefox", "Firefox")));
-        java.util.Map<String, String> names = java.util.Map.of("firefox", "Firefox");
+        Map<String, String> names = Map.of("firefox", "Firefox");
         assertEquals("Firefox", SettingsWebPage.browserComboLabel("firefox", names, true));
         assertEquals("brave", SettingsWebPage.browserComboLabel("brave", names, false), "not looked up yet");
         assertEquals("Brave (not found)", SettingsWebPage.browserComboLabel("brave", names, true));
@@ -258,18 +267,16 @@ class HtmlPreviewCoordinatorFxTest {
     }
 
     @Test
-    void typingInTheSitesStylesheetSwapsItInTheOpenPage(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path page = java.nio.file.Files.writeString(
-                dir.resolve("index.html"), "<link rel=stylesheet href=site.css><body>x</body>");
-        java.nio.file.Path css = java.nio.file.Files.writeString(dir.resolve("site.css"), "body{}");
+    void typingInTheSitesStylesheetSwapsItInTheOpenPage(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path page = Files.writeString(dir.resolve("index.html"), "<link rel=stylesheet href=site.css><body>x</body>");
+        Path css = Files.writeString(dir.resolve("site.css"), "body{}");
         FakeHost host = new FakeHost();
         host.settings.setHtmlPreviewSupport(true);
         HtmlPreviewCoordinator c = new HtmlPreviewCoordinator(host); // the fake's opener opens nothing
         EditorBuffer html = FxTestSupport.callOnFx(() -> {
             EditorBuffer b = new EditorBuffer();
             b.setPath(page);
-            b.setContent(java.nio.file.Files.readString(page));
+            b.setContent(Files.readString(page));
             return b;
         });
         EditorBuffer sheet = FxTestSupport.callOnFx(() -> {
@@ -294,22 +301,19 @@ class HtmlPreviewCoordinatorFxTest {
                                 : null;
                     },
                     "the site to be served",
-                    java.time.Duration.ofSeconds(5));
+                    Duration.ofSeconds(5));
             FxTestSupport.runOnFx(() -> sheet.getArea().replaceText("body{color:red}")); // typed, not saved
-            java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
+            HttpClient client = HttpClient.newHttpClient();
             String poll = url.replace("/index.html", "/__editora_livereload?v=1");
             FxTestSupport.awaitSettled(sheet); // the settled-edit pulse fires 250 ms after the last keystroke
             String answer = client.send(
-                            java.net.http.HttpRequest.newBuilder(java.net.URI.create(poll))
-                                    .build(),
-                            java.net.http.HttpResponse.BodyHandlers.ofString())
+                            HttpRequest.newBuilder(URI.create(poll)).build(), HttpResponse.BodyHandlers.ofString())
                     .body();
             assertEquals("2 css", answer, "the open page swaps its stylesheet");
             String served = client.send(
-                            java.net.http.HttpRequest.newBuilder(
-                                            java.net.URI.create(url.replace("index.html", "site.css")))
+                            HttpRequest.newBuilder(URI.create(url.replace("index.html", "site.css")))
                                     .build(),
-                            java.net.http.HttpResponse.BodyHandlers.ofString())
+                            HttpResponse.BodyHandlers.ofString())
                     .body();
             assertEquals("body{color:red}", served, "the unsaved stylesheet text is served");
         } finally {
@@ -322,7 +326,7 @@ class HtmlPreviewCoordinatorFxTest {
         FakeHost host = new FakeHost();
         host.settings.setHtmlPreviewSupport(true);
         HtmlPreviewCoordinator c = new HtmlPreviewCoordinator(host);
-        java.nio.file.Path inHome = java.nio.file.Path.of(System.getProperty("user.home"), "editora-test-page.html");
+        Path inHome = Path.of(System.getProperty("user.home"), "editora-test-page.html");
         EditorBuffer html = FxTestSupport.callOnFx(() -> {
             EditorBuffer b = new EditorBuffer();
             b.setPath(inHome); // not created on disk; the folder is what matters
@@ -344,8 +348,8 @@ class HtmlPreviewCoordinatorFxTest {
 
     // --- HTML review 2 (E101, E103, E107, E111) ----------------------------------------------------
 
-    private static EditorBuffer fileBuffer(java.nio.file.Path file) throws Exception {
-        String text = java.nio.file.Files.readString(file);
+    private static EditorBuffer fileBuffer(Path file) throws Exception {
+        String text = Files.readString(file);
         return FxTestSupport.callOnFx(() -> {
             EditorBuffer b = new EditorBuffer();
             b.setPath(file);
@@ -366,23 +370,23 @@ class HtmlPreviewCoordinatorFxTest {
                             : null;
                 },
                 "the site to be served",
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
     }
 
-    private static java.net.http.HttpResponse<String> fetch(String url) throws Exception {
-        return java.net.http.HttpClient.newHttpClient()
+    private static HttpResponse<String> fetch(String url) throws Exception {
+        return HttpClient.newHttpClient()
                 .send(
-                        java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
-                                .timeout(java.time.Duration.ofSeconds(5))
+                        HttpRequest.newBuilder(URI.create(url))
+                                .timeout(Duration.ofSeconds(5))
                                 .build(),
-                        java.net.http.HttpResponse.BodyHandlers.ofString());
+                        HttpResponse.BodyHandlers.ofString());
     }
 
     /** E101: an encrypted buffer gets no globe, is not previewed, and its text never reaches the server. */
     @Test
-    void anEncryptedBufferIsNeverServed(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        java.nio.file.Path page = java.nio.file.Files.writeString(dir.resolve("index.html"), "<body>x</body>");
-        java.nio.file.Path secret = java.nio.file.Files.writeString(dir.resolve("diary.txt"), "ciphertext");
+    void anEncryptedBufferIsNeverServed(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path page = Files.writeString(dir.resolve("index.html"), "<body>x</body>");
+        Path secret = Files.writeString(dir.resolve("diary.txt"), "ciphertext");
         FakeHost host = new FakeHost();
         host.settings.setHtmlPreviewSupport(true);
         HtmlPreviewCoordinator c = new HtmlPreviewCoordinator(host);
@@ -402,9 +406,7 @@ class HtmlPreviewCoordinatorFxTest {
             String url = openAndWait(c, host);
             FxTestSupport.runOnFx(() -> {
                 c.wireBuffer(sb);
-                sb.encryption()
-                        .setState(new com.editora.editor.crypto.EncryptionState(
-                                com.editora.editor.crypto.EncryptionState.Mode.PASSPHRASE, List.of(), true));
+                sb.encryption().setState(new EncryptionState(EncryptionState.Mode.PASSPHRASE, List.of(), true));
                 sb.getArea().replaceText("DECRYPTED PLAINTEXT");
                 c.onBufferEdited(sb);
                 c.onBufferSaved(sb);
@@ -423,11 +425,11 @@ class HtmlPreviewCoordinatorFxTest {
 
     /** E103/E111: opening a file of the site reloads nothing; a large-file buffer is served from disk, uncopied. */
     @Test
-    void openingAFileReloadsNothingAndALargeFileIsNotCopied(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+    void openingAFileReloadsNothingAndALargeFileIsNotCopied(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
-        java.nio.file.Path page = java.nio.file.Files.writeString(dir.resolve("index.html"), "<body>x</body>");
-        java.nio.file.Path about = java.nio.file.Files.writeString(dir.resolve("about.html"), "<p>about</p>");
-        java.nio.file.Path log = java.nio.file.Files.writeString(dir.resolve("big.log"), "on disk");
+        Path page = Files.writeString(dir.resolve("index.html"), "<body>x</body>");
+        Path about = Files.writeString(dir.resolve("about.html"), "<p>about</p>");
+        Path log = Files.writeString(dir.resolve("big.log"), "on disk");
         FakeHost host = new FakeHost();
         host.settings.setHtmlPreviewSupport(true);
         HtmlPreviewCoordinator c = new HtmlPreviewCoordinator(host);
@@ -473,9 +475,8 @@ class HtmlPreviewCoordinatorFxTest {
 
     /** E107: a remembered browser that is gone opens the default one, says so, and stays remembered. */
     @Test
-    void aRememberedBrowserThatIsGoneIsReportedAndKept(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path page = java.nio.file.Files.writeString(dir.resolve("index.html"), "<body>x</body>");
+    void aRememberedBrowserThatIsGoneIsReportedAndKept(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path page = Files.writeString(dir.resolve("index.html"), "<body>x</body>");
         FakeHost host = new FakeHost();
         host.settings.setHtmlPreviewSupport(true);
         host.settings.setHtmlPreviewBrowser("desktop:editora-test-gone.desktop");

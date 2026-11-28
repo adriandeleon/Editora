@@ -1,10 +1,25 @@
 package com.editora.config;
 
 import java.io.IOException;
+import java.net.URI;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 
+import com.editora.ai.AiProvider;
+import com.editora.dap.PythonTemplates;
+import com.editora.dap.StepFilter;
+import com.editora.dap.TypeRenderer;
+import com.editora.editops.Filler;
+import com.editora.externaltool.ExternalTool;
+import com.editora.todo.TodoColors;
+import com.editora.todo.TodoPattern;
+import com.editora.todo.TodoPatterns;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -125,7 +140,7 @@ public class Settings {
      */
     private String indentStyle = "detect";
     /** Target column for the Emacs-style fill commands (M-q / fill-region); Emacs default. */
-    private int fillColumn = com.editora.editops.Filler.DEFAULT_FILL_COLUMN;
+    private int fillColumn = Filler.DEFAULT_FILL_COLUMN;
 
     private String keymap = "emacs";
     /**
@@ -139,9 +154,9 @@ public class Settings {
 
     private boolean showColumnRuler = true;
     /** The ruler columns (see {@code editor/RulerColumns}); {@code .editorconfig max_line_length} replaces the first. */
-    private java.util.List<Integer> rulers = new java.util.ArrayList<>(java.util.List.of(80));
+    private List<Integer> rulers = new ArrayList<>(List.of(80));
     /** Ruler columns per language id, used instead of {@link #rulers} for that language; an empty list = none. */
-    private java.util.Map<String, java.util.List<Integer>> languageRulers = new java.util.LinkedHashMap<>();
+    private Map<String, List<Integer>> languageRulers = new LinkedHashMap<>();
     /** Faint vertical lines at each indentation level of the text. */
     private boolean showIndentGuides = true;
 
@@ -209,9 +224,9 @@ public class Settings {
     /** Run "Markdown Lint: Fix Issues" when a Markdown file is saved. */
     private boolean markdownLintFixOnSave = false;
     /** Markdown-lint rules that are off by default and the user has turned on. */
-    private java.util.List<String> markdownLintEnabledRules = new java.util.ArrayList<>();
+    private List<String> markdownLintEnabledRules = new ArrayList<>();
     /** Per-rule severity ({@code MDxxx} to "error", "warning" or "hint"); absent = warning. */
-    private java.util.Map<String, String> markdownLintSeverities = new java.util.LinkedHashMap<>();
+    private Map<String, String> markdownLintSeverities = new LinkedHashMap<>();
     /** Update Markdown links when a file is renamed or moved: "ask", "always" or "never". */
     private String markdownUpdateLinksOnRename = "ask";
     /** Keep the caret line vertically centred while typing. */
@@ -233,7 +248,7 @@ public class Settings {
     private boolean updateCheck = true;
     /**
      * Whether the user has answered whether to check for updates: until then nothing is asked of GitHub, and the
-     * Welcome page asks (HN dry run, 2026-11-27: the check ran on the first launch, before it could be turned off).
+     * Welcome page asks (2026-11-27: the check ran on the first launch, before it could be turned off).
      * Off for a fresh install; v191→192 turns it on for an older file, whose install has checked all along.
      */
     private boolean updateCheckAsked = false;
@@ -261,7 +276,7 @@ public class Settings {
      * {@link #spellCheck} is on. Data and configuration formats are off out of the box: their "words" are
      * keys, package names and identifiers, and checking them only produced noise.
      */
-    public static final java.util.List<String> DEFAULT_SPELL_DISABLED_LANGUAGES = java.util.List.of(
+    public static final List<String> DEFAULT_SPELL_DISABLED_LANGUAGES = List.of(
             "json",
             "jsonl",
             "yaml",
@@ -289,7 +304,7 @@ public class Settings {
             "log",
             "diff");
 
-    private java.util.List<String> spellDisabledLanguages = new java.util.ArrayList<>(DEFAULT_SPELL_DISABLED_LANGUAGES);
+    private List<String> spellDisabledLanguages = new ArrayList<>(DEFAULT_SPELL_DISABLED_LANGUAGES);
     /** Autocomplete master switch (gates all sources); on by default. */
     private boolean autocomplete = true;
     /** Per-source autocomplete toggles (gated by {@link #autocomplete}); on by default. */
@@ -315,7 +330,7 @@ public class Settings {
      * Folders whose tools run in a container the user named, by the folder's path: container name or id. A
      * folder not listed is matched to a running dev container started for it, when there is one.
      */
-    private java.util.Map<String, String> containerBindings = new java.util.LinkedHashMap<>();
+    private Map<String, String> containerBindings = new LinkedHashMap<>();
     /** Mermaid keyword + snippet autocomplete in .mmd buffers; on by default but only effective when
      *  Mermaid support is enabled and the tools are detected. */
     private boolean autocompleteMermaid = true;
@@ -353,45 +368,45 @@ public class Settings {
     /** As above, running jdtls's clean-ups ({@link #javaCleanups}) first. Off by default. */
     private boolean javaCleanupOnSave;
     /** The jdtls clean-up ids that Clean Up File and clean-up on save run ({@code java.cleanup.actions}). */
-    private java.util.List<String> javaCleanups = new java.util.ArrayList<>(DEFAULT_JAVA_CLEANUPS);
+    private List<String> javaCleanups = new ArrayList<>(DEFAULT_JAVA_CLEANUPS);
 
     /** Clean-ups that only state what the code already means: on by default once clean-up is switched on. */
-    public static final java.util.List<String> DEFAULT_JAVA_CLEANUPS =
-            java.util.List.of("addOverride", "addDeprecated", "redundantModifiers", "redundantSuperCall");
+    public static final List<String> DEFAULT_JAVA_CLEANUPS =
+            List.of("addOverride", "addDeprecated", "redundantModifiers", "redundantSuperCall");
     /** Types jdtls never offers in completion or imports ({@code java.completion.filteredTypes}). */
-    private java.util.List<String> javaExcludedTypes = new java.util.ArrayList<>(DEFAULT_JAVA_EXCLUDED_TYPES);
+    private List<String> javaExcludedTypes = new ArrayList<>(DEFAULT_JAVA_EXCLUDED_TYPES);
 
     /** vscode-java's default list, {@code java.awt.*} (for {@code List}) included: {@code LspServerSettings.FILTERED_TYPES}. */
-    public static final java.util.List<String> DEFAULT_JAVA_EXCLUDED_TYPES =
-            java.util.List.of("java.awt.*", "com.sun.*", "sun.*", "jdk.*", "org.graalvm.*", "io.micrometer.shaded.*");
+    public static final List<String> DEFAULT_JAVA_EXCLUDED_TYPES =
+            List.of("java.awt.*", "com.sun.*", "sun.*", "jdk.*", "org.graalvm.*", "io.micrometer.shaded.*");
     /** Honor a project's {@code .editorconfig} (indent, EOL, charset, trim/final-newline, max line length). */
     private boolean editorConfigSupport = true;
     /** Highlight configured patterns (TODO/FIXME/…) in the editor + list them in the TODO tool window. */
     private boolean todoHighlight = true;
     /** The highlight patterns (regex + color); defaults to TODO (amber) + FIXME (red). */
-    private java.util.List<com.editora.todo.TodoPattern> todoPatterns = com.editora.todo.TodoPatterns.defaults();
+    private List<TodoPattern> todoPatterns = TodoPatterns.defaults();
     /** The TODO tool window's "Group by" dimension (FILE/PRIORITY/TAG/KEYWORD); persisted across sessions. */
     private String todoGroupBy = "FILE";
     /** Per-part highlight colors for a structured TODO comment (web hex); defaults from {@code TodoColors}. */
-    private String todoTagColor = com.editora.todo.TodoColors.TAG_COLOR;
+    private String todoTagColor = TodoColors.TAG_COLOR;
 
-    private @Nullable String todoPriorityCriticalColor = com.editora.todo.TodoColors.priorityColor("critical");
-    private @Nullable String todoPriorityHighColor = com.editora.todo.TodoColors.priorityColor("high");
-    private @Nullable String todoPriorityMediumColor = com.editora.todo.TodoColors.priorityColor("medium");
-    private @Nullable String todoPriorityLowColor = com.editora.todo.TodoColors.priorityColor("low");
+    private @Nullable String todoPriorityCriticalColor = TodoColors.priorityColor("critical");
+    private @Nullable String todoPriorityHighColor = TodoColors.priorityColor("high");
+    private @Nullable String todoPriorityMediumColor = TodoColors.priorityColor("medium");
+    private @Nullable String todoPriorityLowColor = TodoColors.priorityColor("low");
 
-    private java.util.List<com.editora.externaltool.ExternalTool> externalTools = new java.util.ArrayList<>();
+    private List<ExternalTool> externalTools = new ArrayList<>();
     private boolean abbrevMode = false; // auto-expand abbreviations as you type on a word terminator
     /**
      * The user's customized main-toolbar layout (item ids + {@code "|"} separator tokens from {@code
      * com.editora.toolbar.ToolbarCatalog}). Empty ⇒ use {@code ToolbarCatalog.defaultLayout()}, so the
      * shipped default needs no stored value and Reset-to-Defaults restores it for free.
      */
-    private java.util.List<String> toolbarLayout = new java.util.ArrayList<>();
+    private List<String> toolbarLayout = new ArrayList<>();
     /** Lint Markdown buffers (squiggles + the Markdown Lint tool window). */
     private boolean markdownLint = true;
     /** Markdown-lint rule codes ({@code MDxxx}) the user has turned off; empty = all rules enabled. */
-    private java.util.List<String> markdownLintDisabledRules = new java.util.ArrayList<>();
+    private List<String> markdownLintDisabledRules = new ArrayList<>();
     /** Render LaTeX math ({@code $…$} / {@code $$…$$}) in the Markdown preview/PDF. On by default. */
     private boolean mathSupport = true;
 
@@ -594,7 +609,7 @@ public class Settings {
      *  suppressed in Simple UI mode. */
     private boolean testRunner = true;
     /** Build before Run and Debug: in a Maven or Gradle project, compile with the build tool before a main class
-     *  runs or is debugged (review D2), unless the configuration has a before-launch step of its own. */
+     *  runs or is debugged, unless the configuration has a before-launch step of its own. */
     private boolean buildBeforeRun = true;
     /** Use ripgrep to accelerate Find in Files when it's detected on PATH (default on; falls back otherwise). */
     private boolean ripgrepSearch = true;
@@ -612,7 +627,7 @@ public class Settings {
     /** Language servers may read encrypted files' decrypted text (off: their text stays in Editora). */
     private boolean encryptionLanguageServers = false;
     /** Fingerprints of the people most recently encrypted for, newest first: the recipient picker lists them early. */
-    private java.util.List<String> encryptionRecentRecipients = new java.util.ArrayList<>();
+    private List<String> encryptionRecentRecipients = new ArrayList<>();
     /** Exclude files/folders matched by the project's {@code .gitignore} from Find in Files (default on). */
     private boolean searchRespectGitignore = true;
     /** HTTP Client support (run {@code .http} requests via the built-in JDK HTTP client): on by default. */
@@ -728,7 +743,7 @@ public class Settings {
     private boolean autoCloseTags = true;
     /**
      * Editora's own HTML markup check — unclosed elements, stray end tags, links to missing files — on an HTML page,
-     * with or without its language server (HTML review D5): on by default.
+     * with or without its language server: on by default.
      */
     private boolean htmlMarkupChecks = true;
     /** MCP server (expose live editor state + the command registry to an LLM agent over a loopback
@@ -736,7 +751,7 @@ public class Settings {
     private boolean mcpSupport = false;
     /**
      * Every MCP agent edit ({@code edit_buffer}) shown as a proposal to accept or reject first; off: applied at once.
-     * On by default since v191 (HN dry run, 2026-11-27), existing installs included.
+     * On by default since v191, existing installs included.
      */
     private boolean mcpEditsNeedApproval = true;
     /**
@@ -745,7 +760,7 @@ public class Settings {
      */
     private boolean mcpCommandsNeedApproval = true;
     /** Command ids the user answered "Always Allow" for: an MCP agent runs them without asking. */
-    private java.util.List<String> mcpAllowedCommands = new java.util.ArrayList<>();
+    private List<String> mcpAllowedCommands = new ArrayList<>();
     /** Experimental: Claude Code may connect to a window as to an IDE (a lock file in ~/.claude/ide). Off. */
     private boolean claudeIdeTrial = false;
     /** Master AI kill switch: off by default. When off, {@link #agentSupport}/{@link #aiSupport} (and
@@ -784,14 +799,12 @@ public class Settings {
      *  ({@code WRITE_ONLY}: Jackson sets them, never serializes them): {@link ApiKeyVault} moves what they hold to
      *  the system keychain or its encrypted file (SET-13, Pauta 6.2.0). Without a vault they hold a key for the
      *  session only. */
-    @com.fasterxml.jackson.annotation.JsonProperty(
-            access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    @com.fasterxml.jackson.annotation.JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String aiApiKey = "";
     /** The OpenAI-compatible provider's API key override (a hosted OpenAI-compatible host — OpenRouter,
      *  Together, Groq — needs one; a local LM Studio/Ollama server does not). Kept separate from
      *  {@link #aiApiKey} so a key configured for one provider is never disclosed to the other's endpoint. */
-    @com.fasterxml.jackson.annotation.JsonProperty(
-            access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    @com.fasterxml.jackson.annotation.JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String aiApiKeyOpenai = "";
     /** AI inline ghost-text completion (a short continuation after a typing pause): off by default;
      *  effective only when {@link #aiSupport} is on and an API key is available. */
@@ -817,8 +830,7 @@ public class Settings {
     private String aiLmStudioModel = "";
     private String aiLmStudioCompletionModel = "";
 
-    @com.fasterxml.jackson.annotation.JsonProperty(
-            access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+    @com.fasterxml.jackson.annotation.JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String aiApiKeyLmstudio = "";
     /** Codex's model id (blank = the Codex default). Its own field: it shared the Anthropic one. */
     private String aiModelCodex = "";
@@ -902,10 +914,10 @@ public class Settings {
      * The commands a focused terminal still lets through; every other key goes to the shell. Exact ids or
      * {@code prefix.*}. Mirrors {@code TerminalKeys.DEFAULT_IDE_COMMANDS} (a test keeps them equal).
      */
-    public static final java.util.List<String> DEFAULT_TERMINAL_IDE_COMMANDS =
-            java.util.List.of("tool.*", "palette.show", "search.everywhere", "terminal.*");
+    public static final List<String> DEFAULT_TERMINAL_IDE_COMMANDS =
+            List.of("tool.*", "palette.show", "search.everywhere", "terminal.*");
 
-    private java.util.List<String> terminalIdeCommands = new java.util.ArrayList<>(DEFAULT_TERMINAL_IDE_COMMANDS);
+    private List<String> terminalIdeCommands = new ArrayList<>(DEFAULT_TERMINAL_IDE_COMMANDS);
     /**
      * Java debugging: Step Into skips JDK classes and synthetic methods (java-debug's step filters) — what
      * IntelliJ and VS Code do by default. Off steps into everything, JDK internals included.
@@ -968,13 +980,13 @@ public class Settings {
      * Type renderers: how the debugger shows a value of a type, as an expression of the value and its children as
      * named expressions (IntelliJ's Java Type Renderers). See {@link com.editora.dap.TypeRenderer}.
      */
-    private java.util.List<com.editora.dap.TypeRenderer> debugTypeRenderers = new java.util.ArrayList<>();
+    private List<TypeRenderer> debugTypeRenderers = new ArrayList<>();
 
     /**
      * Don't step into: classes, modules, functions or files that Step Into goes over, for every language or one. See
      * {@link com.editora.dap.StepFilters}.
      */
-    private java.util.List<com.editora.dap.StepFilter> debugStepFilterList = new java.util.ArrayList<>();
+    private List<StepFilter> debugStepFilterList = new ArrayList<>();
     /**
      * Java debugging: the exception classes the exception breakpoints are limited to, separated by commas
      * (e.g. {@code java.lang.IllegalStateException}); blank = every exception.
@@ -1118,11 +1130,11 @@ public class Settings {
     private boolean bashIncludeAllWorkspaceSymbols;
     /** explainshell server for hover help on flags; blank = off (it receives the whole command line). */
     private String bashExplainshellEndpoint = "";
-    /** Lint shell scripts with ShellCheck; off = the server is sent an empty ShellCheck path (Bash review A8). */
+    /** Lint shell scripts with ShellCheck; off = the server is sent an empty ShellCheck path. */
     private boolean bashShellcheckEnabled = true;
     /** Format shell scripts with shfmt; off = the server is sent an empty shfmt path. */
     private boolean bashShfmtEnabled = true;
-    /** A hint on {@code source} lines the server cannot follow (its enableSourceErrorDiagnostics, review B4). */
+    /** A hint on {@code source} lines the server cannot follow (its enableSourceErrorDiagnostics). */
     private boolean bashSourceErrorDiagnostics = true;
 
     private boolean javaLspEnabled = true;
@@ -1158,7 +1170,7 @@ public class Settings {
      *  {@link #mavenPomLspCommand} — and under the global LSP enable). */
     private boolean mavenPomLspEnabled = true;
     /** Whether lemminx-maven may search Maven Central (search.maven.org, sent what is typed) when completing
-     *  pom.xml coordinates; off = completion from the local repository ({@code ~/.m2}) only (review 2, D13). */
+     *  pom.xml coordinates; off = completion from the local repository ({@code ~/.m2}) only. */
     private boolean mavenPomCentralIndex = false;
     /** Whether jdtls downloads every Maven or Gradle dependency's sources when it imports a project. */
     private boolean javaDownloadSources = false;
@@ -1172,16 +1184,16 @@ public class Settings {
     /** How lemminx reports an XML file with no grammar: {@code ignore}, {@code hint} or {@code warning}. */
     private String xmlNoGrammar = "ignore";
     /** OASIS XML catalogs lemminx resolves schemas through (paths; a relative one is under each project root). */
-    private java.util.List<String> xmlCatalogs = new java.util.ArrayList<>();
+    private List<String> xmlCatalogs = new ArrayList<>();
     /** File pattern (glob) → the schema/DTD/RelaxNG grammar lemminx binds such files to (a path or a URL). */
-    private java.util.Map<String, String> xmlFileAssociations = new java.util.LinkedHashMap<>();
+    private Map<String, String> xmlFileAssociations = new LinkedHashMap<>();
     /** XML Format Document wraps long text content at the fill column; off = text is left on its lines. */
     private boolean xmlFormatWrap = false;
     /**
      * The elements whose text the XML server's Format Document leaves exactly as written ({@code
      * xml.format.preserveSpace}); in the others it joins runs of spaces and line breaks. vscode-xml's list.
      */
-    private java.util.List<String> xmlFormatPreserveSpace = new java.util.ArrayList<>(XML_PRESERVE_SPACE_DEFAULT);
+    private List<String> xmlFormatPreserveSpace = new ArrayList<>(XML_PRESERVE_SPACE_DEFAULT);
     /** How XML Format Document lays out attributes: {@code preserve}, {@code splitNewLine}, {@code alignWithFirstAttr}. */
     private String xmlFormatSplitAttributes = "preserve";
     /** What XML Format Document does with empty elements: {@code ignore}, {@code collapse} or {@code expand}. */
@@ -1340,7 +1352,7 @@ public class Settings {
     }
 
     public int getFillColumn() {
-        return fillColumn < 1 ? com.editora.editops.Filler.DEFAULT_FILL_COLUMN : fillColumn;
+        return fillColumn < 1 ? Filler.DEFAULT_FILL_COLUMN : fillColumn;
     }
 
     public void setFillColumn(int fillColumn) {
@@ -1443,7 +1455,7 @@ public class Settings {
     }
 
     /** The {@link #jsFormatter} values, the default first. */
-    public static final java.util.List<String> JS_FORMATTERS = java.util.List.of("auto", "prettier", "biome", "server");
+    public static final List<String> JS_FORMATTERS = List.of("auto", "prettier", "biome", "server");
 
     public boolean isEslintEnabled() {
         return eslintEnabled;
@@ -1717,15 +1729,15 @@ public class Settings {
         this.mcpCommandsNeedApproval = mcpCommandsNeedApproval;
     }
 
-    public java.util.List<String> getMcpAllowedCommands() {
+    public List<String> getMcpAllowedCommands() {
         if (mcpAllowedCommands == null) {
-            mcpAllowedCommands = new java.util.ArrayList<>();
+            mcpAllowedCommands = new ArrayList<>();
         }
         return mcpAllowedCommands;
     }
 
-    public void setMcpAllowedCommands(java.util.List<String> mcpAllowedCommands) {
-        this.mcpAllowedCommands = mcpAllowedCommands == null ? new java.util.ArrayList<>() : mcpAllowedCommands;
+    public void setMcpAllowedCommands(List<String> mcpAllowedCommands) {
+        this.mcpAllowedCommands = mcpAllowedCommands == null ? new ArrayList<>() : mcpAllowedCommands;
     }
 
     /** Whether an MCP agent may run command {@code id} without being asked first. */
@@ -1874,8 +1886,8 @@ public class Settings {
      * switching provider never sends one provider's credential to another's (user-supplied) endpoint.
      * {@code provider} null → Anthropic.
      */
-    public String getApiKeyFor(com.editora.ai.AiProvider provider) {
-        if (provider == com.editora.ai.AiProvider.CODEX) {
+    public String getApiKeyFor(AiProvider provider) {
+        if (provider == AiProvider.CODEX) {
             return "";
         }
         ApiKeyVault vault = apiKeyVault;
@@ -1886,8 +1898,8 @@ public class Settings {
      * Sets the API key for {@code provider}: into the vault, which writes its store off the caller's thread, else
      * into its field for the session (never saved to settings.json).
      */
-    public void setApiKeyFor(com.editora.ai.AiProvider provider, String key) {
-        if (provider == com.editora.ai.AiProvider.CODEX) {
+    public void setApiKeyFor(AiProvider provider, String key) {
+        if (provider == AiProvider.CODEX) {
             return;
         }
         ApiKeyVault vault = apiKeyVault;
@@ -1899,7 +1911,7 @@ public class Settings {
     }
 
     /** The key field of {@code provider} as an older {@code settings.json} held it (blank once moved). */
-    String rawApiKey(com.editora.ai.AiProvider provider) {
+    String rawApiKey(AiProvider provider) {
         return switch (provider) {
             case LMSTUDIO -> getAiApiKeyLmstudio();
             case OPENAI -> getAiApiKeyOpenai();
@@ -1907,7 +1919,7 @@ public class Settings {
         };
     }
 
-    void setRawApiKey(com.editora.ai.AiProvider provider, String key) {
+    void setRawApiKey(AiProvider provider, String key) {
         switch (provider) {
             case LMSTUDIO -> setAiApiKeyLmstudio(key);
             case OPENAI -> setAiApiKeyOpenai(key);
@@ -2042,7 +2054,7 @@ public class Settings {
     }
 
     /** {@code provider}'s own endpoint: each provider keeps one, so a switch never reuses another's server. */
-    public String getAiEndpointFor(com.editora.ai.AiProvider provider) {
+    public String getAiEndpointFor(AiProvider provider) {
         return switch (aiSlot(provider)) {
             case LMSTUDIO -> getAiLmStudioEndpoint();
             case OPENAI -> getAiEndpointOpenai();
@@ -2050,7 +2062,7 @@ public class Settings {
         };
     }
 
-    public void setAiEndpointFor(com.editora.ai.AiProvider provider, String value) {
+    public void setAiEndpointFor(AiProvider provider, String value) {
         switch (aiSlot(provider)) {
             case LMSTUDIO -> setAiLmStudioEndpoint(value);
             case OPENAI -> setAiEndpointOpenai(value);
@@ -2058,7 +2070,7 @@ public class Settings {
         }
     }
 
-    public String getAiModelFor(com.editora.ai.AiProvider provider) {
+    public String getAiModelFor(AiProvider provider) {
         return switch (aiSlot(provider)) {
             case LMSTUDIO -> getAiLmStudioModel();
             case OPENAI -> getAiModelOpenai();
@@ -2067,7 +2079,7 @@ public class Settings {
         };
     }
 
-    public void setAiModelFor(com.editora.ai.AiProvider provider, String value) {
+    public void setAiModelFor(AiProvider provider, String value) {
         switch (aiSlot(provider)) {
             case LMSTUDIO -> setAiLmStudioModel(value);
             case OPENAI -> setAiModelOpenai(value);
@@ -2076,7 +2088,7 @@ public class Settings {
         }
     }
 
-    public String getAiCompletionModelFor(com.editora.ai.AiProvider provider) {
+    public String getAiCompletionModelFor(AiProvider provider) {
         return switch (aiSlot(provider)) {
             case LMSTUDIO -> getAiLmStudioCompletionModel();
             case OPENAI -> getAiCompletionModelOpenai();
@@ -2084,7 +2096,7 @@ public class Settings {
         };
     }
 
-    public void setAiCompletionModelFor(com.editora.ai.AiProvider provider, String value) {
+    public void setAiCompletionModelFor(AiProvider provider, String value) {
         switch (aiSlot(provider)) {
             case LMSTUDIO -> setAiLmStudioCompletionModel(value);
             case OPENAI -> setAiCompletionModelOpenai(value);
@@ -2093,26 +2105,24 @@ public class Settings {
     }
 
     /** The provider whose fields hold {@code provider}'s values (null = Anthropic, the default). */
-    private static com.editora.ai.AiProvider aiSlot(com.editora.ai.AiProvider provider) {
-        return provider == null ? com.editora.ai.AiProvider.ANTHROPIC : provider;
+    private static AiProvider aiSlot(AiProvider provider) {
+        return provider == null ? AiProvider.ANTHROPIC : provider;
     }
 
-    public java.util.List<Integer> getRulers() {
+    public List<Integer> getRulers() {
         return rulers;
     }
 
-    public void setRulers(java.util.List<Integer> rulers) {
-        this.rulers = rulers == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(rulers);
+    public void setRulers(List<Integer> rulers) {
+        this.rulers = rulers == null ? new ArrayList<>() : new ArrayList<>(rulers);
     }
 
-    public java.util.Map<String, java.util.List<Integer>> getLanguageRulers() {
+    public Map<String, List<Integer>> getLanguageRulers() {
         return languageRulers;
     }
 
-    public void setLanguageRulers(java.util.Map<String, java.util.List<Integer>> languageRulers) {
-        this.languageRulers = languageRulers == null
-                ? new java.util.LinkedHashMap<>()
-                : new java.util.LinkedHashMap<>(languageRulers);
+    public void setLanguageRulers(Map<String, List<Integer>> languageRulers) {
+        this.languageRulers = languageRulers == null ? new LinkedHashMap<>() : new LinkedHashMap<>(languageRulers);
     }
 
     public boolean isShowIndentGuides() {
@@ -2285,12 +2295,12 @@ public class Settings {
         this.containerEngine = containerEngine == null ? "" : containerEngine.strip();
     }
 
-    public java.util.Map<String, String> getContainerBindings() {
-        return java.util.Map.copyOf(containerBindings);
+    public Map<String, String> getContainerBindings() {
+        return Map.copyOf(containerBindings);
     }
 
-    public void setContainerBindings(java.util.Map<String, String> containerBindings) {
-        java.util.Map<String, String> kept = new java.util.LinkedHashMap<>();
+    public void setContainerBindings(Map<String, String> containerBindings) {
+        Map<String, String> kept = new LinkedHashMap<>();
         if (containerBindings != null) {
             containerBindings.forEach((folder, container) -> {
                 if (folder != null && !folder.isBlank() && container != null && !container.isBlank()) {
@@ -2381,22 +2391,20 @@ public class Settings {
         this.javaCleanupOnSave = javaCleanupOnSave;
     }
 
-    public java.util.List<String> getJavaCleanups() {
-        return javaCleanups == null ? java.util.List.of() : javaCleanups;
+    public List<String> getJavaCleanups() {
+        return javaCleanups == null ? List.of() : javaCleanups;
     }
 
-    public void setJavaCleanups(java.util.List<String> javaCleanups) {
-        this.javaCleanups =
-                javaCleanups == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(javaCleanups);
+    public void setJavaCleanups(List<String> javaCleanups) {
+        this.javaCleanups = javaCleanups == null ? new ArrayList<>() : new ArrayList<>(javaCleanups);
     }
 
-    public java.util.List<String> getJavaExcludedTypes() {
-        return javaExcludedTypes == null ? java.util.List.of() : javaExcludedTypes;
+    public List<String> getJavaExcludedTypes() {
+        return javaExcludedTypes == null ? List.of() : javaExcludedTypes;
     }
 
-    public void setJavaExcludedTypes(java.util.List<String> javaExcludedTypes) {
-        this.javaExcludedTypes =
-                javaExcludedTypes == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(javaExcludedTypes);
+    public void setJavaExcludedTypes(List<String> javaExcludedTypes) {
+        this.javaExcludedTypes = javaExcludedTypes == null ? new ArrayList<>() : new ArrayList<>(javaExcludedTypes);
     }
 
     public void setLspOnTypeFormatting(boolean lspOnTypeFormatting) {
@@ -2467,13 +2475,13 @@ public class Settings {
         this.markdownLint = markdownLint;
     }
 
-    public java.util.List<String> getMarkdownLintDisabledRules() {
+    public List<String> getMarkdownLintDisabledRules() {
         return markdownLintDisabledRules;
     }
 
-    public void setMarkdownLintDisabledRules(java.util.List<String> markdownLintDisabledRules) {
+    public void setMarkdownLintDisabledRules(List<String> markdownLintDisabledRules) {
         this.markdownLintDisabledRules =
-                markdownLintDisabledRules == null ? new java.util.ArrayList<>() : markdownLintDisabledRules;
+                markdownLintDisabledRules == null ? new ArrayList<>() : markdownLintDisabledRules;
     }
 
     public boolean isMathSupport() {
@@ -2484,11 +2492,11 @@ public class Settings {
         this.mathSupport = mathSupport;
     }
 
-    public java.util.List<com.editora.todo.TodoPattern> getTodoPatterns() {
-        return todoPatterns == null ? java.util.List.of() : todoPatterns;
+    public List<TodoPattern> getTodoPatterns() {
+        return todoPatterns == null ? List.of() : todoPatterns;
     }
 
-    public void setTodoPatterns(java.util.List<com.editora.todo.TodoPattern> todoPatterns) {
+    public void setTodoPatterns(List<TodoPattern> todoPatterns) {
         this.todoPatterns = todoPatterns;
     }
 
@@ -2540,11 +2548,11 @@ public class Settings {
         this.todoPriorityLowColor = c;
     }
 
-    public java.util.List<com.editora.externaltool.ExternalTool> getExternalTools() {
-        return externalTools == null ? java.util.List.of() : externalTools;
+    public List<ExternalTool> getExternalTools() {
+        return externalTools == null ? List.of() : externalTools;
     }
 
-    public void setExternalTools(java.util.List<com.editora.externaltool.ExternalTool> externalTools) {
+    public void setExternalTools(List<ExternalTool> externalTools) {
         this.externalTools = externalTools;
     }
 
@@ -2556,13 +2564,12 @@ public class Settings {
         this.abbrevMode = abbrevMode;
     }
 
-    public java.util.List<String> getToolbarLayout() {
-        return toolbarLayout == null ? java.util.List.of() : toolbarLayout;
+    public List<String> getToolbarLayout() {
+        return toolbarLayout == null ? List.of() : toolbarLayout;
     }
 
-    public void setToolbarLayout(java.util.List<String> toolbarLayout) {
-        this.toolbarLayout =
-                toolbarLayout == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(toolbarLayout);
+    public void setToolbarLayout(List<String> toolbarLayout) {
+        this.toolbarLayout = toolbarLayout == null ? new ArrayList<>() : new ArrayList<>(toolbarLayout);
     }
 
     public String getSpellLanguage() {
@@ -2573,17 +2580,17 @@ public class Settings {
         this.spellLanguage = spellLanguage == null || spellLanguage.isBlank() ? "en_US" : spellLanguage;
     }
 
-    public java.util.List<String> getSpellDisabledLanguages() {
+    public List<String> getSpellDisabledLanguages() {
         return spellDisabledLanguages;
     }
 
     /** Null is "nothing is switched off"; the defaults apply only to a file that has no such key at all. */
-    public void setSpellDisabledLanguages(java.util.List<String> languages) {
-        this.spellDisabledLanguages = languages == null ? new java.util.ArrayList<>() : languages;
+    public void setSpellDisabledLanguages(List<String> languages) {
+        this.spellDisabledLanguages = languages == null ? new ArrayList<>() : languages;
     }
 
     /** The values of {@link #getMarkdownPreviewTheme()}: follow the app theme, light, dark. */
-    public static final java.util.List<String> MARKDOWN_PREVIEW_THEMES = java.util.List.of("", "light", "dark");
+    public static final List<String> MARKDOWN_PREVIEW_THEMES = List.of("", "light", "dark");
 
     /** Default of {@link #getMarkdownAssetsFolder()}. */
     public static final String DEFAULT_MARKDOWN_ASSETS_FOLDER = "assets";
@@ -2611,7 +2618,7 @@ public class Settings {
     }
 
     /** The values of {@link #getMarkdownRemoteImagePolicy()}; the first is the default. */
-    public static final java.util.List<String> REMOTE_IMAGE_POLICIES = java.util.List.of("always", "ask", "never");
+    public static final List<String> REMOTE_IMAGE_POLICIES = List.of("always", "ask", "never");
 
     /** What {@link #markdownRemoteImagePolicy} starts as, and what an unknown value reads as. */
     public static final String DEFAULT_REMOTE_IMAGE_POLICY = "ask";
@@ -2637,7 +2644,7 @@ public class Settings {
     public String getMarkdownRemoteImagePolicy() {
         String p = markdownRemoteImagePolicy == null
                 ? ""
-                : markdownRemoteImagePolicy.strip().toLowerCase(java.util.Locale.ROOT);
+                : markdownRemoteImagePolicy.strip().toLowerCase(Locale.ROOT);
         return REMOTE_IMAGE_POLICIES.contains(p) ? p : DEFAULT_REMOTE_IMAGE_POLICY;
     }
 
@@ -2716,16 +2723,16 @@ public class Settings {
     }
 
     /** The values of {@link #getMarkdownDefaultViewMode()}. */
-    public static final java.util.List<String> MARKDOWN_VIEW_MODES = java.util.List.of("editor", "split", "preview");
+    public static final List<String> MARKDOWN_VIEW_MODES = List.of("editor", "split", "preview");
 
     /** The values of {@link #getMarkdownUpdateLinksOnRename()}. */
-    public static final java.util.List<String> LINK_UPDATE_MODES = java.util.List.of("ask", "always", "never");
+    public static final List<String> LINK_UPDATE_MODES = List.of("ask", "always", "never");
 
     /** The values of {@link #markdownLintSeverity}; the first is the default. */
-    public static final java.util.List<String> LINT_SEVERITIES = java.util.List.of("warning", "error", "hint");
+    public static final List<String> LINT_SEVERITIES = List.of("warning", "error", "hint");
 
     /** Markdown-lint rules that are off until the user turns them on ({@link #markdownLintEnabledRules}). */
-    public static final java.util.Set<String> MARKDOWN_LINT_DEFAULT_OFF = java.util.Set.of("MD013", "MD033");
+    public static final Set<String> MARKDOWN_LINT_DEFAULT_OFF = Set.of("MD013", "MD033");
 
     public static final String DEFAULT_MARKDOWN_IMAGE_NAME = "pasted-image";
     public static final int MIN_PREVIEW_FONT_SIZE = 8;
@@ -2851,28 +2858,26 @@ public class Settings {
         this.markdownLintFixOnSave = markdownLintFixOnSave;
     }
 
-    public java.util.List<String> getMarkdownLintEnabledRules() {
+    public List<String> getMarkdownLintEnabledRules() {
         if (markdownLintEnabledRules == null) {
-            markdownLintEnabledRules = new java.util.ArrayList<>();
+            markdownLintEnabledRules = new ArrayList<>();
         }
         return markdownLintEnabledRules;
     }
 
-    public void setMarkdownLintEnabledRules(java.util.List<String> markdownLintEnabledRules) {
-        this.markdownLintEnabledRules =
-                markdownLintEnabledRules == null ? new java.util.ArrayList<>() : markdownLintEnabledRules;
+    public void setMarkdownLintEnabledRules(List<String> markdownLintEnabledRules) {
+        this.markdownLintEnabledRules = markdownLintEnabledRules == null ? new ArrayList<>() : markdownLintEnabledRules;
     }
 
-    public java.util.Map<String, String> getMarkdownLintSeverities() {
+    public Map<String, String> getMarkdownLintSeverities() {
         if (markdownLintSeverities == null) {
-            markdownLintSeverities = new java.util.LinkedHashMap<>();
+            markdownLintSeverities = new LinkedHashMap<>();
         }
         return markdownLintSeverities;
     }
 
-    public void setMarkdownLintSeverities(java.util.Map<String, String> markdownLintSeverities) {
-        this.markdownLintSeverities =
-                markdownLintSeverities == null ? new java.util.LinkedHashMap<>() : markdownLintSeverities;
+    public void setMarkdownLintSeverities(Map<String, String> markdownLintSeverities) {
+        this.markdownLintSeverities = markdownLintSeverities == null ? new LinkedHashMap<>() : markdownLintSeverities;
     }
 
     /**
@@ -2882,8 +2887,8 @@ public class Settings {
      * applied on top of this by the linter.)
      */
     public boolean isMarkdownLintRuleOn(String code) {
-        String c = code == null ? "" : code.strip().toUpperCase(java.util.Locale.ROOT);
-        java.util.function.Predicate<java.util.List<String>> lists =
+        String c = code == null ? "" : code.strip().toUpperCase(Locale.ROOT);
+        Predicate<List<String>> lists =
                 list -> list != null && list.stream().anyMatch(x -> x != null && c.equalsIgnoreCase(x.strip()));
         return MARKDOWN_LINT_DEFAULT_OFF.contains(c)
                 ? lists.test(markdownLintEnabledRules)
@@ -2892,10 +2897,9 @@ public class Settings {
 
     /** Turns rule {@code code} on or off in whichever of the two lists governs it. */
     public void setMarkdownLintRuleOn(String code, boolean on) {
-        String c = code.strip().toUpperCase(java.util.Locale.ROOT);
+        String c = code.strip().toUpperCase(Locale.ROOT);
         boolean optIn = MARKDOWN_LINT_DEFAULT_OFF.contains(c);
-        java.util.List<String> list =
-                new java.util.ArrayList<>(optIn ? getMarkdownLintEnabledRules() : getMarkdownLintDisabledRules());
+        List<String> list = new ArrayList<>(optIn ? getMarkdownLintEnabledRules() : getMarkdownLintDisabledRules());
         list.removeIf(x -> x == null || c.equalsIgnoreCase(x.strip()));
         if (on == optIn) {
             list.add(c);
@@ -2910,11 +2914,11 @@ public class Settings {
     /** "warning" (the default), "error" or "hint" for rule {@code code}; an unknown stored value is "warning". */
     public String markdownLintSeverity(String code) {
         if (code != null && markdownLintSeverities != null) {
-            for (java.util.Map.Entry<String, String> e : markdownLintSeverities.entrySet()) {
+            for (Map.Entry<String, String> e : markdownLintSeverities.entrySet()) {
                 if (e.getKey() != null
                         && code.strip().equalsIgnoreCase(e.getKey().strip())
                         && e.getValue() != null) {
-                    String v = e.getValue().strip().toLowerCase(java.util.Locale.ROOT);
+                    String v = e.getValue().strip().toLowerCase(Locale.ROOT);
                     return LINT_SEVERITIES.contains(v) ? v : LINT_SEVERITIES.get(0);
                 }
             }
@@ -2924,10 +2928,10 @@ public class Settings {
 
     /** Sets rule {@code code}'s severity; the default ("warning") is stored as no entry at all. */
     public void setMarkdownLintSeverity(String code, String severity) {
-        String c = code.strip().toUpperCase(java.util.Locale.ROOT);
-        java.util.Map<String, String> map = new java.util.LinkedHashMap<>(getMarkdownLintSeverities());
+        String c = code.strip().toUpperCase(Locale.ROOT);
+        Map<String, String> map = new LinkedHashMap<>(getMarkdownLintSeverities());
         map.keySet().removeIf(k -> k == null || c.equalsIgnoreCase(k.strip()));
-        String v = severity == null ? "" : severity.strip().toLowerCase(java.util.Locale.ROOT);
+        String v = severity == null ? "" : severity.strip().toLowerCase(Locale.ROOT);
         if (LINT_SEVERITIES.contains(v) && !v.equals(LINT_SEVERITIES.get(0))) {
             map.put(c, v);
         }
@@ -3388,11 +3392,11 @@ public class Settings {
             return true;
         }
         String u = url.strip();
-        if (!u.toLowerCase(java.util.Locale.ROOT).startsWith("https://")) {
+        if (!u.toLowerCase(Locale.ROOT).startsWith("https://")) {
             return false;
         }
         try {
-            String host = java.net.URI.create(u).getHost();
+            String host = URI.create(u).getHost();
             return host != null && !host.isBlank();
         } catch (IllegalArgumentException notAUri) {
             return false;
@@ -3746,24 +3750,23 @@ public class Settings {
         this.encryptionLanguageServers = encryptionLanguageServers;
     }
 
-    public java.util.List<String> getEncryptionRecentRecipients() {
-        return encryptionRecentRecipients == null ? java.util.List.of() : encryptionRecentRecipients;
+    public List<String> getEncryptionRecentRecipients() {
+        return encryptionRecentRecipients == null ? List.of() : encryptionRecentRecipients;
     }
 
-    public void setEncryptionRecentRecipients(java.util.List<String> recent) {
-        this.encryptionRecentRecipients =
-                recent == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(recent);
+    public void setEncryptionRecentRecipients(List<String> recent) {
+        this.encryptionRecentRecipients = recent == null ? new ArrayList<>() : new ArrayList<>(recent);
     }
 
     /** Puts {@code used} first in the recent-recipients list, keeping at most 20. */
-    public void rememberEncryptionRecipients(java.util.List<String> used) {
-        java.util.List<String> next = new java.util.ArrayList<>(used);
+    public void rememberEncryptionRecipients(List<String> used) {
+        List<String> next = new ArrayList<>(used);
         for (String id : getEncryptionRecentRecipients()) {
             if (!next.contains(id)) {
                 next.add(id);
             }
         }
-        encryptionRecentRecipients = new java.util.ArrayList<>(next.subList(0, Math.min(20, next.size())));
+        encryptionRecentRecipients = new ArrayList<>(next.subList(0, Math.min(20, next.size())));
     }
 
     public boolean isRipgrepSearch() {
@@ -3874,12 +3877,11 @@ public class Settings {
     }
 
     public String getDebugPythonTemplates() {
-        return com.editora.dap.PythonTemplates.Mode.of(debugPythonTemplates).setting();
+        return PythonTemplates.Mode.of(debugPythonTemplates).setting();
     }
 
     public void setDebugPythonTemplates(String mode) {
-        this.debugPythonTemplates =
-                com.editora.dap.PythonTemplates.Mode.of(mode).setting();
+        this.debugPythonTemplates = PythonTemplates.Mode.of(mode).setting();
     }
 
     public int getDebugEvaluationTimeLimit() {
@@ -3901,20 +3903,20 @@ public class Settings {
         this.debugStepTiming = debugStepTiming;
     }
 
-    public java.util.List<com.editora.dap.TypeRenderer> getDebugTypeRenderers() {
-        return debugTypeRenderers == null ? java.util.List.of() : debugTypeRenderers;
+    public List<TypeRenderer> getDebugTypeRenderers() {
+        return debugTypeRenderers == null ? List.of() : debugTypeRenderers;
     }
 
-    public void setDebugTypeRenderers(java.util.List<com.editora.dap.TypeRenderer> debugTypeRenderers) {
-        this.debugTypeRenderers = debugTypeRenderers == null ? new java.util.ArrayList<>() : debugTypeRenderers;
+    public void setDebugTypeRenderers(List<TypeRenderer> debugTypeRenderers) {
+        this.debugTypeRenderers = debugTypeRenderers == null ? new ArrayList<>() : debugTypeRenderers;
     }
 
-    public java.util.List<com.editora.dap.StepFilter> getDebugStepFilterList() {
-        return debugStepFilterList == null ? java.util.List.of() : debugStepFilterList;
+    public List<StepFilter> getDebugStepFilterList() {
+        return debugStepFilterList == null ? List.of() : debugStepFilterList;
     }
 
-    public void setDebugStepFilterList(java.util.List<com.editora.dap.StepFilter> debugStepFilterList) {
-        this.debugStepFilterList = debugStepFilterList == null ? new java.util.ArrayList<>() : debugStepFilterList;
+    public void setDebugStepFilterList(List<StepFilter> debugStepFilterList) {
+        this.debugStepFilterList = debugStepFilterList == null ? new ArrayList<>() : debugStepFilterList;
     }
 
     public boolean isDebugPythonSubprocesses() {
@@ -4097,14 +4099,13 @@ public class Settings {
         this.terminalTheme = terminalTheme == null ? "" : terminalTheme.strip();
     }
 
-    public java.util.List<String> getTerminalIdeCommands() {
+    public List<String> getTerminalIdeCommands() {
         return terminalIdeCommands == null ? DEFAULT_TERMINAL_IDE_COMMANDS : terminalIdeCommands;
     }
 
-    public void setTerminalIdeCommands(java.util.List<String> terminalIdeCommands) {
-        this.terminalIdeCommands = terminalIdeCommands == null
-                ? new java.util.ArrayList<>()
-                : new java.util.ArrayList<>(terminalIdeCommands);
+    public void setTerminalIdeCommands(List<String> terminalIdeCommands) {
+        this.terminalIdeCommands =
+                terminalIdeCommands == null ? new ArrayList<>() : new ArrayList<>(terminalIdeCommands);
     }
 
     public String getJavaDebugPluginPath() {
@@ -4466,8 +4467,7 @@ public class Settings {
     public static final int BASH_BACKGROUND_ANALYSIS_MAX = 100_000;
 
     /** The shfmt dialects bash-language-server accepts. */
-    public static final java.util.List<String> BASH_SHFMT_DIALECTS =
-            java.util.List.of("auto", "bash", "posix", "mksh", "bats");
+    public static final List<String> BASH_SHFMT_DIALECTS = List.of("auto", "bash", "posix", "mksh", "bats");
 
     public String getBashShellcheckPath() {
         return bashShellcheckPath == null ? "" : bashShellcheckPath;
@@ -5013,13 +5013,12 @@ public class Settings {
         this.javaSourcesOffered = javaSourcesOffered;
     }
 
-    public static final java.util.List<String> XML_SCHEMA_DOWNLOADS = java.util.List.of("never", "trusted", "always");
-    public static final java.util.List<String> XML_NO_GRAMMAR = java.util.List.of("ignore", "hint", "warning");
-    public static final java.util.List<String> XML_SPLIT_ATTRIBUTES =
-            java.util.List.of("preserve", "splitNewLine", "alignWithFirstAttr");
-    public static final java.util.List<String> XML_EMPTY_ELEMENTS = java.util.List.of("ignore", "collapse", "expand");
+    public static final List<String> XML_SCHEMA_DOWNLOADS = List.of("never", "trusted", "always");
+    public static final List<String> XML_NO_GRAMMAR = List.of("ignore", "hint", "warning");
+    public static final List<String> XML_SPLIT_ATTRIBUTES = List.of("preserve", "splitNewLine", "alignWithFirstAttr");
+    public static final List<String> XML_EMPTY_ELEMENTS = List.of("ignore", "collapse", "expand");
     /** vscode-xml's {@code xml.format.preserveSpace}: XSLT text output and DocBook/HTML verbatim elements. */
-    public static final java.util.List<String> XML_PRESERVE_SPACE_DEFAULT = java.util.List.of(
+    public static final List<String> XML_PRESERVE_SPACE_DEFAULT = List.of(
             "xsl:text",
             "xsl:comment",
             "xsl:processing-instruction",
@@ -5031,7 +5030,7 @@ public class Settings {
             "xd:pre");
 
     /** VS Code's {@code html.format.wrapAttributes} values, its default first. */
-    public static final java.util.List<String> HTML_WRAP_ATTRIBUTES = java.util.List.of(
+    public static final List<String> HTML_WRAP_ATTRIBUTES = List.of(
             "auto",
             "force",
             "force-aligned",
@@ -5040,8 +5039,7 @@ public class Settings {
             "preserve",
             "preserve-aligned");
     /** VS Code's {@code html.completion.attributeDefaultValue} values, its default first. */
-    public static final java.util.List<String> HTML_ATTRIBUTE_QUOTES =
-            java.util.List.of("doublequotes", "singlequotes", "empty");
+    public static final List<String> HTML_ATTRIBUTE_QUOTES = List.of("doublequotes", "singlequotes", "empty");
 
     public static final int HTML_WRAP_LINE_LENGTH_DEFAULT = 120;
     public static final int HTML_WRAP_LINE_LENGTH_MAX = 10_000;
@@ -5050,7 +5048,7 @@ public class Settings {
 
     /** A list of element names as the HTML server reads it: comma-separated, no blanks, no repeats. */
     public static String normalizeTagList(@Nullable String names) {
-        java.util.LinkedHashSet<String> kept = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> kept = new LinkedHashSet<>();
         if (names != null) {
             for (String n : names.split("[,;\\s]+")) {
                 if (!n.isBlank()) {
@@ -5064,7 +5062,7 @@ public class Settings {
     public static final int XML_SYMBOL_LIMIT_DEFAULT = 5_000;
     public static final int XML_SYMBOL_LIMIT_MAX = 1_000_000;
 
-    private static String oneOf(@Nullable String value, java.util.List<String> allowed) {
+    private static String oneOf(@Nullable String value, List<String> allowed) {
         return value != null && allowed.contains(value) ? value : allowed.get(0);
     }
 
@@ -5086,12 +5084,12 @@ public class Settings {
         this.xmlNoGrammar = oneOf(severity, XML_NO_GRAMMAR);
     }
 
-    public java.util.List<String> getXmlCatalogs() {
-        return xmlCatalogs == null ? java.util.List.of() : xmlCatalogs;
+    public List<String> getXmlCatalogs() {
+        return xmlCatalogs == null ? List.of() : xmlCatalogs;
     }
 
     public void setXmlCatalogs(java.util.@Nullable List<String> catalogs) {
-        this.xmlCatalogs = new java.util.ArrayList<>();
+        this.xmlCatalogs = new ArrayList<>();
         if (catalogs != null) {
             catalogs.stream()
                     .filter(c -> c != null && !c.isBlank())
@@ -5100,12 +5098,12 @@ public class Settings {
         }
     }
 
-    public java.util.Map<String, String> getXmlFileAssociations() {
-        return xmlFileAssociations == null ? java.util.Map.of() : xmlFileAssociations;
+    public Map<String, String> getXmlFileAssociations() {
+        return xmlFileAssociations == null ? Map.of() : xmlFileAssociations;
     }
 
     public void setXmlFileAssociations(java.util.@Nullable Map<String, String> associations) {
-        this.xmlFileAssociations = new java.util.LinkedHashMap<>();
+        this.xmlFileAssociations = new LinkedHashMap<>();
         if (associations != null) {
             associations.forEach((pattern, schema) -> {
                 if (pattern != null && !pattern.isBlank() && schema != null && !schema.isBlank()) {
@@ -5123,20 +5121,20 @@ public class Settings {
         this.xmlFormatWrap = wrap;
     }
 
-    public java.util.List<String> getXmlFormatPreserveSpace() {
+    public List<String> getXmlFormatPreserveSpace() {
         return xmlFormatPreserveSpace == null ? XML_PRESERVE_SPACE_DEFAULT : xmlFormatPreserveSpace;
     }
 
     /** Element names; blanks are dropped and duplicates kept once. */
     public void setXmlFormatPreserveSpace(java.util.@Nullable List<String> names) {
-        java.util.LinkedHashSet<String> kept = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> kept = new LinkedHashSet<>();
         if (names != null) {
             names.stream()
                     .filter(n -> n != null && !n.isBlank())
                     .map(String::strip)
                     .forEach(kept::add);
         }
-        this.xmlFormatPreserveSpace = new java.util.ArrayList<>(kept);
+        this.xmlFormatPreserveSpace = new ArrayList<>(kept);
     }
 
     public String getXmlFormatSplitAttributes() {
@@ -5257,11 +5255,11 @@ public class Settings {
     }
 
     /** The orientations a text PDF can have, default first. */
-    public static final java.util.List<String> PDF_ORIENTATIONS = java.util.List.of("portrait", "landscape");
+    public static final List<String> PDF_ORIENTATIONS = List.of("portrait", "landscape");
     /** The margin presets of a text PDF, default first. */
-    public static final java.util.List<String> PDF_MARGINS = java.util.List.of("normal", "narrow", "wide");
+    public static final List<String> PDF_MARGINS = List.of("normal", "narrow", "wide");
     /** The point sizes offered for the source-text PDF. */
-    public static final java.util.List<Integer> PDF_CODE_FONT_SIZES = java.util.List.of(7, 8, 9, 10, 11, 12);
+    public static final List<Integer> PDF_CODE_FONT_SIZES = List.of(7, 8, 9, 10, 11, 12);
 
     public static final int DEFAULT_PDF_CODE_FONT_SIZE = 9;
 
@@ -5298,8 +5296,8 @@ public class Settings {
     }
 
     /** {@code value} in the spelling of {@code allowed} when it is one of them, else the first (the default). */
-    private static String oneOf(java.util.List<String> allowed, String value) {
-        String v = value == null ? "" : value.strip().toLowerCase(java.util.Locale.ROOT);
+    private static String oneOf(List<String> allowed, String value) {
+        String v = value == null ? "" : value.strip().toLowerCase(Locale.ROOT);
         return allowed.contains(v) ? v : allowed.get(0);
     }
 

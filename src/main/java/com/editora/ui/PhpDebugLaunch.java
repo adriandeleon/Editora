@@ -1,5 +1,9 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -8,6 +12,8 @@ import java.util.Map;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.ScriptLaunch;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.BlockingSites;
+import com.editora.process.ProcessRunner;
 import com.editora.run.PhpApps;
 import com.editora.run.PhpUnitTests;
 import org.jspecify.annotations.Nullable;
@@ -35,8 +41,8 @@ final class PhpDebugLaunch {
                 Files::isRegularFile,
                 PhpDebugLaunch::firstLine,
                 tool -> {
-                    Path p = Path.of(com.editora.process.ProcessRunner.resolveExecutable(List.of(tool))
-                            .getFirst());
+                    Path p = Path.of(
+                            ProcessRunner.resolveExecutable(List.of(tool)).getFirst());
                     return p.isAbsolute() && Files.isRegularFile(p) ? p : null;
                 },
                 PhpDebugLaunch::portFree);
@@ -46,16 +52,16 @@ final class PhpDebugLaunch {
     static @Nullable String firstLine(Path file) {
         try (var lines = Files.lines(file)) {
             return lines.findFirst().orElse("");
-        } catch (java.io.IOException | java.io.UncheckedIOException e) {
+        } catch (IOException | UncheckedIOException e) {
             return null;
         }
     }
 
     /** Whether nothing listens on {@code port} of this machine's loopback address. */
     static boolean portFree(int port) {
-        try (var socket = new java.net.ServerSocket(port, 1, java.net.InetAddress.getLoopbackAddress())) {
+        try (var socket = new ServerSocket(port, 1, InetAddress.getLoopbackAddress())) {
             return true;
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return false;
         }
     }
@@ -122,7 +128,7 @@ final class PhpDebugLaunch {
         d.planOffFx(
                 "debug-php-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("PhpApps.plan");
+                    BlockingSites.enter("PhpApps.plan");
                     return PhpApps.plan(file, text, args, filter, top, "php", lookups());
                 },
                 a -> {

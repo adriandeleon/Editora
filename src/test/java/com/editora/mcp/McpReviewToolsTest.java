@@ -1,6 +1,7 @@
 package com.editora.mcp;
 
 import java.util.List;
+import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -121,7 +122,7 @@ class McpReviewToolsTest {
                 tools.readResourceResult(McpTools.REVIEWS_URI)
                         .at("/contents/0/text")
                         .asText());
-        assertEquals("[]", tools.resourceStamp(McpTools.REVIEWS_URI, java.util.Map.of()));
+        assertEquals("[]", tools.resourceStamp(McpTools.REVIEWS_URI, Map.of()));
     }
 
     @Test
@@ -131,9 +132,9 @@ class McpReviewToolsTest {
                 .at("/contents/0/text")
                 .asText();
         assertTrue(text.contains("\"t1\""), text);
-        String before = tools.resourceStamp(McpTools.REVIEWS_URI, java.util.Map.of());
+        String before = tools.resourceStamp(McpTools.REVIEWS_URI, Map.of());
         bridge.reviews = List.of();
-        assertFalse(before.equals(tools.resourceStamp(McpTools.REVIEWS_URI, java.util.Map.of())), "a change is seen");
+        assertFalse(before.equals(tools.resourceStamp(McpTools.REVIEWS_URI, Map.of())), "a change is seen");
         assertEquals("Agent", McpTools.agentName(null));
         assertEquals(
                 "x".repeat(64),

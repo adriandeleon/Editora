@@ -3,12 +3,15 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+import java.util.zip.ZipFile;
 
 import javafx.scene.control.DialogPane;
 import javafx.stage.Window;
 
+import com.editora.ai.AiProvider;
 import com.editora.command.CommandRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -64,14 +67,13 @@ class ConfigExportFxTest {
     @Test
     void anExportNeverCarriesTheAiApiKeys() throws Exception {
         fx = FxWindowFixture.create();
-        FxTestSupport.runOnFx(() ->
-                fx.shared.getSettings().setApiKeyFor(com.editora.ai.AiProvider.ANTHROPIC, "sk-ant-FAKE-BILLABLE"));
+        FxTestSupport.runOnFx(() -> fx.shared.getSettings().setApiKeyFor(AiProvider.ANTHROPIC, "sk-ant-FAKE-BILLABLE"));
         CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
         FxTestSupport.runOnFx(() -> assertTrue(registry.run("config.export")));
         Path zip = awaitOnlyFile(fx.exportDir);
         awaitDialog(tr("dialog.exportConfig.done"));
         String settings;
-        try (var zf = new java.util.zip.ZipFile(zip.toFile())) {
+        try (var zf = new ZipFile(zip.toFile())) {
             settings =
                     new String(zf.getInputStream(zf.getEntry("settings.json")).readAllBytes());
             assertTrue(zf.stream().noneMatch(e -> e.getName().startsWith("keys/")));
@@ -80,7 +82,7 @@ class ConfigExportFxTest {
         assertTrue(!settings.contains("FAKE-BILLABLE"), "the key never reaches the zip");
         assertEquals(
                 "sk-ant-FAKE-BILLABLE",
-                fx.shared.getSettings().getApiKeyFor(com.editora.ai.AiProvider.ANTHROPIC),
+                fx.shared.getSettings().getApiKeyFor(AiProvider.ANTHROPIC),
                 "and stays in Editora");
     }
 
@@ -96,7 +98,7 @@ class ConfigExportFxTest {
 
     /** The one file the background export wrote to {@code dir}. */
     private static Path awaitOnlyFile(Path dir) throws Exception {
-        List<Path> all = new java.util.ArrayList<>();
+        List<Path> all = new ArrayList<>();
         EventuallyFx.until("an export to appear in " + dir, Duration.ofSeconds(30), () -> {
             try (Stream<Path> files = Files.list(dir)) {
                 all.clear();

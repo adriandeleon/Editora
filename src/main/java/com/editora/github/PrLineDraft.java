@@ -1,5 +1,7 @@
 package com.editora.github;
 
+import java.util.UUID;
+
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,7 +27,7 @@ public record PrLineDraft(String id, String path, boolean left, int startLine, i
 
     /** A draft with a fresh id. */
     public static PrLineDraft create(String path, boolean left, int startLine, int line, String body) {
-        return new PrLineDraft(java.util.UUID.randomUUID().toString(), path, left, startLine, line, body);
+        return new PrLineDraft(UUID.randomUUID().toString(), path, left, startLine, line, body);
     }
 
     /** This draft with a new body. */

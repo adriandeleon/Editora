@@ -3,13 +3,20 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tab;
 import javafx.scene.input.Clipboard;
 
+import com.editora.diff.DiffModels;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitOutputDiffs;
 import com.editora.git.GitService;
@@ -80,7 +87,7 @@ class DiffRefCommandsFxTest {
             DiffCoordinator diff = diff(w);
             w.open(f.file());
 
-            for (java.util.function.Consumer<Path> command : List.<java.util.function.Consumer<Path>>of(
+            for (Consumer<Path> command : List.<Consumer<Path>>of(
                     diff::diffPathVsHead, diff::diffPathVsCommit, diff::diffPathVsBranch, diff::diffPathVsTag)) {
                 w.clearStatus();
                 FxTestSupport.runOnFx(() -> command.accept(null));
@@ -211,7 +218,7 @@ class DiffRefCommandsFxTest {
             FxTestSupport.runOnFx(() -> diff.diffPathVsTag(f.file()));
             OverlayTestKit.await(
                     async, "the no-tags message", () -> w.messages().contains(tr("status.diff.noTags")));
-            List<String> picked = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<String> picked = new CopyOnWriteArrayList<>();
             FxTestSupport.runOnFx(() -> diff.pickTag(root, "Pick a tag", picked::add));
             OverlayTestKit.await(
                     async, "the tag command's message", () -> w.messages().contains(tr("status.git.noTags")));
@@ -537,12 +544,12 @@ class DiffRefCommandsFxTest {
 
     private static int leftLineOfFirstChange(DiffViewerPane pane) throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            com.editora.diff.DiffModels.DiffModel model = FxTestSupport.field(pane, "model");
+            DiffModels.DiffModel model = FxTestSupport.field(pane, "model");
             return model.rows().get(model.changeBlockStarts().get(0)).leftLine();
         });
     }
 
-    private static javafx.scene.control.Tab tabOf(GitFeatureFx w, Object content) {
+    private static Tab tabOf(GitFeatureFx w, Object content) {
         return w.area.tabs().stream()
                 .filter(tab -> tab.getUserData() == content)
                 .findFirst()
@@ -565,7 +572,7 @@ class DiffRefCommandsFxTest {
     /** Waits for a tab of {@code type} that was not there when the call was made to become the selected one. */
     private static Object awaitContent(AsyncTestScope async, GitFeatureFx w, Class<?> type) throws Exception {
         Callable<Boolean> shown = () -> {
-            javafx.scene.control.Tab tab = w.area.selectedTab();
+            Tab tab = w.area.selectedTab();
             return tab != null && type.isInstance(tab.getUserData()) && SEEN.add(tab.getUserData());
         };
         OverlayTestKit.await(async, "a " + type.getSimpleName() + " tab", shown);
@@ -573,6 +580,5 @@ class DiffRefCommandsFxTest {
     }
 
     /** Tab contents already handed to a test, so the next wait is for a new tab; weak, so no window is kept alive. */
-    private static final java.util.Set<Object> SEEN =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private static final Set<Object> SEEN = Collections.newSetFromMap(new WeakHashMap<>());
 }

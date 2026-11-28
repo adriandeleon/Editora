@@ -5,9 +5,17 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
@@ -15,8 +23,19 @@ import java.util.regex.Pattern;
 
 import javafx.application.Platform;
 
+import com.editora.config.PathDisplay;
+import com.editora.index.DeclarationScanner;
+import com.editora.index.JsLocals;
+import com.editora.index.Symbol;
+import com.editora.lsp.JavadocSkip;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.search.ProjectFileList;
+import com.editora.search.ProjectWalk;
 import com.editora.text.LanguageRegistry;
+import com.editora.text.LspDiagnostic;
+import com.editora.text.SemanticToken;
+import org.eclipse.lsp4j.ServerCapabilities;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -67,13 +86,8 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
         this(
                 lsp,
                 files,
-                new java.util.concurrent.ThreadPoolExecutor( // one thread, gone when idle: nothing to shut down
-                        0,
-                        1,
-                        30,
-                        java.util.concurrent.TimeUnit.SECONDS,
-                        new java.util.concurrent.LinkedBlockingQueue<>(),
-                        runnable -> {
+                new ThreadPoolExecutor( // one thread, gone when idle: nothing to shut down
+                        0, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), runnable -> {
                             Thread thread = new Thread(runnable, "project-map-links");
                             thread.setDaemon(true);
                             return thread;
@@ -104,9 +118,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
                 if (text == null) {
                     unreadable.accept(MapCardLinks.Answer.none(
                             MapCardLinks.Via.NAME,
-                            tr(
-                                    "project.map.links.unreadable",
-                                    com.editora.config.PathDisplay.fileName(request.file()))));
+                            tr("project.map.links.unreadable", PathDisplay.fileName(request.file()))));
                 } else {
                     then.accept(text);
                 }
@@ -185,8 +197,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
      * for it. FX thread.
      */
     @Override
-    public @Nullable Runnable watchProblems(
-            Path file, String text, Consumer<List<com.editora.text.LspDiagnostic>> problems) {
+    public @Nullable Runnable watchProblems(Path file, String text, Consumer<List<LspDiagnostic>> problems) {
         LspManager servers = lsp;
         Runnable loan = servers == null ? null : lend(servers, file, text);
         if (servers == null || loan == null) {
@@ -200,10 +211,9 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
         };
     }
 
-    /** Semantic tokens of a file a card lent to its running server (round 2); none when no server holds it. */
+    /** Semantic tokens of a file a card lent to its running server; none when no server holds it. */
     @Override
-    public void semanticTokens(
-            Path file, int lineCount, int lastLineLength, Consumer<List<com.editora.text.SemanticToken>> tokens) {
+    public void semanticTokens(Path file, int lineCount, int lastLineLength, Consumer<List<SemanticToken>> tokens) {
         LspManager servers = lsp;
         if (servers == null || !servers.isManaged(file) || !servers.supportsSemanticTokens(file)) {
             tokens.accept(List.of());
@@ -212,7 +222,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
         servers.requestSemanticTokens(file, 0, Math.max(0, lineCount - 1), lineCount, lastLineLength, tokens);
     }
 
-    /** Inlay hints of a file a card lent to its running server (round 2); none when no server holds it. */
+    /** Inlay hints of a file a card lent to its running server; none when no server holds it. */
     @Override
     public void inlayHints(
             Path file,
@@ -239,7 +249,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
     public void usages(
             Path file,
             List<MapUsageCounts.Declaration> declarations,
-            java.util.function.BooleanSupplier wanted,
+            BooleanSupplier wanted,
             Consumer<java.util.@Nullable Map<Integer, Integer>> answer) {
         MapCardLinks.Request read = new MapCardLinks.Request(MapCardLinks.Kind.REFERENCES, file, 0, -1, null, null);
         withText(read, unreadable -> answer.accept(null), text -> {
@@ -262,7 +272,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
                 List<MapUsageCounts.Declaration> counted = declarations.size() > MapUsageCounts.MAX_COUNTED
                         ? declarations.subList(0, MapUsageCounts.MAX_COUNTED)
                         : declarations;
-                countReferences(servers, file, text, counted, 0, new java.util.HashMap<>(), wanted, loan, answer);
+                countReferences(servers, file, text, counted, 0, new HashMap<>(), wanted, loan, answer);
             } else {
                 loan.run();
                 answer.accept(null);
@@ -282,8 +292,8 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
             String text,
             List<MapUsageCounts.Declaration> declarations,
             int index,
-            java.util.Map<Integer, Integer> counts,
-            java.util.function.BooleanSupplier wanted,
+            Map<Integer, Integer> counts,
+            BooleanSupplier wanted,
             Runnable loan,
             Consumer<java.util.@Nullable Map<Integer, Integer>> answer) {
         if (!wanted.getAsBoolean()) {
@@ -337,7 +347,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
         String language = languageOf(request.file());
         boolean matchable = byNameKinds(at.kind());
         // A server that fails or times out is not taken to mean "nothing there": the name is matched instead, and
-        // the status says the server did not answer (review 4, C6). What only a server can answer says so.
+        // the status says the server did not answer. What only a server can answer says so.
         Consumer<String> failed = why -> {
             if (matchable) {
                 byName(root, at, language, tr("project.map.links.serverFailedByName", why), answer);
@@ -496,7 +506,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
             int found,
             @Nullable String name,
             Consumer<MapCardLinks.Answer> answer) {
-        java.util.Map<String, List<Library>> byClass = new java.util.LinkedHashMap<>();
+        Map<String, List<Library>> byClass = new LinkedHashMap<>();
         for (Library place : library) {
             if (MapLibrarySources.showable(place.uri())
                     && (byClass.containsKey(place.uri()) || byClass.size() < MAX_LIBRARY_CLASSES)) {
@@ -526,7 +536,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
                 ui.execute(() -> {
                     if (written != null) {
                         for (Library place : places) {
-                            int line = com.editora.lsp.JavadocSkip.declarationLine(source, place.line());
+                            int line = JavadocSkip.declarationLine(source, place.line());
                             int column = line == place.line() ? place.column() : 0;
                             all.add(new MapCardLinks.Hit(written, line, column, place.count(), place.name()));
                         }
@@ -556,7 +566,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
     @Override
     public boolean offers(Path file, MapCardLinks.Kind kind) {
         LspManager servers = lsp;
-        org.eclipse.lsp4j.ServerCapabilities caps = servers == null ? null : servers.runningCapabilities(file);
+        ServerCapabilities caps = servers == null ? null : servers.runningCapabilities(file);
         if (servers != null && caps != null) {
             // Go to Super Method is jdtls's own command, not a capability it advertises.
             boolean answered =
@@ -566,20 +576,20 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
             }
         }
         // What the server does not answer is matched by name (see located), where the language has declarations.
-        return byNameKinds(kind) && com.editora.index.DeclarationScanner.supports(languageOf(file));
+        return byNameKinds(kind) && DeclarationScanner.supports(languageOf(file));
     }
 
     @Override
     public boolean documents(Path file) {
         LspManager servers = lsp;
-        org.eclipse.lsp4j.ServerCapabilities caps = servers == null ? null : servers.runningCapabilities(file);
+        ServerCapabilities caps = servers == null ? null : servers.runningCapabilities(file);
         return caps != null && on(caps.getHoverProvider());
     }
 
     @Override
     public boolean editorOffers(Path file, String commandId) {
         LspManager servers = lsp;
-        org.eclipse.lsp4j.ServerCapabilities caps = servers == null ? null : servers.runningCapabilities(file);
+        ServerCapabilities caps = servers == null ? null : servers.runningCapabilities(file);
         if (caps != null) {
             return switch (commandId) {
                 case "lsp.findReferences" -> on(caps.getReferencesProvider());
@@ -592,16 +602,14 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
         // No server runs for it yet: the editor starts its language's own, if it has one; Go to Definition and
         // Find References also have the index for a language with declarations.
         String language = languageOf(file);
-        boolean server = servers != null
-                && servers.isEnabled()
-                && com.editora.lsp.LspServerRegistry.serverIdFor(language) != null;
+        boolean server = servers != null && servers.isEnabled() && LspServerRegistry.serverIdFor(language) != null;
         boolean byName = ("lsp.gotoDefinition".equals(commandId) || "lsp.findReferences".equals(commandId))
-                && com.editora.index.DeclarationScanner.supports(language);
+                && DeclarationScanner.supports(language);
         return server || byName;
     }
 
     /** Whether a server of {@code caps} answers {@code kind} (a definition: every server does). Pure. */
-    static boolean provides(org.eclipse.lsp4j.ServerCapabilities caps, MapCardLinks.Kind kind) {
+    static boolean provides(ServerCapabilities caps, MapCardLinks.Kind kind) {
         return switch (kind) {
             case REFERENCES -> on(caps.getReferencesProvider());
             case CALLERS, CALLEES -> on(caps.getCallHierarchyProvider());
@@ -647,12 +655,12 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
     MapCardLinks.Answer declarations(Path root, MapCardLinks.Request at, String language, @Nullable String note) {
         String name = at.name() == null ? "" : at.name();
         String text = at.text();
-        if (name.isBlank() || !com.editora.index.DeclarationScanner.supports(language)) {
+        if (name.isBlank() || !DeclarationScanner.supports(language)) {
             return MapCardLinks.Answer.none(MapCardLinks.Via.NAME, note, name.isBlank() ? null : name);
         }
         if (text != null) {
             int offset = offsetOf(text, at.line(), at.column());
-            int local = com.editora.index.JsLocals.declarationOf(text, offset, name, language);
+            int local = JsLocals.declarationOf(text, offset, name, language);
             if (local >= 0) {
                 int[] place = placeOf(text, local);
                 return new MapCardLinks.Answer(
@@ -662,8 +670,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
                         note,
                         name);
             }
-            com.editora.index.Symbol own = IndexCoordinator.nearestDeclaration(
-                    com.editora.index.DeclarationScanner.scan(text, language), name, at.line());
+            Symbol own = IndexCoordinator.nearestDeclaration(DeclarationScanner.scan(text, language), name, at.line());
             if (own != null) {
                 return new MapCardLinks.Answer(
                         List.of(new MapCardLinks.Hit(at.file(), own.line(), own.column(), 1, name)),
@@ -673,7 +680,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
                         name);
             }
         }
-        com.editora.search.ProjectFileList.Snapshot listed = files.snapshot(root);
+        ProjectFileList.Snapshot listed = files.snapshot(root);
         if (listed == null) {
             return MapCardLinks.Answer.none(MapCardLinks.Via.NAME, note, name);
         }
@@ -694,7 +701,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
             if (body == null || body.indexOf(name) < 0) {
                 continue;
             }
-            for (com.editora.index.Symbol symbol : com.editora.index.DeclarationScanner.scan(body, language)) {
+            for (Symbol symbol : DeclarationScanner.scan(body, language)) {
                 if (symbol.name().equals(name) && hits.size() < MAX_HITS) {
                     hits.add(new MapCardLinks.Hit(file, symbol.line(), symbol.column(), 1, name));
                 }
@@ -736,11 +743,11 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
     /**
      * The name match itself, the files nearest {@code near} (the asked file) read first — its own folder, then its
      * module's, then the rest, tests after the code — so that a popular name's capped answer is the code around the
-     * declaration rather than whatever the list met first (review 4, C9). Blocking.
+     * declaration rather than whatever the list met first. Blocking.
      */
     MapCardLinks.Answer scan(
             Path root, String name, String language, boolean calls, @Nullable String note, @Nullable Path near) {
-        com.editora.search.ProjectFileList.Snapshot listed = files.snapshot(root);
+        ProjectFileList.Snapshot listed = files.snapshot(root);
         if (listed == null || name.isBlank()) {
             return MapCardLinks.Answer.none(MapCardLinks.Via.NAME, note, name.isBlank() ? null : name);
         }
@@ -780,7 +787,7 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
         if (near == null || !near.startsWith(root)) {
             return ofLanguage;
         }
-        String nearRelative = com.editora.search.ProjectWalk.relativize(root, near);
+        String nearRelative = ProjectWalk.relativize(root, near);
         String[] nearFolders = folders(nearRelative);
         boolean fromTest = MapCardLinks.linksLooksLikeTest(nearRelative);
         record Ranked(String relative, int test, int shared) {}
@@ -793,8 +800,8 @@ final class ProjectMapLinkSearch implements MapCardLinks.Source {
             }
             ranked.add(new Ranked(relative, !fromTest && MapCardLinks.linksLooksLikeTest(relative) ? 1 : 0, shared));
         }
-        ranked.sort(java.util.Comparator.comparingInt(Ranked::test)
-                .thenComparing(java.util.Comparator.comparingInt(Ranked::shared).reversed()));
+        ranked.sort(Comparator.comparingInt(Ranked::test)
+                .thenComparing(Comparator.comparingInt(Ranked::shared).reversed()));
         return ranked.stream().map(Ranked::relative).toList();
     }
 

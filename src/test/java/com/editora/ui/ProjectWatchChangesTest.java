@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 
+import com.editora.search.GitignoreFilter;
 import com.editora.ui.ProjectPanel.FsChange;
 import com.editora.ui.ProjectPanel.FsKind;
 import org.junit.jupiter.api.Test;
@@ -155,7 +156,7 @@ class ProjectWatchChangesTest {
     @Test
     void changesWhollyInGitignoredPathsLeaveGitAlone() {
         Path root = Path.of("/proj").toAbsolutePath();
-        com.editora.search.GitignoreFilter ignore = com.editora.search.GitignoreFilter.parse("target/\n*.log\n");
+        GitignoreFilter ignore = GitignoreFilter.parse("target/\n*.log\n");
         List<FsChange> build = List.of(
                 new FsChange(root.resolve("target/classes/A.class"), FsKind.CREATED),
                 new FsChange(root.resolve("target/surefire/x.txt"), FsKind.DELETED),
@@ -172,7 +173,7 @@ class ProjectWatchChangesTest {
                 "the rules themselves count");
         assertTrue(ProjectWatchChanges.mayChangeGitStatus(build, false, root, ignore), "an incomplete batch counts");
         assertTrue(
-                ProjectWatchChanges.mayChangeGitStatus(build, true, root, com.editora.search.GitignoreFilter.NONE),
+                ProjectWatchChanges.mayChangeGitStatus(build, true, root, GitignoreFilter.NONE),
                 "with no rules read, everything counts");
         assertTrue(
                 ProjectWatchChanges.mayChangeGitStatus(

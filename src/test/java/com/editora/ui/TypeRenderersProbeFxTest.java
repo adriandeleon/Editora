@@ -3,19 +3,24 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.TypeRenderer;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
+import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -40,7 +45,7 @@ class TypeRenderersProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static final Path HOME = Path.of(System.getProperty("user.home"));
@@ -114,8 +119,7 @@ class TypeRenderersProbeFxTest {
     void go(@TempDir Path dir) throws Exception {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
         assumeTrue(DapManager.locateExternal(DebugLanguages.GO, "") != null, "needs Delve (dlv)");
-        String go = com.editora.process.ProcessRunner.resolveExecutable(List.of("go"))
-                .getFirst();
+        String go = ProcessRunner.resolveExecutable(List.of("go")).getFirst();
         assumeTrue(Path.of(go).isAbsolute(), "needs go on the PATH");
         Path root = Files.createDirectory(dir.resolve("shop")).toRealPath();
         Files.writeString(root.resolve("go.mod"), "module example.com/shop\n\ngo 1.22\n");
@@ -154,16 +158,10 @@ class TypeRenderersProbeFxTest {
      * owner child, its raw view), {@code items}' first element (named {@code first}) and a watch of {@code total}.
      */
     private static void probe(
-            Path dir,
-            Path file,
-            String language,
-            int line,
-            TypeRenderer r,
-            String first,
-            java.util.function.Consumer<com.editora.config.Settings> settings)
+            Path dir, Path file, String language, int line, TypeRenderer r, String first, Consumer<Settings> settings)
             throws Exception {
         FxWindowFixture fx = window(dir, file, st -> {
-            st.setDebugTypeRenderers(new java.util.ArrayList<>(List.of(r)));
+            st.setDebugTypeRenderers(new ArrayList<>(List.of(r)));
             settings.accept(st);
         });
         try {
@@ -283,8 +281,7 @@ class TypeRenderersProbeFxTest {
                 .orElse(null);
     }
 
-    private static FxWindowFixture window(
-            Path dir, Path file, java.util.function.Consumer<com.editora.config.Settings> settings) throws Exception {
+    private static FxWindowFixture window(Path dir, Path file, Consumer<Settings> settings) throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();

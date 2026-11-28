@@ -1,11 +1,13 @@
 package com.editora.install;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
+import com.editora.run.ProgramArgs;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -23,7 +25,7 @@ class MavenServerInstallTest {
     void theClasspathFolderIsReadOffTheStoredCommand() {
         Path dir = tmp.resolve("plugins/lsp/maven");
         String cmd = InstallCatalog.jvmClasspathCommand(dir, InstallCatalog.LEMMINX_MAIN_CLASS);
-        List<String> argv = com.editora.run.ProgramArgs.commandLine(cmd);
+        List<String> argv = ProgramArgs.commandLine(cmd);
         assertEquals(Optional.of(dir), MavenServerInstall.classpathDir(argv));
         assertEquals(
                 Optional.of(Path.of("C:\\Users\\me\\.editora\\plugins\\lsp\\maven")),
@@ -42,8 +44,8 @@ class MavenServerInstallTest {
     void aDriveLetterIsNotAClasspathSeparator() {
         assertFalse(MavenServerInstall.severalEntries("C:\\x\\*"));
         assertFalse(MavenServerInstall.severalEntries("/x/*"));
-        assertTrue(MavenServerInstall.severalEntries("/x/*" + java.io.File.pathSeparator + "/y/*"));
-        assertTrue(MavenServerInstall.severalEntries("C:\\x\\*" + java.io.File.pathSeparator + "D:\\y\\*"));
+        assertTrue(MavenServerInstall.severalEntries("/x/*" + File.pathSeparator + "/y/*"));
+        assertTrue(MavenServerInstall.severalEntries("C:\\x\\*" + File.pathSeparator + "D:\\y\\*"));
     }
 
     @Test
@@ -58,8 +60,7 @@ class MavenServerInstallTest {
                 "one jar, not a wildcard folder");
         assertEquals(
                 Optional.empty(),
-                MavenServerInstall.classpathDir(
-                        List.of("java", "-cp", "/x/*" + java.io.File.pathSeparator + "/y/*", "Main")),
+                MavenServerInstall.classpathDir(List.of("java", "-cp", "/x/*" + File.pathSeparator + "/y/*", "Main")),
                 "two folders");
         assertEquals(List.of(), MavenServerInstall.missingJars(List.of("/home/me/bin/lemminx-maven.sh")));
     }
@@ -106,8 +107,8 @@ class MavenServerInstallTest {
                 MavenServerInstall.REQUIRED_JAR_PREFIXES.size(),
                 MavenServerInstall.missingJars(gone).size());
         assertFalse(MavenServerInstall.complete(gone));
-        List<String> argv = com.editora.run.ProgramArgs.commandLine(
-                InstallCatalog.jvmClasspathCommand(gone, InstallCatalog.LEMMINX_MAIN_CLASS));
+        List<String> argv =
+                ProgramArgs.commandLine(InstallCatalog.jvmClasspathCommand(gone, InstallCatalog.LEMMINX_MAIN_CLASS));
         assertEquals(
                 MavenServerInstall.REQUIRED_JAR_PREFIXES.size(),
                 MavenServerInstall.missingJars(argv).size());

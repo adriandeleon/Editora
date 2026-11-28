@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
+import javafx.geometry.Point2D;
 import javafx.scene.Scene;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.image.WritableImage;
@@ -13,6 +14,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
+import com.editora.git.GitRecentChanges;
 import com.editora.git.GitService;
 import com.editora.git.GitServiceRecentChangesTest;
 import org.junit.jupiter.api.AfterEach;
@@ -92,7 +94,7 @@ class ProjectMapActivityFxTest {
             assertTrue(activity.heatLevel(root.resolve("pkg"), true) > 0, "folders aggregate");
 
             String tip = tooltip(map, hot);
-            com.editora.git.GitRecentChanges.Stat stat = activity.stat(hot, false);
+            GitRecentChanges.Stat stat = activity.stat(hot, false);
             String when =
                     GitBlameCoordinator.relativeTimeLabel(stat.lastEpochSeconds(), System.currentTimeMillis() / 1000);
             assertTrue(tip.contains(tr("project.map.activity.commits", 6, "Grace Hopper", when)), tip);
@@ -263,7 +265,7 @@ class ProjectMapActivityFxTest {
     }
 
     private static Color at(Fixture map, WritableImage shot, double x, double y) {
-        javafx.geometry.Point2D scene = map.surface().localToScene(x, y);
+        Point2D scene = map.surface().localToScene(x, y);
         return shot.getPixelReader().getColor((int) Math.round(scene.getX()), (int) Math.round(scene.getY()));
     }
 

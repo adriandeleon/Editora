@@ -7,7 +7,9 @@ import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapTestSettings;
 import com.editora.editor.EditorBuffer;
+import com.editora.run.JvmTools;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -29,8 +31,7 @@ class ClojureRunDebugWindowFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        Assumptions.assumeTrue(
-                com.editora.run.JvmTools.locate("clojure") != null, "the Clojure CLI is not installed here");
+        Assumptions.assumeTrue(JvmTools.locate("clojure") != null, "the Clojure CLI is not installed here");
     }
 
     @TempDir
@@ -96,7 +97,7 @@ class ClojureRunDebugWindowFxTest {
             MainController c = fx.controller;
             DapManager manager = FxTestSupport.field(c, "dapManager");
             FxTestSupport.runOnFx(() -> fx.shared.getSettings().setDebugSupport(true));
-            FxTestSupport.runOnFx(() -> com.editora.dap.DapTestSettings.set(manager, "enabled", true));
+            FxTestSupport.runOnFx(() -> DapTestSettings.set(manager, "enabled", true));
             EditorBuffer b = open(c, core);
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(4)); // (println msg), inside greet
             CommandRegistry registry = FxTestSupport.field(c, "registry");

@@ -5,17 +5,22 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.collections.ListChangeListener;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Tab;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.stage.Window;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.TabContent;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
@@ -84,7 +89,7 @@ public class Switcher {
         // Hug the open-file count (capped at MAX_VISIBLE, then scroll) so a few tabs don't leave a tall
         // empty box; width is set per-show from the longest path. Resizes as tabs are listed/closed.
         UiZoom.follow(filesList, () -> filesList.setFixedCellSize(UiZoom.px(CELL_HEIGHT)));
-        filesList.getItems().addListener((javafx.collections.ListChangeListener<Tab>) c -> resizeList());
+        filesList.getItems().addListener((ListChangeListener<Tab>) c -> resizeList());
 
         // Render the name in a Label graphic: the tab's own text is empty (its title lives in a graphic
         // node), and a Label also inherits a theme-aware fill so names stay readable in dark mode.
@@ -130,7 +135,7 @@ public class Switcher {
         root.getStyleClass().add("switcher");
         // Hug content vertically (a plain VBox would otherwise be stretched to fill the overlay,
         // leaving a tall empty card under the file list).
-        root.setMaxHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
+        root.setMaxHeight(Region.USE_PREF_SIZE);
         root.getProperties().put("editora.ownsKeys", Boolean.TRUE); // keep C-n/C-p/arrows for the switcher
         root.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
         // Releasing Ctrl activates the selection (IntelliJ Switcher behavior).
@@ -167,10 +172,7 @@ public class Switcher {
         List<Tab> tabs = tabsSupplier.get();
         hint.setText(PickerKeys.legend(
                 PickerKeys.hint("open", "↵"),
-                PickerKeys.hint(
-                        "close",
-                        PickerKeys.withChords(
-                                "⌫", com.editora.command.TextInputKeymap.sharedKeymap(), CLOSE_COMMAND))));
+                PickerKeys.hint("close", PickerKeys.withChords("⌫", TextInputKeymap.sharedKeymap(), CLOSE_COMMAND))));
         filesList.getItems().setAll(tabs);
         if (!tabs.isEmpty()) {
             // Preselect the current tab; arrows move from there through the list in tab order.
@@ -226,9 +228,9 @@ public class Switcher {
     }
 
     private void onKey(KeyEvent e) {
-        var keymap = com.editora.command.TextInputKeymap.sharedKeymap();
+        var keymap = TextInputKeymap.sharedKeymap();
         PickerKeys.Action action = PickerKeys.action(e, keymap, false); // no query field: Home/End jump
-        String token = com.editora.command.KeyDispatcher.chord(e);
+        String token = KeyDispatcher.chord(e);
         if (action == PickerKeys.Action.CANCEL) {
             hide();
         } else if (action == PickerKeys.Action.ACCEPT) {
@@ -259,7 +261,7 @@ public class Switcher {
 
     /** Title for a non-buffer tab (e.g. Welcome) — read from its TabContent (the tab text is empty). */
     private static String tabContentTitle(Tab tab) {
-        return tab.getUserData() instanceof com.editora.editor.TabContent tc ? tc.title() : "";
+        return tab.getUserData() instanceof TabContent tc ? tc.title() : "";
     }
 
     private void commit() {

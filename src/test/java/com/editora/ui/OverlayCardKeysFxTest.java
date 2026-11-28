@@ -5,12 +5,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.VBox;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -104,7 +106,7 @@ class OverlayCardKeysFxTest {
     @Test
     void enterOnCancelCancelsInsteadOfAccepting() throws Exception {
         showCard();
-        FxTestSupport.runOnFx(() -> enter(button(com.editora.i18n.Messages.tr("dialog.cancel"))));
+        FxTestSupport.runOnFx(() -> enter(button(Messages.tr("dialog.cancel"))));
         assertEquals(0, accepted.get(), "Enter on a focused Cancel must not run the primary action");
         assertEquals(0, deleted.get());
         assertFalse(FxTestSupport.callOnFx(overlay::isShowing), "Cancel fired: the card is dismissed");
@@ -176,7 +178,7 @@ class OverlayCardKeysFxTest {
             disabled.setDisable(true);
             Button first = new Button("first");
             Button last = new Button("last");
-            VBox box = new VBox(hidden, disabled, new VBox(first), last, new javafx.scene.control.Label("text"));
+            VBox box = new VBox(hidden, disabled, new VBox(first), last, new Label("text"));
             assertSame(first, OverlayHost.edgeFocusable(box, false));
             assertSame(last, OverlayHost.edgeFocusable(box, true));
             assertNotNull(OverlayHost.edgeFocusable(first, true));

@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -14,6 +15,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
 
@@ -21,6 +23,7 @@ import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.i18n.Messages;
+import com.editora.process.ProcessRunner;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -83,8 +86,8 @@ class DebugScriptsIntegrationTest {
     void aBreakpointInTheHttpFileAndOneInAHandlerFileBothStop(@TempDir Path tmp) throws Exception {
         List<String> unguarded = new CopyOnWriteArrayList<>();
         HttpExchange ex = debugRun(tmp, null, unguarded);
-        int[] v = NodeResponseScripts.version(com.editora.process.ProcessRunner.resolveExecutable(List.of("node"))
-                .get(0));
+        int[] v = NodeResponseScripts.version(
+                ProcessRunner.resolveExecutable(List.of("node")).get(0));
         boolean keepsModel = HttpScripts.guardFor(v) == HttpScripts.Guard.NONE || HttpScripts.allowsInspector(v);
         String told = keepsModel ? "null" : "v" + v[0] + "." + v[1] + "." + v[2];
         assertEquals(List.of(told, told), unguarded);
@@ -95,13 +98,8 @@ class DebugScriptsIntegrationTest {
 
     @Test
     void anOlderNodeIsDebuggedWithoutItsPermissionModelAndSaysSo(@TempDir Path tmp) throws Exception {
-        assumeTrue(
-                !System.getProperty("os.name", "")
-                        .toLowerCase(java.util.Locale.ROOT)
-                        .contains("win"),
-                "a sh stand-in");
-        String real = com.editora.process.ProcessRunner.resolveExecutable(List.of("node"))
-                .get(0);
+        assumeTrue(!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"), "a sh stand-in");
+        String real = ProcessRunner.resolveExecutable(List.of("node")).get(0);
         // A Node that says it is 22.23.2 (no --allow-inspector there) and runs the real one otherwise.
         Path fake = tmp.resolve("bin").resolve("node");
         Files.createDirectories(fake.getParent());
@@ -191,7 +189,7 @@ class DebugScriptsIntegrationTest {
                         true, node == null ? "node" : node, Duration.ofSeconds(5), cache, debugger),
                 new NodeResponseScripts.Trust() {
                     @Override
-                    public SecretGate.Verdict allowRun(java.util.function.BooleanSupplier cancelled) {
+                    public SecretGate.Verdict allowRun(BooleanSupplier cancelled) {
                         return SecretGate.Verdict.ALLOWED;
                     }
 

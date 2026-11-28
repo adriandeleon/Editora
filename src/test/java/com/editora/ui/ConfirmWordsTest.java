@@ -2,8 +2,14 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.IntStream;
 
+import com.editora.config.PathDisplay;
 import com.editora.editorconfig.EditorConfigCharset;
+import com.editora.git.GitOperation;
+import com.editora.git.GitService;
+import com.editora.i18n.Messages;
+import com.editora.io.SaveBackups;
 import com.editora.lsp.WorkspaceEditHazards;
 import com.editora.terminal.RunningProgram;
 import org.junit.jupiter.api.BeforeAll;
@@ -25,7 +31,7 @@ class ConfirmWordsTest {
 
     @BeforeAll
     static void catalog() {
-        com.editora.i18n.Messages.init("en"); // the words are the catalog's; nothing else is started
+        Messages.init("en"); // the words are the catalog's; nothing else is started
     }
 
     /** The action labels of a question: each is the catalog's word for its key, and none is a stock OK, Yes or Cancel. */
@@ -70,9 +76,8 @@ class ConfirmWordsTest {
         assertActions(q.answers(), "dialog.deploy.overwrite", "dialog.deploy.keepHost");
         assertCatalogCancel(q);
 
-        List<String> many = java.util.stream.IntStream.range(0, 15)
-                .mapToObj(i -> "f" + i + ".txt")
-                .toList();
+        List<String> many =
+                IntStream.range(0, 15).mapToObj(i -> "f" + i + ".txt").toList();
         String listed = DeploymentCoordinator.conflictsQuestion(many).message();
         assertTrue(listed.contains("f11.txt") && !listed.contains("f12.txt"), "a dozen are listed: " + listed);
         assertTrue(listed.contains(tr("dialog.deploy.more", 3)), "and how many more: " + listed);
@@ -201,7 +206,7 @@ class ConfirmWordsTest {
                                 app.resolve("old"), WorkspaceEditHazards.Kind.DELETE_DIRECTORY, null),
                         new WorkspaceEditHazards.Hazard(
                                 app.resolve("Main.java"), WorkspaceEditHazards.Kind.OVERWRITE, null)),
-                path -> com.editora.config.PathDisplay.collapseHome(path, home.toString()));
+                path -> PathDisplay.collapseHome(path, home.toString()));
         assertEquals(tr("dialog.lsp.destructiveEdit.title"), q.title());
         assertEquals(tr("dialog.lsp.destructiveEdit.header"), q.header());
         assertEquals(
@@ -226,7 +231,7 @@ class ConfirmWordsTest {
         assertEquals(tr("dialog.lsp.interruptedEdit.headerCommitted"), remove.header());
         assertActions(remove.answers(), "dialog.lsp.interruptedEdit.remove", "dialog.lsp.interruptedEdit.keep");
 
-        List<Path> many = java.util.stream.IntStream.range(0, 13)
+        List<Path> many = IntStream.range(0, 13)
                 .mapToObj(i -> p.resolve("F" + i + ".java"))
                 .toList();
         String listed = LspWorkspaceEdits.interruptedEditQuestion(many, false, path -> path)
@@ -305,7 +310,7 @@ class ConfirmWordsTest {
 
     @Test
     void settingsListQuestionsNameTheEntry() {
-        String lost = SnippetsEditor.commentsLostMessage(java.nio.file.Path.of("go.json"));
+        String lost = SnippetsEditor.commentsLostMessage(Path.of("go.json"));
         assertEquals(tr("settings.snippet.commentsLost", "go.json"), lost);
         assertTrue(lost.contains("go.json"), "it names the file whose comments go");
         Confirm.Choice save = SettingsSnippetPages.snippetSaveQuestion(lost);
@@ -629,7 +634,7 @@ class ConfirmWordsTest {
                 tr("terminal.close.running", "Terminal 1", "vim, make"),
                 "terminal.close.confirm");
         assertTrue(close.message().contains("Terminal 1") && close.message().contains("vim, make"));
-        List<String> many = java.util.stream.IntStream.range(0, RunningProgram.MAX_NAMED + 2)
+        List<String> many = IntStream.range(0, RunningProgram.MAX_NAMED + 2)
                 .mapToObj(i -> "p" + i)
                 .toList();
         String capped = TerminalCoordinator.closeQuestion("T", many).message();
@@ -673,29 +678,27 @@ class ConfirmWordsTest {
                 "dialog.discardAll.action");
         assertTrue(all.message().contains("5") && all.message().contains("2"));
 
-        String rebase = GitCoordinator.operationName(com.editora.git.GitOperation.Kind.REBASE);
+        String rebase = GitCoordinator.operationName(GitOperation.Kind.REBASE);
         assertQuestion(
                 GitCoordinator.skipOperationQuestion(rebase),
                 tr("dialog.skipOperation.title", rebase),
                 null,
                 tr("dialog.skipOperation.message", rebase),
                 "dialog.skipOperation.action");
-        Confirm.Question abort = GitCoordinator.abortOperationQuestion(com.editora.git.GitOperation.Kind.REBASE);
+        Confirm.Question abort = GitCoordinator.abortOperationQuestion(GitOperation.Kind.REBASE);
         assertEquals(tr("dialog.abortOperation.title", rebase), abort.title());
         assertEquals(tr("dialog.abortOperation.rebase"), abort.message(), "what a rebase loses");
         assertEquals(tr("dialog.abortOperation.action", rebase), abort.action());
         assertEquals(
                 tr("dialog.abortOperation.merge"),
-                GitCoordinator.abortOperationQuestion(com.editora.git.GitOperation.Kind.MERGE)
-                        .message());
+                GitCoordinator.abortOperationQuestion(GitOperation.Kind.MERGE).message());
         assertEquals(
                 tr("dialog.abortOperation.cherryPick"),
-                GitCoordinator.abortOperationQuestion(com.editora.git.GitOperation.Kind.CHERRY_PICK)
+                GitCoordinator.abortOperationQuestion(GitOperation.Kind.CHERRY_PICK)
                         .message());
         assertEquals(
                 tr("dialog.abortOperation.revert"),
-                GitCoordinator.abortOperationQuestion(com.editora.git.GitOperation.Kind.REVERT)
-                        .message());
+                GitCoordinator.abortOperationQuestion(GitOperation.Kind.REVERT).message());
 
         Confirm.Question side = GitCoordinator.acceptSideQuestion("Accept Theirs", List.of("a.txt"));
         assertEquals(tr("dialog.acceptSide.title"), side.title());
@@ -768,7 +771,7 @@ class ConfirmWordsTest {
                 "dialog.deleteTag.action");
         assertTrue(tag.message().contains("v1.0"));
 
-        com.editora.git.GitService.LeftBehind left = new com.editora.git.GitService.LeftBehind(true, 3, true, 2, 1);
+        GitService.LeftBehind left = new GitService.LeftBehind(true, 3, true, 2, 1);
         Confirm.Question hard = GitWindowCoordinator.resetQuestion("hard", "abc1234", "main", Path.of("/repo"), left);
         assertQuestion(
                 hard,
@@ -791,8 +794,8 @@ class ConfirmWordsTest {
     @Test
     void aLeftoverSaveBackupNamesTheFileTheBackupAndWhenItWasWritten() {
         Path backup = Path.of("/cfg/save-backups/notes.md.1.bak");
-        Confirm.Choice differs = SaveBackupRecovery.question(
-                com.editora.io.SaveBackups.State.DIFFERENT, "/home/me/notes.md", backup, "Nov 13, 2026");
+        Confirm.Choice differs =
+                SaveBackupRecovery.question(SaveBackups.State.DIFFERENT, "/home/me/notes.md", backup, "Nov 13, 2026");
         assertEquals(tr("dialog.saveBackup.title"), differs.title());
         assertEquals(tr("dialog.saveBackup.header", "/home/me/notes.md"), differs.header());
         assertEquals(tr("dialog.saveBackup.content", backup, "Nov 13, 2026"), differs.message());
@@ -803,13 +806,13 @@ class ConfirmWordsTest {
 
         // The file is gone: the backup is the last copy, and its button says it deletes that.
         Confirm.Choice missing = SaveBackupRecovery.question(
-                com.editora.io.SaveBackups.State.TARGET_MISSING, "/home/me/notes.md", backup, "Nov 13, 2026");
+                SaveBackups.State.TARGET_MISSING, "/home/me/notes.md", backup, "Nov 13, 2026");
         assertEquals(tr("dialog.saveBackup.contentMissing", backup, "Nov 13, 2026"), missing.message());
         assertActions(missing.answers(), "dialog.saveBackup.restore", "dialog.saveBackup.delete");
 
         // A file out of reach, or not known: there is nothing to restore over, so only the delete is offered.
-        Confirm.Choice unknown = SaveBackupRecovery.question(
-                com.editora.io.SaveBackups.State.UNKNOWN_TARGET, null, backup, "Nov 13, 2026");
+        Confirm.Choice unknown =
+                SaveBackupRecovery.question(SaveBackups.State.UNKNOWN_TARGET, null, backup, "Nov 13, 2026");
         assertEquals(tr("dialog.saveBackup.headerUnknown"), unknown.header());
         assertEquals(
                 tr("dialog.saveBackup.contentUnknown", backup.getFileName(), backup, "Nov 13, 2026"),
@@ -817,8 +820,7 @@ class ConfirmWordsTest {
         assertActions(unknown.answers(), "dialog.saveBackup.delete");
         assertEquals(
                 tr("dialog.saveBackup.contentUnknown", "sftp://box/notes.md", backup, "Nov 13, 2026"),
-                SaveBackupRecovery.question(
-                                com.editora.io.SaveBackups.State.REMOTE, "sftp://box/notes.md", backup, "Nov 13, 2026")
+                SaveBackupRecovery.question(SaveBackups.State.REMOTE, "sftp://box/notes.md", backup, "Nov 13, 2026")
                         .message());
     }
 

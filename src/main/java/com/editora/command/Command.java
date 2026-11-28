@@ -1,5 +1,9 @@
 package com.editora.command;
 
+import java.util.function.BooleanSupplier;
+
+import com.editora.i18n.Messages;
+
 /** A named, runnable action. Commands are the unit dispatched by keybindings and the palette. */
 public interface Command {
 
@@ -16,7 +20,7 @@ public interface Command {
      */
     default String description() {
         String key = "command." + id() + ".desc";
-        String value = com.editora.i18n.Messages.tr(key);
+        String value = Messages.tr(key);
         return value.equals(key) ? "" : value; // tr returns the key itself when missing
     }
 
@@ -49,7 +53,7 @@ public interface Command {
 
             @Override
             public String title() {
-                return com.editora.i18n.Messages.tr("command." + id);
+                return Messages.tr("command." + id);
             }
 
             @Override
@@ -68,7 +72,7 @@ public interface Command {
     }
 
     /** A {@link Toggle} titled from {@code "command." + id}, like {@link #of(String, Runnable)}. */
-    static Command toggle(String id, java.util.function.BooleanSupplier on, Runnable action) {
+    static Command toggle(String id, BooleanSupplier on, Runnable action) {
         return new Toggle() {
             @Override
             public String id() {
@@ -77,7 +81,7 @@ public interface Command {
 
             @Override
             public String title() {
-                return com.editora.i18n.Messages.tr("command." + id);
+                return Messages.tr("command." + id);
             }
 
             @Override

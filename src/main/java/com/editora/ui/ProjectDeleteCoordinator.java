@@ -1,11 +1,14 @@
 package com.editora.ui;
 
+import java.io.IOError;
 import java.nio.file.Path;
+import java.nio.file.ProviderMismatchException;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -34,7 +37,7 @@ final class ProjectDeleteCoordinator implements ProjectPanel.DeletePreparation {
      * explicitly discarded. Closing a tab because its file was deleted consults this, so a buffer nobody was
      * asked about — or one edited after the answer — is never dropped with the file.
      */
-    private final Map<EditorBuffer, Long> approved = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Long> approved = new WeakHashMap<>();
 
     /**
      * @param findBuffers every open buffer at or under a path, in <em>every</em> window — the tabs are closed
@@ -115,7 +118,7 @@ final class ProjectDeleteCoordinator implements ProjectPanel.DeletePreparation {
             return file.toAbsolutePath()
                     .normalize()
                     .startsWith(target.toAbsolutePath().normalize());
-        } catch (java.nio.file.ProviderMismatchException | java.io.IOError differentFileSystem) {
+        } catch (ProviderMismatchException | IOError differentFileSystem) {
             return false;
         }
     }

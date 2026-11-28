@@ -31,6 +31,9 @@ import javafx.scene.layout.HBox;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.i18n.Messages;
+import com.editora.perf.OffFx;
+
 /**
  * A {@link ProjectPanel} in a shown stage over a small project on disk, with everything the panel reports
  * recorded: opened, renamed and deleted paths, status messages and rename/new-folder prompts. Deletes go
@@ -122,7 +125,7 @@ final class ProjectPanelRig implements AutoCloseable {
             panel.deleteWork = Runnable::run;
             // So are the looks and moves of New Folder, Rename, Move and Undo Move (PERF-01, Pauta 6.2.0);
             // FilesOffFxThreadFxTest runs them where the app does.
-            com.editora.perf.OffFx.runnerForTest((name, task) -> task.run());
+            OffFx.runnerForTest((name, task) -> task.run());
             panel.watchWork = Runnable::run; // the watches registered in place too: tests read them at once
             panel.setOnStatus(status::add);
             OverlayInput.Prompt recorder = (title, label, initial, onAccept) -> {
@@ -140,7 +143,7 @@ final class ProjectPanelRig implements AutoCloseable {
             stage.show();
             panel.setRoot(root);
         });
-        async.onClose(() -> com.editora.perf.OffFx.runnerForTest(null));
+        async.onClose(() -> OffFx.runnerForTest(null));
         async.onClose(() -> FxTestSupport.runOnFx(() -> {
             panel.dispose();
             stage.close();
@@ -241,7 +244,7 @@ final class ProjectPanelRig implements AutoCloseable {
 
     /** The entry of {@code items} (searching submenus) labelled with the message {@code key}, or null. */
     static MenuItem entry(List<MenuItem> items, String key) {
-        String text = com.editora.i18n.Messages.tr(key);
+        String text = Messages.tr(key);
         for (MenuItem item : items) {
             if (text.equals(item.getText())) {
                 return item;

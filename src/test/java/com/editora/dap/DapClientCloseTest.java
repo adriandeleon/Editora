@@ -1,12 +1,15 @@
 package com.editora.dap;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,18 +34,18 @@ class DapClientCloseTest {
                         .start(() -> {
                             try (InputStream in = client.getInputStream()) {
                                 read.complete(in.read()); // blocks: the peer sends nothing
-                            } catch (java.io.IOException e) {
+                            } catch (IOException e) {
                                 read.complete(-2);
                             }
                         });
                 // the reader is in its read: blocked in the socket's native read (or parked waiting for bytes)
-                com.editora.testkit.Await.until(
+                Await.until(
                         () -> {
                             StackTraceElement[] stack = reader.getStackTrace();
                             return stack.length > 0
                                     && (stack[0].isNativeMethod()
                                             || stack[0].getMethodName().startsWith("park"))
-                                    && java.util.Arrays.stream(stack)
+                                    && Arrays.stream(stack)
                                             .anyMatch(f -> f.getClassName().endsWith("NioSocketImpl")
                                                     && f.getMethodName().equals("implRead"));
                         },

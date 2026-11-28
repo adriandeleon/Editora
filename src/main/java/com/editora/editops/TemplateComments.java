@@ -2,12 +2,13 @@ package com.editora.editops;
 
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import com.editora.text.HtmlElements;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Pure: Toggle Comment on the template lines of an HTML template (HTML review 2 C109). An HTML comment does not stop a
+ * Pure: Toggle Comment on the template lines of an HTML template. An HTML comment does not stop a
  * template engine: {@code <!-- {% include "x" %} -->} still includes, and {@code <!-- <% deleteAll() %> -->} still
  * runs. A line that holds a template construct ({@code {% %}}, {@code {{ }}}, <code>{# #}</code>, {@code <% %>}) is
  * commented in the engine's own syntax, picked by the file's extension or, for a {@code .html} page, by what the page
@@ -22,10 +23,10 @@ import org.jspecify.annotations.Nullable;
  *   <li>ERB, EJS, EEx and HEEx ({@code .erb .ejs .eex .leex .heex}): each tag on the lines becomes a comment tag, {@code <%= x %>} →
  *       {@code <%#= x %>}. Wrapping the line in {@code <%# … %>} would end at the line's first {@code %>}. A tag
  *       that already is a comment gets a second {@code #} ({@code <%## note %>}, still a comment), so uncommenting,
- *       which takes one {@code #} off every tag, gives the user's own comment back (HTML review 3 C203).
+ *       which takes one {@code #} off every tag, gives the user's own comment back.
  *   <li>Handlebars ({@code .hbs .handlebars}): {@code {{!-- … --}}}.
  *   <li>Mustache ({@code .mustache}), whose {@code {{! … }}} ends at the first <code>}}</code> and has no
- *       {@code {{!-- --}}} form (HTML review 3 C202): each line is wrapped in {@code <!-- -->} and each tag on it
+ *       {@code {{!-- --}}} form: each line is wrapped in {@code <!-- -->} and each tag on it
  *       becomes a comment tag, {@code {{name}}} → {@code {{!name}}}, {@code {{{raw}}}} → <code>{{!{raw}}</code>; a comment
  *       tag gets a second {@code !}. Uncommenting undoes both.
  *   <li>Go templates (Hugo) in a {@code .html} page: <code>{{/* … *&#47;}}</code>.
@@ -100,14 +101,13 @@ final class TemplateComments {
         };
     }
 
-    private static final java.util.regex.Pattern GO_ACTION =
-            java.util.regex.Pattern.compile("\\{\\{-?\\s*(?:/\\*|(?:if|else|end|range|with|define|block)\\b)");
+    private static final Pattern GO_ACTION =
+            Pattern.compile("\\{\\{-?\\s*(?:/\\*|(?:if|else|end|range|with|define|block)\\b)");
 
     /** A <code>{#</code> that is not the <code>{{#</code> of a Handlebars section. */
-    private static final java.util.regex.Pattern JINJA_COMMENT = java.util.regex.Pattern.compile("(?<!\\{)\\{#");
+    private static final Pattern JINJA_COMMENT = Pattern.compile("(?<!\\{)\\{#");
 
-    private static final java.util.regex.Pattern MUSTACHE_SECTION =
-            java.util.regex.Pattern.compile("\\{\\{~?\\s*(?:[#^!]|/(?!\\*)|else\\b)");
+    private static final Pattern MUSTACHE_SECTION = Pattern.compile("\\{\\{~?\\s*(?:[#^!]|/(?!\\*)|else\\b)");
 
     /** The engine a page with no template extension uses, by its syntax (and, for Jekyll, its place). */
     static @Nullable Engine byContent(String text, @Nullable Path file) {

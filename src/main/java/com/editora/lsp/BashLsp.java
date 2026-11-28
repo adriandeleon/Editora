@@ -5,9 +5,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.editora.process.ExecTargets;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.Hover;
 import org.jspecify.annotations.Nullable;
@@ -16,7 +18,7 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * What the Bash server's replies need before Editora shows them: ShellCheck diagnostics that are noise for a
- * file the server cannot help (Bash review D2, A15), and a hover that waits on explainshell (B10).
+ * file the server cannot help, and a hover that waits on explainshell (B10).
  */
 public final class BashLsp {
 
@@ -108,9 +110,7 @@ public final class BashLsp {
      * not answer …"), else null.
      */
     static @Nullable String hoverTimedOut(LanguageServerSession session, @Nullable Throwable error) {
-        Throwable cause = error instanceof java.util.concurrent.CompletionException && error.getCause() != null
-                ? error.getCause()
-                : error;
+        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
         if (!(cause instanceof TimeoutException) || !asksExplainshell(session)) {
             return null;
         }
@@ -119,13 +119,13 @@ public final class BashLsp {
 
     /**
      * Whether a file of {@code serverId} with no root marker of its own, outside the project, is served from the
-     * window's one shared root of loose files: TypeScript (review B7) and the Bash server (Bash review A9), whose
+     * window's one shared root of loose files: TypeScript and the Bash server, whose
      * scripts in {@code ~/bin}, {@code /etc} and every other folder each started a ~125 MB node process before.
      * Only a script whose tools run on this machine: a container's or WSL's runs in its own folder there.
      */
     public static boolean sharesLooseRoot(String serverId, @Nullable Path projectRoot, Path file) {
-        boolean shares = TypeScriptServer.SERVER_ID.equals(serverId)
-                || SERVER_ID.equals(serverId) && com.editora.process.ExecTargets.runsHere(file);
+        boolean shares =
+                TypeScriptServer.SERVER_ID.equals(serverId) || SERVER_ID.equals(serverId) && ExecTargets.runsHere(file);
         return shares && RootResolver.isLoose(projectRoot, file, LspServerRegistry.rootMarkersForServer(serverId));
     }
 

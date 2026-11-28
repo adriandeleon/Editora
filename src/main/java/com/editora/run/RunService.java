@@ -1,14 +1,37 @@
 package com.editora.run;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javafx.application.Platform;
 
+import com.editora.process.BlockingTasks;
+import com.editora.process.BusyExecutable;
 import com.editora.process.ChildText;
+import com.editora.process.ExecSpec;
+import com.editora.process.ExecTargets;
 import com.editora.process.OutputPump;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
+import com.editora.process.RemoteProcess;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -60,7 +83,7 @@ public final class RunService {
     /**
      * Whether the program's stderr goes into the same pipe as its stdout ({@code 2>&1}), so its lines arrive in
      * the order it wrote them. Two pipes are read by two threads, and which one is read first is a race: a
-     * script that wrote out, err, out, err showed them reordered in 28 of 30 runs (review D102). The price is
+     * script that wrote out, err, out, err showed them reordered in 28 of 30 runs. The price is
      * that stderr is no longer told apart (not red). On this machine only.
      */
     private volatile boolean mergeErrorStream;
@@ -77,8 +100,7 @@ public final class RunService {
      */
     private final OutputPump pump = new OutputPump("run", OutputPump.Overflow.DROP_OLDEST, true);
     /** Cache by executable: changing the selected JDK must never reuse the old PATH probe. */
-    private final java.util.concurrent.ConcurrentHashMap<String, Integer> javaMajors =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Integer> javaMajors = new ConcurrentHashMap<>();
 
     /**
      * True from a successful launch until its exit has been <b>delivered</b> to the listener — not merely
@@ -108,12 +130,12 @@ public final class RunService {
     private volatile boolean closeInputWhenStarted;
 
     /** Where a program is started: a virtual thread per start. TEST SEAM — a test may hold the starts. */
-    java.util.concurrent.Executor starter = com.editora.process.BlockingTasks.named("run-start");
+    Executor starter = BlockingTasks.named("run-start");
 
     /** The running process's id, or {@code -1} when nothing is running. */
     public long pid() {
         Process p = current;
-        if (p instanceof com.editora.process.RemoteProcess remote) {
+        if (p instanceof RemoteProcess remote) {
             return remote.remotePid(); // its id on the host it runs on
         }
         return p == null ? -1 : p.pid();
@@ -125,11 +147,11 @@ public final class RunService {
      * a paste, a script — reach the program swapped, and let end-of-input overtake the last line.
      * The single worker goes away when idle.
      */
-    private final java.util.concurrent.ExecutorService stdinWriter = stdinWriter();
+    private final ExecutorService stdinWriter = stdinWriter();
 
-    private static java.util.concurrent.ExecutorService stdinWriter() {
-        java.util.concurrent.ThreadPoolExecutor writer = new java.util.concurrent.ThreadPoolExecutor(
-                1, 1, 5, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
+    private static ExecutorService stdinWriter() {
+        ThreadPoolExecutor writer =
+                new ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
                     Thread t = new Thread(r, "run-stdin");
                     t.setDaemon(true);
                     return t;
@@ -145,7 +167,7 @@ public final class RunService {
     private final Object inputLock = new Object();
 
     /** Lines sent while the program was being started, in order; written as soon as it has started. */
-    private final List<String> pendingInput = new java.util.ArrayList<>();
+    private final List<String> pendingInput = new ArrayList<>();
 
     /**
      * Writes one line to the running process's stdin (for programs reading the console, e.g. a compact
@@ -173,8 +195,7 @@ public final class RunService {
     private void write(Process p, String line) {
         stdinWriter.execute(() -> {
             try {
-                byte[] bytes = inputLine(
-                        line, p instanceof com.editora.process.RemoteProcess, posixShell, System.lineSeparator());
+                byte[] bytes = inputLine(line, p instanceof RemoteProcess, posixShell, System.lineSeparator());
                 p.getOutputStream().write(bytes);
                 p.getOutputStream().flush();
             } catch (IOException ignored) {
@@ -233,7 +254,7 @@ public final class RunService {
      * FX thread: e.g. {@code 25}, {@code 21}, {@code 8} for a legacy {@code 1.8.0}; {@code -1} when java
      * is missing or the output is unparseable. Used to preflight compact-source runs (need JDK 25+).
      */
-    public void detectJavaMajor(String javaExecutable, java.util.function.IntConsumer cb) {
+    public void detectJavaMajor(String javaExecutable, IntConsumer cb) {
         detectJavaMajor(javaExecutable, null, cb);
     }
 
@@ -241,10 +262,10 @@ public final class RunService {
      * As above, for the {@code java} of the machine {@code where} is on: a folder on a remote host asks the
      * host's. {@code null} is this machine.
      */
-    public void detectJavaMajor(String javaExecutable, @Nullable Path where, java.util.function.IntConsumer cb) {
+    public void detectJavaMajor(String javaExecutable, @Nullable Path where, IntConsumer cb) {
         String executable = javaExecutable == null || javaExecutable.isBlank() ? "java" : javaExecutable;
-        boolean remote = where != null && !com.editora.process.ExecTargets.runsHere(where);
-        String key = remote ? com.editora.process.ExecTargets.forPath(where).id() + " " + executable : executable;
+        boolean remote = where != null && !ExecTargets.runsHere(where);
+        String key = remote ? ExecTargets.forPath(where).id() + " " + executable : executable;
         Integer cached = javaMajors.get(key);
         if (cached != null) {
             cb.accept(cached);
@@ -253,7 +274,7 @@ public final class RunService {
         Thread t = new Thread(
                 () -> {
                     ProcessRunner.Result r = ProcessRunner.run(
-                            remote ? where : null, java.time.Duration.ofSeconds(10), List.of(executable, "-version"));
+                            remote ? where : null, Duration.ofSeconds(10), List.of(executable, "-version"));
                     // `java -version` prints to stderr; some distributions use stdout.
                     int major = javaMajorOf(r == null ? "" : r.err() + "\n" + r.out());
                     if (major >= 0 || !remote) {
@@ -275,8 +296,7 @@ public final class RunService {
         if (output == null) {
             return -1;
         }
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("version \"(\\d+)(?:\\.(\\d+))?[^\"]*\"")
-                .matcher(output);
+        Matcher m = Pattern.compile("version \"(\\d+)(?:\\.(\\d+))?[^\"]*\"").matcher(output);
         if (!m.find()) {
             return -1;
         }
@@ -305,7 +325,7 @@ public final class RunService {
      * All listener callbacks run on the FX thread.
      */
     public void runInDir(@Nullable Path workingDir, List<String> argv, Listener listener) {
-        runInDir(workingDir, argv, java.util.Map.of(), listener);
+        runInDir(workingDir, argv, Map.of(), listener);
     }
 
     /**
@@ -317,19 +337,18 @@ public final class RunService {
      * JVM child decode file names as ASCII, so a project under {@code año/} could not be run at all and
      * anything it printed outside ASCII came out as {@code ?}.
      */
-    static ProcessBuilder processBuilder(
-            @Nullable Path workingDir, List<String> command, java.util.Map<String, String> env) {
+    static ProcessBuilder processBuilder(@Nullable Path workingDir, List<String> command, Map<String, String> env) {
         ProcessBuilder pb = new ProcessBuilder(command);
         if (workingDir != null) {
             pb.directory(workingDir.toAbsolutePath().toFile());
         }
-        if (env == null || env.values().stream().noneMatch(java.util.Objects::isNull)) {
+        if (env == null || env.values().stream().noneMatch(Objects::isNull)) {
             ProcessRunner.applyUserEnv(pb.environment(), env);
             return pb;
         }
         // A null value removes the variable (the debug protocol's runInTerminal spells "unset" that way).
-        java.util.Map<String, String> set = new java.util.LinkedHashMap<>(env);
-        set.values().removeIf(java.util.Objects::isNull);
+        Map<String, String> set = new LinkedHashMap<>(env);
+        set.values().removeIf(Objects::isNull);
         ProcessRunner.applyUserEnv(pb.environment(), set);
         env.forEach((key, value) -> {
             if (value == null) {
@@ -343,12 +362,11 @@ public final class RunService {
      * The program on the host {@code workingDir} is on: in the user's locale (the host's), with {@code env} on
      * top (a null value unsets), long-lived — so Stop, and losing the connection, end it and what it started.
      */
-    public static Process startRemote(
-            @Nullable Path workingDir, List<String> command, java.util.Map<String, String> env) throws IOException {
-        java.util.Map<String, String> overrides = env == null ? java.util.Map.of() : env;
-        return com.editora.process.ExecTargets.forPath(workingDir)
-                .start(com.editora.process.ExecSpec.of(
-                                command, workingDir, overrides, com.editora.process.ExecSpec.Locale.USER)
+    public static Process startRemote(@Nullable Path workingDir, List<String> command, Map<String, String> env)
+            throws IOException {
+        Map<String, String> overrides = env == null ? Map.of() : env;
+        return ExecTargets.forPath(workingDir)
+                .start(ExecSpec.of(command, workingDir, overrides, ExecSpec.Locale.USER)
                         .withLongLived(true));
     }
 
@@ -356,8 +374,7 @@ public final class RunService {
      * As {@link #runInDir(Path, List, Listener)}, plus {@code env} — extra environment variables for the
      * child (a saved run configuration's {@code KEY=VALUE} pairs), applied over the inherited environment.
      */
-    public void runInDir(
-            @Nullable Path workingDir, List<String> argv, java.util.Map<String, String> env, Listener listener) {
+    public void runInDir(@Nullable Path workingDir, List<String> argv, Map<String, String> env, Listener listener) {
         if (argv == null || argv.isEmpty() || listener == null || isRunning()) {
             return;
         }
@@ -369,12 +386,11 @@ public final class RunService {
         stopWhileStarting = false;
         shutDown = false;
         int gen = pump.begin();
-        boolean remote = workingDir != null && !com.editora.process.ExecTargets.runsHere(workingDir);
+        boolean remote = workingDir != null && !ExecTargets.runsHere(workingDir);
         boolean merge = mergeErrorStream;
         // Copies: the caller may reuse its lists, and the start reads them later on its own thread.
-        List<String> program = new java.util.ArrayList<>(argv);
-        java.util.Map<String, String> environment =
-                env == null ? java.util.Map.of() : new java.util.LinkedHashMap<>(env); // a null value unsets
+        List<String> program = new ArrayList<>(argv);
+        Map<String, String> environment = env == null ? Map.of() : new LinkedHashMap<>(env); // a null value unsets
         starter.execute(() -> start(gen, workingDir, program, environment, remote, merge, listener));
     }
 
@@ -387,7 +403,7 @@ public final class RunService {
             int gen,
             @Nullable Path workingDir,
             List<String> argv,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             boolean remote,
             boolean merge,
             Listener listener) {
@@ -399,11 +415,11 @@ public final class RunService {
             command = remote ? argv : ProcessRunner.resolveExecutable(argv);
             process = remote
                     ? startRemote(workingDir, command, env)
-                    : com.editora.process.BusyExecutable.start(
+                    : BusyExecutable.start(
                             processBuilder(workingDir, command, env).redirectErrorStream(merge));
             // Track it: the JVM shutdown hook + the orphan reaper only know about tracked processes, so an
             // untracked long-lived program (a dev server) outlived the app and wasn't reaped on the next launch.
-            com.editora.process.ProcessRegistry.track(process);
+            ProcessRegistry.track(process);
         } catch (IOException | RuntimeException e) {
             String message = e.getMessage() == null ? e.toString() : e.getMessage();
             Platform.runLater(() -> {
@@ -422,15 +438,14 @@ public final class RunService {
                 starting = false;
                 pendingInput.clear();
             }
-            com.editora.process.ProcessRegistry.killTree(process);
+            ProcessRegistry.killTree(process);
             return;
         }
         posixShell = isPosixShell(argv.get(0));
         // Python and Node (and the package managers that start it) get SIGINT first, so a KeyboardInterrupt or a
         // process.on('SIGINT') handler runs its cleanup before the grace-period kill.
-        interruptOnStop = !remote
-                && (com.editora.run.PythonLaunch.isPythonProgram(argv.get(0))
-                        || NodeRunPlan.interruptsOnStop(argv.get(0)));
+        interruptOnStop =
+                !remote && (PythonLaunch.isPythonProgram(argv.get(0)) || NodeRunPlan.interruptsOnStop(argv.get(0)));
         publish(process);
         if (stopWhileStarting) {
             stop(); // Stop came while it was starting: it starts, is ended, and its exit is reported as usual
@@ -501,7 +516,7 @@ public final class RunService {
      */
     static byte[] inputLine(String line, boolean remote, boolean posixShell, String lineSeparator) {
         if (remote) {
-            return (line + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return (line + "\n").getBytes(StandardCharsets.UTF_8);
         }
         return ChildText.encodeInput(line + (posixShell ? "\n" : lineSeparator));
     }
@@ -512,11 +527,11 @@ public final class RunService {
             return false;
         }
         int slash = Math.max(program.lastIndexOf('/'), program.lastIndexOf('\\'));
-        String base = program.substring(slash + 1).toLowerCase(java.util.Locale.ROOT);
+        String base = program.substring(slash + 1).toLowerCase(Locale.ROOT);
         if (base.endsWith(".exe")) {
             base = base.substring(0, base.length() - 4);
         }
-        return java.util.Set.of("bash", "sh", "zsh", "dash", "ksh", "ash", "mksh", "busybox")
+        return Set.of("bash", "sh", "zsh", "dash", "ksh", "ash", "mksh", "busybox")
                 .contains(base);
     }
 
@@ -539,9 +554,9 @@ public final class RunService {
         if (p != null && p.isAlive()) {
             if (interruptOnStop) {
                 // Python: SIGINT first (KeyboardInterrupt), so cleanup runs; killed after the grace period.
-                com.editora.process.ProcessRegistry.interruptThenKillTree(p);
+                ProcessRegistry.interruptThenKillTree(p);
             } else {
-                com.editora.process.ProcessRegistry.killTree(p);
+                ProcessRegistry.killTree(p);
             }
         }
     }
@@ -553,7 +568,7 @@ public final class RunService {
         Process p = current;
         current = null;
         if (p != null && p.isAlive()) {
-            com.editora.process.ProcessRegistry.killTree(p);
+            ProcessRegistry.killTree(p);
         }
     }
 }

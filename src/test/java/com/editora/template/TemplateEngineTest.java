@@ -1,5 +1,8 @@
 package com.editora.template;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -7,6 +10,7 @@ import java.util.Map;
 
 import com.editora.config.ConfigManager;
 import com.editora.template.TemplateEngine.TemplateVar;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -139,7 +143,7 @@ class TemplateEngineTest {
         String golden;
         try (var in = TemplateEngineTest.class.getResourceAsStream("/com/editora/template/bundled-golden.txt")) {
             assertNotNull(in, "golden file missing");
-            golden = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            golden = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
         TemplateRegistry reg = new TemplateRegistry(new ConfigManager(tmp.resolve("cfg")));
         Map<String, String> answers = Map.of(
@@ -295,21 +299,21 @@ class TemplateEngineTest {
 
     @Test
     void aSymlinkedFolderInsideTheTargetCannotLeadOutOfIt(@TempDir Path tmp) throws Exception {
-        Path dir = java.nio.file.Files.createDirectories(tmp.resolve("target"));
-        Path outside = java.nio.file.Files.createDirectories(tmp.resolve("outside"));
+        Path dir = Files.createDirectories(tmp.resolve("target"));
+        Path outside = Files.createDirectories(tmp.resolve("outside"));
         try {
-            java.nio.file.Files.createSymbolicLink(dir.resolve("link"), outside);
-        } catch (UnsupportedOperationException | java.io.IOException e) {
-            org.junit.jupiter.api.Assumptions.abort("no symbolic links here: " + e);
+            Files.createSymbolicLink(dir.resolve("link"), outside);
+        } catch (UnsupportedOperationException | IOException e) {
+            Assumptions.abort("no symbolic links here: " + e);
         }
-        java.nio.file.Files.createDirectories(dir.resolve("real"));
+        Files.createDirectories(dir.resolve("real"));
         assertNull(TemplateEngine.resolveTargetPath(dir, "link/pwn.txt", vars(Map.of())));
         assertNull(TemplateEngine.resolveTargetPath(dir, "link/deeper/pwn.txt", vars(Map.of())));
         assertNotNull(TemplateEngine.resolveTargetPath(dir, "real/ok.txt", vars(Map.of())));
         assertNotNull(TemplateEngine.resolveTargetPath(dir, "new/ok.txt", vars(Map.of())));
         // A target folder that is itself reached through a link is fine: containment is canonical on both sides.
         Path alias = tmp.resolve("alias");
-        java.nio.file.Files.createSymbolicLink(alias, dir);
+        Files.createSymbolicLink(alias, dir);
         assertNotNull(TemplateEngine.resolveTargetPath(alias, "real/ok.txt", vars(Map.of())));
     }
 

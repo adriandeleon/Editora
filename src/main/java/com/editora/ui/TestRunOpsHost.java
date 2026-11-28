@@ -5,6 +5,8 @@ import java.util.List;
 
 import com.editora.build.BuildTool;
 import com.editora.editor.EditorBuffer;
+import com.editora.run.StackTraceLinks;
+import com.editora.test.TestNode;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -37,12 +39,12 @@ final class TestRunOpsHost implements TestRunCoordinator.Ops {
     }
 
     @Override
-    public void openLink(com.editora.run.StackTraceLinks.Link link) {
+    public void openLink(StackTraceLinks.Link link) {
         mc.testNavigation.openRunLink(link);
     }
 
     @Override
-    public void jumpToTest(com.editora.test.TestNode node, @Nullable BuildTool tool) {
+    public void jumpToTest(TestNode node, @Nullable BuildTool tool) {
         mc.testNavigation.jumpToTestSource(node, tool);
     }
 

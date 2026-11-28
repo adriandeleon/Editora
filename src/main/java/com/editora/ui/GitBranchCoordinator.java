@@ -1,12 +1,18 @@
 package com.editora.ui;
 
+import java.io.IOError;
+import java.nio.file.FileSystems;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 import javafx.application.Platform;
@@ -18,9 +24,11 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitFormat;
 import com.editora.git.GitOutcome;
+import com.editora.git.GitPullMode;
 import com.editora.git.GitRefNames;
 import com.editora.git.GitRemotes;
 import com.editora.git.GitSafety;
@@ -218,7 +226,7 @@ final class GitBranchCoordinator {
             String title,
             Set<RefKind> kinds,
             @Nullable String exclude,
-            java.util.function.Predicate<Ref> offered,
+            Predicate<Ref> offered,
             Consumer<Ref> onPick) {
         service().branches(root, branches -> {
             List<Ref> refs = new ArrayList<>();
@@ -303,7 +311,7 @@ final class GitBranchCoordinator {
         if (root != null) {
             String current = git().branchName();
             service().worktrees(root, trees -> {
-                java.util.Map<String, String> elsewhere = checkedOutElsewhere(root, trees);
+                Map<String, String> elsewhere = checkedOutElsewhere(root, trees);
                 pickRef(
                         root,
                         tr("branch.pick.delete"),
@@ -320,8 +328,8 @@ final class GitBranchCoordinator {
      * with that work tree's folder. Git refuses to delete them ("used by worktree"), so the delete commands leave
      * them out and say where they are checked out. Pure.
      */
-    static java.util.Map<String, String> checkedOutElsewhere(Path root, List<GitWorktrees.Worktree> trees) {
-        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+    static Map<String, String> checkedOutElsewhere(Path root, List<GitWorktrees.Worktree> trees) {
+        Map<String, String> out = new LinkedHashMap<>();
         for (GitWorktrees.Worktree tree : trees) {
             if (tree.branch().isEmpty() || tree.bare() || sameFolder(root, tree.path())) {
                 continue;
@@ -572,7 +580,7 @@ final class GitBranchCoordinator {
      * shows the conflicts, the status line says the changes are in the stash.
      */
     private void reportCarried(ProcessRunner.Result result, String operation, String success, String failure) {
-        if (com.editora.git.GitPullMode.autostash(result) == com.editora.git.GitPullMode.Autostash.KEPT_IN_STASH) {
+        if (GitPullMode.autostash(result) == GitPullMode.Autostash.KEPT_IN_STASH) {
             git().conflictsNeedAttention(tr("status.git.opAutostashKept", operation));
             return;
         }
@@ -632,7 +640,7 @@ final class GitBranchCoordinator {
     void promptNewBranchFrom(Path root, String start) {
         TextField name = new TextField();
         name.setPrefColumnCount(32);
-        com.editora.command.TextInputKeymap.installShared(name);
+        TextInputKeymap.installShared(name);
         CheckBox switchTo = new CheckBox(tr("dialog.newBranchFrom.switch"));
         switchTo.setSelected(true);
         VBox body = UiZoom.spacing(new VBox(new Label(tr("dialog.newBranchFrom.content", start)), name, switchTo), 6);
@@ -955,10 +963,7 @@ final class GitBranchCoordinator {
      */
     private void pullThenPush(Path root, String branch, String upstream) {
         // The configured pull mode, except fast-forward only, which cannot succeed on a diverged branch.
-        String[] pull = (git().pullMode() == com.editora.git.GitPullMode.REBASE
-                        ? com.editora.git.GitPullMode.REBASE
-                        : com.editora.git.GitPullMode.MERGE)
-                .args();
+        String[] pull = (git().pullMode() == GitPullMode.REBASE ? GitPullMode.REBASE : GitPullMode.MERGE).args();
         String label = tr("gitlabel.pull");
         ui().setStatus(tr("status.gitRunning", label));
         git().aroundWorkingTreeMutation(
@@ -1246,8 +1251,8 @@ final class GitBranchCoordinator {
         TextField name = new TextField("origin");
         TextField url = new TextField();
         url.setPrefColumnCount(40);
-        com.editora.command.TextInputKeymap.installShared(name);
-        com.editora.command.TextInputKeymap.installShared(url);
+        TextInputKeymap.installShared(name);
+        TextInputKeymap.installShared(url);
         VBox body = UiZoom.spacing(
                 new VBox(new Label(tr("remotes.form.name")), name, new Label(tr("remotes.form.url")), url), 6);
         OverlayInput.show(
@@ -1447,7 +1452,7 @@ final class GitBranchCoordinator {
      * {@code git.addWorktree} / {@code git.pruneWorktrees}: {@code action} on the manager's repository while it is up
      * (shown again after, as its button does), else on the active repository.
      */
-    private void onWorktrees(java.util.function.BiConsumer<Path, Runnable> action) {
+    private void onWorktrees(BiConsumer<Path, Runnable> action) {
         GitManagerOverlay<GitWorktrees.Worktree> manager = worktreesManager;
         Path shownRoot = worktreesRoot;
         if (manager != null && manager.isShowing() && shownRoot != null) {
@@ -1536,7 +1541,7 @@ final class GitBranchCoordinator {
      * a local folder of the same name.
      */
     void openWorktree(Path root, String path) {
-        if (root != null && root.getFileSystem() != java.nio.file.FileSystems.getDefault()) {
+        if (root != null && root.getFileSystem() != FileSystems.getDefault()) {
             ui().setStatus(tr("status.git.worktreeOpenRemote", path));
             return;
         }
@@ -1557,7 +1562,7 @@ final class GitBranchCoordinator {
             Path path = root.getFileSystem().getPath(typed.strip());
             Path base = root.toAbsolutePath().getParent();
             return (path.isAbsolute() || base == null ? path.toAbsolutePath() : base.resolve(path)).normalize();
-        } catch (InvalidPathException | UnsupportedOperationException | java.io.IOError bad) {
+        } catch (InvalidPathException | UnsupportedOperationException | IOError bad) {
             return null;
         }
     }
@@ -1568,8 +1573,8 @@ final class GitBranchCoordinator {
         TextField branch = new TextField();
         CheckBox create = new CheckBox(tr("worktrees.form.create"));
         create.setSelected(true);
-        com.editora.command.TextInputKeymap.installShared(path);
-        com.editora.command.TextInputKeymap.installShared(branch);
+        TextInputKeymap.installShared(path);
+        TextInputKeymap.installShared(branch);
         VBox body = UiZoom.spacing(
                 new VBox(
                         new Label(tr("worktrees.form.path")),
@@ -1757,7 +1762,7 @@ final class GitBranchCoordinator {
             GitService.Branches branches,
             BranchPopup.BranchRef branch,
             UnaryOperator<Runnable> guard) {
-        return rowActions(root, current, branches, java.util.Map.of(), branch, guard);
+        return rowActions(root, current, branches, Map.of(), branch, guard);
     }
 
     /**
@@ -1768,7 +1773,7 @@ final class GitBranchCoordinator {
             Path root,
             String current,
             GitService.Branches branches,
-            java.util.Map<String, String> elsewhere,
+            Map<String, String> elsewhere,
             BranchPopup.BranchRef branch,
             UnaryOperator<Runnable> guard) {
         String name = branch.name();

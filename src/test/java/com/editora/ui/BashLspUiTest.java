@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.i18n.Messages;
 import com.editora.lsp.LspManager;
 import org.junit.jupiter.api.Test;
 
@@ -12,12 +13,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The Bash server's answers that mean something else (Bash review C1, B11, B3), as pure decisions. */
+/** The Bash server's answers that mean something else, as pure decisions. */
 class BashLspUiTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void catalog() {
-        com.editora.i18n.Messages.init("en"); // real text, so a wrong argument shows
+        Messages.init("en"); // real text, so a wrong argument shows
     }
 
     @Test

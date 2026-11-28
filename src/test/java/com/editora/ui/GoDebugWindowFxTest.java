@@ -1,16 +1,22 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
+import javafx.scene.control.MenuItem;
+
 import com.editora.command.CommandRegistry;
+import com.editora.config.RunConfiguration;
 import com.editora.dap.DapManager;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.dap.LocalProcesses;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -59,7 +65,7 @@ class GoDebugWindowFxTest {
     void setUp() throws Exception {
         // Debug's plans read in place: these tests read what a command said as soon as it returns.
         DebugPlanning.planner = (name, task) -> task.run();
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in dlv is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in dlv is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -114,7 +120,7 @@ class GoDebugWindowFxTest {
     }
 
     private static void await(String what, BooleanSupplier condition) throws InterruptedException {
-        com.editora.testkit.Await.until(condition, what, java.time.Duration.ofSeconds(20));
+        Await.until(condition, what, Duration.ofSeconds(20));
     }
 
     private EditorBuffer open(Path file) throws Exception {
@@ -195,7 +201,7 @@ class GoDebugWindowFxTest {
     @Test
     void aGoConfigurationDebugsItsFileWithItsArgumentsVariablesAndFolder() throws Exception {
         Path data = Files.createDirectories(root.resolve("data"));
-        var cfg = new com.editora.config.RunConfiguration(
+        var cfg = new RunConfiguration(
                 "Serve",
                 "go",
                 root.resolve("main.go").toString(),
@@ -222,8 +228,8 @@ class GoDebugWindowFxTest {
     /** Without a folder of its own the program runs where F5 runs it; a file that is not there starts nothing. */
     @Test
     void aGoConfigurationWithNoFolderRunsWhereF5Does() throws Exception {
-        var cfg = new com.editora.config.RunConfiguration(
-                "Plain", "go", root.resolve("main.go").toString(), "", "", "", "", "", "", "", "");
+        var cfg =
+                new RunConfiguration("Plain", "go", root.resolve("main.go").toString(), "", "", "", "", "", "", "", "");
         FxTestSupport.runOnFx(() -> debug.debugConfig(cfg));
         Map<String, Object> launch = nextSession("launch").launchArgs;
         assertEquals(root.toAbsolutePath().toString(), launch.get("cwd"));
@@ -279,7 +285,7 @@ class GoDebugWindowFxTest {
         EditorBuffer b = open(root.resolve("main.go"));
         await("the Run scan", () -> call(b::isRunnable));
         List<String> items = FxTestSupport.callOnFx(() -> debug.breakpointMenus.editorMenuItems(b).stream()
-                .map(javafx.scene.control.MenuItem::getText)
+                .map(MenuItem::getText)
                 .toList());
         assertFalse(items.contains(tr("editmenu.debugFile")), "beside Run File, not twice: " + items);
         run("debug.debugFile");

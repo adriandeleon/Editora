@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Tab re-indents a line through the server's range formatting. lemminx states an indent as an edit of the line
  * break before the line, and answers a one-line range with nothing, so Tab on a non-blank XML line did nothing
- * while the server ran (XML review B4).
+ * while the server ran.
  */
 @Tag("fx")
 class LspTabReindentFxTest {
@@ -85,7 +85,7 @@ class LspTabReindentFxTest {
     /**
      * In an HTML page, a line in a {@code <pre>} or a {@code <script>} is not sent to the server: it formatted the
      * two-line fragment without the element around it, indenting {@code <pre>} content and script code as markup
-     * (HTML review 2 B102). The {@code <pre>} line keeps its whitespace; the script line follows the braces.
+     *. The {@code <pre>} line keeps its whitespace; the script line follows the braces.
      */
     @Test
     void anHtmlPreOrScriptLineIsNotSentToTheServer() throws Exception {

@@ -1,5 +1,6 @@
 package com.editora.test;
 
+import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -150,7 +151,7 @@ public final class DartJsonReport {
 
     private static @Nullable String fromUri(String uri) {
         try {
-            return Path.of(java.net.URI.create(uri)).toString();
+            return Path.of(URI.create(uri)).toString();
         } catch (RuntimeException notAFile) {
             return null;
         }

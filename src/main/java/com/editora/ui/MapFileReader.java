@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -77,7 +78,7 @@ abstract class MapFileReader<F, T> {
 
     /** Forgets the previous root's files. */
     void setRoot(@Nullable Path root) {
-        if (java.util.Objects.equals(this.root, root)) {
+        if (Objects.equals(this.root, root)) {
             return;
         }
         generation.incrementAndGet();

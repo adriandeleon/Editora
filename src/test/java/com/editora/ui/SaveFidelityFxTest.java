@@ -3,13 +3,18 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.PathDisplay;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -119,7 +124,7 @@ class SaveFidelityFxTest {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             byte[] original = installer();
             Path file = Files.write(dir.resolve("installer.run"), original);
-            assertFalse(BinarySniff.looksBinary(java.util.Arrays.copyOf(original, BinarySniff.SAMPLE_BYTES)));
+            assertFalse(BinarySniff.looksBinary(Arrays.copyOf(original, BinarySniff.SAMPLE_BYTES)));
 
             String note = FxTestSupport.callOnFx(() -> {
                 EditorBuffer probe = new EditorBuffer();
@@ -146,8 +151,8 @@ class SaveFidelityFxTest {
             byte[] original = installer();
             Path file = Files.write(dir.resolve("installer.run"), original);
             EditorBuffer buffer = load(fx, file);
-            java.util.List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
-            java.util.concurrent.atomic.AtomicBoolean agree = new java.util.concurrent.atomic.AtomicBoolean();
+            List<String> asked = new CopyOnWriteArrayList<>();
+            AtomicBoolean agree = new AtomicBoolean();
             workflows(fx).mixedBinaryConsent = (target, ending) -> {
                 asked.add(target.getFileName() + " " + ending);
                 return agree.get();
@@ -156,7 +161,7 @@ class SaveFidelityFxTest {
             FxTestSupport.runOnFx(() -> buffer.getArea().insertText(0, "#"));
             save(async, fx);
 
-            assertEquals(java.util.List.of("installer.run LF"), asked, "an explicit save asks");
+            assertEquals(List.of("installer.run LF"), asked, "an explicit save asks");
             assertEquals(hex(original), hex(Files.readAllBytes(file)), "declined: not one byte is changed");
             assertTrue(FxTestSupport.callOnFx(buffer::isDirty), "and the edit is still unsaved");
             assertStatus(fx, tr("status.save.cannotSaveMixedBinary", "installer.run", "LF", tr("command.file.saveAs")));
@@ -213,8 +218,8 @@ class SaveFidelityFxTest {
             assertEquals(hex(original), hex(Files.readAllBytes(kept)), "the bytes as they were are still on disk");
             assertStatus(
                     fx,
-                    tr("status.saved", com.editora.config.PathDisplay.of(file)) + " "
-                            + tr("status.save.note.mixedLineEndings", "LF", com.editora.config.PathDisplay.of(kept)));
+                    tr("status.saved", PathDisplay.of(file)) + " "
+                            + tr("status.save.note.mixedLineEndings", "LF", PathDisplay.of(kept)));
             assertEquals("LF", statusSegment(fx, "endings"), "the file is uniform now");
             assertFalse(FxTestSupport.callOnFx(buffer::isDirty));
         }
@@ -233,7 +238,7 @@ class SaveFidelityFxTest {
             save(async, fx);
 
             assertEquals("610a", hex(Files.readAllBytes(file)), "the rule still applies");
-            String saved = tr("status.saved", com.editora.config.PathDisplay.of(file));
+            String saved = tr("status.saved", PathDisplay.of(file));
             assertStatus(fx, saved + " " + tr("status.save.note.charset", "UTF-8 BOM", "UTF-8", "utf-8"));
 
             save(async, fx);
@@ -254,7 +259,7 @@ class SaveFidelityFxTest {
             assertEquals("feff0061000a", hex(Files.readAllBytes(file)));
             assertStatus(
                     fx,
-                    tr("status.saved", com.editora.config.PathDisplay.of(file)) + " "
+                    tr("status.saved", PathDisplay.of(file)) + " "
                             + tr("status.save.note.charset", "UTF-16 LE", "UTF-16 BE", "utf-16be"));
         }
     }
@@ -270,10 +275,7 @@ class SaveFidelityFxTest {
             save(async, fx);
 
             assertEquals("61", hex(Files.readAllBytes(file)), "pinned by EditorConfigTransformTest");
-            assertStatus(
-                    fx,
-                    tr("status.saved", com.editora.config.PathDisplay.of(file)) + " "
-                            + tr("status.save.note.finalNewline", 4));
+            assertStatus(fx, tr("status.saved", PathDisplay.of(file)) + " " + tr("status.save.note.finalNewline", 4));
         }
     }
 

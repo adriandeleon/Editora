@@ -1,5 +1,6 @@
 package com.editora.test;
 
+import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.build.BuildTool;
@@ -16,7 +17,7 @@ class TestDebugTest {
     void debugTaskArgsAddTheSuspendFlagPerTool() {
         List<String> maven = TestDebug.debugTaskArgs(BuildTool.MAVEN, "com.x.FooTest", "bar", null, 41234);
         assertTrue(maven.contains("-Dtest=FooTest#bar"));
-        // A loopback port Editora chose up front (review D1): surefire's default is a fixed 5005 (review A15),
+        // A loopback port Editora chose up front: surefire's default is a fixed 5005,
         // and a system-picked port is only announced in a banner Surefire 3 prints after the test ran.
         assertEquals(
                 "-Dmaven.surefire.debug=-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:41234",
@@ -25,7 +26,7 @@ class TestDebugTest {
 
         List<String> gradle = TestDebug.debugTaskArgs(BuildTool.GRADLE, "com.x.FooTest", "bar", null, 0);
         assertEquals(List.of("test", "--tests", "com.x.FooTest.bar", "--debug-jvm"), gradle);
-        java.nio.file.Path init = java.nio.file.Path.of("/tmp/editora-debug-1.gradle");
+        Path init = Path.of("/tmp/editora-debug-1.gradle");
         assertEquals(
                 List.of("test", "--tests", "com.x.FooTest.bar", "--init-script", init.toString()),
                 TestDebug.debugTaskArgs(BuildTool.GRADLE, "com.x.FooTest", "bar", init, 0),

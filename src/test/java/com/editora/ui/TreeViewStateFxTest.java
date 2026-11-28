@@ -1,7 +1,9 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import javafx.scene.control.SelectionMode;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
@@ -13,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * {@link TreeViewState}: the rows it walks are the rows the tree shows, in the tree's own order, so the selection it
- * puts back after a rebuild lands on the same rows without asking the tree for each row (F1, perf review 2026-11-23).
+ * puts back after a rebuild lands on the same rows without asking the tree for each row (F1).
  */
 @Tag("fx")
 class TreeViewStateFxTest {
@@ -45,7 +47,7 @@ class TreeViewStateFxTest {
                 TreeView<String> tree = new TreeView<>(root);
                 tree.setShowRoot(showRoot);
                 List<TreeItem<String>> rows = TreeViewState.visibleRows(tree);
-                List<String> out = new java.util.ArrayList<>();
+                List<String> out = new ArrayList<>();
                 if (rows.size() != tree.getExpandedItemCount()) {
                     out.add("count " + rows.size() + " vs " + tree.getExpandedItemCount());
                 }
@@ -67,7 +69,7 @@ class TreeViewStateFxTest {
                     item("", true, List.of(item("g", true, List.of(new TreeItem<>("x"), new TreeItem<>("y")))));
             TreeView<String> tree = new TreeView<>(root);
             tree.setShowRoot(false);
-            tree.getSelectionModel().setSelectionMode(javafx.scene.control.SelectionMode.MULTIPLE);
+            tree.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
             tree.getSelectionModel().selectIndices(1, 2);
             TreeViewState kept = TreeViewState.capture(tree, s -> s);
             root.getChildren()

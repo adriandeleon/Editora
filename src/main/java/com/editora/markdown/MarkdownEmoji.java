@@ -7,9 +7,11 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
+import com.editora.perf.BlockingSites;
 import org.commonmark.Extension;
 import org.commonmark.node.CustomNode;
 import org.commonmark.node.Node;
@@ -69,7 +71,7 @@ public final class MarkdownEmoji {
         static final Map<String, String> ALL = load();
 
         private static Map<String, String> load() {
-            com.editora.perf.BlockingSites.enter("MarkdownEmoji.table");
+            BlockingSites.enter("MarkdownEmoji.table");
             Map<String, String> map = new TreeMap<>();
             try (InputStream in = MarkdownEmoji.class.getResourceAsStream("emoji.tsv")) {
                 if (in != null) {
@@ -95,7 +97,7 @@ public final class MarkdownEmoji {
      * emoji completion or {@code :name:} rendered there finds it read.
      */
     public static void warm() {
-        java.util.Objects.requireNonNull(Table.ALL); // the class initialization reads it
+        Objects.requireNonNull(Table.ALL); // the class initialization reads it
     }
 
     /** Every shortcode and its emoji, sorted by name. Loaded once, on first use. */

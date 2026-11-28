@@ -4,9 +4,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Callable;
 
 import javafx.scene.control.Tab;
 
+import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -74,7 +76,7 @@ class SessionRestoreTabHeaderFxTest {
         return FxTestSupport.callOnFx(() -> {
             for (Path file : files) {
                 Tab tab = (Tab) FxTestSupport.invokeWith(fx.controller, "tabForPath", Path.class, file);
-                if (tab == null || !(tab.getUserData() instanceof com.editora.editor.EditorBuffer b) || b.isLoading()) {
+                if (tab == null || !(tab.getUserData() instanceof EditorBuffer b) || b.isLoading()) {
                     return false;
                 }
             }
@@ -83,7 +85,7 @@ class SessionRestoreTabHeaderFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

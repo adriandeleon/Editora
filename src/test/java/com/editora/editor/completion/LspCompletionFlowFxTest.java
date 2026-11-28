@@ -1,16 +1,21 @@
 package com.editora.editor.completion;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.control.ListView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.stage.Popup;
 import javafx.stage.Stage;
 
 import com.editora.completion.Completion;
@@ -79,7 +84,7 @@ class LspCompletionFlowFxTest {
     }
 
     private static void await(String what, BooleanSupplier onFx) throws Exception {
-        Await.until(EditorFx.checkOnFx(onFx::getAsBoolean), what, java.time.Duration.ofMillis(WAIT_MILLIS));
+        Await.until(EditorFx.checkOnFx(onFx::getAsBoolean), what, Duration.ofMillis(WAIT_MILLIS));
         EditorFx.drain();
     }
 
@@ -169,7 +174,7 @@ class LspCompletionFlowFxTest {
     /**
      * The HTML and CSS servers end nearly every item's documentation with an MDN link. A link was a Tab stop, and a
      * popup takes its owner window's keys first, so Enter followed the link (opening the browser) and Tab moved
-     * between links: no tag, attribute or property could be accepted from the keyboard (HTML review B1/C1).
+     * between links: no tag, attribute or property could be accepted from the keyboard.
      */
     @Test
     void enterAndTabAcceptAnItemWhoseDocumentationEndsInALink() throws Exception {
@@ -190,7 +195,7 @@ class LspCompletionFlowFxTest {
             await("the documentation popup", () -> c.docPopup().isShowing());
             assertEquals(
                     null,
-                    EditorFx.callFx(() -> ((javafx.stage.Popup) EditorFx.field(c.docPopup(), "popup"))
+                    EditorFx.callFx(() -> ((Popup) EditorFx.field(c.docPopup(), "popup"))
                             .getScene()
                             .getFocusOwner()),
                     "nothing in the documentation takes the keyboard");
@@ -204,7 +209,7 @@ class LspCompletionFlowFxTest {
 
     /**
      * An HTML page's local snippets are those of the language at the caret: CSS's in a {@code <style>}, none in a
-     * start tag — the {@code col} and {@code hr} element snippets were preselected there (HTML review B5/C4).
+     * start tag — the {@code col} and {@code hr} element snippets were preselected there.
      */
     @Test
     void anHtmlPageAsksForTheSnippetsOfTheLanguageAtTheCaret() throws Exception {
@@ -229,7 +234,7 @@ class LspCompletionFlowFxTest {
 
     /**
      * A closer typed by hand joins the one Editora inserted ({@code <p>a</|p>}). The server, asked there, offers the
-     * next open ancestor, and the Enter that followed renamed {@code </p>} to {@code </body>} (HTML review C6): no
+     * next open ancestor, and the Enter that followed renamed {@code </p>} to {@code </body>}: no
      * list opens in a whole end tag, and the rest of the name steps over the closer.
      */
     @Test
@@ -257,7 +262,7 @@ class LspCompletionFlowFxTest {
 
     /**
      * The CSS server's property item inserts {@code color: } and asks for the list again, for the values; the
-     * command was dropped and the second step never came (HTML review B7).
+     * command was dropped and the second step never came.
      */
     @Test
     void anItemThatAsksForTheListAgainOpensItOnceAccepted() throws Exception {
@@ -282,7 +287,7 @@ class LspCompletionFlowFxTest {
     /**
      * A real server answers the second step later, on its own thread. The accept's own automatic passes (the
      * immediate one and the 90 ms settled-edit one) ran at the accepted version, found it suppressed and hid the
-     * list: it flashed when the answer beat the milestone and never came when it did not (HTML review B101/C114).
+     * list: it flashed when the answer beat the milestone and never came when it did not.
      * Both orders: an answer before the milestone, and one after it.
      */
     @Test
@@ -290,8 +295,8 @@ class LspCompletionFlowFxTest {
         for (boolean afterTheMilestone : new boolean[] {false, true}) {
             String delay = afterTheMilestone ? "after the 90 ms milestone" : "at once";
             List<String> prefixes = new CopyOnWriteArrayList<>();
-            java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
-            java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            CountDownLatch answered = new CountDownLatch(1);
             Completion color = Completion.lsp("color", "color: ", null)
                     .withProtocol(
                             new Completion.Protocol("color", null, List.of(), 0, Completion.Protocol.TRIGGER_SUGGEST));
@@ -308,7 +313,7 @@ class LspCompletionFlowFxTest {
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
-                    javafx.application.Platform.runLater(() -> {
+                    Platform.runLater(() -> {
                         answer.accept(items);
                         if (!first) {
                             answered.countDown();
@@ -330,7 +335,7 @@ class LspCompletionFlowFxTest {
             } finally {
                 release.countDown();
             }
-            assertTrue(answered.await(WAIT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS), "the answer landed");
+            assertTrue(answered.await(WAIT_MILLIS, TimeUnit.MILLISECONDS), "the answer landed");
             await(
                     "the list of values (" + delay + ")",
                     () -> prefixes.size() == 2 && completion(b).completionPopupShowing());
@@ -441,7 +446,7 @@ class LspCompletionFlowFxTest {
         assertFalse(BufferCompletion.isCloserChar('('));
     }
 
-    /** Undoing a rename puts the old name back at the caret: that is no word typed, so no list (fifth review BF2). */
+    /** Undoing a rename puts the old name back at the caret: that is no word typed, so no list. */
     @Test
     void anUndoOpensNoList() throws Exception {
         EditorBuffer b = lspBuffer("int box", List.of(Completion.lsp("boxed", "boxed", "int")));

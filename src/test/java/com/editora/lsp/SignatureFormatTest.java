@@ -1,7 +1,9 @@
 package com.editora.lsp;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import org.eclipse.lsp4j.MarkupContent;
 import org.eclipse.lsp4j.ParameterInformation;
 import org.eclipse.lsp4j.SignatureHelp;
 import org.eclipse.lsp4j.SignatureInformation;
@@ -17,7 +19,7 @@ class SignatureFormatTest {
 
     private static SignatureInformation sig(String label, String... paramLabels) {
         SignatureInformation si = new SignatureInformation(label);
-        si.setParameters(new java.util.ArrayList<>());
+        si.setParameters(new ArrayList<>());
         for (String p : paramLabels) {
             si.getParameters().add(new ParameterInformation(p));
         }
@@ -96,7 +98,7 @@ class SignatureFormatTest {
         assertEquals("Greets someone several times.", second.documentation(), "times has none (re-review D2)");
     }
 
-    /** Every overload's parameter at the caret, the active one first (fourth review AF2). */
+    /** Every overload's parameter at the caret, the active one first. */
     @Test
     void everyOverloadsParameterAtTheCaretIsListed() {
         var help = new SignatureHelp(
@@ -144,15 +146,15 @@ class SignatureFormatTest {
     @Test
     void markupDocumentationOfTheParameterAndTheSignatureIsRead() {
         SignatureInformation s = sig("greet(String text, int n)", "String text", "int n");
-        s.getParameters().get(0).setDocumentation(new org.eclipse.lsp4j.MarkupContent("markdown", "the greeting"));
-        s.setDocumentation(new org.eclipse.lsp4j.MarkupContent("markdown", "Greets."));
+        s.getParameters().get(0).setDocumentation(new MarkupContent("markdown", "the greeting"));
+        s.setDocumentation(new MarkupContent("markdown", "Greets."));
         SignatureHelp help = new SignatureHelp(List.of(s), 0, 0);
         assertEquals(
                 "`String text` — the greeting\n\nGreets.",
                 SignatureFormat.resolve(help).documentation());
 
-        s.getParameters().get(0).setDocumentation(new org.eclipse.lsp4j.MarkupContent());
-        s.setDocumentation(new org.eclipse.lsp4j.MarkupContent());
+        s.getParameters().get(0).setDocumentation(new MarkupContent());
+        s.setDocumentation(new MarkupContent());
         assertEquals("", SignatureFormat.resolve(help).documentation(), "markup without a value");
 
         SignatureInformation unmatched = sig("go(int a)", "long");
@@ -166,7 +168,7 @@ class SignatureFormatTest {
 
     @Test
     void brokenSignaturesAndParametersAreSkipped() {
-        java.util.List<SignatureInformation> sigs = new java.util.ArrayList<>();
+        List<SignatureInformation> sigs = new ArrayList<>();
         sigs.add(null);
         assertNull(SignatureFormat.resolve(new SignatureHelp(sigs, 0, 0)));
         assertEquals(List.of(), SignatureFormat.parametersAtCaret(new SignatureHelp(sigs, 0, 0)));

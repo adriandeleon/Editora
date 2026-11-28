@@ -10,10 +10,12 @@ import java.util.function.IntConsumer;
 import javafx.collections.ObservableList;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 
+import com.editora.perf.OffFx;
 import com.editora.text.SearchMatcher;
 import org.jspecify.annotations.Nullable;
 
@@ -169,7 +171,7 @@ public final class PreviewFind {
         boolean mc = matchCase;
         boolean rx = regex;
         boolean ww = wholeWord;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 SEARCH_SITE,
                 () -> {
                     List<Hit> found = new ArrayList<>();
@@ -244,7 +246,7 @@ public final class PreviewFind {
             }
         } else if (node instanceof Label label) {
             out.add(new Run(label.getText() == null ? "" : label.getText(), true));
-        } else if (node instanceof Parent parent && !(node instanceof javafx.scene.control.Control)) {
+        } else if (node instanceof Parent parent && !(node instanceof Control)) {
             for (Node child : parent.getChildrenUnmodifiable()) {
                 readRuns(child, out);
             }
@@ -337,7 +339,7 @@ public final class PreviewFind {
                 shown.put(in.get(0), label);
                 restore.add(() -> label.getStyleClass().removeAll(MATCH, CURRENT));
             }
-        } else if (node instanceof Parent parent && !(node instanceof javafx.scene.control.Control)) {
+        } else if (node instanceof Parent parent && !(node instanceof Control)) {
             for (Node child : List.copyOf(parent.getChildrenUnmodifiable())) {
                 walk(child, run, next, rest, restore);
             }

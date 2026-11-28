@@ -4,7 +4,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tab;
+import javafx.scene.shape.SVGPath;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
@@ -117,12 +121,12 @@ class LanguageChangeFxTest {
         assertEquals("Shell", statusLanguage());
     }
     /** The SVG path data of the first glyph under {@code node}, or "" — what tells two file-type icons apart. */
-    private static String glyph(javafx.scene.Node node) {
-        if (node instanceof javafx.scene.shape.SVGPath svg) {
+    private static String glyph(Node node) {
+        if (node instanceof SVGPath svg) {
             return svg.getContent();
         }
-        if (node instanceof javafx.scene.Parent parent) {
-            for (javafx.scene.Node child : parent.getChildrenUnmodifiable()) {
+        if (node instanceof Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
                 String g = glyph(child);
                 if (!g.isEmpty()) {
                     return g;
@@ -135,9 +139,9 @@ class LanguageChangeFxTest {
     /** The glyph of the active tab's file-type icon. */
     private String activeTabIcon() throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            javafx.scene.control.Tab tab = (javafx.scene.control.Tab) FxTestSupport.call(
+            Tab tab = (Tab) FxTestSupport.call(
                     fx.controller, "tabFor", new Class<?>[] {EditorBuffer.class}, fx.controller.activeBuffer());
-            javafx.scene.Node icon = tab.getGraphic().lookup(".tab-file-icon");
+            Node icon = tab.getGraphic().lookup(".tab-file-icon");
             return glyph(icon);
         });
     }

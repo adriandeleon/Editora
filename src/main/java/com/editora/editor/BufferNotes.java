@@ -1,9 +1,15 @@
 package com.editora.editor;
 
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
+import com.editora.config.NoteScope;
+import com.editora.config.PersonalNote;
+import com.editora.config.TextAnchor;
 import com.editora.editor.notes.NoteDraft;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 
 /**
  * Personal Notes in one buffer: applying the saved notes, capturing the anchor and context of a new note from the
@@ -22,18 +28,18 @@ final class BufferNotes {
     /** When false, the note inline marker + highlight are hidden (the {@code showNoteIndicators} setting). */
     boolean noteIndicators = true;
     /** Invoked when the user clicks a note's inline start marker — the controller opens the note editor. */
-    java.util.function.BiConsumer<EditorBuffer, com.editora.config.PersonalNote> noteMarkerClick = (b, n) -> {};
+    BiConsumer<EditorBuffer, PersonalNote> noteMarkerClick = (b, n) -> {};
     /** Chars of context captured before/after a note's selection (for re-anchoring). */
     private static final int CONTEXT_CHARS = 40;
     /** Replaces this buffer's notes from persisted state and repaints their highlight (see {@link #applyNotes(List, java.util.function.Consumer)}). */
-    void applyNotes(List<com.editora.config.PersonalNote> saved) {
+    void applyNotes(List<PersonalNote> saved) {
         eb.notes.restore(saved); // repaints the note overlay; the gutter shows no notes, so it is left alone
     }
     /**
      * As above; {@code movedThen} hears whether any note was re-anchored or (un)orphaned, so the caller can persist
      * the self-healed state. The notes are found in the text off the FX thread (PERF-01, Pauta 6.2.0).
      */
-    void applyNotes(List<com.editora.config.PersonalNote> saved, java.util.function.Consumer<Boolean> movedThen) {
+    void applyNotes(List<PersonalNote> saved, Consumer<Boolean> movedThen) {
         eb.notes.restore(saved, movedThen);
     }
     /**
@@ -42,7 +48,7 @@ final class BufferNotes {
      * {@code LINE} anchored to the caret's line. Used by the controller's "Add Personal Note" flow.
      */
     NoteDraft captureNoteDraft() {
-        org.fxmisc.richtext.model.TwoDimensional.Bias fwd = org.fxmisc.richtext.model.TwoDimensional.Bias.Forward;
+        TwoDimensional.Bias fwd = TwoDimensional.Bias.Forward;
         CodeArea a = eb.focusedArea; // the view the user is in
         String doc = a.getText();
         var sel = a.getSelection();
@@ -51,12 +57,10 @@ final class BufferNotes {
             int end = sel.getEnd();
             var sp = a.offsetToPosition(start, fwd);
             var ep = a.offsetToPosition(end, fwd);
-            com.editora.config.NoteScope scope = sp.getMajor() == ep.getMajor()
-                    ? com.editora.config.NoteScope.WORD
-                    : com.editora.config.NoteScope.RANGE;
+            NoteScope scope = sp.getMajor() == ep.getMajor() ? NoteScope.WORD : NoteScope.RANGE;
             String prefix = doc.substring(Math.max(0, start - CONTEXT_CHARS), start);
             String suffix = doc.substring(end, Math.min(doc.length(), end + CONTEXT_CHARS));
-            var anchor = new com.editora.config.TextAnchor(
+            var anchor = new TextAnchor(
                     sp.getMajor(), sp.getMinor(), ep.getMajor(), ep.getMinor(), a.getSelectedText(), prefix, suffix);
             return new NoteDraft(scope, anchor);
         }
@@ -76,8 +80,8 @@ final class BufferNotes {
         int lineEnd = lineStart + lineLen;
         String linePrefix = doc.substring(Math.max(0, lineStart - CONTEXT_CHARS), lineStart);
         String lineSuffix = doc.substring(lineEnd, Math.min(doc.length(), lineEnd + CONTEXT_CHARS));
-        var anchor = new com.editora.config.TextAnchor(line, 0, line, lineLen, lineText, linePrefix, lineSuffix);
-        return new NoteDraft(com.editora.config.NoteScope.LINE, anchor);
+        var anchor = new TextAnchor(line, 0, line, lineLen, lineText, linePrefix, lineSuffix);
+        return new NoteDraft(NoteScope.LINE, anchor);
     }
     /** Shows/hides the notes' inline markers + highlight (the {@code showNoteIndicators} setting). */
     void setNoteIndicatorsVisible(boolean on) {
@@ -91,7 +95,7 @@ final class BufferNotes {
         }
     }
     /** Sets the handler invoked when the user clicks a note's inline start marker (controller edits it). */
-    void setNoteMarkerClick(java.util.function.BiConsumer<EditorBuffer, com.editora.config.PersonalNote> handler) {
+    void setNoteMarkerClick(BiConsumer<EditorBuffer, PersonalNote> handler) {
         if (handler != null) {
             this.noteMarkerClick = handler;
         }

@@ -13,6 +13,7 @@ import org.eclipse.lsp4j.ColorInformation;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionOptions;
 import org.eclipse.lsp4j.DidChangeConfigurationParams;
+import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams;
 import org.eclipse.lsp4j.DidCloseTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
@@ -21,6 +22,8 @@ import org.eclipse.lsp4j.DocumentColorParams;
 import org.eclipse.lsp4j.DocumentLink;
 import org.eclipse.lsp4j.DocumentLinkOptions;
 import org.eclipse.lsp4j.DocumentLinkParams;
+import org.eclipse.lsp4j.FileChangeType;
+import org.eclipse.lsp4j.FileEvent;
 import org.eclipse.lsp4j.FileOperationFilter;
 import org.eclipse.lsp4j.FileOperationOptions;
 import org.eclipse.lsp4j.FileOperationPattern;
@@ -28,14 +31,20 @@ import org.eclipse.lsp4j.FileOperationsServerCapabilities;
 import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.ProgressParams;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.RenameFilesParams;
 import org.eclipse.lsp4j.SelectionRange;
 import org.eclipse.lsp4j.SelectionRangeParams;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.WorkDoneProgressBegin;
+import org.eclipse.lsp4j.WorkDoneProgressEnd;
+import org.eclipse.lsp4j.WorkDoneProgressNotification;
+import org.eclipse.lsp4j.WorkDoneProgressReport;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.WorkspaceServerCapabilities;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.services.LanguageServer;
 import org.eclipse.lsp4j.services.TextDocumentService;
 import org.eclipse.lsp4j.services.WorkspaceService;
@@ -94,7 +103,7 @@ class LanguageServerSessionTest {
         public void didOpen(DidOpenTextDocumentParams params) {}
 
         @Override
-        public void didChange(org.eclipse.lsp4j.DidChangeTextDocumentParams params) {}
+        public void didChange(DidChangeTextDocumentParams params) {}
 
         @Override
         public void didClose(DidCloseTextDocumentParams params) {}
@@ -446,11 +455,8 @@ class LanguageServerSessionTest {
 
     // --- progress, watched files, PATH --------------------------------------------------------------------
 
-    private static org.eclipse.lsp4j.ProgressParams progress(
-            String token, org.eclipse.lsp4j.WorkDoneProgressNotification value) {
-        return new org.eclipse.lsp4j.ProgressParams(
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(token),
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(value));
+    private static ProgressParams progress(String token, WorkDoneProgressNotification value) {
+        return new ProgressParams(Either.forLeft(token), Either.forLeft(value));
     }
 
     @Test
@@ -459,23 +465,21 @@ class LanguageServerSessionTest {
         var spec = new LspServerRegistry.ServerSpec("java", List.of("jdtls"), List.of());
         var s = new LanguageServerSession(
                 spec, Path.of("/p"), d -> {}, (type, message) -> said.add(type + ":" + message));
-        var begin = new org.eclipse.lsp4j.WorkDoneProgressBegin();
+        var begin = new WorkDoneProgressBegin();
         begin.setTitle("Importing");
-        var end = new org.eclipse.lsp4j.WorkDoneProgressEnd();
+        var end = new WorkDoneProgressEnd();
         end.setMessage("Done");
 
         s.notifyProgress(null);
-        s.notifyProgress(new org.eclipse.lsp4j.ProgressParams());
-        s.notifyProgress(new org.eclipse.lsp4j.ProgressParams(
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft("t"),
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(new Object())));
-        s.notifyProgress(progress("other", new org.eclipse.lsp4j.WorkDoneProgressReport()));
+        s.notifyProgress(new ProgressParams());
+        s.notifyProgress(new ProgressParams(Either.forLeft("t"), Either.forRight(new Object())));
+        s.notifyProgress(progress("other", new WorkDoneProgressReport()));
         s.notifyProgress(progress("other", end));
         assertEquals(List.of(), said, "nothing begun: a report or an end says nothing");
 
         s.notifyProgress(progress("t", begin));
         s.notifyProgress(progress("t", begin));
-        s.notifyProgress(progress("t", new org.eclipse.lsp4j.WorkDoneProgressReport()));
+        s.notifyProgress(progress("t", new WorkDoneProgressReport()));
         s.notifyProgress(progress("t", end));
         s.notifyProgress(progress("t", end));
         assertEquals("Progress:Importing", said.get(0));
@@ -492,7 +496,7 @@ class LanguageServerSessionTest {
     void watchedFileEventsGoOnlyToARunningServer() {
         FakeLanguageServer fake = new FakeLanguageServer();
         LanguageServerSession s = session("java", Path.of("/p"));
-        var event = new org.eclipse.lsp4j.FileEvent("file:///p/pom.xml", org.eclipse.lsp4j.FileChangeType.Changed);
+        var event = new FileEvent("file:///p/pom.xml", FileChangeType.Changed);
         s.didChangeWatchedFiles(List.of(event));
         s.attachForTest(fake, new ServerCapabilities());
         s.didChangeWatchedFiles(List.of());

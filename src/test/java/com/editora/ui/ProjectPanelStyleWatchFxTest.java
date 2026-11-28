@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -16,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A project window watches the folders the project's Java style is read from, though the tree hides
  * {@code .settings} and has the rest collapsed: an outside edit to a formatter profile there reached no language
- * server (fifth review DN4).
+ * server.
  */
 @Tag("fx")
 class ProjectPanelStyleWatchFxTest {
@@ -39,7 +40,7 @@ class ProjectPanelStyleWatchFxTest {
         });
         try {
             // the watch on .settings is registered (off the FX thread) before the outside edit
-            java.util.Map<?, Path> watched = FxTestSupport.field(panel, "watchKeys");
+            Map<?, Path> watched = FxTestSupport.field(panel, "watchKeys");
             PulseChecks.until(
                     () -> watched.values().stream().anyMatch(dir -> dir.endsWith(".settings")),
                     "the watch on .settings",

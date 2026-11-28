@@ -1,8 +1,13 @@
 package com.editora.dap;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -170,7 +175,7 @@ class LaunchConfigTest {
     /** A class path too long for one argument (any OS) is moved into an argfile instead of failing to start. */
     @Test
     void aClassPathLongerThanTheArgumentLimitIsShortened() {
-        List<String> jars = new java.util.ArrayList<>();
+        List<String> jars = new ArrayList<>();
         for (int i = 0; i < 2000; i++) {
             jars.add("/home/user/.m2/repository/org/example/some-library/1.0." + i + "/some-library-1.0." + i + ".jar");
         }
@@ -184,10 +189,10 @@ class LaunchConfigTest {
     void aLaunchInTheClientsConsoleAsksForRunInTerminalAndKeepsEverythingElse() {
         Map<String, Object> plain = LaunchConfig.launch(
                 "demo.Echo", "p1", List.of("/cp"), List.of(), "/jdk/bin/java", "/work", List.of("a"), "", false);
-        Map<String, Object> client = LaunchConfig.inClientConsole(new java.util.LinkedHashMap<>(plain));
+        Map<String, Object> client = LaunchConfig.inClientConsole(new LinkedHashMap<>(plain));
         assertEquals("integratedTerminal", client.get("console"));
         client.remove("console");
-        Map<String, Object> rest = new java.util.LinkedHashMap<>(plain);
+        Map<String, Object> rest = new LinkedHashMap<>(plain);
         rest.remove("console");
         assertEquals(rest, client);
     }
@@ -195,16 +200,15 @@ class LaunchConfigTest {
     /**
      * A remote host's java-debug splits {@code args} by POSIX rules and its JDK is not on this machine: a
      * Windows client used to quote for Windows, and read a local {@code release} file for a host's java
-     * (review D8).
+     *.
      */
     @Test
-    void aRemoteLaunchIsShapedForTheHostNotForThisMachine(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path jdk8 = dir.resolve("jdk8");
-        java.nio.file.Files.createDirectories(jdk8.resolve("bin"));
-        java.nio.file.Files.writeString(jdk8.resolve("release"), "JAVA_VERSION=\"1.8.0_402\"\n");
+    void aRemoteLaunchIsShapedForTheHostNotForThisMachine(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path jdk8 = dir.resolve("jdk8");
+        Files.createDirectories(jdk8.resolve("bin"));
+        Files.writeString(jdk8.resolve("release"), "JAVA_VERSION=\"1.8.0_402\"\n");
         String java = jdk8.resolve("bin").resolve("java").toString();
-        List<String> manyJars = new java.util.ArrayList<>();
+        List<String> manyJars = new ArrayList<>();
         for (int i = 0; i < 3000; i++) {
             manyJars.add("/home/u/.m2/repository/org/example/lib" + i + "/1.0/lib" + i + "-1.0.jar");
         }
@@ -239,31 +243,29 @@ class LaunchConfigTest {
 
     @Test
     void aUserAttachToANodeInspectorNamesItsHostAndKeepsItPaused() {
-        java.util.Map<String, Object> m =
-                LaunchConfig.nodeAttach("pwa-node", "localhost:9229", "localhost", 9229, java.util.List.of(), false);
-        org.junit.jupiter.api.Assertions.assertEquals("localhost", m.get("address"));
-        org.junit.jupiter.api.Assertions.assertEquals(9229, m.get("port"));
-        org.junit.jupiter.api.Assertions.assertEquals(false, m.get("continueOnAttach"));
-        org.junit.jupiter.api.Assertions.assertEquals(
+        Map<String, Object> m =
+                LaunchConfig.nodeAttach("pwa-node", "localhost:9229", "localhost", 9229, List.of(), false);
+        Assertions.assertEquals("localhost", m.get("address"));
+        Assertions.assertEquals(9229, m.get("port"));
+        Assertions.assertEquals(false, m.get("continueOnAttach"));
+        Assertions.assertEquals(
                 "127.0.0.1",
-                LaunchConfig.nodeAttach("pwa-node", "x", 1234, java.util.List.of())
-                        .get("address"));
+                LaunchConfig.nodeAttach("pwa-node", "x", 1234, List.of()).get("address"));
     }
 
     @Test
     void debugpyAttachesToWhereTheProgramListens() {
         var m = LaunchConfig.pythonAttach("localhost", 5678);
         assertEquals(true, m.get("showReturnValue"));
-        org.junit.jupiter.api.Assertions.assertEquals("python", m.get("type"));
-        org.junit.jupiter.api.Assertions.assertEquals("attach", m.get("request"));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.Map.of("host", "localhost", "port", 5678), m.get("connect"));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.Map.of("host", "localhost", "port", 1),
+        Assertions.assertEquals("python", m.get("type"));
+        Assertions.assertEquals("attach", m.get("request"));
+        Assertions.assertEquals(Map.of("host", "localhost", "port", 5678), m.get("connect"));
+        Assertions.assertEquals(
+                Map.of("host", "localhost", "port", 1),
                 LaunchConfig.pythonAttach("", 1).get("connect"));
     }
 
-    /** Regression (r/JavaFX dry run, 2026-11-27): Debug of a JavaFX Application on the class path never reached main. */
+    /** Regression: Debug of a JavaFX Application on the class path never reached main. */
     @Test
     void javaFxJarsMoveToTheModulePathAndTheirModulesAreAdded() {
         Map<String, Object> m = LaunchConfig.launch(

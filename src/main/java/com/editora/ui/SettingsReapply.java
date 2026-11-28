@@ -5,6 +5,7 @@ import java.util.Iterator;
 import java.util.Set;
 
 import com.editora.config.Settings;
+import com.editora.config.Snapshots;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.jspecify.annotations.Nullable;
 
@@ -67,7 +68,7 @@ final class SettingsReapply {
 
     /** Re-applies {@code settings} to this window: its buffers' view only when nothing else changed. */
     void run(Settings settings) {
-        Settings now = com.editora.config.Snapshots.copy(settings);
+        Settings now = Snapshots.copy(settings);
         Set<String> changed = last == null ? null : SettingsModified.changedKeys(last, now);
         last = now;
         if (viewOnly(changed)) {

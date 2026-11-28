@@ -3,6 +3,7 @@ package com.editora.git;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -69,7 +70,7 @@ class GitServiceWorkingChangesRepoTest {
         Files.writeString(file, "class A {\n  long one;\n  int two;\n  int three;\n}\n");
 
         GitService.GitDiff diff = service.fileChangesNow(file);
-        assertEquals(java.util.Map.of(1, ChangeType.MODIFIED, 3, ChangeType.ADDED), diff.changes());
+        assertEquals(Map.of(1, ChangeType.MODIFIED, 3, ChangeType.ADDED), diff.changes());
         assertFalse(diff.hunks().isEmpty(), "the bars' hover text");
 
         Path plain =

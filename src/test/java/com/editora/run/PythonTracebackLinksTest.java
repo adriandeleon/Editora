@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** Python locations the Run console links (review C13). */
+/** Python locations the Run console links. */
 class PythonTracebackLinksTest {
 
     private static String link(String line) {

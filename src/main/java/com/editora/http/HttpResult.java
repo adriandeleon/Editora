@@ -2,8 +2,11 @@ package com.editora.http;
 
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -49,7 +52,7 @@ public record HttpResult(
     public HttpResult withTests(HttpTests tests, List<String> moreWarnings) {
         List<String> all = warnings;
         if (moreWarnings != null && !moreWarnings.isEmpty()) {
-            all = new java.util.ArrayList<>(warnings == null ? List.of() : warnings);
+            all = new ArrayList<>(warnings == null ? List.of() : warnings);
             all.addAll(moreWarnings);
         }
         return new HttpResult(
@@ -175,7 +178,7 @@ public record HttpResult(
             // The prolog and <meta> are ASCII in every charset a server would declare this way.
             String head =
                     new String(bytes, 0, Math.min(bytes.length, SNIFF_CHARSET_BYTES), StandardCharsets.ISO_8859_1);
-            java.util.regex.Matcher m = (ct.contains("html") ? META_CHARSET : XML_ENCODING).matcher(head);
+            Matcher m = (ct.contains("html") ? META_CHARSET : XML_ENCODING).matcher(head);
             if (m.find()) {
                 return forName(m.group(1));
             }
@@ -194,11 +197,11 @@ public record HttpResult(
     /** How far into an HTML/XML body the charset declaration is looked for (HTML requires it in the first 1024). */
     private static final int SNIFF_CHARSET_BYTES = 2048;
 
-    private static final java.util.regex.Pattern META_CHARSET =
-            java.util.regex.Pattern.compile("(?i)<meta[^>]+charset\\s*=\\s*[\"']?\\s*([A-Za-z0-9._:-]+)");
+    private static final Pattern META_CHARSET =
+            Pattern.compile("(?i)<meta[^>]+charset\\s*=\\s*[\"']?\\s*([A-Za-z0-9._:-]+)");
 
-    private static final java.util.regex.Pattern XML_ENCODING =
-            java.util.regex.Pattern.compile("^\\s*<\\?xml[^>]*?encoding\\s*=\\s*[\"']([A-Za-z0-9._:-]+)[\"']");
+    private static final Pattern XML_ENCODING =
+            Pattern.compile("^\\s*<\\?xml[^>]*?encoding\\s*=\\s*[\"']([A-Za-z0-9._:-]+)[\"']");
 
     /** Media types that are never text, whatever their bytes look like. */
     private static boolean binaryType(String ct) {

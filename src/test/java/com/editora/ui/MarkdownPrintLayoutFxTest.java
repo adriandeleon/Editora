@@ -1,15 +1,42 @@
 package com.editora.ui;
 
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import javax.imageio.ImageIO;
 
+import javafx.application.Application;
+import javafx.geometry.Bounds;
+import javafx.scene.Group;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.SnapshotParameters;
+import javafx.scene.control.Label;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelReader;
+import javafx.scene.image.WritableImage;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Paint;
+import javafx.scene.text.Text;
 
 import com.editora.editor.markdown.MarkdownPrintAssets;
 import com.editora.editor.markdown.MarkdownRenderer;
+import com.editora.editor.markdown.MathImages;
+import com.editora.editor.markdown.PreviewPrefs;
+import com.editora.i18n.Messages;
+import com.editora.markdown.CsvTableDocument;
 import com.editora.print.MarkdownPrintLayout;
+import com.editora.print.PageFooter;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -98,9 +125,9 @@ class MarkdownPrintLayoutFxTest {
         assertNoPageOverflows(pages);
         // A split piece must print at the size it was measured at. The pieces used to carry a font set from
         // code, which fell back to the toolkit default (13px) once moved onto the page.
-        java.util.Set<Double> sizes = new java.util.TreeSet<>();
+        Set<Double> sizes = new TreeSet<>();
         for (Node page : pages) {
-            for (javafx.scene.text.Text t : texts(page)) {
+            for (Text t : texts(page)) {
                 if (t.getText().startsWith("word")) {
                     sizes.add(t.getFont().getSize());
                 }
@@ -149,7 +176,7 @@ class MarkdownPrintLayoutFxTest {
     }
 
     /** Resolves the document's assets off the FX thread, as {@code PrintService} does, then paginates. */
-    private static List<Node> paginate(org.commonmark.node.Node ast, java.nio.file.Path baseDir) throws Exception {
+    private static List<Node> paginate(org.commonmark.node.Node ast, Path baseDir) throws Exception {
         MarkdownPrintAssets assets = MarkdownPrintAssets.resolve(ast, baseDir);
         return FxTestSupport.callOnFx(() -> MarkdownPrintLayout.paginate(ast, baseDir, assets, PAGE_W, PAGE_H));
     }
@@ -168,18 +195,18 @@ class MarkdownPrintLayoutFxTest {
         String md = "# Title\n\nSome body text, long enough to leave plenty of ink on the page.\n\n"
                 + "| A | B |\n|---|---|\n| 1 | 2 |\n\n```\ncode\n```\n";
         org.commonmark.node.Node ast = MarkdownRenderer.parseForRender(md);
-        javafx.scene.image.WritableImage shot = FxTestSupport.callOnFx(() -> {
-            String before = javafx.application.Application.getUserAgentStylesheet();
-            javafx.application.Application.setUserAgentStylesheet(Themes.stylesheetFor("Primer Dark"));
+        WritableImage shot = FxTestSupport.callOnFx(() -> {
+            String before = Application.getUserAgentStylesheet();
+            Application.setUserAgentStylesheet(Themes.stylesheetFor("Primer Dark"));
             try {
                 Node page =
                         MarkdownPrintLayout.paginate(ast, null, PAGE_W, PAGE_H).get(0);
-                return page.snapshot(new javafx.scene.SnapshotParameters(), null);
+                return page.snapshot(new SnapshotParameters(), null);
             } finally {
-                javafx.application.Application.setUserAgentStylesheet(before);
+                Application.setUserAgentStylesheet(before);
             }
         });
-        javafx.scene.image.PixelReader px = shot.getPixelReader();
+        PixelReader px = shot.getPixelReader();
         assertEquals(javafx.scene.paint.Color.WHITE, px.getColor(2, 2), "the page's corner is paper");
         int dark = 0;
         int light = 0;
@@ -200,18 +227,17 @@ class MarkdownPrintLayoutFxTest {
     /** Math is rasterised dark-on-white for print even when the app (and so the preview) is dark. */
     @Test
     void mathPrintsDarkOnWhiteUnderADarkAppTheme() throws Exception {
-        com.editora.editor.markdown.MathImages.configure(true, true);
+        MathImages.configure(true, true);
         // (parsed with the feature on: math is recognised by the parser, not found in text afterwards)
         org.commonmark.node.Node ast = MarkdownRenderer.parseForRender("Inline $x^2 + y^2$ here.\n");
         // Print's formulas are drawn off the FX thread with its other assets (PERF-01), light on paper.
-        com.editora.editor.markdown.MarkdownPrintAssets assets =
-                com.editora.editor.markdown.MarkdownPrintAssets.resolve(ast, null);
+        MarkdownPrintAssets assets = MarkdownPrintAssets.resolve(ast, null);
         double brightness = FxTestSupport.callOnFx(() -> {
             try {
                 Node page = MarkdownPrintLayout.paginate(ast, null, assets, PAGE_W, PAGE_H)
                         .get(0);
-                javafx.scene.image.ImageView formula = (javafx.scene.image.ImageView) page.lookup(".md-math-inline");
-                javafx.scene.image.Image img = formula.getImage();
+                ImageView formula = (ImageView) page.lookup(".md-math-inline");
+                Image img = formula.getImage();
                 double darkest = 1;
                 for (int y = 0; y < (int) img.getHeight(); y++) {
                     for (int x = 0; x < (int) img.getWidth(); x++) {
@@ -223,7 +249,7 @@ class MarkdownPrintLayoutFxTest {
                 }
                 return darkest;
             } finally {
-                com.editora.editor.markdown.MathImages.configure(false, false);
+                MathImages.configure(false, false);
             }
         });
         assertTrue(brightness < 0.3, "the formula's ink must be dark, its solid pixels are " + brightness);
@@ -255,7 +281,7 @@ class MarkdownPrintLayoutFxTest {
         assertTrue(pages.size() >= 2 && pages.size() <= 8, count + " short rows are a few pages: " + pages.size());
         assertNoPageIsScaled(pages);
         assertNoPageOverflows(pages);
-        List<String> firstColumn = new java.util.ArrayList<>();
+        List<String> firstColumn = new ArrayList<>();
         for (Node page : pages) {
             GridPane table = (GridPane) page.lookup(".md-table");
             assertEquals(3, table.getColumnConstraints().size(), "a piece keeps the table's columns");
@@ -266,7 +292,7 @@ class MarkdownPrintLayoutFxTest {
                 firstColumn.add(row.get(0));
             }
         }
-        List<String> expected = new java.util.ArrayList<>();
+        List<String> expected = new ArrayList<>();
         for (int i = 1; i <= count; i++) {
             expected.add(String.valueOf(i));
         }
@@ -276,7 +302,7 @@ class MarkdownPrintLayoutFxTest {
     /** Ten rows of twenty columns is one small table, not pages of single cells. */
     @Test
     void aTableWithManyColumnsStaysATable() throws Exception {
-        List<Node> pages = paginate(com.editora.markdown.CsvTableDocument.fromCsv(csv(10, 20)), null);
+        List<Node> pages = paginate(CsvTableDocument.fromCsv(csv(10, 20)), null);
         assertEquals(1, pages.size(), "ten rows fit one page once the cells stop wrapping a letter a line");
         assertNoPageIsScaled(pages);
         assertNoPageOverflows(pages);
@@ -293,7 +319,7 @@ class MarkdownPrintLayoutFxTest {
     @Test
     void aRowTallerThanAPageIsContinuedWithoutLosingText() throws Exception {
         String csv = "id,note\n1," + "longcell ".repeat(400).strip() + "\n2,short\n";
-        List<Node> pages = paginate(com.editora.markdown.CsvTableDocument.fromCsv(csv), null);
+        List<Node> pages = paginate(CsvTableDocument.fromCsv(csv), null);
         assertTrue(pages.size() >= 2, "400 words in one cell need more than a page");
         assertNoPageIsScaled(pages);
         assertNoPageOverflows(pages);
@@ -303,7 +329,7 @@ class MarkdownPrintLayoutFxTest {
             List<List<String>> rows = rowTexts((GridPane) page.lookup(".md-table"));
             assertEquals(List.of("id", "note"), rows.get(0), "each page of the row is still a table with its header");
             rows.forEach(row -> assertEquals(2, row.size(), "both columns side by side"));
-            for (javafx.scene.text.Text t : texts(page)) {
+            for (Text t : texts(page)) {
                 words += t.getText().split("longcell", -1).length - 1;
                 sawLastRow |= t.getText().equals("short");
             }
@@ -321,7 +347,7 @@ class MarkdownPrintLayoutFxTest {
      */
     @Test
     void aLongCsvPaginatesInLinearTime() throws Exception {
-        org.commonmark.node.Node doc = com.editora.markdown.CsvTableDocument.fromCsv(csv(3000, 5));
+        org.commonmark.node.Node doc = CsvTableDocument.fromCsv(csv(3000, 5));
         long start = System.nanoTime();
         List<Node> pages = paginate(doc, null);
         long millis = (System.nanoTime() - start) / 1_000_000;
@@ -351,31 +377,30 @@ class MarkdownPrintLayoutFxTest {
 
     /** A table's cell texts, row by row, in column order. */
     private static List<List<String>> rowTexts(GridPane table) {
-        java.util.TreeMap<Integer, java.util.TreeMap<Integer, String>> rows = new java.util.TreeMap<>();
+        TreeMap<Integer, TreeMap<Integer, String>> rows = new TreeMap<>();
         for (Node cell : table.getChildren()) {
             Integer r = GridPane.getRowIndex(cell);
             Integer c = GridPane.getColumnIndex(cell);
             StringBuilder text = new StringBuilder();
             texts(cell).forEach(t -> text.append(t.getText()));
-            rows.computeIfAbsent(r == null ? 0 : r, k -> new java.util.TreeMap<>())
-                    .put(c == null ? 0 : c, text.toString());
+            rows.computeIfAbsent(r == null ? 0 : r, k -> new TreeMap<>()).put(c == null ? 0 : c, text.toString());
         }
-        List<List<String>> out = new java.util.ArrayList<>();
-        rows.values().forEach(r -> out.add(new java.util.ArrayList<>(r.values())));
+        List<List<String>> out = new ArrayList<>();
+        rows.values().forEach(r -> out.add(new ArrayList<>(r.values())));
         return out;
     }
 
     /** Every {@code Text} under {@code node}, in document order. */
-    private static List<javafx.scene.text.Text> texts(Node node) {
-        List<javafx.scene.text.Text> out = new java.util.ArrayList<>();
+    private static List<Text> texts(Node node) {
+        List<Text> out = new ArrayList<>();
         collectTexts(node, out);
         return out;
     }
 
-    private static void collectTexts(Node node, List<javafx.scene.text.Text> out) {
-        if (node instanceof javafx.scene.text.Text t) {
+    private static void collectTexts(Node node, List<Text> out) {
+        if (node instanceof Text t) {
             out.add(t);
-        } else if (node instanceof javafx.scene.Parent p) {
+        } else if (node instanceof Parent p) {
             p.getChildrenUnmodifiable().forEach(c -> collectTexts(c, out));
         }
     }
@@ -398,12 +423,12 @@ class MarkdownPrintLayoutFxTest {
         assertTrue(pages.size() >= 3, "150 lines are several pages, got " + pages.size());
         assertNoPageIsScaled(pages);
         assertNoPageOverflows(pages);
-        List<String> lines = new java.util.ArrayList<>();
+        List<String> lines = new ArrayList<>();
         for (Node page : pages) {
             assertTrue(page.lookupAll(".label").isEmpty(), "no ellipsizing label on a printed code page");
             lines.addAll(codeLines(page));
         }
-        List<String> expected = new java.util.ArrayList<>();
+        List<String> expected = new ArrayList<>();
         for (int i = 1; i <= 150; i++) {
             expected.add("plain line " + i);
         }
@@ -424,24 +449,24 @@ class MarkdownPrintLayoutFxTest {
         List<Node> pages = paginate(md.append("```\n").toString()); // nothing below waits for a pulse
         assertNoPageIsScaled(pages);
         assertNoPageOverflows(pages);
-        List<String> lines = new java.util.ArrayList<>();
+        List<String> lines = new ArrayList<>();
         for (int p = 0; p < pages.size(); p++) {
             Node page = pages.get(p);
             lines.addAll(codeLines(page));
             Boolean[] seen = FxTestSupport.callOnFx(() -> {
                 boolean keyword = false;
                 boolean mono = true;
-                javafx.scene.paint.Paint keywordFill = null;
-                javafx.scene.paint.Paint plainFill = null;
-                for (javafx.scene.text.Text t : texts(page)) {
+                Paint keywordFill = null;
+                Paint plainFill = null;
+                for (Text t : texts(page)) {
                     if (t.getStyleClass().contains("keyword")) {
                         keyword = true;
                         keywordFill = t.getFill();
                     } else if (t.getStyleClass().size() == 1) {
                         plainFill = t.getFill();
                     }
-                    javafx.scene.text.Text narrow = new javafx.scene.text.Text("iiii");
-                    javafx.scene.text.Text wide = new javafx.scene.text.Text("MMMM");
+                    Text narrow = new Text("iiii");
+                    Text wide = new Text("MMMM");
                     narrow.setFont(t.getFont());
                     wide.setFont(t.getFont());
                     mono &= Math.abs(narrow.getLayoutBounds().getWidth()
@@ -462,9 +487,9 @@ class MarkdownPrintLayoutFxTest {
 
     /** The text of each code line on {@code page}: one {@code TextFlow} per line inside the code box. */
     private static List<String> codeLines(Node page) {
-        List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         for (Node box : page.lookupAll(".md-code-lines")) {
-            for (Node line : ((javafx.scene.Parent) box).getChildrenUnmodifiable()) {
+            for (Node line : ((Parent) box).getChildrenUnmodifiable()) {
                 StringBuilder sb = new StringBuilder();
                 texts(line).forEach(t -> sb.append(t.getText()));
                 out.add(sb.toString());
@@ -484,8 +509,7 @@ class MarkdownPrintLayoutFxTest {
      * from the one that printed.
      */
     @Test
-    void imagesAreMeasuredAtTheirFinalSizeOnTheFirstPass(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
+    void imagesAreMeasuredAtTheirFinalSizeOnTheFirstPass(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         writePng(dir.resolve("mid.png"), 600, 400);
         writePng(dir.resolve("huge.png"), 1500, 2000);
         String lorem = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor. ".repeat(12);
@@ -498,7 +522,7 @@ class MarkdownPrintLayoutFxTest {
             double[] bottom = new double[pages.size()];
             for (int i = 0; i < pages.size(); i++) {
                 for (Node view : pages.get(i).lookupAll(".image-view")) {
-                    assertTrue(((javafx.scene.image.ImageView) view).getImage() != null, "the image is loaded");
+                    assertTrue(((ImageView) view).getImage() != null, "the image is loaded");
                     bottom[i] = Math.max(
                             bottom[i],
                             view.localToScene(view.getBoundsInLocal()).getMaxY());
@@ -516,21 +540,20 @@ class MarkdownPrintLayoutFxTest {
         boolean alt = false;
         for (Node page : pages) {
             for (Node label : page.lookupAll(".md-inline-code")) {
-                alt |= ((javafx.scene.control.Label) label).getText().equals("[image: missing alt]");
+                alt |= ((Label) label).getText().equals("[image: missing alt]");
             }
         }
         assertTrue(alt, "an image that cannot be loaded prints its alt text");
         assertEquals(pages.size(), paginate(ast, dir).size(), "paginating again changes nothing");
     }
 
-    private static void writePng(java.nio.file.Path file, int w, int h) throws java.io.IOException {
-        java.awt.image.BufferedImage img =
-                new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
-        java.awt.Graphics2D g = img.createGraphics();
+    private static void writePng(Path file, int w, int h) throws IOException {
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
         g.setColor(java.awt.Color.LIGHT_GRAY);
         g.fillRect(0, 0, w, h);
         g.dispose();
-        javax.imageio.ImageIO.write(img, "png", file.toFile());
+        ImageIO.write(img, "png", file.toFile());
     }
 
     /**
@@ -543,8 +566,7 @@ class MarkdownPrintLayoutFxTest {
     private static void assertNoPageIsScaled(List<Node> pages) {
         for (int i = 0; i < pages.size(); i++) {
             Node body = ((StackPane) pages.get(i)).getChildren().get(0);
-            Node content =
-                    (body instanceof javafx.scene.Group g) ? g.getChildren().get(0) : body;
+            Node content = (body instanceof Group g) ? g.getChildren().get(0) : body;
             assertTrue(
                     content.getScaleY() > 0.999,
                     "page " + (i + 1) + " of " + pages.size() + " was shrunk to " + content.getScaleY()
@@ -567,7 +589,7 @@ class MarkdownPrintLayoutFxTest {
             // What the content needs, not the height it was given: the page stretches its content box over
             // itself, so the laid-out height is the page's whatever is in it.
             Node body = page.getChildren().get(0);
-            double content = body instanceof javafx.scene.layout.Region box
+            double content = body instanceof Region box
                     ? box.prefHeight(page.getPrefWidth())
                     : body.getLayoutBounds().getHeight();
             assertTrue(
@@ -592,9 +614,9 @@ class MarkdownPrintLayoutFxTest {
     @Test
     void aVBoxGroupIsAsTallAsItsChildrenStacked() throws Exception {
         double[] measured = FxTestSupport.callOnFx(() -> {
-            List<javafx.scene.text.Text> kids = new java.util.ArrayList<>();
+            List<Text> kids = new ArrayList<>();
             for (int i = 0; i < 5; i++) {
-                kids.add(new javafx.scene.text.Text("child " + i + " with a line of text on it"));
+                kids.add(new Text("child " + i + " with a line of text on it"));
             }
             VBox group = styledBox();
             group.getChildren().addAll(kids);
@@ -604,7 +626,7 @@ class MarkdownPrintLayoutFxTest {
             group.getChildren().clear();
 
             double sum = 0;
-            for (javafx.scene.text.Text kid : kids) {
+            for (Text kid : kids) {
                 VBox solo = styledBox();
                 solo.getChildren().add(kid);
                 sum += MarkdownPrintLayout.measureOne(solo, 400, 800) - padding;
@@ -655,7 +677,7 @@ class MarkdownPrintLayoutFxTest {
         assertTrue(pageText(pages.get(0)).contains("Listing"), "the heading is on page 1");
         List<String> first = codeLines(pages.get(0));
         assertTrue(first.size() >= 15, "and most of a page of the listing with it, got " + first.size() + " lines");
-        List<String> all = new java.util.ArrayList<>();
+        List<String> all = new ArrayList<>();
         for (Node page : pages) {
             all.addAll(codeLines(page));
         }
@@ -771,15 +793,15 @@ class MarkdownPrintLayoutFxTest {
 
     /** What a page's content needs, top padding to bottom padding — not the page it is stretched over. */
     private static double contentHeight(Node page) {
-        return ((javafx.scene.layout.Region) ((StackPane) page).getChildren().get(0)).prefHeight(PAGE_W);
+        return ((Region) ((StackPane) page).getChildren().get(0)).prefHeight(PAGE_W);
     }
 
     private static void collectInline(Node node, StringBuilder out) {
-        if (node instanceof javafx.scene.text.Text t) {
+        if (node instanceof Text t) {
             out.append(t.getText());
-        } else if (node instanceof javafx.scene.control.Label l) {
+        } else if (node instanceof Label l) {
             out.append(l.getText());
-        } else if (node instanceof javafx.scene.Parent p) {
+        } else if (node instanceof Parent p) {
             p.getChildrenUnmodifiable().forEach(c -> collectInline(c, out));
         }
     }
@@ -804,11 +826,11 @@ class MarkdownPrintLayoutFxTest {
         int pills = 0;
         for (Node page : pages) {
             for (Node n : page.lookupAll(".md-inline-code")) {
-                javafx.geometry.Bounds b = n.localToScene(n.getBoundsInLocal());
+                Bounds b = n.localToScene(n.getBoundsInLocal());
                 assertTrue(
                         b.getMaxX() <= PAGE_W + 0.5,
                         "inline code reaches x=" + b.getMaxX() + " on a " + PAGE_W + " page");
-                code.append(((javafx.scene.control.Label) n).getText());
+                code.append(((Label) n).getText());
                 pills++;
             }
         }
@@ -840,7 +862,7 @@ class MarkdownPrintLayoutFxTest {
 
     // --- the page footer ------------------------------------------------------------------------------
 
-    private static List<Node> paginate(String md, com.editora.print.PageFooter footer) throws Exception {
+    private static List<Node> paginate(String md, PageFooter footer) throws Exception {
         org.commonmark.node.Node ast = MarkdownRenderer.parseForRender(md);
         MarkdownPrintAssets assets = MarkdownPrintAssets.resolve(ast, null);
         return FxTestSupport.callOnFx(() -> MarkdownPrintLayout.paginate(ast, null, assets, PAGE_W, PAGE_H, footer));
@@ -851,12 +873,12 @@ class MarkdownPrintLayoutFxTest {
     void hiddenFrontMatterIsNotPrinted() throws Exception {
         String md = "---\ntitle: Secret Title\nauthor: Someone\n---\n\n# Notes\n\nBody text.\n";
         try {
-            com.editora.editor.markdown.PreviewPrefs.set(0, 0, false);
+            PreviewPrefs.set(0, 0, false);
             String shown = pageText(paginate(md, null).get(0));
             assertTrue(shown.contains("Secret Title") && shown.contains("author"), shown);
             assertTrue(shown.contains("Body text."), shown);
 
-            com.editora.editor.markdown.PreviewPrefs.set(0, 0, true);
+            PreviewPrefs.set(0, 0, true);
             List<Node> pages = paginate(md, null);
             assertEquals(1, pages.size());
             String hidden = pageText(pages.get(0));
@@ -864,7 +886,7 @@ class MarkdownPrintLayoutFxTest {
             assertFalse(hidden.contains("author"), hidden);
             assertTrue(hidden.contains("Notes") && hidden.contains("Body text."), hidden);
         } finally {
-            com.editora.editor.markdown.PreviewPrefs.set(0, 0, false);
+            PreviewPrefs.set(0, 0, false);
         }
     }
 
@@ -875,7 +897,7 @@ class MarkdownPrintLayoutFxTest {
         for (int i = 0; i < 60; i++) {
             md.append(lorem(3)).append("\n\n");
         }
-        List<Node> pages = paginate(md.toString(), com.editora.print.PageFooter.of("notes.md"));
+        List<Node> pages = paginate(md.toString(), PageFooter.of("notes.md"));
         assertTrue(pages.size() >= 3);
         for (int i = 0; i < pages.size(); i++) {
             StackPane page = (StackPane) pages.get(i);
@@ -884,8 +906,8 @@ class MarkdownPrintLayoutFxTest {
             assertTrue(footer != null, "page " + (i + 1) + " has a footer");
             String text = pageText(footer);
             assertTrue(text.startsWith("notes.md"), text);
-            assertTrue(text.endsWith(com.editora.i18n.Messages.tr("print.footer.page", i + 1, pages.size())), text);
-            javafx.geometry.Bounds f = footer.localToScene(footer.getBoundsInLocal());
+            assertTrue(text.endsWith(Messages.tr("print.footer.page", i + 1, pages.size())), text);
+            Bounds f = footer.localToScene(footer.getBoundsInLocal());
             assertTrue(f.getMaxY() <= PAGE_H + 0.5 && f.getMaxX() <= PAGE_W + 0.5, "the footer is on the page");
             double content = contentHeight(page);
             assertTrue(
@@ -903,7 +925,7 @@ class MarkdownPrintLayoutFxTest {
         }
         List<Node> plain = paginate(md.toString(), null);
         List<Node> legacy = paginate(md.toString());
-        List<Node> withFooter = paginate(md.toString(), com.editora.print.PageFooter.of("x.md"));
+        List<Node> withFooter = paginate(md.toString(), PageFooter.of("x.md"));
         assertEquals(legacy.size(), plain.size());
         for (Node page : plain) {
             assertTrue(page.lookup(".print-page-footer") == null, "no footer when it is off");
@@ -915,6 +937,6 @@ class MarkdownPrintLayoutFxTest {
             fullest = Math.max(fullest, contentHeight(page));
         }
         assertTrue(fullest > PAGE_H - 40, "the footer's strip is used for content when there is none: " + fullest);
-        assertEquals(null, com.editora.print.PageFooter.of("x.md", false), "off is no footer at all");
+        assertEquals(null, PageFooter.of("x.md", false), "off is no footer at all");
     }
 }

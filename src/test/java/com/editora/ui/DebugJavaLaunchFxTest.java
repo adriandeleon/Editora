@@ -6,8 +6,15 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 
 import com.editora.config.Breakpoint;
 import com.editora.config.Settings;
@@ -55,7 +62,7 @@ class DebugJavaLaunchFxTest {
     private DebugCoordinator debug;
     private FakeDebugAdapter adapter;
     private List<FakeLanguageServer> fakes;
-    private final Map<String, Object> replies = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Object> replies = new ConcurrentHashMap<>();
 
     private final class Host extends CoordinatorHostStub {
         final Settings settings = new Settings();
@@ -329,8 +336,8 @@ class DebugJavaLaunchFxTest {
     void restartIsDisabledWithItsReasonWhileAttachedToATestRun() throws Exception {
         Path file = open("src/test/java/demo/LoopTest.java", "package demo;\npublic class LoopTest {\n}\n");
         DebugPanel panel = debug.panel();
-        javafx.scene.control.Button restart = FxTestSupport.field(panel, "restart");
-        javafx.scene.Node holder = FxTestSupport.field(panel, "restartHolder");
+        Button restart = FxTestSupport.field(panel, "restart");
+        Node holder = FxTestSupport.field(panel, "restartHolder");
 
         FxTestSupport.runOnFx(() -> debug.attach.attachToPort(file, "localhost", 5005));
         adapter.awaitSession().awaitRequest("attach");
@@ -341,20 +348,20 @@ class DebugJavaLaunchFxTest {
         FxTestSupport.drainFx();
 
         assertTrue(FxTestSupport.callOnFx(restart::isDisabled), "Restart cannot do anything for this session");
-        javafx.scene.control.Tooltip why = FxTestSupport.callOnFx(
-                () -> (javafx.scene.control.Tooltip) holder.getProperties().get("javafx.scene.control.Tooltip"));
+        Tooltip why =
+                FxTestSupport.callOnFx(() -> (Tooltip) holder.getProperties().get("javafx.scene.control.Tooltip"));
         assertEquals(tr("status.debug.cannotRestartAttached"), why == null ? null : why.getText());
         assertFalse(FxTestSupport.callOnFx(debug::restartAvailable));
-        javafx.scene.control.Button stop = FxTestSupport.field(panel, "stop");
+        Button stop = FxTestSupport.field(panel, "stop");
         assertFalse(FxTestSupport.callOnFx(stop::isDisabled), "the session can still be stopped");
 
         statuses.clear();
-        FxTestSupport.runOnFx(() -> panel.fireEvent(new javafx.scene.input.KeyEvent(
-                javafx.scene.input.KeyEvent.KEY_PRESSED,
+        FxTestSupport.runOnFx(() -> panel.fireEvent(new KeyEvent(
+                KeyEvent.KEY_PRESSED,
                 "",
                 "",
-                javafx.scene.input.KeyCode.R,
-                true, // Restart is Shift+R in the panel (a bare r restarted the program by accident, review C2)
+                KeyCode.R,
+                true, // Restart is Shift+R in the panel (a bare r restarted the program by accident)
                 false,
                 false,
                 false)));

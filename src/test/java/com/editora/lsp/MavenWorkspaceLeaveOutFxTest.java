@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.eclipse.lsp4j.MessageParams;
+import org.eclipse.lsp4j.MessageType;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.WorkspaceFolder;
 import org.junit.jupiter.api.AfterEach;
@@ -19,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A malformed pom is taken out of lemminx-maven's workspace by its own file URI (review 2, E3): one
+ * A malformed pom is taken out of lemminx-maven's workspace by its own file URI: one
  * {@code didChangeWorkspaceFolders} that removes it and adds nothing, sent once per pom for the session.
  */
 @Tag("fx")
@@ -106,15 +108,14 @@ class MavenWorkspaceLeaveOutFxTest {
     void theServersLoggedWorkspaceFailureIsCounted() {
         assertEquals(0, manager.mavenCompletionFailures(pom));
         var session = manager.sessionForTest(pom);
-        session.logMessage(new org.eclipse.lsp4j.MessageParams(
-                org.eclipse.lsp4j.MessageType.Error,
+        session.logMessage(new MessageParams(
+                MessageType.Error,
                 "Message: While performing ICompletionParticipant#onXMLContent for participant "
                         + "'org.eclipse.lemminx.extensions.maven.participants.completion.MavenCompletionParticipant'.\n"
                         + "java.lang.NullPointerException: Cannot invoke \"MavenProject.getGroupId()\"\n"
                         + "\tat org.eclipse.lemminx.extensions.maven.participants.completion.MavenCompletionParticipant"
                         + ".internalCollectWorkspaceArtifacts(MavenCompletionParticipant.java:1400)"));
-        session.logMessage(
-                new org.eclipse.lsp4j.MessageParams(org.eclipse.lsp4j.MessageType.Info, "Local repo updater started"));
+        session.logMessage(new MessageParams(MessageType.Info, "Local repo updater started"));
         assertEquals(1, manager.mavenCompletionFailures(pom));
     }
 

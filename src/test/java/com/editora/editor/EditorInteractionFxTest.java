@@ -2,7 +2,11 @@ package com.editora.editor;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.geometry.Bounds;
@@ -16,8 +20,11 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
+import javafx.stage.Window;
+import javafx.util.Duration;
 
 import com.editora.editor.debug.DebugHover;
 import com.editora.editor.http.HttpHooks;
@@ -26,7 +33,9 @@ import com.editora.editor.markdown.MermaidLintHover;
 import com.editora.i18n.Messages;
 import com.editora.markdown.MarkdownLint;
 import com.editora.mermaid.MaidOutput;
+import com.editora.ui.OffFxInPlace;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -43,7 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * glyph's dispatch, Ctrl-click, the hover tooltips, the install banner, and paging a read-only view.
  */
 @Tag("fx")
-@org.junit.jupiter.api.extension.ExtendWith(com.editora.ui.OffFxInPlace.class) // a clicked link is resolved in place
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class) // a clicked link is resolved in place
 class EditorInteractionFxTest {
 
     @BeforeAll
@@ -142,8 +151,8 @@ class EditorInteractionFxTest {
             area.moveTo(0);
             assertNull(buffer.testTargetAtCaret(false), "above the class there is nothing to run");
 
-            int methodLine = area.offsetToPosition(second, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
-                    .getMajor();
+            int methodLine =
+                    area.offsetToPosition(second, TwoDimensional.Bias.Forward).getMajor();
             EditorFx.call(EditorFx.field(buffer, "runGutter"), "onRunGlyph", new Class<?>[] {int.class}, methodLine);
             assertEquals(List.of("run:" + classTarget.className() + "#emptyOrderIsFree"), ran);
             assertEquals(
@@ -290,8 +299,8 @@ class EditorInteractionFxTest {
             make.settleRunScanForTest(); // the scan runs off the FX thread (PERF-01): landed here
             assertTrue(make.isMakefile());
             assertTrue(make.isRunnable());
-            java.util.Map<Integer, String> byLine = EditorFx.field(EditorFx.field(make, "runGutter"), "makeTargets");
-            assertEquals(java.util.Set.of("build", "test"), new java.util.HashSet<>(byLine.values()));
+            Map<Integer, String> byLine = EditorFx.field(EditorFx.field(make, "runGutter"), "makeTargets");
+            assertEquals(Set.of("build", "test"), new HashSet<>(byLine.values()));
             int testLine = byLine.entrySet().stream()
                     .filter(e -> e.getValue().equals("test"))
                     .findFirst()
@@ -708,7 +717,7 @@ class EditorInteractionFxTest {
                             0,
                             0,
                             0,
-                            javafx.scene.input.MouseButton.NONE,
+                            MouseButton.NONE,
                             0,
                             false,
                             false,
@@ -732,7 +741,7 @@ class EditorInteractionFxTest {
             Stage mdStage = EditorFx.show(markdown, 600, 300);
             markdown.setMarkdownLintEnabled(true);
             markdown.getArea().fireEvent(mouseAt(markdown, 3, false, false));
-            Tooltip mdTip = javafx.stage.Window.getWindows().stream()
+            Tooltip mdTip = Window.getWindows().stream()
                     .filter(w -> w instanceof Tooltip t && t.getText().startsWith("MD018"))
                     .map(w -> (Tooltip) w)
                     .findFirst()
@@ -759,7 +768,7 @@ class EditorInteractionFxTest {
             String source = "int total = count + 1;";
             EditorBuffer buffer = buffer("java", source);
             List<String> asked = new ArrayList<>();
-            java.util.Map<String, String> values = new java.util.HashMap<>();
+            Map<String, String> values = new HashMap<>();
             values.put("total", "42");
             values.put("count", " ");
             buffer.setDebugHoverEvaluator((word, sink) -> {
@@ -767,7 +776,7 @@ class EditorInteractionFxTest {
                 sink.accept(values.get(word));
             });
             Stage stage = EditorFx.show(buffer, 600, 300);
-            DebugHover.setDebounceForTest(javafx.util.Duration.ZERO); // evaluate at once (debounce: its own test)
+            DebugHover.setDebounceForTest(Duration.ZERO); // evaluate at once (debounce: its own test)
             buffer.getArea().fireEvent(mouseAt(buffer, source.indexOf("total") + 1, false, false));
             assertTrue(asked.isEmpty(), "not suspended: hovering evaluates nothing");
 

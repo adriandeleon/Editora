@@ -1,6 +1,7 @@
 package com.editora.editor.markdown;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.function.BooleanSupplier;
 
 import javafx.scene.Node;
@@ -9,6 +10,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
 import com.editora.editor.MenuIcons;
 import com.editora.editor.RowReasons;
 import com.editora.markdown.MarkdownTable;
@@ -41,7 +43,7 @@ public final class MarkdownMenus {
         if (rest.isEmpty()) {
             return commandTitle;
         }
-        return rest.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + rest.substring(1);
+        return rest.substring(0, 1).toUpperCase(Locale.ROOT) + rest.substring(1);
     }
 
     public static List<MenuItem> items(EditorBuffer b) {
@@ -250,7 +252,7 @@ public final class MarkdownMenus {
     private static MenuItem item(String commandKey, @Nullable Node icon, @Nullable Runnable action) {
         MenuItem mi = new MenuItem(label(tr(commandKey)));
         if (commandKey.startsWith("command.")) {
-            com.editora.editor.MenuChords.tag(mi, commandKey.substring("command.".length()));
+            MenuChords.tag(mi, commandKey.substring("command.".length()));
         }
         if (icon != null) {
             mi.setGraphic(icon);

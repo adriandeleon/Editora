@@ -3,8 +3,11 @@ package com.editora.lsp;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -13,20 +16,27 @@ import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.completion.CompletionResult;
+import com.editora.config.PathKeys;
+import com.editora.text.FoldRegions;
 import com.editora.text.LspTextEdit;
 import com.editora.text.OccurrenceSpan;
 import com.editora.text.SemanticToken;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import org.eclipse.lsp4j.CallHierarchyIncomingCall;
 import org.eclipse.lsp4j.CallHierarchyItem;
 import org.eclipse.lsp4j.CallHierarchyOutgoingCall;
+import org.eclipse.lsp4j.CallHierarchyRegistrationOptions;
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CodeActionDisabled;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionOptions;
+import org.eclipse.lsp4j.DiagnosticRegistrationOptions;
+import org.eclipse.lsp4j.DocumentDiagnosticReport;
 import org.eclipse.lsp4j.DocumentHighlight;
 import org.eclipse.lsp4j.DocumentHighlightKind;
 import org.eclipse.lsp4j.ExecuteCommandOptions;
@@ -36,7 +46,9 @@ import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.MarkupContent;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
+import org.eclipse.lsp4j.PrepareRenameResult;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.RelatedUnchangedDocumentDiagnosticReport;
 import org.eclipse.lsp4j.RenameOptions;
 import org.eclipse.lsp4j.SemanticTokens;
 import org.eclipse.lsp4j.SemanticTokensDelta;
@@ -45,15 +57,20 @@ import org.eclipse.lsp4j.SemanticTokensLegend;
 import org.eclipse.lsp4j.SemanticTokensServerFull;
 import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions;
 import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.SignatureHelp;
 import org.eclipse.lsp4j.SymbolInformation;
 import org.eclipse.lsp4j.SymbolKind;
 import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.TypeHierarchyItem;
+import org.eclipse.lsp4j.TypeHierarchyRegistrationOptions;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.WorkspaceSymbol;
 import org.eclipse.lsp4j.WorkspaceSymbolLocation;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.jsonrpc.messages.Either3;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -313,8 +330,8 @@ class LspManagerFeatureRequestsFxTest {
         caps.setTypeHierarchyProvider(Either.forLeft(false));
         assertFalse(LspNavigationRequests.callHierarchyProvider(caps), "advertised false");
         assertFalse(LspNavigationRequests.typeHierarchyProvider(caps), "advertised false");
-        caps.setCallHierarchyProvider(Either.forRight(new org.eclipse.lsp4j.CallHierarchyRegistrationOptions()));
-        caps.setTypeHierarchyProvider(Either.forRight(new org.eclipse.lsp4j.TypeHierarchyRegistrationOptions()));
+        caps.setCallHierarchyProvider(Either.forRight(new CallHierarchyRegistrationOptions()));
+        caps.setTypeHierarchyProvider(Either.forRight(new TypeHierarchyRegistrationOptions()));
         assertTrue(LspNavigationRequests.callHierarchyProvider(caps), "the options form means supported");
         assertTrue(LspNavigationRequests.typeHierarchyProvider(caps), "the options form means supported");
     }
@@ -346,7 +363,7 @@ class LspManagerFeatureRequestsFxTest {
         LspManager.RenamePrep byDefault = await(cb -> manager.prepareRename(file, 2, 5, cb));
         assertEquals(new LspManager.RenamePrep(true, "", 0, 0, 0, 0), byDefault);
 
-        fake.prepareRenameResponse = Either3.forSecond(wire("{}", org.eclipse.lsp4j.PrepareRenameResult.class));
+        fake.prepareRenameResponse = Either3.forSecond(wire("{}", PrepareRenameResult.class));
         LspManager.RenamePrep noRange = await(cb -> manager.prepareRename(file, 2, 5, cb));
         assertEquals(new LspManager.RenamePrep(true, "", 0, 0, 0, 0), noRange);
 
@@ -441,9 +458,9 @@ class LspManagerFeatureRequestsFxTest {
         assertSame(bare, items.get(2).raw());
         // Keyed by the path as opened and by its canonical form: two keys where the temp folder is reached
         // through a link (macOS: /var is /private/var), one everywhere else.
-        Map<Path, String> expected = new java.util.HashMap<>();
+        Map<Path, String> expected = new HashMap<>();
         expected.put(file, "class A {}\n");
-        expected.put(com.editora.config.PathKeys.canonical(file), "class A {}\n");
+        expected.put(PathKeys.canonical(file), "class A {}\n");
         assertEquals(expected, items.get(0).expectedDocuments());
         assertEquals(range(0, 1, 4), FakeLanguageServer.last(fake.codeActions).getRange());
     }
@@ -463,7 +480,7 @@ class LspManagerFeatureRequestsFxTest {
     @Test
     void commandPayloadAccessorsReadBothCarriers() {
         var command = new Command("Generate toString()", "java.action.generateToStringPrompt");
-        command.setArguments(new ArrayList<>(java.util.Arrays.asList(Map.of("k", "v"), null, 7)));
+        command.setArguments(new ArrayList<>(Arrays.asList(Map.of("k", "v"), null, 7)));
         var action = new CodeAction("wrapped");
         action.setCommand(command);
 
@@ -741,11 +758,9 @@ class LspManagerFeatureRequestsFxTest {
         var plain = new CompletionItem("plain");
         var own = new CompletionItem("own");
         own.setCommitCharacters(List.of("("));
-        fake.completionFuture =
-                java.util.concurrent.CompletableFuture.completedFuture(Either.forLeft(List.of(plain, own)));
+        fake.completionFuture = CompletableFuture.completedFuture(Either.forLeft(List.of(plain, own)));
 
-        com.editora.completion.CompletionResult result =
-                await(cb -> manager.completion(file, 0, 3, 1, null, it -> null, cb));
+        CompletionResult result = await(cb -> manager.completion(file, 0, 3, 1, null, it -> null, cb));
 
         assertEquals(2, result.items().size());
         assertFalse(result.incomplete(), "a plain list is complete");
@@ -755,20 +770,18 @@ class LspManagerFeatureRequestsFxTest {
 
     @Test
     void completionWithoutAServerAnswersEmptyAtOnce() throws Exception {
-        var seen = new AtomicReference<com.editora.completion.CompletionResult>();
+        var seen = new AtomicReference<CompletionResult>();
         Runnable cancel = manager.completion(unopened(), 0, 0, 1, null, null, seen::set);
-        assertSame(com.editora.completion.CompletionResult.EMPTY, seen.get());
+        assertSame(CompletionResult.EMPTY, seen.get());
         cancel.run(); // nothing to cancel, and nothing to throw
     }
 
     @Test
     void aFailedCompletionDeliversAnEmptyResult() throws Exception {
         var fake = open();
-        fake.completionFuture =
-                java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("transport"));
+        fake.completionFuture = CompletableFuture.failedFuture(new IllegalStateException("transport"));
 
-        com.editora.completion.CompletionResult result =
-                await(cb -> manager.completion(file, 0, 3, 1, null, it -> null, cb));
+        CompletionResult result = await(cb -> manager.completion(file, 0, 3, 1, null, it -> null, cb));
 
         assertTrue(result.items().isEmpty());
         assertFalse(result.incomplete());
@@ -792,12 +805,11 @@ class LspManagerFeatureRequestsFxTest {
     }
 
     /** lemminx's answer to every request while its bundle lacked guava: the shape Maven review C2 is about. */
-    private static java.util.concurrent.CompletableFuture<Hover> serverFault() {
-        return java.util.concurrent.CompletableFuture.failedFuture(new org.eclipse.lsp4j.jsonrpc.ResponseErrorException(
-                new org.eclipse.lsp4j.jsonrpc.messages.ResponseError(
-                        org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode.InternalError,
-                        "Internal error.",
-                        "java.lang.NoClassDefFoundError: com/google/common/cache/CacheBuilder\n\tat x.y(Z.java:1)\n")));
+    private static CompletableFuture<Hover> serverFault() {
+        return CompletableFuture.failedFuture(new ResponseErrorException(new ResponseError(
+                ResponseErrorCode.InternalError,
+                "Internal error.",
+                "java.lang.NoClassDefFoundError: com/google/common/cache/CacheBuilder\n\tat x.y(Z.java:1)\n")));
     }
 
     /** One reported request error: what {@link LspManager.RequestErrorHandler} is told. */
@@ -825,7 +837,7 @@ class LspManagerFeatureRequestsFxTest {
         assertEquals("", this.<String>await(cb -> manager.hover(file, 0, 2, cb)));
 
         // A transport failure is not the server's fault: blank as before, nothing reported.
-        fake.hoverFuture = java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("transport"));
+        fake.hoverFuture = CompletableFuture.failedFuture(new IllegalStateException("transport"));
         var transport = new AtomicReference<String>("unset");
         assertEquals("", this.<String>await(cb -> manager.hover(file, 0, 2, cb, transport::set)));
         assertEquals("unset", transport.get());
@@ -959,7 +971,7 @@ class LspManagerFeatureRequestsFxTest {
         assertEquals(List.of(new LspManager.WorkspaceSymbolMatch("B", "demo", "class", target, 3, 6)), older);
         assertEquals("B", FakeLanguageServer.last(fake.workspaceSymbols).getQuery());
 
-        // jdtls answers JDK and dependency types under jdt:// (Java review B3): kept as library symbols.
+        // jdtls answers JDK and dependency types under jdt://: kept as library symbols.
         String jdt = "jdt://contents/java.base/java.util/ArrayList.class?=demo";
         fake.symbolInformationResponse = List.of(
                 info,
@@ -1285,12 +1297,12 @@ class LspManagerFeatureRequestsFxTest {
                 this.<LspManager.BuildOutcome>await(cb -> manager.refreshProjectDiagnostics(file, cb)));
         assertEquals("java/buildWorkspace", fake.rawRequests.get(0).method());
         assertEquals(Boolean.TRUE, fake.rawRequests.get(0).params(), "a full build, not an incremental one");
-        fake.rawResponse = 2; // WITH_ERROR: no longer reported as "Project built" (Java review C15)
+        fake.rawResponse = 2; // WITH_ERROR: no longer reported as "Project built"
         assertEquals(
                 LspManager.BuildOutcome.WITH_ERRORS,
                 this.<LspManager.BuildOutcome>await(cb -> manager.refreshProjectDiagnostics(file, cb)));
 
-        // A build file in the project is served by the project's Java server (Java review C2).
+        // A build file in the project is served by the project's Java server.
         Path pom = root.resolve("pom.xml");
         assertTrue(manager.hasJavaSession(pom));
         assertEquals(
@@ -1370,17 +1382,14 @@ class LspManagerFeatureRequestsFxTest {
     void theRemainingRequestsCallBackEmptyForAnUnmanagedFile() throws Exception {
         Path other = unopened();
 
-        assertNull(
-                this.<org.eclipse.lsp4j.SignatureHelp>await(cb -> manager.signatureHelp(other, 0, 0, "(", false, cb)));
+        assertNull(this.<SignatureHelp>await(cb -> manager.signatureHelp(other, 0, 0, "(", false, cb)));
         assertEquals(
                 List.of(), this.<List<LspManager.CodeLensSpan>>await(cb -> manager.requestCodeLens(other, 0, 9, cb)));
         assertEquals(
                 List.of(),
                 this.<List<LspTextEdit>>await(cb -> manager.rangeFormatting(other, 0, 0, 0, 1, 4, true, cb)));
         assertEquals(List.of(), this.<List<SymbolNode>>await(cb -> manager.latestDocumentSymbols(other, cb)));
-        assertEquals(
-                List.of(),
-                this.<List<com.editora.text.FoldRegions.Region>>await(cb -> manager.foldingRanges(other, cb)));
+        assertEquals(List.of(), this.<List<FoldRegions.Region>>await(cb -> manager.foldingRanges(other, cb)));
         assertEquals(List.of(), this.<List<int[]>>await(cb -> manager.selectionRanges(other, 0, 0, new int[] {0}, cb)));
         assertNull(this.<Boolean>await(cb -> manager.isTestFile(other, cb)));
         assertNull(this.<String>await(cb -> manager.resolveStackTraceLocation(other, "at demo.A.go(A.java:3)", cb)));
@@ -1408,9 +1417,9 @@ class LspManagerFeatureRequestsFxTest {
     @Test
     void isTestFileReadsTheJsonBooleanAndTreatsAnythingElseAsUnknown() throws Exception {
         var fake = open();
-        fake.executeCommandResponse = new com.google.gson.JsonPrimitive(false);
+        fake.executeCommandResponse = new JsonPrimitive(false);
         assertEquals(Boolean.FALSE, this.<Boolean>await(cb -> manager.isTestFile(file, cb)));
-        fake.executeCommandResponse = new com.google.gson.JsonPrimitive("yes");
+        fake.executeCommandResponse = new JsonPrimitive("yes");
         assertNull(this.<Boolean>await(cb -> manager.isTestFile(file, cb)), "not a boolean: don't know");
         fake.executeCommandResponse = 1;
         assertNull(this.<Boolean>await(cb -> manager.isTestFile(file, cb)));
@@ -1435,7 +1444,7 @@ class LspManagerFeatureRequestsFxTest {
      *  the marks an edit cleared. */
     @Test
     void anUnchangedDiagnosticReportIsPassedOnAsUnchanged() throws Exception {
-        capabilities.setDiagnosticProvider(new org.eclipse.lsp4j.DiagnosticRegistrationOptions());
+        capabilities.setDiagnosticProvider(new DiagnosticRegistrationOptions());
         var fake = open();
         var unchanged = new CountDownLatch(1);
         var reported = new AtomicReference<Path>();
@@ -1443,8 +1452,7 @@ class LspManagerFeatureRequestsFxTest {
             reported.set(f);
             unchanged.countDown();
         });
-        fake.diagnosticResponse = new org.eclipse.lsp4j.DocumentDiagnosticReport(
-                new org.eclipse.lsp4j.RelatedUnchangedDocumentDiagnosticReport("r1"));
+        fake.diagnosticResponse = new DocumentDiagnosticReport(new RelatedUnchangedDocumentDiagnosticReport("r1"));
 
         manager.pullDiagnostics(file);
 
@@ -1463,7 +1471,7 @@ class LspManagerFeatureRequestsFxTest {
     @Test
     void aSecondCommandWhileOneIsRunningIsRefused() throws Exception {
         var fake = open();
-        var firstReply = new java.util.concurrent.CompletableFuture<Object>();
+        var firstReply = new CompletableFuture<Object>();
         var entered = new CountDownLatch(1);
         var results = new CopyOnWriteArrayList<String>();
         var done = new CountDownLatch(2);

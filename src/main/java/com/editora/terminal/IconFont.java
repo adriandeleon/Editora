@@ -3,6 +3,7 @@ package com.editora.terminal;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -162,7 +163,7 @@ final class IconFont {
         boolean bundled = BUNDLED.equals(Font.font(BUNDLED, 12).getFamily());
         Set<String> chooseFrom = fonts;
         if (bundled && !fonts.contains(BUNDLED)) {
-            chooseFrom = new java.util.HashSet<>(fonts);
+            chooseFrom = new HashSet<>(fonts);
             chooseFrom.add(BUNDLED);
         }
         if (!bundled) return chooseFamily(primary, chooseFrom);

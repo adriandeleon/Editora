@@ -21,6 +21,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Pane;
 import javafx.stage.Stage;
 
 import com.editora.command.KeybindingEdits;
@@ -167,7 +168,7 @@ class MacroSettingsPaneActionsFxTest {
         return (Button) SettingsRig.button(pane, text);
     }
 
-    private javafx.scene.layout.Pane keybindingRow() {
+    private Pane keybindingRow() {
         return FxTestSupport.field(pane, "keybinding");
     }
 

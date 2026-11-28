@@ -2,14 +2,17 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import com.editora.git.DiffParser;
 import com.editora.git.GitOperation;
 import com.editora.git.GitService;
 import com.editora.process.ProcessRunner;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -205,13 +208,13 @@ class GitReview3DecisionsTest {
 
     // --- helpers ----------------------------------------------------------------------------------------
 
-    private static void awaitTrue(String what, java.util.function.BooleanSupplier condition) throws Exception {
-        com.editora.testkit.Await.until(condition, what);
+    private static void awaitTrue(String what, BooleanSupplier condition) throws Exception {
+        Await.until(condition, what);
     }
 
     private static void deleteTree(Path top) throws Exception {
         try (var walk = Files.walk(top)) {
-            for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+            for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
                 Files.delete(p);
             }
         }

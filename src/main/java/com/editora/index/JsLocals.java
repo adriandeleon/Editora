@@ -2,6 +2,7 @@ package com.editora.index;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 import java.util.Set;
@@ -16,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * a {@code const}/{@code let}/{@code var} (destructured too), a {@code catch} binding or an import — the way a
  * reader resolves it without a language server. The symbol index keeps only top-level variables, so a local
  * {@code result} or a parameter {@code input} found nothing, or jumped to an unrelated top-level {@code const
- * input} (JS/TS review A105). Scopes are bracket blocks of the text with comments, strings and regexes blanked.
+ * input}. Scopes are bracket blocks of the text with comments, strings and regexes blanked.
  */
 public final class JsLocals {
 
@@ -217,7 +218,7 @@ public final class JsLocals {
     /** For each opening bracket its closing bracket's offset (and back), -1 when unmatched. */
     static int[] matchBrackets(String code) {
         int[] match = new int[code.length()];
-        java.util.Arrays.fill(match, -1);
+        Arrays.fill(match, -1);
         Deque<Integer> stack = new ArrayDeque<>();
         for (int i = 0; i < code.length(); i++) {
             char c = code.charAt(i);

@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
@@ -79,10 +80,7 @@ public class UndoHistoryPanel extends VBox implements ToolWindowContent {
     private void refresh() {
         var sel = list.getSelectionModel().getSelectedItem();
         list.getItems()
-                .setAll(
-                        buffer == null
-                                ? java.util.List.of()
-                                : buffer.getUndoHistory().entriesNewestFirst());
+                .setAll(buffer == null ? List.of() : buffer.getUndoHistory().entriesNewestFirst());
         if (sel != null) {
             list.getItems().stream()
                     .filter(c -> c.seq() == sel.seq())

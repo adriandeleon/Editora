@@ -1,8 +1,17 @@
 package com.editora;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+
+import javafx.application.Platform;
+
+import com.editora.ui.MainController;
+import com.editora.ui.WindowManager;
+import com.sun.glass.ui.Application;
 
 /**
  * macOS "Open With" support: routes files opened from Finder into the editor. Finder delivers the path as an
@@ -37,9 +46,9 @@ final class MacOpenFiles {
      * failure (internal API absent, no {@code --add-exports}, non-standard runtime) is logged and ignored —
      * never fatal, and then the quit stays JavaFX's.
      */
-    static void install(com.editora.ui.WindowManager windows) {
+    static void install(WindowManager windows) {
         try {
-            com.sun.glass.ui.Application app = com.sun.glass.ui.Application.GetApplication();
+            Application app = Application.GetApplication();
             if (app == null) {
                 return;
             }
@@ -53,18 +62,18 @@ final class MacOpenFiles {
                         // well as on argv, so `Editora file.java:42` arrived twice: once parsed into a file and a
                         // line, and once as a literal name with the suffix still attached — which opened nothing and
                         // reported a failure for a file that had in fact just opened.
-                        java.util.List<com.editora.ui.MainController.OpenTarget> targets = new java.util.ArrayList<>();
+                        List<MainController.OpenTarget> targets = new ArrayList<>();
                         for (String f : files) {
                             if (f == null || f.isBlank()) {
                                 continue;
                             }
-                            com.editora.ui.MainController.OpenTarget target = App.externalTarget(f);
+                            MainController.OpenTarget target = App.externalTarget(f);
                             if (target != null) {
                                 targets.add(target);
                             }
                         }
                         if (!targets.isEmpty()) {
-                            javafx.application.Platform.runLater(() -> windows.openExternalFiles(targets));
+                            Platform.runLater(() -> windows.openExternalFiles(targets));
                         }
                     },
                     () -> windows.runFromApplicationMenu("app.quit")));
@@ -81,19 +90,19 @@ final class MacOpenFiles {
      * <em>replaces</em> the handler wholesale, so an un-forwarded method would silently drop JavaFX's default
      * behavior for that event.
      */
-    private static final class Handler extends com.sun.glass.ui.Application.EventHandler {
-        private final com.sun.glass.ui.Application.EventHandler delegate;
+    private static final class Handler extends Application.EventHandler {
+        private final Application.EventHandler delegate;
         private final Consumer<String[]> onOpenFiles;
         private final Runnable onQuit;
 
-        Handler(com.sun.glass.ui.Application.EventHandler delegate, Consumer<String[]> onOpenFiles, Runnable onQuit) {
+        Handler(Application.EventHandler delegate, Consumer<String[]> onOpenFiles, Runnable onQuit) {
             this.delegate = delegate;
             this.onOpenFiles = onOpenFiles;
             this.onQuit = onQuit;
         }
 
         @Override
-        public void handleOpenFilesAction(com.sun.glass.ui.Application app, long time, String[] files) {
+        public void handleOpenFilesAction(Application app, long time, String[] files) {
             if (delegate != null) {
                 delegate.handleOpenFilesAction(app, time, files);
             }
@@ -105,88 +114,88 @@ final class MacOpenFiles {
         }
 
         @Override
-        public void handleWillFinishLaunchingAction(com.sun.glass.ui.Application app, long time) {
+        public void handleWillFinishLaunchingAction(Application app, long time) {
             if (delegate != null) {
                 delegate.handleWillFinishLaunchingAction(app, time);
             }
         }
 
         @Override
-        public void handleDidFinishLaunchingAction(com.sun.glass.ui.Application app, long time) {
+        public void handleDidFinishLaunchingAction(Application app, long time) {
             if (delegate != null) {
                 delegate.handleDidFinishLaunchingAction(app, time);
             }
         }
 
         @Override
-        public void handleWillBecomeActiveAction(com.sun.glass.ui.Application app, long time) {
+        public void handleWillBecomeActiveAction(Application app, long time) {
             if (delegate != null) {
                 delegate.handleWillBecomeActiveAction(app, time);
             }
         }
 
         @Override
-        public void handleDidBecomeActiveAction(com.sun.glass.ui.Application app, long time) {
+        public void handleDidBecomeActiveAction(Application app, long time) {
             if (delegate != null) {
                 delegate.handleDidBecomeActiveAction(app, time);
             }
         }
 
         @Override
-        public void handleWillResignActiveAction(com.sun.glass.ui.Application app, long time) {
+        public void handleWillResignActiveAction(Application app, long time) {
             if (delegate != null) {
                 delegate.handleWillResignActiveAction(app, time);
             }
         }
 
         @Override
-        public void handleDidResignActiveAction(com.sun.glass.ui.Application app, long time) {
+        public void handleDidResignActiveAction(Application app, long time) {
             if (delegate != null) {
                 delegate.handleDidResignActiveAction(app, time);
             }
         }
 
         @Override
-        public void handleDidReceiveMemoryWarning(com.sun.glass.ui.Application app, long time) {
+        public void handleDidReceiveMemoryWarning(Application app, long time) {
             if (delegate != null) {
                 delegate.handleDidReceiveMemoryWarning(app, time);
             }
         }
 
         @Override
-        public void handleWillHideAction(com.sun.glass.ui.Application app, long time) {
+        public void handleWillHideAction(Application app, long time) {
             if (delegate != null) {
                 delegate.handleWillHideAction(app, time);
             }
         }
 
         @Override
-        public void handleDidHideAction(com.sun.glass.ui.Application app, long time) {
+        public void handleDidHideAction(Application app, long time) {
             if (delegate != null) {
                 delegate.handleDidHideAction(app, time);
             }
         }
 
         @Override
-        public void handleWillUnhideAction(com.sun.glass.ui.Application app, long time) {
+        public void handleWillUnhideAction(Application app, long time) {
             if (delegate != null) {
                 delegate.handleWillUnhideAction(app, time);
             }
         }
 
         @Override
-        public void handleDidUnhideAction(com.sun.glass.ui.Application app, long time) {
+        public void handleDidUnhideAction(Application app, long time) {
             if (delegate != null) {
                 delegate.handleDidUnhideAction(app, time);
             }
         }
 
         @Override
-        public void handleQuitAction(com.sun.glass.ui.Application app, long time) {
+        public void handleQuitAction(Application app, long time) {
             // Not passed on: JavaFX's own handler sends every window a close request, and each asked for
             // itself. Run on a later pulse, outside this native callback, as the Quit row's command runs.
             // Glass has already told macOS not to terminate, so a cancelled quit leaves the app running.
-            javafx.application.Platform.runLater(() -> {
+            Platform.runLater(() -> {
                 try {
                     onQuit.run();
                 } catch (Throwable t) {
@@ -196,7 +205,7 @@ final class MacOpenFiles {
         }
 
         @Override
-        public void handlePreferencesChanged(java.util.Map<String, Object> map) {
+        public void handlePreferencesChanged(Map<String, Object> map) {
             if (delegate != null) {
                 delegate.handlePreferencesChanged(map);
             }

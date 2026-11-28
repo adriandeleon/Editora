@@ -179,7 +179,7 @@ class CompleteStatementTest {
         assertNull(CompleteStatement.styleFor("python"));
     }
 
-    // --- statements that go on below the caret's line (re-review AN1) ---
+    // --- statements that go on below the caret's line ---
 
     @Test
     void aStatementThatGoesOnBelowIsCompletedWhereItEndsNotSplit() {
@@ -209,7 +209,7 @@ class CompleteStatementTest {
         assertEquals("    foo(a);|\n    bar();\n", java("    foo(a|\n    bar();\n"));
     }
 
-    // --- braces and parentheses left open (re-review AN9) ---
+    // --- braces and parentheses left open ---
 
     @Test
     void aBlockOpenedOnAMethodsLastLineGetsItsOwnClosingBrace() {
@@ -238,8 +238,8 @@ class CompleteStatementTest {
 
     /**
      * A line at the statement's own indent is the next statement, a further-indented one goes on: `System.out
-     * .println(s);` below a half-typed `String s = name.` was jumped (third review AT3), and `this.ready;` below
-     * `ready &&` got a blank line inside the expression (fourth review AF3).
+     * .println(s);` below a half-typed `String s = name.` was jumped, and `this.ready;` below
+     * `ready &&` got a blank line inside the expression.
      */
     @Test
     void indentationTellsAContinuationFromTheNextStatement() {
@@ -252,7 +252,7 @@ class CompleteStatementTest {
                 java("    boolean same = ready &&|\n            this.ready;\n"));
     }
 
-    /** A block that ends a declaration closes with `};`, one in a condition with `})) {` (fourth review AF4). */
+    /** A block that ends a declaration closes with `};`, one in a condition with `})) {`. */
     @Test
     void aBlockClosesAsWhatOpenedItEnds() {
         assertEquals("    Runnable r = () -> {\n        |\n    };\n", java("    Runnable r = () -> {|\n"));

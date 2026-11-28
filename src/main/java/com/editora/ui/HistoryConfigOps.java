@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -52,7 +53,7 @@ abstract class HistoryConfigOps implements HistoryCoordinator.Ops {
     }
 
     @Override
-    public HistoryPurgeHold purgeHold(java.util.Collection<String> sha256s) {
+    public HistoryPurgeHold purgeHold(Collection<String> sha256s) {
         return config.shared().historyPurgeHold(sha256s);
     }
 }

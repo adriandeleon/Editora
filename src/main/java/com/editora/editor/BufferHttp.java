@@ -1,5 +1,7 @@
 package com.editora.editor;
 
+import java.util.List;
+
 import com.editora.editor.EditorBuffer.MarkdownViewMode;
 import com.editora.editor.http.HttpHooks;
 import com.editora.editor.http.HttpLineResult;
@@ -54,7 +56,7 @@ final class BufferHttp {
     /** Offers the variable fixes at the caret in the code-action popup (Code Actions); false when there are none. */
     boolean showHttpVariableFixes() {
         CodeArea view = b.getFocusedArea();
-        java.util.List<CodeAction> fixes = b.httpVariableFixesAt(view, view.getCaretPosition());
+        List<CodeAction> fixes = b.httpVariableFixesAt(view, view.getCaretPosition());
         if (!fixes.isEmpty()) {
             b.showCodeActions(fixes, HttpVariableFixes::apply);
         }
@@ -75,7 +77,7 @@ final class BufferHttp {
         setHttpRunning(b.httpGutter.follow(index, requestLine, this::paragraphTextOrNull));
     }
     /** Each request's last result after its line, and its ▶ coloured by it ({@link HttpResultMarks}); empty: none. */
-    void setHttpResults(java.util.List<HttpLineResult> results) {
+    void setHttpResults(List<HttpLineResult> results) {
         if (!b.httpResults.isEmpty() || (results != null && !results.isEmpty())) {
             repaintHttpResults(b.httpResults.set(results, this::paragraphTextOrNull));
         }

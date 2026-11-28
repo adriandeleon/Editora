@@ -1,5 +1,6 @@
 package com.editora.diff;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -107,7 +108,7 @@ class ThreeWayMergeTest {
 
         // The conflict was resolved by hand, or the file edited elsewhere: no longer the same merge.
         assertFalse(ThreeWayMerge.agreesWith(merged, ConflictParser.parse(List.of("a", "mine", "c", "d", "E"))));
-        List<String> edited = new java.util.ArrayList<>(written);
+        List<String> edited = new ArrayList<>(written);
         edited.set(7, "d edited");
         assertFalse(ThreeWayMerge.agreesWith(merged, ConflictParser.parse(edited)));
     }
@@ -178,10 +179,10 @@ class ThreeWayMergeTest {
         // Exhaustive over short texts on a two-letter alphabet, where runs of equal lines are the norm. Each
         // side makes one edit that introduces a line found nowhere else, so a clean result that lacks either
         // marker has lost that side's edit.
-        List<List<String>> bases = new java.util.ArrayList<>();
+        List<List<String>> bases = new ArrayList<>();
         for (int length = 1; length <= 5; length++) {
             for (int bits = 0; bits < 1 << length; bits++) {
-                List<String> base = new java.util.ArrayList<>();
+                List<String> base = new ArrayList<>();
                 for (int i = 0; i < length; i++) {
                     base.add((bits >> i & 1) == 0 ? "a" : "b");
                 }
@@ -198,8 +199,8 @@ class ThreeWayMergeTest {
                     }
                     List<String> merged = ConflictParser.resolve(result.file(), List.of());
                     String scenario = base + " ours=" + ours + " theirs=" + theirs + " merged=" + merged;
-                    assertEquals(1, java.util.Collections.frequency(merged, "OURS"), scenario);
-                    assertEquals(1, java.util.Collections.frequency(merged, "THEIRS"), scenario);
+                    assertEquals(1, Collections.frequency(merged, "OURS"), scenario);
+                    assertEquals(1, Collections.frequency(merged, "THEIRS"), scenario);
                     assertEquals(
                             base.size() + (ours.size() - base.size()) + (theirs.size() - base.size()),
                             merged.size(),
@@ -211,13 +212,13 @@ class ThreeWayMergeTest {
 
     /** Every text reached from {@code base} by replacing one line with {@code marker} or inserting it. */
     private static List<List<String>> singleEdits(List<String> base, String marker) {
-        List<List<String>> edits = new java.util.ArrayList<>();
+        List<List<String>> edits = new ArrayList<>();
         for (int i = 0; i <= base.size(); i++) {
-            List<String> inserted = new java.util.ArrayList<>(base);
+            List<String> inserted = new ArrayList<>(base);
             inserted.add(i, marker);
             edits.add(inserted);
             if (i < base.size()) {
-                List<String> replaced = new java.util.ArrayList<>(base);
+                List<String> replaced = new ArrayList<>(base);
                 replaced.set(i, marker);
                 edits.add(replaced);
             }

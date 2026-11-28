@@ -2,9 +2,27 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 
+import com.editora.Os;
+import com.editora.build.BuildTool;
+import com.editora.config.RunCompound;
+import com.editora.config.RunConfiguration;
+import com.editora.dap.BrowserLaunch;
+import com.editora.dap.CustomAdapters;
+import com.editora.dap.DebugLanguage;
+import com.editora.dap.DebugLanguages;
+import com.editora.dap.GoLaunch;
+import com.editora.dap.JsLaunch;
+import com.editora.dap.LaunchJson;
+import com.editora.dap.LaunchRoute;
+import com.editora.dap.RustLaunch;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
@@ -24,10 +42,10 @@ final class LaunchJsonSessions {
     }
 
     /** The user's own adapters ({@code debug-adapters.json}), by type, with what F5 sends each. */
-    private java.util.Map<String, com.editora.dap.CustomAdapters.Adapter> customAdapters = java.util.Map.of();
+    private Map<String, CustomAdapters.Adapter> customAdapters = Map.of();
 
     /** The launch.json configuration last started, by launch.json: the picker offers it first. */
-    private final java.util.Map<Path, String> lastConfiguration = new java.util.HashMap<>();
+    private final Map<Path, String> lastConfiguration = new HashMap<>();
 
     /** The user's {@code debug-adapters.json}: the config folder's (null without one). */
     private @Nullable Path userAdaptersFile() {
@@ -56,13 +74,12 @@ final class LaunchJsonSessions {
             if (read != adaptersRead || found == null) {
                 return;
             }
-            List<com.editora.dap.CustomAdapters.Adapter> adapters = com.editora.dap.CustomAdapters.merge(found.files());
-            java.util.Map<String, com.editora.dap.CustomAdapters.Adapter> byType = new java.util.LinkedHashMap<>();
+            List<CustomAdapters.Adapter> adapters = CustomAdapters.merge(found.files());
+            Map<String, CustomAdapters.Adapter> byType = new LinkedHashMap<>();
             adapters.forEach(a -> byType.put(a.profile().id(), a));
             customAdapters = byType;
-            com.editora.dap.DebugLanguages.setCustom(adapters.stream()
-                    .map(com.editora.dap.CustomAdapters.Adapter::profile)
-                    .toList());
+            DebugLanguages.setCustom(
+                    adapters.stream().map(CustomAdapters.Adapter::profile).toList());
             for (var a : adapters) {
                 d.dap().configureExternal(a.profile(), on, "", f -> d.applyGating());
             }
@@ -90,8 +107,8 @@ final class LaunchJsonSessions {
     }
 
     /** F5 on a file of one of the user's own adapters' languages: its {@code launch} template, variables put in. */
-    void debugCustomFile(EditorBuffer b, Path path, com.editora.dap.DebugLanguage profile, List<String> args) {
-        com.editora.dap.CustomAdapters.Adapter adapter = customAdapters.get(profile.id());
+    void debugCustomFile(EditorBuffer b, Path path, DebugLanguage profile, List<String> args) {
+        CustomAdapters.Adapter adapter = customAdapters.get(profile.id());
         if (adapter == null || adapter.launch().isEmpty()) {
             d.host.setStatus(tr("status.debug.customNoLaunch", profile.displayName()));
             return;
@@ -99,23 +116,20 @@ final class LaunchJsonSessions {
         Path root = d.ops.projectRoot();
         Path workspace = root != null && path.toAbsolutePath().startsWith(root.toAbsolutePath())
                 ? root
-                : java.util.Objects.requireNonNullElse(path.toAbsolutePath().getParent(), path);
-        java.util.Map<String, Object> request = new java.util.LinkedHashMap<>();
+                : Objects.requireNonNullElse(path.toAbsolutePath().getParent(), path);
+        Map<String, Object> request = new LinkedHashMap<>();
         request.put("type", profile.id());
         request.put("request", "launch");
         try {
-            Object body = com.editora.dap.LaunchJson.substitute(
-                    adapter.launch(),
-                    launchContext(workspace, b, java.util.Map.of()),
-                    java.util.Map.of(),
-                    new java.util.HashMap<>());
-            if (body instanceof java.util.Map<?, ?> m) {
+            Object body = LaunchJson.substitute(
+                    adapter.launch(), launchContext(workspace, b, Map.of()), Map.of(), new HashMap<>());
+            if (body instanceof Map<?, ?> m) {
                 m.forEach((k, v) -> request.put(String.valueOf(k), v));
             }
-        } catch (com.editora.dap.LaunchJson.LaunchJsonException e) {
+        } catch (LaunchJson.LaunchJsonException e) {
             d.host.setStatus(tr("status.debug.launchVariable", e.getMessage()));
             return;
-        } catch (com.editora.dap.LaunchJson.Cancelled e) {
+        } catch (LaunchJson.Cancelled e) {
             return;
         }
         if (!request.containsKey("args") && !args.isEmpty()) {
@@ -125,12 +139,11 @@ final class LaunchJsonSessions {
     }
 
     /** What VS Code's variables stand for: {@code workspace}, the active file and its caret, the answered inputs. */
-    private com.editora.dap.LaunchJson.Context launchContext(
-            Path workspace, @Nullable EditorBuffer b, java.util.Map<String, String> answers) {
+    private LaunchJson.Context launchContext(Path workspace, @Nullable EditorBuffer b, Map<String, String> answers) {
         Path file = b == null ? null : b.getPath();
         int line = b == null ? 1 : DebugCoordinator.caretLine(b) + 1;
         String selected = b == null ? "" : b.getFocusedArea().getSelectedText();
-        return new com.editora.dap.LaunchJson.Context(
+        return new LaunchJson.Context(
                 workspace,
                 file,
                 line,
@@ -164,7 +177,7 @@ final class LaunchJsonSessions {
         launch.parsed().configurations().forEach(c -> choices.add(new LaunchChoice(c, null)));
         launch.parsed().compounds().forEach(c -> choices.add(new LaunchChoice(null, c)));
         String last = lastConfiguration.get(launch.path());
-        choices.sort(java.util.Comparator.comparing(c -> !c.name().equals(last)));
+        choices.sort(Comparator.comparing(c -> !c.name().equals(last)));
         QuickOpen<LaunchChoice> picker = new QuickOpen<>(
                 tr("debug.launchJson.title"),
                 tr("debug.launchJson.prompt"),
@@ -189,19 +202,17 @@ final class LaunchJsonSessions {
     }
 
     /** An entry of Debug: Start Configuration: one of launch.json's configurations, or one of its compounds. */
-    record LaunchChoice(
-            com.editora.dap.LaunchJson.@Nullable Configuration configuration,
-            com.editora.dap.LaunchJson.@Nullable Compound compound) {
+    record LaunchChoice(LaunchJson.@Nullable Configuration configuration, LaunchJson.@Nullable Compound compound) {
 
         String name() {
-            com.editora.dap.LaunchJson.Configuration c = configuration;
-            com.editora.dap.LaunchJson.Compound group = compound;
+            LaunchJson.Configuration c = configuration;
+            LaunchJson.Compound group = compound;
             return c != null ? c.name() : group != null ? group.name() : "";
         }
 
         String detail() {
-            com.editora.dap.LaunchJson.Configuration c = configuration;
-            com.editora.dap.LaunchJson.Compound group = compound;
+            LaunchJson.Configuration c = configuration;
+            LaunchJson.Compound group = compound;
             return c != null
                     ? c.type() + " · " + c.request()
                     : tr(
@@ -212,8 +223,8 @@ final class LaunchJsonSessions {
 
     /** Starts {@code choice} of {@code launch}: a configuration, or every configuration of a compound. */
     private void startLaunchChoice(DebugCoordinator.LaunchFile launch, LaunchChoice choice, @Nullable EditorBuffer b) {
-        com.editora.dap.LaunchJson.Configuration c = choice.configuration();
-        com.editora.dap.LaunchJson.Compound group = choice.compound();
+        LaunchJson.Configuration c = choice.configuration();
+        LaunchJson.Compound group = choice.compound();
         if (c != null) {
             runLaunchConfiguration(launch.path(), launch.workspace(), launch.parsed(), c, b);
         } else if (group != null) {
@@ -226,11 +237,10 @@ final class LaunchJsonSessions {
      * {@code preLaunchTask}, then starts each configuration in a session of its own, in the order listed — each with
      * its own {@code preLaunchTask}. Stopping one stops them all when the compound says {@code stopAll}.
      */
-    void runLaunchCompound(
-            DebugCoordinator.LaunchFile launch, com.editora.dap.LaunchJson.Compound group, @Nullable EditorBuffer b) {
-        List<com.editora.dap.LaunchJson.Configuration> members = new ArrayList<>();
+    void runLaunchCompound(DebugCoordinator.LaunchFile launch, LaunchJson.Compound group, @Nullable EditorBuffer b) {
+        List<LaunchJson.Configuration> members = new ArrayList<>();
         for (String name : group.configurations()) {
-            com.editora.dap.LaunchJson.Configuration c = launch.parsed().configuration(name);
+            LaunchJson.Configuration c = launch.parsed().configuration(name);
             if (c == null) {
                 d.host.setStatus(tr("status.debug.compoundMissing", group.name(), name));
                 return;
@@ -241,22 +251,21 @@ final class LaunchJsonSessions {
             d.host.setStatus(tr("status.debug.compoundEmpty", group.name()));
             return;
         }
-        String os = com.editora.dap.LaunchJson.osKey(com.editora.Os.current());
-        List<java.util.Map<String, Object>> bodies = members.stream()
-                .map(c -> com.editora.dap.LaunchJson.forPlatform(c.body(), os))
-                .toList();
+        String os = LaunchJson.osKey(Os.current());
+        List<Map<String, Object>> bodies =
+                members.stream().map(c -> LaunchJson.forPlatform(c.body(), os)).toList();
         List<String> ids = bodies.stream()
-                .flatMap(body -> com.editora.dap.LaunchJson.inputsUsed(body).stream())
+                .flatMap(body -> LaunchJson.inputsUsed(body).stream())
                 .distinct()
                 .toList();
-        askInputs(launch.parsed().inputs(), ids, 0, new java.util.LinkedHashMap<>(), answers -> {
+        askInputs(launch.parsed().inputs(), ids, 0, new LinkedHashMap<>(), answers -> {
             DebugCompound compound = new DebugCompound(group.name(), group.stopAll());
             DebugSession first = d.sessionForLaunch();
             Runnable startAll = () -> {
                 for (int i = 0; i < members.size(); i++) {
                     DebugSession target = i == 0 ? first : d.openSession();
                     String name = members.get(i).name();
-                    java.util.Map<String, Object> body = bodies.get(i);
+                    Map<String, Object> body = bodies.get(i);
                     compound.join(target);
                     d.inSession(
                             target,
@@ -278,7 +287,7 @@ final class LaunchJsonSessions {
                                         new BeforeLaunchStep.Command(
                                                 group.preLaunchTask(), argv, "status.run.preLaunchTask"),
                                         launch.workspace(),
-                                        java.util.Map.of(),
+                                        Map.of(),
                                         d.beforeLaunchConsole(),
                                         () -> d.later(startAll)); // once the step has ended: its service is free again
                     }));
@@ -289,11 +298,11 @@ final class LaunchJsonSessions {
      * Debugs compound {@code compound} of saved run configurations: each in a session of its own, in the order listed,
      * as Debug ▸ Run Configuration debugs one. Says which configuration is missing, and starts none, when one is.
      */
-    void debugRunCompound(com.editora.config.RunCompound compound) {
-        List<com.editora.config.RunConfiguration> saved = d.ops.runConfigurations();
-        List<com.editora.config.RunConfiguration> members = new ArrayList<>();
+    void debugRunCompound(RunCompound compound) {
+        List<RunConfiguration> saved = d.ops.runConfigurations();
+        List<RunConfiguration> members = new ArrayList<>();
         for (String name : compound.configurations()) {
-            com.editora.config.RunConfiguration cfg = saved.stream()
+            RunConfiguration cfg = saved.stream()
                     .filter(c -> c.name().equals(name))
                     .findFirst()
                     .orElse(null);
@@ -310,7 +319,7 @@ final class LaunchJsonSessions {
         DebugCompound group = new DebugCompound(compound.name(), compound.stopAll());
         for (int i = 0; i < members.size(); i++) {
             DebugSession target = i == 0 ? d.sessionForLaunch() : d.openSession();
-            com.editora.config.RunConfiguration cfg = members.get(i);
+            RunConfiguration cfg = members.get(i);
             group.join(target);
             d.inSession(target, () -> d.debugConfig(cfg));
         }
@@ -342,8 +351,8 @@ final class LaunchJsonSessions {
                     if (c == null) {
                         return;
                     }
-                    com.editora.config.RunCompound own = c.own();
-                    com.editora.dap.LaunchJson.Compound fromJson = c.launchJson();
+                    RunCompound own = c.own();
+                    LaunchJson.Compound fromJson = c.launchJson();
                     if (own != null) {
                         debugRunCompound(own);
                     } else if (fromJson != null && launch != null) {
@@ -365,18 +374,17 @@ final class LaunchJsonSessions {
     }
 
     /** An entry of Debug: Start Compound: one of the project's own, one of its launch.json's, or New Compound…. */
-    record CompoundChoice(
-            com.editora.config.@Nullable RunCompound own, com.editora.dap.LaunchJson.@Nullable Compound launchJson) {
+    record CompoundChoice(com.editora.config.@Nullable RunCompound own, LaunchJson.@Nullable Compound launchJson) {
 
         String name() {
-            com.editora.config.RunCompound o = own;
-            com.editora.dap.LaunchJson.Compound j = launchJson;
+            RunCompound o = own;
+            LaunchJson.Compound j = launchJson;
             return o != null ? o.name() : j != null ? j.name() : tr("debug.compound.new");
         }
 
         String detail() {
-            com.editora.config.RunCompound o = own;
-            com.editora.dap.LaunchJson.Compound j = launchJson;
+            RunCompound o = own;
+            LaunchJson.Compound j = launchJson;
             if (o != null) {
                 return String.join(", ", o.configurations());
             }
@@ -388,16 +396,15 @@ final class LaunchJsonSessions {
     void runLaunchConfiguration(
             Path launchJson,
             Path workspace,
-            com.editora.dap.LaunchJson.File parsed,
-            com.editora.dap.LaunchJson.Configuration c,
+            LaunchJson.File parsed,
+            LaunchJson.Configuration c,
             @Nullable EditorBuffer b) {
-        java.util.Map<String, Object> body = com.editora.dap.LaunchJson.forPlatform(
-                c.body(), com.editora.dap.LaunchJson.osKey(com.editora.Os.current()));
+        Map<String, Object> body = LaunchJson.forPlatform(c.body(), LaunchJson.osKey(Os.current()));
         askInputs(
                 parsed.inputs(),
-                com.editora.dap.LaunchJson.inputsUsed(body),
+                LaunchJson.inputsUsed(body),
                 0,
-                new java.util.LinkedHashMap<>(),
+                new LinkedHashMap<>(),
                 answers -> d.inSession(
                         d.sessionForLaunch(),
                         () -> resolveAndRun(launchJson, workspace, parsed, c.name(), body, answers, b)));
@@ -405,17 +412,17 @@ final class LaunchJsonSessions {
 
     /** Asks inputs {@code ids} from {@code index} on, one after another, then hands the answers to {@code done}. */
     void askInputs(
-            java.util.Map<String, com.editora.dap.LaunchJson.Input> inputs,
+            Map<String, LaunchJson.Input> inputs,
             List<String> ids,
             int index,
-            java.util.Map<String, String> answers,
-            Consumer<java.util.Map<String, String>> done) {
+            Map<String, String> answers,
+            Consumer<Map<String, String>> done) {
         if (index >= ids.size()) {
             done.accept(answers);
             return;
         }
         String id = ids.get(index);
-        com.editora.dap.LaunchJson.Input in = inputs.get(id);
+        LaunchJson.Input in = inputs.get(id);
         if (in == null) {
             d.host.setStatus(tr("status.debug.launchVariable", "${input:" + id + "}"));
             return;
@@ -445,25 +452,21 @@ final class LaunchJsonSessions {
     void resolveAndRun(
             Path launchJson,
             Path workspace,
-            com.editora.dap.LaunchJson.File parsed,
+            LaunchJson.File parsed,
             String name,
-            java.util.Map<String, Object> raw,
-            java.util.Map<String, String> answers,
+            Map<String, Object> raw,
+            Map<String, String> answers,
             @Nullable EditorBuffer b) {
-        java.util.Map<String, Object> body;
+        Map<String, Object> body;
         try {
             @SuppressWarnings("unchecked")
-            java.util.Map<String, Object> substituted =
-                    (java.util.Map<String, Object>) com.editora.dap.LaunchJson.substitute(
-                            raw,
-                            launchContext(workspace, b, answers),
-                            java.util.Map.of(),
-                            new java.util.HashMap<>(answers));
+            Map<String, Object> substituted = (Map<String, Object>)
+                    LaunchJson.substitute(raw, launchContext(workspace, b, answers), Map.of(), new HashMap<>(answers));
             body = substituted == null ? raw : substituted;
-        } catch (com.editora.dap.LaunchJson.LaunchJsonException e) {
+        } catch (LaunchJson.LaunchJsonException e) {
             d.host.setStatus(tr("status.debug.launchVariable", e.getMessage()));
             return;
-        } catch (com.editora.dap.LaunchJson.Cancelled e) {
+        } catch (LaunchJson.Cancelled e) {
             return;
         }
         // Restart runs all of this again (the task included), not only the adapter's start: an edited program is
@@ -497,7 +500,7 @@ final class LaunchJsonSessions {
                             d.host,
                             new BeforeLaunchStep.Command(task, argv, "status.run.preLaunchTask"),
                             workspace,
-                            java.util.Map.of(),
+                            Map.of(),
                             d.beforeLaunchConsole(),
                             () -> d.later(start[0]));
         });
@@ -509,7 +512,7 @@ final class LaunchJsonSessions {
             Path workspace,
             String label,
             @Nullable EditorBuffer b,
-            java.util.Map<String, String> answers,
+            Map<String, String> answers,
             Consumer<List<String>> then) {
         DebugPlanning.preLaunchTask(
                 d.host,
@@ -534,14 +537,14 @@ final class LaunchJsonSessions {
     }
 
     /** Starts a resolved configuration on the debugger its type names. */
-    private void startRoute(Path workspace, String name, java.util.Map<String, Object> body, @Nullable EditorBuffer b) {
-        java.util.Map<String, com.editora.dap.DebugLanguage> own = new java.util.LinkedHashMap<>();
+    private void startRoute(Path workspace, String name, Map<String, Object> body, @Nullable EditorBuffer b) {
+        Map<String, DebugLanguage> own = new LinkedHashMap<>();
         customAdapters.forEach((type, a) -> own.put(type, a.profile()));
-        com.editora.dap.LaunchRoute.Route route = com.editora.dap.LaunchRoute.of(body, own);
+        LaunchRoute.Route route = LaunchRoute.of(body, own);
         Path active = b == null ? null : b.getPath();
         Path program = body.get("program") instanceof String p && !p.isBlank() ? Path.of(p) : null;
         Path anchor = active != null ? active : program != null ? program : workspace;
-        com.editora.dap.DebugLanguage profile = route.profile();
+        DebugLanguage profile = route.profile();
         switch (route.kind()) {
             case UNSUPPORTED -> d.host.setStatus(tr("status.debug.launchUnsupported", name, route.reason()));
             case JAVA -> debugJavaConfiguration(name, body, workspace);
@@ -567,8 +570,7 @@ final class LaunchJsonSessions {
                 if (!d.debugEffectiveFor("javascript")) {
                     d.host.setStatus(d.unavailableMessage("javascript", null));
                 } else if (route.attach()) {
-                    String[] where =
-                            DebugLaunchArgs.attachAddress(body, com.editora.dap.JsLaunch.DEFAULT_INSPECTOR_PORT);
+                    String[] where = DebugLaunchArgs.attachAddress(body, JsLaunch.DEFAULT_INSPECTOR_PORT);
                     d.ops.openToolWindow();
                     d.nameSession(name);
                     d.s().relaunch = null;
@@ -578,7 +580,7 @@ final class LaunchJsonSessions {
                                     Integer.parseInt(where[1]),
                                     name,
                                     workspace,
-                                    List.of(com.editora.dap.JsLaunch.NODE_INTERNALS),
+                                    List.of(JsLaunch.NODE_INTERNALS),
                                     true));
                 } else {
                     d.ops.openToolWindow();
@@ -592,9 +594,8 @@ final class LaunchJsonSessions {
                 if (!d.debugEffectiveFor("javascript")) {
                     d.host.setStatus(d.unavailableMessage("javascript", null));
                 } else {
-                    boolean edge = com.editora.dap.BrowserLaunch.EDGE.equals(
-                            route.request().get("type"));
-                    java.util.Map<String, Object> request = com.editora.dap.BrowserLaunch.configured(
+                    boolean edge = BrowserLaunch.EDGE.equals(route.request().get("type"));
+                    Map<String, Object> request = BrowserLaunch.configured(
                             route.request(), workspace, d.browser.browserProfile(edge ? "edge" : "chrome"));
                     d.ops.openToolWindow();
                     d.nameSession(name);
@@ -620,33 +621,29 @@ final class LaunchJsonSessions {
                 }
                 // GDB and the user's own adapters are ready when their program was found; Delve and CodeLLDB as F5
                 // finds them (their language's switch too).
-                boolean byProgram = route.kind() == com.editora.dap.LaunchRoute.Kind.GDB
-                        || route.kind() == com.editora.dap.LaunchRoute.Kind.CUSTOM;
+                boolean byProgram = route.kind() == LaunchRoute.Kind.GDB || route.kind() == LaunchRoute.Kind.CUSTOM;
                 boolean ready = byProgram
                         ? d.debugSupportEnabled() && d.dap().isExternalLocated(profile)
                         : d.debugEffectiveFor(
                                 profile.editorLanguages().iterator().next());
                 if (!ready) {
                     d.host.setStatus(
-                            route.kind() == com.editora.dap.LaunchRoute.Kind.GDB
+                            route.kind() == LaunchRoute.Kind.GDB
                                     ? tr("status.debug.gdbMissing")
                                     : byProgram
                                             ? tr("debug.error.customUnavailable")
                                             : d.unavailableMessage(profile.id(), null));
                     return;
                 }
-                java.util.Map<String, Object> request = new java.util.LinkedHashMap<>(route.request());
-                if (route.kind() == com.editora.dap.LaunchRoute.Kind.DELVE
-                        && !route.attach()
-                        && !request.containsKey("output")) {
-                    request.put("output", com.editora.dap.GoLaunch.debugBinary()); // not __debug_bin in the package
+                Map<String, Object> request = new LinkedHashMap<>(route.request());
+                if (route.kind() == LaunchRoute.Kind.DELVE && !route.attach() && !request.containsKey("output")) {
+                    request.put("output", GoLaunch.debugBinary()); // not __debug_bin in the package
                 }
-                if (route.kind() == com.editora.dap.LaunchRoute.Kind.CODELLDB
-                        && request.get("cargo") instanceof java.util.Map<?, ?> cargo) {
+                if (route.kind() == LaunchRoute.Kind.CODELLDB && request.get("cargo") instanceof Map<?, ?> cargo) {
                     cargoThenStart(workspace, name, anchor, profile, request, cargo);
                     return;
                 }
-                if (route.kind() == com.editora.dap.LaunchRoute.Kind.RDBG) {
+                if (route.kind() == LaunchRoute.Kind.RDBG) {
                     rdbgSession(anchor, request, route.attach(), name);
                     return;
                 }
@@ -659,15 +656,15 @@ final class LaunchJsonSessions {
      * An {@code rdbg} configuration: a launch runs its script under rdbg ({@link com.editora.dap.LaunchRoute#rdbgTail});
      * an attach connects to the program already under {@code rdbg --open} on its {@code debugPort}.
      */
-    private void rdbgSession(Path anchor, java.util.Map<String, Object> request, boolean attach, String label) {
+    private void rdbgSession(Path anchor, Map<String, Object> request, boolean attach, String label) {
         d.ops.openToolWindow();
         d.nameSession(label);
-        com.editora.dap.DebugLanguage ruby = com.editora.dap.DebugLanguages.RUBY;
+        DebugLanguage ruby = DebugLanguages.RUBY;
         Runnable start = attach
-                ? () -> d.withClosedBreakpoints(() ->
-                        d.dap().startPortAttach(anchor, ruby, com.editora.dap.LaunchRoute.rdbgPort(request), request))
-                : () -> d.withClosedBreakpoints(() ->
-                        d.dap().startExternal(anchor, ruby, request, com.editora.dap.LaunchRoute.rdbgTail(request)));
+                ? () -> d.withClosedBreakpoints(
+                        () -> d.dap().startPortAttach(anchor, ruby, LaunchRoute.rdbgPort(request), request))
+                : () -> d.withClosedBreakpoints(
+                        () -> d.dap().startExternal(anchor, ruby, request, LaunchRoute.rdbgTail(request)));
         d.s().relaunch = start;
         start.run();
     }
@@ -681,16 +678,16 @@ final class LaunchJsonSessions {
             Path workspace,
             String name,
             Path anchor,
-            com.editora.dap.DebugLanguage profile,
-            java.util.Map<String, Object> request,
-            java.util.Map<?, ?> cargo) {
+            DebugLanguage profile,
+            Map<String, Object> request,
+            Map<?, ?> cargo) {
         if (!d.factsKnown(
                 "debug-cargo-trust-look",
-                d.facts.executable(com.editora.build.BuildTool.CARGO, workspace),
+                d.facts.executable(BuildTool.CARGO, workspace),
                 () -> cargoThenStart(workspace, name, anchor, profile, request, cargo))) {
             return;
         }
-        List<String> cargoArgv = d.ops.buildExecutable(com.editora.build.BuildTool.CARGO, workspace);
+        List<String> cargoArgv = d.ops.buildExecutable(BuildTool.CARGO, workspace);
         if (cargoArgv == null) {
             return; // not trusted
         }
@@ -698,7 +695,7 @@ final class LaunchJsonSessions {
         if (cargo.get("args") instanceof List<?> l) {
             l.forEach(a -> args.add(String.valueOf(a)));
         }
-        java.util.Map<?, ?> filter = cargo.get("filter") instanceof java.util.Map<?, ?> f ? f : java.util.Map.of();
+        Map<?, ?> filter = cargo.get("filter") instanceof Map<?, ?> f ? f : Map.of();
         List<String> build = new ArrayList<>(cargoArgv);
         build.addAll(args);
         List<String> json = new ArrayList<>(build);
@@ -712,15 +709,14 @@ final class LaunchJsonSessions {
                         d.host,
                         new BeforeLaunchStep.Command(name, build, "status.run.cargoBuild"),
                         workspace,
-                        java.util.Map.of(),
+                        Map.of(),
                         d.beforeLaunchConsole(),
                         () -> d.startOffFx("editora-cargo-artifacts", session -> () -> {
-                            var listed = com.editora.dap.RustLaunch.listArtifacts(
-                                    workspace, json, DebugCoordinator.CARGO_LIST_TIMEOUT);
+                            var listed = RustLaunch.listArtifacts(workspace, json, DebugCoordinator.CARGO_LIST_TIMEOUT);
                             d.laterIn(session, () -> {
                                 Path exe = listed.ok()
-                                        ? com.editora.dap.LaunchRoute.cargoExecutable(
-                                                com.editora.dap.RustLaunch.artifacts(listed.out()),
+                                        ? LaunchRoute.cargoExecutable(
+                                                RustLaunch.artifacts(listed.out()),
                                                 args.contains("test"),
                                                 filter.get("name") instanceof String n ? n : null,
                                                 filter.get("kind") instanceof String k ? k : null)
@@ -729,7 +725,7 @@ final class LaunchJsonSessions {
                                     d.host.setStatus(tr("status.debug.cargoNoArtifact", name));
                                     return;
                                 }
-                                java.util.Map<String, Object> resolved = new java.util.LinkedHashMap<>(request);
+                                Map<String, Object> resolved = new LinkedHashMap<>(request);
                                 resolved.remove("cargo");
                                 resolved.put("program", exe.toString());
                                 Runnable whole = d.s().relaunch; // Restart builds with cargo again (resolveAndRun)
@@ -746,7 +742,7 @@ final class LaunchJsonSessions {
      * {@code args}, {@code vmArgs}, {@code cwd}, {@code env}), debugged as one is; a {@code mainClass} that is a
      * {@code .java} file debugs that file.
      */
-    private void debugJavaConfiguration(String name, java.util.Map<String, Object> body, Path workspace) {
+    private void debugJavaConfiguration(String name, Map<String, Object> body, Path workspace) {
         String mainClass = body.get("mainClass") instanceof String m ? m : "";
         if (mainClass.endsWith(".java")) {
             Path file = Path.of(mainClass);
@@ -761,6 +757,6 @@ final class LaunchJsonSessions {
             d.host.setStatus(tr("status.debug.launchUnsupported", name, "a Java configuration without a mainClass"));
             return;
         }
-        d.debugConfig(com.editora.dap.LaunchRoute.javaRunConfiguration(name, body, workspace));
+        d.debugConfig(LaunchRoute.javaRunConfiguration(name, body, workspace));
     }
 }

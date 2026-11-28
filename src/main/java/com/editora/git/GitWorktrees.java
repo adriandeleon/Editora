@@ -1,5 +1,6 @@
 package com.editora.git;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -28,7 +29,7 @@ public final class GitWorktrees {
             boolean prunable) {}
 
     public static List<Worktree> parse(String porcelain) {
-        return parse(porcelain, java.io.File.separatorChar);
+        return parse(porcelain, File.separatorChar);
     }
 
     /**

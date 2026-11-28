@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,7 @@ class RunContextFxTest {
         }
     }
 
-    /** It says why, not that Java is not runnable (fifth review EV7). */
+    /** It says why, not that Java is not runnable. */
     @Test
     void aJavaClassWithNoMainOrTestSaysSo() throws Exception {
         Path file = Files.writeString(dir.resolve("Shelf.java"), "class Shelf {\n    void checkout() {}\n}\n");
@@ -80,7 +81,7 @@ class RunContextFxTest {
             b.getArea().moveTo(0, 0);
             return b.testTargetAtCaret(true);
         });
-        org.junit.jupiter.api.Assertions.assertNotNull(target, "the class's tests");
-        org.junit.jupiter.api.Assertions.assertNull(target.methodName());
+        Assertions.assertNotNull(target, "the class's tests");
+        Assertions.assertNull(target.methodName());
     }
 }

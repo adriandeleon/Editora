@@ -3,11 +3,14 @@ package com.editora.lsp;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -39,7 +42,7 @@ final class JavaServerEnvironment {
      *       an auto-import is computed against the text being typed.
      *   <li>{@code generatesMetadataFilesAtProjectRoot=false}: Eclipse's {@code .project}, {@code .classpath}
      *       and {@code .settings/} go into jdtls's {@code -data} workspace instead of every imported project
-     *       and module, where they showed up in {@code git status} (Java review C3). vscode-java's default.
+     *       and module, where they showed up in {@code git status}. vscode-java's default.
      *   <li>The heap and GC: the launcher reserves {@code -Xms1G} and sets no cap, so a seven-class project
      *       cost 1.3–2.5 GB per server (C11). These are vscode-java's {@code java.jdt.ls.vmargs} defaults; a
      *       later {@code -Xms} wins over the launcher's.
@@ -73,10 +76,7 @@ final class JavaServerEnvironment {
      * jdtls's own launcher script — on a remote host that is asked of the host, not of this machine's disk.
      */
     static List<String> configure(
-            String serverId,
-            List<String> command,
-            Map<String, String> environment,
-            java.util.function.Predicate<String> isLauncher) {
+            String serverId, List<String> command, Map<String, String> environment, Predicate<String> isLauncher) {
         if (!"java".equals(serverId) || command.isEmpty()) return command;
         // A command or inherited JVM option is an intentional override, including an explicit false.
         List<String> missing = new ArrayList<>();
@@ -119,10 +119,10 @@ final class JavaServerEnvironment {
     /**
      * {@code command} with {@code --java-executable=javaExecutable} when it is jdtls's own launcher and does not
      * name one already; otherwise {@code command} unchanged. The launcher otherwise runs {@code $JAVA_HOME/bin/java}
-     * (or {@code java} on the PATH) and refuses anything older than 21 (Java review C5).
+     * (or {@code java} on the PATH) and refuses anything older than 21.
      */
     static List<String> withJavaExecutable(
-            List<String> command, @Nullable String javaExecutable, java.util.function.Predicate<String> isLauncher) {
+            List<String> command, @Nullable String javaExecutable, Predicate<String> isLauncher) {
         if (javaExecutable == null
                 || command.isEmpty()
                 || command.stream().anyMatch(arg -> arg.startsWith("--java-executable"))
@@ -151,9 +151,9 @@ final class JavaServerEnvironment {
      * launcher jdtls ships: a {@code jdtls.py} beside its real file. Runs a command: off the FX thread.
      */
     static boolean isRemoteJdtlsLauncher(Path root, String executable) {
-        com.editora.process.ProcessRunner.Result r = com.editora.process.ProcessRunner.run(
+        ProcessRunner.Result r = ProcessRunner.run(
                 root,
-                java.time.Duration.ofSeconds(10),
+                Duration.ofSeconds(10),
                 List.of(
                         "sh",
                         "-c",

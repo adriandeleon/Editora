@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A copy installed before the pin is a warning in Settings, as it is in Doctor: amber, short, with the whole text in
- * the tooltip — red with its version cut out of the middle read as a fault (XML/pom review 3, A26).
+ * the tooltip — red with its version cut out of the middle read as a fault.
  */
 @Tag("fx")
 class ToolStatusRowFxTest {

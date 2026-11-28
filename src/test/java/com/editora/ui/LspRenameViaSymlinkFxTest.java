@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -42,7 +43,7 @@ class LspRenameViaSymlinkFxTest {
         Path link = work.resolve("project-link");
         try {
             Files.createSymbolicLink(link, real);
-        } catch (java.io.IOException | UnsupportedOperationException e) {
+        } catch (IOException | UnsupportedOperationException e) {
             assumeTrue(false, "symbolic links are not available here: " + e);
         }
         String text = "public class Foo {}\n";

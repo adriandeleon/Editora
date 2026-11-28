@@ -7,6 +7,7 @@ import java.util.NavigableMap;
 import java.util.TreeMap;
 import java.util.function.IntFunction;
 
+import com.editora.config.Bookmark;
 import com.editora.editor.debug.BreakpointManager;
 import org.jspecify.annotations.Nullable;
 
@@ -101,9 +102,7 @@ public final class LineMarks {
     /** A line's text as a mark stores it: stripped, and cut to the stored snapshot length. */
     public static String snapshotText(String raw) {
         String t = raw == null ? "" : raw.strip();
-        return t.length() > com.editora.config.Bookmark.MAX_LINE_TEXT
-                ? t.substring(0, com.editora.config.Bookmark.MAX_LINE_TEXT)
-                : t;
+        return t.length() > Bookmark.MAX_LINE_TEXT ? t.substring(0, Bookmark.MAX_LINE_TEXT) : t;
     }
 
     /**

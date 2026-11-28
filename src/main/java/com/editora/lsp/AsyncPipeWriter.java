@@ -2,8 +2,10 @@ package com.editora.lsp;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.channels.ClosedChannelException;
 import java.util.ArrayDeque;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -46,7 +48,7 @@ public final class AsyncPipeWriter extends OutputStream {
     private final Thread thread;
 
     /** A queue entry whose bytes are produced by the writer thread when its turn comes. */
-    private record Deferred(long estimatedBytes, java.util.function.Supplier<byte[]> bytes) {}
+    private record Deferred(long estimatedBytes, Supplier<byte[]> bytes) {}
 
     private final Object lock = new Object();
     /** {@code byte[]} chunks and {@link Deferred} entries, in the order they were accepted. */
@@ -93,7 +95,7 @@ public final class AsyncPipeWriter extends OutputStream {
      * as well as the write, without giving up the order. {@code estimatedBytes} stands in for its size in
      * the backlog limit. A supplier that throws is logged and skipped; later entries are unaffected.
      */
-    public void writeDeferred(long estimatedBytes, java.util.function.Supplier<byte[]> bytes) throws IOException {
+    public void writeDeferred(long estimatedBytes, Supplier<byte[]> bytes) throws IOException {
         long estimate = Math.max(1, estimatedBytes);
         enqueue(new Deferred(estimate, bytes), estimate);
     }
@@ -104,7 +106,7 @@ public final class AsyncPipeWriter extends OutputStream {
             if (closed || failed || stalled) {
                 // The type LSP4J recognises as "the stream is gone", so it logs these quietly instead of
                 // warning once per message sent to a server that has already exited.
-                throw new java.nio.channels.ClosedChannelException();
+                throw new ClosedChannelException();
             }
             if (queuedBytes >= capacityBytes) {
                 stalled = true;

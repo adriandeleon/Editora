@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 import javafx.stage.Stage;
 
@@ -111,7 +112,7 @@ final class GitWindowHost implements GitWindowCoordinator.Host {
     }
 
     @Override
-    public void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept) {
+    public void promptText(String title, String label, String initial, Consumer<String> onAccept) {
         mc.promptText(title, label, initial, onAccept);
     }
 }

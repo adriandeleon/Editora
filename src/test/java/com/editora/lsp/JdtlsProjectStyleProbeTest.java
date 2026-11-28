@@ -2,16 +2,24 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.ToIntFunction;
 
 import com.editora.editorconfig.EditorConfig;
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.CodeActionContext;
+import org.eclipse.lsp4j.CodeActionParams;
 import org.eclipse.lsp4j.CompletionItem;
+import org.eclipse.lsp4j.FormattingOptions;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.eclipse.lsp4j.TextEdit;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
@@ -102,7 +110,7 @@ class JdtlsProjectStyleProbeTest {
     /** {@code text} with LSP {@code edits} applied, the last first. */
     private static String applied(String text, List<? extends TextEdit> edits) {
         List<String> lines = List.of(text.split("\n", -1));
-        java.util.function.ToIntFunction<Position> offset = p -> {
+        ToIntFunction<Position> offset = p -> {
             int o = 0;
             for (int i = 0; i < p.getLine(); i++) {
                 o += lines.get(i).length() + 1;
@@ -146,7 +154,7 @@ class JdtlsProjectStyleProbeTest {
                 """);
         Map<String, Object> project0 = JavaProjectSettings.forRoot(project);
         System.out.println("PROBE style settings = " + project0);
-        var imported = new java.util.concurrent.CountDownLatch(1);
+        var imported = new CountDownLatch(1);
         var s = new LanguageServerSession(
                 new LspServerRegistry.ServerSpec(
                         "java", List.of(jdtls(), "-data", root.resolve("data").toString()), List.of("pom.xml")),
@@ -161,7 +169,7 @@ class JdtlsProjectStyleProbeTest {
         s.setJavaCleanups(List.of("addOverride"));
         try {
             assertTrue(s.start());
-            com.editora.testkit.Await.holdsWithin(() -> s.isInitialized(), java.time.Duration.ofSeconds(90));
+            Await.holdsWithin(() -> s.isInitialized(), Duration.ofSeconds(90));
             assertTrue(s.isInitialized(), "real handshake");
             assertTrue(imported.await(120, TimeUnit.SECONDS), "the project imported");
             String app = src.resolve("App.java").toUri().toString();
@@ -176,9 +184,9 @@ class JdtlsProjectStyleProbeTest {
                     .count();
             int col = CHAIN.lines().toList().get(line).indexOf("collect(") + "collect(".length();
             // Chain search walks jdtls's type index, which is still being built just after the import: ask again.
-            List<String> chains = new java.util.ArrayList<>();
+            List<String> chains = new ArrayList<>();
             int[] counts = new int[2]; // [items in the last answer, answers]
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         try {
                             var completion = get(s.completion(chain, new Position(line, col)));
@@ -202,15 +210,15 @@ class JdtlsProjectStyleProbeTest {
                         }
                         return !chains.isEmpty();
                     },
-                    java.time.Duration.ofSeconds(20));
+                    Duration.ofSeconds(20));
             int total = counts[0];
             System.out.println("PROBE completion items = " + total);
             System.out.println("PROBE chain items = " + chains);
             assertTrue(chains.contains("Collectors.toList"), "chain completion: " + chains);
 
             // Organize Imports with the .editorconfig threshold of 3: java.util's four types become one import.
-            var params = new org.eclipse.lsp4j.CodeActionParams(
-                    new org.eclipse.lsp4j.TextDocumentIdentifier(app),
+            var params = new CodeActionParams(
+                    new TextDocumentIdentifier(app),
                     new Range(new Position(0, 0), new Position(0, 0)),
                     new CodeActionContext(List.of()));
             String organized = String.valueOf(LspManager.asJson(get(s.rawRequest("java/organizeImports", params))));
@@ -218,29 +226,28 @@ class JdtlsProjectStyleProbeTest {
             assertTrue(organized.contains("import java.util.*;"), "the star threshold reached jdtls");
 
             // Format Document with the Spotless profile: the method's brace goes to its own line.
-            List<? extends TextEdit> edits = get(s.formatting(app, new org.eclipse.lsp4j.FormattingOptions(4, true)));
+            List<? extends TextEdit> edits = get(s.formatting(app, new FormattingOptions(4, true)));
             String formatted = applied(APP, edits);
             System.out.println("PROBE formatted = " + formatted.replace("\n", "\\n"));
             assertTrue(formatted.contains("long go()\n    {"), "the profile's next-line method brace");
             // The profile edited and saved: the push names a new copy, and jdtls formats the new way with no
-            // restart (third review AN5; an unchanged URL was never read again).
+            // restart (an unchanged URL was never read again).
             Path style = project.resolve("style.xml");
             Files.writeString(style, Files.readString(style).replace("value=\"next_line\"", "value=\"end_of_line\""));
             s.refreshProjectSettings();
             String[] lastFormat = {""};
             int[] tries = {0};
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         tries[0]++;
                         try {
-                            lastFormat[0] = applied(
-                                    APP, get(s.formatting(app, new org.eclipse.lsp4j.FormattingOptions(4, true))));
+                            lastFormat[0] = applied(APP, get(s.formatting(app, new FormattingOptions(4, true))));
                         } catch (Exception e) {
                             throw new IllegalStateException(e);
                         }
                         return lastFormat[0].contains("long go() {");
                     },
-                    java.time.Duration.ofSeconds(6));
+                    Duration.ofSeconds(6));
             String reformatted = lastFormat[0];
             int attempts = tries[0];
             System.out.println("PROBE reformatted = " + reformatted.replace("\n", "\\n"));
@@ -249,8 +256,8 @@ class JdtlsProjectStyleProbeTest {
             // Clean-ups (java/cleanup) run the actions pushed in java.cleanup.actions.
             String shape = src.resolve("Shape.java").toUri().toString();
             s.didOpen(shape, "java", SHAPE);
-            String cleaned = String.valueOf(LspManager.asJson(
-                    get(s.rawRequest("java/cleanup", new org.eclipse.lsp4j.TextDocumentIdentifier(shape)))));
+            String cleaned = String.valueOf(
+                    LspManager.asJson(get(s.rawRequest("java/cleanup", new TextDocumentIdentifier(shape)))));
             System.out.println("PROBE cleanup = " + cleaned.replace('\n', ' '));
             assertTrue(cleaned.contains("@Override"), "the addOverride clean-up ran");
         } finally {

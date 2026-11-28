@@ -14,7 +14,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.PauseTransition;
 import javafx.event.Event;
+import javafx.event.EventHandler;
 import javafx.event.EventType;
 import javafx.geometry.Point2D;
 import javafx.scene.Node;
@@ -35,6 +37,7 @@ import javafx.scene.input.ZoomEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeyDispatcher;
@@ -275,7 +278,7 @@ class ProjectMapInputFxTest {
                         "and it was scrolled into the viewport");
                 assertTrue(h.statuses().isEmpty());
 
-                // The root is the first column's title (Map review E5): "/" there filters that column.
+                // The root is the first column's title: "/" there filters that column.
                 h.surface().requestFocus();
                 select(h.surface(), h.project());
                 typeChar(h.scene(), KeyCode.SLASH, false, "/");
@@ -911,15 +914,13 @@ class ProjectMapInputFxTest {
         TextField search = FxTestSupport.field(w.panel(), "mapFilterField");
         FxTestSupport.runOnFx(() -> {
             search.setText("f1");
-            FxTestSupport.<javafx.animation.PauseTransition>field(w.panel(), "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(w.panel(), "mapFilterDebounce").stop();
             FxTestSupport.invoke(w.panel(), "searchMap");
             w.surface().requestFocus();
             press(w.surface(), KeyCode.ESCAPE);
             assertEquals("", search.getText(), "the first Escape clears the search");
             assertSame(w.surface(), w.scene().getFocusOwner());
-            FxTestSupport.<javafx.animation.PauseTransition>field(w.panel(), "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(w.panel(), "mapFilterDebounce").stop();
             FxTestSupport.invoke(w.panel(), "searchMap");
 
             press(w.surface(), KeyCode.ESCAPE);
@@ -1036,9 +1037,9 @@ class ProjectMapInputFxTest {
     /** Dispatches {@code event} at {@code target} and returns an event whose consumed state is the outcome. */
     private static KeyEvent dispatch(Node target, KeyEvent event) {
         boolean[] reachedEnd = {false};
-        javafx.event.EventHandler<KeyEvent> probe = seen -> reachedEnd[0] = true;
+        EventHandler<KeyEvent> probe = seen -> reachedEnd[0] = true;
         // A handler on the stage (above the scene) sees the event only if nothing consumed it on the way.
-        javafx.stage.Window window = target.getScene().getWindow();
+        Window window = target.getScene().getWindow();
         window.addEventHandler(event.getEventType(), probe);
         try {
             Event.fireEvent(target, event);

@@ -5,6 +5,10 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.zip.ZipFile;
 
 import com.editora.ai.AiProvider;
 import com.editora.secrets.EncryptedFileStore;
@@ -229,14 +233,14 @@ class ApiKeyVaultTest {
         assertEquals(ApiKeyVault.Problem.FILE_UNREADABLE, vault.problem());
         assertFalse(vault.problemDetail().isBlank());
         assertEquals("", next.getApiKeyFor(AiProvider.ANTHROPIC), "no key from it");
-        assertTrue(java.util.Arrays.equals(damaged, Files.readAllBytes(file().dataFile())), "and not written over");
+        assertTrue(Arrays.equals(damaged, Files.readAllBytes(file().dataFile())), "and not written over");
 
         next.setApiKeyFor(AiProvider.OPENAI, "or-NEW");
         assertTrue(vault.awaitWrites());
         assertEquals(ApiKeyVault.Problem.FILE_SET_ASIDE, vault.problem());
         Path kept = file().dataFile().resolveSibling(EncryptedFileStore.DATA_FILE + EncryptedFileStore.UNREADABLE);
         assertEquals(kept.toString(), vault.problemDetail(), "says where the old one went");
-        assertTrue(java.util.Arrays.equals(damaged, Files.readAllBytes(kept)));
+        assertTrue(Arrays.equals(damaged, Files.readAllBytes(kept)));
         assertEquals("or-NEW", file().read("ai-api-key.openai").orElseThrow());
     }
 
@@ -256,7 +260,7 @@ class ApiKeyVaultTest {
         String text = Files.readString(config.getSettingsFile());
         assertFalse(text.contains("aiApiKey\""), text);
         Files.writeString(config.getSettingsFile(), text.replaceFirst("\\{", "{\n  \"aiApiKey\" : \"typed-FAKE\","));
-        java.util.List<Runnable> toFx = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Runnable> toFx = new CopyOnWriteArrayList<>();
         config.shared().setFxThreadForTest(toFx::add);
         config.shared().reloadSettings(issues -> {});
         assertEquals(1, toFx.size(), "the re-read is waiting for the FX thread");
@@ -310,7 +314,7 @@ class ApiKeyVaultTest {
                 "or-FAKE", new EncryptedFileStore(cfg).read("ai-api-key.openai").orElseThrow());
 
         Path zip = manager.shared().exportConfig(out, true, true);
-        try (var zf = new java.util.zip.ZipFile(zip.toFile())) {
+        try (var zf = new ZipFile(zip.toFile())) {
             assertTrue(
                     zf.stream().noneMatch(e -> e.getName().startsWith(EncryptedFileStore.DIR + "/")),
                     "the encrypted file and its key stay home");

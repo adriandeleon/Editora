@@ -27,6 +27,7 @@ import javafx.stage.Stage;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.multi.MultiCaretManager;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -333,11 +334,10 @@ class SplitPaneMouseFxTest {
     }
 
     /** The multi-caret manager of the buffer's second view, for placing extra carets the way Ctrl+click and Alt+drag do. */
-    private static org.fxmisc.richtext.multi.MultiCaretManager<?, ?, ?> carets2(EditorBuffer b) {
+    private static MultiCaretManager<?, ?, ?> carets2(EditorBuffer b) {
         Object layer = FxTestSupport.field(FxTestSupport.field(b, "caretOps"), "multiCaret2");
         assertNotNull(layer, "multiple carets are enabled");
-        return (org.fxmisc.richtext.multi.MultiCaretManager<?, ?, ?>)
-                FxTestSupport.call(layer, "getManager", new Class<?>[] {});
+        return (MultiCaretManager<?, ?, ?>) FxTestSupport.call(layer, "getManager", new Class<?>[] {});
     }
 
     private static void mouse(CodeArea area, EventType<MouseEvent> type, double sx, double sy, int clicks) {

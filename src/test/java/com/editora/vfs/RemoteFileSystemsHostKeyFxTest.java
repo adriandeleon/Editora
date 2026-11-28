@@ -2,10 +2,14 @@ package com.editora.vfs;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+
+import javafx.application.Platform;
 
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.auth.password.AcceptAllPasswordAuthenticator;
@@ -40,11 +44,11 @@ class RemoteFileSystemsHostKeyFxTest {
         // connect() delivers its Result via Platform.runLater, so the toolkit must be up. (The ui package's
         // FxTestSupport isn't visible from here; this needs nothing but a live FX thread.)
         try {
-            javafx.application.Platform.startup(() -> {});
+            Platform.startup(() -> {});
         } catch (IllegalStateException alreadyRunning) {
             // another FX test booted the toolkit in this JVM
         }
-        javafx.application.Platform.setImplicitExit(false);
+        Platform.setImplicitExit(false);
     }
 
     private RemoteFileSystems fs;
@@ -67,7 +71,7 @@ class RemoteFileSystemsHostKeyFxTest {
         keys.loadKeys(null);
         sshd.setKeyPairProvider(keys);
         sshd.setPasswordAuthenticator(AcceptAllPasswordAuthenticator.INSTANCE);
-        sshd.setSubsystemFactories(java.util.List.of(new SftpSubsystemFactory()));
+        sshd.setSubsystemFactories(List.of(new SftpSubsystemFactory()));
         sshd.start();
         return sshd;
     }
@@ -240,7 +244,7 @@ class RemoteFileSystemsHostKeyFxTest {
      */
     @Test
     void aSlowHostKeyAnswerDoesNotTimeOutTheHandshake(@TempDir Path dir) throws Exception {
-        java.time.Duration authTimeout = java.time.Duration.ofMillis(2500);
+        Duration authTimeout = Duration.ofMillis(2500);
         fs = new RemoteFileSystems(
                 (host, port, keyType, fingerprint) -> {
                     // The human is reading the fingerprint: longer than the whole auth timeout.
@@ -248,7 +252,7 @@ class RemoteFileSystemsHostKeyFxTest {
                     return true;
                 },
                 dir.resolve("known_hosts"),
-                java.time.Duration.ofSeconds(20), // connect: generous (the future fulfils before the prompt)
+                Duration.ofSeconds(20), // connect: generous (the future fulfils before the prompt)
                 authTimeout); // the prompt overlaps this wait
         SshServer server = sftpServer(dir.resolve("host.ser"), 0);
         try {

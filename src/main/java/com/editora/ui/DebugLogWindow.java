@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Path;
 
 import javafx.geometry.Pos;
@@ -9,14 +10,18 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import com.editora.editor.UiZoom;
+import com.editora.io.StagedExport;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -104,7 +109,7 @@ public final class DebugLogWindow {
         Button close = new Button(tr("debuglog.close"));
         close.setOnAction(e -> stage.hide());
 
-        javafx.scene.layout.Region spacer = new javafx.scene.layout.Region();
+        Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS); // pushes Close to the right
         HBox buttons = UiZoom.spacing(new HBox(find, refresh, copy, clear, export), 8);
         Runnable onReport = this.onReport;
@@ -130,13 +135,13 @@ public final class DebugLogWindow {
         Scene scene = new Scene(root, UiZoom.px(900), UiZoom.px(600));
         scene.getStylesheets()
                 .addAll(
-                        com.editora.editor.UiZoom.sheet(DebugLogWindow.class
+                        UiZoom.sheet(DebugLogWindow.class
                                 .getResource("/com/editora/styles/app.css")
                                 .toExternalForm()),
-                        com.editora.editor.UiZoom.sheet(DebugLogWindow.class
+                        UiZoom.sheet(DebugLogWindow.class
                                 .getResource("/com/editora/styles/syntax.css")
                                 .toExternalForm()));
-        scene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, e -> {
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             if (ConsoleFindBar.isFindChord(e)) {
                 findBar.openOrNext(area.getSelectedText());
                 e.consume();
@@ -187,19 +192,16 @@ public final class DebugLogWindow {
         chooser.setTitle(tr("debuglog.export"));
         chooser.setInitialFileName("editora-log.txt");
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Log/Text", "*.log", "*.txt"));
-        java.io.File target = chooser.showSaveDialog(stage);
+        File target = chooser.showSaveDialog(stage);
         if (target != null) {
             String text = area.getText();
             // Staged: a failed write must not empty a log the Save dialog agreed to replace. Off the FX thread
             // (PERF-01, Pauta 6.2.0).
-            com.editora.perf.OffFx.run(
-                    "debug-log-export",
-                    () -> com.editora.io.StagedExport.writeString(target.toPath(), text),
-                    failure -> {
-                        if (failure != null) {
-                            fileLabel.setText(tr("debuglog.exportFailed", failure.getMessage()));
-                        }
-                    });
+            OffFx.run("debug-log-export", () -> StagedExport.writeString(target.toPath(), text), failure -> {
+                if (failure != null) {
+                    fileLabel.setText(tr("debuglog.exportFailed", failure.getMessage()));
+                }
+            });
         }
     }
 }

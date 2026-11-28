@@ -1,19 +1,48 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.stage.Stage;
+import javafx.util.Duration;
+import javafx.util.StringConverter;
 
+import com.editora.build.BuildDebug;
 import com.editora.build.BuildTool;
+import com.editora.build.GradleApplication;
+import com.editora.build.GradleDebugInit;
+import com.editora.build.SpringBoot;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
+import com.editora.config.Deployment;
+import com.editora.config.RunConfiguration;
+import com.editora.config.SharedRunConfigs;
+import com.editora.config.Snapshots;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
+import com.editora.maven.PomBuildConfig;
+import com.editora.perf.OffFx;
+import com.editora.process.BlockingTasks;
+import com.editora.process.ExecTargets;
+import com.editora.run.MainMethodScanner;
+import com.editora.run.RunConfigToolbar;
+import com.editora.run.ScriptRunCommand;
+import com.editora.test.TestDebug;
+import com.editora.test.TestSourceLocator;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -29,7 +58,7 @@ final class RunConfigurationCoordinator {
 
         Button runConfigRunButton();
 
-        javafx.scene.control.ComboBox<com.editora.config.RunConfiguration> runConfigCombo();
+        ComboBox<RunConfiguration> runConfigCombo();
 
         Stage stage();
 
@@ -49,7 +78,7 @@ final class RunConfigurationCoordinator {
 
         RunCoordinator runCoordinator();
 
-        String readGradleBuildFile(java.nio.file.Path root);
+        String readGradleBuildFile(Path root);
 
         void setStatus(String message);
 
@@ -64,7 +93,7 @@ final class RunConfigurationCoordinator {
         }
 
         /** Saves {@code buffer} off the FX thread, then tells {@code then} on it whether it went through (PERF-01). */
-        default void saveThen(EditorBuffer buffer, java.util.function.Consumer<Boolean> then) {
+        default void saveThen(EditorBuffer buffer, Consumer<Boolean> then) {
             then.accept(save(buffer));
         }
 
@@ -79,8 +108,8 @@ final class RunConfigurationCoordinator {
          * Hands {@code then} (FX thread) the main class a run configuration of Java {@code file} with text
          * {@code text} starts from, looked for off the FX thread ({@link #suggestedMainClass(Path, String)}).
          */
-        default void suggestMainClass(Path file, String text, java.util.function.Consumer<@Nullable String> then) {
-            com.editora.perf.OffFx.then(
+        default void suggestMainClass(Path file, String text, Consumer<@Nullable String> then) {
+            OffFx.then(
                     "run-config-main",
                     () -> RunConfigurationCoordinator.suggestedMainClass(file, text),
                     a -> then.accept(a.value()));
@@ -94,7 +123,7 @@ final class RunConfigurationCoordinator {
         @Nullable
         Path windowProjectRoot();
 
-        void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept);
+        void promptText(String title, String label, String initial, Consumer<String> onAccept);
     }
 
     private final Host host;
@@ -117,7 +146,7 @@ final class RunConfigurationCoordinator {
     }
 
     /** This window's saved run configurations — none outside a project (see {@link #available()}). */
-    List<com.editora.config.RunConfiguration> savedConfigs() {
+    List<RunConfiguration> savedConfigs() {
         return available() ? List.copyOf(host.config().getWorkspaceState().getRunConfigurations()) : List.of();
     }
 
@@ -142,8 +171,7 @@ final class RunConfigurationCoordinator {
      * Run Configurations window; until that revert runs the combo holds it, so {@link #selectedRunConfig}
      * reads it as no selection.
      */
-    static final com.editora.config.RunConfiguration EDIT_CONFIGS_ROW =
-            new com.editora.config.RunConfiguration("", "", "", "", "", "");
+    static final RunConfiguration EDIT_CONFIGS_ROW = new RunConfiguration("", "", "", "", "", "");
 
     /** True while the value listener is reverting a click on {@link #EDIT_CONFIGS_ROW}, so it ignores itself. */
     boolean revertingRunConfigRow;
@@ -160,7 +188,7 @@ final class RunConfigurationCoordinator {
      * page: tests that drove it passed alone and timed out under the full suite. Measured, not assumed —
      * both times.
      */
-    java.util.function.Consumer<String> runConfigEditor = this::openRunConfigEditor;
+    Consumer<String> runConfigEditor = this::openRunConfigEditor;
 
     void openRunConfigEditor(String name) {
         host.suggestedMainClass(); // looked for off the FX thread now, so the window's Add finds it known
@@ -195,7 +223,7 @@ final class RunConfigurationCoordinator {
      * the target itself — which also disambiguates two configurations that differ only in their arguments.
      * No i18n: a class name and a script path are technical identifiers, not prose.
      */
-    static String runConfigDetail(com.editora.config.RunConfiguration cfg) {
+    static String runConfigDetail(RunConfiguration cfg) {
         String what = cfg.isJava() ? cfg.mainClass() : cfg.target();
         return cfg.isDeployed() ? tr("run.config.detailDeployed", what, cfg.deployment()) : what;
     }
@@ -209,11 +237,11 @@ final class RunConfigurationCoordinator {
             host.setStatus(tr("status.run.noConfigs"));
             return;
         }
-        QuickOpen<com.editora.config.RunConfiguration> picker = new QuickOpen<>(
+        QuickOpen<RunConfiguration> picker = new QuickOpen<>(
                 tr("run.config.title"),
                 tr("run.config.prompt"),
                 () -> List.copyOf(host.config().getWorkspaceState().getRunConfigurations()),
-                com.editora.config.RunConfiguration::name,
+                RunConfiguration::name,
                 RunConfigurationCoordinator::runConfigDetail,
                 cfg -> {
                     if (cfg != null) {
@@ -233,11 +261,11 @@ final class RunConfigurationCoordinator {
             host.setStatus(tr("status.run.noConfigs"));
             return;
         }
-        QuickOpen<com.editora.config.RunConfiguration> picker = new QuickOpen<>(
+        QuickOpen<RunConfiguration> picker = new QuickOpen<>(
                 tr("run.config.debugPickerTitle"),
                 tr("run.config.prompt"),
                 () -> List.copyOf(host.config().getWorkspaceState().getRunConfigurations()),
-                com.editora.config.RunConfiguration::name,
+                RunConfiguration::name,
                 RunConfigurationCoordinator::runConfigDetail,
                 cfg -> {
                     if (cfg != null) {
@@ -259,9 +287,9 @@ final class RunConfigurationCoordinator {
         UiZoom.prefWidth(host.runConfigCombo(), RUN_CONFIG_COMBO_WIDTH);
         UiZoom.minWidth(host.runConfigCombo(), RUN_CONFIG_COMBO_WIDTH);
         UiZoom.maxWidth(host.runConfigCombo(), RUN_CONFIG_COMBO_WIDTH);
-        host.runConfigCombo().setConverter(new javafx.util.StringConverter<>() {
+        host.runConfigCombo().setConverter(new StringConverter<>() {
             @Override
-            public String toString(com.editora.config.RunConfiguration cfg) {
+            public String toString(RunConfiguration cfg) {
                 if (cfg == null) {
                     return "";
                 }
@@ -293,7 +321,7 @@ final class RunConfigurationCoordinator {
                 // configurations yet) emptied that selection under the click. JavaFX's ListViewBehavior then
                 // threw IndexOutOfBoundsException and the list stayed on this row, so picking it again was no
                 // change and the editor never reopened (RunConfigToolbarFxTest).
-                javafx.application.Platform.runLater(() -> {
+                Platform.runLater(() -> {
                     if (host.runConfigCombo().getValue() != EDIT_CONFIGS_ROW) {
                         return; // a refresh already replaced it
                     }
@@ -328,28 +356,28 @@ final class RunConfigurationCoordinator {
      * Settings page edits the same list).
      */
     void refreshRunConfigs() {
-        List<com.editora.config.RunConfiguration> configs = savedConfigs(); // none in the No Project window
+        List<RunConfiguration> configs = savedConfigs(); // none in the No Project window
 
         // Drop stale synthetic commands before re-registering, or a renamed configuration would leave its old
         // id behind in the palette pointing at something that no longer exists. Both prefixes: missing one
         // here would strand every debug twin the moment a configuration was renamed.
         List<String> stale = new ArrayList<>();
         for (Command c : host.registry().all()) {
-            if (c.id().startsWith(com.editora.config.RunConfiguration.COMMAND_PREFIX)
-                    || c.id().startsWith(com.editora.config.RunConfiguration.DEBUG_COMMAND_PREFIX)) {
+            if (c.id().startsWith(RunConfiguration.COMMAND_PREFIX)
+                    || c.id().startsWith(RunConfiguration.DEBUG_COMMAND_PREFIX)) {
                 stale.add(c.id());
             }
         }
         stale.forEach(host.registry()::remove);
-        for (com.editora.config.RunConfiguration cfg : configs) {
+        for (RunConfiguration cfg : configs) {
             host.registry()
                     .register(Command.of(
-                            com.editora.config.RunConfiguration.commandIdFor(cfg.name()),
+                            RunConfiguration.commandIdFor(cfg.name()),
                             tr("run.config.runCommandTitle", cfg.name()),
                             () -> host.runCoordinator().runConfig(cfg)));
             host.registry()
                     .register(Command.of(
-                            com.editora.config.RunConfiguration.debugCommandIdFor(cfg.name()),
+                            RunConfiguration.debugCommandIdFor(cfg.name()),
                             tr("run.config.debugCommandTitle", cfg.name()),
                             () -> host.debugCoordinator().debugConfig(cfg)));
         }
@@ -357,7 +385,7 @@ final class RunConfigurationCoordinator {
         if (host.runConfigCombo() == null) {
             return;
         }
-        com.editora.config.RunConfiguration previous = host.runConfigCombo().getValue();
+        RunConfiguration previous = host.runConfigCombo().getValue();
         populatingRunConfigs = true;
         try {
             repopulate(configs, previous);
@@ -369,7 +397,7 @@ final class RunConfigurationCoordinator {
     }
 
     /** Replaces the selector's items, re-selecting the previous choice by name. */
-    void repopulate(List<com.editora.config.RunConfiguration> configs, com.editora.config.RunConfiguration previous) {
+    void repopulate(List<RunConfiguration> configs, RunConfiguration previous) {
         // One setAll, not setAll-then-add. The sentinel is always offered — including with no configurations
         // at all, where it is how you make the first — and building the row list first means the combo's items
         // never pass through a state that is missing it. Two mutations fire two change events, and the popup's
@@ -378,18 +406,18 @@ final class RunConfigurationCoordinator {
         // IndexOutOfBoundsException out to the uncaught handler (reproduced against JavaFX 26 in
         // ComboItemsMutationFxTest). The crash seen in the wild turned out to be the Edit row's revert emptying
         // the selection mid-click (see setupRunConfigCombo); this still closes the other place with the shape.
-        List<com.editora.config.RunConfiguration> rows = new ArrayList<>(configs);
+        List<RunConfiguration> rows = new ArrayList<>(configs);
         rows.add(EDIT_CONFIGS_ROW);
         host.runConfigCombo().getItems().setAll(rows);
         // Re-select by name: the list is rebuilt from the store on every refresh, so the old instance is not
         // the same object even when the configuration is unchanged. Searches `configs`, not the combo's items,
         // so the sentinel can never be re-selected — it has a blank name and would otherwise match an unnamed
         // configuration.
-        com.editora.config.RunConfiguration reselect = null;
+        RunConfiguration reselect = null;
         String wanted = previous != null && previous != EDIT_CONFIGS_ROW
                 ? previous.name()
                 : host.config().getWorkspaceState().getSelectedRunConfig();
-        for (com.editora.config.RunConfiguration cfg : configs) {
+        for (RunConfiguration cfg : configs) {
             if (cfg.name().equals(wanted)) {
                 reselect = cfg;
                 break;
@@ -409,7 +437,7 @@ final class RunConfigurationCoordinator {
         if (host.runConfigCombo() == null) {
             return; // called before the FXML is injected
         }
-        boolean show = com.editora.run.RunConfigToolbar.visible(
+        boolean show = RunConfigToolbar.visible(
                 host.chrome().simpleModeActive(),
                 isLaunchableContext(),
                 savedConfigs().size());
@@ -444,13 +472,12 @@ final class RunConfigurationCoordinator {
             makefileAtProjectRoot = false;
             // Looked for off the FX thread, here as on a remote host (PERF-01, Pauta 6.2.0); the toolbar is
             // refreshed when it lands.
-            com.editora.perf.OffFx.then(
-                    "makefile-probe", () -> com.editora.run.RunConfigToolbar.hasMakefile(root), a -> {
-                        if (Boolean.TRUE.equals(a.value()) && root.equals(makefileProbedRoot)) {
-                            makefileAtProjectRoot = true;
-                            refreshRunConfigToolbar();
-                        }
-                    });
+            OffFx.then("makefile-probe", () -> RunConfigToolbar.hasMakefile(root), a -> {
+                if (Boolean.TRUE.equals(a.value()) && root.equals(makefileProbedRoot)) {
+                    makefileAtProjectRoot = true;
+                    refreshRunConfigToolbar();
+                }
+            });
         }
         return makefileAtProjectRoot;
     }
@@ -468,12 +495,12 @@ final class RunConfigurationCoordinator {
         boolean makefile = projectHasMakefile();
         for (BuildCoordinator c : host.buildCoordinators()) {
             Path marker = c.isEnabled() ? c.markerRoot() : null;
-            if (com.editora.run.RunConfigToolbar.launchable(project, marker, makefile)) {
+            if (RunConfigToolbar.launchable(project, marker, makefile)) {
                 return true;
             }
         }
         // No tool detected anything; a makefile at the project root still makes it launchable.
-        return com.editora.run.RunConfigToolbar.launchable(project, null, makefile);
+        return RunConfigToolbar.launchable(project, null, makefile);
     }
 
     /** Enables the toolbar Run/Debug buttons only when a configuration is selected; Stop only while running. */
@@ -483,7 +510,7 @@ final class RunConfigurationCoordinator {
         String rerun = rerunPrompt(hasSelection, host.runCoordinator().rerunnableLabel());
         if (host.runConfigCombo() != null) {
             // With nothing saved or selected, the last run stands in (IntelliJ keeps a temporary configuration): a ▶
-            // in the gutter left "No configurations" and a disabled ▶ here (r/JavaFX re-review, 2026-11-27).
+            // in the gutter left "No configurations" and a disabled ▶ here.
             host.runConfigCombo()
                     .setPromptText(
                             rerun != null ? tr("toolbar.runConfig.lastRun", rerun) : tr("toolbar.runConfig.none"));
@@ -510,7 +537,7 @@ final class RunConfigurationCoordinator {
         if (refuseWithoutProject()) {
             return;
         }
-        com.editora.config.RunConfiguration selected =
+        RunConfiguration selected =
                 host.runConfigCombo() == null ? null : host.runConfigCombo().getValue();
         String name = selected == null || selected == EDIT_CONFIGS_ROW ? null : selected.name();
         runConfigEditor.accept(name);
@@ -518,7 +545,7 @@ final class RunConfigurationCoordinator {
 
     /** The configuration the toolbar's Run/Debug buttons act on, or null with nothing selected. */
     com.editora.config.@Nullable RunConfiguration selectedRunConfig() {
-        com.editora.config.RunConfiguration value =
+        RunConfiguration value =
                 host.runConfigCombo() == null ? null : host.runConfigCombo().getValue();
         return value == EDIT_CONFIGS_ROW ? null : value; // the Edit row, until its revert runs
     }
@@ -535,7 +562,7 @@ final class RunConfigurationCoordinator {
 
     /** Run: Run Selected Configuration. With none selected (or none saved) it says so. */
     void runSelectedConfig() {
-        com.editora.config.RunConfiguration cfg = selectedRunConfig();
+        RunConfiguration cfg = selectedRunConfig();
         if (cfg == null && host.runCoordinator().rerunnableLabel() != null) {
             host.runCoordinator().rerunLast(); // the last run, which the dropdown names while nothing is selected
         } else if (cfg == null) {
@@ -547,7 +574,7 @@ final class RunConfigurationCoordinator {
 
     /** Debug: Debug Selected Configuration. With none selected (or none saved) it says so. */
     void debugSelectedConfig() {
-        com.editora.config.RunConfiguration cfg = selectedRunConfig();
+        RunConfiguration cfg = selectedRunConfig();
         if (cfg == null) {
             host.setStatus(tr("status.run.noSelectedConfig"));
         } else {
@@ -566,20 +593,19 @@ final class RunConfigurationCoordinator {
         }
         EditorBuffer b = host.activeBuffer();
         // A Python or shell script saves as a script configuration (it used to say "Open a Java file").
-        com.editora.config.RunConfiguration script = host.suggestedScriptConfiguration();
+        RunConfiguration script = host.suggestedScriptConfiguration();
         if (script != null && b != null) { // a suggestion is only made for the active buffer's file
             // A web app's server (manage.py runserver, flask, uvicorn) has its arguments, the file's among them; a
             // Python module runs in the folder its app module is named from.
             String args = script.args().isBlank() ? host.programArgsFor(b.getPath()) : script.args();
-            String workingDir =
-                    com.editora.run.ScriptRunCommand.PYTHON_MODULE.equals(script.type()) ? script.workingDir() : "";
+            String workingDir = ScriptRunCommand.PYTHON_MODULE.equals(script.type()) ? script.workingDir() : "";
             host.promptText(tr("run.config.saveTitle"), tr("run.config.saveName"), script.name(), name -> {
                 if (name == null || name.isBlank()) {
                     return;
                 }
-                List<com.editora.config.RunConfiguration> list = new java.util.ArrayList<>(
-                        host.config().getWorkspaceState().getRunConfigurations());
-                list.add(new com.editora.config.RunConfiguration(
+                List<RunConfiguration> list =
+                        new ArrayList<>(host.config().getWorkspaceState().getRunConfigurations());
+                list.add(new RunConfiguration(
                         name.strip(), script.type(), script.target(), "", "", args, "", workingDir, "", "", ""));
                 host.config().getWorkspaceState().setRunConfigurations(list);
                 host.config().save();
@@ -594,7 +620,7 @@ final class RunConfigurationCoordinator {
         }
         // The main class is looked for off the FX thread (PERF-01, Pauta 6.2.0): the build script's, read from the
         // disk, else the first main in the file's text, scanned there too.
-        Path file = java.util.Objects.requireNonNull(b.getPath());
+        Path file = Objects.requireNonNull(b.getPath());
         String text = b.getContent();
         host.suggestMainClass(file, text, fqn -> {
             if (fqn == null) {
@@ -610,25 +636,24 @@ final class RunConfigurationCoordinator {
      * {@code application} block of its project declares, else the first {@code main} in the text. Off the FX thread.
      */
     static @Nullable String suggestedMainClass(Path file, String text) {
-        String declared = com.editora.build.GradleApplication.mainClass(
-                com.editora.build.SpringBoot.readGradleBuildFile(JavaProjectRoot.find(file)));
+        String declared = GradleApplication.mainClass(SpringBoot.readGradleBuildFile(JavaProjectRoot.find(file)));
         if (declared != null) {
             return declared;
         }
-        List<com.editora.run.MainMethodScanner.MainMethod> mains = com.editora.run.MainMethodScanner.scan(text);
+        List<MainMethodScanner.MainMethod> mains = MainMethodScanner.scan(text);
         return mains.isEmpty() ? null : mains.get(0).fqn();
     }
 
     private void saveJavaRunConfig(EditorBuffer b, String fqn) {
-        String simple = com.editora.test.TestSourceLocator.simpleName(fqn);
+        String simple = TestSourceLocator.simpleName(fqn);
         String args = host.programArgsFor(b.getPath());
         host.promptText(tr("run.config.saveTitle"), tr("run.config.saveName"), simple, name -> {
             if (name == null || name.isBlank()) {
                 return;
             }
-            List<com.editora.config.RunConfiguration> list =
-                    new java.util.ArrayList<>(host.config().getWorkspaceState().getRunConfigurations());
-            list.add(new com.editora.config.RunConfiguration(name.strip(), fqn, "", args, "", ""));
+            List<RunConfiguration> list =
+                    new ArrayList<>(host.config().getWorkspaceState().getRunConfigurations());
+            list.add(new RunConfiguration(name.strip(), fqn, "", args, "", ""));
             host.config().getWorkspaceState().setRunConfigurations(list);
             host.config().save();
             refreshRunConfigs();
@@ -646,32 +671,29 @@ final class RunConfigurationCoordinator {
             host.setStatus(tr("status.run.configsNeedProject"));
             return;
         }
-        List<com.editora.config.RunConfiguration> configs =
-                host.config().getWorkspaceState().getRunConfigurations();
+        List<RunConfiguration> configs = host.config().getWorkspaceState().getRunConfigurations();
         if (configs.isEmpty()) {
             host.setStatus(tr("status.run.noConfigs"));
             return;
         }
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        ObjectMapper mapper = new ObjectMapper();
         // Copies: compared, serialized and written off the FX thread (PERF-01, Pauta 6.2.0) while the window goes on.
-        List<com.editora.config.RunConfiguration> exported = com.editora.config.Snapshots.copy(configs);
-        List<com.editora.config.Deployment> deployments = com.editora.config.Snapshots.copy(
-                host.config().getWorkspaceState().getDeployments());
+        List<RunConfiguration> exported = Snapshots.copy(configs);
+        List<Deployment> deployments =
+                Snapshots.copy(host.config().getWorkspaceState().getDeployments());
         // The file is the project's, shared through its repository: one that says something else is asked about.
         sharedFileWork(
-                () -> com.editora.config.SharedRunConfigs.wouldReplace(mapper, root, exported, deployments),
-                (replaces, ignored) -> {
+                () -> SharedRunConfigs.wouldReplace(mapper, root, exported, deployments), (replaces, ignored) -> {
                     if (Boolean.TRUE.equals(replaces)
                             && !Confirm.ask(
                                     host.stage(),
-                                    exportReplaceQuestion(
-                                            host.homeCollapsed(com.editora.config.SharedRunConfigs.fileFor(root)
-                                                    .toString())))) {
+                                    exportReplaceQuestion(host.homeCollapsed(
+                                            SharedRunConfigs.fileFor(root).toString())))) {
                         return;
                     }
                     sharedFileWork(
                             () -> {
-                                com.editora.config.SharedRunConfigs.save(mapper, root, exported, deployments);
+                                SharedRunConfigs.save(mapper, root, exported, deployments);
                                 return Boolean.TRUE;
                             },
                             (saved, failure) -> {
@@ -682,19 +704,19 @@ final class RunConfigurationCoordinator {
                                 host.setStatus(tr(
                                         "status.run.configsExported",
                                         exported.size(),
-                                        host.homeCollapsed(com.editora.config.SharedRunConfigs.fileFor(root)
-                                                .toString())));
+                                        host.homeCollapsed(
+                                                SharedRunConfigs.fileFor(root).toString())));
                             });
                 });
     }
 
     /** Where the shared file is read and written: a thread of its own (a seam: a test may do it in place). */
-    java.util.concurrent.Executor sharedFiles = com.editora.process.BlockingTasks.named("shared-run-configs");
+    Executor sharedFiles = BlockingTasks.named("shared-run-configs");
 
     /** File work on the project's shared run configurations, which may fail. */
     @FunctionalInterface
     interface SharedFileWork<T> {
-        T run() throws java.io.IOException;
+        T run() throws IOException;
     }
 
     /**
@@ -702,23 +724,23 @@ final class RunConfigurationCoordinator {
      * thread: the shared file is in the project, which may be on a slow mount.
      */
     private <T> void sharedFileWork(
-            SharedFileWork<T> work, java.util.function.BiConsumer<@Nullable T, java.io.@Nullable IOException> then) {
+            SharedFileWork<T> work, BiConsumer<@Nullable T, java.io.@Nullable IOException> then) {
         sharedFiles.execute(() -> {
             T result = null;
-            java.io.IOException failure = null;
+            IOException failure = null;
             try {
                 result = work.run();
-            } catch (java.io.IOException e) {
+            } catch (IOException e) {
                 failure = e;
             } catch (RuntimeException e) {
-                failure = new java.io.IOException(e.getMessage(), e);
+                failure = new IOException(e.getMessage(), e);
             }
             T value = result;
-            java.io.IOException failed = failure;
-            if (javafx.application.Platform.isFxApplicationThread()) {
+            IOException failed = failure;
+            if (Platform.isFxApplicationThread()) {
                 then.accept(value, failed); // done in place (a test's seam)
             } else {
-                javafx.application.Platform.runLater(() -> then.accept(value, failed));
+                Platform.runLater(() -> then.accept(value, failed));
             }
         });
     }
@@ -746,11 +768,10 @@ final class RunConfigurationCoordinator {
             return;
         }
         // Read off the FX thread (PERF-01, Pauta 6.2.0); merged into this window's when it lands.
-        com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        ObjectMapper mapper = new ObjectMapper();
         sharedFileWork(
                 () -> new SharedRead(
-                        com.editora.config.SharedRunConfigs.load(mapper, root),
-                        com.editora.config.SharedRunConfigs.loadDeployments(mapper, root)),
+                        SharedRunConfigs.load(mapper, root), SharedRunConfigs.loadDeployments(mapper, root)),
                 (read, failure) -> {
                     if (read != null) {
                         importRunConfigs(root, read.configs(), read.deployments());
@@ -759,37 +780,32 @@ final class RunConfigurationCoordinator {
     }
 
     /** What the project's shared file holds: its run configurations and deployments. */
-    private record SharedRead(
-            List<com.editora.config.RunConfiguration> configs, List<com.editora.config.Deployment> deployments) {}
+    private record SharedRead(List<RunConfiguration> configs, List<Deployment> deployments) {}
 
-    private void importRunConfigs(
-            Path root,
-            List<com.editora.config.RunConfiguration> incoming,
-            List<com.editora.config.Deployment> incomingDeployments) {
+    private void importRunConfigs(Path root, List<RunConfiguration> incoming, List<Deployment> incomingDeployments) {
         if (incoming.isEmpty()) {
             host.setStatus(tr(
                     "status.run.noSharedConfigs",
-                    host.homeCollapsed(
-                            com.editora.config.SharedRunConfigs.fileFor(root).toString())));
+                    host.homeCollapsed(SharedRunConfigs.fileFor(root).toString())));
             return;
         }
         // An import that only adds asks nothing; one that would change what this window has says how much.
-        int replacedConfigs = com.editora.config.SharedRunConfigs.replaced(
+        int replacedConfigs = SharedRunConfigs.replaced(
                         host.config().getWorkspaceState().getRunConfigurations(), incoming)
                 .size();
-        int replacedDeployments = com.editora.config.SharedRunConfigs.replacedDeployments(
+        int replacedDeployments = SharedRunConfigs.replacedDeployments(
                         host.config().getWorkspaceState().getDeployments(), incomingDeployments)
                 .size();
         if (replacedConfigs + replacedDeployments > 0
                 && !Confirm.ask(host.stage(), importReplaceQuestion(replacedConfigs, replacedDeployments))) {
             return;
         }
-        List<com.editora.config.RunConfiguration> merged = com.editora.config.SharedRunConfigs.merge(
-                host.config().getWorkspaceState().getRunConfigurations(), incoming);
+        List<RunConfiguration> merged =
+                SharedRunConfigs.merge(host.config().getWorkspaceState().getRunConfigurations(), incoming);
         host.config().getWorkspaceState().setRunConfigurations(merged);
         host.config()
                 .getWorkspaceState()
-                .setDeployments(com.editora.config.SharedRunConfigs.mergeDeployments(
+                .setDeployments(SharedRunConfigs.mergeDeployments(
                         host.config().getWorkspaceState().getDeployments(), incomingDeployments));
         host.config().save();
         refreshRunConfigs();
@@ -824,18 +840,18 @@ final class RunConfigurationCoordinator {
             host.setStatus(tr("status.run.noConfigs"));
             return;
         }
-        QuickOpen<com.editora.config.RunConfiguration> picker = new QuickOpen<>(
+        QuickOpen<RunConfiguration> picker = new QuickOpen<>(
                 tr("run.config.deleteTitle"),
                 tr("run.config.prompt"),
                 () -> List.copyOf(host.config().getWorkspaceState().getRunConfigurations()),
-                com.editora.config.RunConfiguration::name,
+                RunConfiguration::name,
                 RunConfigurationCoordinator::runConfigDetail,
                 cfg -> {
                     if (cfg == null || !Confirm.ask(host.stage(), deleteConfigQuestion(cfg.name()))) {
                         return;
                     }
-                    List<com.editora.config.RunConfiguration> list = new java.util.ArrayList<>(
-                            host.config().getWorkspaceState().getRunConfigurations());
+                    List<RunConfiguration> list =
+                            new ArrayList<>(host.config().getWorkspaceState().getRunConfigurations());
                     list.removeIf(
                             c -> c.name().equals(cfg.name()) && c.mainClass().equals(cfg.mainClass()));
                     host.config().getWorkspaceState().setRunConfigurations(list);
@@ -860,11 +876,11 @@ final class RunConfigurationCoordinator {
             host.setStatus(tr("status.debug.needJvmFile"));
             return;
         }
-        java.nio.file.Path routing = b.getPath();
+        Path routing = b.getPath();
         // A Kotlin file's program is attached by Editora's JVM adapter (DebugAttach.attachToPort), Java's by
         // java-debug through jdtls.
         String language = b.getLanguage();
-        if (!host.debugCoordinator().debugEffectiveFor(language, routing)) { // remote: the host's (review A9)
+        if (!host.debugCoordinator().debugEffectiveFor(language, routing)) { // remote: the host's
             host.setStatus(host.debugCoordinator().unavailableMessage(language, routing));
             return;
         }
@@ -875,27 +891,23 @@ final class RunConfigurationCoordinator {
         DebugPlanning.offFx(
                 "debug-via-build-plan",
                 () -> {
-                    java.nio.file.Path root = JavaProjectRoot.find(routing);
+                    Path root = JavaProjectRoot.find(routing);
                     if (root == null) {
-                        return new ViaBuild(null, "", null, com.editora.maven.PomBuildConfig.DEFAULTS);
+                        return new ViaBuild(null, "", null, PomBuildConfig.DEFAULTS);
                     }
                     if (gradle != null) {
-                        String task = com.editora.build.SpringBoot.gradleRunTask(host.readGradleBuildFile(root));
+                        String task = SpringBoot.gradleRunTask(host.readGradleBuildFile(root));
                         // On a port the system picks (an init script), unless the build runs on another machine.
-                        java.nio.file.Path init = com.editora.process.ExecTargets.runsHere(root)
-                                ? com.editora.build.GradleDebugInit.write(List.of(task))
-                                : null;
-                        return new ViaBuild(root, task, init, com.editora.maven.PomBuildConfig.DEFAULTS);
+                        Path init = ExecTargets.runsHere(root) ? GradleDebugInit.write(List.of(task)) : null;
+                        return new ViaBuild(root, task, init, PomBuildConfig.DEFAULTS);
                     }
                     // The Boot plugin is read from the effective build — plugins, pluginManagement, profiles, the
-                    // parents on disk — not sniffed from the text (review D11).
+                    // parents on disk — not sniffed from the text.
                     return new ViaBuild(
                             root,
                             "",
                             null,
-                            maven == null
-                                    ? com.editora.maven.PomBuildConfig.DEFAULTS
-                                    : com.editora.build.BuildDebug.springBootConfig(root));
+                            maven == null ? PomBuildConfig.DEFAULTS : BuildDebug.springBootConfig(root));
                 },
                 a -> {
                     ViaBuild plan = a.value();
@@ -922,33 +934,28 @@ final class RunConfigurationCoordinator {
             java.nio.file.@Nullable Path root,
             String gradleTask,
             java.nio.file.@Nullable Path gradleInit,
-            com.editora.maven.PomBuildConfig pom) {}
+            PomBuildConfig pom) {}
 
     private void debugViaBuild(
-            java.nio.file.Path routing,
-            @Nullable BuildCoordinator gradle,
-            @Nullable BuildCoordinator maven,
-            ViaBuild plan) {
+            Path routing, @Nullable BuildCoordinator gradle, @Nullable BuildCoordinator maven, ViaBuild plan) {
         if (gradle != null) {
             String task = plan.gradleTask();
-            java.nio.file.Path init = plan.gradleInit();
+            Path init = plan.gradleInit();
             armDebugAttach(gradle, routing);
             host.setStatus(tr("status.debug.viaBuildStarting"));
             gradle.runTask(
-                    init == null
-                            ? com.editora.build.BuildDebug.gradleDebugArgs(task)
-                            : com.editora.build.BuildDebug.gradleDebugArgs(task, init),
+                    init == null ? BuildDebug.gradleDebugArgs(task) : BuildDebug.gradleDebugArgs(task, init),
                     List.of());
             return;
         }
-        com.editora.maven.PomBuildConfig pom = plan.pom();
+        PomBuildConfig pom = plan.pom();
         if (maven != null && pom.springBoot()) {
             armDebugAttach(maven, routing);
             host.setStatus(tr("status.debug.viaBuildStarting"));
-            maven.runTask(com.editora.build.BuildDebug.mavenSpringBootDebugArgs(), List.of());
+            maven.runTask(BuildDebug.mavenSpringBootDebugArgs(), List.of());
             if (pom.springBootJvmArguments() != null) {
                 // An explicit <jvmArguments> in the pom beats the -D the launch passes: the app starts
-                // without the agent. Said after the launch, whose own status would overwrite it (review D14).
+                // without the agent. Said after the launch, whose own status would overwrite it.
                 host.setStatus(tr("status.debug.viaBuildJvmArgsConfigured", pom.springBootJvmArguments()));
             }
             return;
@@ -968,12 +975,12 @@ final class RunConfigurationCoordinator {
     }
 
     /** Watches {@code c}'s next run's output for JDWP banners and attaches the debugger to each. */
-    void armDebugAttach(BuildCoordinator c, java.nio.file.Path routing) {
+    void armDebugAttach(BuildCoordinator c, Path routing) {
         // Every banner of the run is attached (one at a time — see DebugAttach.attachToPort), and Stop on
-        // the session ends the run (review A4, D11); the coordinator drops the watcher when the run is over.
+        // the session ends the run; the coordinator drops the watcher when the run is over.
         boolean[] seen = {false};
         c.setOutputWatcher((line, stderr) -> {
-            int port = com.editora.test.TestDebug.jdwpPort(line);
+            int port = TestDebug.jdwpPort(line);
             if (port > 0) {
                 seen[0] = true;
                 host.debugCoordinator().attach.attachToPort(routing, "localhost", port, c::stop);
@@ -981,8 +988,7 @@ final class RunConfigurationCoordinator {
         });
         // No banner after a while with the build still running: the app most likely started without the
         // agent (a pom's own <jvmArguments>, a run task that is not the app's). Say so and name the way out.
-        javafx.animation.PauseTransition wait =
-                new javafx.animation.PauseTransition(javafx.util.Duration.seconds(bannerTimeoutSeconds));
+        PauseTransition wait = new PauseTransition(Duration.seconds(bannerTimeoutSeconds));
         wait.setOnFinished(e -> {
             if (!seen[0] && c.isRunning()) {
                 host.setStatus(tr("status.debug.viaBuildNoBanner", bannerTimeoutSeconds));
@@ -992,12 +998,12 @@ final class RunConfigurationCoordinator {
     }
 
     /** How long {@link #armDebugAttach} waits for a banner; a test shortens it. */
-    int bannerTimeoutSeconds = com.editora.build.BuildDebug.BANNER_TIMEOUT_SECONDS;
+    int bannerTimeoutSeconds = BuildDebug.BANNER_TIMEOUT_SECONDS;
 
-    static String readTextOrEmpty(java.nio.file.Path f) {
+    static String readTextOrEmpty(Path f) {
         try {
-            return java.nio.file.Files.isRegularFile(f) ? java.nio.file.Files.readString(f) : "";
-        } catch (java.io.IOException e) {
+            return Files.isRegularFile(f) ? Files.readString(f) : "";
+        } catch (IOException e) {
             return "";
         }
     }

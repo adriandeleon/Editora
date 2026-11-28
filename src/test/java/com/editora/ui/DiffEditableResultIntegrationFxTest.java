@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
+import javafx.scene.control.Button;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 
@@ -68,7 +69,7 @@ class DiffEditableResultIntegrationFxTest {
             pane.toggleResultEditing();
             CodeArea result = FxTestSupport.field(pane, "resultArea");
             result.replaceText("draft\n");
-            ((javafx.scene.control.Button) FxTestSupport.field(pane, "applyResultButton")).fire();
+            ((Button) FxTestSupport.field(pane, "applyResultButton")).fire();
         });
 
         EditorBuffer buffer = awaitBuffer(ops, file);
@@ -76,7 +77,7 @@ class DiffEditableResultIntegrationFxTest {
         assertEquals("draft\n", FxTestSupport.callOnFx(buffer::text));
         assertEquals("working\n", Files.readString(file), "Apply Result must not save implicitly");
 
-        FxTestSupport.runOnFx(() -> ((javafx.scene.control.Button) FxTestSupport.field(pane, "undoButton")).fire());
+        FxTestSupport.runOnFx(() -> ((Button) FxTestSupport.field(pane, "undoButton")).fire());
         assertEquals("working\n", FxTestSupport.callOnFx(buffer::text));
     }
 
@@ -104,8 +105,7 @@ class DiffEditableResultIntegrationFxTest {
             ((CodeArea) FxTestSupport.field(pane, "resultArea")).replaceText("draft\n");
         });
         Files.writeString(file, "external\n");
-        FxTestSupport.runOnFx(
-                () -> ((javafx.scene.control.Button) FxTestSupport.field(pane, "applyResultButton")).fire());
+        FxTestSupport.runOnFx(() -> ((Button) FxTestSupport.field(pane, "applyResultButton")).fire());
         awaitApplySettled(pane);
 
         assertEquals("external\n", Files.readString(file));
@@ -133,7 +133,7 @@ class DiffEditableResultIntegrationFxTest {
 
         DiffViewerPane pane = awaitGitFolderPane();
         assertEquals(DiffViewerPane.EditableSide.RIGHT, pane.editableSide());
-        assertTrue(((javafx.scene.control.Button) FxTestSupport.field(pane, "applyAllButton")).isVisible());
+        assertTrue(((Button) FxTestSupport.field(pane, "applyAllButton")).isVisible());
     }
 
     @Test
@@ -163,7 +163,7 @@ class DiffEditableResultIntegrationFxTest {
         assertNotNull(pane);
         assertEquals(DiffViewerPane.EditableSide.RIGHT, pane.editableSide());
         assertTrue(pane.matchesEditableText("working\n"));
-        assertTrue(((javafx.scene.control.Button) FxTestSupport.field(pane, "applyAllButton")).isVisible());
+        assertTrue(((Button) FxTestSupport.field(pane, "applyAllButton")).isVisible());
 
         FxTestSupport.runOnFx(() -> FxTestSupport.call(pane, "applyBlock", new Class<?>[] {int.class}, 0));
         EditorBuffer buffer = awaitBuffer(ops, file);

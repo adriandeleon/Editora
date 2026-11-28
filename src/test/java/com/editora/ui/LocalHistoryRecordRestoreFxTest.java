@@ -1,11 +1,15 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -19,6 +23,9 @@ import com.editora.config.HistoryRevision;
 import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.history.HistoryBlobStore;
+import com.editora.history.HistoryRetention;
+import com.editora.history.HistoryService;
+import com.editora.testkit.UnwritableDirs;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -78,7 +85,7 @@ class LocalHistoryRecordRestoreFxTest {
         for (var bucket : win.w().fx.shared.historyByProject().values()) {
             out.addAll(bucket.getOrDefault(PathKeys.normalizedKey(file), List.of()));
         }
-        out.sort(java.util.Comparator.comparingLong(HistoryRevision::timestamp).reversed());
+        out.sort(Comparator.comparingLong(HistoryRevision::timestamp).reversed());
         return out;
     }
 
@@ -110,8 +117,7 @@ class LocalHistoryRecordRestoreFxTest {
 
     /** Lets a record travel FX → history worker → FX → index writer. */
     private static void settle(AsyncTestScope async, Window win) throws Exception {
-        java.util.concurrent.ExecutorService worker =
-                FxTestSupport.field(win.w().fx.shared.historyService(), "exec");
+        ExecutorService worker = FxTestSupport.field(win.w().fx.shared.historyService(), "exec");
         for (int round = 0; round < 3; round++) {
             async.awaitFx();
             async.awaitWorker(worker);
@@ -138,7 +144,7 @@ class LocalHistoryRecordRestoreFxTest {
                 Files.delete(
                         folder ? Files.createTempDirectory(dir, "probe") : Files.createTempFile(dir, "probe", ".tmp"));
                 return true;
-            } catch (java.io.IOException refused) {
+            } catch (IOException refused) {
                 // locked for this kind
             }
         }
@@ -152,7 +158,7 @@ class LocalHistoryRecordRestoreFxTest {
         // store, and a write the test expected to fail succeeded. The session's first collection follows its
         // first index write, which a test does not otherwise wait for; let it run now. The next one is
         // throttled for ten minutes (HistoryService.GC_MIN_INTERVAL_NANOS).
-        com.editora.history.HistoryService service = win.w().fx.shared.historyService();
+        HistoryService service = win.w().fx.shared.historyService();
         win.w().fx.shared.flushWrites();
         OverlayTestKit.await(
                 async,
@@ -165,7 +171,7 @@ class LocalHistoryRecordRestoreFxTest {
         try (var walk = Files.walk(blobs)) {
             dirs = walk.filter(Files::isDirectory).toList();
         }
-        Runnable unlock = com.editora.testkit.UnwritableDirs.lock(dirs);
+        Runnable unlock = UnwritableDirs.lock(dirs);
         Assumptions.assumeFalse(canAddTo(blobs), "running with rights that ignore permissions");
         return unlock;
     }
@@ -529,7 +535,7 @@ class LocalHistoryRecordRestoreFxTest {
 
             // The index cannot be trusted: the body that is now unreferenced cannot be collected, and the status
             // gives that reason (E4).
-            java.lang.reflect.Field untrusted = win.w().fx.shared.getClass().getDeclaredField("historyLossUnmarked");
+            Field untrusted = win.w().fx.shared.getClass().getDeclaredField("historyLossUnmarked");
             untrusted.setAccessible(true);
             untrusted.setBoolean(win.w().fx.shared, true);
             FxTestSupport.runOnFx(() -> win.history().purgeFile(PathKeys.normalizedKey(copy)));
@@ -559,7 +565,7 @@ class LocalHistoryRecordRestoreFxTest {
             HistoryRevision recorded =
                     FxTestSupport.callOnFx(() -> revisions(win, file).get(0));
 
-            Runnable unlock = com.editora.testkit.UnwritableDirs.lock(locked);
+            Runnable unlock = UnwritableDirs.lock(locked);
             try {
                 Assumptions.assumeFalse(canAddTo(locked), "running with rights that ignore permissions");
                 assertEquals(
@@ -718,7 +724,7 @@ class LocalHistoryRecordRestoreFxTest {
                 record(async, win, file, "v" + i + "\n", HistoryRevision.REASON_SAVE, i);
             }
             AtomicInteger asked = new AtomicInteger();
-            AtomicReference<com.editora.history.HistoryRetention.Impact> impact = new AtomicReference<>();
+            AtomicReference<HistoryRetention.Impact> impact = new AtomicReference<>();
             boolean[] answer = {false};
             FxTestSupport.runOnFx(() -> {
                 win.history().confirmPendingLimits = what -> {

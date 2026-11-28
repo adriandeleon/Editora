@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
 
+import com.editora.git.GitService;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -66,7 +67,7 @@ final class GitPanelActions implements GitPanel.Actions {
     }
 
     @Override
-    public void amendTarget(Consumer<com.editora.git.GitService.HeadCommit> onResult) {
+    public void amendTarget(Consumer<GitService.HeadCommit> onResult) {
         git.commits().amendTarget(onResult);
     }
 

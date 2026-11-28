@@ -18,6 +18,8 @@ import com.editora.config.NoteScope;
 import com.editora.config.PersonalNote;
 import com.editora.config.Project;
 import com.editora.config.ProjectSettingsFile;
+import com.editora.i18n.Messages;
+import com.editora.macro.Macro;
 import com.editora.perf.BlockingSites;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -105,7 +107,7 @@ class StoresOffFxThreadFxTest {
                     .computeIfAbsent("/x/guard.txt", k -> new ArrayList<>())
                     .add(PersonalNote.create(null, NoteScope.LINE, null, "guard-note", List.of()));
             config.saveNotes();
-            config.getMacroStore().put(new com.editora.macro.Macro("guard-macro", "Guard", List.of()));
+            config.getMacroStore().put(new Macro("guard-macro", "Guard", List.of()));
             config.saveMacros();
             // A personal dictionary word: in the shared set at once, written later.
             config.addUserWord("zzqguardword");
@@ -269,8 +271,8 @@ class StoresOffFxThreadFxTest {
         });
         FxTestSupport.runOnFx(() -> assertTrue(
                 view.trails.menu().getItems().stream()
-                        .anyMatch(i -> com.editora.i18n.Messages.tr("project.map.preview.loading")
-                                .equals(i.getText())),
+                        .anyMatch(
+                                i -> Messages.tr("project.map.preview.loading").equals(i.getText())),
                 "a placeholder row while the trails are listed"));
         // Two listings asked; only the newest one's result is kept.
         FxTestSupport.runOnFx(() -> view.trails.fill());
@@ -280,11 +282,10 @@ class StoresOffFxThreadFxTest {
         FxTestSupport.drainFx();
         FxTestSupport.runOnFx(() -> {
             assertTrue(view.trails.menu().getItems().stream()
-                    .anyMatch(i -> com.editora.i18n.Messages.tr("project.map.trails.play", "Tour")
-                            .equals(i.getText())));
+                    .anyMatch(
+                            i -> Messages.tr("project.map.trails.play", "Tour").equals(i.getText())));
             assertFalse(view.trails.menu().getItems().stream()
-                    .anyMatch(i -> com.editora.i18n.Messages.tr("project.map.preview.loading")
-                            .equals(i.getText())));
+                    .anyMatch(i -> Messages.tr("project.map.preview.loading").equals(i.getText())));
         });
         assertEquals(2, work.size(), "a landed listing asks for no other");
     }

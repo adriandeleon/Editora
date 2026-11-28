@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import com.editora.git.GitLog;
 import com.editora.git.GitLogQuery;
@@ -50,8 +51,7 @@ class GitServiceAnswersFxTest {
     /** One read-only query, reduced to a description of its answer so answers can be compared. */
     private record Query(String name, BiFunction<GitService, Path, CompletableFuture<String>> ask, String empty) {}
 
-    private static <T> CompletableFuture<String> describe(
-            Consumer<Consumer<T>> call, java.util.function.Function<T, String> description) {
+    private static <T> CompletableFuture<String> describe(Consumer<Consumer<T>> call, Function<T, String> description) {
         CompletableFuture<String> answer = new CompletableFuture<>();
         call.accept(result -> answer.complete(description.apply(result)));
         return answer;

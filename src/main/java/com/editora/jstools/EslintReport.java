@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.text.LspDiagnostic;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -81,7 +82,7 @@ public final class EslintReport {
         JsonNode root;
         try {
             root = MAPPER.readTree(json.strip());
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("not ESLint's JSON report: " + e.getOriginalMessage(), e);
         }
         if (root == null || !root.isArray()) {

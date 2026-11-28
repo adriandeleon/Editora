@@ -1,5 +1,7 @@
 package com.editora.toolchain;
 
+import java.util.Locale;
+
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -28,8 +30,7 @@ public final class SdkmanIds {
         if (!suffix.chars().allMatch(Character::isLetterOrDigit)
                 || suffix.chars().allMatch(Character::isDigit)
                 || (Vendors.fromSdkman(suffix) == null
-                        && suffix.toLowerCase(java.util.Locale.ROOT)
-                                .matches("ea|rc\\d*|beta\\d*|alpha\\d*|m\\d+|snapshot"))) {
+                        && suffix.toLowerCase(Locale.ROOT).matches("ea|rc\\d*|beta\\d*|alpha\\d*|m\\d+|snapshot"))) {
             return null; // 26-ea is a version, not a vendor
         }
         boolean fx = suffix.endsWith("fx") && Vendors.fromSdkman(suffix) != null && !suffix.equals("fx");

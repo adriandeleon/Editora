@@ -2,16 +2,35 @@ package com.editora.ui;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.DosFileAttributeView;
+import java.time.Duration;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+import javafx.application.Platform;
+import javafx.scene.control.DialogPane;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+
+import com.editora.Os;
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
+import com.editora.config.Project;
 import com.editora.config.SharedConfig;
+import com.editora.plugin.PluginManager;
+import com.editora.testkit.Await;
 
 /**
  * Builds a real, fully-wired {@link MainController} window headlessly for {@code ui/} tests, against an
@@ -254,8 +273,7 @@ final class FxWindowFixture implements AutoCloseable {
         Path root = Files.createDirectories(configDir.resolve("project"));
         FxTestSupport.runOnFx(() -> {
             shared.getSettings().setProjectSupport(true); // a window has a project only while the feature is on
-            controller.setWindowContext(
-                    windowManager, new com.editora.config.Project("fx-test", "fx-test", root.toString()));
+            controller.setWindowContext(windowManager, new Project("fx-test", "fx-test", root.toString()));
         });
         return root;
     }
@@ -277,7 +295,7 @@ final class FxWindowFixture implements AutoCloseable {
             keymap.applyOverrides(UserKeys.overrides(shared.getSettings()));
             WindowManager wm = new WindowManager(shared, keymap, null);
             wm.decoratedForTest = !defaultWindowStyle;
-            wm.launch(new javafx.stage.Stage(), null, List.of(), false, false, null, false, "", false);
+            wm.launch(new Stage(), null, List.of(), false, false, null, false, "", false);
             return new Object[] {shared, wm};
         });
         WindowManager wm = (WindowManager) made[1];
@@ -332,15 +350,14 @@ final class FxWindowFixture implements AutoCloseable {
                 for (Object holder : holders) {
                     MainController ownedController =
                             (MainController) FxTestSupport.call(holder, "controller", new Class<?>[] {});
-                    javafx.stage.Stage ownedStage =
-                            (javafx.stage.Stage) FxTestSupport.call(holder, "stage", new Class<?>[] {});
+                    Stage ownedStage = (Stage) FxTestSupport.call(holder, "stage", new Class<?>[] {});
                     // A prompt this window raised late (an external-change question after a focus check, say)
                     // would outlive the test and be the "next dialog" of whichever test runs after it.
-                    for (javafx.stage.Window open : List.copyOf(javafx.stage.Window.getWindows())) {
-                        if (open instanceof javafx.stage.Stage dialog
+                    for (Window open : List.copyOf(Window.getWindows())) {
+                        if (open instanceof Stage dialog
                                 && dialog.getOwner() == ownedStage
                                 && dialog.getScene() != null
-                                && dialog.getScene().getRoot() instanceof javafx.scene.control.DialogPane) {
+                                && dialog.getScene().getRoot() instanceof DialogPane) {
                             dialog.hide();
                         }
                     }
@@ -361,7 +378,7 @@ final class FxWindowFixture implements AutoCloseable {
                     }
                 }
                 try {
-                    FxTestSupport.<com.editora.plugin.PluginManager>field(windowManager, "pluginManager")
+                    FxTestSupport.<PluginManager>field(windowManager, "pluginManager")
                             .closeAll();
                 } catch (RuntimeException e) {
                     cleanupFailure = combineRuntime(cleanupFailure, e);
@@ -422,7 +439,7 @@ final class FxWindowFixture implements AutoCloseable {
      * the folder is deleted next (by {@link #dispose()} or by the test's {@code @TempDir}).
      */
     private static void awaitServersGone(Path configDir) {
-        java.util.Set<String> names = new java.util.HashSet<>();
+        Set<String> names = new HashSet<>();
         names.add(configDir.toAbsolutePath().toString());
         try {
             names.add(configDir.toRealPath().toString()); // macOS: /var/folders/… is /private/var/folders/…
@@ -440,11 +457,9 @@ final class FxWindowFixture implements AutoCloseable {
             return;
         }
         try {
-            java.util.concurrent.CompletableFuture.allOf(servers.stream()
-                            .map(ProcessHandle::onExit)
-                            .toArray(java.util.concurrent.CompletableFuture[]::new))
-                    .get(30, java.util.concurrent.TimeUnit.SECONDS);
-        } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException e) {
+            CompletableFuture.allOf(servers.stream().map(ProcessHandle::onExit).toArray(CompletableFuture[]::new))
+                    .get(30, TimeUnit.SECONDS);
+        } catch (TimeoutException | ExecutionException e) {
             servers.forEach(ProcessHandle::destroyForcibly);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -475,16 +490,16 @@ final class FxWindowFixture implements AutoCloseable {
 
     private static void deleteRecursively(Path root) throws IOException {
         IOException[] failure = {null};
-        java.util.function.BooleanSupplier deleted = () -> {
+        BooleanSupplier deleted = () -> {
             failure[0] = deletePass(root);
             return !Files.exists(root);
         };
         // A language server asked to stop may still write its workspace under root for a moment (jdtls's .metadata),
         // and nothing tells when it is done: a failed pass is tried again after each FX pulse, for up to about five
         // seconds, rather than racing it (QUAL-07: no sleep).
-        if (!deleted.getAsBoolean() && !javafx.application.Platform.isFxApplicationThread()) {
+        if (!deleted.getAsBoolean() && !Platform.isFxApplicationThread()) {
             try {
-                com.editora.testkit.Await.holdsWithin(deleted, java.time.Duration.ofSeconds(5));
+                Await.holdsWithin(deleted, Duration.ofSeconds(5));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
@@ -498,10 +513,9 @@ final class FxWindowFixture implements AutoCloseable {
     private static void deleteEvenIfReadOnly(Path path) throws IOException {
         try {
             Files.deleteIfExists(path);
-        } catch (java.nio.file.AccessDeniedException e) {
-            java.nio.file.attribute.DosFileAttributeView dos =
-                    Files.getFileAttributeView(path, java.nio.file.attribute.DosFileAttributeView.class);
-            if (dos == null || !com.editora.Os.isWindows()) {
+        } catch (AccessDeniedException e) {
+            DosFileAttributeView dos = Files.getFileAttributeView(path, DosFileAttributeView.class);
+            if (dos == null || !Os.isWindows()) {
                 throw e;
             }
             dos.setReadOnly(false);

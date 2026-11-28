@@ -3,6 +3,7 @@ package com.editora.dap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import com.editora.dap.DapServerRegistry.Kind;
 import com.editora.dap.DebugLanguage.Availability;
@@ -152,8 +153,7 @@ public final class DebugLanguages {
      * What Delve prints once {@code dlv dap} listens: {@code DAP server listening at: 127.0.0.1:38697} (an IPv6
      * address in brackets on a machine that resolves there).
      */
-    public static final java.util.regex.Pattern DELVE_ANNOUNCEMENT =
-            java.util.regex.Pattern.compile("DAP server listening at: \\S*:(\\d+)");
+    public static final Pattern DELVE_ANNOUNCEMENT = Pattern.compile("DAP server listening at: \\S*:(\\d+)");
 
     /**
      * Go, on Delve's DAP server ({@code dlv dap}): started on a port it picks ({@code 127.0.0.1:0}) and announces.
@@ -273,8 +273,7 @@ public final class DebugLanguages {
      * What rdbg prints once it listens: {@code DEBUGGER: Debugger can attach via TCP/IP (127.0.0.1:41234)} (an IPv6
      * address in brackets).
      */
-    public static final java.util.regex.Pattern RDBG_ANNOUNCEMENT =
-            java.util.regex.Pattern.compile("Debugger can attach via TCP/IP \\(\\S*:(\\d+)\\)");
+    public static final Pattern RDBG_ANNOUNCEMENT = Pattern.compile("Debugger can attach via TCP/IP \\(\\S*:(\\d+)\\)");
 
     /**
      * Ruby, on the debug gem's {@code rdbg} (Ruby 3.1 and later ship it): the program runs under rdbg, which opens a

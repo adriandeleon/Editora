@@ -1,13 +1,17 @@
 package com.editora.wsl;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.InetAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -16,6 +20,9 @@ import com.editora.process.ExecTargets;
 import com.editora.process.PortForward;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
+import com.editora.process.RemoteProcess;
+import com.editora.process.TerminalChannel;
+import com.editora.process.TerminalSpec;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +51,7 @@ class WslProbeTest {
 
     /** {@code script} run inside {@code distro}, carried as {@link WslExecTarget} carries its own commands. */
     private static ProcessRunner.Result wsl(String distro, String script) {
-        List<String> argv = new java.util.ArrayList<>(List.of("wsl.exe", "-d", distro, "--exec"));
+        List<String> argv = new ArrayList<>(List.of("wsl.exe", "-d", distro, "--exec"));
         argv.addAll(WslExecTarget.windowsSafe(List.of("sh", "-c", script)));
         return ProcessRunner.run(null, Duration.ofSeconds(120), argv);
     }
@@ -92,17 +99,16 @@ class WslProbeTest {
 
     @Test
     void aTerminalForTheFolderIsALoginShellInsideTheDistribution() throws Exception {
-        com.editora.process.TerminalChannel shell =
-                ExecTargets.forPath(folder).startTerminal(new com.editora.process.TerminalSpec(folder, 100, 30));
+        TerminalChannel shell = ExecTargets.forPath(folder).startTerminal(new TerminalSpec(folder, 100, 30));
         StringBuffer seen = new StringBuffer();
         Thread.ofVirtual().start(() -> {
             byte[] buf = new byte[4096];
             try {
                 int n;
                 while ((n = shell.output().read(buf)) > 0) {
-                    seen.append(new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8));
+                    seen.append(new String(buf, 0, n, StandardCharsets.UTF_8));
                 }
-            } catch (java.io.IOException ended) {
+            } catch (IOException ended) {
                 // closed
             }
         });
@@ -123,7 +129,7 @@ class WslProbeTest {
                             .out()
                             .strip()
                             .equals("1"),
-                    java.time.Duration.ofSeconds(10));
+                    Duration.ofSeconds(10));
             assertEquals(
                     "1", wsl(distro, "pgrep -f '^sleep 6010$' | wc -l").out().strip(), "the sleep running");
         } finally {
@@ -134,18 +140,18 @@ class WslProbeTest {
                         .out()
                         .strip()
                         .equals("0"),
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         String left = wsl(distro, "pgrep -f '^sleep 6010$' | wc -l").out().strip();
         assertEquals("0", left, "closing the terminal ended its program in the distribution");
     }
 
-    private static void type(com.editora.process.TerminalChannel shell, String text) throws java.io.IOException {
-        shell.input().write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    private static void type(TerminalChannel shell, String text) throws IOException {
+        shell.input().write(text.getBytes(StandardCharsets.UTF_8));
         shell.input().flush();
     }
 
     private static void awaitOutput(StringBuffer seen, String needle) throws InterruptedException {
-        Await.holdsWithin(() -> seen.toString().contains(needle), java.time.Duration.ofSeconds(60));
+        Await.holdsWithin(() -> seen.toString().contains(needle), Duration.ofSeconds(60));
         assertTrue(
                 seen.toString().contains(needle), () -> "\"" + needle + "\" in the terminal's output: [" + seen + "]");
     }
@@ -176,7 +182,7 @@ class WslProbeTest {
                         .out()
                         .strip()
                         .equals("2"),
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         assertEquals("2", wsl(distro, "pgrep -f '^sleep 30[01]$' | wc -l").out().strip(), "both sleeps running");
 
         ProcessRegistry.killTree(p);
@@ -187,7 +193,7 @@ class WslProbeTest {
                         .out()
                         .strip()
                         .equals("0"),
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         String left = wsl(distro, "pgrep -f '^sleep 30[01]$' | wc -l").out().strip();
         assertEquals("0", left, "left running in the distribution");
     }
@@ -198,7 +204,7 @@ class WslProbeTest {
 
     @Test
     void aProgramACrashedEditoraLeftInTheDistributionIsStoppedByTheNextOne() throws Exception {
-        com.editora.process.RemoteProcess p = (com.editora.process.RemoteProcess) ExecTargets.forPath(folder)
+        RemoteProcess p = (RemoteProcess) ExecTargets.forPath(folder)
                 .start(ExecSpec.of(
                                 List.of("sh", "-c", "sleep 300 & sleep 301; wait"),
                                 folder,
@@ -208,34 +214,31 @@ class WslProbeTest {
         List<String> record = p.orphanRecord();
         assertEquals(WslExecTarget.ORPHAN_KIND, record.get(0), String.valueOf(record));
         List<String> fields = record.subList(1, record.size());
-        Await.holdsWithin(() -> sleeps().equals("2"), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> sleeps().equals("2"), Duration.ofSeconds(10));
         assertEquals("2", sleeps(), "both sleeps running");
 
         // The crash: wsl.exe here dies with Editora (the only one still running is the program's).
         List<ProcessHandle> clients = ProcessHandle.current()
                 .children()
-                .filter(h -> h.info()
-                        .command()
-                        .orElse("")
-                        .toLowerCase(java.util.Locale.ROOT)
-                        .endsWith("wsl.exe"))
+                .filter(h ->
+                        h.info().command().orElse("").toLowerCase(Locale.ROOT).endsWith("wsl.exe"))
                 .toList();
         assertFalse(clients.isEmpty(), "wsl.exe is a child of this process");
         clients.forEach(ProcessHandle::destroyForcibly);
         assertTrue(p.waitFor(20, TimeUnit.SECONDS), "the launcher ended");
         // Up to a second for them to end with it, if they do (the report says how many were left).
-        Await.holdsWithin(() -> sleeps().equals("0"), java.time.Duration.ofSeconds(1));
+        Await.holdsWithin(() -> sleeps().equals("0"), Duration.ofSeconds(1));
         String survived = sleeps();
         System.out.println("WSL probe: after its launcher was killed, " + survived + " of 2 sleeps were left running");
 
         if (!survived.equals("0")) {
-            List<String> other = new java.util.ArrayList<>(fields);
+            List<String> other = new ArrayList<>(fields);
             other.set(2, fields.get(2) + "1");
             assertFalse(WslExecTarget.reapOrphan(other), "another start time: not that program");
             assertEquals(survived, sleeps());
 
             assertTrue(WslExecTarget.reapOrphan(fields));
-            Await.holdsWithin(() -> sleeps().equals("0"), java.time.Duration.ofSeconds(10));
+            Await.holdsWithin(() -> sleeps().equals("0"), Duration.ofSeconds(10));
             String left = sleeps();
             assertEquals("0", left, "stopped with its group");
         }

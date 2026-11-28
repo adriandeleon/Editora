@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -130,7 +131,7 @@ class RenamedFileStateTest {
         Path link = dir.resolve("link");
         try {
             Files.createSymbolicLink(link, real);
-        } catch (UnsupportedOperationException | java.io.IOException e) {
+        } catch (UnsupportedOperationException | IOException e) {
             Assumptions.abort("symbolic links are not available here");
         }
         Path viaLink = link.resolve("notes.txt");

@@ -1,12 +1,19 @@
 package com.editora.ui;
 
 import java.io.IOException;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -16,23 +23,37 @@ import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TextField;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
 import com.editora.command.KeyDispatcher;
 import com.editora.i18n.Messages;
 import com.editora.terminal.FakeConnector;
+import com.editora.terminal.LinkActions;
 import com.editora.terminal.LocalShell;
+import com.editora.terminal.ProgramRun;
 import com.editora.terminal.RunningProgram;
+import com.editora.terminal.TerminalConnector;
 import com.editora.terminal.TerminalCursor;
 import com.editora.terminal.TerminalPalette;
 import com.editora.terminal.TerminalPalettes;
 import com.editora.terminal.TerminalThemes;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -154,9 +175,7 @@ class TerminalPanelFxTest {
     @Test
     void theCopyChordCopiesInsteadOfSendingAnInterrupt() throws Exception {
         // Ctrl+Shift+C off macOS; Cmd+C on it, where Ctrl+Shift+C is the shell's like any Ctrl chord.
-        boolean mac = System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .startsWith("mac");
+        boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac");
         show(fakeShells(), (title, programs) -> true, null);
         fx(() -> {
             panel.newTerminal();
@@ -173,17 +192,15 @@ class TerminalPanelFxTest {
         fx(() -> {
             var view = panel.activeView();
             view.selectAll();
-            javafx.scene.input.ClipboardContent empty = new javafx.scene.input.ClipboardContent();
+            ClipboardContent empty = new ClipboardContent();
             empty.putString("");
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(empty);
+            Clipboard.getSystemClipboard().setContent(empty);
             Event.fireEvent(
                     view, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.C, !mac, !mac, false, mac)); // copy
             return null;
         });
         assertTrue(
-                fx(() -> javafx.scene.input.Clipboard.getSystemClipboard()
-                        .getString()
-                        .contains("copy me")),
+                fx(() -> Clipboard.getSystemClipboard().getString().contains("copy me")),
                 "the selection is on the clipboard");
         fx(() -> {
             Event.fireEvent(
@@ -314,11 +331,11 @@ class TerminalPanelFxTest {
 
     @Test
     void aModifierClickOnAPathInTheOutputOpensItAtItsLineAndColumn(@TempDir Path dir) throws Exception {
-        Path file = java.nio.file.Files.writeString(dir.resolve("Foo.java"), "class Foo {}\n");
+        Path file = Files.writeString(dir.resolve("Foo.java"), "class Foo {}\n");
         List<String> opened = new ArrayList<>();
         show(fakeShells(), (title, programs) -> true, null);
         fx(() -> {
-            panel.setLinkActions(new com.editora.terminal.LinkActions() {
+            panel.setLinkActions(new LinkActions() {
                 @Override
                 public void openUrl(String url) {
                     opened.add("url " + url);
@@ -351,11 +368,11 @@ class TerminalPanelFxTest {
 
     @Test
     void anOsc8LinkOpensItsTargetNotItsTextAndOnlySafeSchemesAreLinks(@TempDir Path dir) throws Exception {
-        Path file = java.nio.file.Files.writeString(dir.resolve("Bar.java"), "class Bar {}\n");
+        Path file = Files.writeString(dir.resolve("Bar.java"), "class Bar {}\n");
         List<String> opened = new ArrayList<>();
         show(fakeShells(), (title, programs) -> true, null);
         fx(() -> {
-            panel.setLinkActions(new com.editora.terminal.LinkActions() {
+            panel.setLinkActions(new LinkActions() {
                 @Override
                 public void openUrl(String url) {
                     opened.add("url " + url);
@@ -389,26 +406,25 @@ class TerminalPanelFxTest {
         await(() -> call(() -> opened.size() >= 2), "the file link opened"); // looked at off the FX thread
         assertEquals(List.of("url https://example.com/manual", "file " + file), opened);
 
-        mouseWithLinkModifier(javafx.scene.input.MouseEvent.MOUSE_MOVED, 5, 0);
+        mouseWithLinkModifier(MouseEvent.MOUSE_MOVED, 5, 0);
         assertEquals(
                 "https://example.com/manual",
                 fx(() -> panel.activeView().linkTipText()),
                 "hovering shows where the link really goes");
-        mouseWithLinkModifier(javafx.scene.input.MouseEvent.MOUSE_MOVED, 12, 0);
+        mouseWithLinkModifier(MouseEvent.MOUSE_MOVED, 12, 0);
         assertEquals(null, fx(() -> panel.activeView().linkTipText()), "and hides off it");
     }
 
     @Test
     void aRemoteShellsLinkIsCheckedOffTheFxThread(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
         // A file system other than this machine's stands in for SFTP, where every check asks the host.
-        try (var remote =
-                java.nio.file.FileSystems.newFileSystem(dir.resolve("host.zip"), java.util.Map.of("create", "true"))) {
-            java.nio.file.Files.writeString(remote.getPath("/notes.txt"), "x");
-            List<String> opened = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try (var remote = FileSystems.newFileSystem(dir.resolve("host.zip"), Map.of("create", "true"))) {
+            Files.writeString(remote.getPath("/notes.txt"), "x");
+            List<String> opened = new CopyOnWriteArrayList<>();
             show(fakeShells(), (title, programs) -> true, remote.getPath("/"));
             fx(() -> {
                 panel.setShellPaths(d -> p -> remote.getPath(p));
-                panel.setLinkActions(new com.editora.terminal.LinkActions() {
+                panel.setLinkActions(new LinkActions() {
                     @Override
                     public void openUrl(String url) {}
 
@@ -428,7 +444,7 @@ class TerminalPanelFxTest {
             assertEquals(
                     List.of(),
                     fx(() -> {
-                        fireWithLinkModifier(javafx.scene.input.MouseEvent.MOUSE_PRESSED, 6, 0);
+                        fireWithLinkModifier(MouseEvent.MOUSE_PRESSED, 6, 0);
                         return List.copyOf(opened);
                     }),
                     "not asked of the host on the FX thread: no link until it answers");
@@ -448,11 +464,10 @@ class TerminalPanelFxTest {
 
     /** A primary press with the platform's link modifier (Cmd on macOS, Ctrl elsewhere) at a cell. */
     private void clickWithLinkModifier(int column, int row) throws Exception {
-        mouseWithLinkModifier(javafx.scene.input.MouseEvent.MOUSE_PRESSED, column, row);
+        mouseWithLinkModifier(MouseEvent.MOUSE_PRESSED, column, row);
     }
 
-    private void mouseWithLinkModifier(javafx.event.EventType<javafx.scene.input.MouseEvent> type, int column, int row)
-            throws Exception {
+    private void mouseWithLinkModifier(EventType<MouseEvent> type, int column, int row) throws Exception {
         fx(() -> {
             fireWithLinkModifier(type, column, row);
             return null;
@@ -460,10 +475,8 @@ class TerminalPanelFxTest {
     }
 
     /** As {@link #mouseWithLinkModifier}, on the FX thread already. */
-    private void fireWithLinkModifier(javafx.event.EventType<javafx.scene.input.MouseEvent> type, int column, int row) {
-        boolean mac = System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .startsWith("mac");
+    private void fireWithLinkModifier(EventType<MouseEvent> type, int column, int row) {
+        boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac");
         var view = panel.activeView();
         var size = view.getSession().getTerminal().getSize();
         double cellWidth = view.getWidth() / size.getColumns();
@@ -474,13 +487,13 @@ class TerminalPanelFxTest {
         double y = at.getY();
         Event.fireEvent(
                 view,
-                new javafx.scene.input.MouseEvent(
+                new MouseEvent(
                         type,
                         x,
                         y,
                         x,
                         y,
-                        javafx.scene.input.MouseButton.PRIMARY,
+                        MouseButton.PRIMARY,
                         1,
                         false,
                         !mac,
@@ -569,20 +582,18 @@ class TerminalPanelFxTest {
         await(() -> call(() -> !panel.hasTerminals()), "the tab to close");
     }
 
-    private javafx.scene.control.Button reconnectButton() {
-        var banner = (javafx.scene.layout.HBox) panel.activeTab().getContent().lookup(".terminal-lost-banner");
+    private Button reconnectButton() {
+        var banner = (HBox) panel.activeTab().getContent().lookup(".terminal-lost-banner");
         return banner.getChildren().stream()
-                .filter(n -> n instanceof javafx.scene.control.Button)
-                .map(n -> (javafx.scene.control.Button) n)
+                .filter(n -> n instanceof Button)
+                .map(n -> (Button) n)
                 .findFirst()
                 .orElseThrow();
     }
 
     @Test
     void theFindChordOpensTheFindBarOverTheTabAndEscapeGivesTheKeysBack() throws Exception {
-        boolean mac = System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .startsWith("mac");
+        boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac");
         show(fakeShells(), (title, programs) -> true, null);
         fx(() -> {
             panel.newTerminal();
@@ -636,8 +647,8 @@ class TerminalPanelFxTest {
     void aProgramTabStaysWhenItsProgramEndsAndTellsItsStarterTheExitCode() throws Exception {
         show(fakeShells(), (title, programs) -> true, null);
         FakeConnector program = new FakeConnector();
-        List<Integer> exits = new java.util.concurrent.CopyOnWriteArrayList<>();
-        com.editora.terminal.ProgramRun run = fx(() -> panel.runProgram("Main", null, (c, r) -> program, exits::add));
+        List<Integer> exits = new CopyOnWriteArrayList<>();
+        ProgramRun run = fx(() -> panel.runProgram("Main", null, (c, r) -> program, exits::add));
         assertEquals("Main", fx(() -> panel.activeTab().getText()));
         assertTrue(run.isRunning());
 
@@ -655,7 +666,7 @@ class TerminalPanelFxTest {
     void closingAProgramTabEndsTheProgramAndSaysSoOnce() throws Exception {
         show(fakeShells(), (title, programs) -> true, null);
         FakeConnector program = new FakeConnector();
-        List<Integer> exits = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Integer> exits = new CopyOnWriteArrayList<>();
         fx(() -> panel.runProgram("Main", null, (c, r) -> program, exits::add));
         fx(() -> {
             panel.closeActive();
@@ -681,7 +692,7 @@ class TerminalPanelFxTest {
                 },
                 null);
         FakeConnector program = new FakeConnector();
-        List<Integer> exits = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Integer> exits = new CopyOnWriteArrayList<>();
         fx(() -> panel.runProgram("Main", "java", null, (c, r) -> program, exits::add));
 
         fx(() -> {
@@ -704,7 +715,7 @@ class TerminalPanelFxTest {
         // Once its program has ended, a tab closes without a question.
         asked.clear();
         FakeConnector done = new FakeConnector();
-        List<Integer> doneExits = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Integer> doneExits = new CopyOnWriteArrayList<>();
         fx(() -> panel.runProgram("Done", "make", null, (c, r) -> done, doneExits::add));
         done.exit(0);
         await(() -> !doneExits.isEmpty(), "the program's end");
@@ -738,8 +749,8 @@ class TerminalPanelFxTest {
     void stopEndsTheProgramButKeepsItsTab() throws Exception {
         show(fakeShells(), (title, programs) -> true, null);
         FakeConnector program = new FakeConnector();
-        List<Integer> exits = new java.util.concurrent.CopyOnWriteArrayList<>();
-        com.editora.terminal.ProgramRun run = fx(() -> panel.runProgram("Main", null, (c, r) -> program, exits::add));
+        List<Integer> exits = new CopyOnWriteArrayList<>();
+        ProgramRun run = fx(() -> panel.runProgram("Main", null, (c, r) -> program, exits::add));
         fx(() -> {
             run.stop();
             return null;
@@ -752,16 +763,16 @@ class TerminalPanelFxTest {
     @Test
     void aProgramThatCannotStartLeavesNoTab() throws Exception {
         show(fakeShells(), (title, programs) -> true, null);
-        java.io.IOException failure = org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class, () -> {
+        IOException failure = Assertions.assertThrows(IOException.class, () -> {
             try {
                 fx(() -> panel.runProgram(
                         "Main",
                         null,
                         (c, r) -> {
-                            throw new java.io.IOException("no such program");
+                            throw new IOException("no such program");
                         },
                         code -> {}));
-            } catch (java.util.concurrent.ExecutionException e) {
+            } catch (ExecutionException e) {
                 throw e.getCause();
             }
         });
@@ -771,10 +782,10 @@ class TerminalPanelFxTest {
 
     @Test
     void aShellOnAnotherMachineConnectsWithoutHoldingTheFxThread() throws Exception {
-        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch gate = new CountDownLatch(1);
         FakeConnector remote = new FakeConnector();
         show(
-                (dir, shell) -> com.editora.terminal.TerminalConnector.Factory.slow((columns, rows) -> {
+                (dir, shell) -> TerminalConnector.Factory.slow((columns, rows) -> {
                     try {
                         gate.await();
                     } catch (InterruptedException e) {
@@ -803,7 +814,7 @@ class TerminalPanelFxTest {
     void aShellThatFailsToConnectTakesItsNewTabAwayAndSaysWhy() throws Exception {
         AtomicReference<String> error = new AtomicReference<>();
         show(
-                (dir, shell) -> com.editora.terminal.TerminalConnector.Factory.slow((columns, rows) -> {
+                (dir, shell) -> TerminalConnector.Factory.slow((columns, rows) -> {
                     throw new IOException("not connected to box");
                 }),
                 (title, programs) -> true,
@@ -819,10 +830,10 @@ class TerminalPanelFxTest {
 
     @Test
     void aTabClosedWhileConnectingClosesTheConnectionThatArrivesLate() throws Exception {
-        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch gate = new CountDownLatch(1);
         FakeConnector remote = new FakeConnector();
         show(
-                (dir, shell) -> com.editora.terminal.TerminalConnector.Factory.slow((columns, rows) -> {
+                (dir, shell) -> TerminalConnector.Factory.slow((columns, rows) -> {
                     try {
                         gate.await();
                     } catch (InterruptedException e) {
@@ -850,7 +861,7 @@ class TerminalPanelFxTest {
         TerminalPanel.Shells fake = fakeShells();
         show(
                 (dir, shell) -> refuse.get()
-                        ? com.editora.terminal.TerminalConnector.Factory.slow((columns, rows) -> {
+                        ? TerminalConnector.Factory.slow((columns, rows) -> {
                             throw new IOException("not connected to box");
                         })
                         : fake.open(dir, shell),
@@ -913,7 +924,7 @@ class TerminalPanelFxTest {
         // The emulators write on their own threads, so a leaked chord would arrive late: type a key into every
         // terminal after the chords and wait for those, then nothing else may be there.
         fx(() -> {
-            for (javafx.scene.control.Tab tab : List.copyOf(panel.tabsForTest().getTabs())) {
+            for (Tab tab : List.copyOf(panel.tabsForTest().getTabs())) {
                 panel.tabsForTest().getSelectionModel().select(tab);
                 Event.fireEvent(
                         panel.activeView(),
@@ -941,16 +952,14 @@ class TerminalPanelFxTest {
 
     @Test
     void pasteInTheFindFieldPastesTheQueryNotIntoTheShell() throws Exception {
-        boolean mac = System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .startsWith("mac");
+        boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac");
         show(fakeShells(), (title, programs) -> true, null);
         fx(() -> {
             panel.newTerminal();
             panel.find();
-            javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+            ClipboardContent content = new ClipboardContent();
             content.putString("rm -rf build\n");
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+            Clipboard.getSystemClipboard().setContent(content);
             Event.fireEvent(
                     panel.findBar().field(),
                     new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.V, !mac, !mac, false, mac));
@@ -1009,8 +1018,8 @@ class TerminalPanelFxTest {
 
     @Test
     void closingARemoteTabAsksItsHostOffTheFxThread() throws Exception {
-        java.util.concurrent.CountDownLatch answer = new java.util.concurrent.CountDownLatch(1);
-        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        CountDownLatch answer = new CountDownLatch(1);
+        List<String> asked = new CopyOnWriteArrayList<>();
         TerminalPanel.Shells fake = fakeShells();
         show(
                 (dir, shell) -> (columns, rows) -> {
@@ -1051,13 +1060,13 @@ class TerminalPanelFxTest {
     @Test
     void aProgramOnAnotherMachineOpensOffTheFxThread() throws Exception {
         show(fakeShells(), (title, programs) -> true, null);
-        java.util.concurrent.CountDownLatch hostAnswers = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch hostAnswers = new CountDownLatch(1);
         FakeConnector program = new FakeConnector();
-        List<Integer> exits = new java.util.concurrent.CopyOnWriteArrayList<>();
-        com.editora.terminal.ProgramRun run = fx(() -> panel.runProgram(
+        List<Integer> exits = new CopyOnWriteArrayList<>();
+        ProgramRun run = fx(() -> panel.runProgram(
                 "Main",
                 null,
-                com.editora.terminal.TerminalConnector.Factory.slow((c, r) -> {
+                TerminalConnector.Factory.slow((c, r) -> {
                     try {
                         hostAnswers.await(10, TimeUnit.SECONDS); // an SSH channel opening
                     } catch (InterruptedException e) {
@@ -1084,7 +1093,7 @@ class TerminalPanelFxTest {
 
     @Test
     void aMultiLinePasteIntoAProgramWithoutBracketedPasteAsksFirst() throws Exception {
-        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> asked = new CopyOnWriteArrayList<>();
         show(fakeShells(), (title, programs) -> true, null);
         fx(() -> {
             panel.setPasteGuard(text -> {
@@ -1092,9 +1101,9 @@ class TerminalPanelFxTest {
                 return false; // Cancel
             });
             panel.newTerminal();
-            javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+            ClipboardContent content = new ClipboardContent();
             content.putString("echo one\necho two\n");
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+            Clipboard.getSystemClipboard().setContent(content);
             panel.activeView().paste();
             return null;
         });
@@ -1131,31 +1140,27 @@ class TerminalPanelFxTest {
             return null;
         });
         // The remote shell's host is asked off the FX thread (PERF-01): its answer serves the next question.
-        await(
-                () -> call(() -> panel.busyTabs(java.time.Duration.ofSeconds(2)).size() == 2),
-                "the remote host's answer");
-        List<String> busy = fx(() -> panel.busyTabs(java.time.Duration.ofSeconds(2)));
+        await(() -> call(() -> panel.busyTabs(Duration.ofSeconds(2)).size() == 2), "the remote host's answer");
+        List<String> busy = fx(() -> panel.busyTabs(Duration.ofSeconds(2)));
         assertEquals(2, busy.size(), busy.toString());
         assertTrue(busy.stream().anyMatch(b -> b.endsWith("(htop)")), busy.toString());
         assertTrue(busy.contains("Build (Build)"), busy.toString());
 
         program.exit(0);
-        await(
-                () -> call(() -> panel.busyTabs(java.time.Duration.ofSeconds(2)).size() == 1),
-                "an ended program is not busy");
+        await(() -> call(() -> panel.busyTabs(Duration.ofSeconds(2)).size() == 1), "an ended program is not busy");
     }
 
     @Test
     void aShellStartedInTheBackgroundGetsTheKeyboardOnlyWhenItWasAskedFor() throws Exception {
-        javafx.scene.control.TextField editor = fx(javafx.scene.control.TextField::new);
+        TextField editor = fx(TextField::new);
         TerminalPanel.Shells fake = fakeShells();
         fx(() -> {
             panel = new TerminalPanel(
-                    (dir, shell) -> com.editora.terminal.TerminalConnector.Factory.background(fake.open(dir, shell)),
+                    (dir, shell) -> TerminalConnector.Factory.background(fake.open(dir, shell)),
                     (title, programs) -> true,
                     () -> null);
             stage = new Stage();
-            stage.setScene(new Scene(new javafx.scene.layout.VBox(editor, panel), 800, 400));
+            stage.setScene(new Scene(new VBox(editor, panel), 800, 400));
             stage.show();
             editor.requestFocus();
             panel.newTerminalQuietly(); // a restored window's
@@ -1253,24 +1258,21 @@ class TerminalPanelFxTest {
     @Test
     void theTerminalRowCommandsFireTheSelectedTabsRows() throws Exception {
         show(fakeShells(), (title, programs) -> true, null);
-        java.util.List<String> status = new java.util.ArrayList<>();
+        List<String> status = new ArrayList<>();
         assertFalse(
-                fx(() -> FocusCommands.run(
-                        "terminal.closeOthers", status::add, java.util.List.of(), java.util.List.of(panel), r -> {})),
+                fx(() -> FocusCommands.run("terminal.closeOthers", status::add, List.of(), List.of(panel), r -> {})),
                 "no terminal: no tab to close the others of");
         fx(() -> {
             panel.newTerminal();
             panel.newTerminal();
             return null;
         });
-        assertTrue(fx(() -> FocusCommands.run(
-                "terminal.selectAll", status::add, java.util.List.of(), java.util.List.of(panel), r -> {})));
-        assertTrue(fx(() -> FocusCommands.run(
-                "terminal.closeOthers", status::add, java.util.List.of(), java.util.List.of(panel), r -> {})));
+        assertTrue(fx(() -> FocusCommands.run("terminal.selectAll", status::add, List.of(), List.of(panel), r -> {})));
+        assertTrue(
+                fx(() -> FocusCommands.run("terminal.closeOthers", status::add, List.of(), List.of(panel), r -> {})));
         assertEquals(1, fx(panel::terminalCount), "the other terminal closed, as the tab's row closes it");
         assertFalse(
-                fx(() -> FocusCommands.run(
-                        "terminal.closeRight", status::add, java.util.List.of(), java.util.List.of(panel), r -> {})),
+                fx(() -> FocusCommands.run("terminal.closeRight", status::add, List.of(), List.of(panel), r -> {})),
                 "nothing to the right: the row is disabled");
         assertEquals(2, status.size());
     }
@@ -1278,11 +1280,11 @@ class TerminalPanelFxTest {
     @Test
     void aShellStartedQuietlyLeavesTheKeyboardWhereItWas() throws Exception {
         // A terminal left open comes back at startup: the editor's keystrokes must not land in a shell.
-        javafx.scene.control.TextField editor = fx(javafx.scene.control.TextField::new);
+        TextField editor = fx(TextField::new);
         fx(() -> {
             panel = new TerminalPanel(fakeShells(), (title, programs) -> true, () -> null);
             stage = new Stage();
-            stage.setScene(new Scene(new javafx.scene.layout.VBox(editor, panel), 800, 400));
+            stage.setScene(new Scene(new VBox(editor, panel), 800, 400));
             stage.show();
             editor.requestFocus();
             panel.newTerminalQuietly();

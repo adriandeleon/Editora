@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Where Go to Definition's answer is checked, and what a paste-imports edit is (thirteenth review BK5, AK4). */
+/** Where Go to Definition's answer is checked, and what a paste-imports edit is. */
 class InstantiatedTypeTest {
 
     @Test

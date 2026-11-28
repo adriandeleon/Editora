@@ -3,13 +3,36 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.stream.IntStream;
 
+import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.stage.Stage;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.git.GitFormat;
+import com.editora.git.GitLog;
+import com.editora.git.GitLogQuery;
+import com.editora.git.GitRefNames;
+import com.editora.git.GitRemotes;
+import com.editora.git.GitSafety;
+import com.editora.git.GitService;
+import com.editora.github.GitHubListQuery;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -55,7 +78,7 @@ final class GitWindowCoordinator {
         @Nullable
         EditorBuffer activeBuffer();
 
-        void promptText(String title, String label, String initial, java.util.function.Consumer<String> onAccept);
+        void promptText(String title, String label, String initial, Consumer<String> onAccept);
     }
 
     private final Host host;
@@ -110,14 +133,14 @@ final class GitWindowCoordinator {
 
     /** Asks which parent of a merge commit is the mainline to keep: its 1-based number, or null when cancelled. */
     interface MainlineChooser {
-        void choose(String hash, List<String> parents, java.util.function.Consumer<@Nullable Integer> onChosen);
+        void choose(String hash, List<String> parents, Consumer<@Nullable Integer> onChosen);
     }
 
     /** Asks which parent a merge is cherry-picked against; a field for the same reason. */
     MainlineChooser cherryPickMainlineChooser = this::chooseCherryPickMainline;
 
     /** Confirms deleting a tag (tag, repository); a field for the same reason. */
-    java.util.function.BiPredicate<String, String> tagDeleteConfirmer = this::confirmTagDelete;
+    BiPredicate<String, String> tagDeleteConfirmer = this::confirmTagDelete;
 
     private boolean confirmTagDelete(String tag, String root) {
         return host.git().confirmDestructive(deleteTagQuestion(tag, root));
@@ -137,7 +160,7 @@ final class GitWindowCoordinator {
      * commits behind ({@code left}).
      */
     static Confirm.Question resetQuestion(
-            String mode, String shortHash, String branch, Path root, com.editora.git.GitService.LeftBehind left) {
+            String mode, String shortHash, String branch, Path root, GitService.LeftBehind left) {
         return new Confirm.Question(
                 tr("dialog.gitReset.title"),
                 null,
@@ -146,7 +169,7 @@ final class GitWindowCoordinator {
     }
 
     /** The words of the question before checking out {@code shortHash} leaves commits behind ({@code left}). */
-    static Confirm.Question checkoutCommitQuestion(String shortHash, com.editora.git.GitService.LeftBehind left) {
+    static Confirm.Question checkoutCommitQuestion(String shortHash, GitService.LeftBehind left) {
         return new Confirm.Question(
                 tr("dialog.gitCheckout.title"),
                 null,
@@ -269,7 +292,7 @@ final class GitWindowCoordinator {
             case RELOAD -> loadGitLog(gitLogFilter);
             case WAIT -> gitLogRecheck = true; // the in-flight load's fingerprint may predate this command
             case COMPARE -> {
-                String before = gitLogLoading ? java.util.Objects.requireNonNull(gitLogPendingRefs) : gitLogRefs;
+                String before = gitLogLoading ? Objects.requireNonNull(gitLogPendingRefs) : gitLogRefs;
                 long generation = gitLogGeneration;
                 // A stage, unstage or discard moves no ref: re-reading (and re-searching) the history would be
                 // wasted.
@@ -363,16 +386,16 @@ final class GitWindowCoordinator {
      */
     static RemoteCheckout remoteCheckout(
             String remoteBranch,
-            List<com.editora.git.GitService.BranchInfo> local,
+            List<GitService.BranchInfo> local,
             List<String> remoteNames,
-            java.util.Set<String> heldElsewhere) {
-        com.editora.git.GitRemotes.RemoteBranch split = com.editora.git.GitRemotes.split(remoteBranch, remoteNames);
+            Set<String> heldElsewhere) {
+        GitRemotes.RemoteBranch split = GitRemotes.split(remoteBranch, remoteNames);
         if (split == null) {
             return new RemoteCheckout(RemoteCheckout.Kind.TRACK, "");
         }
-        com.editora.git.GitService.BranchInfo tracking = null;
+        GitService.BranchInfo tracking = null;
         boolean nameTaken = false;
-        for (com.editora.git.GitService.BranchInfo b : local) {
+        for (GitService.BranchInfo b : local) {
             boolean sameName = b.name().equals(split.branch());
             nameTaken |= sameName;
             if (remoteBranch.equals(b.upstream())
@@ -391,15 +414,15 @@ final class GitWindowCoordinator {
 
     /** {@link #remoteCheckout} with no branch checked out in another work tree. Pure. */
     static RemoteCheckout remoteCheckout(
-            String remoteBranch, List<com.editora.git.GitService.BranchInfo> local, List<String> remoteNames) {
-        return remoteCheckout(remoteBranch, local, remoteNames, java.util.Set.of());
+            String remoteBranch, List<GitService.BranchInfo> local, List<String> remoteNames) {
+        return remoteCheckout(remoteBranch, local, remoteNames, Set.of());
     }
 
     /**
      * A remote-tracking row of the dropdown was chosen: see {@link #remoteCheckout}. The work trees are listed
      * now, not taken from the dropdown's own list, which may not have arrived yet.
      */
-    private void checkoutRemoteRow(Path root, String remote, com.editora.git.GitService.Branches branches) {
+    private void checkoutRemoteRow(Path root, String remote, GitService.Branches branches) {
         host.git()
                 .service()
                 .worktrees(
@@ -415,8 +438,7 @@ final class GitWindowCoordinator {
                                 .run());
     }
 
-    private void checkoutRemoteRow(
-            Path root, String remote, com.editora.git.GitService.Branches branches, java.util.Set<String> held) {
+    private void checkoutRemoteRow(Path root, String remote, GitService.Branches branches, Set<String> held) {
         RemoteCheckout choice = remoteCheckout(remote, branches.local(), branches.remoteNames(), held);
         switch (choice.kind()) {
             case SWITCH ->
@@ -429,8 +451,7 @@ final class GitWindowCoordinator {
                         () -> inRoot(root, () -> host.git().checkoutRemoteBranch(remote))
                                 .run());
             case ASK -> {
-                com.editora.git.GitRemotes.RemoteBranch split =
-                        com.editora.git.GitRemotes.split(remote, branches.remoteNames());
+                GitRemotes.RemoteBranch split = GitRemotes.split(remote, branches.remoteNames());
                 this.branches.promptCheckoutRemoteAs(
                         root, remote, split == null ? remote : split.branch(), choice.name());
             }
@@ -445,7 +466,7 @@ final class GitWindowCoordinator {
      */
     private Runnable inRoot(Path root, Runnable action) {
         return () -> {
-            if (!java.util.Objects.equals(root, host.git().repoRoot())) {
+            if (!Objects.equals(root, host.git().repoRoot())) {
                 host.setStatus(tr("status.git.repoChanged"));
                 return;
             }
@@ -477,7 +498,7 @@ final class GitWindowCoordinator {
             return;
         }
         host.git().service().branches(root, branches -> {
-            if (!java.util.Objects.equals(root, host.git().repoRoot())) {
+            if (!Objects.equals(root, host.git().repoRoot())) {
                 return; // another repository became active while the branches were being listed
             }
             List<BranchPopup.MenuAction> actions = List.of(
@@ -495,7 +516,7 @@ final class GitWindowCoordinator {
             String current = host.git().branchName();
             // The branches checked out in other work trees, for the rows' Delete: listed after the dropdown is up
             // (a row menu opened before they arrive offers Delete, which then says where the branch is).
-            java.util.Map<String, String> elsewhere = new java.util.HashMap<>();
+            Map<String, String> elsewhere = new HashMap<>();
             host.git()
                     .service()
                     .worktrees(root, trees -> elsewhere.putAll(GitBranchCoordinator.checkedOutElsewhere(root, trees)));
@@ -596,12 +617,12 @@ final class GitWindowCoordinator {
         if (!githubBusyBound) {
             // The toolbar spinner follows the user's gh calls queued or running (not the background polls).
             githubBusyBound = true;
-            javafx.beans.property.ReadOnlyIntegerProperty calls = host.github().callsInFlightProperty();
+            ReadOnlyIntegerProperty calls = host.github().callsInFlightProperty();
             calls.addListener((o, was, now) -> panel.setBusy(now.intValue() > 0));
             panel.setBusy(calls.get() > 0);
         }
-        java.util.function.Consumer<String> failed = message -> panel.showError(mode, message);
-        com.editora.github.GitHubListQuery query = panel.query(mode); // state / mine / how many rows
+        Consumer<String> failed = message -> panel.showError(mode, message);
+        GitHubListQuery query = panel.query(mode); // state / mine / how many rows
         switch (mode) {
             case PRS -> host.github().fetchPrs(query, page -> panel.setPrs(page.items(), page.more()), failed);
             case ISSUES -> host.github().fetchIssues(query, page -> panel.setIssues(page.items(), page.more()), failed);
@@ -628,8 +649,7 @@ final class GitWindowCoordinator {
             Path root, @Nullable Path historyFile, String repoRel, @Nullable String pathInCommit) {
         if (historyFile != null
                 && !Files.isDirectory(historyFile)
-                && (repoRel.equals(pathInCommit)
-                        || repoRel.equals(com.editora.git.GitService.repoRelative(root, historyFile)))) {
+                && (repoRel.equals(pathInCommit) || repoRel.equals(GitService.repoRelative(root, historyFile)))) {
             return historyFile;
         }
         return root.resolve(repoRel);
@@ -684,7 +704,7 @@ final class GitWindowCoordinator {
                 String followed = host.gitLogPanel().followedPath(hash);
                 // Which file is the working side, and whether it is there: looked at off the FX thread (PERF-01,
                 // Pauta 6.2.0).
-                com.editora.perf.OffFx.then(
+                OffFx.then(
                         "GitWindowCoordinator.compareFileWithWorking",
                         () -> {
                             Path working = historyWorkingFile(root, filter, repoRel, followed);
@@ -720,7 +740,7 @@ final class GitWindowCoordinator {
                     return;
                 }
                 Path file = root.resolve(repoRel);
-                com.editora.perf.OffFx.then("GitWindowCoordinator.openFile", () -> Files.exists(file), there -> {
+                OffFx.then("GitWindowCoordinator.openFile", () -> Files.exists(file), there -> {
                     if (Boolean.TRUE.equals(there.value())) {
                         host.fileWorkflows().openPath(file);
                     } else {
@@ -750,7 +770,7 @@ final class GitWindowCoordinator {
                 ClipboardContent content = new ClipboardContent();
                 content.putString(hash);
                 Clipboard.getSystemClipboard().setContent(content);
-                host.setStatus(tr("status.git.copiedHash", com.editora.git.GitFormat.shortHash(hash)));
+                host.setStatus(tr("status.git.copiedHash", GitFormat.shortHash(hash)));
             }
 
             @Override
@@ -815,7 +835,7 @@ final class GitWindowCoordinator {
 
             @Override
             public void commitNotLoaded(String hash) {
-                host.setStatus(tr("status.git.log.notLoaded", com.editora.git.GitFormat.shortHash(hash)));
+                host.setStatus(tr("status.git.log.notLoaded", GitFormat.shortHash(hash)));
             }
 
             @Override
@@ -872,7 +892,7 @@ final class GitWindowCoordinator {
      * Runs {@code op} on the commit selected in the <em>visible</em> Git Log; otherwise opens and focuses the
      * log and asks for a commit to be chosen there first (see {@link #logCommand}). Git-gated.
      */
-    void withSelectedCommit(java.util.function.Consumer<String> op) {
+    void withSelectedCommit(Consumer<String> op) {
         host.git().ifEnabled(() -> {
             if (host.git().reportIfNoRepo()) {
                 return;
@@ -922,7 +942,7 @@ final class GitWindowCoordinator {
             host.git().reportIfNoRepo();
             return;
         }
-        String shortHash = com.editora.git.GitFormat.shortHash(hash);
+        String shortHash = GitFormat.shortHash(hash);
         host.git().service().commitsLeftBehind(root, hash, true, left -> {
             if (GitHeadMoveWarning.resetNeedsConfirmation(mode, left)
                     && !host.git().confirmDestructive(resetQuestion(mode, shortHash, branch, root, left))) {
@@ -941,7 +961,7 @@ final class GitWindowCoordinator {
             host.git().reportIfNoRepo();
             return;
         }
-        String shortHash = com.editora.git.GitFormat.shortHash(hash);
+        String shortHash = GitFormat.shortHash(hash);
         host.git().service().commitsLeftBehind(root, hash, false, left -> {
             if (GitHeadMoveWarning.checkoutNeedsConfirmation(left)
                     && !host.git().confirmDestructive(checkoutCommitQuestion(shortHash, left))) {
@@ -1001,7 +1021,7 @@ final class GitWindowCoordinator {
         long generation = ++gitLogGeneration;
         gitLogLoading = false; // the requests in flight are now stale: their callbacks do nothing
         gitLogLoadingMore = false;
-        if (!java.util.Objects.equals(root, gitLogRoot)) {
+        if (!Objects.equals(root, gitLogRoot)) {
             // Rows of another repository must not stay on screen while this one's history is fetched.
             host.gitLogPanel().setLog(List.of(), null);
             gitLogListing = null;
@@ -1018,13 +1038,13 @@ final class GitWindowCoordinator {
         }
         if (file != null) {
             // A file history has one path: a path: term cannot narrow it, so it is not kept as "searched".
-            String search = com.editora.git.GitLogQuery.withoutPathTerms(gitLogSearch);
+            String search = GitLogQuery.withoutPathTerms(gitLogSearch);
             if (!search.equals(gitLogSearch)) {
                 gitLogSearch = search;
                 host.setStatus(tr("status.git.log.pathIgnored"));
             }
         }
-        com.editora.git.GitLogQuery query = com.editora.git.GitLogQuery.parse(gitLogSearch);
+        GitLogQuery query = GitLogQuery.parse(gitLogSearch);
         boolean all = gitLogAllBranches;
         Object listing = List.of(root, file == null ? "" : file, all, gitLogSearch);
         boolean searchedFile = file != null && !query.isEmpty();
@@ -1032,14 +1052,13 @@ final class GitWindowCoordinator {
         int size = searchedFile
                 ? LOG_RELOAD_LIMIT
                 : reloadSize(host.gitLogPanel().loadedCount(), listing.equals(gitLogListing), logPageSize);
-        com.editora.git.GitLog.Request request = new com.editora.git.GitLog.Request(
-                all, file, searchedFile ? com.editora.git.GitLogQuery.NONE : query, 0, size);
+        GitLog.Request request = new GitLog.Request(all, file, searchedFile ? GitLogQuery.NONE : query, 0, size);
         GitLogPanel.View view = new GitLogPanel.View(
                 file != null ? file.getFileName().toString() : null, branch, all, gitLogSearch, request.graphable());
         // Two or three stats in .git: off the FX thread (PERF-01, Pauta 6.2.0), landing for this load only.
         Thread.ofVirtual().name("git-log-shallow").start(() -> {
             boolean cut = shallow(root);
-            javafx.application.Platform.runLater(() -> {
+            Platform.runLater(() -> {
                 if (generation == gitLogGeneration) {
                     host.gitLogPanel().setShallow(cut);
                 }
@@ -1069,7 +1088,7 @@ final class GitWindowCoordinator {
                 return;
             }
             // Posted after the fingerprint (same lane, FX queue in order); "" only if that read was lost.
-            String refs = java.util.Objects.requireNonNullElse(gitLogPendingRefs, "");
+            String refs = Objects.requireNonNullElse(gitLogPendingRefs, "");
             if (searchedFile && page.error().isEmpty() && !page.entries().isEmpty()) {
                 searchFileHistory(root, page, query, all, generation, listing, view, refs);
                 return;
@@ -1082,7 +1101,7 @@ final class GitWindowCoordinator {
      * Shows the page a load read, which is no longer loading. A re-check still waiting means its fingerprint
      * never came (the read was lost): the log then has none, and the command that waited reloads it.
      */
-    private void finishLoad(Object listing, com.editora.git.GitLog.Page page, GitLogPanel.View view, String refs) {
+    private void finishLoad(Object listing, GitLog.Page page, GitLogPanel.View view, String refs) {
         boolean recheck = gitLogRecheck;
         gitLogLoading = false;
         gitLogListing = listing;
@@ -1099,7 +1118,7 @@ final class GitWindowCoordinator {
      * The refs fingerprint read on the Git history lane, so it is read just before a page queued after it. The
      * one place the log reads it, so the engine's method can be swapped in without touching the load.
      */
-    private void historyRefsFingerprint(Path root, java.util.function.Consumer<String> onResult) {
+    private void historyRefsFingerprint(Path root, Consumer<String> onResult) {
         host.git().service().refsFingerprintForHistory(root, onResult);
     }
 
@@ -1108,7 +1127,7 @@ final class GitWindowCoordinator {
      * page failed — the rows on screen are then an error, and the next Git command must read the log again
      * whether or not it moved a ref. Pure.
      */
-    static String refsAfterLoad(String fingerprintBefore, com.editora.git.GitLog.Page page) {
+    static String refsAfterLoad(String fingerprintBefore, GitLog.Page page) {
         return page.error().isEmpty() ? fingerprintBefore : "";
     }
 
@@ -1121,32 +1140,31 @@ final class GitWindowCoordinator {
      */
     private void searchFileHistory(
             Path root,
-            com.editora.git.GitLog.Page history,
-            com.editora.git.GitLogQuery query,
+            GitLog.Page history,
+            GitLogQuery query,
             boolean all,
             long generation,
             Object listing,
             GitLogPanel.View view,
             String refs) {
-        com.editora.git.GitLog.Request search = new com.editora.git.GitLog.Request(
-                all, null, query.withoutPaths(), com.editora.git.GitLog.followedPaths(history), 0, LOG_RELOAD_LIMIT);
+        GitLog.Request search =
+                new GitLog.Request(all, null, query.withoutPaths(), GitLog.followedPaths(history), 0, LOG_RELOAD_LIMIT);
         host.git().service().logPage(root, search, found -> {
             if (generation != gitLogGeneration) {
                 return;
             }
-            com.editora.git.GitLog.Page shown = searchedHistory(history, found);
+            GitLog.Page shown = searchedHistory(history, found);
             finishLoad(listing, shown, view, refs);
         });
     }
 
     /** The commits of {@code history} that the search {@code found}, or the search's failure. Pure. */
-    static com.editora.git.GitLog.Page searchedHistory(
-            com.editora.git.GitLog.Page history, com.editora.git.GitLog.Page found) {
+    static GitLog.Page searchedHistory(GitLog.Page history, GitLog.Page found) {
         if (!found.error().isEmpty()) {
             return found;
         }
-        java.util.Set<String> hashes = new java.util.HashSet<>();
-        for (com.editora.git.GitLog.Entry entry : found.entries()) {
+        Set<String> hashes = new HashSet<>();
+        for (GitLog.Entry entry : found.entries()) {
             hashes.add(entry.hash());
         }
         return history.keep(hashes, found.truncated());
@@ -1160,7 +1178,7 @@ final class GitWindowCoordinator {
         if (root == null) {
             return false;
         }
-        com.editora.perf.BlockingSites.enter("GitWindowCoordinator.shallow");
+        BlockingSites.enter("GitWindowCoordinator.shallow");
         try {
             Path git = root.resolve(".git");
             if (Files.isRegularFile(git)) { // a worktree or submodule: "gitdir: <path>"
@@ -1203,8 +1221,8 @@ final class GitWindowCoordinator {
         if (file != null) {
             // A file history is asked for again from the top, one page deeper: --skip counts every commit
             // git walks under --follow, not the ones it lists, so it cannot address the next page.
-            com.editora.git.GitLog.Request deeper = new com.editora.git.GitLog.Request(
-                    gitLogAllBranches, file, com.editora.git.GitLogQuery.NONE, 0, loaded + logPageSize);
+            GitLog.Request deeper =
+                    new GitLog.Request(gitLogAllBranches, file, GitLogQuery.NONE, 0, loaded + logPageSize);
             host.git().service().logPage(root, deeper, page -> {
                 if (generation != gitLogGeneration) {
                     return;
@@ -1212,7 +1230,7 @@ final class GitWindowCoordinator {
                 gitLogLoadingMore = false;
                 if (!page.error().isEmpty()) {
                     host.setStatus(loadMoreFailed(page.error()));
-                } else if (com.editora.git.GitLog.continuesFromTop(page, loaded, anchor)) {
+                } else if (GitLog.continuesFromTop(page, loaded, anchor)) {
                     panel.appendLog(page.drop(loaded));
                 } else {
                     loadGitLog(file); // history moved: reload to the depth already on screen
@@ -1220,8 +1238,8 @@ final class GitWindowCoordinator {
             });
             return;
         }
-        com.editora.git.GitLog.Request request = new com.editora.git.GitLog.Request(
-                gitLogAllBranches, file, com.editora.git.GitLogQuery.parse(gitLogSearch), loaded - 1, logPageSize + 1);
+        GitLog.Request request = new GitLog.Request(
+                gitLogAllBranches, file, GitLogQuery.parse(gitLogSearch), loaded - 1, logPageSize + 1);
         host.git().service().logPage(root, request, page -> {
             if (generation != gitLogGeneration) {
                 return; // a full load took over (it reset the flag)
@@ -1248,7 +1266,7 @@ final class GitWindowCoordinator {
     }
 
     /** Whether {@code page}, requested with a one-commit overlap, begins with the last loaded commit. Pure. */
-    static boolean continues(com.editora.git.GitLog.Page page, String lastLoadedHash) {
+    static boolean continues(GitLog.Page page, String lastLoadedHash) {
         return page.error().isEmpty()
                 && !page.entries().isEmpty()
                 && page.entries().get(0).hash().equals(lastLoadedHash);
@@ -1305,7 +1323,7 @@ final class GitWindowCoordinator {
             host.git().reportIfNoRepo();
             return;
         }
-        String shortHash = com.editora.git.GitFormat.shortHash(hash);
+        String shortHash = GitFormat.shortHash(hash);
         // Against the first parent — the pair the changed-files list and the single-file diff show. A root
         // commit has no parent; all of its files are additions, whose left side is empty without a lookup.
         host.git().service().commitFiles(root, hash, files -> {
@@ -1332,8 +1350,8 @@ final class GitWindowCoordinator {
             host.git().reportIfNoRepo();
             return;
         }
-        String older = com.editora.git.GitFormat.shortHash(olderHash);
-        String newer = com.editora.git.GitFormat.shortHash(newerHash);
+        String older = GitFormat.shortHash(olderHash);
+        String newer = GitFormat.shortHash(newerHash);
         host.git().service().diffFiles(root, olderHash, newerHash, result -> {
             if (!result.ok()) {
                 host.setStatus(tr("status.git.log.compareFailed", result.error()));
@@ -1401,9 +1419,7 @@ final class GitWindowCoordinator {
                         hash,
                         "status.git.revertMergeCancelled",
                         mainline -> gitMutateIn(
-                                r,
-                                tr("status.git.reverted", com.editora.git.GitFormat.shortHash(hash)),
-                                revertArgs(hash, mainline))));
+                                r, tr("status.git.reverted", GitFormat.shortHash(hash)), revertArgs(hash, mainline))));
     }
 
     /** Cherry-picks {@code hash} into {@code root}'s branch; for a merge commit the mainline is asked for first. */
@@ -1418,17 +1434,17 @@ final class GitWindowCoordinator {
                         "status.git.cherryPickMergeCancelled",
                         mainline -> gitMutateIn(
                                 r,
-                                tr("status.git.cherryPicked", com.editora.git.GitFormat.shortHash(hash)),
+                                tr("status.git.cherryPicked", GitFormat.shortHash(hash)),
                                 cherryPickArgs(hash, mainline))));
     }
 
     /** Hands {@code hash}'s parents to {@code then}: from its loaded row, else asked of git (any commit can be named). */
-    private void withParents(@Nullable Path root, String hash, java.util.function.BiConsumer<Path, List<String>> then) {
+    private void withParents(@Nullable Path root, String hash, BiConsumer<Path, List<String>> then) {
         if (root == null) {
             host.git().reportIfNoRepo();
             return;
         }
-        com.editora.git.GitLog.Entry row = host.gitLogPanel().entry(hash);
+        GitLog.Entry row = host.gitLogPanel().entry(hash);
         if (row != null) {
             then.accept(root, row.parents());
             return;
@@ -1441,11 +1457,7 @@ final class GitWindowCoordinator {
 
     /** Runs {@code run} with mainline 0 for an ordinary commit, else with the parent {@code chooser} answers. */
     private void withMainline(
-            List<String> parents,
-            MainlineChooser chooser,
-            String hash,
-            String cancelledKey,
-            java.util.function.IntConsumer run) {
+            List<String> parents, MainlineChooser chooser, String hash, String cancelledKey, IntConsumer run) {
         if (parents.size() <= 1) {
             run.accept(0);
             return;
@@ -1459,13 +1471,11 @@ final class GitWindowCoordinator {
         });
     }
 
-    private void chooseRevertMainline(
-            String hash, List<String> parents, java.util.function.Consumer<@Nullable Integer> onChosen) {
+    private void chooseRevertMainline(String hash, List<String> parents, Consumer<@Nullable Integer> onChosen) {
         chooseMainline(hash, parents, onChosen, false);
     }
 
-    private void chooseCherryPickMainline(
-            String hash, List<String> parents, java.util.function.Consumer<@Nullable Integer> onChosen) {
+    private void chooseCherryPickMainline(String hash, List<String> parents, Consumer<@Nullable Integer> onChosen) {
         chooseMainline(hash, parents, onChosen, true);
     }
 
@@ -1474,17 +1484,12 @@ final class GitWindowCoordinator {
      * cherry-pick or a revert.
      */
     private void chooseMainline(
-            String hash,
-            List<String> parents,
-            java.util.function.Consumer<@Nullable Integer> onChosen,
-            boolean cherryPick) {
-        List<Integer> numbers = java.util.stream.IntStream.rangeClosed(1, parents.size())
-                .boxed()
-                .toList();
+            String hash, List<String> parents, Consumer<@Nullable Integer> onChosen, boolean cherryPick) {
+        List<Integer> numbers = IntStream.rangeClosed(1, parents.size()).boxed().toList();
         String keys = cherryPick ? "dialog.cherryPickMerge." : "dialog.revertMerge.";
         QuickOpen<Integer> picker = new QuickOpen<>(
                 tr(keys + "title"),
-                tr(keys + "prompt", com.editora.git.GitFormat.shortHash(hash)),
+                tr(keys + "prompt", GitFormat.shortHash(hash)),
                 () -> numbers,
                 number -> mainlineLabel(number, parents.get(number - 1)),
                 number -> tr(keys + (number == 1 ? "first" : "other")),
@@ -1495,11 +1500,11 @@ final class GitWindowCoordinator {
     }
 
     private String mainlineLabel(int number, String parentHash) {
-        com.editora.git.GitLog.Entry parent = host.gitLogPanel().entry(parentHash);
+        GitLog.Entry parent = host.gitLogPanel().entry(parentHash);
         return tr(
                 "dialog.revertMerge.parent",
                 number,
-                com.editora.git.GitFormat.shortHash(parentHash),
+                GitFormat.shortHash(parentHash),
                 parent == null ? "" : parent.subject());
     }
 
@@ -1511,7 +1516,7 @@ final class GitWindowCoordinator {
      * it cannot be an option; the message follows {@code -m} as its value whatever it begins with.
      */
     static String[] tagArgs(String name, String message, @Nullable String revision) {
-        List<String> args = new java.util.ArrayList<>(List.of("tag"));
+        List<String> args = new ArrayList<>(List.of("tag"));
         if (message != null && !message.isBlank()) {
             args.addAll(List.of("-a", "-m", message.strip()));
         }
@@ -1538,18 +1543,18 @@ final class GitWindowCoordinator {
             host.git().reportIfNoRepo();
             return;
         }
-        String at = hash == null ? "HEAD" : com.editora.git.GitFormat.shortHash(hash);
+        String at = hash == null ? "HEAD" : GitFormat.shortHash(hash);
         host.promptText(tr("dialog.newTag.title"), tr("dialog.newTag.content", at), "", input -> {
             String name = input.strip();
             if (name.isEmpty()) {
                 return;
             }
-            if (!com.editora.git.GitRefNames.isValidTag(name)) {
+            if (!GitRefNames.isValidTag(name)) {
                 host.setStatus(tr("status.git.tag.invalidName", name));
                 return;
             }
             // The first prompt is still closing: open the second one after it.
-            javafx.application.Platform.runLater(() -> host.promptText(
+            Platform.runLater(() -> host.promptText(
                     tr("dialog.newTag.title"),
                     tr("dialog.newTag.message", name),
                     "",
@@ -1559,8 +1564,7 @@ final class GitWindowCoordinator {
 
     /** Creates the tag (validated here too: this is the one place the name reaches a command line). */
     void createTag(Path root, String name, String message, @Nullable String hash) {
-        if (!com.editora.git.GitRefNames.isValidTag(name)
-                || (hash != null && !com.editora.git.GitSafety.isSafeRevision(hash))) {
+        if (!GitRefNames.isValidTag(name) || (hash != null && !GitSafety.isSafeRevision(hash))) {
             host.setStatus(tr("status.git.tag.invalidName", name));
             return;
         }
@@ -1604,14 +1608,14 @@ final class GitWindowCoordinator {
                                 .gitSync(
                                         tr("gitlabel.pushTag", tag),
                                         "push",
-                                        com.editora.git.GitService.PUSH_REMOTE,
+                                        GitService.PUSH_REMOTE,
                                         "refs/tags/" + tag))
                 .run();
     }
 
     /** A tag name comes from repository data; one git itself would refuse to create is not passed on. */
     private boolean validTag(String tag) {
-        if (com.editora.git.GitRefNames.isValidTag(tag)) {
+        if (GitRefNames.isValidTag(tag)) {
             return true;
         }
         host.setStatus(tr("status.git.unsafeRef", String.valueOf(tag)));
@@ -1619,7 +1623,7 @@ final class GitWindowCoordinator {
     }
 
     /** {@code git.tag.delete} / {@code git.tag.push} / {@code git.tag.checkout}: pick a tag, then act on it. */
-    void pickTagThen(String titleKey, java.util.function.BiConsumer<Path, String> action) {
+    void pickTagThen(String titleKey, BiConsumer<Path, String> action) {
         Path root = host.git().repoRootOrReport(); // the repository the picker lists, not whichever is active on choose
         if (root == null) {
             return;
@@ -1637,8 +1641,8 @@ final class GitWindowCoordinator {
         if (host.github() != null) {
             host.github().repositoryChanged(root, branch); // re-gate the GitHub window, drop stale CI checks
         }
-        boolean sameRoot = java.util.Objects.equals(root, gitLogRoot);
-        if (sameRoot && java.util.Objects.equals(branch, gitLogBranch)) {
+        boolean sameRoot = Objects.equals(root, gitLogRoot);
+        if (sameRoot && Objects.equals(branch, gitLogBranch)) {
             return;
         }
         if (!sameRoot && branchPopup.isShown()) {
@@ -1693,18 +1697,17 @@ final class GitWindowCoordinator {
             return;
         }
         // A folder has no file history: looked at off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
-                "GitWindowCoordinator.gitFileHistoryForPath", () -> Files.isDirectory(file), dir -> {
-                    if (!Boolean.FALSE.equals(dir.value())) {
-                        host.setStatus(tr("status.git.history.noFile"));
-                    } else {
-                        openGitLog(file);
-                    }
-                });
+        OffFx.then("GitWindowCoordinator.gitFileHistoryForPath", () -> Files.isDirectory(file), dir -> {
+            if (!Boolean.FALSE.equals(dir.value())) {
+                host.setStatus(tr("status.git.history.noFile"));
+            } else {
+                openGitLog(file);
+            }
+        });
     }
 
     /**
-     * Project tree / Map folder Git ▸ Show Git History (Project Map review 3 E10): the repository's log searched for
+     * Project tree / Map folder Git ▸ Show Git History: the repository's log searched for
      * the commits that touch {@code folder} — a {@code path:} term, which the log's search box then shows and can
      * clear. The repository's root is its whole log.
      */

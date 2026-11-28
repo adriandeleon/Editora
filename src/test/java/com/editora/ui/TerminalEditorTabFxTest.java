@@ -3,7 +3,10 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -15,6 +18,8 @@ import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -154,7 +159,7 @@ class TerminalEditorTabFxTest {
             return null;
         });
 
-        assertEquals(List.of("Main (java)"), fx(() -> panel.busyTabs(java.time.Duration.ofSeconds(1))));
+        assertEquals(List.of("Main (java)"), fx(() -> panel.busyTabs(Duration.ofSeconds(1))));
         fx(() -> {
             panel.requestClose(tab);
             return null;
@@ -298,9 +303,7 @@ class TerminalEditorTabFxTest {
         });
         Tab moved = movedToEditor();
         TerminalView view = fx(panel::viewsForTest).get(1);
-        boolean mac = System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .startsWith("mac");
+        boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("mac");
 
         fx(() -> {
             Event.fireEvent(view, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F, !mac, !mac, false, mac));
@@ -366,8 +369,7 @@ class TerminalEditorTabFxTest {
             return null;
         });
         await(
-                () -> call(() -> stage.getScene().getFocusOwner() instanceof javafx.scene.control.Button b
-                        && within(b, moved.getContent())),
+                () -> call(() -> stage.getScene().getFocusOwner() instanceof Button b && within(b, moved.getContent())),
                 "Reconnect to have the keyboard");
     }
 
@@ -398,7 +400,7 @@ class TerminalEditorTabFxTest {
             return null;
         });
         assertEquals(1, fx(panel::terminalCount));
-        javafx.scene.control.MenuItem toEditor = fx(() -> {
+        MenuItem toEditor = fx(() -> {
             var menu = inPanel.getContextMenu();
             menu.getOnShowing().handle(null);
             return menu.getItems().getLast();
@@ -433,7 +435,7 @@ class TerminalEditorTabFxTest {
                     guard,
                     () -> (Path) null);
             panel.setOnLastClosed(lastClosed::incrementAndGet);
-            java.util.Map<Tab, Tab> shown = new java.util.HashMap<>();
+            Map<Tab, Tab> shown = new HashMap<>();
             panel.setEditorHost(new TerminalPanel.EditorHost() {
                 @Override
                 public void open(Tab tab) {

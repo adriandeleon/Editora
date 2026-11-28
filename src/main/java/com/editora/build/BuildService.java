@@ -2,12 +2,21 @@ package com.editora.build;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executor;
 
+import javafx.application.Platform;
+
+import com.editora.process.BlockingTasks;
 import com.editora.process.BusyExecutable;
+import com.editora.process.ExecTargets;
 import com.editora.process.OutputPump;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
+import com.editora.run.NodeRunPlan;
+import com.editora.run.RunService;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -81,7 +90,7 @@ public final class BuildService {
     private volatile boolean shutDown;
 
     /** Where a build is started: a virtual thread per start. TEST SEAM — a test may hold the starts. */
-    java.util.concurrent.Executor starter = com.editora.process.BlockingTasks.named("build-start");
+    Executor starter = BlockingTasks.named("build-start");
 
     /** Launches {@code argv} in {@code workingDir} and streams output to {@code listener}. Refuses to start
      *  if a previous run is still alive (stop it first). All listener callbacks run on the FX thread. */
@@ -111,10 +120,10 @@ public final class BuildService {
         stopWhileStarting = false;
         shutDown = false;
         int gen = pump.begin();
-        boolean remote = !com.editora.process.ExecTargets.runsHere(workingDir);
+        boolean remote = !ExecTargets.runsHere(workingDir);
         // Copies: the caller may reuse its lists, and the start reads them later on its own thread.
         List<String> program = List.copyOf(argv);
-        Map<String, String> env = environment == null ? Map.of() : new java.util.LinkedHashMap<>(environment);
+        Map<String, String> env = environment == null ? Map.of() : new LinkedHashMap<>(environment);
         starter.execute(() -> start(gen, workingDir, program, env, remote, listener));
     }
 
@@ -136,12 +145,12 @@ public final class BuildService {
             command = remote ? argv : ProcessRunner.resolveExecutable(argv);
             // A remote build runs on its host, long-lived so Stop and a lost connection end the whole tree.
             process = remote
-                    ? com.editora.run.RunService.startRemote(workingDir, command, environment)
+                    ? RunService.startRemote(workingDir, command, environment)
                     : BusyExecutable.start(processBuilder(workingDir, command, environment));
-            com.editora.process.ProcessRegistry.track(process); // so the shutdown hook / reaper can kill it
+            ProcessRegistry.track(process); // so the shutdown hook / reaper can kill it
         } catch (IOException | RuntimeException e) {
             String message = e.getMessage() == null ? e.toString() : e.getMessage();
-            javafx.application.Platform.runLater(() -> {
+            Platform.runLater(() -> {
                 starting = false;
                 if (!shutDown) {
                     listener.onError(message);
@@ -151,10 +160,10 @@ public final class BuildService {
         }
         if (shutDown) {
             starting = false;
-            com.editora.process.ProcessRegistry.killTree(process);
+            ProcessRegistry.killTree(process);
             return;
         }
-        interruptOnStop = !remote && com.editora.run.NodeRunPlan.interruptsOnStop(command.get(0));
+        interruptOnStop = !remote && NodeRunPlan.interruptsOnStop(command.get(0));
         current = process; // before starting is cleared: isRunning() never reads false in between
         starting = false;
         if (stopWhileStarting) {
@@ -221,9 +230,9 @@ public final class BuildService {
             if (interruptOnStop) {
                 // npm/pnpm/yarn/bun scripts: SIGINT first, as Ctrl+C in a terminal, so a script's own
                 // process.on('SIGINT') cleanup runs; whatever is left is killed after the grace period.
-                com.editora.process.ProcessRegistry.interruptThenKillTree(p);
+                ProcessRegistry.interruptThenKillTree(p);
             } else {
-                com.editora.process.ProcessRegistry.killTree(p);
+                ProcessRegistry.killTree(p);
             }
         }
     }
@@ -235,7 +244,7 @@ public final class BuildService {
         Process p = current;
         current = null;
         if (p != null && p.isAlive()) {
-            com.editora.process.ProcessRegistry.killTree(p);
+            ProcessRegistry.killTree(p);
         }
     }
 }

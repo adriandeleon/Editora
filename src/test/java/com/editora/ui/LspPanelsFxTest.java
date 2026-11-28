@@ -1,14 +1,20 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import javafx.animation.PauseTransition;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.IndexedCell;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -20,6 +26,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -29,6 +36,9 @@ import javafx.stage.Stage;
 
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspManager.WorkspaceSymbolMatch;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.SymbolKind;
+import org.eclipse.lsp4j.TypeHierarchyItem;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -114,21 +124,19 @@ class LspPanelsFxTest {
 
     /** The text of every non-empty cell under {@code root}, top to bottom. */
     private static List<String> cellTexts(Node root, String selector) {
-        return filledCells(root, selector).stream()
-                .map(javafx.scene.control.IndexedCell::getText)
-                .toList();
+        return filledCells(root, selector).stream().map(IndexedCell::getText).toList();
     }
 
     /** The non-empty cells under {@code root} in row order (a lookup returns them in no order at all). */
-    private static List<javafx.scene.control.IndexedCell<?>> filledCells(Node root, String selector) {
-        List<javafx.scene.control.IndexedCell<?>> out = new ArrayList<>();
+    private static List<IndexedCell<?>> filledCells(Node root, String selector) {
+        List<IndexedCell<?>> out = new ArrayList<>();
         for (Node node : root.lookupAll(selector)) {
-            javafx.scene.control.IndexedCell<?> cell = (javafx.scene.control.IndexedCell<?>) node;
+            IndexedCell<?> cell = (IndexedCell<?>) node;
             if (!cell.isEmpty()) {
                 out.add(cell);
             }
         }
-        out.sort(java.util.Comparator.comparingInt(javafx.scene.control.IndexedCell::getIndex));
+        out.sort(Comparator.comparingInt(IndexedCell::getIndex));
         return out;
     }
 
@@ -323,7 +331,7 @@ class LspPanelsFxTest {
     private static final class RecordingLoader implements HierarchyPanel.Loader {
         final List<String> asked = new ArrayList<>();
         final List<Opened> opened = new ArrayList<>();
-        final java.util.Map<String, List<LspManager.HierarchyNode>> children = new java.util.HashMap<>();
+        final Map<String, List<LspManager.HierarchyNode>> children = new HashMap<>();
         /** When set, replies are kept here instead of delivered, so a test can deliver them late. */
         List<Runnable> held;
 
@@ -355,12 +363,7 @@ class LspPanelsFxTest {
     @Test
     void anInterfaceOpensOnSubtypesAndALibraryNodeOpensAsLibrarySource() throws Exception {
         String jdt = "jdt://contents/java.base/java.util/List.class?=demo";
-        var item = new org.eclipse.lsp4j.TypeHierarchyItem(
-                "List",
-                org.eclipse.lsp4j.SymbolKind.Interface,
-                jdt,
-                new org.eclipse.lsp4j.Range(),
-                new org.eclipse.lsp4j.Range());
+        var item = new TypeHierarchyItem("List", SymbolKind.Interface, jdt, new Range(), new Range());
         RecordingLoader loader = new RecordingLoader();
         loader.children.put(
                 "Shape", List.of(new LspManager.HierarchyNode("List", "java.util", "interface", null, 90, 17, item)));
@@ -538,7 +541,7 @@ class LspPanelsFxTest {
 
         /** Stands in for the typing pause: the debounce is a timer, and a test does not wait on a clock. */
         void typingPaused() {
-            javafx.animation.PauseTransition debounce = FxTestSupport.field(popup, "debounce");
+            PauseTransition debounce = FxTestSupport.field(popup, "debounce");
             debounce.stop();
             debounce.getOnFinished().handle(null);
         }
@@ -559,7 +562,7 @@ class LspPanelsFxTest {
         return new WorkspaceSymbolMatch(name, container, "class", file, line, 6);
     }
 
-    /** jdtls answers JDK and dependency symbols under jdt:// (Java review B3): kept, after the project's own. */
+    /** jdtls answers JDK and dependency symbols under jdt://: kept, after the project's own. */
     @Test
     void aLibrarySymbolRanksAfterAProjectSymbolOfTheSameName() {
         var library = new WorkspaceSymbolMatch(
@@ -607,8 +610,8 @@ class LspPanelsFxTest {
                     "an exact name leads; what the server matched some other way keeps its place at the end");
             assertEquals(0, t.list().getSelectionModel().getSelectedIndex());
             List<String> shown = new ArrayList<>();
-            for (javafx.scene.control.IndexedCell<?> c : filledCells(t.list(), ".list-cell")) {
-                javafx.scene.layout.HBox row = (javafx.scene.layout.HBox) c.getGraphic();
+            for (IndexedCell<?> c : filledCells(t.list(), ".list-cell")) {
+                HBox row = (HBox) c.getGraphic();
                 shown.add(((Label) row.getChildren().get(0)).getText() + "|"
                         + ((Label) row.getChildren().get(1)).getText() + "|"
                         + ((Label) row.getChildren().get(3)).getText());
@@ -717,7 +720,7 @@ class LspPanelsFxTest {
 
     /** Lets the popup's off-thread tokenizing finish and its result reach the FX thread. */
     private static void awaitHighlight() throws Exception {
-        java.lang.reflect.Field f = PeekPopup.class.getDeclaredField("HIGHLIGHT");
+        Field f = PeekPopup.class.getDeclaredField("HIGHLIGHT");
         f.setAccessible(true);
         ((ExecutorService) f.get(null)).submit(() -> {}).get(60, TimeUnit.SECONDS);
         FxTestSupport.drainFx();

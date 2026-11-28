@@ -3,11 +3,13 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
+import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -336,7 +338,7 @@ class ProjectMapCardFlowFxTest {
         Path root = Files.createDirectories(temp.resolve("project"));
         Path app = Files.writeString(root.resolve("App.java"), APP);
         Path use = Files.createDirectories(root.resolve("use")); // a folder the map does not open
-        List<MapCardLinks.Hit> hits = new java.util.ArrayList<>();
+        List<MapCardLinks.Hit> hits = new ArrayList<>();
         for (int index = 0; index < 4; index++) {
             Path file = Files.writeString(
                     use.resolve("Use" + index + ".java"),
@@ -348,7 +350,7 @@ class ProjectMapCardFlowFxTest {
         try {
             waitFor(() -> nodeBox(map, app) != null, "App.java's row");
             FxTestSupport.runOnFx(() -> map.view()
-                    .setLinkSource((at, request, answer) -> javafx.application.Platform.runLater(() -> answer.accept(
+                    .setLinkSource((at, request, answer) -> Platform.runLater(() -> answer.accept(
                             new MapCardLinks.Answer(hits, MapCardLinks.Via.SERVER, false, null, "add")))));
             FxTestSupport.runOnFx(() -> FxTestSupport.call(
                     map.view(), "togglePreview", new Class<?>[] {ProjectMapModel.Entry.class}, entry(map, app)));

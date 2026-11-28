@@ -3,9 +3,14 @@ package com.editora.ui;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ChangeListener;
+import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
@@ -44,7 +49,7 @@ public final class OverlayHost {
      * listener rather than a Tab key handler, so cards that use Tab themselves (the file finder completes a
      * path with it, a multi-line field inserts one) are unaffected, and arrow-key traversal is covered too.
      */
-    private final javafx.beans.value.ChangeListener<Node> focusTrap = (obs, was, now) -> {
+    private final ChangeListener<Node> focusTrap = (obs, was, now) -> {
         if (showing.get() && now != null && !isInOverlay(now)) {
             Platform.runLater(this::reclaimFocus); // not re-entrantly, inside the focus change itself
         }
@@ -107,7 +112,7 @@ public final class OverlayHost {
     }
 
     private void reclaimFocus() {
-        javafx.scene.Scene scene = overlayRoot.getScene();
+        Scene scene = overlayRoot.getScene();
         if (!showing.get() || scene == null || overlayRoot.getChildren().size() < 2) {
             return;
         }
@@ -129,7 +134,7 @@ public final class OverlayHost {
         if (node.isFocusTraversable()) {
             return node;
         }
-        if (node instanceof javafx.scene.Parent parent) {
+        if (node instanceof Parent parent) {
             var children = parent.getChildrenUnmodifiable();
             for (int i = 0; i < children.size(); i++) {
                 Node found = edgeFocusable(children.get(last ? children.size() - 1 - i : i), last);
@@ -200,8 +205,8 @@ public final class OverlayHost {
     }
 
     private void positionAt(Node content, double sceneX, double belowY, double aboveY) {
-        javafx.geometry.Point2D below = overlayRoot.sceneToLocal(sceneX, belowY);
-        javafx.geometry.Point2D above = overlayRoot.sceneToLocal(sceneX, aboveY);
+        Point2D below = overlayRoot.sceneToLocal(sceneX, belowY);
+        Point2D above = overlayRoot.sceneToLocal(sceneX, aboveY);
         double height = content.prefHeight(-1);
         double left = clampLeft(below.getX(), contentWidth(content), overlayRoot.getWidth());
         double gap = UiZoom.px(2);
@@ -274,7 +279,7 @@ public final class OverlayHost {
         if (anchor.getScene() == null) {
             return;
         }
-        javafx.geometry.Bounds a = anchor.localToScene(anchor.getBoundsInLocal());
+        Bounds a = anchor.localToScene(anchor.getBoundsInLocal());
         double gap = UiZoom.px(4);
         double left = clampLeft(a.getMinX(), contentWidth(content), overlayRoot.getWidth());
         // BOTTOM_LEFT: a bottom margin of M places the card's bottom edge M above the overlay's bottom.
@@ -291,7 +296,7 @@ public final class OverlayHost {
         if (anchor.getScene() == null) {
             return;
         }
-        javafx.geometry.Bounds a = anchor.localToScene(anchor.getBoundsInLocal());
+        Bounds a = anchor.localToScene(anchor.getBoundsInLocal());
         double gap = UiZoom.px(4);
         double left = clampLeft(a.getMinX(), contentWidth(content), overlayRoot.getWidth());
         double topMargin = Math.max(UiZoom.px(4), a.getMaxY() + gap);

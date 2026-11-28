@@ -14,7 +14,9 @@ import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.stage.WindowEvent;
 
+import com.editora.dap.ConsoleEvaluation;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import org.junit.jupiter.api.BeforeAll;
@@ -87,9 +89,9 @@ class DebugPanelEvaluateFxTest {
         }
 
         @Override
-        public void evaluate(String expression, int frameId, Consumer<com.editora.dap.ConsoleEvaluation> cb) {
+        public void evaluate(String expression, int frameId, Consumer<ConsoleEvaluation> cb) {
             calls.add("console " + expression);
-            cb.accept(com.editora.dap.ConsoleEvaluation.value("c"));
+            cb.accept(ConsoleEvaluation.value("c"));
         }
 
         @Override
@@ -167,7 +169,7 @@ class DebugPanelEvaluateFxTest {
     private List<MenuItem> menuFor(TreeItem<DebugPanel.VarRow> item) {
         tree().getSelectionModel().select(item);
         ContextMenu menu = tree().getContextMenu();
-        menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+        menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
         return List.copyOf(menu.getItems());
     }
 

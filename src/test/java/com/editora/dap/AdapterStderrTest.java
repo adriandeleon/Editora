@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,7 +53,7 @@ class AdapterStderrTest {
         Process process = new ProcessBuilder(java, "-version").start(); // the version goes to stderr
         AdapterStderr tail = AdapterStderr.drain(process);
         assertTrue(process.waitFor(60, TimeUnit.SECONDS), "java -version exits");
-        com.editora.testkit.Await.holdsWithin(() -> !tail.text().isEmpty(), Duration.ofSeconds(30));
+        Await.holdsWithin(() -> !tail.text().isEmpty(), Duration.ofSeconds(30));
         assertTrue(tail.text().contains("version"), tail.text());
     }
 }

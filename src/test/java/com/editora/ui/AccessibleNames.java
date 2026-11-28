@@ -5,10 +5,12 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Cell;
 import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.ContextMenu;
@@ -52,7 +54,7 @@ final class AccessibleNames {
             Separator.class,
             ToolBar.class,
             SplitPane.class,
-            javafx.scene.control.ButtonBar.class,
+            ButtonBar.class,
             TabPane.class, // each tab reads as its own title
             MenuBar.class, // each menu reads as its own title (checked as rows)
             ProgressIndicator.class, // not focusable, nothing to press
@@ -60,7 +62,7 @@ final class AccessibleNames {
             TreeTableRow.class);
 
     /** Unnamed controls found so far: a key for where each sits, and the first place it was seen. */
-    private final Map<String, String> unnamed = new java.util.TreeMap<>();
+    private final Map<String, String> unnamed = new TreeMap<>();
 
     /** How many scenes were walked, and how many controls were looked at. */
     int scenes;
@@ -106,7 +108,7 @@ final class AccessibleNames {
 
     /** What a row shows instead of text: its content's or its graphic's kind. */
     private static String shows(MenuItem item) {
-        javafx.scene.Node shown = item instanceof CustomMenuItem custom ? custom.getContent() : item.getGraphic();
+        Node shown = item instanceof CustomMenuItem custom ? custom.getContent() : item.getGraphic();
         if (shown == null) {
             return " (nothing)";
         }

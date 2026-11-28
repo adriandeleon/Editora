@@ -1,11 +1,16 @@
 package com.editora.ui;
 
+import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.TimeUnit;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Bookmark;
+import com.editora.config.Breakpoint;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.EditorFx;
 import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
@@ -102,13 +107,12 @@ class BufferReleasedOnCloseFxTest {
         DebugCoordinator debug = FxTestSupport.field(fx.controller, "debugCoordinator");
         FxTestSupport.runOnFx(() -> {
             fx.controller.removalUndo.clear();
-            buffer.getBreakpointManager()
-                    .add(com.editora.config.Breakpoint.plain(1, "int a = 1;").withCondition("a > 0"));
+            buffer.getBreakpointManager().add(Breakpoint.plain(1, "int a = 1;").withCondition("a > 0"));
             buffer.toggleBreakpoint(1);
             buffer.getPinManager().toggle(2, "b");
             buffer.getFocusedArea().moveTo(2, 0);
             debug.pinnedValues().unpinLine();
-            buffer.getBookmarkManager().add(new com.editora.config.Bookmark(2, "", "", "9"));
+            buffer.getBookmarkManager().add(new Bookmark(2, "", "", "9"));
             registry.run("bookmarks.toggle");
             registry.run("buffer.closeAll");
         });
@@ -172,7 +176,7 @@ class BufferReleasedOnCloseFxTest {
                 CodeArea area = buffer.getFocusedArea();
                 area.insertText(0, "// edit " + n + "\n");
             });
-            com.editora.editor.EditorFx.awaitEditsSettled(buffer); // the UndoMerge.PAUSE debounce captured one
+            EditorFx.awaitEditsSettled(buffer); // the UndoMerge.PAUSE debounce captured one
         }
 
         CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
@@ -185,7 +189,7 @@ class BufferReleasedOnCloseFxTest {
     }
 
     /** Where the weak handles above are enqueued once their buffer is collected. */
-    private final java.lang.ref.ReferenceQueue<EditorBuffer> collectedBuffers = new java.lang.ref.ReferenceQueue<>();
+    private final ReferenceQueue<EditorBuffer> collectedBuffers = new ReferenceQueue<>();
 
     /**
      * Waits for the save to land: the local writer has run every write queued on it (a buffer whose edits undid
@@ -195,7 +199,7 @@ class BufferReleasedOnCloseFxTest {
         FileWorkflowCoordinator workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
         for (int round = 0; round < 2; round++) {
             FxTestSupport.drainFx();
-            workflows.autoSaveExecutor.submit(() -> {}).get(30, java.util.concurrent.TimeUnit.SECONDS);
+            workflows.autoSaveExecutor.submit(() -> {}).get(30, TimeUnit.SECONDS);
         }
         FxTestSupport.drainFx();
         Await.until(

@@ -1,7 +1,11 @@
 package com.editora.run;
 
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 
+import com.editora.config.RunConfiguration;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,29 +87,28 @@ class RunConfigDefaultsTest {
         assertEquals("App", first.name());
         assertEquals("App (2)", second.name());
         assertNotEquals(
-                com.editora.config.RunConfiguration.commandIdFor(first.name()),
-                com.editora.config.RunConfiguration.commandIdFor(second.name()),
+                RunConfiguration.commandIdFor(first.name()),
+                RunConfiguration.commandIdFor(second.name()),
                 "distinct command ids, so neither overwrites the other in the palette");
     }
 
     @Test
     void toleratesNullsInTheExistingNames() {
-        assertEquals("App", RunConfigDefaults.uniqueName("App", java.util.Arrays.asList("Server", null)));
+        assertEquals("App", RunConfigDefaults.uniqueName("App", Arrays.asList("Server", null)));
     }
 
     @Test
     void aScriptProposesAScriptConfigurationRelativeToTheProject() {
-        java.nio.file.Path root = java.nio.file.Path.of("/work/site").toAbsolutePath();
-        com.editora.config.RunConfiguration c =
-                RunConfigDefaults.forScript("shell", root.resolve("scripts/deploy.sh"), root);
+        Path root = Path.of("/work/site").toAbsolutePath();
+        RunConfiguration c = RunConfigDefaults.forScript("shell", root.resolve("scripts/deploy.sh"), root);
         assertEquals("deploy.sh", c.name());
         assertEquals("shell", c.type());
-        assertEquals(java.nio.file.Path.of("scripts", "deploy.sh").toString(), c.target());
-        java.nio.file.Path outside = java.nio.file.Path.of("/elsewhere/tool.py").toAbsolutePath();
+        assertEquals(Path.of("scripts", "deploy.sh").toString(), c.target());
+        Path outside = Path.of("/elsewhere/tool.py").toAbsolutePath();
         assertEquals(
                 outside.toString(),
                 RunConfigDefaults.forScript("python", outside, root).target());
-        org.junit.jupiter.api.Assertions.assertNull(RunConfigDefaults.forScript("java", outside, root));
+        Assertions.assertNull(RunConfigDefaults.forScript("java", outside, root));
         assertEquals(
                 "kotlin",
                 RunConfigDefaults.forScript("kotlin", root.resolve("App.kt"), root)
@@ -114,21 +117,20 @@ class RunConfigDefaultsTest {
                 "report.main.kts",
                 RunConfigDefaults.forScript("kotlin", root.resolve("tools/report.main.kts"), root)
                         .name());
-        org.junit.jupiter.api.Assertions.assertNull(
+        Assertions.assertNull(
                 RunConfigDefaults.forScript("kotlin", root.resolve("build.gradle.kts"), root),
                 "Gradle runs its build script");
         assertEquals(
                 "deploy.sh (2)",
-                RunConfigDefaults.uniquelyNamed(c, java.util.List.of("deploy.sh"))
-                        .name());
+                RunConfigDefaults.uniquelyNamed(c, List.of("deploy.sh")).name());
     }
 
     @Test
     void aSavedScriptConfigurationRunsWhereItsGutterRunWould() {
         // C8: the folder ▶ runs the script in is written into the configuration's Working directory.
-        java.nio.file.Path root = java.nio.file.Path.of("/work/site").toAbsolutePath();
+        Path root = Path.of("/work/site").toAbsolutePath();
         assertEquals(
-                java.nio.file.Path.of("scripts").toString(),
+                Path.of("scripts").toString(),
                 RunConfigDefaults.forScript("python", root.resolve("scripts/report.py"), root)
                         .workingDir());
         assertEquals(
@@ -136,7 +138,7 @@ class RunConfigDefaultsTest {
                 RunConfigDefaults.forScript("python", root.resolve("main.py"), root)
                         .workingDir(),
                 "root = blank");
-        java.nio.file.Path outside = java.nio.file.Path.of("/elsewhere/tool.py").toAbsolutePath();
+        Path outside = Path.of("/elsewhere/tool.py").toAbsolutePath();
         assertEquals(
                 outside.getParent().toString(),
                 RunConfigDefaults.forScript("python", outside, root).workingDir());
@@ -220,23 +222,20 @@ class RunConfigDefaultsTest {
     /** A C, C++, Go or Rust source file is proposed like a script, and runs where Debug File runs its program. */
     @Test
     void aSourceFileProposesAConfigurationThatBuildsIt() {
-        java.nio.file.Path root = java.nio.file.Path.of("/work/site").toAbsolutePath();
-        com.editora.config.RunConfiguration c =
-                RunConfigDefaults.forScript("c", root.resolve("samples/debug/c/tally.c"), root);
+        Path root = Path.of("/work/site").toAbsolutePath();
+        RunConfiguration c = RunConfigDefaults.forScript("c", root.resolve("samples/debug/c/tally.c"), root);
         assertEquals("tally.c", c.name());
         assertEquals("c", c.type());
-        assertEquals(java.nio.file.Path.of("samples", "debug", "c", "tally.c").toString(), c.target());
+        assertEquals(Path.of("samples", "debug", "c", "tally.c").toString(), c.target());
         assertEquals("", c.workingDir(), "blank: the folder Debug File runs the program in");
         for (String type : new String[] {"cpp", "go", "rust"}) {
-            com.editora.config.RunConfiguration other =
-                    RunConfigDefaults.forScript(type, root.resolve("src/main.x"), root);
+            RunConfiguration other = RunConfigDefaults.forScript(type, root.resolve("src/main.x"), root);
             assertEquals(type, other.type());
-            assertEquals(java.nio.file.Path.of("src", "main.x").toString(), other.target());
+            assertEquals(Path.of("src", "main.x").toString(), other.target());
             assertEquals("", other.workingDir(), type);
         }
-        java.nio.file.Path outside =
-                java.nio.file.Path.of("/elsewhere/hello.go").toAbsolutePath();
-        com.editora.config.RunConfiguration loose = RunConfigDefaults.forScript("go", outside, root);
+        Path outside = Path.of("/elsewhere/hello.go").toAbsolutePath();
+        RunConfiguration loose = RunConfigDefaults.forScript("go", outside, root);
         assertEquals(outside.toString(), loose.target());
         assertEquals("", loose.workingDir());
         assertEquals("", RunConfigDefaults.blankOfType("rust", null, root).workingDir());
@@ -253,14 +252,13 @@ class RunConfigDefaultsTest {
 
     @Test
     void aBlankMakeOrNpmConfigurationRunsInItsFilesFolder() {
-        java.nio.file.Path root = java.nio.file.Path.of("/work/site").toAbsolutePath();
-        com.editora.config.RunConfiguration make =
-                RunConfigDefaults.blankOfType("make", root.resolve("native/Makefile"), root);
+        Path root = Path.of("/work/site").toAbsolutePath();
+        RunConfiguration make = RunConfigDefaults.blankOfType("make", root.resolve("native/Makefile"), root);
         assertEquals("make", make.type());
         assertEquals("", make.target(), "the default goal until one is typed");
         assertEquals("native", make.workingDir());
         assertEquals(
-                java.nio.file.Path.of("web", "app").toString(),
+                Path.of("web", "app").toString(),
                 RunConfigDefaults.blankOfType("npm", root.resolve("web/app/package.json"), root)
                         .workingDir());
         assertEquals(
@@ -268,14 +266,12 @@ class RunConfigDefaultsTest {
                 RunConfigDefaults.blankOfType("make", root.resolve("Makefile"), root)
                         .workingDir(),
                 "blank means the project root");
-        java.nio.file.Path outside =
-                java.nio.file.Path.of("/elsewhere/Makefile").toAbsolutePath();
+        Path outside = Path.of("/elsewhere/Makefile").toAbsolutePath();
         assertEquals(
                 outside.getParent().toString(),
                 RunConfigDefaults.blankOfType("make", outside, root).workingDir());
         assertEquals("", RunConfigDefaults.blankOfType("make", null, root).workingDir());
-        com.editora.config.RunConfiguration python =
-                RunConfigDefaults.blankOfType("python", root.resolve("tools/x.py"), root);
+        RunConfiguration python = RunConfigDefaults.blankOfType("python", root.resolve("tools/x.py"), root);
         assertEquals("python", python.type());
         assertEquals("", python.workingDir(), "a script's folder is its own default");
     }

@@ -1,11 +1,14 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 
 import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -69,21 +72,21 @@ class GitCommandReachabilityFxTest {
             FxTestSupport.runOnFx(() -> registry.run("git.addToGitignore"));
             // which repository the file is in is looked at off the FX thread first: the file is what tells
             Path ignore = repo.root.resolve(".gitignore");
-            com.editora.testkit.Await.holdsWithin(
-                    FxTestSupport.unchecked(() -> java.nio.file.Files.exists(ignore)
-                            && "/scratch.log\n".equals(java.nio.file.Files.readString(ignore))),
-                    java.time.Duration.ofSeconds(10));
-            assertEquals("/scratch.log\n", java.nio.file.Files.readString(ignore));
+            Await.holdsWithin(
+                    FxTestSupport.unchecked(
+                            () -> Files.exists(ignore) && "/scratch.log\n".equals(Files.readString(ignore))),
+                    Duration.ofSeconds(10));
+            assertEquals("/scratch.log\n", Files.readString(ignore));
 
             FxTestSupport.runOnFx(() -> registry.run("git.stageAll"));
             // the stage runs after a save check off the FX thread: the index is what tells
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     FxTestSupport.unchecked(() -> repo.git("diff", "--cached", "--name-only")
                                     .text()
                                     .lines()
                                     .count()
                             >= 2),
-                    java.time.Duration.ofSeconds(10));
+                    Duration.ofSeconds(10));
             List<String> staged =
                     repo.git("diff", "--cached", "--name-only").text().lines().toList();
             assertEquals(
@@ -100,7 +103,7 @@ class GitCommandReachabilityFxTest {
         GitTestRepo repo = GitTestRepo.init(dir);
         Path file = repo.write("work.txt", "one\n");
         repo.commitAll("first");
-        Path other = java.nio.file.Files.createDirectory(dir.resolve("other"));
+        Path other = Files.createDirectory(dir.resolve("other"));
 
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());

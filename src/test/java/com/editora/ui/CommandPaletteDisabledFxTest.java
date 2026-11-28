@@ -2,11 +2,13 @@ package com.editora.ui;
 
 import java.util.List;
 
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -75,7 +77,7 @@ class CommandPaletteDisabledFxTest {
             palette.ensureBuilt();
             FxTestSupport.call(palette, "filter", new Class<?>[] {String.class}, ""); // one pass: what can run now
             ListView<Command> list = FxTestSupport.field(palette, "list");
-            javafx.scene.control.ListCell<Command> cell = list.getCellFactory().call(list);
+            ListCell<Command> cell = list.getCellFactory().call(list);
             Class<?>[] types = {Object.class, boolean.class};
 
             FxTestSupport.call(cell, "updateItem", types, on, false);
@@ -88,7 +90,7 @@ class CommandPaletteDisabledFxTest {
             palette.setDisabledReason(c -> null);
             FxTestSupport.call(cell, "updateItem", types, off, false);
             assertEquals(
-                    "Git Thing. " + com.editora.i18n.Messages.tr("palette.unavailable"),
+                    "Git Thing. " + Messages.tr("palette.unavailable"),
                     cell.getAccessibleText(),
                     "with no reason to give, it still says the row cannot run");
         });

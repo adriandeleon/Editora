@@ -12,7 +12,7 @@ import java.util.function.Predicate;
  * class against every source root ({@link JvmSourceMap#resolve}); most frames are runtime or library code that is
  * under no root, so without this every step stats {@code roots × frames} paths on the adapter's only JDI thread. A
  * look stands for {@link #FRESH_NANOS}, like {@code FrameFiles}: a step after a step looks again at nothing, and a
- * file created or removed meanwhile is seen within seconds (perf review 2026-11-23, D5).
+ * file created or removed meanwhile is seen within seconds.
  */
 final class SourceLooks {
 

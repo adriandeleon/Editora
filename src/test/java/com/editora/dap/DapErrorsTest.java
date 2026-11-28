@@ -1,8 +1,11 @@
 package com.editora.dap;
 
 import java.util.List;
+import java.util.Map;
 
 import com.editora.i18n.Messages;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -69,9 +72,9 @@ class DapErrorsTest {
 
     @Test
     void jsDebugsBodyOnlyErrorIsRead() {
-        // js-debug answers a failed evaluation with no message, only body.error.format (review D6): lsp4j then
+        // js-debug answers a failed evaluation with no message, only body.error.format: lsp4j then
         // puts "Unset error message." where the text should be.
-        com.google.gson.JsonObject body = com.google.gson.JsonParser.parseString(
+        JsonObject body = JsonParser.parseString(
                         "{\"error\":{\"id\":9238,\"format\":\"Uncaught ReferenceError ReferenceError: undefinedThing"
                                 + " is not defined\\n    at eval (repl:1:1)\\n\",\"showUser\":false}}")
                 .getAsJsonObject();
@@ -82,13 +85,9 @@ class DapErrorsTest {
                 "Cannot find file a.js",
                 DapErrors.responseText(
                         "",
-                        java.util.Map.of(
+                        Map.of(
                                 "error",
-                                java.util.Map.of(
-                                        "format",
-                                        "Cannot find file {path}",
-                                        "variables",
-                                        java.util.Map.of("path", "a.js")))));
+                                Map.of("format", "Cannot find file {path}", "variables", Map.of("path", "a.js")))));
         assertEquals(null, DapErrors.responseText("Unset error message.", null));
     }
 

@@ -1,17 +1,24 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
+import javafx.beans.value.ChangeListener;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -40,11 +47,15 @@ import com.editora.command.KeymapManager;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.LoopbackDownloads;
+import com.editora.maven.ArchetypeCatalog;
 import com.editora.maven.ArchetypeCatalogCache;
+import com.editora.maven.ArchetypeDescriptor;
 import com.editora.maven.GeneratedProject;
 import com.editora.maven.MavenArchetype;
 import com.editora.maven.MavenProjectExtras;
 import com.editora.maven.MavenProjectSpec;
+import com.editora.perf.OffFx;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -311,7 +322,7 @@ class MavenProjectFlowFxTest {
         try (Rig rig = new Rig(dir)) {
             FxTestSupport.runOnFx(() -> rig.coordinator.newProject(dir));
             List<MavenArchetype> rows = rig.pickerItems();
-            List<MavenArchetype> curated = com.editora.maven.ArchetypeCatalog.curated();
+            List<MavenArchetype> curated = ArchetypeCatalog.curated();
             assertFalse(curated.isEmpty());
             assertEquals(curated, rows.subList(0, curated.size()));
             assertEquals(curated.size() + 2, rows.size());
@@ -423,7 +434,7 @@ class MavenProjectFlowFxTest {
             Files.writeString(dir.resolve("taken").resolve("demo-app").resolve("README"), "x");
             FxTestSupport.runOnFx(() -> location.setText(dir.resolve("taken").toString() + "/"));
             // The folder is looked at off the FX thread (PERF-01): the form refuses it when the answer lands.
-            OnFx.holdsWithin(create::isDisabled, java.time.Duration.ofSeconds(10));
+            OnFx.holdsWithin(create::isDisabled, Duration.ofSeconds(10));
             assertTrue(FxTestSupport.callOnFx(create::isDisabled));
             assertEquals(tr("dialog.mavenProject.exists", dir.resolve("taken").resolve("demo-app")), rig.hint(card));
             FxTestSupport.runOnFx(create::fire);
@@ -442,11 +453,7 @@ class MavenProjectFlowFxTest {
             List<String> majors = FxTestSupport.callOnFx(() -> List.copyOf(release.getItems()));
             assertTrue(majors.contains(String.valueOf(Runtime.version().feature())), majors.toString());
             List<Integer> asNumbers = majors.stream().map(Integer::valueOf).toList();
-            assertEquals(
-                    asNumbers.stream()
-                            .sorted(java.util.Comparator.reverseOrder())
-                            .toList(),
-                    asNumbers);
+            assertEquals(asNumbers.stream().sorted(Comparator.reverseOrder()).toList(), asNumbers);
             FxTestSupport.runOnFx(() -> {
                 advanced.setExpanded(false);
                 advanced.setExpanded(true); // opened again: not filled twice
@@ -513,16 +520,16 @@ class MavenProjectFlowFxTest {
             Path projectDir = dir.resolve("demo-app");
 
             List<Runnable> held = new CopyOnWriteArrayList<>();
-            com.editora.perf.OffFx.runnerForTest((n, task) -> held.add(task));
+            OffFx.runnerForTest((n, task) -> held.add(task));
             try {
                 FxTestSupport.runOnFx(() -> name.setText("demo-app"));
                 assertTrue(FxTestSupport.callOnFx(create::isDisabled), "not usable while the folder is unknown");
                 assertEquals(tr("dialog.mavenProject.checking", projectDir), rig.hint(card));
             } finally {
-                com.editora.perf.OffFx.runnerForTest((n, task) -> task.run()); // in place again, as the class runs
+                OffFx.runnerForTest((n, task) -> task.run()); // in place again, as the class runs
             }
             held.forEach(Runnable::run); // the looks land
-            OnFx.holdsWithin(() -> !create.isDisabled(), java.time.Duration.ofSeconds(10));
+            OnFx.holdsWithin(() -> !create.isDisabled(), Duration.ofSeconds(10));
             assertFalse(FxTestSupport.callOnFx(create::isDisabled));
             assertEquals(tr("dialog.mavenProject.willCreate", projectDir), rig.hint(card));
 
@@ -592,10 +599,10 @@ class MavenProjectFlowFxTest {
         try (Rig rig = new Rig(dir)) {
             // javafx-archetype-simple's descriptor (defaults 13 / 0.0.6 / N) plus a property with no default,
             // and quickstart's javaCompilerVersion, which the Java release row feeds.
-            rig.coordinator.setDescriptorsForTest(a -> new com.editora.maven.ArchetypeDescriptor(List.of(
-                    new com.editora.maven.ArchetypeDescriptor.RequiredProperty("javaCompilerVersion", "17"),
-                    new com.editora.maven.ArchetypeDescriptor.RequiredProperty("javafx-version", "13"),
-                    new com.editora.maven.ArchetypeDescriptor.RequiredProperty("companyName", null))));
+            rig.coordinator.setDescriptorsForTest(a -> new ArchetypeDescriptor(List.of(
+                    new ArchetypeDescriptor.RequiredProperty("javaCompilerVersion", "17"),
+                    new ArchetypeDescriptor.RequiredProperty("javafx-version", "13"),
+                    new ArchetypeDescriptor.RequiredProperty("companyName", null))));
             List<List<String>> runs = new CopyOnWriteArrayList<>();
             Path projectDir = dir.resolve("demo");
             FxTestSupport.runOnFx(() -> rig.coordinator.setRunnerForTest((w, argv, listener) -> {
@@ -911,7 +918,7 @@ class MavenProjectFlowFxTest {
             remote.serve(CATALOG_URL, CATALOG);
             rig.coordinator.setHttpClientsForTest(() -> remote.client().get());
             rig.host.settings.setMavenArchetypeCatalogUrl(CATALOG_URL);
-            int curated = com.editora.maven.ArchetypeCatalog.curated().size();
+            int curated = ArchetypeCatalog.curated().size();
 
             FxTestSupport.runOnFx(() -> rig.coordinator.newProject(dir));
             rig.choose(rig.pickerItems().size() - 1); // Load full catalog…
@@ -953,7 +960,7 @@ class MavenProjectFlowFxTest {
                 LoopbackDownloads remote = new LoopbackDownloads()) {
             remote.status(CATALOG_URL, 503);
             rig.coordinator.setHttpClientsForTest(() -> remote.client().get());
-            int curated = com.editora.maven.ArchetypeCatalog.curated().size();
+            int curated = ArchetypeCatalog.curated().size();
 
             // Not https: refused before anything is requested.
             rig.host.settings.setMavenArchetypeCatalogUrl("http://repo.example.test/archetype-catalog.xml");
@@ -1281,8 +1288,8 @@ class MavenProjectFlowFxTest {
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, text);
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -1355,7 +1362,7 @@ class MavenProjectFlowFxTest {
         }
 
         /** The next status message {@code wanted} accepts, waiting for it. */
-        String awaitStatus(java.util.function.Predicate<String> wanted) throws InterruptedException {
+        String awaitStatus(Predicate<String> wanted) throws InterruptedException {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
             while (true) {
                 String status = statuses.poll(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
@@ -1488,7 +1495,7 @@ class MavenProjectFlowFxTest {
                 throw new AssertionError("this test must not launch Maven: " + argv);
             }));
             // Whatever ~/.m2 holds on this machine must not decide what the form shows.
-            coordinator.setDescriptorsForTest(a -> com.editora.maven.ArchetypeDescriptor.NONE);
+            coordinator.setDescriptorsForTest(a -> ArchetypeDescriptor.NONE);
             stage = FxTestSupport.callOnFx(() -> {
                 host.overlay.install(overlayRoot);
                 Stage s = new Stage();
@@ -1499,7 +1506,7 @@ class MavenProjectFlowFxTest {
         }
 
         MavenArchetype quickstart() {
-            return com.editora.maven.ArchetypeCatalog.curated().stream()
+            return ArchetypeCatalog.curated().stream()
                     .filter(a -> a.artifactId().equals("maven-archetype-quickstart"))
                     .findFirst()
                     .orElseThrow();
@@ -1525,7 +1532,7 @@ class MavenProjectFlowFxTest {
         /** The card, once a worker's result has put it up. */
         Node awaitCard() throws Exception {
             BlockingQueue<Boolean> shown = new LinkedBlockingQueue<>();
-            javafx.beans.value.ChangeListener<Boolean> listener = (obs, was, now) -> {
+            ChangeListener<Boolean> listener = (obs, was, now) -> {
                 if (now) {
                     shown.add(Boolean.TRUE);
                 }
@@ -1568,7 +1575,7 @@ class MavenProjectFlowFxTest {
                     list.scrollTo(at);
                     overlayRoot.applyCss();
                     overlayRoot.layout();
-                    java.util.TreeMap<Integer, String> rows = new java.util.TreeMap<>();
+                    TreeMap<Integer, String> rows = new TreeMap<>();
                     for (Node n : list.lookupAll(".list-cell")) {
                         ListCell<?> cell = (ListCell<?>) n;
                         if (!cell.isEmpty() && cell.getGraphic() != null) {
@@ -1594,7 +1601,7 @@ class MavenProjectFlowFxTest {
             });
         }
 
-        void chooseArchetype(java.util.function.Predicate<MavenArchetype> wanted) throws Exception {
+        void chooseArchetype(Predicate<MavenArchetype> wanted) throws Exception {
             List<MavenArchetype> items = pickerItems();
             for (int i = 0; i < items.size(); i++) {
                 if (wanted.test(items.get(i))) {
@@ -1676,7 +1683,7 @@ class MavenProjectFlowFxTest {
             return FxTestSupport.callOnFx(() -> {
                 BuildToolPanel console = consolePanel();
                 FxTestSupport.invoke(FxTestSupport.field(console, "appender"), "flush");
-                org.fxmisc.richtext.CodeArea area = FxTestSupport.field(console, "output");
+                CodeArea area = FxTestSupport.field(console, "output");
                 return area.getText();
             });
         }

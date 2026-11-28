@@ -1,11 +1,22 @@
 package com.editora.config;
 
+import java.io.IOException;
+import java.nio.file.FileSystems;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import javafx.application.Platform;
+
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -30,7 +41,7 @@ public final class PathKeys {
      * the home folder there.
      */
     public static @Nullable Path resolveUserInputOn(String input, @Nullable Path baseDir, @Nullable String userHome) {
-        if (baseDir == null || baseDir.getFileSystem() == java.nio.file.FileSystems.getDefault()) {
+        if (baseDir == null || baseDir.getFileSystem() == FileSystems.getDefault()) {
             return resolveUserInput(input, baseDir, userHome);
         }
         if (input == null || input.isBlank()) {
@@ -46,7 +57,7 @@ public final class PathKeys {
         try {
             Path p = baseDir.getFileSystem().getPath(s);
             return (p.isAbsolute() ? p : baseDir.resolve(p)).normalize();
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return null;
         }
     }
@@ -74,7 +85,7 @@ public final class PathKeys {
                 p = (baseDir == null ? Path.of("").toAbsolutePath() : baseDir).resolve(p);
             }
             return p.normalize();
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return null;
         }
     }
@@ -82,7 +93,7 @@ public final class PathKeys {
     /**
      * Bound on the canonical-path cache (entries are a string key + a Path — a few hundred bytes each, so about 3 MB
      * when full). Above the files of a large project: a workspace build publishes problems for every file, and with
-     * 2048 the cache evicted each file before its next publish asked for it again (perf review 2026-11-23 L1).
+     * 2048 the cache evicted each file before its next publish asked for it again.
      */
     private static final int CANONICAL_CACHE_MAX = 8192;
 
@@ -95,7 +106,7 @@ public final class PathKeys {
      * {@link #invalidateCanonicalCache}); only <em>successful</em> resolutions are cached — see below.
      */
     private static final Map<String, Path> CANONICAL_CACHE =
-            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(256, 0.75f, true) {
+            Collections.synchronizedMap(new LinkedHashMap<>(256, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<String, Path> eldest) {
                     return size() > CANONICAL_CACHE_MAX;
@@ -150,15 +161,15 @@ public final class PathKeys {
     }
 
     /** What was resolved before the last {@link #invalidateCanonicalCache}: the FX thread's answer meanwhile. */
-    private static final Map<String, Path> STALE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, Path> STALE = new ConcurrentHashMap<>();
 
-    private static final java.util.Set<String> RESOLVING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<String> RESOLVING = ConcurrentHashMap.newKeySet();
 
     private static void resolveBehind(String cacheKey, Path p) {
         if (!RESOLVING.add(cacheKey)) {
             return;
         }
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "PathKeys.canonical",
                 () -> {
                     try {
@@ -206,20 +217,20 @@ public final class PathKeys {
 
     private static boolean onFx() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
     }
 
     private static Path resolveNow(String cacheKey, Path p) {
-        com.editora.perf.BlockingSites.enter("PathKeys.canonical");
+        BlockingSites.enter("PathKeys.canonical");
         try {
             Path real = p.toRealPath();
             CANONICAL_CACHE.put(cacheKey, real);
             STALE.remove(cacheKey);
             return real;
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return unresolved(p); // NOT cached — see the javadoc
         }
     }
@@ -231,7 +242,7 @@ public final class PathKeys {
             if (!abs.equals(p)) {
                 try {
                     return abs.toRealPath(); // "missing/../file": not a path the OS resolves, but the file is there
-                } catch (java.io.IOException e) {
+                } catch (IOException e) {
                     // not there either: resolve its folder below
                 }
             }

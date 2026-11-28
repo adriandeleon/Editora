@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -10,10 +11,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.function.Predicate;
 
 import javafx.beans.value.ChangeListener;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Label;
 
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
+import com.editora.git.GitWorktrees;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -62,7 +65,7 @@ class GitBranchSafetyFxTest {
             CountDownLatch answered = OverlayTestKit.answerDialog(
                     async,
                     pane -> tr("status.git.switchFailed", "docs").equals(pane.getHeaderText()),
-                    javafx.scene.control.ButtonBar.ButtonData.OK_DONE,
+                    ButtonBar.ButtonData.OK_DONE,
                     null);
             FxTestSupport.runOnFx(() -> coordinator(fx).checkoutBranch("docs"));
             async.await(answered, "the refused switch");
@@ -267,7 +270,7 @@ class GitBranchSafetyFxTest {
             FxTestSupport.runOnFx(() -> branches.setWorktreeGone(gone::add));
             Confirm.answerWith(question -> true);
 
-            List<com.editora.git.GitWorktrees.Worktree> trees = new ArrayList<>();
+            List<GitWorktrees.Worktree> trees = new ArrayList<>();
             CountDownLatch listed = new CountDownLatch(1);
             FxTestSupport.runOnFx(() -> coordinator(fx).service().worktrees(repo.root, found -> {
                 trees.addAll(found);
@@ -275,7 +278,7 @@ class GitBranchSafetyFxTest {
             }));
             async.await(listed, "the work trees");
             async.awaitFx(); // the reload after the command, before the window goes
-            com.editora.git.GitWorktrees.Worktree tree = trees.stream()
+            GitWorktrees.Worktree tree = trees.stream()
                     .filter(t -> t.branch().equals("removed"))
                     .findFirst()
                     .orElseThrow();
@@ -286,8 +289,7 @@ class GitBranchSafetyFxTest {
             assertEquals(List.of(removed), gone);
 
             try (var paths = Files.walk(pruned)) {
-                for (Path path :
-                        paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                     Files.delete(path);
                 }
             }

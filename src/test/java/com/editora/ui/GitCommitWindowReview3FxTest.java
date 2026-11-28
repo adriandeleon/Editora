@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.application.Platform;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.CheckBox;
@@ -14,9 +15,11 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.TextArea;
 import javafx.stage.Window;
 
+import com.editora.config.PathKeys;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitConflicts;
 import com.editora.git.GitOperation;
+import com.editora.history.HistoryBlobStore;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -214,7 +217,7 @@ class GitCommitWindowReview3FxTest {
             FxTestSupport.runOnFx(() -> buffer.replaceWholeDocument("typed, not saved\n"));
             w.open(base);
 
-            javafx.application.Platform.runLater(() -> w.git.discardChanges(List.of("ita.txt"), List.of()));
+            Platform.runLater(() -> w.git.discardChanges(List.of("ita.txt"), List.of()));
             assertEquals(
                     tr("dialog.discard.added", "ita.txt") + "\n\n" + tr("dialog.discard.unsavedEditsNamed", "ita.txt"),
                     answerDialog(ButtonBar.ButtonData.OK_DONE));
@@ -242,7 +245,7 @@ class GitCommitWindowReview3FxTest {
             FxTestSupport.runOnFx(() -> buffer.replaceWholeDocument("typed, not saved\n"));
             w.open(base);
 
-            javafx.application.Platform.runLater(() -> w.git.discardChanges(List.of(), List.of("scratch.txt")));
+            Platform.runLater(() -> w.git.discardChanges(List.of(), List.of("scratch.txt")));
             String prompt = answerDialog(ButtonBar.ButtonData.OK_DONE);
             assertTrue(prompt.endsWith(tr("dialog.discard.unsavedEditsNamed", "scratch.txt")), prompt);
 
@@ -268,10 +271,10 @@ class GitCommitWindowReview3FxTest {
 
     /** The texts Local History keeps for {@code file}, in every project bucket. */
     private static List<String> historyBodies(GitFeatureFx w, Path file) {
-        com.editora.history.HistoryBlobStore blobs = FxTestSupport.field(w.fx.shared.historyService(), "blobs");
+        HistoryBlobStore blobs = FxTestSupport.field(w.fx.shared.historyService(), "blobs");
         List<String> out = new ArrayList<>();
         for (var bucket : w.fx.shared.historyByProject().values()) {
-            for (var revision : bucket.getOrDefault(com.editora.config.PathKeys.normalizedKey(file), List.of())) {
+            for (var revision : bucket.getOrDefault(PathKeys.normalizedKey(file), List.of())) {
                 String body = blobs.get(revision.sha256());
                 if (body != null) {
                     out.add(body);

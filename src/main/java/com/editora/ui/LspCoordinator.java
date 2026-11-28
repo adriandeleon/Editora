@@ -1,25 +1,115 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.Reader;
+import java.lang.ref.WeakReference;
+import java.nio.file.CopyOption;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.AbstractMap;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.stage.Window;
+import javafx.util.Duration;
 
+import com.editora.build.BuildTool;
+import com.editora.completion.Completion;
+import com.editora.completion.CompletionResult;
+import com.editora.completion.CompletionSource;
+import com.editora.config.ConfigManager;
 import com.editora.config.PathDisplay;
+import com.editora.config.PathKeys;
+import com.editora.config.ProjectSettings;
+import com.editora.config.Settings;
+import com.editora.dap.JavaSourceRootFix;
+import com.editora.doctor.DoctorProbes;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuTitles;
 import com.editora.editor.UiZoom;
+import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.install.InstallCatalog;
+import com.editora.install.InstallService;
+import com.editora.install.MavenServerInstall;
+import com.editora.install.XmlServerInstall;
+import com.editora.lsp.BashIdeConfig;
+import com.editora.lsp.BashLsp;
+import com.editora.lsp.CodeActionKinds;
+import com.editora.lsp.CompletionMapper;
+import com.editora.lsp.FormattingIndent;
 import com.editora.lsp.InlayHintFilter;
+import com.editora.lsp.JdtlsPaste;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.MavenPomServer;
+import com.editora.lsp.RenamePreview;
+import com.editora.lsp.RootResolver;
+import com.editora.lsp.ServerProgramName;
+import com.editora.lsp.ServerStatusNarrator;
+import com.editora.lsp.StartRefusal;
+import com.editora.lsp.SymbolNode;
+import com.editora.lsp.TypeScriptServer;
+import com.editora.lsp.WorkspaceEditMapper;
+import com.editora.lsp.XmlBundledSchemas;
+import com.editora.lsp.XmlServer;
+import com.editora.lsp.XmlServerSettings;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.Looked;
+import com.editora.perf.OffFx;
+import com.editora.process.ExecTargets;
+import com.editora.run.ProgramArgs;
+import com.editora.run.PythonInterpreters;
+import com.editora.search.SearchEverywhere;
 import com.editora.text.LspDiagnostic;
+import com.editora.text.LspTextEdit;
+import com.editora.text.LspTextEdits;
+import com.editora.text.ShellFiles;
+import com.editora.toolchain.ProjectFiles;
+import com.editora.toolchain.ProjectToolchain;
+import com.editora.vfs.Vfs;
+import org.eclipse.lsp4j.CompletionItem;
+import org.eclipse.lsp4j.DiagnosticSeverity;
+import org.eclipse.lsp4j.MessageType;
+import org.eclipse.lsp4j.Position;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -87,9 +177,9 @@ final class LspCoordinator {
         EditorBuffer bufferForPath(@Nullable Path file);
 
         /** Every live buffer at {@code path}, or below it for a directory, across application windows. */
-        default java.util.List<EditorBuffer> buffersAtOrUnder(Path path) {
+        default List<EditorBuffer> buffersAtOrUnder(Path path) {
             EditorBuffer exact = bufferForPath(path);
-            return exact == null ? java.util.List.of() : java.util.List.of(exact);
+            return exact == null ? List.of() : List.of(exact);
         }
 
         /** Opens {@code file} in a background (non-selected) tab and returns its buffer — how a multi-file
@@ -97,7 +187,7 @@ final class LspCoordinator {
         @Nullable
         EditorBuffer openBackgroundBuffer(Path file);
 
-        default void openBackgroundBufferAsync(Path file, java.util.function.Consumer<@Nullable EditorBuffer> done) {
+        default void openBackgroundBufferAsync(Path file, Consumer<@Nullable EditorBuffer> done) {
             done.accept(openBackgroundBuffer(file));
         }
 
@@ -134,7 +224,7 @@ final class LspCoordinator {
          * it, answering (on the FX thread) whether the edit may go on: false only when history is on and
          * the copy could not be made durable.
          */
-        default void captureBeforeDestruction(Path file, java.util.function.Consumer<Boolean> completion) {
+        default void captureBeforeDestruction(Path file, Consumer<Boolean> completion) {
             completion.accept(true);
         }
 
@@ -170,7 +260,7 @@ final class LspCoordinator {
 
         /** Base dir for per-project jdtls Eclipse workspaces ({@code <configDir>/jdtls-workspaces}). */
         default @Nullable Path jdtlsWorkspaceBase() {
-            com.editora.config.ConfigManager config = config();
+            ConfigManager config = config();
             return config == null ? null : config.getConfigDir().resolve("jdtls-workspaces");
         }
 
@@ -207,31 +297,30 @@ final class LspCoordinator {
         WorkspaceFileOperations SYSTEM = new WorkspaceFileOperations() {
             @Override
             public boolean exists(Path path) {
-                com.editora.perf.BlockingSites.enter("WorkspaceFileOperations.stat");
-                return java.nio.file.Files.exists(path);
+                BlockingSites.enter("WorkspaceFileOperations.stat");
+                return Files.exists(path);
             }
 
             @Override
             public boolean isDirectory(Path path) {
-                com.editora.perf.BlockingSites.enter("WorkspaceFileOperations.stat");
-                return java.nio.file.Files.isDirectory(path);
+                BlockingSites.enter("WorkspaceFileOperations.stat");
+                return Files.isDirectory(path);
             }
 
             @Override
             public boolean isRegularFile(Path path) {
-                return java.nio.file.Files.isRegularFile(path);
+                return Files.isRegularFile(path);
             }
 
             @Override
-            public long size(Path path) throws java.io.IOException {
-                return java.nio.file.Files.size(path);
+            public long size(Path path) throws IOException {
+                return Files.size(path);
             }
 
             @Override
-            public WorkspaceFileIdentity identity(Path path) throws java.io.IOException {
-                com.editora.perf.BlockingSites.enter("WorkspaceFileOperations.stat");
-                var attributes =
-                        java.nio.file.Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class);
+            public WorkspaceFileIdentity identity(Path path) throws IOException {
+                BlockingSites.enter("WorkspaceFileOperations.stat");
+                var attributes = Files.readAttributes(path, BasicFileAttributes.class);
                 return new WorkspaceFileIdentity(
                         attributes.fileKey(),
                         attributes.size(),
@@ -239,40 +328,40 @@ final class LspCoordinator {
             }
 
             @Override
-            public void createDirectories(Path path) throws java.io.IOException {
-                java.nio.file.Files.createDirectories(path);
+            public void createDirectories(Path path) throws IOException {
+                Files.createDirectories(path);
             }
 
             @Override
-            public void createFile(Path path) throws java.io.IOException {
-                java.nio.file.Files.createFile(path);
+            public void createFile(Path path) throws IOException {
+                Files.createFile(path);
             }
 
             @Override
-            public void move(Path from, Path to, java.nio.file.CopyOption... options) throws java.io.IOException {
-                java.nio.file.Files.move(from, to, options);
+            public void move(Path from, Path to, CopyOption... options) throws IOException {
+                Files.move(from, to, options);
             }
 
             @Override
-            public Path createTempFile(Path directory, String prefix, String suffix) throws java.io.IOException {
-                return java.nio.file.Files.createTempFile(directory, prefix, suffix);
+            public Path createTempFile(Path directory, String prefix, String suffix) throws IOException {
+                return Files.createTempFile(directory, prefix, suffix);
             }
 
             @Override
-            public boolean deleteIfExists(Path path) throws java.io.IOException {
-                return java.nio.file.Files.deleteIfExists(path);
+            public boolean deleteIfExists(Path path) throws IOException {
+                return Files.deleteIfExists(path);
             }
 
             @Override
-            public List<Path> list(Path path) throws java.io.IOException {
-                try (var children = java.nio.file.Files.list(path)) {
+            public List<Path> list(Path path) throws IOException {
+                try (var children = Files.list(path)) {
                     return children.toList();
                 }
             }
 
             @Override
-            public List<Path> walk(Path path) throws java.io.IOException {
-                try (var descendants = java.nio.file.Files.walk(path)) {
+            public List<Path> walk(Path path) throws IOException {
+                try (var descendants = Files.walk(path)) {
                     return descendants.toList();
                 }
             }
@@ -284,24 +373,24 @@ final class LspCoordinator {
 
         boolean isRegularFile(Path path);
 
-        long size(Path path) throws java.io.IOException;
+        long size(Path path) throws IOException;
 
         @Nullable
-        WorkspaceFileIdentity identity(Path path) throws java.io.IOException;
+        WorkspaceFileIdentity identity(Path path) throws IOException;
 
-        void createDirectories(Path path) throws java.io.IOException;
+        void createDirectories(Path path) throws IOException;
 
-        void createFile(Path path) throws java.io.IOException;
+        void createFile(Path path) throws IOException;
 
-        void move(Path from, Path to, java.nio.file.CopyOption... options) throws java.io.IOException;
+        void move(Path from, Path to, CopyOption... options) throws IOException;
 
-        Path createTempFile(Path directory, String prefix, String suffix) throws java.io.IOException;
+        Path createTempFile(Path directory, String prefix, String suffix) throws IOException;
 
-        boolean deleteIfExists(Path path) throws java.io.IOException;
+        boolean deleteIfExists(Path path) throws IOException;
 
-        List<Path> list(Path path) throws java.io.IOException;
+        List<Path> list(Path path) throws IOException;
 
-        List<Path> walk(Path path) throws java.io.IOException;
+        List<Path> walk(Path path) throws IOException;
     }
 
     record WorkspaceFileIdentity(Object fileKey, long size, long lastModifiedMillis) {}
@@ -315,8 +404,8 @@ final class LspCoordinator {
     /** The one-time offer to download Java library sources (javadoc and parameter names). */
     private final LibrarySourcesOffer sourcesOffer;
 
-    final HtmlLspAids html; // HTML links, the markup check and colour swatches (HTML review B6, D5, D9)
-    final EslintCoordinator eslint; // a JS/TS project's own ESLint: problems, fixes, Fix All (JS review F)
+    final HtmlLspAids html; // HTML links, the markup check and colour swatches
+    final EslintCoordinator eslint; // a JS/TS project's own ESLint: problems, fixes, Fix All
     final JsFormatCoordinator jsFormat; // its Prettier/Biome for Format Document, and JS/TS actions on save (F)
     /** Definition, references, implementations, hierarchies, workspace symbols and library-source tabs. */
     final LspNavigation navigation;
@@ -336,7 +425,7 @@ final class LspCoordinator {
     /** Diagnostics by file, <b>scoped to open files only</b> (a server publishes project-wide). */
     private final Map<Path, List<LspDiagnostic>> problems = new LinkedHashMap<>();
     /** What each buffer last drew: its faded tags too, which {@link #problems} leaves out (Python 2, C105). */
-    private final Map<EditorBuffer, List<LspDiagnostic>> drawn = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, List<LspDiagnostic>> drawn = new WeakHashMap<>();
 
     /** The Problems / References / Hierarchy panels, each built on its first use (see the accessors). */
     private @Nullable ProblemsPanel problemsPanel;
@@ -346,7 +435,7 @@ final class LspCoordinator {
     private @Nullable Path problemsActiveFile;
 
     /** serverId → whether that server's command was found on this machine (per-server availability). */
-    private final Map<String, Boolean> serverAvailable = new java.util.HashMap<>();
+    private final Map<String, Boolean> serverAvailable = new HashMap<>();
 
     /** Lines of over-scan above/below the viewport when requesting semantic tokens (small scrolls stay covered). */
     private static final int SEMANTIC_WINDOW_PAD = 200;
@@ -462,7 +551,7 @@ final class LspCoordinator {
             }
 
             @Override
-            public javafx.stage.Window window() {
+            public Window window() {
                 return host.window();
             }
 
@@ -509,8 +598,8 @@ final class LspCoordinator {
         };
         this.pythonFormat = new PythonFormatCoordinator(formatHost, host::settings, ops::saveThen);
         this.xmlFormat = new XmlFormatCoordinator(formatHost); // XML without a formatting server (C8)
-        WorkspaceFileOperations files = java.util.Objects.requireNonNull(workspaceFiles, "workspaceFiles");
-        this.workspaceExecutor = java.util.Objects.requireNonNull(workspaceExecutor, "workspaceExecutor");
+        WorkspaceFileOperations files = Objects.requireNonNull(workspaceFiles, "workspaceFiles");
+        this.workspaceExecutor = Objects.requireNonNull(workspaceExecutor, "workspaceExecutor");
         this.workspaceEdits = new LspWorkspaceEdits(
                 host,
                 lspManager,
@@ -544,10 +633,10 @@ final class LspCoordinator {
 
                     @Override
                     public void recordEdit(
-                            com.editora.lsp.WorkspaceEditMapper.Mapped mapped,
-                            java.util.Set<EditorBuffer> touched,
+                            WorkspaceEditMapper.Mapped mapped,
+                            Set<EditorBuffer> touched,
                             Map<EditorBuffer, String> before,
-                            java.util.Set<Path> created) {
+                            Set<Path> created) {
                         LspCoordinator.this.refactoringUndo.recordEdit(mapped, touched, before, created);
                     }
                 },
@@ -583,7 +672,7 @@ final class LspCoordinator {
                 refactoringUndo);
         this.problemsActions = new ProblemsPanel.Actions() {
             @Override
-            public void open(java.nio.file.Path file, int line, int col) {
+            public void open(Path file, int line, int col) {
                 ops.openAndGoto(file, line, col);
             }
 
@@ -602,7 +691,7 @@ final class LspCoordinator {
         lspManager.setOnWatchedFiles(this::rootWatcherChanged);
         lspManager.setOnInstallHold(this::installHold);
         lspManager.setWindowFocused(() -> {
-            javafx.stage.Window w = host.window();
+            Window w = host.window();
             return w != null && w.isFocused();
         });
         lspManager.setOnServerStatus(new LspManager.ServerStatusListener() {
@@ -628,7 +717,7 @@ final class LspCoordinator {
                 root.getFileName() == null ? root : root.getFileName())));
         lspManager.setOnStartFailed(this::onStartFailed);
         lspManager.setOnStartRefused(this::onStartRefused);
-        lspManager.setOnFolderTypeScriptIgnored(nodeTypes::folderTypeScriptIgnored); // said at ready (JS review B109)
+        lspManager.setOnFolderTypeScriptIgnored(nodeTypes::folderTypeScriptIgnored); // said at ready
         lspManager.setOnRequestError(this::onRequestError);
         pomCompletionNotice = new PomServerSupport(
                 host::setStatus,
@@ -653,7 +742,7 @@ final class LspCoordinator {
                 this::applyCodeActionItem);
     }
 
-    /** The XML server's commands and client commands (XML review B15, D6). */
+    /** The XML server's commands and client commands. */
     private final XmlLspActions xml;
 
     XmlLspActions xml() {
@@ -679,10 +768,9 @@ final class LspCoordinator {
      * What servers asked to have re-requested since the last flush: refresh kind → the sessions that asked
      * (the manager's opaque origins, compared by identity). See {@link #refreshRequested}.
      */
-    private final Map<String, java.util.Set<Object>> pendingRefreshes = new java.util.LinkedHashMap<>();
+    private final Map<String, Set<Object>> pendingRefreshes = new LinkedHashMap<>();
 
-    private final javafx.animation.PauseTransition refreshFlush =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(REFRESH_COALESCE_MILLIS));
+    private final PauseTransition refreshFlush = new PauseTransition(Duration.millis(REFRESH_COALESCE_MILLIS));
 
     /** Window over which a server's {@code workspace/…/refresh} requests are folded into one re-request. */
     static final int REFRESH_COALESCE_MILLIS = 100;
@@ -700,9 +788,9 @@ final class LspCoordinator {
      */
     private void refreshRequested(String kind, Object origin) {
         pendingRefreshes
-                .computeIfAbsent(kind, k -> java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()))
+                .computeIfAbsent(kind, k -> Collections.newSetFromMap(new IdentityHashMap<>()))
                 .add(origin);
-        if (refreshFlush.getStatus() != javafx.animation.Animation.Status.RUNNING) {
+        if (refreshFlush.getStatus() != Animation.Status.RUNNING) {
             refreshFlush.setOnFinished(e -> flushRefreshes());
             refreshFlush.playFromStart();
         }
@@ -710,9 +798,9 @@ final class LspCoordinator {
 
     /** Re-requests what was asked for, for the documents of the sessions that asked. */
     void flushRefreshes() {
-        Map<String, java.util.Set<Object>> due = new java.util.LinkedHashMap<>(pendingRefreshes);
+        Map<String, Set<Object>> due = new LinkedHashMap<>(pendingRefreshes);
         pendingRefreshes.clear();
-        java.util.Set<Object> capabilityOrigins = due.remove(CAPABILITIES);
+        Set<Object> capabilityOrigins = due.remove(CAPABILITIES);
         EditorBuffer active = host.activeBuffer();
         boolean[] activeGated = {false};
         host.forEachBuffer(buffer -> {
@@ -782,8 +870,7 @@ final class LspCoordinator {
      * Buffers whose semantic tokens or inlay hints went out of date while their tab was hidden: the request
      * was not made (its reply would have been dropped), so it is owed when the tab is next shown.
      */
-    private final java.util.Set<EditorBuffer> refreshWhenShown =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<EditorBuffer> refreshWhenShown = Collections.newSetFromMap(new WeakHashMap<>());
 
     /** Re-applies every managed buffer's gates now — every server, not coalesced (the typing probe's hook). */
     private void refreshCapabilityGates() {
@@ -799,7 +886,7 @@ final class LspCoordinator {
     }
 
     /** Folder-without-build-file source roots jdtls has been told about (C6): asked once each. */
-    private final java.util.Set<Path> correctedSourceRoots = new java.util.HashSet<>();
+    private final Set<Path> correctedSourceRoots = new HashSet<>();
 
     /** The build files that make a folder a project jdtls imports properly (no invisible-project guess). */
     private static final List<String> JAVA_BUILD_FILES =
@@ -807,7 +894,7 @@ final class LspCoordinator {
 
     /**
      * A Java file in a folder with no build file: jdtls guessed its source folder from where the file is, and
-     * the declared package says otherwise, so every file was red (Java review C6). Runs when the file is opened
+     * the declared package says otherwise, so every file was red. Runs when the file is opened
      * (the requests wait for the server) and again when the server's capabilities arrive or it says the import is
      * done; {@link com.editora.dap.JavaSourceRootFix} does the telling, the same correction a Debug launch makes.
      */
@@ -815,7 +902,7 @@ final class LspCoordinator {
         if (!LspServerRegistry.JAVA_SERVER_ID.equals(lspManager.managedServerId(path))
                 || path.getFileName() == null
                 || !path.getFileName().toString().endsWith(".java")
-                || !com.editora.process.ExecTargets.runsHere(path)) {
+                || !ExecTargets.runsHere(path)) {
             return;
         }
         Path projectRoot = lspRootFor(buffer, LspServerRegistry.JAVA_SERVER_ID);
@@ -825,14 +912,14 @@ final class LspCoordinator {
         // The package line is scanned from the buffer's text and, for a Maven or Gradle project (jdtls reads its
         // source folders from the build), the build files looked at: both off the FX thread (PERF-01, Pauta 6.2.0).
         String text = buffer.text(); // an immutable snapshot
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "LspCoordinator.correctPlainFolderSourceRoot",
                 () -> {
-                    String pkg = com.editora.dap.JavaSourceRootFix.declaredPackage(text);
-                    Path root = com.editora.dap.JavaSourceRootFix.sourceRoot(path, pkg);
+                    String pkg = JavaSourceRootFix.declaredPackage(text);
+                    Path root = JavaSourceRootFix.sourceRoot(path, pkg);
                     return root == null || hasJavaBuildFile(projectRoot)
                             ? null
-                            : new java.util.AbstractMap.SimpleImmutableEntry<>(pkg, root);
+                            : new AbstractMap.SimpleImmutableEntry<>(pkg, root);
                 },
                 looked -> {
                     var found = looked.value();
@@ -844,12 +931,12 @@ final class LspCoordinator {
     }
 
     private void correctSourceRoot(EditorBuffer buffer, Path path, String pkg, Path root) {
-        com.editora.dap.JavaSourceRootFix.correct(lspManager, path, pkg, () -> !buffer.isDisposed(), fixed -> {
+        JavaSourceRootFix.correct(lspManager, path, pkg, () -> !buffer.isDisposed(), fixed -> {
             if (fixed) {
                 correctedSourceRoots.add(root);
                 // jdtls keeps a file it has open bound to the source folder it was opened under: reopened, each
                 // one in the corrected folder is read there, instead of staying red until its tab is reopened
-                // (re-review C6).
+                // .
                 host.forEachBuffer(open -> {
                     Path p = lspPath(open);
                     if (p != null && p.startsWith(root) && lspManager.isManaged(p) && !open.isDisposed()) {
@@ -904,18 +991,18 @@ final class LspCoordinator {
     /** The sliding window over which crashes are counted toward {@link #MAX_AUTO_RESTARTS} (5 min — wide
      *  enough that even a 60 s initialize-timeout loop is caught, narrow enough that a one-off crash an
      *  hour later restarts again). */
-    private static final long CRASH_WINDOW_NANOS = java.util.concurrent.TimeUnit.MINUTES.toNanos(5);
+    private static final long CRASH_WINDOW_NANOS = TimeUnit.MINUTES.toNanos(5);
 
     /** (serverId + root) → recent crash timestamps (nanoTime), pruned to the window on each crash. */
-    private final Map<String, java.util.ArrayDeque<Long>> recentCrashes = new java.util.HashMap<>();
+    private final Map<String, ArrayDeque<Long>> recentCrashes = new HashMap<>();
 
     /**
      * (serverId + root) keys that are not started again by opening or showing a tab: the server crash-looped,
      * refused initialize, or has no TypeScript it may run. Before this, every tab open forked (and lost) the
-     * server again (Node review E5). Cleared by Restart Language Servers, a settings apply (an install or a
+     * server again. Cleared by Restart Language Servers, a settings apply (an install or a
      * trust decision goes through one), and a remote host reconnecting.
      */
-    private final java.util.Set<String> startBlocked = new java.util.HashSet<>();
+    private final Set<String> startBlocked = new HashSet<>();
 
     /** Whether opening a tab may start {@code serverId} on {@code root}. Package-visible for tests. */
     boolean startAllowed(String serverId, @Nullable Path root) {
@@ -934,7 +1021,7 @@ final class LspCoordinator {
      * (server, root) so a crash-looping server isn't re-forked forever.
      */
     private void onSessionCrashed(String serverId, Path root) {
-        if (root != null && com.editora.vfs.Vfs.isRemote(root)) {
+        if (root != null && Vfs.isRemote(root)) {
             // A server on another host also dies when the connection does, and the connection's own
             // listener may hear about it a moment after the server's channel closed: let it settle first.
             afterRemoteCrashSettles.accept(() -> remoteSessionEnded(serverId, root));
@@ -944,8 +1031,8 @@ final class LspCoordinator {
     }
 
     /** Runs a task once a remote server's death has had a moment to show up as a lost connection. */
-    java.util.function.Consumer<Runnable> afterRemoteCrashSettles = task -> {
-        javafx.animation.PauseTransition settle = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(1));
+    Consumer<Runnable> afterRemoteCrashSettles = task -> {
+        PauseTransition settle = new PauseTransition(Duration.seconds(1));
         settle.setOnFinished(e -> task.run());
         settle.play();
     };
@@ -1003,9 +1090,7 @@ final class LspCoordinator {
     private void resyncRemoteBuffers(String authority) {
         host.forEachBuffer(b -> {
             Path p = lspPath(b);
-            if (p != null
-                    && com.editora.vfs.Vfs.isRemote(p)
-                    && (authority == null || authority.equals(com.editora.vfs.Vfs.authorityOf(p)))) {
+            if (p != null && Vfs.isRemote(p) && (authority == null || authority.equals(Vfs.authorityOf(p)))) {
                 syncBufferWhenShown(b);
             }
         });
@@ -1018,7 +1103,7 @@ final class LspCoordinator {
         }
         boolean restart = shouldAutoRestart(crashKey(serverId, root), System.nanoTime());
         // What it said before it ever answered (a native build on too old a glibc), shown rather than left in the
-        // Debug Log, and kept for Doctor and the install path while it is given up on (XML review A4).
+        // Debug Log, and kept for Doctor and the install path while it is given up on.
         String reason = lspManager.crashReason(serverId);
         if (!restart) {
             startBlocked.add(crashKey(serverId, root)); // E5: given up — opening another tab must not fork it again
@@ -1047,16 +1132,16 @@ final class LspCoordinator {
      */
     private void sharedServerEnded(String serverId, Path root) {
         if (LspManager.isHeldForInstall(serverId)) {
-            return; // an install stopped it: the files stay paused, and reopen when it is released (fifth review CF1)
+            return; // an install stopped it: the files stay paused, and reopen when it is released
         }
         // the ended server's project problems go too: another window restarted it, and its "The supplied phased
-        // action failed" stayed here after the project imported (seventh review CR3)
+        // action failed" stayed here after the project imported
         clearProjectProblems(root);
         forEachCrashedBuffer(serverId, root, b -> {
             b.setLspActive(false);
             clearDiagnostics(lspPath(b));
             // At once, shown or not: deferred, a background tab's problems left the Problems window until it was
-            // next shown (third review CT9). The server is already starting for the other window.
+            // next shown. The server is already starting for the other window.
             deferredLsp.remove(b);
             syncBuffer(b);
         });
@@ -1067,7 +1152,7 @@ final class LspCoordinator {
      * An install stopped {@code serverId} in every window while its folder is swapped ({@code held}), or is done.
      * Held, this window's documents on it go inactive and the status says why; released, they reopen on a fresh
      * server. The window that ran the install re-applies its tool support first, so this runs after it, and a
-     * document that is already open again is left alone (fourth review CF1).
+     * document that is already open again is left alone.
      */
     private void installHold(String serverId, boolean held) {
         if (!ops.lspFeatureEnabled() || !serverEnabled(serverId)) {
@@ -1098,11 +1183,11 @@ final class LspCoordinator {
 
     /** The crash-history key of one server on one root; a remote root by its URI, which names its host. */
     private static String crashKey(String serverId, @Nullable Path root) {
-        return serverId + " " + (root == null ? "" : com.editora.vfs.Vfs.toStorableString(root));
+        return serverId + " " + (root == null ? "" : Vfs.toStorableString(root));
     }
 
     /** The open buffers the session of {@code serverId} on {@code root} was serving, now unmanaged. */
-    private void forEachCrashedBuffer(String serverId, Path root, java.util.function.Consumer<EditorBuffer> action) {
+    private void forEachCrashedBuffer(String serverId, Path root, Consumer<EditorBuffer> action) {
         if (!ops.lspFeatureEnabled() || !serverEnabled(serverId)) {
             return;
         }
@@ -1123,7 +1208,7 @@ final class LspCoordinator {
 
     /** The per-folder trust record (inherited by subfolders) that also gates project LSP commands. */
     private boolean folderTrusted(Path folder) {
-        com.editora.config.ConfigManager config = ops.config();
+        ConfigManager config = ops.config();
         return config != null && config.getTrustStore().isTrusted(folder);
     }
 
@@ -1152,16 +1237,14 @@ final class LspCoordinator {
      * A server whose command exists is not running, and starting it again would not help: it refused
      * initialize (its own words are shown), or Editora did not start the TypeScript server because there is no
      * TypeScript it may run. Its tabs go inactive, the reason is an error (so it is not lost when the status line
-     * moves on), and opening more tabs does not retry it until something changes (Node review B3, E5).
+     * moves on), and opening more tabs does not retry it until something changes.
      */
-    private void onStartRefused(String serverId, Path root, com.editora.lsp.StartRefusal refusal) {
+    private void onStartRefused(String serverId, Path root, StartRefusal refusal) {
         if (!ops.lspFeatureEnabled() || !serverEnabled(serverId)) {
             return;
         }
         startBlocked.add(crashKey(serverId, root));
-        noTypeScript.put(
-                crashKey(serverId, root),
-                refusal.kind() == com.editora.lsp.StartRefusal.Kind.NO_TYPESCRIPT ? refusal : null);
+        noTypeScript.put(crashKey(serverId, root), refusal.kind() == StartRefusal.Kind.NO_TYPESCRIPT ? refusal : null);
         host.forEachBuffer(b -> {
             Path p = lspPath(b);
             if (p != null
@@ -1174,35 +1257,35 @@ final class LspCoordinator {
         });
         ops.setLspLoading(false);
         // the server's own name ("jdtls needs Java 25"), not the language's ("Java needs Java 25"); said again on the
-        // next pulse too, as the file's own "Opened …" status landed over it (seventh review DR3)
+        // next pulse too, as the file's own "Opened …" status landed over it
         String said = LspStartMessages.refused(
-                refusal.kind() == com.editora.lsp.StartRefusal.Kind.NO_JAVA_FOR_SERVER
+                refusal.kind() == StartRefusal.Kind.NO_JAVA_FOR_SERVER
                         ? serverProgram(serverId)
                         : serverLabel(serverId),
                 refusal,
                 ops.lspProjectRoot() != null);
-        if (refusal.kind() == com.editora.lsp.StartRefusal.Kind.XML_LOADS_MAVEN) {
-            refusedServers.put(serverId, said); // Doctor and Settings say so too, not "found" and "OK" (review 4, A32)
+        if (refusal.kind() == StartRefusal.Kind.XML_LOADS_MAVEN) {
+            refusedServers.put(serverId, said); // Doctor and Settings say so too, not "found" and "OK"
         }
         host.setError(said);
         Platform.runLater(() -> host.setError(said));
         updateStatusBar();
-        ops.onDetectionSettled(); // NO_TYPESCRIPT: the install banner offers Editora's own TypeScript (JS review B113)
+        ops.onDetectionSettled(); // NO_TYPESCRIPT: the install banner offers Editora's own TypeScript
     }
 
     /** By {@link #crashKey}: the TypeScript server's NO_TYPESCRIPT refusal, valid while its key is start-blocked. */
-    private final Map<String, com.editora.lsp.@Nullable StartRefusal> noTypeScript = new java.util.HashMap<>();
+    private final Map<String, com.editora.lsp.@Nullable StartRefusal> noTypeScript = new HashMap<>();
 
-    /** The NO_TYPESCRIPT refusal holding back {@code b}'s TypeScript server, or null (JS review B113). */
+    /** The NO_TYPESCRIPT refusal holding back {@code b}'s TypeScript server, or null. */
     com.editora.lsp.@Nullable StartRefusal noTypeScriptFor(EditorBuffer b) {
-        String id = com.editora.lsp.TypeScriptServer.SERVER_ID, key = crashKey(id, lspRootFor(b, id));
+        String id = TypeScriptServer.SERVER_ID, key = crashKey(id, lspRootFor(b, id));
         return lspPath(b) != null && id.equals(serverIdForBuffer(b)) && startBlocked.contains(key)
                 ? noTypeScript.get(key)
                 : null;
     }
 
     /** Servers Editora would not start with their command (the lemminx-maven guard), by id → what the status said. */
-    private final Map<String, String> refusedServers = new java.util.HashMap<>();
+    private final Map<String, String> refusedServers = new HashMap<>();
 
     /**
      * A server's start failed: its command could not be run, or a remote host's connection broke while it
@@ -1217,10 +1300,10 @@ final class LspCoordinator {
     }
 
     /** Servers given up on after failing their requests, by id → why (for the Doctor row); see {@link #onRequestError}. */
-    private final Map<String, String> failingServers = new java.util.HashMap<>();
+    private final Map<String, String> failingServers = new HashMap<>();
 
     /**
-     * A server answered a request with a fault inside itself (Maven review C2). The first fault of each method
+     * A server answered a request with a fault inside itself. The first fault of each method
      * is said in the echo area — "lemminx-maven: internal error on hover — see the log" — so a server that
      * fails everything no longer reads as one with nothing to say. The third fault in a row gives the server
      * up the way a crash loop does: it is stopped, not restarted until the settings change or Restart Language
@@ -1255,7 +1338,7 @@ final class LspCoordinator {
     }
 
     /** Servers given up on after crashing at every start, by id → what they said first (see {@link #sessionCrashed}). */
-    private final Map<String, String> crashedServers = new java.util.HashMap<>();
+    private final Map<String, String> crashedServers = new HashMap<>();
 
     /**
      * Why {@code serverId} keeps exiting before it is ready ("version `GLIBC_2.34' not found"), while it is given
@@ -1316,7 +1399,7 @@ final class LspCoordinator {
      *  window holds at most {@link #MAX_AUTO_RESTARTS} crashes, false once the server is crash-looping. */
     private boolean shouldAutoRestart(String key, long nowNanos) {
         return recordCrashAndDecide(
-                recentCrashes.computeIfAbsent(key, k -> new java.util.ArrayDeque<>()),
+                recentCrashes.computeIfAbsent(key, k -> new ArrayDeque<>()),
                 nowNanos,
                 CRASH_WINDOW_NANOS,
                 MAX_AUTO_RESTARTS);
@@ -1324,8 +1407,7 @@ final class LspCoordinator {
 
     /** Pure sliding-window decision behind {@link #shouldAutoRestart}: prunes {@code times} to the window,
      *  records {@code nowNanos}, and allows the restart while the window holds ≤ {@code maxRestarts} crashes. */
-    static boolean recordCrashAndDecide(
-            java.util.ArrayDeque<Long> times, long nowNanos, long windowNanos, int maxRestarts) {
+    static boolean recordCrashAndDecide(ArrayDeque<Long> times, long nowNanos, long windowNanos, int maxRestarts) {
         while (!times.isEmpty() && nowNanos - times.peekFirst() > windowNanos) {
             times.removeFirst();
         }
@@ -1363,9 +1445,9 @@ final class LspCoordinator {
     /**
      * The open Java files jdtls calls "a non-project file" though they are in a source folder of a project with a
      * build file, and its message, by project: a pom.xml that does not parse when jdtls first imports it is skipped
-     * with a ProjectStatus of OK, and every file is then checked for syntax only (tenth review CO2).
+     * with a ProjectStatus of OK, and every file is then checked for syntax only.
      */
-    private final Map<String, Map<Path, String>> nonProjectFiles = new java.util.HashMap<>();
+    private final Map<String, Map<Path, String>> nonProjectFiles = new HashMap<>();
 
     private void noteNonProjectFile(Path file, List<LspDiagnostic> diagnostics) {
         Path root = file.toString().endsWith(".java") ? lspManager.javaSessionRoot(file) : null;
@@ -1380,7 +1462,7 @@ final class LspCoordinator {
             return;
         }
         // The build folder is looked for off the FX thread (PERF-01, Pauta 6.2.0), once per folder: every typing
-        // pause publishes, and each walked up the tree again (perf review 2026-11-23 L10). The memo answers at once
+        // pause publishes, and each walked up the tree again. The memo answers at once
         // and looks again behind an answer older than a few seconds, so a build file added later is found. The
         // latest publish's answer for the file wins.
         long mine = ++nonProjectLooks;
@@ -1396,14 +1478,14 @@ final class LspCoordinator {
     }
 
     /** The latest build-folder look per file ({@link #noteNonProjectFile}). */
-    private final Map<Path, Long> nonProjectLook = new java.util.HashMap<>();
+    private final Map<Path, Long> nonProjectLook = new HashMap<>();
 
     /** A Java file's server root and folder: what {@link #buildFolder} goes by. */
     private record BuildFolderKey(Path root, Path dir) {}
 
     /** The build folder per root and source folder ({@link #noteNonProjectFile}). */
-    private final com.editora.perf.Looked<BuildFolderKey, Path> buildFolders =
-            new com.editora.perf.Looked<>("LspCoordinator.buildFolder", k -> buildFolderAbove(k.root(), k.dir()));
+    private final Looked<BuildFolderKey, Path> buildFolders =
+            new Looked<>("LspCoordinator.buildFolder", k -> buildFolderAbove(k.root(), k.dir()));
 
     private long nonProjectLooks;
 
@@ -1413,7 +1495,7 @@ final class LspCoordinator {
         }
         String key = importKey(LspServerRegistry.JAVA_SERVER_ID, root);
         String message = JavaImportCheck.nonProjectMessage(diagnostics);
-        Map<Path, String> files = nonProjectFiles.computeIfAbsent(key, k -> new java.util.HashMap<>());
+        Map<Path, String> files = nonProjectFiles.computeIfAbsent(key, k -> new HashMap<>());
         if (message == null) {
             files.remove(file);
         } else {
@@ -1448,18 +1530,16 @@ final class LspCoordinator {
 
     /**
      * Marks {@code folder}'s import failed (a module's in a reactor), said once with the build file's parse error when
-     * it does not parse (eleventh review CM4), else jdtls's {@code message}.
+     * it does not parse, else jdtls's {@code message}.
      */
     private void nonProjectImport(Path folder, String message) {
         if (importFailed.add(importKey(LspServerRegistry.JAVA_SERVER_ID, folder))) {
             // The pom is parsed off the FX thread (PERF-01, Pauta 6.2.0); the failure is said when it lands.
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     "JavaImportCheck.unreadablePom",
-                    () -> java.util.Optional.ofNullable(JavaImportCheck.unreadablePom(folder.resolve("pom.xml"))),
+                    () -> Optional.ofNullable(JavaImportCheck.unreadablePom(folder.resolve("pom.xml"))),
                     parsed -> sayImportFailed(
-                            folder,
-                            message,
-                            parsed.or(java.util.Optional.empty()).orElse(null)));
+                            folder, message, parsed.or(Optional.empty()).orElse(null)));
         }
     }
 
@@ -1475,7 +1555,7 @@ final class LspCoordinator {
                         ? tr("status.lsp.pomUnreadable", pom, pomError.message())
                         : tr("status.lsp.pomUnreadableAt", pom, pomError.message(), pomError.line(), pomError.column());
         if (pomError != null) {
-            java.util.logging.Logger.getLogger(LspCoordinator.class.getName())
+            Logger.getLogger(LspCoordinator.class.getName())
                     .info(folder.resolve("pom.xml") + " does not parse: " + pomError.describe()); // Debug Log
         }
         host.setError(tr(
@@ -1503,11 +1583,11 @@ final class LspCoordinator {
 
     /**
      * A reactor's module whose pom.xml does not parse: jdtls imports the others and leaves its files without a project
-     * or diagnostics, under "Loaded and ready" (eleventh review CO2).
+     * or diagnostics, under "Loaded and ready".
      */
     private void checkModulePoms(Path root) {
         // The poms are read and parsed off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "JavaImportCheck.mavenModules",
                 () -> JavaImportCheck.mavenModules(root).stream()
                         .filter(module -> JavaImportCheck.unreadablePom(module.resolve("pom.xml")) != null)
@@ -1517,7 +1597,7 @@ final class LspCoordinator {
 
     /**
      * Whether the import of {@code folder}, or of a folder above it (its project, the session's root), failed: a build
-     * beside others under one root fails on its own (eleventh review CM2).
+     * beside others under one root fails on its own.
      */
     private boolean importFailedAt(@Nullable Path folder) {
         if (importFailed.contains(importKey(LspServerRegistry.JAVA_SERVER_ID, null))) {
@@ -1533,10 +1613,10 @@ final class LspCoordinator {
 
     /**
      * {@code server}, named with the one folder under {@code root} whose import failed when the root's own did not: a
-     * broken Gradle {@code tools/} in a Maven project is not the whole project's failure (thirteenth review CK5).
+     * broken Gradle {@code tools/} in a Maven project is not the whole project's failure.
      */
     private String failedServerName(String server, @Nullable String serverId, @Nullable Path root) {
-        String prefix = importKey(serverId, root) + java.io.File.separator;
+        String prefix = importKey(serverId, root) + File.separator;
         List<String> under =
                 importFailed.stream().filter(k -> k.startsWith(prefix)).toList();
         if (root == null || under.size() != 1 || importFailed.contains(importKey(serverId, root))) {
@@ -1557,7 +1637,7 @@ final class LspCoordinator {
 
     /** Whether import key {@code key} is a folder under {@code root} that {@code root}'s server imports. */
     private boolean sameSessionUnder(String key, Path root) {
-        String prefix = importKey(LspServerRegistry.JAVA_SERVER_ID, root) + java.io.File.separator;
+        String prefix = importKey(LspServerRegistry.JAVA_SERVER_ID, root) + File.separator;
         if (!key.startsWith(prefix)) {
             return false;
         }
@@ -1570,7 +1650,7 @@ final class LspCoordinator {
     }
 
     /** Project-level problems already said in the status line, by folder and message. */
-    private final java.util.Set<String> announcedProjectProblems = new java.util.HashSet<>();
+    private final Set<String> announcedProjectProblems = new HashSet<>();
 
     /** Diagnostics callback from the manager (already on the FX thread): store + paint + refresh Problems. */
     void onDiagnostics(Path file, List<LspDiagnostic> diagnostics) {
@@ -1580,7 +1660,7 @@ final class LspCoordinator {
         ops.setLspLoading(false); // diagnostics flowing ⇒ the server is up; stop the loading bar
         if (file != null && libraryOrigins.containsKey(file.toAbsolutePath().normalize())) {
             // A library file read through the project's server: its "errors" (the stdlib type-checked under the
-            // project's rules) are not the user's problems — VS Code shows none for them either (review B4).
+            // project's rules) are not the user's problems — VS Code shows none for them either.
             diagnostics = List.of();
         }
         // A language server publishes diagnostics project-wide (jdtls especially), but we only surface
@@ -1596,7 +1676,7 @@ final class LspCoordinator {
             String blocked = xmlNotices.onDiagnostics(diagnostics, () -> xmlTrust.downloadsOffStatus(buffer)); // C25
             if (blocked != null) {
                 // After the opening's own lines ("Opened …", the server's ready line), which replaced it at once.
-                var later = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(2));
+                var later = new PauseTransition(Duration.seconds(2));
                 later.setOnFinished(e -> host.setStatus(blocked));
                 later.play();
             }
@@ -1609,7 +1689,7 @@ final class LspCoordinator {
         // is the only way a workspace build's results are worth anything: with jdtls autobuild off, an error
         // in a file you never opened is invisible until you open it.
         // Faded/struck tags (unused, deprecated) are drawn, not listed: one file's unused names would otherwise
-        // outnumber its real problems (review B3).
+        // outnumber its real problems.
         List<LspDiagnostic> listed = diagnostics.stream().anyMatch(LspDiagnostic::tagOnlyHint)
                 ? diagnostics.stream().filter(d -> !d.tagOnlyHint()).toList()
                 : diagnostics;
@@ -1617,7 +1697,7 @@ final class LspCoordinator {
             listed = List.of(); // an untitled buffer has no file a Problems row could open
         }
         // Problems of a project rather than a file arrive on its folder (jdtls: the expected JDK is missing, the
-        // compliance level does not match). Listed in either scope, and said once (Java review C19).
+        // compliance level does not match). Listed in either scope, and said once.
         boolean projectLevel = buffer == null && LspManager.projectLevel(file);
         if (projectLevel) {
             for (LspDiagnostic d : listed) {
@@ -1630,14 +1710,14 @@ final class LspCoordinator {
                             project == null ? PathDisplay.fileName(file) : PathDisplay.fileName(project),
                             d.message());
                     // in a window that joins later the replayed diagnostic comes before the replayed import line:
-                    // the server's logged error says the import failed already (tenth review CP3)
+                    // the server's logged error says the import failed already
                     boolean failedImport = project != null
                             && (importFailedAt(project)
                                     || lspManager.lastServerError(LspServerRegistry.JAVA_SERVER_ID, project) != null);
                     if (d.severity() == LspDiagnostic.Severity.ERROR && !failedImport) {
                         host.setError(text);
                     } else {
-                        host.setStatus(text); // the import's own error already said it (ninth review CP3)
+                        host.setStatus(text); // the import's own error already said it
                     }
                     break;
                 }
@@ -1652,7 +1732,7 @@ final class LspCoordinator {
         if (projectLevel) {
             modelError(file, diagnostics);
             // The project's error comes after jdtls said the import failed: say the reason again in its words
-            // ("Could not find method …", not the Gradle wrapper's "Could not fetch model") (third review CT7).
+            // ("Could not find method …", not the Gradle wrapper's "Could not fetch model").
             Path project = LspManager.isFolder(file) ? file : file.getParent();
             JavaImportCheck.Reason why = project == null ? null : JavaImportCheck.projectReason(problems, project);
             String reason = why == null ? null : why.line();
@@ -1709,7 +1789,7 @@ final class LspCoordinator {
         EditorBuffer b = host.activeBuffer();
         Path path = b == null ? null : lspPath(b);
         if (path != null && "python".equals(lspManager.managedServerId(path))) {
-            setProjectWideProblems(true); // Pyright then checks every file (Python review 2, E101)
+            setProjectWideProblems(true); // Pyright then checks every file
             host.setStatus(tr("status.lsp.pythonWholeProject"));
             return;
         }
@@ -1722,7 +1802,7 @@ final class LspCoordinator {
         host.setStatus(tr("status.lsp.buildingWorkspace"));
         lspManager.refreshProjectDiagnostics(path, outcome -> {
             ops.setLspLoading(false);
-            // "Project built" over a build with errors read as success (Java review C15).
+            // "Project built" over a build with errors read as success.
             switch (outcome) {
                 case SUCCEEDED -> host.setStatus(tr("status.lsp.buildWorkspaceDone"));
                 case WITH_ERRORS ->
@@ -1763,10 +1843,10 @@ final class LspCoordinator {
         onProblemsShown.accept(problems);
     }
 
-    /** Told each time the Problems window's diagnostics change: the Project Map marks them (round 2). */
-    private java.util.function.Consumer<Map<Path, List<LspDiagnostic>>> onProblemsShown = shown -> {};
+    /** Told each time the Problems window's diagnostics change: the Project Map marks them. */
+    private Consumer<Map<Path, List<LspDiagnostic>>> onProblemsShown = shown -> {};
 
-    void setOnProblemsShown(java.util.function.Consumer<Map<Path, List<LspDiagnostic>>> listener) {
+    void setOnProblemsShown(Consumer<Map<Path, List<LspDiagnostic>>> listener) {
         onProblemsShown = listener;
         listener.accept(problems);
     }
@@ -1839,11 +1919,8 @@ final class LspCoordinator {
         // Give jdtls a per-project Eclipse workspace under the config dir (it otherwise shares one default
         // workspace and deadlocks on its .lock — the server then never finishes initialize / completion).
         lspManager.setJdtlsWorkspaceBase(ops.jdtlsWorkspaceBase());
-        com.editora.config.ConfigManager config = ops.config();
-        lspManager.setLombokDir(
-                config == null
-                        ? null
-                        : config.getConfigDir().resolve(com.editora.install.InstallCatalog.LOMBOK_SUBPATH));
+        ConfigManager config = ops.config();
+        lspManager.setLombokDir(config == null ? null : config.getConfigDir().resolve(InstallCatalog.LOMBOK_SUBPATH));
         lspManager.setOnLombokMissing(this::offerLombok);
         lspManager.setJavaCleanups(host.settings().getJavaCleanups());
         lspManager.setJavaFilteredTypes(host.settings().getJavaExcludedTypes());
@@ -1897,7 +1974,7 @@ final class LspCoordinator {
             // controls current availability, so neither stripe appears on an ineligible tab.
             ops.enableNavigationWindowsByDefault();
         }
-        boolean pomServer = com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId);
+        boolean pomServer = LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId);
         host.forEachBuffer(b -> {
             // A pom.xml waits for the Maven server's answer before choosing between it and the XML server.
             if (serverId.equals(serverIdForBuffer(b)) || (pomServer && isPomBuffer(b))) {
@@ -1912,7 +1989,7 @@ final class LspCoordinator {
         Path p = b.getPath();
         return p != null
                 && p.getFileName() != null
-                && com.editora.lsp.LspServerRegistry.isPomFile(p.getFileName().toString());
+                && LspServerRegistry.isPomFile(p.getFileName().toString());
     }
 
     /** Every server's effective launch command: {@link LspServerCommands#commandsForAllServers} with the project overrides
@@ -1980,8 +2057,7 @@ final class LspCoordinator {
      * Buffers whose language server hasn't been started because their tab has never been shown. Weakly keyed
      * so a closed buffer drops out on its own.
      */
-    private final java.util.Set<EditorBuffer> deferredLsp =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<EditorBuffer> deferredLsp = Collections.newSetFromMap(new WeakHashMap<>());
 
     /**
      * Starts a buffer's language server only once its tab is actually shown.
@@ -2038,7 +2114,7 @@ final class LspCoordinator {
         if (file == null || lspManager.isManaged(file)) {
             return;
         }
-        java.nio.file.Path key = ops.canonicalize(file);
+        Path key = ops.canonicalize(file);
         host.forEachBuffer(b -> {
             Path path = lspPath(b);
             if (path != null && key != null && key.equals(ops.canonicalize(path)) && deferredLsp.remove(b)) {
@@ -2108,10 +2184,9 @@ final class LspCoordinator {
      * {@code java=21.0.9-tem}), and which command installs it.
      */
     private void sayMissingTools() {
-        List<com.editora.toolchain.ProjectToolchain.Choice> missing =
-                projectScope.toolchain().missing();
-        List<String> names = new java.util.ArrayList<>();
-        for (com.editora.toolchain.ProjectToolchain.Choice c : missing) {
+        List<ProjectToolchain.Choice> missing = projectScope.toolchain().missing();
+        List<String> names = new ArrayList<>();
+        for (ProjectToolchain.Choice c : missing) {
             names.add(ToolchainCommands.toolName(c.tool()) + " " + c.request().raw() + " (" + c.file() + ")");
         }
         String now = String.join(", ", names);
@@ -2128,7 +2203,7 @@ final class LspCoordinator {
 
     /**
      * The command {@code serverId} runs when the user chose one other than the default (a path, another server),
-     * else null — so a missing custom server is not "fixed" by installing the default one (review B8).
+     * else null — so a missing custom server is not "fixed" by installing the default one.
      */
     @Nullable
     String customServerCommand(@Nullable String serverId) {
@@ -2139,18 +2214,16 @@ final class LspCoordinator {
         if (command == null || command.isBlank()) {
             return null;
         }
-        if ("xml".equals(serverId) && com.editora.install.XmlServerInstall.editorasOwn(command, configDir())) {
-            return null; // what an earlier install wrote: Install replaces it, it is not the user's own (review A6)
+        if ("xml".equals(serverId) && XmlServerInstall.editorasOwn(command, configDir())) {
+            return null; // what an earlier install wrote: Install replaces it, it is not the user's own
         }
-        if (com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)
-                && com.editora.install.MavenServerInstall.editorasOwn(command, configDir())) {
-            return null; // likewise for the pom server's own bundle (review 2, A1)
+        if (LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)
+                && MavenServerInstall.editorasOwn(command, configDir())) {
+            return null; // likewise for the pom server's own bundle
         }
-        String normalized = String.join(" ", com.editora.lsp.LspServerRegistry.tokenize(command));
-        String fallback = com.editora.lsp.LspServerRegistry.defaultCommandFor(serverId);
-        return normalized.equals(String.join(" ", com.editora.lsp.LspServerRegistry.tokenize(fallback)))
-                ? null
-                : command.strip();
+        String normalized = String.join(" ", LspServerRegistry.tokenize(command));
+        String fallback = LspServerRegistry.defaultCommandFor(serverId);
+        return normalized.equals(String.join(" ", LspServerRegistry.tokenize(fallback))) ? null : command.strip();
     }
 
     /** The configured command for a server id (blank ⇒ the server's default). */
@@ -2163,8 +2236,7 @@ final class LspCoordinator {
     private String launchCommand(String serverId) {
         String command = serverCommand(serverId);
         String jdk = host.settings().getMavenJdkHome();
-        if (javafx.application.Platform.isFxApplicationThread()
-                && !LspServerCommands.ownCopyKnown(serverId, command, configDir(), jdk)) {
+        if (Platform.isFxApplicationThread() && !LspServerCommands.ownCopyKnown(serverId, command, configDir(), jdk)) {
             // Not looked at yet (a command typed a moment ago): looked at off the FX thread, and the support
             // applied again when it lands; until then the command as set (PERF-01, Pauta 6.2.0).
             lookAtLaunchCommands();
@@ -2193,11 +2265,11 @@ final class LspCoordinator {
         lookingAtLaunchCommands = true;
         Path dir = configDir();
         String jdk = host.settings().getMavenJdkHome();
-        Map<String, String> commands = new java.util.LinkedHashMap<>();
+        Map<String, String> commands = new LinkedHashMap<>();
         for (String serverId : LspServerCommands.SERVER_IDS) {
             commands.put(serverId, serverCommand(serverId));
         }
-        com.editora.perf.OffFx.run(
+        OffFx.run(
                 "lsp-own-copies",
                 () -> commands.forEach((id, command) -> LspServerCommands.prepareOwnCopy(id, command, dir, jdk)),
                 failure -> {
@@ -2210,7 +2282,7 @@ final class LspCoordinator {
     private boolean lookingAtLaunchCommands;
 
     private @Nullable Path configDir() {
-        com.editora.config.ConfigManager config = ops.config();
+        ConfigManager config = ops.config();
         return config == null ? null : config.getConfigDir();
     }
 
@@ -2235,11 +2307,11 @@ final class LspCoordinator {
      */
     @Nullable
     String projectOverrideNote(String serverId) {
-        com.editora.config.ProjectSettings ps = projectSettings();
+        ProjectSettings ps = projectSettings();
         if (ps.isEmpty()) {
             return null;
         }
-        List<String> parts = new java.util.ArrayList<>();
+        List<String> parts = new ArrayList<>();
         String command = ps.getLspCommands().get(serverId);
         if (command != null && !command.isBlank()) {
             parts.add(tr(
@@ -2286,7 +2358,7 @@ final class LspCoordinator {
     }
 
     private static String buildToolName(String id) {
-        for (com.editora.build.BuildTool tool : com.editora.build.BuildTool.values()) {
+        for (BuildTool tool : BuildTool.values()) {
             if (ProjectScope.toolId(tool).equals(id)) {
                 return tool.displayName();
             }
@@ -2296,10 +2368,9 @@ final class LspCoordinator {
 
     /** What the project file asks for that needs trust (see {@code ProjectSettings.trustRequests}). */
     private List<String> projectTrustRequests() {
-        List<String> requests = new java.util.ArrayList<>(projectSettings()
+        List<String> requests = new ArrayList<>(projectSettings()
                 .trustRequests(id -> LspServerCommands.serverCommand(host.settings(), id), this::globalServerEnabled));
-        requests.addAll(
-                com.editora.lsp.BashIdeConfig.trustRequests(projectSettings().getBashIde()));
+        requests.addAll(BashIdeConfig.trustRequests(projectSettings().getBashIde()));
         projectSettings().valueOverrides().forEach((key, value) -> requests.add(scopeLabel(key) + ": " + value));
         return requests;
     }
@@ -2308,8 +2379,8 @@ final class LspCoordinator {
      * bash-language-server's settings for this window: the user's, the project's {@code bashIde} overrides laid
      * over them (paths and the explainshell endpoint only in a trusted folder).
      */
-    com.editora.lsp.BashIdeConfig bashIdeConfig() {
-        com.editora.config.ConfigManager config = ops.config();
+    BashIdeConfig bashIdeConfig() {
+        ConfigManager config = ops.config();
         return userBashIde(host.settings(), config == null ? null : config.getConfigDir())
                 .withProject(projectSettings().getBashIde(), projectTrusted());
     }
@@ -2318,35 +2389,33 @@ final class LspCoordinator {
      * The user's bash-language-server settings with a blank ShellCheck/shfmt path filled in from the copy Editora
      * installed under {@code configDir} (null = none).
      */
-    static com.editora.lsp.BashIdeConfig userBashIde(com.editora.config.Settings s, @Nullable Path configDir) {
-        return com.editora.lsp.BashIdeConfig.of(s)
+    static BashIdeConfig userBashIde(Settings s, @Nullable Path configDir) {
+        return BashIdeConfig.of(s)
                 .withInstalledTools(
-                        com.editora.install.InstallCatalog.installedToolIfPresent(configDir, "shellcheck"),
-                        com.editora.install.InstallCatalog.installedToolIfPresent(configDir, "shfmt"));
+                        InstallCatalog.installedToolIfPresent(configDir, "shellcheck"),
+                        InstallCatalog.installedToolIfPresent(configDir, "shfmt"));
     }
 
     /** Whether {@code toolId} is switched off (nothing is missing) or its command resolves (a lookup, no process). */
     boolean bashToolFound(String toolId) {
-        return !bashIdeConfig().toolEnabled(toolId)
-                || com.editora.doctor.DoctorProbes.onPath(List.of(bashToolCommand(toolId)));
+        return !bashIdeConfig().toolEnabled(toolId) || DoctorProbes.onPath(List.of(bashToolCommand(toolId)));
     }
 
     /** The command the Bash server runs for {@code toolId} ({@code shellcheck}/{@code shfmt}) in this window. */
     String bashToolCommand(String toolId) {
-        com.editora.lsp.BashIdeConfig c = bashIdeConfig();
+        BashIdeConfig c = bashIdeConfig();
         return "shfmt".equals(toolId) ? c.effectiveShfmt() : c.effectiveShellcheck();
     }
 
     /** What lemminx says that needs saying the Editora way (its symbol-limit notice, a blocked schema download). */
     private final XmlServerNotices xmlNotices = new XmlServerNotices();
 
-    /** Hands the XML servers their settings (Settings → LSP → XML), each folder's trust read again (XML review D3). */
+    /** Hands the XML servers their settings (Settings → LSP → XML), each folder's trust read again. */
     void applyXmlSettings() {
-        com.editora.config.ConfigManager config = ops.config();
+        ConfigManager config = ops.config();
         // The POM XSDs (D12): written by the launch off the FX thread, kept in place on a thread of their own.
-        com.editora.lsp.XmlBundledSchemas.ensureInBackground(config == null ? null : config.getConfigDir());
-        lspManager.setXmlSettings(
-                com.editora.lsp.XmlServerSettings.of(host.settings(), config == null ? null : config.getConfigDir()));
+        XmlBundledSchemas.ensureInBackground(config == null ? null : config.getConfigDir());
+        lspManager.setXmlSettings(XmlServerSettings.of(host.settings(), config == null ? null : config.getConfigDir()));
         XmlOutline.setLimit(host.settings().getXmlSymbolLimit()); // the outline without the server too (C9)
         xmlNotices.reset();
         html.applySettings(projectSettings().getHtml()); // the HTML servers' (B2), ignored project keys said (A107)
@@ -2354,9 +2423,9 @@ final class LspCoordinator {
 
     /** Hands Bash servers their settings: {@link #bashIdeConfig()} in the project, the user's elsewhere (A1). */
     void applyBashIde() {
-        com.editora.config.ConfigManager config = ops.config();
+        ConfigManager config = ops.config();
         var user = userBashIde(host.settings(), config == null ? null : config.getConfigDir());
-        lspManager.setBashIde(com.editora.lsp.BashIdeConfig.perRoot(bashIdeConfig(), user, ops.lspProjectRoot()));
+        lspManager.setBashIde(BashIdeConfig.perRoot(bashIdeConfig(), user, ops.lspProjectRoot()));
         applyTypeScriptConfig();
     }
 
@@ -2368,7 +2437,7 @@ final class LspCoordinator {
         var s = host.settings();
         lspManager.setTypeScriptStart(s.isTypescriptTypeAcquisition(), s.getNodePath());
         lspManager.setTypeScriptSettings(s.isInlayHints(), s.isCodeLens());
-        com.editora.config.ConfigManager config = ops.config();
+        ConfigManager config = ops.config();
         lspManager.setLooseRoot(config == null ? null : config.getConfigDir().resolve(LOOSE_ROOT));
         lspManager.setOwnTypeScriptConfigDir(config == null ? null : config.getConfigDir()); // JS review B101
     }
@@ -2393,15 +2462,14 @@ final class LspCoordinator {
     }
 
     /** Asks before a folder is trusted; a field so a test can answer without a dialog. */
-    java.util.function.BiPredicate<Path, List<String>> trustConfirmer = this::confirmTrustProjectSettings;
+    BiPredicate<Path, List<String>> trustConfirmer = this::confirmTrustProjectSettings;
 
     private boolean confirmTrustProjectSettings(Path root, List<String> requests) {
-        javafx.scene.control.ButtonType trust = new javafx.scene.control.ButtonType(
-                tr("dialog.lsp.trust.accept"), javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
-        javafx.scene.control.ButtonType cancel = Dialogs.cancel();
-        javafx.scene.control.Alert confirm = Dialogs.styled(new javafx.scene.control.Alert(
-                javafx.scene.control.Alert.AlertType.WARNING,
-                TrustPromptText.body(root, requests), // a folder's own TypeScript said as such (JS review B110)
+        ButtonType trust = new ButtonType(tr("dialog.lsp.trust.accept"), ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = Dialogs.cancel();
+        Alert confirm = Dialogs.styled(new Alert(
+                Alert.AlertType.WARNING,
+                TrustPromptText.body(root, requests), // a folder's own TypeScript said as such
                 cancel,
                 trust));
         confirm.initOwner(host.window());
@@ -2420,7 +2488,7 @@ final class LspCoordinator {
      */
     void trustProjectSettings() {
         Path root = ops.lspProjectRoot();
-        com.editora.config.ConfigManager config = ops.config();
+        ConfigManager config = ops.config();
         if (root == null || config == null) {
             host.setStatus(tr("status.trust.noProject"));
             return;
@@ -2430,11 +2498,11 @@ final class LspCoordinator {
         }
         // Where the folder's own TypeScript could be is taken here; it is looked for, and its version read, off the
         // FX thread (PERF-01, Pauta 6.2.0). Then the question.
-        String ts = com.editora.lsp.TypeScriptServer.SERVER_ID;
+        String ts = TypeScriptServer.SERVER_ID;
         boolean tsOn = serverEnabled(ts);
         boolean astroOn = serverEnabled(ASTRO_SERVER_ID);
-        List<Path> tsStarts = new java.util.ArrayList<>();
-        List<Path> astroStarts = new java.util.ArrayList<>();
+        List<Path> tsStarts = new ArrayList<>();
+        List<Path> astroStarts = new ArrayList<>();
         host.forEachBuffer(b -> {
             if (lspPath(b) == null) {
                 return;
@@ -2448,18 +2516,17 @@ final class LspCoordinator {
             }
         });
         trustLooking = true;
-        com.editora.perf.OffFx.then(
-                "trust-look", () -> sdkTrustRequests(root, tsOn, tsStarts, astroOn, astroStarts), found -> {
-                    trustLooking = false;
-                    trustProjectSettings(root, config, found.or(List.of()));
-                });
+        OffFx.then("trust-look", () -> sdkTrustRequests(root, tsOn, tsStarts, astroOn, astroStarts), found -> {
+            trustLooking = false;
+            trustProjectSettings(root, config, found.or(List.of()));
+        });
     }
 
     /** Set while {@link #trustProjectSettings()} looks for the folder's own TypeScript. */
     private boolean trustLooking;
 
-    private void trustProjectSettings(Path root, com.editora.config.ConfigManager config, List<String> sdkRequests) {
-        List<String> requests = new java.util.ArrayList<>(projectTrustRequests());
+    private void trustProjectSettings(Path root, ConfigManager config, List<String> sdkRequests) {
+        List<String> requests = new ArrayList<>(projectTrustRequests());
         requests.addAll(sdkRequests);
         if (requests.isEmpty()) {
             host.setStatus(tr("status.lsp.projectSettingsNothing"));
@@ -2475,8 +2542,8 @@ final class LspCoordinator {
         if (sdkRequests.stream().anyMatch(r -> r.startsWith(ASTRO_SERVER_ID + ": "))) {
             lspManager.shutdownServer(ASTRO_SERVER_ID); // restart it on the SDK the folder may now supply
         }
-        if (sdkRequests.stream().anyMatch(r -> r.startsWith(com.editora.lsp.TypeScriptServer.SERVER_ID + ": "))) {
-            lspManager.shutdownServer(com.editora.lsp.TypeScriptServer.SERVER_ID); // now on the folder's own TypeScript
+        if (sdkRequests.stream().anyMatch(r -> r.startsWith(TypeScriptServer.SERVER_ID + ": "))) {
+            lspManager.shutdownServer(TypeScriptServer.SERVER_ID); // now on the folder's own TypeScript
         }
         // Now trusted: the editor, build and debug values apply too, and what else follows trust (the folder's own
         // .venv, a pom's lemminx-maven, ESLint) switches over here as it does for Workspace: Trust This Folder.
@@ -2491,7 +2558,7 @@ final class LspCoordinator {
     /**
      * What trusting {@code root} hands the TypeScript / JavaScript server and the Astro server besides the project
      * file's commands: the folder's own TypeScript, whose {@code tsserver.js} the one runs and whose JavaScript the
-     * other loads. Untrusted, each runs the TypeScript installed beside itself instead (Node review B2). One {@code
+     * other loads. Untrusted, each runs the TypeScript installed beside itself instead. One {@code
      * "typescript: <tsserver.js>"} or {@code "astro: <sdk dir>"} line per SDK at the project root (for Astro, only
      * in a folder with an Astro config: JS review B110) or at the server root {@code tsStarts} / {@code
      * astroStarts} of an open file, never above the project root. Reads files: off the FX thread, which also reads
@@ -2500,12 +2567,12 @@ final class LspCoordinator {
     static List<String> sdkTrustRequests(
             Path root, boolean tsOn, List<Path> tsStarts, boolean astroOn, List<Path> astroStarts) {
         Path top = root.toAbsolutePath().normalize();
-        java.util.Set<String> found = new java.util.TreeSet<>();
+        Set<String> found = new TreeSet<>();
         if (tsOn) {
-            String id = com.editora.lsp.TypeScriptServer.SERVER_ID;
-            java.util.function.Consumer<Path> look = start -> {
+            String id = TypeScriptServer.SERVER_ID;
+            Consumer<Path> look = start -> {
                 if (start != null && start.toAbsolutePath().normalize().startsWith(top)) {
-                    Path sdk = com.editora.lsp.TypeScriptServer.findTsserver(start, top);
+                    Path sdk = TypeScriptServer.findTsserver(start, top);
                     if (sdk != null) {
                         found.add(id + ": " + sdk);
                     }
@@ -2515,7 +2582,7 @@ final class LspCoordinator {
             tsStarts.forEach(look);
         }
         if (astroOn) {
-            java.util.function.Consumer<Path> look = start -> {
+            Consumer<Path> look = start -> {
                 if (start != null && start.toAbsolutePath().normalize().startsWith(top)) {
                     Path sdk = LspManager.findTypeScriptSdk(start, top);
                     if (sdk != null) {
@@ -2523,7 +2590,7 @@ final class LspCoordinator {
                     }
                 }
             };
-            if (com.editora.lsp.RootResolver.hasAstroConfig(top)) {
+            if (RootResolver.hasAstroConfig(top)) {
                 look.accept(top);
             }
             astroStarts.forEach(look);
@@ -2541,7 +2608,7 @@ final class LspCoordinator {
      * gating for every open buffer — re-reading a file each time would be disk I/O on the FX thread for a
      * value that changes only when someone edits it. {@link #reloadProjectSettings()} drops the cache.
      */
-    com.editora.config.ProjectSettings projectSettings() {
+    ProjectSettings projectSettings() {
         return projectScope.settings();
     }
 
@@ -2554,11 +2621,11 @@ final class LspCoordinator {
         Path root = ops.lspProjectRoot();
         return file != null
                 && root != null
-                && com.editora.vfs.Vfs.isLocal(file)
-                && (com.editora.config.PathKeys.sameNormalized(file, com.editora.config.ProjectSettings.fileFor(root))
-                        || (com.editora.toolchain.ProjectFiles.isProjectFile(file)
+                && Vfs.isLocal(file)
+                && (PathKeys.sameNormalized(file, ProjectSettings.fileFor(root))
+                        || (ProjectFiles.isProjectFile(file)
                                 && file.getParent() != null
-                                && com.editora.config.PathKeys.sameNormalized(file.getParent(), root)));
+                                && PathKeys.sameNormalized(file.getParent(), root)));
     }
 
     /**
@@ -2591,11 +2658,11 @@ final class LspCoordinator {
     private boolean overridesReapplied() {
         workspaceEdits.offerInterruptedEdits(); // a window learns its project late; asks once per root
         Path root = ops.lspProjectRoot();
-        if (java.util.Objects.equals(root, appliedProjectRoot)) {
+        if (Objects.equals(root, appliedProjectRoot)) {
             return false;
         }
         appliedProjectRoot = root;
-        html.applySettings(projectSettings().getHtml()); // at open, its ignored keys said too (HTML review 3 A201)
+        html.applySettings(projectSettings().getHtml()); // at open, its ignored keys said too
         if (projectOverrideSignature().equals(appliedProjectOverrides)) {
             return false;
         }
@@ -2605,8 +2672,8 @@ final class LspCoordinator {
 
     /** What a crashed, refused or blocked server may have lacked; only its change retries them ({@link #applySupport}). */
     private String troubleSignature() {
-        com.editora.config.ConfigManager config = ops.config();
-        return ops.lspFeatureEnabled() + "|" + new java.util.TreeMap<>(effectiveCommands()) + "|"
+        ConfigManager config = ops.config();
+        return ops.lspFeatureEnabled() + "|" + new TreeMap<>(effectiveCommands()) + "|"
                 + host.settings().isTypescriptTypeAcquisition() + "|"
                 + host.settings().getNodePath() + "|"
                 + lspManager.detectionGeneration() + "|" + projectOverrideSignature() + "|"
@@ -2669,12 +2736,12 @@ final class LspCoordinator {
     void afterRootLearned(EditorBuffer b, Runnable then) {
         Path file = lspPath(b);
         if (file != null) {
-            afterRoot.computeIfAbsent(file, k -> new java.util.ArrayList<>()).add(then);
+            afterRoot.computeIfAbsent(file, k -> new ArrayList<>()).add(then);
         }
     }
 
     /** What waits for a file's root ({@link #afterRootLearned}). */
-    private final Map<Path, java.util.List<Runnable>> afterRoot = new java.util.HashMap<>();
+    private final Map<Path, List<Runnable>> afterRoot = new HashMap<>();
 
     /** Folder trust for the lemminx servers: {@code workspace.trustFolder} and its broadcast (E1, C6). */
     XmlFolderTrust xmlTrust() {
@@ -2685,10 +2752,9 @@ final class LspCoordinator {
      * The tokenized launch argv for {@code serverId} — the configured command, blank ⇒ the registry
      * default; empty for a server with neither (an uninstalled {@code maven-pom}). Doctor-screen read.
      */
-    java.util.List<String> serverArgv(String serverId) {
+    List<String> serverArgv(String serverId) {
         String raw = launchCommand(serverId);
-        return com.editora.lsp.LspServerRegistry.commandFor(
-                serverId, raw == null ? java.util.Map.of() : java.util.Map.of(serverId, raw));
+        return LspServerRegistry.commandFor(serverId, raw == null ? Map.of() : Map.of(serverId, raw));
     }
 
     /** Sets a server's per-server enable toggle (mirrors {@link #serverEnabled}). */
@@ -2786,11 +2852,11 @@ final class LspCoordinator {
      * now carry their own column all the way to the renderer, so the order matters only for determinism —
      * placement no longer depends on it.
      */
-    static List<EditorBuffer.InlayHint> toInlayHints(List<com.editora.lsp.LspManager.InlayHintSpan> spans) {
-        List<com.editora.lsp.LspManager.InlayHintSpan> sorted = new java.util.ArrayList<>(spans);
-        sorted.sort(java.util.Comparator.comparingInt(com.editora.lsp.LspManager.InlayHintSpan::line)
-                .thenComparingInt(com.editora.lsp.LspManager.InlayHintSpan::col));
-        List<EditorBuffer.InlayHint> out = new java.util.ArrayList<>(sorted.size());
+    static List<EditorBuffer.InlayHint> toInlayHints(List<LspManager.InlayHintSpan> spans) {
+        List<LspManager.InlayHintSpan> sorted = new ArrayList<>(spans);
+        sorted.sort(Comparator.comparingInt(LspManager.InlayHintSpan::line)
+                .thenComparingInt(LspManager.InlayHintSpan::col));
+        List<EditorBuffer.InlayHint> out = new ArrayList<>(sorted.size());
         for (var s : sorted) {
             out.add(new EditorBuffer.InlayHint(s.line(), s.col(), s.paddedLabel()));
         }
@@ -2806,12 +2872,12 @@ final class LspCoordinator {
     private static final int CODE_LENS_WINDOW_PAD = 30;
 
     /** Longer than the hint cadence: resolving a lens is a reference search on the server. */
-    private final javafx.animation.PauseTransition codeLensSettle = codeLensSettle();
+    private final PauseTransition codeLensSettle = codeLensSettle();
 
-    private java.lang.ref.WeakReference<EditorBuffer> codeLensTarget = new java.lang.ref.WeakReference<>(null);
+    private WeakReference<EditorBuffer> codeLensTarget = new WeakReference<>(null);
 
-    private javafx.animation.PauseTransition codeLensSettle() {
-        var settle = new javafx.animation.PauseTransition(javafx.util.Duration.millis(450));
+    private PauseTransition codeLensSettle() {
+        var settle = new PauseTransition(Duration.millis(450));
         settle.setOnFinished(e -> {
             EditorBuffer target = codeLensTarget.get();
             if (target != null && target == host.activeBuffer()) {
@@ -2831,7 +2897,7 @@ final class LspCoordinator {
             buffer.setCodeLenses(null);
             return;
         }
-        codeLensTarget = new java.lang.ref.WeakReference<>(buffer);
+        codeLensTarget = new WeakReference<>(buffer);
         codeLensSettle.playFromStart();
     }
 
@@ -2855,7 +2921,7 @@ final class LspCoordinator {
             if (buffer != host.activeBuffer() || buffer.docVersion() != version) {
                 return;
             }
-            List<EditorBuffer.CodeLens> lenses = new java.util.ArrayList<>(spans.size());
+            List<EditorBuffer.CodeLens> lenses = new ArrayList<>(spans.size());
             for (LspManager.CodeLensSpan span : spans) {
                 lenses.add(new EditorBuffer.CodeLens(span.line(), span.title(), span));
             }
@@ -2936,7 +3002,7 @@ final class LspCoordinator {
     }
 
     /** The {@link EditorBuffer#semanticGen()} each buffer's displayed semantic tokens were applied at. */
-    private final Map<EditorBuffer, Long> semanticShownGen = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Long> semanticShownGen = new WeakHashMap<>();
 
     /**
      * Whether {@code buffer} already shows the tokens a new request would return: its server only answers
@@ -2957,12 +3023,12 @@ final class LspCoordinator {
     }
 
     /** Scroll-settle for inlay hints while semantic highlighting is off; see {@link #wireBuffer}. */
-    private final javafx.animation.PauseTransition inlayScrollSettle = inlayScrollSettle();
+    private final PauseTransition inlayScrollSettle = inlayScrollSettle();
 
     private @Nullable EditorBuffer inlayScrollTarget;
 
-    private javafx.animation.PauseTransition inlayScrollSettle() {
-        var settle = new javafx.animation.PauseTransition(javafx.util.Duration.millis(250));
+    private PauseTransition inlayScrollSettle() {
+        var settle = new PauseTransition(Duration.millis(250));
         settle.setOnFinished(e -> {
             EditorBuffer target = inlayScrollTarget;
             inlayScrollTarget = null;
@@ -3004,8 +3070,7 @@ final class LspCoordinator {
     }
 
     /** How the Structure panel asks for the outline it let go stale while nothing was showing it. */
-    private final java.util.function.Consumer<EditorBuffer> structureSymbolsWanted =
-            buffer -> requestStructureSymbols(buffer, true);
+    private final Consumer<EditorBuffer> structureSymbolsWanted = buffer -> requestStructureSymbols(buffer, true);
 
     /**
      * @param evenIfHidden ask the server although the Structure window is closed — the panel needs the
@@ -3030,7 +3095,7 @@ final class LspCoordinator {
             long version = buffer.docVersion();
             lspManager.latestDocumentSymbols(path, syms -> {
                 if (buffer == host.activeBuffer()
-                        && java.util.Objects.equals(path, lspPath(buffer))
+                        && Objects.equals(path, lspPath(buffer))
                         && version == buffer.docVersion()) {
                     setStructureSymbols(buffer, syms.isEmpty() ? null : syms);
                 }
@@ -3040,7 +3105,7 @@ final class LspCoordinator {
         }
     }
 
-    private void setStructureSymbols(EditorBuffer buffer, @Nullable List<com.editora.lsp.SymbolNode> symbols) {
+    private void setStructureSymbols(EditorBuffer buffer, @Nullable List<SymbolNode> symbols) {
         StructurePanel panel = ops.structurePanel();
         if (panel != null) {
             panel.setLspSymbols(buffer, symbols);
@@ -3053,22 +3118,22 @@ final class LspCoordinator {
             return;
         }
         int coldBefore = rootColdAsks;
-        // An untitled Python buffer is served under a made-up path; saved, its file takes over (review B14).
+        // An untitled Python buffer is served under a made-up path; saved, its file takes over.
         Path path = ops.lspFeatureEnabled() ? untitledLspPath(buffer) : lspPath(buffer);
         String serverId = serverIdForBuffer(buffer); // pom.xml → maven-pom (when available), else the language's server
         // Where the file's tools run elsewhere (a remote host, a container, WSL) its server runs there too, when
         // that may run commands; astro-ls does not yet.
-        boolean remote = path != null && !com.editora.process.ExecTargets.runsHere(path);
+        boolean remote = path != null && !ExecTargets.runsHere(path);
         boolean eligible = ops.lspFeatureEnabled()
                 && path != null
                 && (!remote || (RemoteExec.runsFor(path) && !remoteUnsupported(serverId)))
                 // A loading shell is empty: its heavy-file flag let Python/Java/XML's line limits through, so they
-                // got an empty didOpen, then a whole-file insert (XML review 2 B1). The load re-syncs it.
+                // got an empty didOpen, then a whole-file insert. The load re-syncs it.
                 && !buffer.isLoading()
                 && !buffer.isLargeFile() // 5+ MB files skip LSP (like highlighting/minimap/git) — see setLspActive
                 // The intermediate large-source tier skips LSP (keeps highlighting) — up to a per-language limit:
-                // Python keeps Pyright to 50,000 lines (review B10).
-                && com.editora.lsp.LspServerRegistry.lspAllowedForSize(
+                // Python keeps Pyright to 50,000 lines.
+                && LspServerRegistry.lspAllowedForSize(
                         buffer.getLanguage(), buffer.isHeavyFile(), LspDocumentFacts.lines(buffer))
                 // While narrowed the area holds only the region, so every position the server sends or
                 // receives is offset — a formatting edit or code action would land in the wrong place and
@@ -3158,7 +3223,7 @@ final class LspCoordinator {
             buffer.setInlayHintsActive(lineAnnotationsOn()); // decoupled from semantic (#681)
             requestInlayHints(buffer); // gated internally on the setting + capability (#681)
             requestFoldingRanges(buffer); // #738 — a no-op until the server reports ready, then refreshed
-            if (com.editora.lsp.TypeScriptServer.SERVER_ID.equals(serverId) && !remote) {
+            if (TypeScriptServer.SERVER_ID.equals(serverId) && !remote) {
                 nodeTypes.opened(
                         buffer.getLanguage(),
                         buffer.text(),
@@ -3170,16 +3235,16 @@ final class LspCoordinator {
             }
         } else {
             buffer.setLspActive(false);
-            buffer.setLspTriggerChars(java.util.Set.of());
+            buffer.setLspTriggerChars(Set.of());
             buffer.setLspFormatAvailable(false);
             buffer.setLspRangeFormatAvailable(false);
-            buffer.setLspOnTypeTriggers(java.util.Set.of()); // #740
+            buffer.setLspOnTypeTriggers(Set.of()); // #740
             buffer.setLspCodeActionsAvailable(false);
             buffer.setLspRenameAvailable(false);
             buffer.setLspImplementationAvailable(false);
             buffer.setLspTypeDefinitionAvailable(false);
-            buffer.setLspFoldingRegions(java.util.List.of()); // back to the heuristic (#738)
-            buffer.setLspSignatureTriggerChars(java.util.Set.of());
+            buffer.setLspFoldingRegions(List.of()); // back to the heuristic (#738)
+            buffer.setLspSignatureTriggerChars(Set.of());
             buffer.clearOccurrenceSpans();
             buffer.setInlayHintsActive(false);
             buffer.setInlayHints(null);
@@ -3199,7 +3264,7 @@ final class LspCoordinator {
         }
     }
 
-    /** The "Node.js APIs have no types" hint, said once per folder where it can be read (B9, JS review B108). */
+    /** The "Node.js APIs have no types" hint, said once per folder where it can be read (B9). */
     private final NodeTypesNotice nodeTypes = new NodeTypesNotice();
 
     /** Workspace root for a buffer under {@code serverId}: active project (if Projects on), else nearest build
@@ -3214,7 +3279,7 @@ final class LspCoordinator {
             Path project = ops.lspProjectRoot(); // an untitled buffer in a project imports from it
             return project != null ? project : file.getParent();
         }
-        if (com.editora.vfs.Vfs.isRemote(file)) {
+        if (Vfs.isRemote(file)) {
             // No marker probing over the network on the FX thread. A file on the project's host belongs to the
             // project's server even outside its folder: a definition in the host's site-packages, module cache
             // or registry is read where the project's server already runs, instead of starting a second server
@@ -3233,9 +3298,9 @@ final class LspCoordinator {
         LspRootMemo.Key key = new LspRootMemo.Key(ops.lspProjectRoot(), file, serverId, lspManager.looseRoot());
 
         // Only a loose Java file reads its package line from the text (an immutable snapshot: no copy here).
-        String head = com.editora.lsp.LspServerRegistry.JAVA_SERVER_ID.equals(serverId) ? buffer.text() : "";
+        String head = LspServerRegistry.JAVA_SERVER_ID.equals(serverId) ? buffer.text() : "";
         Path root = lspRoots.root(key, head);
-        if (root == null && !lspRoots.knows(key) && javafx.application.Platform.isFxApplicationThread()) {
+        if (root == null && !lspRoots.knows(key) && Platform.isFxApplicationThread()) {
             rootColdAsks++;
         }
         return root;
@@ -3249,7 +3314,7 @@ final class LspCoordinator {
 
     /** A root became known for {@code file}: the buffers whose sync waits for it sync now. */
     private void rootLearned(Path file) {
-        java.util.List<Runnable> waiting = afterRoot.remove(file);
+        List<Runnable> waiting = afterRoot.remove(file);
         if (waiting != null) {
             waiting.forEach(Runnable::run);
         }
@@ -3261,8 +3326,7 @@ final class LspCoordinator {
     }
 
     /** Buffers whose sync waits for their server's root ({@link #rootLearned}). */
-    private final java.util.Set<EditorBuffer> waitingForRoot =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<EditorBuffer> waitingForRoot = Collections.newSetFromMap(new WeakHashMap<>());
 
     /** Starts the look for {@code buffer}'s server root, so a later sync or {@link #ensureManaged} finds it. */
     private void warmRoot(EditorBuffer buffer) {
@@ -3280,45 +3344,44 @@ final class LspCoordinator {
         Path file = key.file();
         String serverId = key.serverId();
         Path loose = key.looseRoot();
-        com.editora.perf.BlockingSites.enter("LspCoordinator.lspRootFor");
-        if (com.editora.lsp.LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
+        BlockingSites.enter("LspCoordinator.lspRootFor");
+        if (LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
             JavaProjectRoot.warm(file); // its FX askers (Debug File's menu row, the run gates) answer from memory
         }
-        if (loose != null && com.editora.lsp.XmlServer.isXml(serverId)) {
-            return com.editora.lsp.XmlServer.sharedRoot(projectRoot, file, loose); // one lemminx (A7)
+        if (loose != null && XmlServer.isXml(serverId)) {
+            return XmlServer.sharedRoot(projectRoot, file, loose); // one lemminx (A7)
         }
-        if (loose != null && com.editora.lsp.BashLsp.sharesLooseRoot(serverId, projectRoot, file)) {
+        if (loose != null && BashLsp.sharesLooseRoot(serverId, projectRoot, file)) {
             return loose; // one server for every loose script, wherever it is (TypeScript B7, Bash A9)
         }
-        Path resolved = com.editora.lsp.RootResolver.resolveTiered(
-                projectRoot, file, com.editora.lsp.LspServerRegistry.rootMarkerTiersForServer(serverId));
+        Path resolved =
+                RootResolver.resolveTiered(projectRoot, file, LspServerRegistry.rootMarkerTiersForServer(serverId));
         if (resolved != null && "html".equals(serverId)) {
-            return com.editora.lsp.RootResolver.siteRoot(resolved, file, projectRoot); // `/` links (A6)
+            return RootResolver.siteRoot(resolved, file, projectRoot); // `/` links (A6)
         }
-        if (resolved != null && "python".equals(serverId)) { // a sub-project's own Pyright (Python review 2, B101)
-            return com.editora.lsp.RootResolver.pythonProjectRoot(resolved, file, projectRoot);
+        if (resolved != null && "python".equals(serverId)) { // a sub-project's own Pyright
+            return RootResolver.pythonProjectRoot(resolved, file, projectRoot);
         }
-        if (resolved != null && com.editora.lsp.TypeScriptServer.SERVER_ID.equals(serverId)) {
-            return com.editora.lsp.RootResolver.typeScriptWorkspaceRoot(resolved, projectRoot); // JS B106
+        if (resolved != null && TypeScriptServer.SERVER_ID.equals(serverId)) {
+            return RootResolver.typeScriptWorkspaceRoot(resolved, projectRoot); // JS B106
         }
-        if (resolved != null && com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)) {
+        if (resolved != null && LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)) {
             // A module pom's root is its reactor's: one lemminx-maven JVM per reactor, not per module (C11).
-            return com.editora.lsp.RootResolver.outermostContiguous(resolved, "pom.xml", projectRoot);
+            return RootResolver.outermostContiguous(resolved, "pom.xml", projectRoot);
         }
-        if (com.editora.lsp.LspServerRegistry.JAVA_SERVER_ID.equals(serverId)
-                && com.editora.lsp.RootResolver.isLoose(
-                        projectRoot, file, com.editora.lsp.LspServerRegistry.rootMarkersForServer(serverId))) {
+        if (LspServerRegistry.JAVA_SERVER_ID.equals(serverId)
+                && RootResolver.isLoose(projectRoot, file, LspServerRegistry.rootMarkersForServer(serverId))) {
             // A loose `package demo;` file in …/src/demo is rooted where its package says, not in its own folder,
-            // where jdtls expected the default package and marked every declaration (re-review C6).
-            Path implied = com.editora.dap.JavaSourceRootFix.sourceRoot(
-                    file, com.editora.dap.JavaSourceRootFix.declaredPackage(packageSource(head, file)));
-            if (implied != null && !com.editora.lsp.RootResolver.isBroadRoot(implied)) {
+            // where jdtls expected the default package and marked every declaration.
+            Path implied =
+                    JavaSourceRootFix.sourceRoot(file, JavaSourceRootFix.declaredPackage(packageSource(head, file)));
+            if (implied != null && !RootResolver.isBroadRoot(implied)) {
                 return implied;
             }
         }
-        if (resolved != null && com.editora.lsp.LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
+        if (resolved != null && LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
             // A module's root is its build's: one jdtls per reactor or Gradle build, as a project gets (C10).
-            return com.editora.lsp.RootResolver.javaBuildRoot(resolved, projectRoot);
+            return RootResolver.javaBuildRoot(resolved, projectRoot);
         }
         return resolved;
     }
@@ -3326,29 +3389,29 @@ final class LspCoordinator {
     /**
      * The text to read a file's {@code package} line from: the buffer's, or the start of the file on disk while
      * the buffer is still empty. A file's server is chosen as it opens, before its text has loaded, so the loose
-     * root fix only ever saw an empty buffer outside its own test (third review CT4).
+     * root fix only ever saw an empty buffer outside its own test.
      */
     static String packageSource(String content, Path file) {
         if (!content.isBlank()) {
             return content;
         }
-        try (java.io.Reader in = java.nio.file.Files.newBufferedReader(file)) {
+        try (Reader in = Files.newBufferedReader(file)) {
             char[] head = new char[16 * 1024]; // a package line comes before any code, after the licence header
             int n = in.read(head);
             return n <= 0 ? "" : new String(head, 0, n);
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return content;
         }
     }
 
     /** Library files already put in View mode once (Enable Editing then sticks). */
-    private final java.util.Set<Path> libraryViewModeApplied = new java.util.HashSet<>();
+    private final Set<Path> libraryViewModeApplied = new HashSet<>();
 
     /** The server (and its root) a library file was reached from by navigation. */
     record LibraryOrigin(String serverId, Path root) {}
 
-    /** Library files reached by Go to Definition and friends → the server that sent us there (review B4). */
-    private final Map<Path, LibraryOrigin> libraryOrigins = new java.util.HashMap<>();
+    /** Library files reached by Go to Definition and friends → the server that sent us there. */
+    private final Map<Path, LibraryOrigin> libraryOrigins = new HashMap<>();
 
     /**
      * Remembers that navigation from {@code anchor} led to {@code target} outside both the anchor's server root
@@ -3358,7 +3421,7 @@ final class LspCoordinator {
      * Pyright's own {@code builtins.pyi}, and painted the stdlib red. It also opens in View mode.
      */
     void noteLibraryTarget(@Nullable Path anchor, Path target) {
-        if (anchor == null || target == null || com.editora.vfs.Vfs.isRemote(target)) {
+        if (anchor == null || target == null || Vfs.isRemote(target)) {
             return;
         }
         String serverId = lspManager.managedServerId(anchor);
@@ -3373,7 +3436,7 @@ final class LspCoordinator {
 
     /** {@link com.editora.lsp.RootResolver#isLibraryTarget}. Pure. */
     static boolean isLibraryTarget(Path target, Path serverRoot, @Nullable Path projectRoot) {
-        return com.editora.lsp.RootResolver.isLibraryTarget(target, serverRoot, projectRoot);
+        return RootResolver.isLibraryTarget(target, serverRoot, projectRoot);
     }
 
     /** The origin recorded for {@code file} when the buffer is about to be served by {@code serverId}. */
@@ -3420,12 +3483,12 @@ final class LspCoordinator {
     @Nullable
     String serverIdForBuffer(EditorBuffer b) {
         Path p = b == null ? null : lspPath(b);
-        String base = b == null ? null : com.editora.lsp.LspServerRegistry.serverIdFor(b.getLanguage());
-        String pomServer = com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID;
+        String base = b == null ? null : LspServerRegistry.serverIdFor(b.getLanguage());
+        String pomServer = LspServerRegistry.MAVEN_POM_SERVER_ID;
         String fileName =
                 p == null || p.getFileName() == null ? null : p.getFileName().toString();
         if (fileName != null
-                && com.editora.lsp.LspServerRegistry.isPomFile(fileName)
+                && LspServerRegistry.isPomFile(fileName)
                 && serverEnabled(pomServer)
                 && xmlTrust.pomTrusted(b)) { // an untrusted pom stays on plain lemminx (E1)
             Boolean mavenOk = serverAvailable.get(pomServer);
@@ -3433,7 +3496,7 @@ final class LspCoordinator {
                 return null; // not yet probed — don't open on the plain XML server first; wait for the probe
             }
             // A host runs the pom server only with a command of its own (lsp.maven-pom in its tools): the local one
-            // loads this machine's jars (review 2, A5). Without one the host's plain lemminx serves the pom.
+            // loads this machine's jars. Without one the host's plain lemminx serves the pom.
             if (mavenOk && PomServerSupport.pomServerRunsFor(p, serverCommand(pomServer))) {
                 return pomServer;
             }
@@ -3441,7 +3504,7 @@ final class LspCoordinator {
         }
         // zsh startup files (.zshrc, /etc/zsh/zshenv, …) say nothing about being zsh, so bash-language-server would
         // lint them as bash. A *.zsh script stays on it (completion, hover, symbols); its SC1071 is dropped (D2).
-        if ("bash".equals(base) && fileName != null && com.editora.text.ShellFiles.isZshStartupFile(fileName)) {
+        if ("bash".equals(base) && fileName != null && ShellFiles.isZshStartupFile(fileName)) {
             return null;
         }
         return base;
@@ -3450,42 +3513,39 @@ final class LspCoordinator {
     /** The LSP <i>routing</i> language id to pass to {@link com.editora.lsp.LspManager#openDocument} for a
      *  buffer resolved to {@code serverId}: the Maven pseudo id for the pom server, else the buffer's language. */
     private static String routeLanguageId(EditorBuffer buffer, String serverId) {
-        return com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)
-                ? com.editora.lsp.LspServerRegistry.MAVEN_POM_LANGUAGE_ID
+        return LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)
+                ? LspServerRegistry.MAVEN_POM_LANGUAGE_ID
                 : buffer.getLanguage();
     }
 
     /**
      * On the Maven server, drops the {@code ${…}} property items that flood a GAV completion unless the typed
-     * prefix starts with {@code $} (Maven review C19); every other server's results pass through untouched.
+     * prefix starts with {@code $}; every other server's results pass through untouched.
      */
-    private java.util.function.Consumer<com.editora.completion.CompletionResult> pomCompletionFilter(
+    private Consumer<CompletionResult> pomCompletionFilter(
             EditorBuffer buffer,
             int line,
             int column,
             int kind,
             @Nullable String trigger,
-            java.util.function.Consumer<com.editora.completion.CompletionResult> cb) {
+            Consumer<CompletionResult> cb) {
         Path p = lspPath(buffer);
-        if (p == null || !com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID.equals(lspManager.managedServerId(p))) {
+        if (p == null || !LspServerRegistry.MAVEN_POM_SERVER_ID.equals(lspManager.managedServerId(p))) {
             return cb;
         }
         String lineText = line >= 0 && line < buffer.getArea().getParagraphs().size()
                 ? buffer.getArea().getParagraph(line).getText()
                 : "";
-        String prefix = com.editora.lsp.MavenPomServer.elementPrefix(lineText, column);
+        String prefix = MavenPomServer.elementPrefix(lineText, column);
         String coordinate = PomServerSupport.coordinateElement(lineText, column);
         int failuresBefore = pomCompletionNotice.failuresBefore(p); // read as the request goes out (E21)
         return result -> {
-            var items = com.editora.lsp.MavenPomServer.hideEnvironmentValues( // no env values on screen (D31)
-                    com.editora.lsp.MavenPomServer.filterCompletion(
-                            prefix, result.items(), com.editora.completion.Completion::label));
-            var filtered = items == result.items()
-                    ? result
-                    : new com.editora.completion.CompletionResult(items, result.incomplete());
+            var items = MavenPomServer.hideEnvironmentValues( // no env values on screen (D31)
+                    MavenPomServer.filterCompletion(prefix, result.items(), Completion::label));
+            var filtered = items == result.items() ? result : new CompletionResult(items, result.incomplete());
             boolean takenOver = pomCompletionNotice.onCompletion( // a malformed pom empties it: leave it out (E3)
                     coordinate,
-                    items.stream().map(com.editora.completion.Completion::label).toList(),
+                    items.stream().map(Completion::label).toList(),
                     p,
                     failuresBefore,
                     () -> lspManager.completion(
@@ -3507,9 +3567,9 @@ final class LspCoordinator {
 
     /** The accept hook for a completion item: resolve it + apply any additional edits (a TypeScript
      *  auto-import's {@code import} line). Returns null when the item can't carry extra edits. */
-    private @Nullable Runnable autoImportAccept(EditorBuffer buffer, org.eclipse.lsp4j.CompletionItem item) {
-        var serverCommand = com.editora.lsp.CompletionMapper.serverCommandOf(item); // the editor's own run in it (B7)
-        if (!com.editora.lsp.CompletionMapper.mayHaveAdditionalEdits(item) && serverCommand == null) return null;
+    private @Nullable Runnable autoImportAccept(EditorBuffer buffer, CompletionItem item) {
+        var serverCommand = CompletionMapper.serverCommandOf(item); // the editor's own run in it (B7)
+        if (!CompletionMapper.mayHaveAdditionalEdits(item) && serverCommand == null) return null;
         return () -> {
             Path path = lspPath(buffer);
             if (path == null) return;
@@ -3522,7 +3582,7 @@ final class LspCoordinator {
                     lspManager.applyCodeAction(path, (Object) c, applied -> {});
                 }
             };
-            var eager = com.editora.lsp.CompletionMapper.additionalEdits(item);
+            var eager = CompletionMapper.additionalEdits(item);
             if (!eager.isEmpty()) {
                 buffer.applyCompletionAdditionalEdits(eager);
                 command.run();
@@ -3541,7 +3601,7 @@ final class LspCoordinator {
      * B14): an untitled Python buffer got no completion, errors or hover at all, because every request is keyed
      * by a file. The path names nothing on disk; it lives in a per-window folder under the temporary folder.
      */
-    private final Map<EditorBuffer, Path> untitledLspPaths = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Path> untitledLspPaths = new WeakHashMap<>();
 
     private int untitledLspCounter;
 
@@ -3563,7 +3623,7 @@ final class LspCoordinator {
         return path != null && untitledLspPaths.containsValue(path);
     }
 
-    /** An open file's text, as jdtls has it; null when {@code path} is open in no tab (eleventh review BM3). */
+    /** An open file's text, as jdtls has it; null when {@code path} is open in no tab. */
     private @Nullable String openText(Path path) {
         EditorBuffer b = bufferForLspPath(path);
         return b == null ? null : b.getContent();
@@ -3605,10 +3665,10 @@ final class LspCoordinator {
             // there, and syncs again then.
             if (!untitledFolderMaking) {
                 untitledFolderMaking = true;
-                com.editora.perf.OffFx.then(
+                OffFx.then(
                         "LspCoordinator.untitledLspPath",
                         () -> {
-                            Path made = java.nio.file.Files.createTempDirectory("editora-untitled-");
+                            Path made = Files.createTempDirectory("editora-untitled-");
                             made.toFile().deleteOnExit();
                             return made;
                         },
@@ -3633,7 +3693,7 @@ final class LspCoordinator {
     /** Set while {@link #untitledLspFolder} is being made. */
     private boolean untitledFolderMaking;
 
-    /** The window's Python interpreter: status-bar item, picker, and what Pyright is told (review B1). */
+    /** The window's Python interpreter: status-bar item, picker, and what Pyright is told. */
     final PythonInterpreterCoordinator pythonInterpreters;
 
     /** The buffer + language the Python interpreter item was last computed for (re-resolved only on a change). */
@@ -3656,7 +3716,7 @@ final class LspCoordinator {
     }
 
     /** For Doctor (FX thread): resolves, off the FX thread, the interpreter of the active Python file or project. */
-    java.util.function.Supplier<com.editora.run.PythonInterpreters.PythonInterpreter> pythonInterpreterForDoctor() {
+    Supplier<PythonInterpreters.PythonInterpreter> pythonInterpreterForDoctor() {
         pythonInterpreters.captureSnapshot();
         Path file = doctorPythonFile();
         return () -> pythonInterpreters.resolve(file);
@@ -3688,7 +3748,7 @@ final class LspCoordinator {
     /** Recomputes the Python interpreter item when the active buffer (or its language) changed. */
     private void updatePythonStatus(@Nullable EditorBuffer b) {
         String language = b == null ? null : b.getLanguage();
-        if (b == pythonStatusBuffer && java.util.Objects.equals(language, pythonStatusLanguage)) {
+        if (b == pythonStatusBuffer && Objects.equals(language, pythonStatusLanguage)) {
             return;
         }
         pythonStatusBuffer = b;
@@ -3705,8 +3765,7 @@ final class LspCoordinator {
         String serverId = path == null ? null : lspManager.managedServerId(path);
         ops.setStatusBarLsp(
                 serverId != null
-                        ? com.editora.lsp.TypeScriptServer.segmentName(
-                                serverProgram(serverId), lspManager.typeScriptVersion(path))
+                        ? TypeScriptServer.segmentName(serverProgram(serverId), lspManager.typeScriptVersion(path))
                         : null);
         updateProblemsAvailability(); // the Problems window tracks the same active-file LSP-managed condition
     }
@@ -3737,19 +3796,17 @@ final class LspCoordinator {
     /** The program a server runs ("typescript-language-server"), as the status bar's LSP segment shows it. */
     private String serverProgram(String serverId) {
         String configured = serverCommand(serverId);
-        String cmd = configured == null || configured.isBlank()
-                ? com.editora.lsp.LspServerRegistry.defaultCommandFor(serverId)
-                : configured;
-        List<String> toks = com.editora.run.ProgramArgs.commandLine(cmd);
+        String cmd =
+                configured == null || configured.isBlank() ? LspServerRegistry.defaultCommandFor(serverId) : configured;
+        List<String> toks = ProgramArgs.commandLine(cmd);
         // A program name that says the wrong thing (`java`, lemminx-linux-x86_64, `node`): its own name (C14, A15)
-        String named = com.editora.lsp.LspServerRegistry.displayNameFor(serverId, toks);
+        String named = LspServerRegistry.displayNameFor(serverId, toks);
         if (named != null) {
             return named;
         }
-        List<String> def = com.editora.run.ProgramArgs.commandLine(
-                com.editora.lsp.LspServerRegistry.defaultCommandFor(serverId)); // past env/npx wrappers (JS B114)
-        return com.editora.lsp.ServerProgramName.of(
-                toks.isEmpty() ? List.of(serverId) : toks, def.isEmpty() ? "" : def.get(0));
+        List<String> def = ProgramArgs.commandLine(
+                LspServerRegistry.defaultCommandFor(serverId)); // past env/npx wrappers (JS B114)
+        return ServerProgramName.of(toks.isEmpty() ? List.of(serverId) : toks, def.isEmpty() ? "" : def.get(0));
     }
 
     /**
@@ -3778,9 +3835,9 @@ final class LspCoordinator {
         String source = statusSource(serverId, root);
         if (serverId != null && root != null) {
             if ("Launching".equalsIgnoreCase(type)) {
-                lspManager.forgetServerError(serverId, root); // its import's errors are its own (eleventh review CM1)
+                lspManager.forgetServerError(serverId, root); // its import's errors are its own
                 saidReady.remove(source); // a new process: its ready line is owed again
-                // and what its files had is not known again until it has checked them (sixth review AS1)
+                // and what its files had is not known again until it has checked them
                 Path launched = root;
                 host.forEachBuffer(b -> {
                     Path p = lspPath(b);
@@ -3792,7 +3849,7 @@ final class LspCoordinator {
                 });
             }
             if ("ProjectStatus".equalsIgnoreCase(type) && "OK".equalsIgnoreCase(message)) {
-                // that folder imported: its earlier failure no longer stands (third review CT3)
+                // that folder imported: its earlier failure no longer stands
                 String key = importKey(serverId, root);
                 lspManager.forgetServerError(serverId, root); // an error before it was no import failure (CM1)
                 boolean was = importFailed.remove(key) | importWarned.remove(key) | warnedAtReady.remove(key);
@@ -3802,9 +3859,9 @@ final class LspCoordinator {
                 }
             }
         }
-        if (com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)) {
+        if (LspServerRegistry.MAVEN_POM_SERVER_ID.equals(serverId)) {
             // lemminx-maven answers initialize long before it can answer a request: its ready line waits for
-            // the "Maven initialization done" progress end (Maven review C18).
+            // the "Maven initialization done" progress end.
             for (var status : mavenReadyGates.onStatus(source, type, message)) { // one per root (E34)
                 narrateServerStatus(source, status.type(), status.message());
             }
@@ -3823,20 +3880,20 @@ final class LspCoordinator {
      * After jdtls imports a project, one quiet incremental build of each Java root with an open file, so the
      * problems that belong to the project rather than a file — a JDK it expects that is not installed, a
      * compliance level the JDK in use does not match — are reported then, not after a Build Project most users
-     * never run (Java review C19). With autobuild off nothing else would build it.
+     * never run. With autobuild off nothing else would build it.
      */
-    private final javafx.animation.PauseTransition importBuild = importBuildTimer();
+    private final PauseTransition importBuild = importBuildTimer();
 
-    private final java.util.Set<Path> builtAfterImport = new java.util.HashSet<>();
+    private final Set<Path> builtAfterImport = new HashSet<>();
 
-    private javafx.animation.PauseTransition importBuildTimer() {
-        var t = new javafx.animation.PauseTransition(javafx.util.Duration.millis(800));
+    private PauseTransition importBuildTimer() {
+        var t = new PauseTransition(Duration.millis(800));
         t.setOnFinished(e -> buildAfterImport());
         return t;
     }
 
     void buildAfterImport() {
-        Map<Path, Path> roots = new java.util.LinkedHashMap<>(); // root → a file of it
+        Map<Path, Path> roots = new LinkedHashMap<>(); // root → a file of it
         host.forEachBuffer(b -> {
             Path path = lspPath(b);
             if (path == null
@@ -3853,18 +3910,16 @@ final class LspCoordinator {
             return;
         }
         // Maven only: jdtls compiles a Gradle project into Buildship's bin/, which then shows in `git status`;
-        // that is for Build Project, run on purpose, to do (re-review CN3, owner decision). The pom is looked for
+        // that is for Build Project, run on purpose, to do (owner decision). The pom is looked for
         // off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "LspCoordinator.buildAfterImport",
                 () -> roots.keySet().stream()
-                        .filter(root -> !com.editora.vfs.Vfs.isRemote(root)
-                                && java.nio.file.Files.isRegularFile(root.resolve("pom.xml")))
+                        .filter(root -> !Vfs.isRemote(root) && Files.isRegularFile(root.resolve("pom.xml")))
                         .toList(),
                 maven -> maven.or(List.of()).forEach(root -> {
                     if (builtAfterImport.add(root)) {
-                        lspManager.buildJavaWorkspace(
-                                java.util.Objects.requireNonNull(roots.get(root)), false, outcome -> {});
+                        lspManager.buildJavaWorkspace(Objects.requireNonNull(roots.get(root)), false, outcome -> {});
                     }
                 }));
     }
@@ -3875,12 +3930,12 @@ final class LspCoordinator {
      * such a file into a folder of its own because jdtls never builds it, and must keep doing so.
      */
     private static boolean hasJavaBuildFile(Path root) {
-        if (com.editora.vfs.Vfs.isRemote(root)) {
+        if (Vfs.isRemote(root)) {
             return false;
         }
         for (String name :
                 List.of("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")) {
-            if (java.nio.file.Files.isRegularFile(root.resolve(name))) {
+            if (Files.isRegularFile(root.resolve(name))) {
                 return true;
             }
         }
@@ -3888,8 +3943,7 @@ final class LspCoordinator {
     }
 
     /** Holds each Maven server's ready status until its own initialization progress ends (C18; per root, E34). */
-    private final com.editora.lsp.MavenPomServer.ReadyGates mavenReadyGates =
-            new com.editora.lsp.MavenPomServer.ReadyGates();
+    private final MavenPomServer.ReadyGates mavenReadyGates = new MavenPomServer.ReadyGates();
 
     private void narrateServerStatus(@Nullable String serverId, String type, @Nullable String message) {
         showStatusLine(statusNarrator.onStatus(serverId, type, message, System.currentTimeMillis()));
@@ -3918,14 +3972,13 @@ final class LspCoordinator {
     }
 
     /** Turns raw server statuses into conclusive echo lines — above all, one that says startup is done. */
-    private final com.editora.lsp.ServerStatusNarrator statusNarrator = new com.editora.lsp.ServerStatusNarrator();
+    private final ServerStatusNarrator statusNarrator = new ServerStatusNarrator();
 
     /** Fires once the servers have been quiet long enough for the narrator to call one ready (or show work). */
-    private final javafx.animation.PauseTransition statusSettle = statusSettle();
+    private final PauseTransition statusSettle = statusSettle();
 
-    private javafx.animation.PauseTransition statusSettle() {
-        var settle = new javafx.animation.PauseTransition(
-                javafx.util.Duration.millis(com.editora.lsp.ServerStatusNarrator.QUIET_MILLIS));
+    private PauseTransition statusSettle() {
+        var settle = new PauseTransition(Duration.millis(ServerStatusNarrator.QUIET_MILLIS));
         settle.setOnFinished(e -> {
             if (!ops.lspFeatureEnabled()) {
                 return;
@@ -3947,31 +4000,31 @@ final class LspCoordinator {
      * Projects (server and folder) that did not import since the last restart, reload or clean: never "ready" over
      * that. Keyed by folder: in a window of several projects one failed import marked every other ready line.
      */
-    private final java.util.Set<String> importFailed = new java.util.HashSet<>();
+    private final Set<String> importFailed = new HashSet<>();
 
     /** Projects that imported with build problems (a missing dependency): ready, but said so. */
-    private final java.util.Set<String> importWarned = new java.util.HashSet<>();
+    private final Set<String> importWarned = new HashSet<>();
 
     /** Of those, the ones whose ready line said so: a later clean import of the folder says ready again (CF4). */
-    private final java.util.Set<String> warnedAtReady = new java.util.HashSet<>();
+    private final Set<String> warnedAtReady = new HashSet<>();
 
     /** The project reason last said for each failed import, so a re-published error is not said again. */
-    private final Map<String, String> saidImportReason = new java.util.HashMap<>();
+    private final Map<String, String> saidImportReason = new HashMap<>();
 
     /**
      * The server and folder behind each narrated source. Each folder of a server is narrated on its own: in a window
      * of two Java projects their progress interleaved in one stream, and the failed one's verdict gave way to the
-     * other's "Loaded and ready" (fourth review CF2).
+     * other's "Loaded and ready".
      */
     private record StatusSource(String serverId, Path root) {}
 
-    private final Map<String, StatusSource> statusSources = new java.util.HashMap<>();
+    private final Map<String, StatusSource> statusSources = new HashMap<>();
 
     /** The sources a Reload Project Configuration owes a ready line once their project reports OK (CV3). */
-    private final java.util.Set<String> reloadOwed = new java.util.HashSet<>();
+    private final Set<String> reloadOwed = new HashSet<>();
 
     /** The sources whose ready line was said since their server last launched. */
-    private final java.util.Set<String> saidReady = new java.util.HashSet<>();
+    private final Set<String> saidReady = new HashSet<>();
 
     /** The narrator's id for {@code serverId}'s statuses from {@code root}: the server id alone when no folder. */
     private @Nullable String statusSource(@Nullable String serverId, @Nullable Path root) {
@@ -4001,11 +4054,11 @@ final class LspCoordinator {
 
     /**
      * Forgets how the Java project at {@code root} imported (and what no known folder said), as its import runs
-     * again; true when it had failed. Other projects' outcomes stand (sixth review CS1).
+     * again; true when it had failed. Other projects' outcomes stand.
      */
     private boolean forgetImport(@Nullable Path root) {
         boolean failed = false;
-        java.util.Set<String> keys = new java.util.LinkedHashSet<>();
+        Set<String> keys = new LinkedHashSet<>();
         keys.add(importKey(LspServerRegistry.JAVA_SERVER_ID, null));
         if (root != null) {
             String prefix = importKey(LspServerRegistry.JAVA_SERVER_ID, root);
@@ -4030,7 +4083,7 @@ final class LspCoordinator {
     /**
      * Moves a failed import from the session's root to {@code folder}, the build that failed, unless the root's own
      * build failed too (its pom.xml does not parse): a Maven build beside a failed Gradle one stays checked, under a
-     * root with no build file (eleventh review CM2) or with one of its own (twelfth review CM2).
+     * root with no build file or with one of its own.
      */
     private void narrowFailure(@Nullable Path folder) {
         if (folder == null) {
@@ -4043,7 +4096,7 @@ final class LspCoordinator {
             return;
         }
         // The root's pom is parsed off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "JavaImportCheck.unreadablePom",
                 () -> JavaImportCheck.unreadablePom(root.resolve("pom.xml")) != null,
                 broken -> {
@@ -4062,7 +4115,7 @@ final class LspCoordinator {
 
     /**
      * Each Java file's problem counter says when its project did not import, instead of counting what an unimported
-     * project's server reports for it (fifth review CV1).
+     * project's server reports for it.
      */
     private void refreshImportNotes() {
         host.forEachBuffer(b -> {
@@ -4075,14 +4128,14 @@ final class LspCoordinator {
         });
     }
 
-    private void showStatusLine(com.editora.lsp.ServerStatusNarrator.@Nullable Line line) {
+    private void showStatusLine(ServerStatusNarrator.@Nullable Line line) {
         showStatusLineOnly(line);
         refreshImportNotes();
     }
 
     /**
      * Whether {@code b}'s Java server has said its project is loaded: its first empty publish, before the import and
-     * build, read as "no problems" (sixth review AS1). Other servers check a file as they open it.
+     * build, read as "no problems". Other servers check a file as they open it.
      */
     private boolean serverSettled(EditorBuffer b) {
         Path p = lspPath(b);
@@ -4093,7 +4146,7 @@ final class LspCoordinator {
         return root == null || saidReady.contains(statusSource(LspServerRegistry.JAVA_SERVER_ID, root));
     }
 
-    private void showStatusLineOnly(com.editora.lsp.ServerStatusNarrator.@Nullable Line line) {
+    private void showStatusLineOnly(ServerStatusNarrator.@Nullable Line line) {
         if (line != null && line.ready() && line.serverId() != null && !saidReady.contains(line.serverId())) {
             saidReady.add(line.serverId());
             host.forEachBuffer(b -> b.problemCounter().refresh()); // its files' counts are known now (AS1)
@@ -4110,36 +4163,36 @@ final class LspCoordinator {
             if (line.ready() && root != null && LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
                 nonProjectFiles.getOrDefault(key, Map.of()).entrySet().stream()
                         .findFirst()
-                        .ifPresent(e -> com.editora.perf.OffFx.then( // the folders are looked at off FX (PERF-01)
+                        .ifPresent(e -> OffFx.then( // the folders are looked at off FX (PERF-01)
                                 "LspCoordinator.buildFolder",
-                                () -> java.util.Optional.ofNullable(buildFolder(root, e.getKey())),
+                                () -> Optional.ofNullable(buildFolder(root, e.getKey())),
                                 found -> nonProjectImport(
-                                        found.or(java.util.Optional.empty()).orElse(root), e.getValue()))); // CO2, CL2
+                                        found.or(Optional.empty()).orElse(root), e.getValue()))); // CO2, CL2
                 checkModulePoms(root);
                 if (lspManager.startupError(serverId, root) == null) { // else the whole import's, said below
                     problems.forEach((at, listed) -> modelError(at, listed)); // its pom's model failed (CK2, CJ2)
                 }
                 // A source file of a pom-packaging module is never checked (fourteenth CJ3): the poms are read off
                 // the FX thread (PERF-01, Pauta 6.2.0).
-                List<Path> files = new java.util.ArrayList<>();
+                List<Path> files = new ArrayList<>();
                 host.forEachBuffer(b -> {
                     Path p = lspPath(b);
                     if (p != null) {
                         files.add(p);
                     }
                 });
-                com.editora.perf.OffFx.then(
+                OffFx.then(
                         "JavaImportCheck.pomPackagingModule",
                         () -> files.stream()
                                 .map(p -> JavaImportCheck.pomPackagingModule(root, p))
-                                .filter(java.util.Objects::nonNull)
+                                .filter(Objects::nonNull)
                                 .distinct()
                                 .toList(),
                         modules -> modules.or(List.<Path>of())
                                 .forEach(module -> nonProjectImport(
                                         module, tr("status.lsp.pomPackaging", JavaImportCheck.pomOf(root, module)))));
                 String threw = lspManager.startupError(serverId, root);
-                if (threw != null && importFailed.add(key)) { // a pom with a model error (thirteenth review CK2)
+                if (threw != null && importFailed.add(key)) { // a pom with a model error
                     JavaImportCheck.Reason why = JavaImportCheck.projectReason(problems, root);
                     host.setError(tr(
                             "status.lsp.importProblemWhy",
@@ -4150,7 +4203,7 @@ final class LspCoordinator {
             if (line.problem()) {
                 // jdtls says WARNING both for an import that threw (a Gradle build that does not run: it logs the
                 // exception) and for one that worked with build problems (a missing Maven artifact: nothing
-                // logged). Only the first is "did not import" (re-review CN2, third review CT2).
+                // logged). Only the first is "did not import".
                 String error = serverId == null ? null : lspManager.lastServerError(serverId, root);
                 // a dependency it cannot fetch: imported and checked, with problems (fourteenth check CJ4)
                 String logged = error == null || error.startsWith("Unresolved dependenc") ? null : error;
@@ -4200,7 +4253,7 @@ final class LspCoordinator {
                                         ? tr("status.lsp.readyWithoutBuild", server)
                                         : nodeTypes.atReady(root, tr("status.lsp.ready", server)));
                 if (line.ready()) {
-                    updateStatusBar(); // the segment names the TypeScript the server said it runs (JS review B109)
+                    updateStatusBar(); // the segment names the TypeScript the server said it runs
                     if (LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
                         sourcesOffer.atReady(root); // a healthy import: offer the library sources, once
                     }
@@ -4235,13 +4288,13 @@ final class LspCoordinator {
     /**
      * Runs {@code say} once a project diagnostic names the failed import's cause, its folder with it, or after six
      * seconds: Gradle's names it seconds after its WARNING, and the generic wrapper said first left the folder out
-     * (thirteenth review CK5).
+     *.
      */
     private void sayOnceReasoned(@Nullable Path root, int tries, Runnable say) {
         if (tries == 0) {
             reasonedSaysPending++;
         }
-        var wait = new javafx.animation.PauseTransition(javafx.util.Duration.millis(tries == 0 ? 600 : 500));
+        var wait = new PauseTransition(Duration.millis(tries == 0 ? 600 : 500));
         wait.setOnFinished(e -> {
             if (tries >= 11 || JavaImportCheck.projectReason(problems, root) != null) {
                 reasonedSaysPending--;
@@ -4280,7 +4333,7 @@ final class LspCoordinator {
         warnedAtReady.clear();
         statusNarrator.forget(null);
         // Every tab a server served reopens at once, shown or not: deferred, the Problems window lost all but one (B17)
-        java.util.List<EditorBuffer> served = new java.util.ArrayList<>();
+        List<EditorBuffer> served = new ArrayList<>();
         host.forEachBuffer(b -> served.addAll(lspManager.isManaged(lspPath(b)) ? List.of(b) : List.of()));
         lspManager.restartAll(); // a Java server shared with another window restarts for both
         clearAllDiagnostics();
@@ -4314,14 +4367,14 @@ final class LspCoordinator {
             Path root = lspManager.javaSessionRoot(path);
             if (root != null && importFailedUnder(root)) {
                 // The build file of a project that did not import was saved, presumably fixed: import it again,
-                // as a saved pom.xml re-syncs a project that did (fourth review CT1).
+                // as a saved pom.xml re-syncs a project that did.
                 reimport(path, root);
             } else if (root != null
                     && !LspServerRegistry.JAVA_SERVER_ID.equals(lspManager.managedServerId(path))
                     && !lspManager.watchesModelFile(path)) {
-                // jdtls updates a module's classpath only when told its build file changed (twelfth review CL1)
-                lspManager.notifyWatchedFiles(java.util.List.of(new com.editora.lsp.LspManager.WatchedFile(
-                        path, com.editora.lsp.LspManager.WatchedKind.CHANGED)));
+                // jdtls updates a module's classpath only when told its build file changed
+                lspManager.notifyWatchedFiles(
+                        List.of(new LspManager.WatchedFile(path, LspManager.WatchedKind.CHANGED)));
             }
         }
         if (buffer != null && path != null && lspManager.isManaged(path)) {
@@ -4334,20 +4387,18 @@ final class LspCoordinator {
             if ((projectWideProblems || lspManager.otherJavaDocumentOpen(path))
                     && LspServerRegistry.JAVA_SERVER_ID.equals(lspManager.managedServerId(path))) {
                 pendingProjectRecheck.add(path); // one build per session, saves in two projects both checked
-                projectRecheck.setDuration(javafx.util.Duration.millis(recheckDelayMillis(autoSave)));
+                projectRecheck.setDuration(Duration.millis(recheckDelayMillis(autoSave)));
                 projectRecheck.playFromStart();
             }
         } else if (path != null && path.toString().endsWith(".java") && lspManager.hasJavaSession(path)) {
             // A tab jdtls never opened (restored, or open across a restart, and not shown since): without this the
-            // server kept its old text, and the next rename skipped the file (Java review 3, BT2).
-            lspManager.notifyWatchedFiles(java.util.List.of(
-                    new com.editora.lsp.LspManager.WatchedFile(path, com.editora.lsp.LspManager.WatchedKind.CHANGED)));
+            // server kept its old text, and the next rename skipped the file.
+            lspManager.notifyWatchedFiles(List.of(new LspManager.WatchedFile(path, LspManager.WatchedKind.CHANGED)));
         }
     }
 
     /** Buffers being saved again by {@link #afterUserSave}: that save does not start another round. */
-    private final java.util.Set<EditorBuffer> savingAfterActions =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<EditorBuffer> savingAfterActions = Collections.newSetFromMap(new WeakHashMap<>());
 
     /**
      * Java actions on save (IntelliJ's Actions on Save): after an explicit save of a Java file served by jdtls,
@@ -4356,8 +4407,8 @@ final class LspCoordinator {
      * stale answer would be wrong for the new text. Never on autosave.
      */
     void afterUserSave(EditorBuffer buffer) {
-        jsFormat.afterUserSave(buffer); // JS/TS: organize imports, ESLint's fixes, format (JS review F)
-        pythonFormat.afterUserSave(buffer); // Python: Ruff/Black when Settings ask (Python review 2, A111)
+        jsFormat.afterUserSave(buffer); // JS/TS: organize imports, ESLint's fixes, format
+        pythonFormat.afterUserSave(buffer); // Python: Ruff/Black when Settings ask
         boolean cleanup = host.settings().isJavaCleanupOnSave();
         boolean organize = host.settings().isJavaOrganizeImportsOnSave();
         boolean format = host.settings().isJavaFormatOnSave();
@@ -4369,7 +4420,7 @@ final class LspCoordinator {
                 || !buffer.isEditable()
                 || !LspServerRegistry.JAVA_SERVER_ID.equals(lspManager.managedServerId(path))
                 // while an import question is open no on-save action runs: a format or clean-up changed the file
-                // under it as well, and the answer was dropped though the user typed nothing (eighth review AR1)
+                // under it as well, and the answer was dropped though the user typed nothing
                 || lspManager.questionOpen(path)) {
             return;
         }
@@ -4454,17 +4505,17 @@ final class LspCoordinator {
     }
 
     /** The file whose save asked for {@link #projectRecheck}; the build goes to its project's server. */
-    private final java.util.Set<Path> pendingProjectRecheck = new java.util.LinkedHashSet<>();
+    private final Set<Path> pendingProjectRecheck = new LinkedHashSet<>();
 
     /**
      * While Problems shows the whole project, or another file of the project is open, a Java save is followed by a
      * recheck (debounced): with autobuild off nothing else rechecks the other files, so an error fixed in one file
-     * stayed listed for the files that use it until Build Project was run by hand (Java review C7), and an open file
-     * calling a method just renamed elsewhere showed no error until it was typed in (eighth review AQ1). The whole
+     * stayed listed for the files that use it until Build Project was run by hand, and an open file
+     * calling a method just renamed elsewhere showed no error until it was typed in. The whole
      * project needs an incremental build; open files outside a Maven project are only re-sent, since jdtls compiles a
-     * Gradle project into Buildship's bin/ (re-review CN3, tenth review CO1). Quiet: no status.
+     * Gradle project into Buildship's bin/. Quiet: no status.
      */
-    private final javafx.animation.PauseTransition projectRecheck = projectRecheck();
+    private final PauseTransition projectRecheck = projectRecheck();
 
     /** How long after a save the project recheck waits: a later save starts the wait again. */
     static final int RECHECK_DELAY_MILLIS = 1200;
@@ -4472,7 +4523,7 @@ final class LspCoordinator {
     /**
      * The wait after an autosave. Autosave "after delay" saves at every pause in typing (1 s at least), and each
      * recheck re-sends every other open Java file to jdtls, or starts a workspace build: while the user is still
-     * typing, these only pile up. The recheck comes once typing has stopped for this long (perf review 2026-11-23 L4).
+     * typing, these only pile up. The recheck comes once typing has stopped for this long.
      */
     static final int AUTOSAVE_RECHECK_DELAY_MILLIS = 5000;
 
@@ -4481,12 +4532,12 @@ final class LspCoordinator {
         return autoSave ? AUTOSAVE_RECHECK_DELAY_MILLIS : RECHECK_DELAY_MILLIS;
     }
 
-    private javafx.animation.PauseTransition projectRecheck() {
-        var recheck = new javafx.animation.PauseTransition(javafx.util.Duration.millis(RECHECK_DELAY_MILLIS));
+    private PauseTransition projectRecheck() {
+        var recheck = new PauseTransition(Duration.millis(RECHECK_DELAY_MILLIS));
         recheck.setOnFinished(e -> {
             List<Path> saved = List.copyOf(pendingProjectRecheck);
             pendingProjectRecheck.clear();
-            List<Path> built = new java.util.ArrayList<>();
+            List<Path> built = new ArrayList<>();
             for (Path path : saved) {
                 if (built.stream().noneMatch(b -> lspManager.sameJavaSession(b, path))
                         && (projectWideProblems || lspManager.otherJavaDocumentOpen(path))
@@ -4498,20 +4549,19 @@ final class LspCoordinator {
                 return;
             }
             // Whether each root is a Maven project is looked at off the FX thread (PERF-01, Pauta 6.2.0).
-            Map<Path, @Nullable Path> roots = new java.util.LinkedHashMap<>();
+            Map<Path, @Nullable Path> roots = new LinkedHashMap<>();
             built.forEach(path -> roots.put(path, lspManager.javaSessionRoot(path)));
             boolean wide = projectWideProblems;
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     "LspCoordinator.projectRecheck",
                     () -> roots.entrySet().stream()
                             .filter(r -> wide
                                     || (r.getValue() != null
-                                            && java.nio.file.Files.isRegularFile(
-                                                    r.getValue().resolve("pom.xml"))))
+                                            && Files.isRegularFile(r.getValue().resolve("pom.xml"))))
                             .map(Map.Entry::getKey)
-                            .collect(java.util.stream.Collectors.toSet()),
+                            .collect(Collectors.toSet()),
                     maven -> {
-                        java.util.Set<Path> builds = maven.or(java.util.Set.of());
+                        Set<Path> builds = maven.or(Set.of());
                         for (Path path : roots.keySet()) {
                             if (builds.contains(path)) {
                                 lspManager.buildJavaWorkspace(path, false, outcome -> {});
@@ -4608,7 +4658,7 @@ final class LspCoordinator {
                 inlayScrollSettle.playFromStart();
             }
         });
-        buffer.setLspCompletionSource(com.editora.completion.CompletionSource.named(
+        buffer.setLspCompletionSource(CompletionSource.named(
                 () -> LspFeatureNotice.nameOf(serverOf(buffer)), (line, column, kind, trigger, cb) -> {
                     Path path = lspPath(buffer);
                     if (path != null && lspManager.isManaged(path)) {
@@ -4621,7 +4671,7 @@ final class LspCoordinator {
                                 item -> autoImportAccept(buffer, item),
                                 pomCompletionFilter(buffer, line, column, kind, trigger, cb));
                     }
-                    cb.accept(com.editora.completion.CompletionResult.EMPTY);
+                    cb.accept(CompletionResult.EMPTY);
                     return () -> {};
                 }));
         // Lazy documentation for the completion doc side-popup: resolve the item's docs on demand.
@@ -4638,11 +4688,11 @@ final class LspCoordinator {
         buffer.setLspRangeFormatter((sl, sc, el, ec, cb) -> {
             Path path = lspPath(buffer);
             if (path != null && lspManager.isManaged(path)) {
-                com.editora.lsp.FormattingIndent indent = LspDocumentFacts.indent(buffer);
+                FormattingIndent indent = LspDocumentFacts.indent(buffer);
                 buffer.sendLspChange(); // the didChange debounce may be pending: format the text on screen
                 lspManager.rangeFormatting(path, sl, sc, el, ec, indent, cb); // with its wrap column (HTML A3)
             } else {
-                cb.accept(java.util.List.of());
+                cb.accept(List.of());
             }
         });
         // Paste auto-import (#742): ask jdtls what the pasted code needs; only jdtls advertises the
@@ -4670,7 +4720,7 @@ final class LspCoordinator {
         buffer.setLspPasteImportsRequester((sl, sc, el, ec, text, stillValid) -> {
             Path path = lspPath(buffer);
             if (path != null && lspManager.isManaged(path)) {
-                com.editora.lsp.FormattingIndent indent = LspDocumentFacts.indent(buffer);
+                FormattingIndent indent = LspDocumentFacts.indent(buffer);
                 lspManager.handlePasteEvent(
                         path,
                         sl,
@@ -4680,7 +4730,7 @@ final class LspCoordinator {
                         text,
                         indent.tabSize(),
                         indent.insertSpaces(),
-                        com.editora.lsp.JdtlsPaste.copiedFrom(text), // its imports name the text's types (A11)
+                        JdtlsPaste.copiedFrom(text), // its imports name the text's types (A11)
                         stillValid,
                         buffer::getContent, // typed after the paste: imports still land above it (AL2)
                         true,
@@ -4709,11 +4759,11 @@ final class LspCoordinator {
         buffer.setLspOnTypeFormatter((line, character, ch, cb) -> {
             Path path = lspPath(buffer);
             if (path != null && lspManager.isManaged(path)) {
-                com.editora.lsp.FormattingIndent indent = LspDocumentFacts.indent(buffer);
+                FormattingIndent indent = LspDocumentFacts.indent(buffer);
                 buffer.sendLspChange(); // the server must have the character that triggered this
                 lspManager.onTypeFormatting(path, line, character, ch, indent.tabSize(), indent.insertSpaces(), cb);
             } else {
-                cb.accept(java.util.List.of());
+                cb.accept(List.of());
             }
         });
         buffer.setLspCommandRunner(id -> {
@@ -4828,7 +4878,7 @@ final class LspCoordinator {
     /** The cached selection-range chain for expand-selection, valid only for the buffer + document version
      *  it was fetched against (#739). Held weakly: the slot only answers "is this the same buffer", and a
      *  strong field kept the last expanded-in buffer alive after its tab closed. */
-    private java.lang.ref.WeakReference<EditorBuffer> selectionChainBuffer = new java.lang.ref.WeakReference<>(null);
+    private WeakReference<EditorBuffer> selectionChainBuffer = new WeakReference<>(null);
 
     private long selectionChainVersion = -1;
     private int selectionChainRequest;
@@ -4871,7 +4921,7 @@ final class LspCoordinator {
             if (buffer.docVersion() != version || request != selectionChainRequest) {
                 return; // stale: the text has since changed, or a newer ladder has asked
             }
-            selectionChainBuffer = new java.lang.ref.WeakReference<>(buffer);
+            selectionChainBuffer = new WeakReference<>(buffer);
             selectionChainVersion = version;
             selectionChain = chain;
         });
@@ -4883,9 +4933,9 @@ final class LspCoordinator {
             String title,
             String prompt,
             List<T> items,
-            java.util.function.Function<T, String> label,
-            java.util.function.Function<T, String> detail,
-            java.util.function.Consumer<T> onChoose) {
+            Function<T, String> label,
+            Function<T, String> detail,
+            Consumer<T> onChoose) {
         QuickOpen<T> picker = new QuickOpen<>(title, prompt, () -> items, label, detail, chosen -> {
             if (chosen != null) {
                 onChoose.accept(chosen);
@@ -4912,7 +4962,7 @@ final class LspCoordinator {
         }
         if (lspManager.questionOpen(path)) {
             // jdtls answers a second organize with no edit while the first waits on the user: that said "Imports
-            // already organized" beside the open question (sixth review AS2)
+            // already organized" beside the open question
             host.setStatus(tr("status.lsp.answerImportQuestion"));
             return;
         }
@@ -4952,9 +5002,9 @@ final class LspCoordinator {
                 host.setStatus(tr("status.lsp.noQualifiedName"));
                 return;
             }
-            var clip = new javafx.scene.input.ClipboardContent();
+            var clip = new ClipboardContent();
             clip.putString(name);
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(clip);
+            Clipboard.getSystemClipboard().setContent(clip);
             host.setStatus(tr("status.lsp.qualifiedNameCopied", name));
         });
     }
@@ -4970,10 +5020,10 @@ final class LspCoordinator {
         EditorBuffer b = host.activeBuffer(); // a pom.xml tab counts, whichever server (if any) edits it
         Path path = b == null ? null : lspPath(b);
         // The Java project's root, also from a build-file tab no Java server edits: by that tab's own server it was
-        // no root at all, so the failure was missed and the project not imported again (fourth review CT1).
+        // no root at all, so the failure was missed and the project not imported again.
         Path root = path == null ? null : lspManager.javaSessionRoot(path);
         // This project's import runs again, its outcome said afresh; another project's failure stands: cleared for
-        // the window, it was lost, and its fixed build file no longer re-imported (sixth review CS1)
+        // the window, it was lost, and its fixed build file no longer re-imported
         boolean failed = forgetImport(root);
         refreshImportNotes();
         if (path == null) {
@@ -4982,7 +5032,7 @@ final class LspCoordinator {
         }
         if (failed && lspManager.hasJavaSession(path)) {
             // An import that threw made no Java project, so java/projectConfigurationUpdate updated nothing:
-            // Problems emptied and no file was checked again (third review CT1). Start the server over instead.
+            // Problems emptied and no file was checked again. Start the server over instead.
             reimport(path, root);
             return;
         }
@@ -5015,7 +5065,7 @@ final class LspCoordinator {
 
     /**
      * Clean Java Workspace and Restart ({@code lsp.cleanJavaWorkspace}): the active file's Java project starts
-     * over with a fresh jdtls workspace (Java review C14), the cure for a stale index or classpath.
+     * over with a fresh jdtls workspace, the cure for a stale index or classpath.
      */
     void cleanJavaWorkspace() {
         EditorBuffer b = host.activeBuffer();
@@ -5028,7 +5078,7 @@ final class LspCoordinator {
             return;
         }
         host.setStatus(tr("status.lsp.javaWorkspaceCleaning"));
-        // this project's only: Clean in one project emptied another's build error from Problems (seventh review CR4)
+        // this project's only: Clean in one project emptied another's build error from Problems
         Path cleaned = lspManager.javaSessionRoot(path);
         Path under = cleaned == null ? null : cleaned.toAbsolutePath().normalize();
         correctedSourceRoots.removeIf(
@@ -5038,13 +5088,13 @@ final class LspCoordinator {
         announcedProjectProblems.removeIf(k -> under == null || k.startsWith(under.toString()));
         forgetImport(cleaned); // its fresh import says its own outcome (CT3); others stand
         refreshImportNotes();
-        java.util.List<EditorBuffer> java = javaBuffersOf(path);
+        List<EditorBuffer> java = javaBuffersOf(path);
         clearProjectProblems(cleaned); // the dead server's "project:1" entries would stay for good
         lspManager.cleanJavaWorkspace(path, deleted -> {
             host.setStatus(tr(deleted ? "status.lsp.javaWorkspaceCleaned" : "status.lsp.javaWorkspaceKept"));
             applyGating();
             // Reopen the project's files now, not when each tab is next shown: run from a pom.xml or build.gradle
-            // tab, nothing started the server again (third review CT5).
+            // tab, nothing started the server again.
             reopenNow(java);
         });
     }
@@ -5070,13 +5120,13 @@ final class LspCoordinator {
     /** Restarts {@code path}'s Java server in this window, its open Java files reopened on the new one. */
     private void restartJavaServer(Path path) {
         Path root = lspManager.javaSessionRoot(path);
-        java.util.List<EditorBuffer> java = javaBuffersOf(path, root);
+        List<EditorBuffer> java = javaBuffersOf(path, root);
         if (root == null) {
             statusNarrator.forget(LspServerRegistry.JAVA_SERVER_ID);
             clearProjectProblems(null);
             stopServer(LspServerRegistry.JAVA_SERVER_ID);
         } else {
-            // only the project being re-imported: another project's server keeps running (fifth review CV2)
+            // only the project being re-imported: another project's server keeps running
             String source = statusSource(LspServerRegistry.JAVA_SERVER_ID, root);
             statusNarrator.forget(source == null ? LspServerRegistry.JAVA_SERVER_ID : source);
             clearProjectProblems(root);
@@ -5091,13 +5141,13 @@ final class LspCoordinator {
      * The open Java files of {@code path}'s project: those its Java server has open, else, from a build file,
      * the {@code .java} files under the build file's folder.
      */
-    private java.util.List<EditorBuffer> javaBuffersOf(Path path) {
+    private List<EditorBuffer> javaBuffersOf(Path path) {
         return javaBuffersOf(path, null);
     }
 
     /** As above, only the files of the project at {@code root} (null: every Java file). */
-    private java.util.List<EditorBuffer> javaBuffersOf(Path path, @Nullable Path root) {
-        java.util.List<EditorBuffer> out = new java.util.ArrayList<>();
+    private List<EditorBuffer> javaBuffersOf(Path path, @Nullable Path root) {
+        List<EditorBuffer> out = new ArrayList<>();
         Path dir = path.getParent();
         Path only = root == null ? null : root.toAbsolutePath().normalize();
         host.forEachBuffer(b -> {
@@ -5115,7 +5165,7 @@ final class LspCoordinator {
     }
 
     /** Syncs {@code buffers} at once, shown or not: their server starts (or they join it) now. */
-    private void reopenNow(java.util.List<EditorBuffer> buffers) {
+    private void reopenNow(List<EditorBuffer> buffers) {
         for (EditorBuffer b : buffers) {
             if (!b.isDisposed()) {
                 deferredLsp.remove(b);
@@ -5132,14 +5182,14 @@ final class LspCoordinator {
     /** As above, those of the project at {@code root} only (null: every project's). */
     private void clearProjectProblems(@Nullable Path root) {
         Path only = root == null ? null : root.toAbsolutePath().normalize();
-        // a project nested in this one has its own problems: they are not this one's to clear (seventh review CR4)
-        java.util.List<Path> nested = only == null
-                ? java.util.List.of()
+        // a project nested in this one has its own problems: they are not this one's to clear
+        List<Path> nested = only == null
+                ? List.of()
                 : statusSources.values().stream()
                         .map(StatusSource::root)
                         .filter(r -> r.startsWith(only) && !r.equals(only))
                         .toList();
-        for (Path p : java.util.List.copyOf(problems.keySet())) {
+        for (Path p : List.copyOf(problems.keySet())) {
             Path at = p.toAbsolutePath().normalize();
             if (LspManager.projectLevel(p)
                     && bufferForLspPath(p) == null
@@ -5155,24 +5205,23 @@ final class LspCoordinator {
     }
 
     /** Java roots already offered a Lombok download in this window. */
-    private final java.util.Set<Path> lombokOffered = new java.util.HashSet<>();
+    private final Set<Path> lombokOffered = new HashSet<>();
 
     /** Asks whether to download Lombok for the project at a root; a field so a test can answer. */
-    java.util.function.Function<Path, java.util.concurrent.CompletableFuture<Boolean>> lombokAsker =
-            root -> serverPrompts()
-                    .chooseAction(
-                            LspServerRegistry.JAVA_SERVER_ID,
-                            org.eclipse.lsp4j.MessageType.Info,
-                            tr("dialog.lombok.missing", PathDisplay.fileName(root)),
-                            List.of(tr("dialog.lombok.download")))
-                    .thenApply(chosen -> tr("dialog.lombok.download").equals(chosen));
+    Function<Path, CompletableFuture<Boolean>> lombokAsker = root -> serverPrompts()
+            .chooseAction(
+                    LspServerRegistry.JAVA_SERVER_ID,
+                    MessageType.Info,
+                    tr("dialog.lombok.missing", PathDisplay.fileName(root)),
+                    List.of(tr("dialog.lombok.download")))
+            .thenApply(chosen -> tr("dialog.lombok.download").equals(chosen));
 
     /** Downloads Lombok into a folder and returns the jar; a field so a test need not reach Maven Central. */
     interface LombokInstaller {
         Path install(Path dir) throws Exception;
     }
 
-    LombokInstaller lombokInstaller = dir -> new com.editora.install.InstallService().installLombok(dir);
+    LombokInstaller lombokInstaller = dir -> new InstallService().installLombok(dir);
 
     /**
      * A project's build declares Lombok but no build has downloaded it yet, so jdtls started without it and every
@@ -5180,27 +5229,27 @@ final class LspCoordinator {
      * server with it.
      */
     void offerLombok(Path root) {
-        com.editora.config.ConfigManager config = ops.config();
+        ConfigManager config = ops.config();
         if (config == null || !lombokOffered.add(root)) {
             return;
         }
-        Path dir = config.getConfigDir().resolve(com.editora.install.InstallCatalog.LOMBOK_SUBPATH);
+        Path dir = config.getConfigDir().resolve(InstallCatalog.LOMBOK_SUBPATH);
         lombokAsker.apply(root).thenAccept(yes -> {
             if (!Boolean.TRUE.equals(yes)) {
                 return;
             }
-            javafx.application.Platform.runLater(() -> host.setStatus(tr("status.lombok.downloading")));
+            Platform.runLater(() -> host.setStatus(tr("status.lombok.downloading")));
             Thread.ofVirtual().name("lombok-download").start(() -> {
                 try {
                     Path jar = lombokInstaller.install(dir);
-                    javafx.application.Platform.runLater(() -> {
+                    Platform.runLater(() -> {
                         host.setStatus(tr("status.lombok.installed", jar.getFileName()));
                         lspManager.restartServer(LspServerRegistry.JAVA_SERVER_ID);
                         applyGating(); // the project's files reopen on a server that has the agent
                     });
                 } catch (Exception e) {
                     String why = String.valueOf(e.getMessage());
-                    javafx.application.Platform.runLater(() -> host.setError(tr("status.lombok.failed", why)));
+                    Platform.runLater(() -> host.setError(tr("status.lombok.failed", why)));
                 }
             });
         });
@@ -5267,7 +5316,7 @@ final class LspCoordinator {
         navigation.openLibraryFrame(anchorPath, jdtUri, line0);
     }
 
-    void openLibraryFrame(Path anchorPath, String jdtUri, int line0, java.util.function.Consumer<EditorBuffer> opened) {
+    void openLibraryFrame(Path anchorPath, String jdtUri, int line0, Consumer<EditorBuffer> opened) {
         navigation.openLibraryFrame(anchorPath, jdtUri, line0, opened);
     }
 
@@ -5299,17 +5348,15 @@ final class LspCoordinator {
         navigation.gotoSymbolInWorkspace();
     }
 
-    void libraryTypes(String query, java.util.function.Consumer<List<LspManager.WorkspaceSymbolMatch>> cb) {
+    void libraryTypes(String query, Consumer<List<LspManager.WorkspaceSymbolMatch>> cb) {
         navigation.libraryTypes(query, cb);
     }
 
-    void libraryTypeItems(
-            String query, java.util.function.Consumer<List<com.editora.search.SearchEverywhere.Item>> cb) {
+    void libraryTypeItems(String query, Consumer<List<SearchEverywhere.Item>> cb) {
         navigation.libraryTypeItems(query, cb);
     }
 
-    static List<com.editora.search.SearchEverywhere.Item> libraryRows(
-            List<LspManager.WorkspaceSymbolMatch> matches, String query) {
+    static List<SearchEverywhere.Item> libraryRows(List<LspManager.WorkspaceSymbolMatch> matches, String query) {
         return LspNavigation.libraryRows(matches, query);
     }
 
@@ -5340,11 +5387,9 @@ final class LspCoordinator {
     }
 
     /** As {@link LspDocumentFacts#indent}, with the trim / final-newline rules saving applies to {@code buffer} (D3). */
-    com.editora.lsp.FormattingIndent formatRequestIndent(EditorBuffer buffer) {
-        com.editora.editorconfig.EditorConfigProperties rules = projectScope.saveRules(
-                host.settings().isEditorConfigSupport()
-                        ? buffer.getEditorConfigProps()
-                        : com.editora.editorconfig.EditorConfigProperties.EMPTY);
+    FormattingIndent formatRequestIndent(EditorBuffer buffer) {
+        EditorConfigProperties rules = projectScope.saveRules(
+                host.settings().isEditorConfigSupport() ? buffer.getEditorConfigProps() : EditorConfigProperties.EMPTY);
         return LspDocumentFacts.indent(buffer)
                 .withSaveRules(rules.trimTrailingWhitespace(), rules.insertFinalNewline());
     }
@@ -5364,7 +5409,7 @@ final class LspCoordinator {
         }
         // The document's own indentation, not the global tab size: a formatter given the global width
         // re-indents every line of a file indented differently (shfmt -i=4 over a two-space script).
-        com.editora.lsp.FormattingIndent indent = formatRequestIndent(buffer);
+        FormattingIndent indent = formatRequestIndent(buffer);
         host.setStatus(tr("status.lsp.formatting"));
         // Sync the latest text first (like gotoDefinition/findReferences/showHover): the didChange debounce
         // can leave the server's copy ~300 ms behind, and formatting the STALE server text yields edits whose
@@ -5377,12 +5422,12 @@ final class LspCoordinator {
         // Snapshot the text and drop the reply if it changed, mirroring tryLspReindentLine's line guard.
         String snapshot = buffer.getContent();
         // A selection formats just its lines (textDocument/rangeFormatting), as IntelliJ's Reformat Code does;
-        // before, the whole file was reformatted under it (Java review A13).
+        // before, the whole file was reformatted under it.
         CodeArea area = buffer.getFocusedArea();
         var sel = area.getSelection();
         boolean selectionOnly = sel.getLength() > 0 && lspManager.supportsRangeFormatting(path);
         long errorsBefore = lspManager.loggedErrorCount(path); // a failed format says why only in the log (B3)
-        Consumer<List<com.editora.text.LspTextEdit>> onEdits = edits -> {
+        Consumer<List<LspTextEdit>> onEdits = edits -> {
             if (buffer != host.activeBuffer()) {
                 return; // user switched tabs before the server replied
             }
@@ -5390,7 +5435,7 @@ final class LspCoordinator {
                 host.setStatus(tr("status.lsp.formatStale")); // edited mid-format — a re-run formats cleanly
                 return;
             }
-            if (edits.isEmpty() || com.editora.text.LspTextEdits.changesNothing(snapshot, edits)) {
+            if (edits.isEmpty() || LspTextEdits.changesNothing(snapshot, edits)) {
                 var failure = edits.isEmpty() ? lspManager.formatFailure(path) : null;
                 String serverId = lspManager.managedServerId(path);
                 String logged = edits.isEmpty() ? lspManager.errorLoggedSince(path, errorsBefore) : null;
@@ -5404,16 +5449,13 @@ final class LspCoordinator {
                 if (edits.isEmpty()
                         && failure == null
                         && BashLspUi.isBash(serverId)
-                        && !com.editora.perf.Looked.allKnown(() -> bashToolFound("shfmt"))) {
+                        && !Looked.allKnown(() -> bashToolFound("shfmt"))) {
                     List<String> shfmt = List.of(bashToolCommand("shfmt"));
-                    com.editora.perf.OffFx.then(
-                            "LspCoordinator.shfmtFound",
-                            () -> com.editora.doctor.DoctorProbes.lookAt(shfmt),
-                            looked -> {
-                                if (buffer == host.activeBuffer()) {
-                                    report.run();
-                                }
-                            });
+                    OffFx.then("LspCoordinator.shfmtFound", () -> DoctorProbes.lookAt(shfmt), looked -> {
+                        if (buffer == host.activeBuffer()) {
+                            report.run();
+                        }
+                    });
                     return;
                 }
                 report.run();
@@ -5429,9 +5471,9 @@ final class LspCoordinator {
                             : sel.getLength() > 0 ? "status.lsp.formattedWholeFile" : "status.lsp.formatted"));
         };
         if (selectionOnly) {
-            int startLine = area.offsetToPosition(sel.getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+            int startLine = area.offsetToPosition(sel.getStart(), TwoDimensional.Bias.Forward)
                     .getMajor();
-            var end = area.offsetToPosition(sel.getEnd(), org.fxmisc.richtext.model.TwoDimensional.Bias.Backward);
+            var end = area.offsetToPosition(sel.getEnd(), TwoDimensional.Bias.Backward);
             // Whole lines; a selection ending at a line's start doesn't take that line.
             int endLine = end.getMinor() == 0 && end.getMajor() > startLine ? end.getMajor() - 1 : end.getMajor();
             lspManager.rangeFormatting(path, startLine, 0, endLine, area.getParagraphLength(endLine), indent, onEdits);
@@ -5448,15 +5490,15 @@ final class LspCoordinator {
      */
     void codeActions() {
         // jdtls lists every generator at every caret; they have their own command (Generate), so the quick-fix
-        // list is about the caret (Java review A4). Other servers' source actions stay in it, except on a line
-        // with a problem, where a whole-file rewrite (lemminx's Minify XML) is no fix (XML review B14).
+        // list is about the caret. Other servers' source actions stay in it, except on a line
+        // with a problem, where a whole-file rewrite (lemminx's Minify XML) is no fix.
         EditorBuffer b = host.activeBuffer(); // showCodeActions reports a file with no server, once
         Path path = b == null ? null : lspPath(b);
         boolean onProblem = b != null
                 && path != null
                 && CaretProblems.onLine(problemsOf(path), b.getFocusedArea().getCurrentParagraph());
         showCodeActions(
-                (serverId, item) -> com.editora.lsp.CodeActionKinds.inQuickFixList(
+                (serverId, item) -> CodeActionKinds.inQuickFixList(
                         LspServerRegistry.JAVA_SERVER_ID.equals(serverId), item, onProblem),
                 "status.lsp.noCodeActions",
                 null);
@@ -5464,14 +5506,13 @@ final class LspCoordinator {
 
     /**
      * Generate (IntelliJ's Alt+Insert): getters, constructors, toString, overrides. For Java only the generators;
-     * Organize Imports and the clean-ups have commands of their own (re-review BN6).
+     * Organize Imports and the clean-ups have commands of their own.
      */
     void generateActions() {
         showCodeActions(
                 (serverId, item) -> LspServerRegistry.JAVA_SERVER_ID.equals(serverId)
-                        ? com.editora.lsp.CodeActionKinds.isJavaGenerator(item.kind())
-                        : com.editora.lsp.CodeActionKinds.group(item.kind())
-                                == com.editora.lsp.CodeActionKinds.Group.SOURCE,
+                        ? CodeActionKinds.isJavaGenerator(item.kind())
+                        : CodeActionKinds.group(item.kind()) == CodeActionKinds.Group.SOURCE,
                 "status.lsp.noGenerate",
                 null);
     }
@@ -5479,8 +5520,7 @@ final class LspCoordinator {
     /** Refactor This (IntelliJ's Ctrl+Alt+Shift+T): the refactorings offered here. */
     void refactorActions() {
         showCodeActions(
-                (serverId, item) -> com.editora.lsp.CodeActionKinds.group(item.kind())
-                        == com.editora.lsp.CodeActionKinds.Group.REFACTOR,
+                (serverId, item) -> CodeActionKinds.group(item.kind()) == CodeActionKinds.Group.REFACTOR,
                 "status.lsp.noRefactorings",
                 null);
     }
@@ -5488,14 +5528,13 @@ final class LspCoordinator {
     /**
      * One refactoring by its code-action kind ({@code refactor.extract.variable}, {@code refactor.move}, …), for
      * the commands IntelliJ binds to its own chords: run at once when the server offers exactly one action of
-     * that kind here, listed when it offers several, and said when it offers none (Java review E3).
+     * that kind here, listed when it offers several, and said when it offers none.
      */
     void refactoring(String kind, String commandId) {
         showCodeActions(
-                (serverId, item) -> com.editora.lsp.CodeActionKinds.matches(item.kind(), kind)
+                (serverId, item) -> CodeActionKinds.matches(item.kind(), kind)
                         // jdtls files Make Static under refactor.inline too: not what Ctrl+Alt+N asked for (EN6)
-                        && !(kind.equals("refactor.inline")
-                                && com.editora.lsp.CodeActionKinds.isMakeStatic(item.title())),
+                        && !(kind.equals("refactor.inline") && CodeActionKinds.isMakeStatic(item.title())),
                 "status.lsp.noRefactoringHere",
                 commandId);
     }
@@ -5506,7 +5545,7 @@ final class LspCoordinator {
      * the empty message names that command.
      */
     private void showCodeActions(
-            java.util.function.BiPredicate<@Nullable String, LspManager.CodeActionItem> keep,
+            BiPredicate<@Nullable String, LspManager.CodeActionItem> keep,
             String emptyKey,
             @Nullable String loneCommand) {
         EditorBuffer b = activeLspBuffer();
@@ -5527,30 +5566,24 @@ final class LspCoordinator {
         var sel = area.getSelection();
         boolean hasSelection = sel.getLength() > 0;
         var start = area.offsetToPosition(
-                hasSelection ? sel.getStart() : area.getCaretPosition(),
-                org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
-        var end = hasSelection
-                ? area.offsetToPosition(sel.getEnd(), org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
-                : start;
+                hasSelection ? sel.getStart() : area.getCaretPosition(), TwoDimensional.Bias.Forward);
+        var end = hasSelection ? area.offsetToPosition(sel.getEnd(), TwoDimensional.Bias.Backward) : start;
         lspManager.codeActions(path, start.getMajor(), start.getMinor(), end.getMajor(), end.getMinor(), all -> {
             if (b != host.activeBuffer()) {
                 return; // switched tabs while the server was thinking
             }
-            List<LspManager.CodeActionItem> items = com.editora.lsp.CodeActionKinds.arrange(
+            List<LspManager.CodeActionItem> items = CodeActionKinds.arrange(
                     eslint.withFixes(b, start.getMajor(), end.getMajor(), all), item -> keep.test(serverId, item));
             if (items.isEmpty()) {
                 host.setStatus(
-                        loneCommand == null
-                                ? tr(emptyKey)
-                                : tr(emptyKey, com.editora.editor.MenuTitles.of(tr("command." + loneCommand))));
+                        loneCommand == null ? tr(emptyKey) : tr(emptyKey, MenuTitles.of(tr("command." + loneCommand))));
                 return;
             }
             // Inline Method rewrites every call and deletes the method: it is chosen from its one-row list, never
-            // run by the chord alone (third review ET1).
+            // run by the chord alone.
             if (loneCommand != null
                     && items.size() == 1
-                    && !com.editora.lsp.CodeActionKinds.isInlineMethod(
-                            items.get(0).title())) {
+                    && !CodeActionKinds.isInlineMethod(items.get(0).title())) {
                 applyChosenAction(path, items, codeActionRow(items.get(0)));
                 return;
             }
@@ -5568,21 +5601,21 @@ final class LspCoordinator {
 
     /**
      * The lightbulb for {@code actions}: {@code fix} with a quick fix for an error among them, {@code assist} with
-     * another quick fix (a warning's suppressions, fifth review AV6) or a quick action. jdtls's "Add Javadoc
+     * another quick fix (a warning's suppressions) or a quick action. jdtls's "Add Javadoc
      * comment", offered at every position inside a type, lights nothing: the bulb was on 27 lines of 30 (AV1).
      */
     static @Nullable String bulbKind(List<LspManager.CodeActionItem> actions) {
         boolean assist = false;
         for (LspManager.CodeActionItem a : actions) {
-            var group = com.editora.lsp.CodeActionKinds.group(a.kind());
-            if (group == com.editora.lsp.CodeActionKinds.Group.FIX) {
+            var group = CodeActionKinds.group(a.kind());
+            if (group == CodeActionKinds.Group.FIX) {
                 if (fixesAnError(a)) {
                     return "fix";
                 }
                 assist = true;
             }
-            assist |= group.compareTo(com.editora.lsp.CodeActionKinds.Group.ASSIST) <= 0 // a suppression, too
-                    && !com.editora.lsp.CodeActionKinds.isJavaGeneratorAssist(a)
+            assist |= group.compareTo(CodeActionKinds.Group.ASSIST) <= 0 // a suppression, too
+                    && !CodeActionKinds.isJavaGeneratorAssist(a)
                     && !a.title().startsWith("Add Javadoc comment");
         }
         return assist ? "assist" : null;
@@ -5596,8 +5629,7 @@ final class LspCoordinator {
             return true;
         }
         return action.getDiagnostics().stream()
-                .anyMatch(
-                        d -> d.getSeverity() == null || d.getSeverity() == org.eclipse.lsp4j.DiagnosticSeverity.Error);
+                .anyMatch(d -> d.getSeverity() == null || d.getSeverity() == DiagnosticSeverity.Error);
     }
 
     /** An action's title without the "…" of a row that asks more: "Applied: Move 'Strings'" (BT7). */
@@ -5607,13 +5639,11 @@ final class LspCoordinator {
 
     /** The popup's row for {@code item}: its title, and a word for its group instead of the raw LSP kind (A17). */
     private static com.editora.editor.lsp.CodeAction codeActionRow(LspManager.CodeActionItem item) {
-        String label = item.kind().isBlank()
-                ? ""
-                : tr("lsp.codeAction.group." + com.editora.lsp.CodeActionKinds.labelKey(item.kind()));
+        String label = item.kind().isBlank() ? "" : tr("lsp.codeAction.group." + CodeActionKinds.labelKey(item.kind()));
         return new com.editora.editor.lsp.CodeAction(item.title(), label, item.preferred(), item.raw());
     }
 
-    // --- problems at the caret (Java review A6) -------------------------------------------------------
+    // --- problems at the caret -------------------------------------------------------
 
     /**
      * Next / Previous Problem (IntelliJ's F2 / Shift+F2): moves the caret to the next error of the file after it
@@ -5626,7 +5656,7 @@ final class LspCoordinator {
 
     /**
      * As {@link #gotoProblem(boolean)} in {@code b}, which takes the focus first; {@code every}: through all its
-     * problems, the notes the counter counts too, as its arrows go (Bash review C5).
+     * problems, the notes the counter counts too, as its arrows go.
      */
     void gotoProblem(@Nullable EditorBuffer b, boolean forward, boolean every) {
         if (b != null && (b != host.activeBuffer() || !b.getFocusedArea().isFocused())) {
@@ -5642,13 +5672,12 @@ final class LspCoordinator {
         List<LspDiagnostic> errors = here.stream()
                 .filter(d -> d.severity() == LspDiagnostic.Severity.ERROR)
                 .toList();
-        List<LspDiagnostic> candidates = new java.util.ArrayList<>(errors.isEmpty() || every ? here : errors);
+        List<LspDiagnostic> candidates = new ArrayList<>(errors.isEmpty() || every ? here : errors);
         if (candidates.isEmpty()) {
             host.setStatus(tr("status.lsp.noProblems"));
             return;
         }
-        candidates.sort(
-                java.util.Comparator.comparingInt(LspDiagnostic::startLine).thenComparingInt(LspDiagnostic::startCol));
+        candidates.sort(Comparator.comparingInt(LspDiagnostic::startLine).thenComparingInt(LspDiagnostic::startCol));
         CodeArea area = b.getFocusedArea();
         int line = area.getCurrentParagraph();
         int col = area.getCaretColumn();
@@ -5698,8 +5727,7 @@ final class LspCoordinator {
             host.setStatus(tr("status.lsp.noProblemHere"));
         } else {
             sayProblem(best);
-            popups.showHoverPopup(
-                    area, "", List.of(best)); // the whole message, which the status line cuts (XML review C6)
+            popups.showHoverPopup(area, "", List.of(best)); // the whole message, which the status line cuts
         }
     }
 
@@ -5776,15 +5804,11 @@ final class LspCoordinator {
         refactorings.rename();
     }
 
-    String previewLabel(com.editora.lsp.RenamePreview.FileChange change) {
+    String previewLabel(RenamePreview.FileChange change) {
         return refactorings.previewLabel(change);
     }
 
-    void applyPreviewed(
-            com.editora.lsp.WorkspaceEditMapper.Mapped mapped,
-            java.util.Set<Path> keep,
-            java.util.Set<Path> listed,
-            String name) {
+    void applyPreviewed(WorkspaceEditMapper.Mapped mapped, Set<Path> keep, Set<Path> listed, String name) {
         refactorings.applyPreviewed(mapped, keep, listed, name);
     }
 
@@ -5816,19 +5840,17 @@ final class LspCoordinator {
     // --- workspace edits and Undo Last Refactoring: LspWorkspaceEdits, LspRefactoringUndo --------------------
 
     /** As {@link LspWorkspaceEdits#applyWorkspaceEditsConfirmed}: the applier for edits nobody previewed. */
-    void applyWorkspaceEditsConfirmed(
-            com.editora.lsp.WorkspaceEditMapper.Mapped mapped, java.util.function.Consumer<Boolean> done) {
+    void applyWorkspaceEditsConfirmed(WorkspaceEditMapper.Mapped mapped, Consumer<Boolean> done) {
         workspaceEdits.applyWorkspaceEditsConfirmed(mapped, done);
     }
 
     /** As {@link LspWorkspaceEdits#applyWorkspaceEditsAsync}: the production workspace-edit path. */
-    void applyWorkspaceEditsAsync(
-            com.editora.lsp.WorkspaceEditMapper.Mapped mapped, java.util.function.Consumer<Boolean> whenDone) {
+    void applyWorkspaceEditsAsync(WorkspaceEditMapper.Mapped mapped, Consumer<Boolean> whenDone) {
         workspaceEdits.applyWorkspaceEditsAsync(mapped, whenDone);
     }
 
     /** As {@link LspWorkspaceEdits#applyWorkspaceEdits}: the synchronous path the tests drive. */
-    boolean applyWorkspaceEdits(com.editora.lsp.WorkspaceEditMapper.Mapped mapped) {
+    boolean applyWorkspaceEdits(WorkspaceEditMapper.Mapped mapped) {
         return workspaceEdits.applyWorkspaceEdits(mapped);
     }
 
@@ -5862,15 +5884,15 @@ final class LspCoordinator {
         return refactoringUndo.lastAppliedEdit();
     }
 
-    static LspRefactoringUndo.AppliedEdit merged(java.util.List<LspRefactoringUndo.AppliedEdit> edits) {
+    static LspRefactoringUndo.AppliedEdit merged(List<LspRefactoringUndo.AppliedEdit> edits) {
         return LspRefactoringUndo.merged(edits);
     }
 
-    static org.eclipse.lsp4j.Position endOf(String text) {
+    static Position endOf(String text) {
         return LspRefactoringUndo.endOf(text);
     }
 
-    void willRenameFile(Path from, Path to, java.util.function.Consumer<Boolean> proceed) {
+    void willRenameFile(Path from, Path to, Consumer<Boolean> proceed) {
         refactoringUndo.willRenameFile(from, to, proceed);
     }
 
@@ -5906,11 +5928,10 @@ final class LspCoordinator {
     // --- Watched files (#677) ------------------------------------------------------------------
 
     /** Pending external file changes (latest kind wins per path), flushed coalesced to the servers. */
-    private final Map<Path, com.editora.lsp.LspManager.WatchedKind> pendingWatched = new LinkedHashMap<>();
+    private final Map<Path, LspManager.WatchedKind> pendingWatched = new LinkedHashMap<>();
 
     /** Coalesces watcher bursts (a branch switch touches hundreds of files) into one flush. */
-    private final javafx.animation.PauseTransition watchedFlush =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+    private final PauseTransition watchedFlush = new PauseTransition(Duration.millis(300));
 
     /**
      * Queues external file changes for the language servers ({@code workspace/didChangeWatchedFiles}) —
@@ -5919,7 +5940,7 @@ final class LspCoordinator {
      * (#677). FX thread; bursts coalesce (300 ms) into one notification per session.
      */
     void watchedFilesChanged(List<ProjectPanel.FsChange> changes) {
-        html.panelChanged(changes); // the pages' "File not found" marks, LSP on or off (HTML review 2, B106)
+        html.panelChanged(changes); // the pages' "File not found" marks, LSP on or off
         if (!ops.lspFeatureEnabled() || changes == null || changes.isEmpty()) {
             return;
         }
@@ -5927,15 +5948,14 @@ final class LspCoordinator {
             if (c == null || c.path() == null) {
                 continue;
             }
-            com.editora.lsp.LspManager.WatchedKind kind = switch (c.kind()) {
-                case CREATED -> com.editora.lsp.LspManager.WatchedKind.CREATED;
-                case DELETED -> com.editora.lsp.LspManager.WatchedKind.DELETED;
-                case CHANGED -> com.editora.lsp.LspManager.WatchedKind.CHANGED;
+            LspManager.WatchedKind kind = switch (c.kind()) {
+                case CREATED -> LspManager.WatchedKind.CREATED;
+                case DELETED -> LspManager.WatchedKind.DELETED;
+                case CHANGED -> LspManager.WatchedKind.CHANGED;
             };
             // Merged, not overwritten: writing a new file is a create then a modify, and a server told only
-            // "changed" about a file it never knew ignores it — a new module stayed unresolved (review B6).
-            com.editora.lsp.LspManager.WatchedKind merged =
-                    com.editora.lsp.LspManager.mergeWatched(pendingWatched.get(c.path()), kind);
+            // "changed" about a file it never knew ignores it — a new module stayed unresolved.
+            LspManager.WatchedKind merged = LspManager.mergeWatched(pendingWatched.get(c.path()), kind);
             if (merged == null) {
                 pendingWatched.remove(c.path());
             } else {
@@ -5948,11 +5968,11 @@ final class LspCoordinator {
 
     /**
      * A tab was reloaded from disk: on lemminx its new text is also the saved one, and only a save makes lemminx
-     * revalidate the documents that use it when it is a schema or DTD (XML/pom review 4, B31). FX thread.
+     * revalidate the documents that use it when it is a schema or DTD. FX thread.
      */
     void reloadedFromDisk(EditorBuffer buffer) {
         Path path = lspPath(buffer);
-        if (path != null && com.editora.lsp.XmlServerSettings.isLemminx(lspManager.managedServerId(path))) {
+        if (path != null && XmlServerSettings.isLemminx(lspManager.managedServerId(path))) {
             lspManager.changeDocument(path, buffer.getContent()); // the reloaded text first, then its save
             lspManager.saveDocument(path, buffer.getContent());
         }
@@ -5972,11 +5992,11 @@ final class LspCoordinator {
         if (pendingWatched.isEmpty()) {
             return;
         }
-        List<com.editora.lsp.LspManager.WatchedFile> batch = new java.util.ArrayList<>(pendingWatched.size());
+        List<LspManager.WatchedFile> batch = new ArrayList<>(pendingWatched.size());
         pomCompletionNotice.filesChanged(List.copyOf(pendingWatched.keySet())); // a left-out pom fixed on disk (E24)
         pendingWatched.forEach((path, kind) -> {
             if (!lspManager.reportsChangesTo(path)) { // the server root's own watcher reports it: not twice (B16)
-                batch.add(new com.editora.lsp.LspManager.WatchedFile(path, kind));
+                batch.add(new LspManager.WatchedFile(path, kind));
             }
         });
         pendingWatched.clear();

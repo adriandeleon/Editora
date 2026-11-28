@@ -2,6 +2,7 @@ package com.editora.pdf;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -279,7 +280,7 @@ final class PdfGlyphs implements Closeable {
      * the default instance (Regular). Null when it is missing from the build or cannot be parsed.
      */
     private @Nullable PDFont loadBundledEmoji() {
-        try (java.io.InputStream in = PdfGlyphs.class.getResourceAsStream(EMOJI_FONT)) {
+        try (InputStream in = PdfGlyphs.class.getResourceAsStream(EMOJI_FONT)) {
             return in == null ? null : PDType0Font.load(doc, in);
         } catch (IOException | RuntimeException e) {
             return null;

@@ -2,8 +2,12 @@ package com.editora.office;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 import com.editora.editor.markdown.MarkdownDocInfo;
+import com.editora.markdown.MarkdownEmoji;
+import com.editora.markdown.MarkdownMarks;
 import com.editora.markdown.MarkdownMath;
 import org.commonmark.ext.footnotes.FootnoteDefinition;
 import org.commonmark.ext.footnotes.FootnoteReference;
@@ -98,7 +102,7 @@ public record InlineRun(
         if (colon < 0 || (stop >= 0 && stop < colon)) {
             return true; // no scheme: relative
         }
-        String scheme = h.substring(0, colon).toLowerCase(java.util.Locale.ROOT);
+        String scheme = h.substring(0, colon).toLowerCase(Locale.ROOT);
         return scheme.equals("http") || scheme.equals("https") || scheme.equals("mailto");
     }
 
@@ -185,19 +189,19 @@ public record InlineRun(
         } else if (n instanceof MarkdownMath.Inline math) {
             // A formula the parser recognised (as the preview's does): the LaTeX exactly as written.
             // source() is null only for a node that is not math
-            String source = java.util.Objects.requireNonNullElse(MarkdownMath.source(math), "");
+            String source = Objects.requireNonNullElse(MarkdownMath.source(math), "");
             out.add(new InlineRun(source, b, i, s, u, code, href, null, math.getLatex()));
-        } else if (n instanceof com.editora.markdown.MarkdownEmoji.Emoji emoji) {
+        } else if (n instanceof MarkdownEmoji.Emoji emoji) {
             out.add(new InlineRun(emoji.getEmoji(), b, i, s, u, code, href)); // the character, not ":name:"
-        } else if (n instanceof com.editora.markdown.MarkdownMarks.Highlight) {
+        } else if (n instanceof MarkdownMarks.Highlight) {
             int from = out.size();
             children(n, b, i, s, u, code, href, out);
             mark(out, from, true, 0);
-        } else if (n instanceof com.editora.markdown.MarkdownMarks.Superscript) {
+        } else if (n instanceof MarkdownMarks.Superscript) {
             int from = out.size();
             children(n, b, i, s, u, code, href, out);
             mark(out, from, false, 1);
-        } else if (n instanceof com.editora.markdown.MarkdownMarks.Subscript) {
+        } else if (n instanceof MarkdownMarks.Subscript) {
             int from = out.size();
             children(n, b, i, s, u, code, href, out);
             mark(out, from, false, -1);
@@ -276,7 +280,7 @@ public record InlineRun(
                 sb.append(t.getLiteral());
             } else if (c instanceof Code code) {
                 sb.append(code.getLiteral());
-            } else if (c instanceof com.editora.markdown.MarkdownEmoji.Emoji emoji) {
+            } else if (c instanceof MarkdownEmoji.Emoji emoji) {
                 sb.append(emoji.getEmoji());
             } else {
                 sb.append(textOf(c));

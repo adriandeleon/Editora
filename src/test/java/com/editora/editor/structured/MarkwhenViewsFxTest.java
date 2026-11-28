@@ -4,10 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
+import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 
 import com.editora.editor.EditorFx;
 import com.editora.i18n.Messages;
@@ -137,15 +140,15 @@ class MarkwhenViewsFxTest {
         // The tooltip is built when the pointer first enters the chip (LazyTooltip), and Tooltip.install keeps it
         // in the node's properties, not in Control#tooltipProperty.
         Tooltip tip = EditorFx.callFx(() -> {
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     grouped,
-                    new javafx.scene.input.MouseEvent(
-                            javafx.scene.input.MouseEvent.MOUSE_ENTERED,
+                    new MouseEvent(
+                            MouseEvent.MOUSE_ENTERED,
                             0,
                             0,
                             0,
                             0,
-                            javafx.scene.input.MouseButton.NONE,
+                            MouseButton.NONE,
                             0,
                             false,
                             false,

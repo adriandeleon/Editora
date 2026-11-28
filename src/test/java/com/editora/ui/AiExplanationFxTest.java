@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -50,7 +51,7 @@ class AiExplanationFxTest {
                 requested.countDown();
                 try {
                     if (!respond.await(10, TimeUnit.SECONDS)) {
-                        throw new java.io.IOException("Timed out waiting for settings change");
+                        throw new IOException("Timed out waiting for settings change");
                     }
                     // Metadata may arrive after the first text chunk and with no choices at all.
                     byte[] response = ("data: {\"choices\":[{\"delta\":{\"content\":\"Explanation\"}}]}\n\n"
@@ -64,7 +65,7 @@ class AiExplanationFxTest {
                     }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    throw new java.io.IOException(e);
+                    throw new IOException(e);
                 } finally {
                     exchange.close();
                 }

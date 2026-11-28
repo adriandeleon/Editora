@@ -1,13 +1,22 @@
 package com.editora.config;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.util.HashSet;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.editora.history.HistoryBlobStore;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -61,7 +70,7 @@ final class HistoryIndexGuard {
                     .filter(n -> n.startsWith(name)
                             && !n.equals(delta)
                             && BACKUP_SUFFIX.matcher(n.substring(name.length())).matches())
-                    .collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new));
+                    .collect(Collectors.toCollection(TreeSet::new));
         } catch (IOException e) {
             return null;
         }
@@ -105,14 +114,14 @@ final class HistoryIndexGuard {
         if (names == null) {
             return null;
         }
-        Set<String> hashes = new java.util.HashSet<>();
+        Set<String> hashes = new HashSet<>();
         long incompleteSince = Long.MIN_VALUE;
         for (String name : names) {
             Path backup = index.resolveSibling(name);
             String text;
             long modified;
             try {
-                text = new String(Files.readAllBytes(backup), java.nio.charset.StandardCharsets.UTF_8);
+                text = new String(Files.readAllBytes(backup), StandardCharsets.UTF_8);
                 modified = Files.getLastModifiedTime(backup).toMillis();
             } catch (IOException | RuntimeException unreadable) {
                 return null;
@@ -122,7 +131,7 @@ final class HistoryIndexGuard {
                 // neither protects a body nor starts a grace period. The loss it records has its own marker.
                 continue;
             }
-            java.util.regex.Matcher member = HASH_MEMBER.matcher(text);
+            Matcher member = HASH_MEMBER.matcher(text);
             while (member.find()) {
                 hashes.add(member.group(1));
             }
@@ -151,8 +160,8 @@ final class HistoryIndexGuard {
             Files.writeString(
                     marker,
                     "The Local History index was lost; its revision bodies are kept for 30 days from "
-                            + java.time.Instant.ofEpochMilli(now) + ".\n");
-            Files.setLastModifiedTime(marker, java.nio.file.attribute.FileTime.fromMillis(now));
+                            + Instant.ofEpochMilli(now) + ".\n");
+            Files.setLastModifiedTime(marker, FileTime.fromMillis(now));
             return true;
         } catch (IOException | RuntimeException e) {
             return false;
@@ -172,13 +181,12 @@ final class HistoryIndexGuard {
         }
     }
 
-    private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
-            new com.fasterxml.jackson.databind.ObjectMapper();
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     /** Whether {@code text} is one complete JSON object — an index of some version, all of it. */
     private static boolean isWholeObject(String text) {
         try {
-            com.fasterxml.jackson.databind.JsonNode tree = JSON.readTree(text);
+            JsonNode tree = JSON.readTree(text);
             return tree != null && tree.isObject();
         } catch (IOException | RuntimeException torn) {
             return false;

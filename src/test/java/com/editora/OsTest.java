@@ -1,6 +1,7 @@
 package com.editora;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -93,7 +94,7 @@ class OsTest {
                         try {
                             return pattern.matcher(Files.readString(p)).find();
                         } catch (IOException e) {
-                            throw new java.io.UncheckedIOException(e);
+                            throw new UncheckedIOException(e);
                         }
                     })
                     .map(p -> SOURCES.relativize(p).toString().replace('\\', '/'))

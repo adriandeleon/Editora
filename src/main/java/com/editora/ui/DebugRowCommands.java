@@ -2,6 +2,8 @@ package com.editora.ui;
 
 import java.util.List;
 
+import javafx.stage.Window;
+
 import com.editora.command.Command;
 
 /**
@@ -62,7 +64,7 @@ final class DebugRowCommands {
             // A row tagged with the command where the keyboard is (the Evaluate window's tree, a value popup's rows)
             // is the one it fires; elsewhere the Debug window's.
             mc.registry.register(Command.of(id, () -> {
-                if (!FocusCommands.runWhereFocused(id, mc::setStatus, javafx.stage.Window.getWindows())) {
+                if (!FocusCommands.runWhereFocused(id, mc::setStatus, Window.getWindows())) {
                     mc.debugCoordinator.ifDebug(() -> mc.debugCoordinator.breakpointMenus.runPanelRow(id));
                 }
             }));

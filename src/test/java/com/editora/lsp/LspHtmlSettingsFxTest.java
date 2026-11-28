@@ -10,8 +10,12 @@ import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 
 import com.editora.config.Settings;
+import com.editora.text.LspTextEdit;
 import org.eclipse.lsp4j.ConfigurationItem;
 import org.eclipse.lsp4j.ConfigurationParams;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.TextEdit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The HTML server gets its settings through {@link LspManager} (HTML review B2, A3, A4, D3): answered per document,
+ * The HTML server gets its settings through {@link LspManager}: answered per document,
  * pushed again when they change — the auto-close switch included — with a project's {@code html} object for the
  * project's own root only, and a formatting request carries the document's wrap column and final newline.
  */
@@ -119,8 +123,8 @@ class LspHtmlSettingsFxTest {
         assertEquals(2, options.getTabSize());
     }
 
-    private List<com.editora.text.LspTextEdit> format(FormattingIndent indent) throws Exception {
-        CompletableFuture<List<com.editora.text.LspTextEdit>> done = new CompletableFuture<>();
+    private List<LspTextEdit> format(FormattingIndent indent) throws Exception {
+        CompletableFuture<List<LspTextEdit>> done = new CompletableFuture<>();
         Platform.runLater(() -> manager.formatDocument(file, indent, done::complete));
         return done.get(10, TimeUnit.SECONDS);
     }
@@ -133,18 +137,16 @@ class LspHtmlSettingsFxTest {
     @Test
     void theFinalNewlineIsKeptByEditoraNotTheServer() throws Exception {
         FakeLanguageServer fake = fakes.get(0);
-        fake.formattingResponse = List.of(new org.eclipse.lsp4j.TextEdit(
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(0, 0), new org.eclipse.lsp4j.Position(1, 0)),
-                "<pre>  a  </pre>"));
+        fake.formattingResponse =
+                List.of(new TextEdit(new Range(new Position(0, 0), new Position(1, 0)), "<pre>  a  </pre>"));
         var indent = new FormattingIndent(2, true).withDocument(null, true);
         assertEquals("<pre>  a  </pre>\n", format(indent).get(0).newText(), "the file ends with a newline: kept");
         assertEquals(
                 "<pre>  a  </pre>",
                 format(indent.withSaveRules(null, false)).get(0).newText(),
                 "insert_final_newline = false: none");
-        fake.formattingResponse = List.of(new org.eclipse.lsp4j.TextEdit(
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(0, 0), new org.eclipse.lsp4j.Position(1, 0)),
-                "<pre>  a  </pre>\n\n"));
+        fake.formattingResponse =
+                List.of(new TextEdit(new Range(new Position(0, 0), new Position(1, 0)), "<pre>  a  </pre>\n\n"));
         assertEquals(
                 "<pre>  a  </pre>\n\n",
                 format(new FormattingIndent(2, true)).get(0).newText(),

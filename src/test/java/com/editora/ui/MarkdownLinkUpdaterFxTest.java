@@ -4,8 +4,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+
+import javafx.animation.AnimationTimer;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.DialogPane;
+import javafx.stage.Window;
 
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
@@ -52,7 +60,7 @@ class MarkdownLinkUpdaterFxTest {
     private final List<MarkdownLinkGraph> graphs = new ArrayList<>();
 
     /** What Local History was asked to keep, as "file name: text". */
-    private final List<String> kept = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<String> kept = new CopyOnWriteArrayList<>();
 
     private boolean historyWorks = true;
 
@@ -389,8 +397,7 @@ class MarkdownLinkUpdaterFxTest {
         MarkdownLinkUpdater updater = updater(host, root); // "ask" is the default, and nothing replaces the dialog
 
         Path b = root.resolve("b.md");
-        javafx.scene.control.DialogPane declined =
-                renameAnswering(updater, a, b, javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+        DialogPane declined = renameAnswering(updater, a, b, ButtonBar.ButtonData.CANCEL_CLOSE);
         assertTrue(
                 declined.getHeaderText().contains("2")
                         && declined.getHeaderText().contains("b.md"),
@@ -400,28 +407,25 @@ class MarkdownLinkUpdaterFxTest {
         assertEquals("[a](a.md) [again](a.md)\n", Files.readString(linking), "declined: untouched");
 
         Files.move(b, a);
-        javafx.scene.control.DialogPane accepted =
-                renameAnswering(updater, a, b, javafx.scene.control.ButtonBar.ButtonData.OK_DONE);
+        DialogPane accepted = renameAnswering(updater, a, b, ButtonBar.ButtonData.OK_DONE);
         assertTrue(accepted.getContentText().contains("links.md"));
         assertEquals("[a](b.md) [again](b.md)\n", Files.readString(linking));
     }
 
     /** Renames, and presses the button of kind {@code answer} on the dialog that then appears. */
-    private static javafx.scene.control.DialogPane renameAnswering(
-            MarkdownLinkUpdater updater, Path from, Path to, javafx.scene.control.ButtonBar.ButtonData answer)
-            throws Exception {
-        java.util.concurrent.atomic.AtomicReference<javafx.scene.control.DialogPane> seen =
-                new java.util.concurrent.atomic.AtomicReference<>();
-        javafx.animation.AnimationTimer timer = new javafx.animation.AnimationTimer() {
+    private static DialogPane renameAnswering(
+            MarkdownLinkUpdater updater, Path from, Path to, ButtonBar.ButtonData answer) throws Exception {
+        AtomicReference<DialogPane> seen = new AtomicReference<>();
+        AnimationTimer timer = new AnimationTimer() {
             @Override
             public void handle(long now) {
-                for (javafx.stage.Window window : List.copyOf(javafx.stage.Window.getWindows())) {
+                for (Window window : List.copyOf(Window.getWindows())) {
                     if (window.isShowing()
                             && window.getScene() != null
-                            && window.getScene().getRoot() instanceof javafx.scene.control.DialogPane pane) {
+                            && window.getScene().getRoot() instanceof DialogPane pane) {
                         stop();
                         seen.set(pane);
-                        ((javafx.scene.control.Button) pane.lookupButton(pane.getButtonTypes().stream()
+                        ((Button) pane.lookupButton(pane.getButtonTypes().stream()
                                         .filter(type -> type.getButtonData() == answer)
                                         .findFirst()
                                         .orElseThrow()))

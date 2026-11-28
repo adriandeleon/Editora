@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -119,7 +120,7 @@ final class TypeRenderers {
         while (start > 0 && Character.isLetter(s.charAt(start - 1))) {
             start--;
         }
-        String prefix = s.substring(start, quote).toLowerCase(java.util.Locale.ROOT);
+        String prefix = s.substring(start, quote).toLowerCase(Locale.ROOT);
         boolean word = start == 0 || !(Character.isLetterOrDigit(s.charAt(start - 1)) || s.charAt(start - 1) == '_');
         return word && (prefix.equals("f") || prefix.equals("rf") || prefix.equals("fr"));
     }

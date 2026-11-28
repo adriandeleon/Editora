@@ -1,12 +1,33 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+import javafx.application.Platform;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
+import javafx.scene.control.TreeView;
+import javafx.scene.layout.VBox;
 
 import com.editora.build.BuildTool;
+import com.editora.build.BuildTrust;
+import com.editora.config.ProjectSettings;
 import com.editora.config.Settings;
+import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.perf.BlockingSites;
 import com.editora.testkit.Await;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -63,7 +84,7 @@ class BuildCoordinatorFxTest {
             return scope;
         }
 
-        final List<String> statuses = new java.util.ArrayList<>();
+        final List<String> statuses = new ArrayList<>();
 
         @Override
         public void setStatus(String message) {
@@ -72,10 +93,10 @@ class BuildCoordinatorFxTest {
         }
 
         /** The file whose project drives detection, when a test needs one below the project root. */
-        com.editora.editor.EditorBuffer active;
+        EditorBuffer active;
 
         @Override
-        public com.editora.editor.EditorBuffer activeBuffer() {
+        public EditorBuffer activeBuffer() {
             return active;
         }
 
@@ -86,8 +107,7 @@ class BuildCoordinatorFxTest {
         String promptInitial;
 
         @Override
-        public void promptText(
-                String title, String label, String initial, java.util.function.Consumer<String> onAccept) {
+        public void promptText(String title, String label, String initial, Consumer<String> onAccept) {
             promptLabel = label;
             promptInitial = initial;
             if (promptReply != null) {
@@ -122,7 +142,7 @@ class BuildCoordinatorFxTest {
             return trusted;
         }
 
-        com.editora.build.BuildTrust.Summary promptedSummary;
+        BuildTrust.Summary promptedSummary;
         Path opened;
 
         @Override
@@ -131,7 +151,7 @@ class BuildCoordinatorFxTest {
         }
 
         @Override
-        public boolean confirmTrust(Path root, com.editora.build.BuildTrust.Summary summary) {
+        public boolean confirmTrust(Path root, BuildTrust.Summary summary) {
             promptCount++;
             promptedRoot = root;
             promptedWrapper = summary.wrapper();
@@ -164,7 +184,7 @@ class BuildCoordinatorFxTest {
         /** The project's remembered custom strings, newest first, and what was remembered since. */
         List<String> customHistory = List.of();
 
-        final List<String> remembered = new java.util.ArrayList<>();
+        final List<String> remembered = new ArrayList<>();
 
         @Override
         public List<String> customHistory(String toolId) {
@@ -313,7 +333,7 @@ class BuildCoordinatorFxTest {
         assertNull(c.detectedLabel(), "but never parses to a model");
 
         FxTestSupport.runOnFx(() -> c.showActionsPopup());
-        // It says where the file is broken (review C13): the parser's message after the tool's name.
+        // It says where the file is broken: the parser's message after the tool's name.
         String prefix = tr("status.build.malformedAt", "pom.xml", "");
         assertTrue(host.lastStatus.startsWith(prefix) && host.lastStatus.length() > prefix.length(), host.lastStatus);
     }
@@ -332,7 +352,7 @@ class BuildCoordinatorFxTest {
         assertNull(c.detectedLabel());
 
         FxTestSupport.runOnFx(() -> c.showActionsPopup());
-        // It says where the file is broken (review C13): the parser's message after the tool's name.
+        // It says where the file is broken: the parser's message after the tool's name.
         String prefix = tr("status.build.malformedAt", "package.json", "");
         assertTrue(host.lastStatus.startsWith(prefix) && host.lastStatus.length() > prefix.length(), host.lastStatus);
     }
@@ -384,7 +404,7 @@ class BuildCoordinatorFxTest {
         host.settings.setMavenSupport(true);
         host.settings.setMavenCommand("editora-test-nonexistent-maven-binary-zzz");
         FakeOps ops = new FakeOps();
-        ops.trusted = true; // a Maven folder is gated on its first build (review B10)
+        ops.trusted = true; // a Maven folder is gated on its first build
         ops.projectRoot = dir;
         Files.writeString(dir.resolve("pom.xml"), VALID_POM);
         BuildCoordinator c = coordinator(BuildTool.MAVEN, host, ops);
@@ -431,9 +451,8 @@ class BuildCoordinatorFxTest {
 
     /** Writes an executable {@code mvnw} beside the pom, i.e. a repo-supplied script the build would run. */
     private static void writeMavenWrapper(Path dir) throws Exception {
-        boolean windows = System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        boolean windows =
+                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
         Path f = Files.writeString(dir.resolve(windows ? "mvnw.cmd" : "mvnw"), "#!/bin/sh\nexit 0\n");
         if (!windows) {
             f.toFile().setExecutable(true);
@@ -453,7 +472,7 @@ class BuildCoordinatorFxTest {
     }
 
     /**
-     * A Maven root with no wrapper is gated too (review B10): the pom's plugins run on the user's own
+     * A Maven root with no wrapper is gated too: the pom's plugins run on the user's own
      * {@code mvn} just the same, so the first build asks once, listing them, and remembers the project root.
      */
     @Test
@@ -514,7 +533,7 @@ class BuildCoordinatorFxTest {
                         .anyMatch(i -> i.contains("editora-test-nonexistent-maven-binary-zzz")),
                 "nor is it listed: " + ops.promptedSummary.items());
 
-        Path file = com.editora.config.ProjectSettings.fileFor(dir);
+        Path file = ProjectSettings.fileFor(dir);
         Files.createDirectories(file.getParent());
         Files.writeString(file, "{\"buildCommands\": {\"maven\": \"/opt/team/mvn\"}}");
         host.scope.reload();
@@ -567,7 +586,7 @@ class BuildCoordinatorFxTest {
         FxTestSupport.runOnFx(() -> c.runTask(List.of("run", "build"), List.of()));
         assertEquals(2, ops.promptCount);
         assertEquals(1, ops.trustCount, "accepting records the folder");
-        // npm picks its Node off the FX thread first (review C101), then starts.
+        // npm picks its Node off the FX thread first, then starts.
         waitUntil(() -> ops.openConsoleCount == 1, "and the trusted run proceeds");
     }
 
@@ -690,7 +709,7 @@ class BuildCoordinatorFxTest {
         Files.writeString(module.resolve("pom.xml"), VALID_POM);
         Path source = Files.writeString(module.resolve("App.java"), "class App {}\n");
         host.active = FxTestSupport.callOnFx(() -> {
-            com.editora.editor.EditorBuffer b = new com.editora.editor.EditorBuffer();
+            EditorBuffer b = new EditorBuffer();
             b.setPath(source);
             return b;
         });
@@ -709,7 +728,7 @@ class BuildCoordinatorFxTest {
             assertTrue(ops.promptedWrapper.getFileName().toString().startsWith("mvnw"));
             assertEquals(0, ops.openConsoleCount, "declined: nothing runs, and no quiet fallback to mvn");
         } finally {
-            com.editora.editor.EditorBuffer active = host.active;
+            EditorBuffer active = host.active;
             FxTestSupport.runOnFx(active::dispose);
         }
     }
@@ -808,9 +827,7 @@ class BuildCoordinatorFxTest {
     // --- Mill and sbt: the build definition is Scala the tool compiles and runs ------------------------
 
     private static boolean windows() {
-        return System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 
     /**
@@ -847,9 +864,9 @@ class BuildCoordinatorFxTest {
         Path other = Files.createDirectories(dir.resolve("other"));
         Files.writeString(other.resolve("build.mill"), "package build\n");
         BuildCoordinator c = untrustedMill(host, ops, dir, ran);
-        java.util.List<String> onFx = new java.util.concurrent.CopyOnWriteArrayList<>();
-        com.editora.perf.BlockingSites.listenForTest((site, thread) -> {
-            if (javafx.application.Platform.isFxApplicationThread()) {
+        List<String> onFx = new CopyOnWriteArrayList<>();
+        BlockingSites.listenForTest((site, thread) -> {
+            if (Platform.isFxApplicationThread()) {
                 onFx.add(site);
             }
         });
@@ -861,7 +878,7 @@ class BuildCoordinatorFxTest {
             assertTrue(FxTestSupport.callOnFx(() -> c.trustedExecutableKnown(dir)), "detection looked at its root");
             assertEquals(List.of(), onFx);
         } finally {
-            com.editora.perf.BlockingSites.listenForTest(null);
+            BlockingSites.listenForTest(null);
         }
     }
 
@@ -910,7 +927,7 @@ class BuildCoordinatorFxTest {
     /** Trusting the folder runs the launcher, and it is not asked about again. */
     @Test
     void trustingAMillFolderRunsItsLauncherOnce(@TempDir Path dir) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(windows(), "needs a POSIX sh");
+        Assumptions.assumeFalse(windows(), "needs a POSIX sh");
         FakeHost host = new FakeHost();
         FakeOps ops = new FakeOps();
         Path ran = dir.resolve("launcher-ran");
@@ -963,8 +980,7 @@ class BuildCoordinatorFxTest {
      */
     @Test
     void runTaskAtLaunchesInTheGivenRootNotTheActiveTabsModule(@TempDir Path project) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(
-                System.getProperty("os.name", "").toLowerCase().contains("win"), "needs a POSIX sh");
+        Assumptions.assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "needs a POSIX sh");
         Path moduleA = Files.createDirectories(project.resolve("module-a"));
         Path moduleB = Files.createDirectories(project.resolve("module-b"));
         Files.writeString(moduleA.resolve("pom.xml"), VALID_POM);
@@ -975,7 +991,7 @@ class BuildCoordinatorFxTest {
         host.settings.setMavenCommand(
                 script(project.resolve("fakemvn.sh"), "pwd >> '" + cwdLog + "'").toString());
         FakeOps ops = new FakeOps();
-        ops.trusted = true; // a Maven folder is gated on its first build (review B10)
+        ops.trusted = true; // a Maven folder is gated on its first build
         ops.projectRoot = moduleB; // what the active tab now resolves to
         BuildCoordinator c = coordinator(BuildTool.MAVEN, host, ops);
         FxTestSupport.runOnFx(c::refresh);
@@ -998,8 +1014,7 @@ class BuildCoordinatorFxTest {
      */
     @Test
     void showActionsAtOpensThePopupForTheGivenRootAndItsTasksRunThere(@TempDir Path project) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(
-                System.getProperty("os.name", "").toLowerCase().contains("win"), "needs a POSIX sh");
+        Assumptions.assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "needs a POSIX sh");
         Path moduleA = Files.createDirectories(project.resolve("module-a"));
         Path moduleB = Files.createDirectories(project.resolve("module-b"));
         Files.writeString(moduleA.resolve("pom.xml"), VALID_POM);
@@ -1010,7 +1025,7 @@ class BuildCoordinatorFxTest {
         host.settings.setMavenCommand(
                 script(project.resolve("fakemvn.sh"), "pwd >> '" + cwdLog + "'").toString());
         FakeOps ops = new FakeOps();
-        ops.trusted = true; // a Maven folder is gated on its first build (review B10)
+        ops.trusted = true; // a Maven folder is gated on its first build
         ops.projectRoot = moduleB;
         BuildCoordinator c = coordinator(BuildTool.MAVEN, host, ops);
         FxTestSupport.runOnFx(c::refresh);
@@ -1038,8 +1053,8 @@ class BuildCoordinatorFxTest {
     private static String uncheckedRealPath(Path p) {
         try {
             return p.toRealPath().toString();
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -1049,8 +1064,7 @@ class BuildCoordinatorFxTest {
      */
     @Test
     void loadedGradleTasksSurviveARefreshOfTheSameProjectDuringTheLoad(@TempDir Path dir) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(
-                System.getProperty("os.name", "").toLowerCase().contains("win"), "needs a POSIX sh");
+        Assumptions.assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "needs a POSIX sh");
         Files.writeString(dir.resolve("build.gradle"), "plugins { id 'java' }\n");
         Path fake = Files.createTempFile("fakegradle", ".sh"); // outside the project: not a repo wrapper
         try {
@@ -1062,7 +1076,7 @@ class BuildCoordinatorFxTest {
             host.settings.setGradleSupport(true);
             host.settings.setGradleCommand(fake.toString());
             FakeOps ops = new FakeOps();
-            ops.trusted = true; // a Maven folder is gated on its first build (review B10)
+            ops.trusted = true; // a Maven folder is gated on its first build
             ops.projectRoot = dir;
             BuildCoordinator c = coordinator(BuildTool.GRADLE, host, ops);
             FxTestSupport.runOnFx(c::refresh);
@@ -1106,16 +1120,16 @@ class BuildCoordinatorFxTest {
                         throw new IllegalStateException(e);
                     }
                 },
-                java.time.Duration.ofSeconds(5))) {
+                Duration.ofSeconds(5))) {
             fail("Timed out waiting for: " + what);
         }
     }
 
     /** Waits until the detections queued so far have run and their answers have landed on the FX thread. */
     private static void detectionsDone() throws Exception {
-        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
         BuildDetection.execute(done::countDown);
-        assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS), "the detections ran");
+        assertTrue(done.await(10, TimeUnit.SECONDS), "the detections ran");
         FxTestSupport.drainFx();
     }
 
@@ -1125,7 +1139,7 @@ class BuildCoordinatorFxTest {
     }
 
     private static String tr(String key, Object... args) {
-        return com.editora.i18n.Messages.tr(key, args);
+        return Messages.tr(key, args);
     }
 
     // --- Maven pass 2: tree group (B8 one toggle set, B11 projects, B14, B15, B21, B32) ---
@@ -1199,11 +1213,11 @@ class BuildCoordinatorFxTest {
         assertNull(c.detectedLabel(), "no artifactId to show");
 
         BuildActionsTree tree = FxTestSupport.callOnFx(c::tasksPanel);
-        javafx.scene.control.TreeView<?> view = FxTestSupport.field(tree, "tree");
+        TreeView<?> view = FxTestSupport.field(tree, "tree");
         assertNotNull(FxTestSupport.callOnFx(view::getRoot), "the lifecycle section is still there");
-        javafx.scene.layout.VBox notice = FxTestSupport.field(tree, "notice");
-        javafx.scene.control.Label text = FxTestSupport.field(tree, "noticeLabel");
-        javafx.scene.control.Hyperlink link = FxTestSupport.field(tree, "noticeLink");
+        VBox notice = FxTestSupport.field(tree, "notice");
+        Label text = FxTestSupport.field(tree, "noticeLabel");
+        Hyperlink link = FxTestSupport.field(tree, "noticeLink");
         assertTrue(FxTestSupport.callOnFx(notice::isVisible), "the reason is shown in the window itself");
         String prefix = tr("status.build.malformedAt", "pom.xml", "");
         assertTrue(text.getText().startsWith(prefix) && text.getText().length() > prefix.length(), text.getText());
@@ -1236,7 +1250,7 @@ class BuildCoordinatorFxTest {
         assertNull(c.markerRoot(), "nothing detected for the root itself");
 
         BuildActionsTree tree = FxTestSupport.callOnFx(c::tasksPanel);
-        javafx.scene.control.TreeView<?> view = FxTestSupport.field(tree, "tree");
+        TreeView<?> view = FxTestSupport.field(tree, "tree");
         assertNotNull(FxTestSupport.callOnFx(view::getRoot), "the Projects section is shown even with no provider");
         assertEquals(List.of(backend, billing), FxTestSupport.<List<Path>>field(tree, "projects"));
 
@@ -1248,7 +1262,7 @@ class BuildCoordinatorFxTest {
         // The active file changing lets the file lead again.
         Path source = Files.writeString(backend.resolve("App.java"), "class App {}\n");
         host.active = FxTestSupport.callOnFx(() -> {
-            com.editora.editor.EditorBuffer b = new com.editora.editor.EditorBuffer();
+            EditorBuffer b = new EditorBuffer();
             b.setPath(source);
             return b;
         });
@@ -1286,9 +1300,8 @@ class BuildCoordinatorFxTest {
         FakeHost host = new FakeHost();
         FakeOps ops = new FakeOps();
         BuildCoordinator c = detectedWithWrapper(host, ops, dir);
-        boolean windows = System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        boolean windows =
+                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
         String name = windows ? "./mvnw.cmd" : "./mvnw";
         assertEquals(
                 tr("settings.buildTools.exec.wrapperUntrusted", name), FxTestSupport.callOnFx(c::executableSummary));

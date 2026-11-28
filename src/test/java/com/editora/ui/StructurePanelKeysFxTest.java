@@ -28,6 +28,7 @@ import javafx.stage.WindowEvent;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.RowReasons;
 import com.editora.lsp.SymbolNode;
 import com.editora.ui.StructurePanel.SortMode;
 import org.junit.jupiter.api.BeforeAll;
@@ -465,9 +466,7 @@ class StructurePanelKeysFxTest {
             ContextMenu menu = cell.getContextMenu();
             MenuItem note = menu.getItems().get(1);
             assertTrue(note.isDisable(), "Personal Notes are switched off");
-            assertEquals(
-                    tr("palette.disabled.featureOff", tr("command.view.toggleNotes")),
-                    com.editora.editor.RowReasons.reasonOf(note));
+            assertEquals(tr("palette.disabled.featureOff", tr("command.view.toggleNotes")), RowReasons.reasonOf(note));
             notesEnabled[0] = true;
             menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
             assertFalse(note.isDisable(), "the menu re-reads the setting each time it opens");

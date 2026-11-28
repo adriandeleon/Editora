@@ -2,6 +2,7 @@ package com.editora.template;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -90,7 +91,7 @@ public final class TemplateVariableResolver implements TemplateEngine.Variables 
     }
 
     /** The documented template built-ins, sorted — the list the Settings help and the docs print. */
-    public static java.util.List<String> documentedBuiltIns() {
+    public static List<String> documentedBuiltIns() {
         return TEMPLATE_BUILTINS.stream().sorted().toList();
     }
 

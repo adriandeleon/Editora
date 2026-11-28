@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -57,7 +58,7 @@ class InstallServiceTarTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): the pinned jdtls milestone was downloaded unchecked. A tarball without its
+     * Regression: the pinned jdtls milestone was downloaded unchecked. A tarball without its
      * pinned SHA-256 is refused.
      */
     @Test
@@ -481,7 +482,7 @@ class InstallServiceTarTest {
                 .file("plugins/b.jar", "b".repeat(40_000))
                 .bytes();
         // Cut inside the second jar, then compress: a valid gzip stream of an incomplete tar.
-        web.serve(InstallCatalog.JDTLS_TARBALL_URL, TestArchives.gzip(java.util.Arrays.copyOf(whole, 50_000)));
+        web.serve(InstallCatalog.JDTLS_TARBALL_URL, TestArchives.gzip(Arrays.copyOf(whole, 50_000)));
 
         InstallService.Result result = install(jdtls());
 
@@ -497,7 +498,7 @@ class InstallServiceTarTest {
         assertTrue(install(jdtls()).ok());
 
         byte[] gz = goodJdtls("v2");
-        web.serve(InstallCatalog.JDTLS_TARBALL_URL, java.util.Arrays.copyOf(gz, gz.length / 2)); // a cut gzip stream
+        web.serve(InstallCatalog.JDTLS_TARBALL_URL, Arrays.copyOf(gz, gz.length / 2)); // a cut gzip stream
         InstallService.Result result = install(jdtls());
 
         assertFalse(result.ok());

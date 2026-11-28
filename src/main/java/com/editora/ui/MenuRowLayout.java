@@ -12,6 +12,8 @@ import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.stage.Window;
 
+import com.editora.editor.RowReasons;
+
 /**
  * Keeps the icon column in every menu the app draws, the way the menu bar keeps it on every row.
  *
@@ -47,7 +49,7 @@ public final class MenuRowLayout {
             return;
         }
         installed = true;
-        com.editora.editor.RowReasons.install(); // and a row that cannot run says why (KBD-04)
+        RowReasons.install(); // and a row that cannot run says why (KBD-04)
         // A popup joins the window list on every show, after its on-showing handlers have set the rows'
         // visibility and graphics and before it is sized: the column is decided for this showing.
         Window.getWindows().addListener((ListChangeListener<Window>) change -> {

@@ -1,17 +1,22 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
@@ -21,11 +26,14 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
 import com.editora.plugin.ActiveEditor;
 import com.editora.plugin.Plugin;
 import com.editora.plugin.PluginContext;
+import com.editora.plugin.PluginDescriptor;
 import com.editora.plugin.PluginManager;
 import com.editora.plugin.ToolWindowSide;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -192,7 +200,7 @@ class PluginContextFxTest {
             return window.window();
         }
 
-        String await(java.util.function.Predicate<String> wanted) throws InterruptedException {
+        String await(Predicate<String> wanted) throws InterruptedException {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
             while (true) {
                 String status = statuses.poll(Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
@@ -315,7 +323,7 @@ class PluginContextFxTest {
 
         boolean available(ToolWindow tw) throws Exception {
             ToolWindowManager toolWindows = FxTestSupport.field(fx.controller, "toolWindows");
-            java.util.Collection<ToolWindow> unavailable = FxTestSupport.field(toolWindows, "unavailable");
+            Collection<ToolWindow> unavailable = FxTestSupport.field(toolWindows, "unavailable");
             return FxTestSupport.callOnFx(() -> !unavailable.contains(tw));
         }
     }
@@ -343,10 +351,10 @@ class PluginContextFxTest {
                     rig.host.log.toString());
             assertTrue(rig.host.log.contains(tr("status.plugins.failed", "ghost")), rig.host.log.toString());
             assertEquals(
-                    com.editora.plugin.PluginDescriptor.LoadProblem.Kind.START_FAILED,
+                    PluginDescriptor.LoadProblem.Kind.START_FAILED,
                     rig.plugins.runtimeProblem("broken").kind());
             assertEquals(
-                    com.editora.plugin.PluginDescriptor.LoadProblem.Kind.MAIN_NOT_FOUND,
+                    PluginDescriptor.LoadProblem.Kind.MAIN_NOT_FOUND,
                     rig.plugins.runtimeProblem("ghost").kind());
             assertNull(rig.plugins.runtimeProblem("probe"));
             // C7: what the broken plugin added before it threw is taken back.
@@ -414,7 +422,7 @@ class PluginContextFxTest {
             // The editor's right-click items act on the buffer they were built for.
             EditorBuffer buffer = rig.open(sandbox.resolve("note.txt"), "quiet words\n");
             List<MenuItem> all = FxTestSupport.callOnFx(() -> rig.coordinator.editorMenuItems(buffer));
-            assertTrue(all.get(0) instanceof javafx.scene.control.SeparatorMenuItem, "apart from Print / Export");
+            assertTrue(all.get(0) instanceof SeparatorMenuItem, "apart from Print / Export");
             List<MenuItem> items = all.subList(1, all.size());
             assertEquals(
                     List.of("Shout", "Boom"),
@@ -426,7 +434,7 @@ class PluginContextFxTest {
             assertEquals("QUIET WORDS\n", FxTestSupport.callOnFx(buffer::getContent));
             assertTrue(FxTestSupport.callOnFx(buffer::isDirty), "a plugin's edit is the user's to save or undo");
             // Each row is a command too (KBD-01), which acts on the active editor as the row does on its buffer.
-            assertEquals("plugin.probe.editorMenu.1", com.editora.editor.MenuChords.commandOf(items.get(0)));
+            assertEquals("plugin.probe.editorMenu.1", MenuChords.commandOf(items.get(0)));
             FxTestSupport.runOnFx(() -> {
                 buffer.setContent("loud words\n");
                 rig.fx.controller.registry.run("plugin.probe.editorMenu.1");
@@ -532,7 +540,7 @@ class PluginContextFxTest {
             FxTestSupport.runOnFx(() -> editor.setText("replaced"));
 
             // C8: a read off the JavaFX thread is refused, not raced.
-            org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, editor::text);
+            Assertions.assertThrows(IllegalStateException.class, editor::text);
 
             // A buffer the user cannot edit is not edited by a plugin either.
             FxTestSupport.runOnFx(() -> {
@@ -552,8 +560,8 @@ class PluginContextFxTest {
     private static String toReal(Path p) {
         try {
             return p.toRealPath().toString();
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 

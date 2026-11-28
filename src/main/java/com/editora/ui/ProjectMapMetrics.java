@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -348,7 +349,7 @@ final class ProjectMapMetrics {
 
     /** The languages a project's files are measured in, by name. */
     static Set<String> languageNames() {
-        Set<String> names = new java.util.TreeSet<>();
+        Set<String> names = new TreeSet<>();
         LANGUAGES.values().forEach(language -> names.add(language.name()));
         return names;
     }

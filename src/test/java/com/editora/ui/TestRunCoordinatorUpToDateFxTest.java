@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -46,7 +47,7 @@ class TestRunCoordinatorUpToDateFxTest {
 
     private static final class RecordingHost extends CoordinatorHostStub {
         final Settings settings = new Settings();
-        final List<String> statuses = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<String> statuses = new CopyOnWriteArrayList<>();
 
         RecordingHost() {
             settings.setTestRunner(true);
@@ -185,7 +186,7 @@ class TestRunCoordinatorUpToDateFxTest {
         assertFalse(failed.statuses.contains(tr("status.testrunner.noMatch")), "a failed build has its own message");
 
         // A hand-typed -Dtest= lacks Editora's reactor flags: Surefire fails the build saying nothing matched,
-        // which must read as "no test matched", not as a broken build (review D9).
+        // which must read as "no test matched", not as a broken build.
         RecordingHost typed = new RecordingHost();
         assertTrue(runThatRewritesNothing(
                         typed,

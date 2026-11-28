@@ -1,11 +1,18 @@
 package com.editora.snippet;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
 import javafx.event.Event;
 import javafx.geometry.Bounds;
+import javafx.geometry.Side;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
@@ -57,7 +64,7 @@ public final class SnippetSession {
     /** Where {@link #settle()} must put the caret first (an undo left it in a mirror); -1 = leave it. */
     private int pendingCaret = -1;
 
-    private final javafx.beans.value.ChangeListener<Integer> caretListener = (o, was, now) -> scheduleSettle();
+    private final ChangeListener<Integer> caretListener = (o, was, now) -> scheduleSettle();
 
     /** What a tracked range is, for whoever draws the session ({@link #marks}). */
     public static final int MARK_ACTIVE = 0;
@@ -72,7 +79,7 @@ public final class SnippetSession {
         void mark(int start, int end, int kind);
     }
 
-    private java.util.function.Function<CodeArea, Runnable> undoJoin = a -> () -> {};
+    private Function<CodeArea, Runnable> undoJoin = a -> () -> {};
     private @Nullable ContextMenu choiceMenu;
 
     /**
@@ -439,11 +446,11 @@ public final class SnippetSession {
             if (ended || choiceMenu != menu) {
                 return;
             }
-            java.util.Optional<Bounds> bounds = area.getCharacterBoundsOnScreen(r[0], Math.max(r[0] + 1, r[1]));
+            Optional<Bounds> bounds = area.getCharacterBoundsOnScreen(r[0], Math.max(r[0] + 1, r[1]));
             if (bounds.isPresent()) {
                 menu.show(area, bounds.get().getMinX(), bounds.get().getMaxY());
             } else {
-                menu.show(area, javafx.geometry.Side.BOTTOM, 0, 0);
+                menu.show(area, Side.BOTTOM, 0, 0);
             }
             installChoiceKeys(menu);
         });
@@ -957,7 +964,7 @@ public final class SnippetSession {
             return a[1] != b[1] ? Integer.compare(b[1], a[1]) : Integer.compare(x, y);
         });
         int[][] out = new int[ranges.size()][2];
-        java.util.ArrayDeque<Integer> open = new java.util.ArrayDeque<>();
+        ArrayDeque<Integer> open = new ArrayDeque<>();
         int seq = 0;
         for (int i : order) {
             int[] r = ranges.get(i);
@@ -1100,7 +1107,7 @@ public final class SnippetSession {
             return parsed;
         }
         String t = parsed.text();
-        java.util.Set<Integer> stopOffsets = new java.util.HashSet<>();
+        Set<Integer> stopOffsets = new HashSet<>();
         for (TabStop s : parsed.stops()) {
             for (int[] r : s.ranges()) {
                 stopOffsets.add(r[0]);

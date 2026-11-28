@@ -9,6 +9,7 @@ import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.LspManager;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -50,7 +51,7 @@ final class TestNavigationHost implements TestNavigationCoordinator.Host {
     }
 
     @Override
-    public com.editora.lsp.LspManager lspManager() {
+    public LspManager lspManager() {
         return mc.lspManager;
     }
 

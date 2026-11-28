@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -428,8 +429,7 @@ class EditorBufferFeaturesFxTest {
             List<Integer> clicks = new ArrayList<>();
             buffer.setGutterBreakpointClick(null);
             buffer.setGutterBreakpointClick((b, line) -> clicks.add(line));
-            java.util.function.BiConsumer<EditorBuffer, Integer> click =
-                    EditorFx.field(buffer, "gutterBreakpointClick");
+            BiConsumer<EditorBuffer, Integer> click = EditorFx.field(buffer, "gutterBreakpointClick");
             click.accept(buffer, 2);
             assertEquals(List.of(2), clicks);
 

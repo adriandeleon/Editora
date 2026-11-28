@@ -2,7 +2,10 @@ package com.editora.dap;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeoutException;
 
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -99,10 +102,9 @@ class PythonLaunchTest {
 
     @Test
     void aTimeoutSaysWhichInterpreterDidNotRun() {
-        com.editora.i18n.Messages.init("en"); // run alone, the catalog is not loaded yet
+        Messages.init("en"); // run alone, the catalog is not loaded yet
         String text = DapManager.launchFailure(
-                new java.util.concurrent.CompletionException(new java.util.concurrent.TimeoutException()),
-                Map.of("python", "/usr/bin/env"));
+                new CompletionException(new TimeoutException()), Map.of("python", "/usr/bin/env"));
 
         assertTrue(text.contains("/usr/bin/env"), text);
         assertFalse(text.contains("TimeoutException"), text);

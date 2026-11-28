@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -76,7 +77,7 @@ public final class PomNeighbours {
      */
     public static Resolved parentChain(
             Path pomPath, PomSummary.Coordinates parent, @Nullable String relativePath, @Nullable Path localRepo) {
-        if (pomPath == null || parent == null || com.editora.vfs.Vfs.isRemote(pomPath)) {
+        if (pomPath == null || parent == null || Vfs.isRemote(pomPath)) {
             return Resolved.NONE;
         }
         List<Source> out = new ArrayList<>();

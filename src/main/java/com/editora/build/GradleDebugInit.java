@@ -6,7 +6,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -55,7 +61,7 @@ public final class GradleDebugInit {
      * cannot be written — the caller then falls back to {@code --debug-jvm}.
      */
     public static @Nullable Path write(Collection<String> taskNames) {
-        com.editora.perf.BlockingSites.enter("GradleDebugInit.write");
+        BlockingSites.enter("GradleDebugInit.write");
         try {
             Path file = Files.createTempFile("editora-debug-", ".gradle");
             Files.writeString(file, script(taskNames), StandardCharsets.UTF_8);
@@ -73,12 +79,12 @@ public final class GradleDebugInit {
      */
     public static @Nullable Path prepared(Collection<String> taskNames) {
         List<String> key = List.copyOf(taskNames);
-        java.util.Optional<Path> known = PREPARED.get(key);
+        Optional<Path> known = PREPARED.get(key);
         if (known != null) {
             return known.orElse(null);
         }
         Path file = write(key);
-        PREPARED.put(key, java.util.Optional.ofNullable(file));
+        PREPARED.put(key, Optional.ofNullable(file));
         return file;
     }
 
@@ -87,16 +93,16 @@ public final class GradleDebugInit {
      * once when it was written (or failed) already, else after the write, made off the FX thread; {@code then} runs
      * on the FX thread. A debug command waits for it so (PERF-01, Pauta 6.2.0).
      */
-    public static void whenPrepared(Collection<String> taskNames, java.util.function.Consumer<@Nullable Path> then) {
+    public static void whenPrepared(Collection<String> taskNames, Consumer<@Nullable Path> then) {
         List<String> key = List.copyOf(taskNames);
-        java.util.Optional<Path> known = PREPARED.get(key);
+        Optional<Path> known = PREPARED.get(key);
         if (known != null) {
             then.accept(known.orElse(null));
             return;
         }
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "gradle-debug-init",
-                () -> java.util.Optional.ofNullable(prepared(key)),
+                () -> Optional.ofNullable(prepared(key)),
                 done -> then.accept(done.value() == null ? null : done.value().orElse(null)));
     }
 
@@ -109,8 +115,7 @@ public final class GradleDebugInit {
     }
 
     /** The file written per set of tasks, or empty when its write failed. */
-    private static final java.util.Map<List<String>, java.util.Optional<Path>> PREPARED =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<List<String>, Optional<Path>> PREPARED = new ConcurrentHashMap<>();
 
     /** The arguments that apply {@code initScript} to a Gradle run. Pure. */
     public static List<String> args(Path initScript) {

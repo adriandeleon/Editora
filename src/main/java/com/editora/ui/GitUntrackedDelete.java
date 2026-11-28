@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
@@ -63,7 +64,7 @@ final class GitUntrackedDelete {
     /** {@link Look} for {@code pathspecs} under {@code root}: off the FX thread, it looks at the disk. */
     static Look look(@Nullable Path root, List<String> pathspecs) {
         int folders = 0;
-        List<String> nested = new java.util.ArrayList<>();
+        List<String> nested = new ArrayList<>();
         for (String spec : pathspecs) {
             if (!isFolder(root, spec)) {
                 continue;

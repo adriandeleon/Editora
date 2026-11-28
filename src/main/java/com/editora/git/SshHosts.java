@@ -2,13 +2,19 @@ package com.editora.git;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.PathMatcher;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.editora.process.ExecTargets;
@@ -177,8 +183,8 @@ public final class SshHosts {
     static String configFingerprint(Path home) {
         Path sshDir = home.resolve(".ssh");
         StringBuilder stamp = new StringBuilder();
-        java.util.Set<Path> seen = new java.util.LinkedHashSet<>();
-        java.util.ArrayDeque<Path> queue = new java.util.ArrayDeque<>();
+        Set<Path> seen = new LinkedHashSet<>();
+        ArrayDeque<Path> queue = new ArrayDeque<>();
         queue.add(sshDir.resolve("config"));
         while (!queue.isEmpty() && seen.size() < MAX_WATCHED_FILES) {
             Path file = queue.poll();
@@ -210,7 +216,7 @@ public final class SshHosts {
      * The paths of {@code Include} lines in {@code config}, unquoted, in order (several may share a line). Pure.
      */
     static List<String> includes(String config) {
-        List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         if (config == null) {
             return out;
         }
@@ -220,7 +226,7 @@ public final class SshHosts {
             if (kv.length < 2 || !kv[0].equalsIgnoreCase("include")) {
                 continue;
             }
-            java.util.regex.Matcher m = INCLUDE_TOKEN.matcher(kv[1]);
+            Matcher m = INCLUDE_TOKEN.matcher(kv[1]);
             while (m.find()) {
                 out.add(m.group(1) != null ? m.group(1) : m.group(2));
             }
@@ -243,7 +249,7 @@ public final class SshHosts {
     static List<Path> expand(Path home, Path sshDir, String pattern) {
         try {
             String p = pattern.startsWith("~/") ? home + pattern.substring(1) : pattern;
-            java.util.regex.Matcher wild = WILDCARD.matcher(p);
+            Matcher wild = WILDCARD.matcher(p);
             if (!wild.find()) {
                 return List.of(sshDir.resolve(p).normalize());
             }
@@ -261,9 +267,9 @@ public final class SshHosts {
                     continue;
                 }
                 // ssh's glob(3) has no {a,b}: those are plain characters in the name.
-                java.nio.file.PathMatcher matcher = sshDir.getFileSystem()
+                PathMatcher matcher = sshDir.getFileSystem()
                         .getPathMatcher("glob:" + part.replace("{", "\\{").replace("}", "\\}"));
-                List<Path> next = new java.util.ArrayList<>();
+                List<Path> next = new ArrayList<>();
                 for (Path dir : found) {
                     if (!Files.isDirectory(dir)) {
                         continue;
@@ -426,12 +432,12 @@ public final class SshHosts {
             return "";
         }
         String url = remoteUrl.strip();
-        java.util.regex.Matcher ssh = SSH_URL.matcher(url);
+        Matcher ssh = SSH_URL.matcher(url);
         if (ssh.matches()) {
             String resolved = resolver.apply(ssh.group(2));
             return ssh.group(1) + resolved + ssh.group(3);
         }
-        java.util.regex.Matcher scp = SCP_URL.matcher(url);
+        Matcher scp = SCP_URL.matcher(url);
         if (scp.matches() && !url.matches("^[a-zA-Z]:[\\\\/].*")) {
             String resolved = resolver.apply(scp.group(2));
             return scp.group(1) + resolved + scp.group(3);

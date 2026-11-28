@@ -1,5 +1,13 @@
 package com.editora.git;
 
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.List;
+import java.util.function.UnaryOperator;
+
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -48,7 +56,7 @@ class SshHostsTest {
 
     @Test
     void onlySshRemotesHaveTheirHostResolved() {
-        java.util.function.UnaryOperator<String> work = h -> h.equals("github-work") ? "github.com" : h;
+        UnaryOperator<String> work = h -> h.equals("github-work") ? "github.com" : h;
         assertEquals("git@github.com:o/r.git", SshHosts.resolveUrl("git@github-work:o/r.git", work));
         assertEquals("ssh://git@github.com:22/o/r.git", SshHosts.resolveUrl("ssh://git@github-work:22/o/r.git", work));
         assertEquals("https://github-work/o/r.git", SshHosts.resolveUrl("https://github-work/o/r.git", work));
@@ -88,35 +96,29 @@ class SshHostsTest {
     @Test
     void includeLinesAreRead() {
         assertEquals(
-                java.util.List.of("config.d/*", "~/work config", "other"),
+                List.of("config.d/*", "~/work config", "other"),
                 SshHosts.includes(
                         "Host a\n  HostName b\nInclude config.d/*\ninclude \"~/work config\" other\n#Include x\n"));
     }
 
     /** R4-G5: a change to a file pulled in by Include (here through a glob) is a change of the config. */
     @Test
-    void aChangedIncludedFileChangesTheFingerprint(@org.junit.jupiter.api.io.TempDir java.nio.file.Path home)
-            throws Exception {
-        java.nio.file.Path ssh = java.nio.file.Files.createDirectories(home.resolve(".ssh/config.d"))
-                .getParent();
-        java.nio.file.Files.writeString(ssh.resolve("config"), "Include config.d/*\nHost x\n");
-        java.nio.file.Path work = java.nio.file.Files.writeString(ssh.resolve("config.d/work"), "Host w\n");
+    void aChangedIncludedFileChangesTheFingerprint(@org.junit.jupiter.api.io.TempDir Path home) throws Exception {
+        Path ssh = Files.createDirectories(home.resolve(".ssh/config.d")).getParent();
+        Files.writeString(ssh.resolve("config"), "Include config.d/*\nHost x\n");
+        Path work = Files.writeString(ssh.resolve("config.d/work"), "Host w\n");
         String before = SshHosts.configFingerprint(home);
         assertEquals(before, SshHosts.configFingerprint(home), "nothing changed");
-        org.junit.jupiter.api.Assertions.assertTrue(
-                before.contains(work.toString() + " "), "the included file is watched: " + before);
-        org.junit.jupiter.api.Assertions.assertFalse(before.contains(" ?\n"), "nothing failed to read: " + before);
+        Assertions.assertTrue(before.contains(work.toString() + " "), "the included file is watched: " + before);
+        Assertions.assertFalse(before.contains(" ?\n"), "nothing failed to read: " + before);
 
-        java.nio.file.Files.setLastModifiedTime(
-                work,
-                java.nio.file.attribute.FileTime.fromMillis(
-                        java.nio.file.Files.getLastModifiedTime(work).toMillis() + 5_000));
+        Files.setLastModifiedTime(
+                work, FileTime.fromMillis(Files.getLastModifiedTime(work).toMillis() + 5_000));
         String touched = SshHosts.configFingerprint(home);
-        org.junit.jupiter.api.Assertions.assertNotEquals(before, touched, "an included file changed");
+        Assertions.assertNotEquals(before, touched, "an included file changed");
 
-        java.nio.file.Files.writeString(ssh.resolve("config.d/more"), "Host m\n");
-        org.junit.jupiter.api.Assertions.assertNotEquals(
-                touched, SshHosts.configFingerprint(home), "a file the glob now matches");
+        Files.writeString(ssh.resolve("config.d/more"), "Host m\n");
+        Assertions.assertNotEquals(touched, SshHosts.configFingerprint(home), "a file the glob now matches");
     }
 
     /**
@@ -125,25 +127,25 @@ class SshHostsTest {
      * and (on Windows) backslashes as separators all name the same files ssh would read.
      */
     @Test
-    void includeGlobsExpandPartByPart(@org.junit.jupiter.api.io.TempDir java.nio.file.Path home) throws Exception {
-        java.nio.file.Path ssh = java.nio.file.Files.createDirectories(home.resolve(".ssh"));
-        java.nio.file.Path a = java.nio.file.Files.createDirectories(ssh.resolve("hosts/a"));
-        java.nio.file.Path b = java.nio.file.Files.createDirectories(ssh.resolve("hosts/b"));
-        java.nio.file.Files.createDirectories(ssh.resolve("hosts/c")); // has no "config": not named
-        java.nio.file.Path ac = java.nio.file.Files.writeString(a.resolve("config"), "");
-        java.nio.file.Path bc = java.nio.file.Files.writeString(b.resolve("config"), "");
-        java.nio.file.Path w1 = java.nio.file.Files.writeString(ssh.resolve("w1.conf"), "");
-        java.nio.file.Files.writeString(ssh.resolve("w12.conf"), "");
+    void includeGlobsExpandPartByPart(@org.junit.jupiter.api.io.TempDir Path home) throws Exception {
+        Path ssh = Files.createDirectories(home.resolve(".ssh"));
+        Path a = Files.createDirectories(ssh.resolve("hosts/a"));
+        Path b = Files.createDirectories(ssh.resolve("hosts/b"));
+        Files.createDirectories(ssh.resolve("hosts/c")); // has no "config": not named
+        Path ac = Files.writeString(a.resolve("config"), "");
+        Path bc = Files.writeString(b.resolve("config"), "");
+        Path w1 = Files.writeString(ssh.resolve("w1.conf"), "");
+        Files.writeString(ssh.resolve("w12.conf"), "");
 
-        assertEquals(java.util.List.of(ac, bc), SshHosts.expand(home, ssh, "hosts/*/config"));
-        if (java.io.File.separatorChar == '\\') { // Windows: a backslash is a separator too
-            assertEquals(java.util.List.of(ac, bc), SshHosts.expand(home, ssh, "hosts\\*\\config"));
+        assertEquals(List.of(ac, bc), SshHosts.expand(home, ssh, "hosts/*/config"));
+        if (File.separatorChar == '\\') { // Windows: a backslash is a separator too
+            assertEquals(List.of(ac, bc), SshHosts.expand(home, ssh, "hosts\\*\\config"));
         }
-        assertEquals(java.util.List.of(ac, bc), SshHosts.expand(home, ssh, "~/.ssh/hosts/[ab]/config"));
-        assertEquals(java.util.List.of(w1), SshHosts.expand(home, ssh, "w?.conf"));
-        assertEquals(java.util.List.of(w1), SshHosts.expand(home, ssh, ssh + "/w?.conf"));
-        assertEquals(java.util.List.of(), SshHosts.expand(home, ssh, "nowhere/*"));
+        assertEquals(List.of(ac, bc), SshHosts.expand(home, ssh, "~/.ssh/hosts/[ab]/config"));
+        assertEquals(List.of(w1), SshHosts.expand(home, ssh, "w?.conf"));
+        assertEquals(List.of(w1), SshHosts.expand(home, ssh, ssh + "/w?.conf"));
+        assertEquals(List.of(), SshHosts.expand(home, ssh, "nowhere/*"));
         // A plain path is named whether or not it is there yet: its appearing is a change too.
-        assertEquals(java.util.List.of(ssh.resolve("later")), SshHosts.expand(home, ssh, "later"));
+        assertEquals(List.of(ssh.resolve("later")), SshHosts.expand(home, ssh, "later"));
     }
 }

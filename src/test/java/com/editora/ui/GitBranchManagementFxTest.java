@@ -1,29 +1,42 @@
 package com.editora.ui;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import javafx.beans.value.ChangeListener;
+import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.TextArea;
 import javafx.stage.Window;
 
+import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitRemotes;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import com.editora.git.GitWorktrees;
+import com.editora.process.ProcessRunner;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -65,7 +78,7 @@ class GitBranchManagementFxTest {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             GitBranchCoordinator branches = branches(fx, repo, "main", "");
             CountDownLatch deleted = watchStatus(fx, tr("status.git.deletedBranch", "done")::equals);
-            List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<Confirm.Question> asked = new CopyOnWriteArrayList<>();
             Confirm.answerWith(question -> {
                 asked.add(question);
                 return true;
@@ -95,7 +108,7 @@ class GitBranchManagementFxTest {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             GitBranchCoordinator branches = branches(fx, repo, "main", "");
             CountDownLatch kept = watchStatus(fx, tr("status.git.branchKept", "done")::equals);
-            List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<Confirm.Question> asked = new CopyOnWriteArrayList<>();
             Confirm.answerWith(question -> {
                 asked.add(question);
                 return false;
@@ -117,7 +130,7 @@ class GitBranchManagementFxTest {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             GitBranchCoordinator branches = branches(fx, repo, "main", "");
             CountDownLatch deleted = watchStatus(fx, tr("status.git.deletedBranch", "topic")::equals);
-            List<Confirm.Question> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<Confirm.Question> asked = new CopyOnWriteArrayList<>();
             Confirm.answerWith(question -> {
                 asked.add(question);
                 return true;
@@ -728,7 +741,7 @@ class GitBranchManagementFxTest {
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             GitBranchCoordinator branches = branches(fx, repo, "main", "");
-            javafx.scene.Scene scene = FxTestSupport.callOnFx(() -> fx.controller.stage.getScene());
+            Scene scene = FxTestSupport.callOnFx(() -> fx.controller.stage.getScene());
 
             // No manager up: a picker of the remotes, then the row's own prompt for the one picked.
             FxTestSupport.runOnFx(branches::renameRemoteCommand);
@@ -759,7 +772,7 @@ class GitBranchManagementFxTest {
                 return m != null && m.isShowing() ? m : null;
             });
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.ListView<GitRemotes.Remote> list = FxTestSupport.field(manager, "list");
+                ListView<GitRemotes.Remote> list = FxTestSupport.field(manager, "list");
                 list.getSelectionModel()
                         .select(list.getItems().stream()
                                 .filter(r -> r.name().equals("origin"))
@@ -952,7 +965,7 @@ class GitBranchManagementFxTest {
     void theCommandsAreRegisteredAndGuardedOutsideARepository() throws Exception {
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+            CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
             List<String> ids = List.of(
                     "git.newBranchFrom",
                     "git.checkoutRevision",
@@ -985,7 +998,7 @@ class GitBranchManagementFxTest {
             assertTrue(
                     FxTestSupport.callOnFx(() -> registry.all().stream()
                             .noneMatch(c -> c.id().startsWith("git.")
-                                    && c.id().toLowerCase(java.util.Locale.ROOT).contains("force"))),
+                                    && c.id().toLowerCase(Locale.ROOT).contains("force"))),
                     "no command forces a push directly");
         }
     }
@@ -1019,15 +1032,12 @@ class GitBranchManagementFxTest {
         String theirs = remoteRev(d.remote(), "main");
         FxTestSupport.bootToolkit();
         {
-            com.editora.git.GitService service = new com.editora.git.GitService();
+            GitService service = new GitService();
             try {
-                java.util.concurrent.CompletableFuture<com.editora.process.ProcessRunner.Result> done =
-                        new java.util.concurrent.CompletableFuture<>();
+                CompletableFuture<ProcessRunner.Result> done = new CompletableFuture<>();
                 FxTestSupport.runOnFx(() -> service.runNetwork(
-                        d.repo().root,
-                        done::complete,
-                        com.editora.git.GitService.forcePushArgs("main", "origin/main")));
-                com.editora.process.ProcessRunner.Result result = done.get(60, java.util.concurrent.TimeUnit.SECONDS);
+                        d.repo().root, done::complete, GitService.forcePushArgs("main", "origin/main")));
+                ProcessRunner.Result result = done.get(60, TimeUnit.SECONDS);
                 assertFalse(result.ok(), "forced over commits nobody here has seen");
                 assertEquals(theirs, remoteRev(d.remote(), "main"));
             } finally {
@@ -1100,7 +1110,7 @@ class GitBranchManagementFxTest {
         List<String> command = new ArrayList<>(List.of("git", "--git-dir", bare.toString()));
         command.addAll(List.of(args));
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        String out = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         return process.waitFor() == 0 ? out.strip() : "";
     }
 
@@ -1128,7 +1138,7 @@ class GitBranchManagementFxTest {
 
     private static void deleteRecursively(Path root) throws Exception {
         try (var paths = Files.walk(root)) {
-            for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                 Files.delete(path);
             }
         }
@@ -1153,7 +1163,7 @@ class GitBranchManagementFxTest {
     }
 
     /** Runs an operation that reports completion through a {@code Runnable}, and waits for it. */
-    private static void run(AsyncTestScope async, java.util.function.Consumer<Runnable> operation) throws Exception {
+    private static void run(AsyncTestScope async, Consumer<Runnable> operation) throws Exception {
         CountDownLatch done = new CountDownLatch(1);
         FxTestSupport.runOnFx(() -> operation.accept(done::countDown));
         async.await(done, "git operation");
@@ -1167,9 +1177,9 @@ class GitBranchManagementFxTest {
         return async.await(listed);
     }
 
-    private static <T> T awaitValue(AsyncTestScope async, java.util.concurrent.Callable<T> probe) throws Exception {
+    private static <T> T awaitValue(AsyncTestScope async, Callable<T> probe) throws Exception {
         try {
-            return FxTestSupport.awaitFxValue(probe, "a value", java.time.Duration.ofSeconds(10));
+            return FxTestSupport.awaitFxValue(probe, "a value", Duration.ofSeconds(10));
         } catch (AssertionError timedOut) {
             async.assertNoAsynchronousFailures();
             throw timedOut;
@@ -1189,9 +1199,8 @@ class GitBranchManagementFxTest {
     }
 
     private static void awaitBufferContent(EditorBuffer buffer, String expected) throws Exception {
-        com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.fxCondition(() -> expected.equals(buffer.getContent())),
-                java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(
+                FxTestSupport.fxCondition(() -> expected.equals(buffer.getContent())), Duration.ofSeconds(10));
         assertEquals(expected, FxTestSupport.callOnFx(buffer::getContent));
     }
 
@@ -1218,7 +1227,7 @@ class GitBranchManagementFxTest {
         CompletableFuture<Seen> answered = new CompletableFuture<>();
         async.start("dialog-answer", () -> {
             // the dialog shows in a nested event loop, which still pulses: looked for after each pulse
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     FxTestSupport.unchecked(() -> {
                         FxTestSupport.runOnFx(() -> {
                             Seen seen = pressDialog(choice);
@@ -1228,7 +1237,7 @@ class GitBranchManagementFxTest {
                         });
                         return answered.isDone();
                     }),
-                    java.time.Duration.ofSeconds(30));
+                    Duration.ofSeconds(30));
         });
         return answered;
     }

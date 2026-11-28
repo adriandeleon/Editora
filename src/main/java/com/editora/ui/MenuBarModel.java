@@ -1,6 +1,9 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
@@ -58,7 +61,7 @@ final class MenuBarModel {
 
         /** Every entry of the menu and of its submenus, top level first, without the inline-submenu places. */
         List<String> allEntries() {
-            List<String> all = new java.util.ArrayList<>();
+            List<String> all = new ArrayList<>();
             for (String entry : entries) {
                 if (inlineSubmenu(entry) == null) {
                     all.add(entry);
@@ -80,7 +83,7 @@ final class MenuBarModel {
      * beside the table, so a command added to a menu is checked against one short list: closing, hiding,
      * stopping and plain text edits (Delete Line) are not destructive in this sense.
      */
-    private static final java.util.Set<String> DESTRUCTIVE = java.util.Set.of(
+    private static final Set<String> DESTRUCTIVE = Set.of(
             "file.revert", // discards the unsaved changes
             "file.clearRecent",
             "git.abortOperation", // discards the merge / rebase in progress
@@ -98,7 +101,7 @@ final class MenuBarModel {
     }
 
     /** The destructive command ids, for the test that checks each is still on the menu bar. */
-    static java.util.Set<String> destructiveCommandIds() {
+    static Set<String> destructiveCommandIds() {
         return DESTRUCTIVE;
     }
 
@@ -270,14 +273,14 @@ final class MenuBarModel {
                                 "lsp.gotoTypeDefinition",
                                 "lsp.findReferences",
                                 "lsp.copyQualifiedName",
-                                "nav.relatedFile", // test ⇄ subject, palette-only before (Java review B21)
+                                "nav.relatedFile", // test ⇄ subject, palette-only before
                                 SEPARATOR,
                                 "nav.aceJump",
                                 "bookmarks.jump")),
                 new MenuSpec(
                         "menubar.code",
                         // Generate and every refactoring had no menu entry: the caret's code-action list was the
-                        // only way in (Java review E3).
+                        // only way in.
                         List.of(
                                 "lsp.codeActions",
                                 "lsp.generate",
@@ -319,10 +322,10 @@ final class MenuBarModel {
                                         "lsp.undoRefactoring")))),
                 new MenuSpec(
                         "menubar.run",
-                        // Every debugger action has a place here (review C10): Pause, Restart, Run to Cursor,
+                        // Every debugger action has a place here: Pause, Restart, Run to Cursor,
                         // Evaluate and the breakpoint list were reachable only from the palette. The session-level
                         // ones stay at the top; the rest is in four submenus by what it is for — flat, the menu
-                        // was taller than a 1080p screen (review 2 C103), and as one Debugger submenu it grew to
+                        // was taller than a 1080p screen, and as one Debugger submenu it grew to
                         // fifty rows and scrolled. Run itself is at the 20 rows a laptop screen allows, which is
                         // why Toggle Breakpoint, Attach to Process and Reattach are one level down.
                         List.of(
@@ -351,7 +354,7 @@ final class MenuBarModel {
                                 submenu("menubar.run.deploy")),
                         List.of(
                                 // The Maven commands and the two build tool windows had no menu-bar entry
-                                // at all: the stripe icon and the palette were the only ways in (review B23).
+                                // at all: the stripe icon and the palette were the only ways in.
                                 new MenuSpec(
                                         "menubar.run.build",
                                         List.of(
@@ -385,7 +388,7 @@ final class MenuBarModel {
                                                 "debug.browser",
                                                 "debug.attachBrowser")),
                                 // No "Debug: Continue": Start / Continue above does it, and its prefixed
-                                // title read unevenly among the bare rows (review 3, choice 5).
+                                // title read unevenly among the bare rows (choice 5).
                                 new MenuSpec(
                                         "menubar.run.stepping",
                                         List.of(
@@ -794,7 +797,7 @@ final class MenuBarModel {
      * each id exists, is localized and has an icon cover the Simple mode table too.
      */
     static List<String> allCommandIds() {
-        return java.util.stream.Stream.concat(fullMenus().stream(), simpleMenus().stream())
+        return Stream.concat(fullMenus().stream(), simpleMenus().stream())
                 .flatMap(m -> m.allEntries().stream())
                 .filter(e -> !SEPARATOR.equals(e))
                 .distinct()

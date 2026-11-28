@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -10,9 +12,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.Tab;
 
+import com.editora.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ElevatedSave;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -35,8 +39,7 @@ class AdminSaveOwnFileFxTest {
     @Test
     void savingYourOwnReadOnlyFileAsksToOverwriteInsteadOfAskingForRoot(@TempDir Path dir) throws Exception {
         Assumptions.assumeTrue(
-                com.editora.process.ElevatedSave.supportedOnOs(com.editora.Os.current()),
-                "elevated save is not offered on this platform");
+                ElevatedSave.supportedOnOs(Os.current()), "elevated save is not offered on this platform");
         Assumptions.assumeTrue(dir.getFileSystem().supportedFileAttributeViews().contains("posix"));
         Path file = Files.writeString(dir.resolve("mine.txt"), "mine\n");
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("r--r--r--"));
@@ -94,12 +97,12 @@ class AdminSaveOwnFileFxTest {
             Await.until(
                     () -> onFx(() -> workflows.adminSaveApplicable(foreign)),
                     "the look behind never answered",
-                    java.time.Duration.ofSeconds(10));
+                    Duration.ofSeconds(10));
         }
     }
 
     /** {@code task}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> task) {
+    private static <T> T onFx(Callable<T> task) {
         try {
             return FxTestSupport.callOnFx(task);
         } catch (Exception e) {

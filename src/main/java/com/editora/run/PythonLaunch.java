@@ -1,7 +1,9 @@
 package com.editora.run;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -75,13 +77,13 @@ public final class PythonLaunch {
         boolean plainPython = base.equals("python") || base.equals("python3");
         if (plainPython) {
             // `#!/usr/bin/env python3`, `#!/usr/bin/python3 -O`: no particular Python — the project's, with flags.
-            return new Shebang(List.of(), flags, java.util.Collections.unmodifiableMap(env));
+            return new Shebang(List.of(), flags, Collections.unmodifiableMap(env));
         }
         if (!PYTHON_NAME.matcher(base).matches() && !looksLikeRunner(base)) {
             return Shebang.NONE; // a Python file with some other shebang (a template marker, …): not ours to run
         }
         List<String> interpreter = new ArrayList<>(tokens);
-        return new Shebang(List.copyOf(interpreter), List.of(), java.util.Collections.unmodifiableMap(env));
+        return new Shebang(List.copyOf(interpreter), List.of(), Collections.unmodifiableMap(env));
     }
 
     /**
@@ -229,7 +231,7 @@ public final class PythonLaunch {
         return exe -> {
             if (exe.indexOf('/') >= 0 || exe.indexOf('\\') >= 0) {
                 try {
-                    return java.nio.file.Files.isRegularFile(Path.of(exe));
+                    return Files.isRegularFile(Path.of(exe));
                 } catch (RuntimeException e) {
                     return false;
                 }

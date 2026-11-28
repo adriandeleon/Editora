@@ -5,11 +5,13 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.editora.testkit.Await;
@@ -98,7 +100,7 @@ class RelayPortForwardTest {
         public int waitFor() throws InterruptedException {
             try {
                 exit.get();
-            } catch (java.util.concurrent.ExecutionException e) {
+            } catch (ExecutionException e) {
                 throw new IllegalStateException(e);
             }
             return 0;
@@ -205,7 +207,7 @@ class RelayPortForwardTest {
     }
 
     private static Thread acceptorOf(RelayPortForward forward) throws ReflectiveOperationException {
-        java.lang.reflect.Field f = RelayPortForward.class.getDeclaredField("acceptor");
+        Field f = RelayPortForward.class.getDeclaredField("acceptor");
         f.setAccessible(true);
         return (Thread) f.get(forward);
     }

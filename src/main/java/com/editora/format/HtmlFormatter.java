@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import com.editora.text.HtmlElements;
 import com.editora.text.HtmlRegions;
@@ -16,12 +17,12 @@ import org.jspecify.annotations.Nullable;
  * included. The contents of {@code <pre>}, {@code <textarea>} and their kin ({@link HtmlElements#VERBATIM}), comments,
  * and tags are copied exactly; a {@code <style>}'s or a JavaScript or JSON {@code <script>}'s lines move with its start
  * tag, their relative indentation kept, and any other script (an HTML template, {@code text/x-template}) is copied
- * exactly too (HTML review 3 C210). In an Angular template ({@link HtmlElements#hasAngularSyntax}) a control-flow
+ * exactly too. In an Angular template ({@link HtmlElements#hasAngularSyntax}) a control-flow
  * block's lines (<code>@if (…) {</code> … <code>}</code>) indent one level, as their elements do. Only whitespace changes. Void elements ({@code <br>}, {@code <img>}, {@code <meta>}…) and
  * declarations ({@code <!doctype>}) open no level, and the usual omitted end tags ({@code <li>}, {@code <p>},
  * {@code <td>}…) close themselves.
  *
- * <p>Two uses (HTML review C17, E21):
+ * <p>Two uses:
  * <ul>
  *   <li>{@link #indentResponse} lays out an HTTP response body for the HTTP Client's view. The body is returned
  *       unchanged when it does not start with a tag, when the server already indented it (a line break and
@@ -191,7 +192,7 @@ public final class HtmlFormatter {
                     }
                     String content = s.substring(i, close);
                     // A script's or a style's code moves with its start tag; a <pre>'s text stays as written (C107),
-                    // and so does an HTML template's in a <script type="text/x-template"> (HTML review 3 C210).
+                    // and so does an HTML template's in a <script type="text/x-template">.
                     out.append(movesWithItsTag(tag, name) ? rebased(content) : content);
                     open.removeLast(); // pushed by openTag
                     out.append(s, close, closeEnd);
@@ -223,8 +224,7 @@ public final class HtmlFormatter {
         }
 
         /** An Angular block's opening line: <code>@if (a) {</code>, <code>} @else {</code>, <code>@defer {</code>. */
-        private static final java.util.regex.Pattern NG_OPEN =
-                java.util.regex.Pattern.compile("^(?:}\\s*)?@[A-Za-z]+\\b.*\\{$");
+        private static final Pattern NG_OPEN = Pattern.compile("^(?:}\\s*)?@[A-Za-z]+\\b.*\\{$");
 
         /**
          * Text with a line of an Angular block in it: each line written on its own, a line that starts with a
@@ -283,7 +283,7 @@ public final class HtmlFormatter {
         }
 
         /**
-         * A {@code <script>}'s or {@code <style>}'s content re-based on its start tag (HTML review 2 C107): the code
+         * A {@code <script>}'s or {@code <style>}'s content re-based on its start tag: the code
          * lines one level inside the start tag's line, their own indentation relative to one another kept, and an
          * end tag on a line of its own at the start tag's indentation. A content with a string that runs over lines
          * (a JavaScript template literal, a line continued with {@code \}) keeps its lines as written, since moving
@@ -572,7 +572,7 @@ public final class HtmlFormatter {
 
         /**
          * Writes a start tag; true when it stays inline. An element is inline unless it is a {@link
-         * HtmlElements#BLOCK} (HTML review 2 E106); a {@code <script>} is when it follows text on its line.
+         * HtmlElements#BLOCK}; a {@code <script>} is when it follows text on its line.
          */
         private boolean openTag(String tag, String name) {
             Set<String> ends = HtmlElements.impliedEnds(name);

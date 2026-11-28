@@ -4,17 +4,31 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import com.editora.editor.markdown.MarkdownClipboardHtml;
+import com.editora.editor.markdown.MarkdownHtmlExport;
 import com.editora.editor.markdown.MarkdownRenderer;
 import com.editora.markdown.MarkdownAlerts;
 import com.editora.markdown.MarkdownDefinitions;
 import com.editora.markdown.MarkdownExportTree;
+import com.editora.markdown.MarkdownWikiLinks;
 import com.editora.office.DocxWriter;
 import com.editora.office.InlineRun;
 import com.editora.office.OdtWriter;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 import org.apache.poi.xwpf.usermodel.XWPFRun;
@@ -23,6 +37,7 @@ import org.commonmark.node.Node;
 import org.commonmark.node.Paragraph;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTBorder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -151,10 +166,10 @@ class ExportNewSyntaxTest {
         // The emoji is its own character, drawn from the embedded Noto Emoji subset — on any machine.
         assertTrue(text.contains("\uD83D\uDE80"), "the rocket itself: " + text);
         assertFalse(text.contains(":rocket:") || text.contains("?"), text);
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(out.toFile())) {
-            java.util.Set<String> fonts = new java.util.TreeSet<>();
-            for (org.apache.pdfbox.pdmodel.PDPage page : doc.getPages()) {
-                for (org.apache.pdfbox.cos.COSName name : page.getResources().getFontNames()) {
+        try (PDDocument doc = Loader.loadPDF(out.toFile())) {
+            Set<String> fonts = new TreeSet<>();
+            for (PDPage page : doc.getPages()) {
+                for (COSName name : page.getResources().getFontNames()) {
                     fonts.add(page.getResources().getFont(name).getName());
                 }
             }
@@ -244,10 +259,10 @@ class ExportNewSyntaxTest {
             }
             return hex.toString();
         }
-        return String.valueOf(color).toUpperCase(java.util.Locale.ROOT);
+        return String.valueOf(color).toUpperCase(Locale.ROOT);
     }
 
-    private static org.openxmlformats.schemas.wordprocessingml.x2006.main.CTBorder leftBorder(XWPFParagraph p) {
+    private static CTBorder leftBorder(XWPFParagraph p) {
         return p.getCTP().getPPr().getPBdr().getLeft();
     }
 
@@ -301,9 +316,9 @@ class ExportNewSyntaxTest {
         assertTrue(first > term + 10f, "set in from the term: " + first + " vs " + term);
         assertEquals(first, second, 0.01f);
         // The title is painted in the kind's colour (the content stream sets it as its fill colour).
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(out.toFile())) {
+        try (PDDocument doc = Loader.loadPDF(out.toFile())) {
             String stream = new String(doc.getPage(0).getContents().readAllBytes(), StandardCharsets.ISO_8859_1);
-            java.util.regex.Matcher fill = java.util.regex.Pattern.compile("([0-9.]+) ([0-9.]+) ([0-9.]+) (?:rg|sc)\\b")
+            Matcher fill = Pattern.compile("([0-9.]+) ([0-9.]+) ([0-9.]+) (?:rg|sc)\\b")
                     .matcher(stream);
             boolean kindColour = false;
             while (fill.find()) {
@@ -327,7 +342,7 @@ class ExportNewSyntaxTest {
         String word;
         try (InputStream in = Files.newInputStream(docx);
                 XWPFDocument doc = new XWPFDocument(in);
-                var text = new org.apache.poi.xwpf.extractor.XWPFWordExtractor(doc)) {
+                var text = new XWPFWordExtractor(doc)) {
             word = text.getText();
         }
         Path odt = dir.resolve("fm.odt");
@@ -343,9 +358,9 @@ class ExportNewSyntaxTest {
         }
         Path pdf = dir.resolve("fm.pdf");
         MarkdownPdfWriter.write(md, dir, "letter", null, pdf);
-        String html = com.editora.editor.markdown.MarkdownHtmlExport.toHtml(md, "file", false);
+        String html = MarkdownHtmlExport.toHtml(md, "file", false);
         String body = html.substring(html.indexOf("<body>"));
-        String clipboard = com.editora.editor.markdown.MarkdownClipboardHtml.toHtml(md, false);
+        String clipboard = MarkdownClipboardHtml.toHtml(md, false);
         for (String out : new String[] {word, writer, PdfProbe.text(pdf), body, clipboard}) {
             assertTrue(out.contains("Body text."), out);
             assertFalse(out.contains("Ada Example"), "front matter is not content: " + out);
@@ -359,15 +374,14 @@ class ExportNewSyntaxTest {
         Files.writeString(dir.resolve("Other Note.md"), "# Other\n\n## The Part\n");
         Files.write(
                 dir.resolve("pic.png"),
-                java.util.Base64.getDecoder()
+                Base64.getDecoder()
                         .decode(
                                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="));
         String md = "See [[Other Note#The Part|the part]] and [[Other Note]] and [[missing note]].\n\n![[pic.png]]\n";
 
         // The tree every writer walks: links and an image, no wiki node left.
-        Node ast = MarkdownExportTree.lower(
-                MarkdownRenderer.parseForRender(md), com.editora.editor.markdown.MarkdownHtmlExport.wikiPaths(dir));
-        assertFalse(any(ast, com.editora.markdown.MarkdownWikiLinks.WikiLink.class));
+        Node ast = MarkdownExportTree.lower(MarkdownRenderer.parseForRender(md), MarkdownHtmlExport.wikiPaths(dir));
+        assertFalse(any(ast, MarkdownWikiLinks.WikiLink.class));
         var runs = InlineRun.flatten(ast.getFirstChild());
         assertTrue(
                 runs.stream().anyMatch(r -> r.text().equals("the part") && "Other%20Note.md#the-part".equals(r.href())),
@@ -381,7 +395,7 @@ class ExportNewSyntaxTest {
         DocxWriter.write(md, dir, null, docx);
         try (InputStream in = Files.newInputStream(docx);
                 XWPFDocument doc = new XWPFDocument(in)) {
-            String text = new org.apache.poi.xwpf.extractor.XWPFWordExtractor(doc).getText();
+            String text = new XWPFWordExtractor(doc).getText();
             assertTrue(text.contains("the part") && text.contains("Other Note") && text.contains("missing note"), text);
             assertFalse(text.contains("[["), text);
             assertEquals(1, doc.getAllPictures().size(), "the embed is the picture");
@@ -412,11 +426,8 @@ class ExportNewSyntaxTest {
         assertFalse(text.contains("[["), text);
         assertEquals(1, PdfProbe.images(pdf).size(), "the embed is the picture");
 
-        String html = com.editora.editor.markdown.MarkdownHtmlExport.toHtml(
-                md,
-                "t",
-                false,
-                new com.editora.editor.markdown.MarkdownHtmlExport.Options(false, false, dir, null, null));
+        String html = MarkdownHtmlExport.toHtml(
+                md, "t", false, new MarkdownHtmlExport.Options(false, false, dir, null, null));
         assertTrue(html.contains("<a href=\"Other%20Note.md#the-part\">the part</a>"), html);
         assertTrue(html.contains("src=\"pic.png\""), html);
         assertFalse(html.contains("href=\"Other%20Note#"), "not the raw note name: " + html);

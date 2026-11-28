@@ -2,6 +2,8 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -17,6 +19,7 @@ import javafx.scene.control.Label;
 import javafx.stage.Window;
 
 import com.editora.editor.EditorBuffer;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -104,7 +107,7 @@ class GitCommitFlowFxTest {
 
     @Test
     void aFileAPreCommitHookRewritesReloadsIntoItsCleanBuffer(@TempDir Path dir) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 dir.getFileSystem().supportedFileAttributeViews().contains("posix"), "needs an executable hook");
         GitTestRepo repo = GitTestRepo.init(dir);
         Path file = repo.write("work.txt", "committed\n");
@@ -114,7 +117,7 @@ class GitCommitFlowFxTest {
         Path hook = repo.root.resolve(".git/hooks/pre-commit");
         Files.createDirectories(hook.getParent());
         Files.writeString(hook, "#!/bin/sh\nprintf 'formatted\\n' > work.txt\ngit add work.txt\n");
-        Files.setPosixFilePermissions(hook, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+        Files.setPosixFilePermissions(hook, PosixFilePermissions.fromString("rwxr-xr-x"));
 
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
@@ -128,7 +131,7 @@ class GitCommitFlowFxTest {
             FxTestSupport.awaitFxCondition(
                     () -> "formatted\n".equals(buffer.getArea().getText()),
                     "the clean buffer shows what the hook wrote",
-                    java.time.Duration.ofSeconds(20));
+                    Duration.ofSeconds(20));
             assertFalse(FxTestSupport.callOnFx(buffer::isDirty));
         }
     }
@@ -290,7 +293,7 @@ class GitCommitFlowFxTest {
         repo.commitAll("base");
         Path outside = Files.writeString(
                 Files.createDirectory(dir.resolve("elsewhere")).resolve("note.txt"), "n\n");
-        org.junit.jupiter.api.Assumptions.assumeTrue(
+        Assumptions.assumeTrue(
                 GitPathScope.nearestRepository(outside) == null, "the temp folder is itself inside a repository");
 
         try (AsyncTestScope async = new AsyncTestScope()) {

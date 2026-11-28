@@ -1,7 +1,9 @@
 package com.editora.editops;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -11,7 +13,7 @@ import com.editora.text.HtmlElements;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Pure: Editora's own markup check of an HTML page (HTML review D5, B11). The HTML language server validates only
+ * Pure: Editora's own markup check of an HTML page. The HTML language server validates only
  * the CSS and JavaScript embedded in a page, never the markup, so this reports what WebStorm does and VS Code
  * leaves to an extension: an element that is never closed, an end tag that closes nothing, and a local
  * {@code href}/{@code src} whose file does not exist.
@@ -24,12 +26,12 @@ import org.jspecify.annotations.Nullable;
  * <p>A page that uses template syntax ({@link HtmlElements#hasTemplateSyntax}: Django, Jinja, Jekyll, Hugo,
  * Handlebars, ERB), or that lives in a template folder ({@code templates/}, {@code _layouts/}, {@code partials/} …,
  * where a header and a footer partial each hold one half of an element), is not checked for unclosed elements: its
- * branches and partials are unbalanced as written (HTML review 2 C101). Its links still are.
+ * branches and partials are unbalanced as written. Its links still are.
  *
  * <p>An Angular template ({@link #isAngular}) is compiled by Angular, which honours {@code />} on any element
  * ({@code <app-header />}), and its page-relative links are relative to the app, not to the component's folder: they
  * are also looked up in the app's source folder (the one holding its {@code index.html}) and its {@code public/}
- * folder (HTML review 3 C201). Elsewhere {@code <my-el />} stays open, as in a browser.
+ * folder. Elsewhere {@code <my-el />} stays open, as in a browser.
  */
 public final class HtmlMarkupCheck {
 
@@ -69,7 +71,7 @@ public final class HtmlMarkupCheck {
         if (document != null && exists != null) {
             links(text, document, root, exists, angular, out);
         }
-        out.sort(java.util.Comparator.comparingInt(Problem::start));
+        out.sort(Comparator.comparingInt(Problem::start));
         return out.size() > MAX_PROBLEMS ? List.copyOf(out.subList(0, MAX_PROBLEMS)) : List.copyOf(out);
     }
 
@@ -159,8 +161,8 @@ public final class HtmlMarkupCheck {
                     return;
                 }
                 // "/>" closes only a void or a foreign (SVG, MathML) element; on <a href=/about/> it ends the
-                // unquoted value, and on <div/> HTML ignores it (HTML review 2 C103). <image> is <img> in HTML.
-                // Angular closes any element with it (HTML review 3 C201).
+                // unquoted value, and on <div/> HTML ignores it. <image> is <img> in HTML.
+                // Angular closes any element with it.
                 boolean foreign = angular || inForeign(stack) || lower.equals("svg") || lower.equals("math");
                 if (foreign ? selfClosing || HtmlElements.isVoid(lower) : HtmlElements.isVoidInHtml(lower)) {
                     return;
@@ -235,8 +237,8 @@ public final class HtmlMarkupCheck {
 
     /**
      * Folders a build tool or site generator serves at the site's root: Vite, Create React App, Angular and
-     * SvelteKit's {@code public/}, Hugo's {@code static/} (HTML review 2 C102). Not {@code assets/}: Angular serves
-     * {@code src/assets} at {@code /assets/}, and Hugo's {@code assets/} is built, not published (HTML review 3 C208).
+     * SvelteKit's {@code public/}, Hugo's {@code static/}. Not {@code assets/}: Angular serves
+     * {@code src/assets} at {@code /assets/}, and Hugo's {@code assets/} is built, not published.
      */
     static final List<String> STATIC_FOLDERS = List.of("public", "static");
 
@@ -340,7 +342,7 @@ public final class HtmlMarkupCheck {
             try {
                 Path candidate = dir.resolve(path).normalize();
                 return candidate.startsWith(dir) && exists.test(candidate);
-            } catch (java.nio.file.InvalidPathException e) {
+            } catch (InvalidPathException e) {
                 return false; // not a path on this system: not served from there either
             }
         }

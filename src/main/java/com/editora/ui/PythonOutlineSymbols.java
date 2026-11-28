@@ -1,8 +1,11 @@
 package com.editora.ui;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -13,7 +16,7 @@ import com.editora.editor.highlight.TextMateHighlighter.Symbol;
  * What a Python file's Structure shows without a language server besides its defs and classes — pure, tested.
  *
  * <p>The grammar names only {@code def}/{@code class}/{@code type} declarations, so the outline left out the
- * module's constants and a class's fields, which Pyright's outline lists (review 2 C113): a module-level
+ * module's constants and a class's fields, which Pyright's outline lists: a module-level
  * {@code NAME = …} / {@code NAME: T = …} and a class-body {@code name: T} / {@code name = …} are added here.
  * Locals inside functions are not structure, nor are names assigned inside an {@code if} or {@code for}.
  * The marker beside a def ({@code async}, {@code property}, {@code classmethod} …) is read here too, in both
@@ -63,7 +66,7 @@ final class PythonOutlineSymbols {
         List<PythonScan.Line> lines = PythonScan.scan(text); // one entry per line: the index is the line
         List<Symbol> out = new ArrayList<>();
         // The classes we are in, innermost first: {header indent, body indent (-1 until its first statement)}.
-        java.util.ArrayDeque<int[]> classes = new java.util.ArrayDeque<>();
+        ArrayDeque<int[]> classes = new ArrayDeque<>();
         for (int i = 0; i < lines.size(); i++) {
             PythonScan.Line l = lines.get(i);
             if (!l.statement()) {
@@ -98,7 +101,7 @@ final class PythonOutlineSymbols {
     }
 
     private static boolean isConstantName(String name) {
-        return name.chars().anyMatch(Character::isLetter) && name.equals(name.toUpperCase(java.util.Locale.ROOT));
+        return name.chars().anyMatch(Character::isLetter) && name.equals(name.toUpperCase(Locale.ROOT));
     }
 
     /**
@@ -107,7 +110,7 @@ final class PythonOutlineSymbols {
      * {@code setter}, {@code overload}) — read from the def's line and the decorator lines right above it.
      * {@code ""} when there is none.
      */
-    static String marker(java.util.function.IntFunction<String> lineAt, int line) {
+    static String marker(IntFunction<String> lineAt, int line) {
         String def = lineAt.apply(line);
         if (def == null) {
             return "";

@@ -1,16 +1,22 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
+import javafx.animation.PauseTransition;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
+import javafx.util.Duration;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.JavaLibrarySources;
 import com.editora.lsp.LspManager;
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -31,8 +37,8 @@ final class LibrarySources {
 
     private final LspManager lspManager;
     private final Consumer<String> status;
-    private final Map<EditorBuffer, Tab> tabs = new java.util.WeakHashMap<>();
-    private final Map<EditorBuffer, javafx.animation.PauseTransition> waiting = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Tab> tabs = new WeakHashMap<>();
+    private final Map<EditorBuffer, PauseTransition> waiting = new WeakHashMap<>();
 
     LibrarySources(LspManager lspManager, Consumer<String> status) {
         this.lspManager = lspManager;
@@ -90,8 +96,7 @@ final class LibrarySources {
                             reload(buffer);
                             return;
                         }
-                        var wait = new javafx.animation.PauseTransition(
-                                javafx.util.Duration.millis(downloadable ? DOWNLOAD_WAIT_MS : 1));
+                        var wait = new PauseTransition(Duration.millis(downloadable ? DOWNLOAD_WAIT_MS : 1));
                         wait.setOnFinished(e -> {
                             waiting.remove(buffer);
                             resolve(buffer, again -> {
@@ -125,7 +130,7 @@ final class LibrarySources {
         Window window = buffer.getArea().getScene() == null
                 ? null
                 : buffer.getArea().getScene().getWindow();
-        java.io.File chosen = chooser.showOpenDialog(window);
+        File chosen = chooser.showOpenDialog(window);
         if (chosen == null) {
             return;
         }
@@ -153,7 +158,7 @@ final class LibrarySources {
 
     /** jdtls attached sources to the libraries at {@code roots}: their open tabs show them. */
     private void sourcesAttached(Set<String> roots) {
-        new java.util.ArrayList<>(tabs.entrySet())
+        new ArrayList<>(tabs.entrySet())
                 .stream()
                         .filter(e -> JavaLibrarySources.inAny(e.getValue().uri(), roots))
                         .forEach(e -> reload(e.getKey()));
@@ -162,7 +167,7 @@ final class LibrarySources {
     /** Reads {@code buffer}'s class file again, its caret kept on its line, the bar gone once it has sources. */
     private void reload(EditorBuffer buffer) {
         Tab tab = tabs.get(buffer);
-        javafx.animation.PauseTransition wait = waiting.remove(buffer);
+        PauseTransition wait = waiting.remove(buffer);
         if (wait != null) {
             wait.stop();
         }
@@ -246,7 +251,7 @@ final class LibrarySources {
                         return;
                     }
                     // Whether its sources jar is there is looked at off the FX thread (PERF-01, Pauta 6.2.0).
-                    com.editora.perf.OffFx.then(
+                    OffFx.then(
                             "JavaLibrarySources.attached",
                             () -> attachment.look(),
                             looked -> cb.accept(looked.or(attachment)));

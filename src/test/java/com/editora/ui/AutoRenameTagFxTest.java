@@ -1,7 +1,12 @@
 package com.editora.ui;
 
+import javafx.event.Event;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+
 import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.multi.MultiCaretManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -45,17 +50,8 @@ class AutoRenameTagFxTest {
             CodeArea area = FxTestSupport.field(b, "area");
             area.moveTo(4);
             area.requestFocus();
-            javafx.event.Event.fireEvent(
-                    area,
-                    new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_TYPED,
-                            "x",
-                            "x",
-                            javafx.scene.input.KeyCode.UNDEFINED,
-                            false,
-                            false,
-                            false,
-                            false));
+            Event.fireEvent(
+                    area, new KeyEvent(KeyEvent.KEY_TYPED, "x", "x", KeyCode.UNDEFINED, false, false, false, false));
         });
         assertEquals("<divx>text</divx>", FxTestSupport.callOnFx(b::getContent));
     }
@@ -97,17 +93,8 @@ class AutoRenameTagFxTest {
     private static void type(CodeArea area, String text) {
         for (int i = 0; i < text.length(); i++) {
             String ch = String.valueOf(text.charAt(i));
-            javafx.event.Event.fireEvent(
-                    area,
-                    new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_TYPED,
-                            ch,
-                            ch,
-                            javafx.scene.input.KeyCode.UNDEFINED,
-                            false,
-                            false,
-                            false,
-                            false));
+            Event.fireEvent(
+                    area, new KeyEvent(KeyEvent.KEY_TYPED, ch, ch, KeyCode.UNDEFINED, false, false, false, false));
         }
     }
 
@@ -194,9 +181,8 @@ class AutoRenameTagFxTest {
             CodeArea area = FxTestSupport.field(b, "area");
             area.moveTo(2); // <a|>
             Object multi = FxTestSupport.field(FxTestSupport.field(b, "caretOps"), "multiCaret");
-            org.fxmisc.richtext.multi.MultiCaretManager<?, ?, ?> manager =
-                    (org.fxmisc.richtext.multi.MultiCaretManager<?, ?, ?>)
-                            FxTestSupport.call(multi, "getManager", new Class<?>[] {});
+            MultiCaretManager<?, ?, ?> manager =
+                    (MultiCaretManager<?, ?, ?>) FxTestSupport.call(multi, "getManager", new Class<?>[] {});
             manager.addCaretAt(10); // <b|>
             area.requestFocus();
             type(area, "z");
@@ -278,17 +264,9 @@ class AutoRenameTagFxTest {
             area.moveTo(4);
             area.requestFocus();
             for (int i = 0; i < 3; i++) {
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         area,
-                        new javafx.scene.input.KeyEvent(
-                                javafx.scene.input.KeyEvent.KEY_PRESSED,
-                                "",
-                                "",
-                                javafx.scene.input.KeyCode.BACK_SPACE,
-                                false,
-                                false,
-                                false,
-                                false));
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.BACK_SPACE, false, false, false, false));
             }
         });
         assertEquals("<>x</>", FxTestSupport.callOnFx(b::getContent));

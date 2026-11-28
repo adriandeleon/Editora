@@ -1,9 +1,13 @@
 package com.editora.ui;
 
+import java.util.function.Supplier;
+
 import javafx.beans.value.ChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.input.KeyCode;
@@ -130,14 +134,13 @@ abstract class MapSideColumn implements CardAttachment {
     }
 
     /** Adds {@code button} to the header: it runs {@code action}, as card command {@code id} does in the column. */
-    protected final void addHeaderButton(
-            Button button, String id, java.util.function.Supplier<String> title, Runnable action) {
+    protected final void addHeaderButton(Button button, String id, Supplier<String> title, Runnable action) {
         addHeaderButton(button);
         MapButtonCommands.bind(column, button, id, title, action);
     }
 
     /** Has card command {@code id} press {@code control} as a click would, while the keyboard is in the column. */
-    protected final void pressedBy(String id, javafx.scene.control.ButtonBase control) {
+    protected final void pressedBy(String id, ButtonBase control) {
         MapButtonCommands.press(column, id, control);
     }
 
@@ -267,7 +270,7 @@ abstract class MapSideColumn implements CardAttachment {
     }
 
     @Override
-    public void drawConnectors(javafx.scene.canvas.GraphicsContext g) {}
+    public void drawConnectors(GraphicsContext g) {}
 
     @Override
     public void dispose() {

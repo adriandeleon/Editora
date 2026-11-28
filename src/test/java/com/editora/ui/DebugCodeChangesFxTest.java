@@ -6,7 +6,12 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import javafx.scene.control.MenuItem;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
@@ -216,7 +221,7 @@ class DebugCodeChangesFxTest {
     @Test
     void aSessionThatEndsDuringAReplaceLeavesTheNextSessionsReplacesWorking() throws Exception {
         FakeDebugAdapter.Session first = connect();
-        first.redefineGate = new java.util.concurrent.CompletableFuture<>();
+        first.redefineGate = new CompletableFuture<>();
         editAndSave("\"v1\"", "\"v2\"");
         first.awaitRequest("redefineClasses");
         FxTestSupport.runOnFx(dap::stop);
@@ -301,7 +306,7 @@ class DebugCodeChangesFxTest {
     @Test
     void restartFrameRestartsTheSelectedFrame() throws Exception {
         FakeDebugAdapter.Session session = connect();
-        // A called method: the thread's first one (main) can't be restarted (review 3, B209).
+        // A called method: the thread's first one (main) can't be restarted.
         session.frames = List.of(
                 FakeDebugAdapter.Session.frame(1, "Main.work(int)", file.toString(), 7),
                 FakeDebugAdapter.Session.frame(2, "Main.main(String[])", file.toString(), 3));
@@ -340,9 +345,8 @@ class DebugCodeChangesFxTest {
         DapModels.StackFrameInfo top = new DapModels.StackFrameInfo(11, "App.work()", file, 2, 1);
         DapModels.StackFrameInfo bottom = new DapModels.StackFrameInfo(12, "App.main(String[])", file, 1, 1);
 
-        List<javafx.scene.control.MenuItem> onTop =
-                FxTestSupport.callOnFx(() -> debug.javaCode.stackMenuItems(top, List.of(top, bottom)));
-        List<javafx.scene.control.MenuItem> onBottom =
+        List<MenuItem> onTop = FxTestSupport.callOnFx(() -> debug.javaCode.stackMenuItems(top, List.of(top, bottom)));
+        List<MenuItem> onBottom =
                 FxTestSupport.callOnFx(() -> debug.javaCode.stackMenuItems(bottom, List.of(top, bottom)));
 
         assertEquals(tr("debugpanel.restartFrame"), onTop.get(0).getText());
@@ -375,12 +379,12 @@ class DebugCodeChangesFxTest {
                 "the picker",
                 () -> (picker[0] = FxTestSupport.field(debug.javaCode, "smartStepPicker")) != null
                         && FxTestSupport.callOnFx(picker[0]::isShown));
-        java.util.function.Supplier<List<DapModels.StepTarget>> items = FxTestSupport.field(picker[0], "itemsSupplier");
+        Supplier<List<DapModels.StepTarget>> items = FxTestSupport.field(picker[0], "itemsSupplier");
         List<DapModels.StepTarget> rows = FxTestSupport.callOnFx(items::get);
         assertEquals(
                 List.of("add(twice(1),twice(2))", "twice(1)"),
                 rows.stream().map(DapModels.StepTarget::label).toList());
-        java.util.function.Consumer<DapModels.StepTarget> choose = FxTestSupport.field(picker[0], "onChoose");
+        Consumer<DapModels.StepTarget> choose = FxTestSupport.field(picker[0], "onChoose");
 
         FxTestSupport.runOnFx(() -> choose.accept(rows.get(1)));
 
@@ -408,7 +412,7 @@ class DebugCodeChangesFxTest {
                 "the picker",
                 () -> (picker[0] = FxTestSupport.field(debug.javaCode, "smartStepPicker")) != null
                         && FxTestSupport.callOnFx(picker[0]::isShown));
-        java.util.function.Supplier<List<DapModels.StepTarget>> items = FxTestSupport.field(picker[0], "itemsSupplier");
+        Supplier<List<DapModels.StepTarget>> items = FxTestSupport.field(picker[0], "itemsSupplier");
         assertEquals(
                 List.of("twice(1)", "twice(2)", "add(twice(1),twice(2))"),
                 FxTestSupport.callOnFx(items::get).stream()

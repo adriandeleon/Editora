@@ -4,12 +4,15 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 
 import javafx.application.Platform;
 
+import com.editora.config.PathKeys;
+import com.editora.process.ExecTargets;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -51,9 +54,7 @@ final class SessionEvents {
 
     /** Records the program the adapter of session {@code epoch} launched (FX thread). */
     void onProcessId(long epoch, long pid) {
-        if (!dap.isCurrent(epoch)
-                || dap.debugFile == null
-                || !com.editora.process.ExecTargets.runsHere(dap.debugFile)) {
+        if (!dap.isCurrent(epoch) || dap.debugFile == null || !ExecTargets.runsHere(dap.debugFile)) {
             return; // a pid on another machine names some other process here
         }
         adapterProgram = ProcessHandle.of(pid).orElse(null);
@@ -97,7 +98,7 @@ final class SessionEvents {
                 dap.listener.onAdapterLost();
             } else if (dap.state == DapManager.State.STARTING || unanswered != null) {
                 // The adapter died before the program ran: ending quietly showed "Starting…" then "Not debugging"
-                // and nothing else (review D4) — say so, with what it wrote to stderr (`gdb -i dap` before GDB 14:
+                // and nothing else — say so, with what it wrote to stderr (`gdb -i dap` before GDB 14:
                 // "Interpreter `dap' unrecognized"). The connect or launch failure that would say it comes after
                 // this has ended the session, and is dropped. So does a launch it never answered: js-debug 1.117
                 // closes the connection, with no error, when the browser it started has exited or is not ready
@@ -171,7 +172,7 @@ final class SessionEvents {
      * The {@code continued} events each thread has had, by id ({@link #ALL_THREADS}: those for every thread), counted
      * as they arrive (on the adapter's reader thread, before the stop they follow has its frames).
      */
-    private final Map<Integer, Long> resumes = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Integer, Long> resumes = new ConcurrentHashMap<>();
 
     private static final int ALL_THREADS = Integer.MIN_VALUE;
 
@@ -264,7 +265,7 @@ final class SessionEvents {
         }
         for (DapModels.StackFrameInfo top :
                 List.of(frames.getFirst(), dap.javaLaunch.originalFrames(frames).getFirst())) {
-            if (top.line() == line && top.file() != null && com.editora.config.PathKeys.samePath(top.file(), file)) {
+            if (top.line() == line && top.file() != null && PathKeys.samePath(top.file(), file)) {
                 return true;
             }
         }
@@ -330,7 +331,7 @@ final class SessionEvents {
      */
     static boolean plainBreakpointAt(List<DapModels.FileBreakpoints> all, Path file, int line) {
         for (DapModels.FileBreakpoints fb : all) {
-            if (fb.file() != null && com.editora.config.PathKeys.samePath(normalized(fb.file()), normalized(file))) {
+            if (fb.file() != null && PathKeys.samePath(normalized(fb.file()), normalized(file))) {
                 for (DapModels.LineBreakpoint b : fb.breakpoints()) {
                     if (b.line() == line
                             && blank(b.condition())
@@ -462,7 +463,7 @@ final class SessionEvents {
 
     /**
      * The program of {@code epoch} ended and its output is still arriving: if the session still waits a moment
-     * later, the listener is told once, so the state stops saying Running (review 3, choice 27). FX thread.
+     * later, the listener is told once, so the state stops saying Running (choice 27). FX thread.
      */
     void outputTrailing(long epoch) {
         if (trailingEpoch == epoch) {
@@ -490,7 +491,7 @@ final class SessionEvents {
     /**
      * What js-debug sends as program output, as the console should show it: Node's inspector lines
      * ("Debugger attached.") removed, and a breakpoint condition it could not compile turned into a notice that
-     * marks that breakpoint rejected — once, though js-debug repeats it for every script it loads (review D12).
+     * marks that breakpoint rejected — once, though js-debug repeats it for every script it loads.
      */
     private @Nullable String jsOutput(long epoch, String text, String category) {
         var error = JsLaunch.conditionError(text);

@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.i18n.Messages;
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.Position;
@@ -19,7 +20,7 @@ class BashCodeActionsTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void catalog() {
-        com.editora.i18n.Messages.init("en"); // real text, so a wrong argument shows
+        Messages.init("en"); // real text, so a wrong argument shows
     }
 
     private static final String URI = "file:///p/main.sh";

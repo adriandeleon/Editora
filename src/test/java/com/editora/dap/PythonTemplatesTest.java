@@ -1,7 +1,12 @@
 package com.editora.dap;
 
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import com.editora.dap.PythonTemplates.Found;
@@ -78,9 +83,9 @@ class PythonTemplatesTest {
     void aRemoteSessionsFolderIsTheHostsNotAFileOfTheSameNameHere(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
         Path zip = dir.resolve("host.zip");
-        try (java.nio.file.FileSystem host = java.nio.file.FileSystems.newFileSystem(zip, Map.of("create", "true"))) {
-            Path app = java.nio.file.Files.createDirectories(host.getPath("/srv/app"));
-            java.nio.file.Files.writeString(app.resolve("manage.py"), "");
+        try (FileSystem host = FileSystems.newFileSystem(zip, Map.of("create", "true"))) {
+            Path app = Files.createDirectories(host.getPath("/srv/app"));
+            Files.writeString(app.resolve("manage.py"), "");
             DapPaths remote = new DapPaths() {
                 @Override
                 public boolean owns(Path file) {
@@ -98,20 +103,20 @@ class PythonTemplatesTest {
                 }
             };
             Map<String, Object> launch = Map.of("type", "python", "request", "launch", "cwd", "/srv/app");
-            java.util.List<Path> asked = new java.util.ArrayList<>();
+            List<Path> asked = new ArrayList<>();
             PythonTemplates.decorate(launch, Mode.AUTO, remote, d -> {
                 asked.add(d);
                 return Found.NONE;
             });
-            assertEquals(java.util.List.of(app), asked, "the host's folder, through its connection");
+            assertEquals(List.of(app), asked, "the host's folder, through its connection");
             assertEquals(Found.NONE, DapManager.templatesIn(app), "not read over the connection at launch");
             assertSame(
                     launch,
                     PythonTemplates.decorate(launch, Mode.AUTO, remote, DapManager::templatesIn),
                     "a remote launch is sent as it is");
         }
-        Path local = java.nio.file.Files.createDirectories(dir.resolve("shop"));
-        java.nio.file.Files.writeString(local.resolve("manage.py"), "");
+        Path local = Files.createDirectories(dir.resolve("shop"));
+        Files.writeString(local.resolve("manage.py"), "");
         assertEquals(new Found(true, false), DapManager.templatesIn(local), "a folder on this machine is read");
     }
 

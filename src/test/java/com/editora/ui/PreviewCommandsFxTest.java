@@ -4,14 +4,29 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
+import javafx.application.Platform;
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.DataFormat;
 import javafx.scene.input.MouseButton;
@@ -22,6 +37,9 @@ import javafx.scene.shape.Rectangle;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
+import com.editora.markdown.MarkdownLint;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -89,7 +107,7 @@ class PreviewCommandsFxTest {
             }
             fx.shared.getSettings().setMarkdownLint(true);
             fx.shared.getSettings().setMarkdownLintDisabledRules(List.of());
-            fx.shared.getSettings().setMarkdownLintEnabledRules(new java.util.ArrayList<>());
+            fx.shared.getSettings().setMarkdownLintEnabledRules(new ArrayList<>());
             Clipboard.getSystemClipboard().setContent(Map.of(DataFormat.PLAIN_TEXT, ""));
         });
     }
@@ -227,7 +245,7 @@ class PreviewCommandsFxTest {
         assertEquals(4, lines.getFirst().chars().filter(c -> c == '|').count(), "three columns");
     }
 
-    private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type) {
+    private static MouseEvent mouse(EventType<MouseEvent> type) {
         return new MouseEvent(
                 type,
                 0,
@@ -412,9 +430,7 @@ class PreviewCommandsFxTest {
 
         Files.writeString(config, "{\"MD009\": false, \"MD012\": false}");
         Files.setLastModifiedTime(
-                config,
-                java.nio.file.attribute.FileTime.fromMillis(
-                        Files.getLastModifiedTime(config).toMillis() + 5_000));
+                config, FileTime.fromMillis(Files.getLastModifiedTime(config).toMillis() + 5_000));
         assertEquals(
                 Set.of("MD009", "MD012"), FxTestSupport.callOnFx(() -> previews.markdownLintConfigDisabled(nested)));
 
@@ -462,17 +478,17 @@ class PreviewCommandsFxTest {
 
     /** {@code off} without the rules that are off until the user opts in (line length, inline HTML). */
     private static Set<String> userOff(Set<String> off) {
-        Set<String> out = new java.util.HashSet<>(off);
-        out.removeAll(com.editora.markdown.MarkdownLint.DEFAULT_OFF);
+        Set<String> out = new HashSet<>(off);
+        out.removeAll(MarkdownLint.DEFAULT_OFF);
         return out;
     }
 
     /** Waits until the lint service has answered everything asked of it so far. */
     private void lintSettled() throws Exception {
-        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
         FxTestSupport.runOnFx(
                 () -> previews.markdownLintService.validate(new Object(), "x", Set.of(), d -> done.countDown()));
-        assertTrue(done.await(30, java.util.concurrent.TimeUnit.SECONDS), "the lint service never answered");
+        assertTrue(done.await(30, TimeUnit.SECONDS), "the lint service never answered");
         FxTestSupport.drainFx();
     }
 
@@ -484,9 +500,8 @@ class PreviewCommandsFxTest {
     }
 
     /** The buffer's diagnostics once the debounced re-lint after an edit has left {@code expected} of them. */
-    private List<com.editora.markdown.MarkdownLint.Diagnostic> diagnosticsAfterRelint(EditorBuffer b, int expected)
-            throws Exception {
-        List<List<com.editora.markdown.MarkdownLint.Diagnostic>> now = new java.util.ArrayList<>(List.of(List.of()));
+    private List<MarkdownLint.Diagnostic> diagnosticsAfterRelint(EditorBuffer b, int expected) throws Exception {
+        List<List<MarkdownLint.Diagnostic>> now = new ArrayList<>(List.of(List.of()));
         PulseChecks.holdsWithin(
                 () -> {
                     lintSettled();
@@ -574,7 +589,7 @@ class PreviewCommandsFxTest {
     void theRuleOfAnIssueIsSwitchedOffAndItsDocumentationOpened() throws Exception {
         EditorBuffer b = linted("lint.md", "# T\n\nsee https://bare.example now\n");
         caretAt(b, 2, 6);
-        List<String> opened = new java.util.ArrayList<>();
+        List<String> opened = new ArrayList<>();
         FxTestSupport.runOnFx(() -> previews.lint().openUrl = opened::add); // never a real browser
         run("markdownLint.ruleHelp");
         assertEquals(List.of("https://github.com/DavidAnson/markdownlint/blob/main/doc/md034.md"), opened);
@@ -588,10 +603,9 @@ class PreviewCommandsFxTest {
     void theEditorMenuOffersTheActionsForTheIssueAtTheCaret() throws Exception {
         EditorBuffer b = linted("lint.md", "# T\n\nsee https://bare.example now   \n");
         caretAt(b, 2, 6);
-        List<javafx.scene.control.MenuItem> menu =
-                FxTestSupport.callOnFx(() -> previews.lint().editorMenu(b));
+        List<MenuItem> menu = FxTestSupport.callOnFx(() -> previews.lint().editorMenu(b));
         assertEquals(1, menu.size());
-        javafx.scene.control.Menu sub = (javafx.scene.control.Menu) menu.get(0);
+        Menu sub = (Menu) menu.get(0);
         assertEquals(tr("markdownLint.menu.title", "MD034: " + tr("mdlint.msg.MD034")), sub.getText());
         assertEquals(
                 List.of(
@@ -601,13 +615,11 @@ class PreviewCommandsFxTest {
                         tr("markdownLint.menu.disableProject", "MD034"),
                         tr("markdownLint.menu.disableRule", "MD034"),
                         tr("markdownLint.menu.help")),
-                sub.getItems().stream()
-                        .map(javafx.scene.control.MenuItem::getText)
-                        .toList());
+                sub.getItems().stream().map(MenuItem::getText).toList());
         assertTrue(sub.getItems().get(0).isDisable(), "a bare URL has no automatic fix");
 
         caretAt(b, 2, 30); // in the trailing whitespace
-        javafx.scene.control.Menu ws = (javafx.scene.control.Menu)
+        Menu ws = (Menu)
                 FxTestSupport.callOnFx(() -> previews.lint().editorMenu(b)).get(0);
         FxTestSupport.runOnFx(() -> ws.getItems().get(0).fire());
         assertEquals("# T\n\nsee https://bare.example now\n", text(b));
@@ -627,9 +639,9 @@ class PreviewCommandsFxTest {
         run("markdownLint.refresh");
         lintSettled();
         MarkdownLintPanel panel = FxTestSupport.field(fx.controller, "markdownLintPanel");
-        javafx.scene.control.ListView<?> list = FxTestSupport.field(panel, "list");
-        javafx.scene.control.Label summary = FxTestSupport.field(panel, "summary");
-        javafx.scene.control.Label fileName = FxTestSupport.field(panel, "fileName");
+        ListView<?> list = FxTestSupport.field(panel, "list");
+        Label summary = FxTestSupport.field(panel, "summary");
+        Label fileName = FxTestSupport.field(panel, "fileName");
         assertEquals(0, list.getItems().size());
         assertEquals("clean.md", fileName.getText());
 
@@ -667,10 +679,10 @@ class PreviewCommandsFxTest {
         assertFalse(off.contains("MD009"));
         assertTrue(off.contains("MD034"));
         assertEquals(
-                tr("markdownLint.configNote", com.editora.markdown.MarkdownLint.CODES.size() - 2, ".markdownlint.json"),
+                tr("markdownLint.configNote", MarkdownLint.CODES.size() - 2, ".markdownlint.json"),
                 FxTestSupport.callOnFx(() -> previews.lint().configNote(b)));
         assertEquals(
-                tr("markdownLint.configNote", com.editora.markdown.MarkdownLint.CODES.size() - 2, ".markdownlint.json"),
+                tr("markdownLint.configNote", MarkdownLint.CODES.size() - 2, ".markdownlint.json"),
                 FxTestSupport.callOnFx(previews::markdownLintConfigNote),
                 "the accessor the Settings card reads: the active buffer's note");
         Files.delete(json);
@@ -707,7 +719,7 @@ class PreviewCommandsFxTest {
         EditorBuffer b = document("lint.md", "# Title\n");
         Path file = b.getPath();
         Path config = Files.writeString(file.getParent().resolve(".markdownlint.json"), "{\"MD009\": false}");
-        java.nio.file.attribute.FileTime stamp = Files.getLastModifiedTime(config);
+        FileTime stamp = Files.getLastModifiedTime(config);
         assertEquals(Set.of("MD009"), FxTestSupport.callOnFx(() -> previews.markdownLintConfigDisabled(file)));
 
         Files.writeString(config, "{\"MD010\": false}"); // same length, and the very same time stamp
@@ -732,12 +744,12 @@ class PreviewCommandsFxTest {
      */
     @Test
     void theProjectConfigIsLookedAtOffTheFxThreadAndTheLintWaitsForIt() throws Exception {
-        java.util.concurrent.BlockingQueue<Runnable> looks = new java.util.concurrent.LinkedBlockingQueue<>();
-        List<String> heardOnFx = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        BlockingQueue<Runnable> looks = new LinkedBlockingQueue<>();
+        List<String> heardOnFx = Collections.synchronizedList(new ArrayList<>());
         MarkdownLintActions.configExec = looks::add;
         MarkdownLintActions.hitFreshNanos = 60_000_000_000L;
-        com.editora.perf.BlockingSites.listenForTest((site, thread) -> {
-            if (site.startsWith("MarkdownLintActions.") && javafx.application.Platform.isFxApplicationThread()) {
+        BlockingSites.listenForTest((site, thread) -> {
+            if (site.startsWith("MarkdownLintActions.") && Platform.isFxApplicationThread()) {
                 heardOnFx.add(site);
             }
         });
@@ -754,13 +766,13 @@ class PreviewCommandsFxTest {
                         fx.controller, "addBuffer", new Class[] {EditorBuffer.class, boolean.class}, buffer, true);
                 return buffer;
             });
-            Runnable first = looks.poll(10, java.util.concurrent.TimeUnit.SECONDS);
+            Runnable first = looks.poll(10, TimeUnit.SECONDS);
             assertTrue(first != null, "the config is looked at");
             lintSettled();
             assertEquals(List.of(), FxTestSupport.callOnFx(b::markdownLintDiagnostics), "no lint by a guess");
 
             first.run(); // the look, off the FX thread
-            List<List<String>> codes = new java.util.ArrayList<>(List.of(List.of()));
+            List<List<String>> codes = new ArrayList<>(List.of(List.of()));
             PulseChecks.holdsWithin(
                     () -> {
                         for (Runnable more; (more = looks.poll()) != null; ) {
@@ -770,7 +782,7 @@ class PreviewCommandsFxTest {
                         codes.set(
                                 0,
                                 FxTestSupport.callOnFx(b::markdownLintDiagnostics).stream()
-                                        .map(com.editora.markdown.MarkdownLint.Diagnostic::code)
+                                        .map(MarkdownLint.Diagnostic::code)
                                         .toList());
                         return codes.get(0).equals(List.of("MD012"));
                     },
@@ -778,7 +790,7 @@ class PreviewCommandsFxTest {
             assertEquals(List.of("MD012"), codes.get(0), "linted once the config is known: MD009 is the project's off");
             assertEquals(List.of(), heardOnFx, "the config is never looked at on the FX thread");
         } finally {
-            com.editora.perf.BlockingSites.listenForTest(null);
+            BlockingSites.listenForTest(null);
             MarkdownLintActions.configExec = Runnable::run;
             MarkdownLintActions.hitFreshNanos = 0;
         }
@@ -840,9 +852,7 @@ class PreviewCommandsFxTest {
 
         Files.writeString(config, "{\"MD034\": true, \"MD012\": false, \"MD040\": false}");
         Files.setLastModifiedTime(
-                config,
-                java.nio.file.attribute.FileTime.fromMillis(
-                        Files.getLastModifiedTime(config).toMillis() + 5_000));
+                config, FileTime.fromMillis(Files.getLastModifiedTime(config).toMillis() + 5_000));
         assertEquals(
                 Set.of("MD009", "MD012", "MD040"),
                 FxTestSupport.callOnFx(() -> userOff(previews.effectiveMarkdownLintDisabled(b))));
@@ -904,9 +914,7 @@ class PreviewCommandsFxTest {
                 .contains("MD033"));
         Files.writeString(config, "{\"no-inline-html\": true, \"MD013\": {\"line_length\": 200}}");
         Files.setLastModifiedTime(
-                config,
-                java.nio.file.attribute.FileTime.fromMillis(
-                        Files.getLastModifiedTime(config).toMillis() + 5_000));
+                config, FileTime.fromMillis(Files.getLastModifiedTime(config).toMillis() + 5_000));
         Set<String> now = FxTestSupport.callOnFx(() -> previews.effectiveMarkdownLintDisabled(b));
         assertFalse(now.contains("MD033"));
         assertFalse(now.contains("MD013"));
@@ -918,7 +926,7 @@ class PreviewCommandsFxTest {
         EditorBuffer b = document("lint.md", "# Title\n\ntext   \n\n[x]()\n");
         FxTestSupport.runOnFx(() -> fx.shared
                 .getSettings()
-                .setMarkdownLintSeverities(new java.util.LinkedHashMap<>(Map.of("md009", "error", "MD042", "hint"))));
+                .setMarkdownLintSeverities(new LinkedHashMap<>(Map.of("md009", "error", "MD042", "hint"))));
         var options = FxTestSupport.callOnFx(() -> previews.lint().options(b));
         assertEquals("error", options.severity("MD009"));
         assertEquals("hint", options.severity("MD042"));
@@ -929,7 +937,7 @@ class PreviewCommandsFxTest {
                 "error",
                 FxTestSupport.callOnFx(() -> previews.lint().options(b)).severity("MD042"));
         Files.delete(config);
-        FxTestSupport.runOnFx(() -> fx.shared.getSettings().setMarkdownLintSeverities(new java.util.LinkedHashMap<>()));
+        FxTestSupport.runOnFx(() -> fx.shared.getSettings().setMarkdownLintSeverities(new LinkedHashMap<>()));
     }
 
     @Test
@@ -1000,12 +1008,11 @@ class PreviewCommandsFxTest {
     @Test
     void aFixWorkedOutWhileTheTextChangedIsWorkedOutAgainOnTheNewText() throws Exception {
         EditorBuffer b = linted("lint.md", "# T\n\ntext   \n");
-        java.util.List<Runnable> held = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Runnable> held = new CopyOnWriteArrayList<>();
         // Only the fix's own work is held: anything else that reaches the runner meanwhile (on a slow CI runner,
         // other off-FX work of the window) runs in place, or it would be counted as the fix's and never run.
-        java.util.Set<String> fixSites =
-                Set.of("MarkdownLintActions.fix", com.editora.editor.EditorBuffer.WHOLE_EDIT_SITE);
-        com.editora.perf.OffFx.runnerForTest((name, task) -> {
+        Set<String> fixSites = Set.of("MarkdownLintActions.fix", EditorBuffer.WHOLE_EDIT_SITE);
+        OffFx.runnerForTest((name, task) -> {
             if (fixSites.contains(name)) {
                 held.add(task);
             } else {
@@ -1025,7 +1032,7 @@ class PreviewCommandsFxTest {
             FxTestSupport.runOnFx(held.remove(0));
             assertEquals("# T\n\ntext\nmore\n", text(b));
         } finally {
-            com.editora.perf.OffFx.runnerForTest((name, task) -> task.run()); // as OffFxInPlace has it
+            OffFx.runnerForTest((name, task) -> task.run()); // as OffFxInPlace has it
             // A fix whose work never lands leaves the window's Fix command waiting for it, and every later test
             // of this class that presses Fix finds it doing nothing: land whatever a failed assertion left here.
             while (!held.isEmpty()) {
@@ -1065,9 +1072,7 @@ class PreviewCommandsFxTest {
         // An existing JSON config is edited in place, comments kept.
         Files.writeString(config, "{\n  // ours\n  \"MD009\": false\n}\n");
         Files.setLastModifiedTime(
-                config,
-                java.nio.file.attribute.FileTime.fromMillis(
-                        Files.getLastModifiedTime(config).toMillis() + 5_000));
+                config, FileTime.fromMillis(Files.getLastModifiedTime(config).toMillis() + 5_000));
         assertEquals(1, diagnosticsAfterRelintOnEdit(b, 1).size());
         caretAt(b, 2, 6);
         run("markdownLint.disableProject");
@@ -1086,9 +1091,7 @@ class PreviewCommandsFxTest {
         // status names the line to add.
         Files.writeString(yaml, "MD034:\n  severity: error\n");
         Files.setLastModifiedTime(
-                yaml,
-                java.nio.file.attribute.FileTime.fromMillis(
-                        Files.getLastModifiedTime(yaml).toMillis() + 5_000));
+                yaml, FileTime.fromMillis(Files.getLastModifiedTime(yaml).toMillis() + 5_000));
         assertEquals(1, diagnosticsAfterRelintOnEdit(b, 1).size());
         caretAt(b, 2, 6);
         run("markdownLint.disableProject");
@@ -1098,8 +1101,7 @@ class PreviewCommandsFxTest {
     }
 
     /** Makes an edit that changes no diagnostic, then waits for the re-lint to leave {@code expected}. */
-    private List<com.editora.markdown.MarkdownLint.Diagnostic> diagnosticsAfterRelintOnEdit(
-            EditorBuffer b, int expected) throws Exception {
+    private List<MarkdownLint.Diagnostic> diagnosticsAfterRelintOnEdit(EditorBuffer b, int expected) throws Exception {
         FxTestSupport.runOnFx(() -> {
             b.getArea().insertText(2, "X");
             b.getArea().deleteText(2, 3);
@@ -1160,7 +1162,7 @@ class PreviewCommandsFxTest {
                 .lintTree(
                         root,
                         Map.of(open.toAbsolutePath().normalize(), "# In memory\n\nedited   \n"),
-                        com.editora.markdown.MarkdownLint.DEFAULT_OFF,
+                        MarkdownLint.DEFAULT_OFF,
                         fx.shared.getSettings(),
                         true,
                         () -> false);

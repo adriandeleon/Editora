@@ -3,16 +3,32 @@ package com.editora.ui;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
+import javafx.animation.Timeline;
+import javafx.geometry.Bounds;
+import javafx.scene.Scene;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.StackPane;
 
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
+import com.editora.editor.MenuChords;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -140,21 +156,21 @@ class DebugPanelThreadsFxTest {
     void theThreadsToggleKeepsItsPlaceWhenClicked() throws Exception {
         FxTestSupport.runOnFx(() -> {
             DebugPanel panel = stopped(actions());
-            javafx.scene.Scene scene = new javafx.scene.Scene(new javafx.scene.layout.StackPane(panel), 1600, 400);
+            Scene scene = new Scene(new StackPane(panel), 1600, 400);
             scene.getStylesheets().add(Themes.stylesheetFor("Editora Light"));
             scene.getStylesheets()
                     .add(DebugPanelThreadsFxTest.class
                             .getResource("/com/editora/styles/app.css")
                             .toExternalForm());
-            javafx.scene.control.ToggleButton toggle = FxTestSupport.field(panel, "threadsToggle");
+            ToggleButton toggle = FxTestSupport.field(panel, "threadsToggle");
             scene.getRoot().applyCss();
             scene.getRoot().layout();
-            javafx.geometry.Bounds before = toggle.localToScene(toggle.getBoundsInLocal());
+            Bounds before = toggle.localToScene(toggle.getBoundsInLocal());
 
             panel.showThreadsView(true);
             scene.getRoot().applyCss();
             scene.getRoot().layout();
-            javafx.geometry.Bounds after = toggle.localToScene(toggle.getBoundsInLocal());
+            Bounds after = toggle.localToScene(toggle.getBoundsInLocal());
             assertEquals(before.getMinY(), after.getMinY(), 0.5, "the toggle did not move up");
             assertEquals(before.getMaxX(), after.getMaxX(), 0.5, "nor sideways");
         });
@@ -170,7 +186,7 @@ class DebugPanelThreadsFxTest {
             list.getSelectionModel().select(1); // worker, running
             // Every thread's menu ends with Thread Dump and Parallel Stacks, after a separator (a null text).
             assertEquals(
-                    java.util.Arrays.asList(
+                    Arrays.asList(
                             tr("debugpanel.pauseThread"),
                             null,
                             tr("debugpanel.threadDump"),
@@ -180,7 +196,7 @@ class DebugPanelThreadsFxTest {
 
             list.getSelectionModel().select(2); // pool thread, suspended
             assertEquals(
-                    java.util.Arrays.asList(
+                    Arrays.asList(
                             tr("debugpanel.showFrames"),
                             tr("debugpanel.resumeThread"),
                             null,
@@ -219,8 +235,8 @@ class DebugPanelThreadsFxTest {
             // Each row of the menu names the command that runs it.
             menu(panel);
             for (MenuItem row : list.getContextMenu().getItems()) {
-                if (!(row instanceof javafx.scene.control.SeparatorMenuItem)) {
-                    assertTrue(com.editora.editor.MenuChords.commandOf(row) != null, row.getText() + " has a command");
+                if (!(row instanceof SeparatorMenuItem)) {
+                    assertTrue(MenuChords.commandOf(row) != null, row.getText() + " has a command");
                 }
             }
         });
@@ -234,14 +250,12 @@ class DebugPanelThreadsFxTest {
             assertFalse(idle.runMenuRow("debug.copyCallStack"), "no frames: the menu has no Copy Call Stack");
 
             DebugPanel panel = stopped(actions());
-            javafx.scene.input.ClipboardContent marker = new javafx.scene.input.ClipboardContent();
+            ClipboardContent marker = new ClipboardContent();
             marker.putString("before");
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(marker);
+            Clipboard.getSystemClipboard().setContent(marker);
             assertTrue(panel.runMenuRow("debug.copyCallStack"));
             assertTrue(
-                    javafx.scene.input.Clipboard.getSystemClipboard()
-                            .getString()
-                            .contains("Main.main"),
+                    Clipboard.getSystemClipboard().getString().contains("Main.main"),
                     "the frames are on the clipboard");
         });
     }
@@ -262,15 +276,7 @@ class DebugPanelThreadsFxTest {
             calls.clear();
             panel.threadList().getSelectionModel().select(1); // running
             panel.threadList()
-                    .fireEvent(new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_PRESSED,
-                            "",
-                            "",
-                            javafx.scene.input.KeyCode.ENTER,
-                            false,
-                            false,
-                            false,
-                            false));
+                    .fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
             assertEquals(List.of(), calls);
             assertTrue(panel.threadsShown(), "a running thread has no frames to go to");
         });
@@ -286,7 +292,7 @@ class DebugPanelThreadsFxTest {
         });
     }
 
-    /** A busy pool's thread events must not keep the Threads view from ever being listed again (perf review D13). */
+    /** A busy pool's thread events must not keep the Threads view from ever being listed again. */
     @Test
     void threadChurnDoesNotPutTheThreadsViewsRefreshOffForever() throws Exception {
         DebugPanel[] panel = {null};
@@ -296,14 +302,13 @@ class DebugPanelThreadsFxTest {
             calls.clear();
             panel[0].threadsChanged();
         });
-        javafx.animation.PauseTransition refresh = FxTestSupport.field(panel[0], "threadsRefresh");
+        PauseTransition refresh = FxTestSupport.field(panel[0], "threadsRefresh");
         // A thread event every 10 ms, for as long as it takes.
-        javafx.animation.Timeline churn = new javafx.animation.Timeline(
-                new javafx.animation.KeyFrame(javafx.util.Duration.millis(10), e -> panel[0].threadsChanged()));
-        churn.setCycleCount(javafx.animation.Animation.INDEFINITE);
+        Timeline churn = new Timeline(new KeyFrame(javafx.util.Duration.millis(10), e -> panel[0].threadsChanged()));
+        churn.setCycleCount(Animation.INDEFINITE);
         FxTestSupport.runOnFx(churn::play);
         try {
-            com.editora.testkit.Await.until(
+            Await.until(
                     () -> {
                         try {
                             return FxTestSupport.callOnFx(() -> !calls.isEmpty());
@@ -321,7 +326,7 @@ class DebugPanelThreadsFxTest {
         }
     }
 
-    /** A stop lists the top of a deep stack and a row that lists the frames below when chosen (perf review D3). */
+    /** A stop lists the top of a deep stack and a row that lists the frames below when chosen. */
     @Test
     void theMoreFramesRowListsTheFramesBelow() throws Exception {
         DebugPanel[] panel = {null};

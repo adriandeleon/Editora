@@ -1,6 +1,7 @@
 package com.editora.editor.debug;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -189,13 +190,13 @@ public final class JsFunctions {
         while (i < c.length) {
             char ch = c[i];
             if (ch == '/' && i + 1 < c.length && c[i + 1] == '/') {
-                java.util.Arrays.fill(c, i, c.length, ' ');
+                Arrays.fill(c, i, c.length, ' ');
                 break;
             }
             if (ch == '/' && i + 1 < c.length && c[i + 1] == '*') {
                 int end = line.indexOf("*/", i + 2);
                 int stop = end < 0 ? c.length : end + 2;
-                java.util.Arrays.fill(c, i, stop, ' ');
+                Arrays.fill(c, i, stop, ' ');
                 i = stop;
                 continue;
             }
@@ -205,7 +206,7 @@ public final class JsFunctions {
                     k += c[k] == '\\' ? 2 : 1;
                 }
                 int stop = Math.min(c.length, k + 1);
-                java.util.Arrays.fill(c, i, stop, ' ');
+                Arrays.fill(c, i, stop, ' ');
                 i = stop;
                 continue;
             }

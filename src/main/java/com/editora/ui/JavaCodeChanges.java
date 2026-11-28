@@ -3,11 +3,19 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+
+import javafx.animation.PauseTransition;
+import javafx.scene.control.MenuItem;
+import javafx.util.Duration;
 
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
+import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -32,10 +40,7 @@ final class JavaCodeChanges {
     private static boolean isJavaSource(@Nullable Path file) {
         return file != null
                 && file.getFileName() != null
-                && file.getFileName()
-                        .toString()
-                        .toLowerCase(java.util.Locale.ROOT)
-                        .endsWith(".java");
+                && file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".java");
     }
 
     /**
@@ -67,7 +72,7 @@ final class JavaCodeChanges {
     /**
      * A session started or ended: a replace still running belongs to the one before, and so do the saves it has
      * not applied. Left set, the running flag held every later save and Apply Code Changes of the window, which
-     * then did nothing at all (review D101).
+     * then did nothing at all.
      */
     void forgetCodeReplace(DapManager.State state) {
         if (state != DapManager.State.STARTING && state != DapManager.State.INACTIVE) {
@@ -89,7 +94,7 @@ final class JavaCodeChanges {
         if (!CodeReplaceJdk.reasonless(message) || file == null) {
             return null;
         }
-        if (!com.editora.perf.Looked.allKnown(() -> JavaProjectRoot.find(file))) {
+        if (!Looked.allKnown(() -> JavaProjectRoot.find(file))) {
             JavaProjectRoot.warmLater(file); // not looked at yet: the reason is told once it is (PERF-01)
             return null;
         }
@@ -144,7 +149,7 @@ final class JavaCodeChanges {
                         d.asThisSession(
                                 outcome -> { // answered as the session that asked
                                     if (session != d.s().codeReplaceSession) {
-                                        return; // its session ended meanwhile, which reset all of this (review D101)
+                                        return; // its session ended meanwhile, which reset all of this
                                     }
                                     d.s().codeReplaceRunning = false;
                                     reportCodeReplace(outcome, covered, asked);
@@ -166,7 +171,7 @@ final class JavaCodeChanges {
                     d.host.setStatus(tr("debug.hcr.appliedStatus", names));
                 } else {
                     // Methods that were running keep their old code (java-debug's "obsolete methods"): say how to
-                    // run one again with the new code (review 2, B103).
+                    // run one again with the new code.
                     explainOldCode();
                     d.host.setStatus(tr("debug.hcr.appliedOldStatus", names));
                 }
@@ -208,7 +213,7 @@ final class JavaCodeChanges {
 
     /**
      * Says how to run a method left on its old code again — Restart Frame, or, when the only such method is the
-     * thread's first one ({@code main}), restarting the program (review 3, B209). java-debug names an old-code frame
+     * thread's first one ({@code main}), restarting the program. java-debug names an old-code frame
      * {@code Obsolete method()} only in the stack it stops on after the replace, so the hint waits for that stack (a
      * second at most; then it reads the stack shown).
      */
@@ -223,7 +228,7 @@ final class JavaCodeChanges {
         }
         long asked = ++d.s().oldCodeHintAsked;
         d.s().oldCodeHintPending = asked;
-        javafx.animation.PauseTransition wait = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(1));
+        PauseTransition wait = new PauseTransition(Duration.seconds(1));
         wait.setOnFinished(e -> {
             if (d.s().oldCodeHintPending == asked) {
                 d.s().oldCodeHintPending = 0;
@@ -289,7 +294,7 @@ final class JavaCodeChanges {
         }
         List<DapModels.StackFrameInfo> frames = d.panel().callStack();
         if (frames.contains(frame) && !canRestartFrame(true, true, frame, frames)) {
-            // The thread's first method: nothing called it, so nothing can call it again (review 3, B209).
+            // The thread's first method: nothing called it, so nothing can call it again.
             d.host.setStatus(tr("debug.restartFrame.bottom"));
             return;
         }
@@ -314,15 +319,14 @@ final class JavaCodeChanges {
     }
 
     /** The call-stack context menu for {@code frame} (Restart Frame). */
-    List<javafx.scene.control.MenuItem> stackMenuItems(
-            DapModels.StackFrameInfo frame, List<DapModels.StackFrameInfo> frames) {
-        javafx.scene.control.MenuItem restart = new javafx.scene.control.MenuItem(tr("debugpanel.restartFrame"));
-        com.editora.editor.RowReasons.because(
+    List<MenuItem> stackMenuItems(DapModels.StackFrameInfo frame, List<DapModels.StackFrameInfo> frames) {
+        MenuItem restart = new MenuItem(tr("debugpanel.restartFrame"));
+        RowReasons.because(
                 restart,
                 DebugPanelText.restartFrameReason(
                         d.dap().state() == DapManager.State.SUSPENDED, d.dap().supportsRestartFrame(), frame, frames));
         restart.setOnAction(e -> restartFrame(frame));
-        com.editora.editor.MenuChords.tag(restart, "debug.restartFrame"); // the selected frame is the shown one
+        MenuChords.tag(restart, "debug.restartFrame"); // the selected frame is the shown one
         return List.of(restart, d.stepFilters().menuItem(frame));
     }
 

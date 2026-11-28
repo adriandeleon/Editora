@@ -1,5 +1,6 @@
 package com.editora.lsp;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
@@ -43,7 +44,7 @@ final class LatestRequests {
         }
     }
 
-    private final Map<Key, Slot<?>> slots = new java.util.HashMap<>();
+    private final Map<Key, Slot<?>> slots = new HashMap<>();
 
     /**
      * Issues the request unless an identical one is still unanswered.

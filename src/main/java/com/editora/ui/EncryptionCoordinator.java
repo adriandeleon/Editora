@@ -2,10 +2,16 @@ package com.editora.ui;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -19,12 +25,24 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import javafx.application.Platform;
+import javafx.scene.Node;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
+import javafx.scene.control.TextArea;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
+import com.editora.config.PathKeys;
+import com.editora.config.Settings;
 import com.editora.crypto.EncryptedFiles;
 import com.editora.crypto.Gpg;
 import com.editora.crypto.GpgFailure;
@@ -35,7 +53,11 @@ import com.editora.crypto.PacketInfo;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.editor.crypto.EncryptionState;
+import com.editora.editorconfig.EditorConfigProperties;
+import com.editora.io.Trash;
+import com.editora.plugin.RetiredPlugins;
 import com.editora.process.ProcessRunner;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -124,9 +146,9 @@ final class EncryptionCoordinator {
     /** Buffers whose plain original is still on disk after Encrypt File: the banner offers to trash it. */
     private final Map<EditorBuffer, Path> originals = new WeakHashMap<>();
     /** Buffers whose Save As to a plain file the user has just confirmed (Remove Encryption asks once). */
-    private final Set<EditorBuffer> leavingConfirmed = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+    private final Set<EditorBuffer> leavingConfirmed = Collections.newSetFromMap(new WeakHashMap<>());
     /** Plain buffers already told that their encrypted name needs recipients (autosave would repeat it). */
-    private final Set<EditorBuffer> toldChooseFirst = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+    private final Set<EditorBuffer> toldChooseFirst = Collections.newSetFromMap(new WeakHashMap<>());
 
     /** The keyring as last read (off the FX thread); refreshed whenever a picker opens. */
     private volatile List<GpgKey> keys = List.of();
@@ -154,7 +176,7 @@ final class EncryptionCoordinator {
     EncryptionCoordinator(FileWorkflowCoordinator.Host host, FileWorkflowCoordinator files) {
         this.host = host;
         this.files = files;
-        List<String> retired = com.editora.plugin.RetiredPlugins.takeNotice();
+        List<String> retired = RetiredPlugins.takeNotice();
         if (retired != null && !retired.isEmpty()) {
             // The first window says it once: GnuPG moved into Editora, and the plugin was removed.
             Platform.runLater(() -> host.setStatus(tr("encryption.status.pluginRetired")));
@@ -194,8 +216,7 @@ final class EncryptionCoordinator {
      * the file-load worker. Never decrypts.
      */
     static FileWorkflowCoordinator.@Nullable PreparedLoad lockedLoad(
-            Path file, long size, long mtime, com.editora.editorconfig.EditorConfigProperties editorConfig)
-            throws IOException {
+            Path file, long size, long mtime, EditorConfigProperties editorConfig) throws IOException {
         byte[] head;
         try (InputStream in = Files.newInputStream(file)) {
             head = in.readNBytes(1024);
@@ -211,13 +232,13 @@ final class EncryptionCoordinator {
     /** SHA-256 of a file too large to hold, streamed (the same form as {@code FileWorkflowCoordinator}'s). */
     private static String fingerprintOf(Path file) throws IOException {
         try (InputStream in = Files.newInputStream(file)) {
-            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] buf = new byte[1 << 16];
             for (int n; (n = in.read(buf)) > 0; ) {
                 md.update(buf, 0, n);
             }
-            return java.util.HexFormat.of().formatHex(md.digest());
-        } catch (java.security.NoSuchAlgorithmException impossible) {
+            return HexFormat.of().formatHex(md.digest());
+        } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
     }
@@ -346,7 +367,7 @@ final class EncryptionCoordinator {
             files.openHexTab(file.file, true); // binary ciphertext: bytes, not garbage text
             return;
         }
-        file.shownText = new String(file.ciphertext, java.nio.charset.StandardCharsets.US_ASCII);
+        file.shownText = new String(file.ciphertext, StandardCharsets.US_ASCII);
         showLocked(buffer);
     }
 
@@ -518,7 +539,7 @@ final class EncryptionCoordinator {
             BiConsumer<Gpg.Outcome, char @Nullable []> onSuccess,
             Consumer<GpgFailure> onFailure) {
         boolean editoraAsks = passphraseOnly
-                || com.editora.config.Settings.PASSPHRASE_PROMPT_EDITORA.equals(
+                || Settings.PASSPHRASE_PROMPT_EDITORA.equals(
                         host.config().getSettings().getEncryptionPassphrasePrompt());
         if (editoraAsks) {
             askAndRun(message, okLabel, null, op, onSuccess, onFailure);
@@ -909,7 +930,7 @@ final class EncryptionCoordinator {
         return false;
     }
 
-    private final Set<EditorBuffer> plaintextOutConfirmed = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+    private final Set<EditorBuffer> plaintextOutConfirmed = Collections.newSetFromMap(new WeakHashMap<>());
 
     /** Asked by {@link #confirmPlaintextOut}. Replaced by tests. */
     volatile Predicate<String> plaintextOutConfirm = this::askPlaintextOut;
@@ -984,9 +1005,8 @@ final class EncryptionCoordinator {
                     }
                 }
                 EncryptionState.Mode mode = state == null ? EncryptionState.Mode.PUBLIC_KEY : state.mode();
-                String folder = dir == null || dir.getFileName() == null || !com.editora.vfs.Vfs.isLocal(dir)
-                        ? null
-                        : dir.getFileName() + "/";
+                String folder =
+                        dir == null || dir.getFileName() == null || !Vfs.isLocal(dir) ? null : dir.getFileName() + "/";
                 picker.accept(
                         new RecipientPicker.Request(
                                 title,
@@ -1058,13 +1078,13 @@ final class EncryptionCoordinator {
             return;
         }
         OverlayHost overlay = host.services().overlayHost();
-        javafx.scene.layout.VBox card = EncryptionViews.infoCard(
+        VBox card = EncryptionViews.infoCard(
                 state,
                 new EncryptionViews.InfoActions(
                         () -> changeRecipients(buffer), () -> removeEncryption(buffer), () -> lockFile(buffer)),
                 overlay::hide);
-        javafx.scene.Node first = (javafx.scene.Node) card.getProperties().get("editora.firstFocus");
-        javafx.scene.Node anchor = host.encryptionStatusItem();
+        Node first = (Node) card.getProperties().get("editora.firstFocus");
+        Node anchor = host.encryptionStatusItem();
         Runnable focus = () -> {
             if (first != null) {
                 first.requestFocus();
@@ -1162,7 +1182,7 @@ final class EncryptionCoordinator {
         }
         Runnable dismiss = () -> buffer.encryption().setNotice(null);
         StringBuilder message = new StringBuilder(EncryptionViews.readableBy(state));
-        List<EncryptionViews.BannerAction> actions = new java.util.ArrayList<>();
+        List<EncryptionViews.BannerAction> actions = new ArrayList<>();
         Runnable trash = () -> {
             trashOriginal(original);
             showOriginalBanner(buffer, original, state, false, tracked);
@@ -1182,12 +1202,12 @@ final class EncryptionCoordinator {
             message.append(' ')
                     .append(tr("encryption.original.history", copies, String.valueOf(original.getFileName())));
             actions.add(new EncryptionViews.BannerAction(tr("encryption.original.deleteHistory"), () -> {
-                host.historyCoordinator().purgeFile(com.editora.config.PathKeys.normalizedKey(original));
+                host.historyCoordinator().purgeFile(PathKeys.normalizedKey(original));
                 showOriginalBanner(buffer, original, state, onDisk, tracked); // what is left, if anything
             }));
         }
         actions.add(new EncryptionViews.BannerAction(tr("encryption.original.keep"), dismiss));
-        javafx.scene.Node banner = EncryptionViews.originalStillOnDiskBanner(message.toString(), actions, dismiss);
+        Node banner = EncryptionViews.originalStillOnDiskBanner(message.toString(), actions, dismiss);
         if (onDisk) {
             FocusCommands.bind(banner, "crypto.trashOriginal", trash); // its Move to Trash, from the keyboard
         }
@@ -1195,14 +1215,14 @@ final class EncryptionCoordinator {
     }
 
     /** The trash the plain original goes to; a test puts its own in. */
-    volatile com.editora.io.Trash.@Nullable Bin trash = null;
+    volatile Trash.@Nullable Bin trash = null;
 
     private void trashOriginal(Path original) {
-        com.editora.io.Trash.Bin chosen = trash;
+        Trash.Bin chosen = trash;
         background("gpg-trash", () -> {
             try {
                 // Looked for here, off the FX thread, when the warm-up has not found it yet (PERF-01).
-                com.editora.io.Trash.Bin bin = chosen != null ? chosen : com.editora.io.Trash.system();
+                Trash.Bin bin = chosen != null ? chosen : Trash.system();
                 bin.trash(original);
                 Platform.runLater(() -> host.setStatus(tr("encryption.original.trashed", original.getFileName())));
             } catch (IOException e) {
@@ -1213,12 +1233,12 @@ final class EncryptionCoordinator {
     }
 
     private static boolean isTrackedByGit(Path file) {
-        if (!com.editora.vfs.Vfs.isLocal(file) || file.getParent() == null) {
+        if (!Vfs.isLocal(file) || file.getParent() == null) {
             return false;
         }
         ProcessRunner.Result r = ProcessRunner.run(
                 file.getParent(),
-                java.time.Duration.ofSeconds(10),
+                Duration.ofSeconds(10),
                 List.of("git", "ls-files", "--error-unmatch", "--", String.valueOf(file.getFileName())));
         return r.ok();
     }
@@ -1334,7 +1354,7 @@ final class EncryptionCoordinator {
         chooseRecipientsFor(buffer, tr("encryption.picker.selectionTitle"), choice -> {
             char[] passphrase = choice.passphrase();
             List<String> ids = choice.keys().stream().map(GpgKey::fingerprint).toList();
-            byte[] plain = selected.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] plain = selected.getBytes(StandardCharsets.UTF_8);
             background("gpg-encrypt-selection", () -> {
                 Gpg.Outcome o = choice.mode() == EncryptionState.Mode.PASSPHRASE
                         ? gpg().encryptSymmetric(plain, passphrase, true)
@@ -1400,7 +1420,7 @@ final class EncryptionCoordinator {
             return;
         }
         String armored = text.substring(block.start(), block.end());
-        byte[] message = armored.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] message = armored.getBytes(StandardCharsets.US_ASCII);
         long version = buffer.docVersion();
         background("gpg-block", () -> {
             PacketInfo info = gpg().inspect(message);
@@ -1411,7 +1431,7 @@ final class EncryptionCoordinator {
                     passphrase -> gpg().decrypt(message, passphrase, null),
                     (outcome, passphrase) -> {
                         wipe(passphrase);
-                        String plain = new String(outcome.out(), java.nio.charset.StandardCharsets.UTF_8);
+                        String plain = new String(outcome.out(), StandardCharsets.UTF_8);
                         Arrays.fill(outcome.out(), (byte) 0);
                         showPeek(buffer, block, version, plain, outcome.status());
                     },
@@ -1426,26 +1446,26 @@ final class EncryptionCoordinator {
     private void showPeek(
             EditorBuffer buffer, EncryptedFiles.Block block, long version, String plain, GpgStatus status) {
         OverlayHost overlay = host.services().overlayHost();
-        javafx.scene.control.Label title = new javafx.scene.control.Label(tr("encryption.peek.title"));
+        Label title = new Label(tr("encryption.peek.title"));
         title.getStyleClass().add("palette-title");
-        javafx.scene.control.TextArea area = new javafx.scene.control.TextArea(plain);
+        TextArea area = new TextArea(plain);
         area.setEditable(false);
         area.setWrapText(true);
         area.setPrefRowCount(Math.min(16, Math.max(4, plain.split("\n", -1).length)));
         area.getStyleClass().add("encryption-armor");
-        javafx.scene.layout.VBox card = UiZoom.spacing(new javafx.scene.layout.VBox(title), 10);
+        VBox card = UiZoom.spacing(new VBox(title), 10);
         GpgStatus.Signature signature = status.signature();
         if (signature != null) {
-            card.getChildren().add(new javafx.scene.control.Label(signatureText(signature)));
+            card.getChildren().add(new Label(signatureText(signature)));
         }
-        javafx.scene.control.Button copy = new javafx.scene.control.Button(tr("encryption.peek.copy"));
+        Button copy = new Button(tr("encryption.peek.copy"));
         copy.setOnAction(e -> {
-            javafx.scene.input.ClipboardContent c = new javafx.scene.input.ClipboardContent();
+            ClipboardContent c = new ClipboardContent();
             c.putString(plain);
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(c);
+            Clipboard.getSystemClipboard().setContent(c);
             host.setStatus(tr("encryption.peek.copied"));
         });
-        javafx.scene.control.Button replace = new javafx.scene.control.Button(tr("encryption.peek.replace"));
+        Button replace = new Button(tr("encryption.peek.replace"));
         replace.setDisable(!buffer.isEditable());
         replace.setOnAction(e -> {
             overlay.hide();
@@ -1456,19 +1476,19 @@ final class EncryptionCoordinator {
             buffer.getArea().replaceText(block.start(), block.end(), plain);
             host.setStatus(sensitive(buffer) ? tr("encryption.peek.replaced") : tr("encryption.peek.replacedPlain"));
         });
-        javafx.scene.control.Button close = new javafx.scene.control.Button(tr("encryption.peek.close"));
+        Button close = new Button(tr("encryption.peek.close"));
         close.getStyleClass().add("accent");
         close.setOnAction(e -> overlay.hide());
-        javafx.scene.layout.Region spacer = new javafx.scene.layout.Region();
-        javafx.scene.layout.HBox.setHgrow(spacer, javafx.scene.layout.Priority.ALWAYS);
-        javafx.scene.layout.HBox footer = UiZoom.spacing(new javafx.scene.layout.HBox(replace, spacer, copy, close), 8);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox footer = UiZoom.spacing(new HBox(replace, spacer, copy, close), 8);
         card.getChildren().addAll(area, footer);
         card.getStyleClass().addAll("command-palette", "overlay-form", "encryption-peek");
         FocusCommands.press(card, "crypto.copyPeeked", copy);
         FocusCommands.press(card, "crypto.replacePeeked", replace);
         UiZoom.padding(card, 14);
         UiZoom.prefWidth(card, 560);
-        card.setMaxSize(javafx.scene.layout.Region.USE_PREF_SIZE, javafx.scene.layout.Region.USE_PREF_SIZE);
+        card.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         overlay.show(card, true, close::requestFocus, () -> area.clear());
     }
 
@@ -1586,7 +1606,7 @@ final class EncryptionCoordinator {
         FileChooser chooser = new FileChooser();
         chooser.setTitle(tr("command." + DECRYPT_TO_FILE));
         chooser.setInitialFileName(EncryptedFiles.innerName(String.valueOf(source.getFileName())));
-        if (com.editora.vfs.Vfs.isLocal(source) && source.getParent() != null) {
+        if (Vfs.isLocal(source) && source.getParent() != null) {
             chooser.setInitialDirectory(source.getParent().toFile());
         }
         Path target = host.pathOf(chooser.showSaveDialog(host.stage()));
@@ -1621,7 +1641,7 @@ final class EncryptionCoordinator {
 
     private void decryptInto(EditorBuffer buffer, Path source, Path target) {
         background("gpg-decrypt-file-read", () -> {
-            boolean local = com.editora.vfs.Vfs.isLocal(source);
+            boolean local = Vfs.isLocal(source);
             Platform.runLater(() -> withSecret(
                     tr("encryption.passphrase.forFile", source.getFileName()),
                     tr("encryption.action.decrypt"),
@@ -1667,7 +1687,7 @@ final class EncryptionCoordinator {
             return;
         }
         long version = buffer.docVersion();
-        byte[] bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         String signer = host.config().getSettings().getEncryptionDefaultKey();
         withSecret(
                 tr("encryption.passphrase.forSigning"),
@@ -1753,7 +1773,7 @@ final class EncryptionCoordinator {
             Gpg.Outcome o = null;
             try {
                 if (EncryptedFiles.isClearSigned(text)) {
-                    o = gpg().verify(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    o = gpg().verify(text.getBytes(StandardCharsets.UTF_8));
                 } else if (path != null) {
                     Path[] pair = detachedPair(path, text);
                     if (pair != null) {

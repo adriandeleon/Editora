@@ -16,7 +16,10 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
+import com.editora.Os;
+import com.editora.perf.BlockingSites;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -90,19 +93,16 @@ public final class Trash {
     public static Bin system() {
         Bin bin = system;
         if (bin == null) {
-            com.editora.perf.BlockingSites.enter("Trash.system");
+            BlockingSites.enter("Trash.system");
             bin = forPlatform(
-                    com.editora.Os.current(),
-                    System.getProperty("user.home"),
-                    System.getenv(),
-                    System.getProperty(PROPERTY));
+                    Os.current(), System.getProperty("user.home"), System.getenv(), System.getProperty(PROPERTY));
             system = bin;
         }
         return bin;
     }
 
     /** Chooses the trash for a platform. Pure apart from looking for {@code gio} on the given PATH. */
-    static Bin forPlatform(com.editora.Os.Kind os, String userHome, Map<String, String> env, String property) {
+    static Bin forPlatform(Os.Kind os, String userHome, Map<String, String> env, String property) {
         if ("off".equalsIgnoreCase(property == null ? "" : property.strip())) {
             return NONE;
         }
@@ -112,11 +112,11 @@ public final class Trash {
         Path home;
         try {
             home = Path.of(userHome);
-            if (os == com.editora.Os.Kind.WINDOWS) {
+            if (os == Os.Kind.WINDOWS) {
                 Bin recycleBin = WindowsRecycleBin.system();
                 return recycleBin == null ? NONE : recycleBin; // null only where there is no Windows shell
             }
-            if (os == com.editora.Os.Kind.MAC) {
+            if (os == Os.Kind.MAC) {
                 return directory(home.resolve(".Trash"));
             }
             String dataHome = env == null ? null : env.get("XDG_DATA_HOME");
@@ -322,7 +322,7 @@ public final class Trash {
         if (pathVariable == null || pathVariable.isBlank()) {
             return null;
         }
-        for (String dir : pathVariable.split(java.util.regex.Pattern.quote(File.pathSeparator))) {
+        for (String dir : pathVariable.split(Pattern.quote(File.pathSeparator))) {
             if (dir.isBlank()) {
                 continue;
             }

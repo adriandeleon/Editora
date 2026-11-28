@@ -5,17 +5,24 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
+import javafx.animation.PauseTransition;
 import javafx.event.Event;
+import javafx.geometry.Point2D;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.TextField;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.input.PickResult;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
@@ -248,7 +255,7 @@ class ProjectMapLayoutReview3FxTest {
                     (boolean) FxTestSupport.call(map.surface(), "layoutBlockMode", new Class<?>[0]),
                     "below 60% the columns are blocks");
             FxTestSupport.invoke(map.surface(), "paintNow"); // draws the blocks and their labels
-            java.util.Map<?, ?> controls = FxTestSupport.field(map.surface(), "columnControls");
+            Map<?, ?> controls = FxTestSupport.field(map.surface(), "columnControls");
             for (Object value : controls.values()) {
                 TextField filter = (TextField) FxTestSupport.call(value, "filter", new Class<?>[0]);
                 assertFalse(filter.isVisible(), "no column controls on a block");
@@ -480,8 +487,7 @@ class ProjectMapLayoutReview3FxTest {
         return openMap(width, height, view -> {});
     }
 
-    private Fixture openMap(double width, double height, java.util.function.Consumer<ProjectMapView> before)
-            throws Exception {
+    private Fixture openMap(double width, double height, Consumer<ProjectMapView> before) throws Exception {
         Path project = root;
         Fixture fixture = FxTestSupport.callOnFx(() -> {
             ProjectMapView view = new ProjectMapView(path -> {}, path -> false, path -> false, path -> null);
@@ -538,10 +544,10 @@ class ProjectMapLayoutReview3FxTest {
     }
 
     private static Object controlsOf(Fixture map, Path folder) {
-        java.util.Map<?, ?> values = FxTestSupport.field(map.surface(), "columnControls");
+        Map<?, ?> values = FxTestSupport.field(map.surface(), "columnControls");
         return values.entrySet().stream()
                 .filter(entry -> folder.equals(FxTestSupport.call(entry.getKey(), "parent", new Class<?>[0])))
-                .map(java.util.Map.Entry::getValue)
+                .map(Map.Entry::getValue)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no controls for " + folder));
     }
@@ -571,7 +577,7 @@ class ProjectMapLayoutReview3FxTest {
     }
 
     private static void move(Region surface, double x, double y) {
-        javafx.geometry.Point2D scene = surface.localToScene(x, y);
+        Point2D scene = surface.localToScene(x, y);
         Event.fireEvent(
                 surface,
                 new MouseEvent(
@@ -592,7 +598,7 @@ class ProjectMapLayoutReview3FxTest {
                         false,
                         false,
                         true,
-                        new javafx.scene.input.PickResult(surface, scene.getX(), scene.getY())));
+                        new PickResult(surface, scene.getX(), scene.getY())));
     }
 
     private static void setDouble(Region surface, String field, double value) {
@@ -606,10 +612,10 @@ class ProjectMapLayoutReview3FxTest {
     }
 
     private static void collectLabels(Node node, List<String> labels) {
-        if (node instanceof javafx.scene.control.Labeled labeled && labeled.getText() != null) {
+        if (node instanceof Labeled labeled && labeled.getText() != null) {
             labels.add(labeled.getText());
         }
-        if (node instanceof javafx.scene.Parent parent) {
+        if (node instanceof Parent parent) {
             parent.getChildrenUnmodifiable().forEach(child -> collectLabels(child, labels));
         }
     }
@@ -631,8 +637,7 @@ class ProjectMapLayoutReview3FxTest {
     private static void search(ProjectPanel panel, String query) throws Exception {
         FxTestSupport.runOnFx(() -> {
             FxTestSupport.<TextField>field(panel, "mapFilterField").setText(query);
-            FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
             FxTestSupport.invoke(panel, "searchMap");
         });
     }

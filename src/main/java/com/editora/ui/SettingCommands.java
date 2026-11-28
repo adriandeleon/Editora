@@ -9,10 +9,20 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 
+import com.editora.ai.AiProvider;
 import com.editora.build.BuildTool;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
+import com.editora.dap.BrowserLaunch;
+import com.editora.dap.PythonTemplates;
+import com.editora.editor.spell.SpellDictionaries;
+import com.editora.lsp.BashIdeConfig;
+import com.editora.lsp.XmlServerSettings;
+import com.editora.markdown.MarkdownLint;
+import com.editora.sync.SyncEngine;
+import com.editora.terminal.TerminalThemes;
+import com.editora.web.Browsers;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -182,12 +192,12 @@ final class SettingCommands {
                         key("settings.terminal.theme"),
                         () -> {
                             List<String> themes = new ArrayList<>();
-                            themes.add(com.editora.terminal.TerminalThemes.FOLLOW_EDITOR);
-                            themes.addAll(com.editora.terminal.TerminalThemes.NAMES);
+                            themes.add(TerminalThemes.FOLLOW_EDITOR);
+                            themes.addAll(TerminalThemes.NAMES);
                             return themes;
                         },
                         name -> name.isEmpty() ? tr("settings.terminal.theme.editor") : name,
-                        s -> com.editora.terminal.TerminalThemes.normalize(s.getTerminalTheme()),
+                        s -> TerminalThemes.normalize(s.getTerminalTheme()),
                         Settings::setTerminalTheme),
                 number(
                         key("settings.terminal.fontSize"),
@@ -244,7 +254,7 @@ final class SettingCommands {
         List<String> limits = List.of("0", "5", "10", "30", "60", "300");
         List<String> browsers = new ArrayList<>();
         browsers.add("");
-        browsers.addAll(com.editora.dap.BrowserLaunch.BROWSER_IDS);
+        browsers.addAll(BrowserLaunch.BROWSER_IDS);
         return List.of(
                 flag(
                         "settings.debug.programInTerminal",
@@ -261,11 +271,11 @@ final class SettingCommands {
                 flag("settings.debug.showToString", Settings::isDebugShowToString, Settings::setDebugShowToString),
                 choice(
                         key("settings.debug.pythonTemplates"),
-                        Arrays.stream(com.editora.dap.PythonTemplates.Mode.values())
-                                .map(com.editora.dap.PythonTemplates.Mode::setting)
+                        Arrays.stream(PythonTemplates.Mode.values())
+                                .map(PythonTemplates.Mode::setting)
                                 .toList(),
                         "settings.debug.pythonTemplates.",
-                        s -> com.editora.dap.PythonTemplates.Mode.of(s.getDebugPythonTemplates())
+                        s -> PythonTemplates.Mode.of(s.getDebugPythonTemplates())
                                 .setting(),
                         Settings::setDebugPythonTemplates),
                 flag(
@@ -286,7 +296,7 @@ final class SettingCommands {
                 new Choice(
                         key("settings.debug.browser"),
                         () -> browsers,
-                        id -> id.isEmpty() ? tr("settings.debug.browser.auto") : com.editora.web.Browsers.knownName(id),
+                        id -> id.isEmpty() ? tr("settings.debug.browser.auto") : Browsers.knownName(id),
                         s -> s.getDebugBrowser() == null ? "" : s.getDebugBrowser(),
                         Settings::setDebugBrowser),
                 new Choice(
@@ -400,7 +410,7 @@ final class SettingCommands {
                 under(bash, "settings.lsp.bash.explainshellEndpoint"),
                 Settings::getBashExplainshellEndpoint,
                 Settings::setBashExplainshellEndpoint,
-                v -> com.editora.lsp.BashIdeConfig.explainshellAllowed(v)
+                v -> BashIdeConfig.explainshellAllowed(v)
                         ? null
                         : tr("settings.lsp.bash.explainshellEndpoint.refused")));
         items.add(choice(
@@ -418,14 +428,12 @@ final class SettingCommands {
         items.add(text(
                 under(xml, "settings.lsp.xml.catalogs"),
                 s -> String.join("; ", s.getXmlCatalogs()),
-                (s, v) -> s.setXmlCatalogs(com.editora.lsp.XmlServerSettings.parseCatalogs(v))));
+                (s, v) -> s.setXmlCatalogs(XmlServerSettings.parseCatalogs(v))));
         items.add(text(
                 under(xml, "settings.lsp.xml.fileAssociations"),
-                s -> com.editora.lsp.XmlServerSettings.formatAssociations(s.getXmlFileAssociations()),
-                (s, v) -> s.setXmlFileAssociations(com.editora.lsp.XmlServerSettings.parseAssociations(v)),
-                v -> v.isBlank()
-                                || !com.editora.lsp.XmlServerSettings.parseAssociations(v)
-                                        .isEmpty()
+                s -> XmlServerSettings.formatAssociations(s.getXmlFileAssociations()),
+                (s, v) -> s.setXmlFileAssociations(XmlServerSettings.parseAssociations(v)),
+                v -> v.isBlank() || !XmlServerSettings.parseAssociations(v).isEmpty()
                         ? null
                         : tr("settings.lsp.xml.fileAssociations.invalid")));
         items.add(new Flag(
@@ -433,7 +441,7 @@ final class SettingCommands {
         items.add(text(
                 under(xml, "settings.lsp.xml.preserveSpace"),
                 s -> String.join("; ", s.getXmlFormatPreserveSpace()),
-                (s, v) -> s.setXmlFormatPreserveSpace(com.editora.lsp.XmlServerSettings.parseNames(v))));
+                (s, v) -> s.setXmlFormatPreserveSpace(XmlServerSettings.parseNames(v))));
         items.add(choice(
                 under(xml, "settings.lsp.xml.splitAttributes"),
                 Settings.XML_SPLIT_ATTRIBUTES,
@@ -610,14 +618,12 @@ final class SettingCommands {
                         key("settings.sync.repo"),
                         Settings::getSyncRepoUrl,
                         Settings::setSyncRepoUrl,
-                        v -> com.editora.sync.SyncEngine.hasCredentials(v.strip())
-                                ? tr("settings.sync.repo.credentials")
-                                : null),
+                        v -> SyncEngine.hasCredentials(v.strip()) ? tr("settings.sync.repo.credentials") : null),
                 text(
                         key("settings.sync.branch"),
                         Settings::getSyncBranch,
                         Settings::setSyncBranch,
-                        v -> v.isBlank() || com.editora.sync.SyncEngine.isUsableBranch(v.strip())
+                        v -> v.isBlank() || SyncEngine.isUsableBranch(v.strip())
                                 ? null
                                 : tr("settings.sync.branch.invalid")),
                 number(
@@ -647,16 +653,14 @@ final class SettingCommands {
                         key("settings.htmlPreview.browser"),
                         () -> {
                             List<String> ids = new ArrayList<>();
-                            ids.add(com.editora.web.Browsers.SYSTEM_DEFAULT);
-                            ids.addAll(com.editora.web.Browsers.knownIds());
+                            ids.add(Browsers.SYSTEM_DEFAULT);
+                            ids.addAll(Browsers.knownIds());
                             return ids;
                         },
-                        id -> com.editora.web.Browsers.SYSTEM_DEFAULT.equals(id)
+                        id -> Browsers.SYSTEM_DEFAULT.equals(id)
                                 ? tr("htmlPreview.systemDefault")
-                                : com.editora.web.Browsers.knownName(id),
-                        s -> s.getHtmlPreviewBrowser().isBlank()
-                                ? com.editora.web.Browsers.SYSTEM_DEFAULT
-                                : s.getHtmlPreviewBrowser(),
+                                : Browsers.knownName(id),
+                        s -> s.getHtmlPreviewBrowser().isBlank() ? Browsers.SYSTEM_DEFAULT : s.getHtmlPreviewBrowser(),
                         Settings::setHtmlPreviewBrowser));
     }
 
@@ -687,7 +691,7 @@ final class SettingCommands {
     /** One severity choice per Markdown lint rule, named by its code and what it checks. */
     private static List<Item> lintSeverities() {
         List<Item> items = new ArrayList<>();
-        for (com.editora.markdown.MarkdownLint.Rule rule : com.editora.markdown.MarkdownLint.RULES) {
+        for (MarkdownLint.Rule rule : MarkdownLint.RULES) {
             String code = rule.code();
             items.add(choice(
                     () -> code + " — " + tr("mdlint.rule." + code),
@@ -700,8 +704,8 @@ final class SettingCommands {
     }
 
     /** The AI provider whose key the settings name now. */
-    private static com.editora.ai.AiProvider provider(Settings s) {
-        return com.editora.ai.AiProvider.from(s.getAiProvider());
+    private static AiProvider provider(Settings s) {
+        return AiProvider.from(s.getAiProvider());
     }
 
     /** Every command this class registers, with the settings it changes. */
@@ -741,7 +745,7 @@ final class SettingCommands {
                         "spell.setDefaultLanguage",
                         List.of(new Choice(
                                 key("settings.language"),
-                                com.editora.editor.spell.SpellDictionaries::available,
+                                SpellDictionaries::available,
                                 SpellCoordinator::languageName,
                                 Settings::getSpellLanguage,
                                 Settings::setSpellLanguage))),

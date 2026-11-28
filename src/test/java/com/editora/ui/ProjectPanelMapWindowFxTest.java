@@ -7,11 +7,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.event.Event;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
+import javafx.stage.Stage;
 
 import com.editora.config.WorkspaceState;
 import org.junit.jupiter.api.BeforeAll;
@@ -72,12 +75,12 @@ class ProjectPanelMapWindowFxTest {
     @Test
     void theMapButtonOpensTheMapInItsOwnWindowAndThePanelKeepsTheTree(@TempDir Path dir) throws Exception {
         try (ProjectPanelRig r = new ProjectPanelRig(dir)) {
-            javafx.scene.control.Button button = FxTestSupport.field(r.panel, "mapButton");
+            Button button = FxTestSupport.field(r.panel, "mapButton");
             FxTestSupport.runOnFx(button::fire);
             r.await("the map to list the project", () -> shows(r, r.beta));
 
             FxTestSupport.runOnFx(() -> {
-                javafx.stage.Stage window = r.panel.mapWindow().stage();
+                Stage window = r.panel.mapWindow().stage();
                 assertTrue(window != null && window.isShowing());
                 assertSame(window.getScene(), map(r).getScene(), "the Map is in its own window's scene");
                 assertFalse(window.getScene() == r.stage.getScene());
@@ -251,17 +254,17 @@ class ProjectPanelMapWindowFxTest {
             r.answerDialogs(ButtonBar.ButtonData.OK_DONE);
             FxTestSupport.runOnFx(() -> {
                 select(r, r.root);
-                javafx.event.Event.fireEvent(surface(r), key(KeyCode.F2));
+                Event.fireEvent(surface(r), key(KeyCode.F2));
                 assertTrue(r.prompts.isEmpty(), "the project folder is not renamed from the map either");
 
                 select(r, r.alpha);
-                javafx.event.Event.fireEvent(surface(r), key(KeyCode.F2));
+                Event.fireEvent(surface(r), key(KeyCode.F2));
                 assertEquals(List.of(tr("project.renameTitle") + "|alpha.txt"), r.prompts);
             });
 
             FxTestSupport.runOnFx(() -> {
                 select(r, r.beta);
-                javafx.event.Event.fireEvent(surface(r), key(KeyCode.DELETE));
+                Event.fireEvent(surface(r), key(KeyCode.DELETE));
             });
             assertEquals(List.of(tr("project.deleteFileBody", "beta.txt")), List.copyOf(r.dialogs));
             assertFalse(Files.exists(r.beta));

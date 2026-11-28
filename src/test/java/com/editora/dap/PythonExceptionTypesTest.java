@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** Exception breakpoints of Python types told to debugpy as {@code exceptionOptions} (perf review 2026-11-23, D1). */
+/** Exception breakpoints of Python types told to debugpy as {@code exceptionOptions}. */
 class PythonExceptionTypesTest {
 
     private static final DapClient.Host NO_HOST = new DapClient.Host() {

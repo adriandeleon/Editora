@@ -1,7 +1,18 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+
 import javafx.application.Platform;
 
+import com.editora.perf.BlockingSites;
+import com.editora.run.MainMethodScanner;
+import com.editora.test.JavaTestScanner;
+import com.editora.test.TestSourceLocator;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -26,29 +37,29 @@ final class BufferRunGutter {
     private boolean runFeatureEnabled = true;
     /** 0-based definition line → target name for a Makefile buffer (each line gets a Run glyph → {@code
      *  make <target>}); empty for non-Makefile buffers. */
-    private java.util.Map<Integer, String> makeTargets = java.util.Map.of();
+    private Map<Integer, String> makeTargets = Map.of();
     /** Fired with the clicked target's name when a Makefile Run glyph is clicked (runs {@code make <name>}). */
-    private java.util.function.Consumer<String> makeRunHandler = t -> {};
+    private Consumer<String> makeRunHandler = t -> {};
     /** JUnit test-gutter gate (Test Runner feature + a detected JVM build tool), pushed by MainController. */
     private boolean testGutterEnabled;
     /** 0-based line → JUnit test target (class-decl line + each test method) for the gutter ▶; empty otherwise. */
-    java.util.Map<Integer, com.editora.test.JavaTestScanner.TestTarget> testLines = java.util.Map.of();
+    Map<Integer, JavaTestScanner.TestTarget> testLines = Map.of();
 
     /** What the test at the caret is read from, made by the Run scan with {@link #testLines}; null without tests. */
-    com.editora.test.JavaTestScanner.@Nullable CaretIndex testIndex;
+    JavaTestScanner.@Nullable CaretIndex testIndex;
     /** Fired with a test target when its gutter ▶ is clicked (runs one class/method via the build tool). */
-    java.util.function.Consumer<com.editora.test.JavaTestScanner.TestTarget> testRunHandler = t -> {};
+    Consumer<JavaTestScanner.TestTarget> testRunHandler = t -> {};
     /** Fired with a test target from the editor context menu (debugs one class/method via the build tool). */
-    java.util.function.Consumer<com.editora.test.JavaTestScanner.TestTarget> testDebugHandler = t -> {};
+    Consumer<JavaTestScanner.TestTarget> testDebugHandler = t -> {};
     /** Main-method gutter gate (a Java file in a Maven/Gradle project with run/debug available), pushed by
      *  MainController. When on, {@code public static void main} lines get a green ▶ to run the project class. */
     private boolean mainGutterEnabled;
     /** 0-based line → project {@code main} entry point for the gutter ▶; empty otherwise. */
-    java.util.Map<Integer, com.editora.run.MainMethodScanner.MainMethod> mainLines = java.util.Map.of();
+    Map<Integer, MainMethodScanner.MainMethod> mainLines = Map.of();
     /** Fired with a main method when its gutter ▶ is clicked (runs that project main class). */
-    java.util.function.Consumer<com.editora.run.MainMethodScanner.MainMethod> mainRunHandler = m -> {};
+    Consumer<MainMethodScanner.MainMethod> mainRunHandler = m -> {};
     /** Fired with a main method for the editor right-click "Debug Main Class" item. */
-    java.util.function.Consumer<com.editora.run.MainMethodScanner.MainMethod> mainDebugHandler = m -> {};
+    Consumer<MainMethodScanner.MainMethod> mainDebugHandler = m -> {};
     /** Whether this file is runnable (a Java 25 compact source file, a Python script, or — when the Bash
      *  LSP is enabled — a shell script) — drives the gutter Run glyph + the Run tool window. */
     boolean runnable;
@@ -65,7 +76,7 @@ final class BufferRunGutter {
     @Nullable
     Runnable debugFileHandler;
 
-    java.util.function.BooleanSupplier debugFileShown = () -> false;
+    BooleanSupplier debugFileShown = () -> false;
     /** True if this file can be run (a Java 25 compact source file, a Python script, or a shell script
      *  when the Bash LSP is enabled). */
     boolean isRunnable() {
@@ -117,12 +128,12 @@ final class BufferRunGutter {
     java.util.function.@Nullable IntConsumer httpDebugHandler;
 
     /** Sets what the editor menu's Debug Request does with the request at a line (null removes the item). */
-    void setHttpDebugHandler(java.util.function.IntConsumer handler) {
+    void setHttpDebugHandler(IntConsumer handler) {
         this.httpDebugHandler = handler;
     }
 
     /** Injects the handler run with a target's name when its Makefile gutter ▶ is clicked. */
-    void setMakeRunHandler(java.util.function.Consumer<String> handler) {
+    void setMakeRunHandler(Consumer<String> handler) {
         this.makeRunHandler = handler == null ? t -> {} : handler;
     }
 
@@ -136,12 +147,12 @@ final class BufferRunGutter {
     }
 
     /** Injects the handler run with the clicked test target (class ▶ has {@code methodName == null}). */
-    void setTestRunHandler(java.util.function.Consumer<com.editora.test.JavaTestScanner.TestTarget> handler) {
+    void setTestRunHandler(Consumer<JavaTestScanner.TestTarget> handler) {
         this.testRunHandler = handler == null ? t -> {} : handler;
     }
 
     /** Injects the handler that debugs the test class/method selected by the editor context menu. */
-    void setTestDebugHandler(java.util.function.Consumer<com.editora.test.JavaTestScanner.TestTarget> handler) {
+    void setTestDebugHandler(Consumer<JavaTestScanner.TestTarget> handler) {
         this.testDebugHandler = handler == null ? t -> {} : handler;
     }
 
@@ -155,26 +166,26 @@ final class BufferRunGutter {
     }
 
     /** Injects the handler run with a clicked {@code main}-method gutter ▶ (runs that project main class). */
-    void setMainRunHandler(java.util.function.Consumer<com.editora.run.MainMethodScanner.MainMethod> handler) {
+    void setMainRunHandler(Consumer<MainMethodScanner.MainMethod> handler) {
         this.mainRunHandler = handler == null ? m -> {} : handler;
     }
 
     /** Injects the handler for the editor "Debug Main Class" item on a {@code main} method. */
-    void setMainDebugHandler(java.util.function.Consumer<com.editora.run.MainMethodScanner.MainMethod> handler) {
+    void setMainDebugHandler(Consumer<MainMethodScanner.MainMethod> handler) {
         this.mainDebugHandler = handler == null ? m -> {} : handler;
     }
 
     /** The project {@code main} entry point at (or nearest above) the caret, else the file's first main, else
      *  {@code null} — backs the editor right-click Run/Debug Main Class items. */
-    com.editora.run.MainMethodScanner.@Nullable MainMethod mainTargetAtCaret() {
+    MainMethodScanner.@Nullable MainMethod mainTargetAtCaret() {
         return mainTargetAt(b.focusedArea.getCurrentParagraph());
     }
 
-    com.editora.run.MainMethodScanner.@Nullable MainMethod mainTargetAt(int caret) {
+    MainMethodScanner.@Nullable MainMethod mainTargetAt(int caret) {
         if (mainLines.isEmpty()) {
             return null;
         }
-        com.editora.run.MainMethodScanner.MainMethod best = null;
+        MainMethodScanner.MainMethod best = null;
         for (var e : mainLines.entrySet()) {
             if (e.getKey() <= caret && (best == null || e.getKey() > best.line())) {
                 best = e.getValue();
@@ -187,7 +198,7 @@ final class BufferRunGutter {
      * The whole-class JUnit target for this buffer (the "Run Tests" context-menu item), or {@code null} when
      * this isn't a test file / the test gutter is off.
      */
-    com.editora.test.JavaTestScanner.@Nullable TestTarget testClassTarget() {
+    JavaTestScanner.@Nullable TestTarget testClassTarget() {
         for (var t : testLines.values()) {
             if (t.methodName() == null) {
                 return t; // the class-declaration target the scanner emits first
@@ -201,20 +212,18 @@ final class BufferRunGutter {
      * {@code classLevel} forces the whole-class target (methodName null). Returns null when the caret isn't in
      * a test class.
      */
-    com.editora.test.JavaTestScanner.@Nullable TestTarget testTargetAtCaret(boolean classLevel) {
+    JavaTestScanner.@Nullable TestTarget testTargetAtCaret(boolean classLevel) {
         return testTargetAt(b.focusedArea.getCurrentParagraph(), classLevel);
     }
 
-    com.editora.test.JavaTestScanner.@Nullable TestTarget testTargetAt(int caret, boolean classLevel) {
+    JavaTestScanner.@Nullable TestTarget testTargetAt(int caret, boolean classLevel) {
         // Read from the index the Run scan made off the FX thread with these targets: no parse here (PERF-01).
         var index = testIndex;
-        var best = index == null ? null : com.editora.test.JavaTestScanner.targetAt(index, testLines, caret); // A205
+        var best = index == null ? null : JavaTestScanner.targetAt(index, testLines, caret); // A205
         if (best == null) {
-            return classLevel ? testClassTarget() : null; // above the class line: the class's (sixth review BS3)
+            return classLevel ? testClassTarget() : null; // above the class line: the class's
         }
-        return classLevel
-                ? new com.editora.test.JavaTestScanner.TestTarget(best.line(), best.className(), null, false)
-                : best;
+        return classLevel ? new JavaTestScanner.TestTarget(best.line(), best.className(), null, false) : best;
     }
 
     /** Whether {@code line} draws a Run glyph: every request line for an enabled {@code .http} buffer,
@@ -241,11 +250,11 @@ final class BufferRunGutter {
     /** Hover text for a gutter Run glyph: explains what the blue JUnit ▶ runs (class vs method). */
     @Nullable
     String runGlyphTooltip(int line) {
-        com.editora.run.MainMethodScanner.MainMethod m = mainLines.get(line);
+        MainMethodScanner.MainMethod m = mainLines.get(line);
         if (m != null) {
-            return tr("editmenu.runMainTooltip", com.editora.test.TestSourceLocator.simpleName(m.fqn()));
+            return tr("editmenu.runMainTooltip", TestSourceLocator.simpleName(m.fqn()));
         }
-        com.editora.test.JavaTestScanner.TestTarget t = testLines.get(line);
+        JavaTestScanner.TestTarget t = testLines.get(line);
         if (t == null) {
             if (b.httpFeatureEnabled && b.isHttpFile()) {
                 return b.httpGutter.tooltip(line, b::isFoldedLine); // ■ cancels, ▶ runs its request (names the chord)
@@ -255,17 +264,15 @@ final class BufferRunGutter {
         return t.methodName() == null
                 ? t.className().isEmpty() // a Python test file's whole-file ▶
                         ? tr("testrunner.gutter.runFile")
-                        : tr(
-                                "testrunner.gutter.runClass",
-                                com.editora.test.TestSourceLocator.displayName(t.className()))
+                        : tr("testrunner.gutter.runClass", TestSourceLocator.displayName(t.className()))
                 : tr("testrunner.gutter.runMethod", t.methodName());
     }
 
     /** Dispatches a Run-glyph click: a JUnit or main ▶, a {@code .http} request (the clicked line), a Makefile
      *  target (the clicked target's name), else the script run handler. */
     void onRunGlyph(int line) {
-        com.editora.test.JavaTestScanner.TestTarget testTarget = testLines.get(line);
-        com.editora.run.MainMethodScanner.MainMethod mainTarget = mainLines.get(line);
+        JavaTestScanner.TestTarget testTarget = testLines.get(line);
+        MainMethodScanner.MainMethod mainTarget = mainLines.get(line);
         if (testTarget != null) {
             testRunHandler.accept(testTarget); // a JUnit class/method ▶ (never coincides with a compact-source main)
         } else if (mainTarget != null) {
@@ -288,7 +295,7 @@ final class BufferRunGutter {
     private boolean runScanInFlight;
 
     /** What waits for the scan in flight to land: a Run or Debug command issued right after an open or an edit. */
-    private final java.util.List<Runnable> afterRunScan = new java.util.ArrayList<>();
+    private final List<Runnable> afterRunScan = new ArrayList<>();
 
     /**
      * Runs {@code then} once the Run scan has landed: at once when none is in flight, else when it lands. The scan
@@ -351,7 +358,7 @@ final class BufferRunGutter {
         RunScan.Inputs in = new RunScan.Inputs(
                 runFeatureEnabled && small,
                 b.httpFeatureEnabled && small && b.isHttpFile(),
-                testGutterEnabled && small && com.editora.test.JavaTestScanner.supports(b.language),
+                testGutterEnabled && small && JavaTestScanner.supports(b.language),
                 mainGutterEnabled && small && "java".equals(b.language),
                 b.language,
                 b.path != null ? b.path.getFileName().toString() : b.displayName,
@@ -376,12 +383,12 @@ final class BufferRunGutter {
         }
         runScanInFlight = true;
         long version = b.docVersion;
-        DocumentText document = b.documentText(); // O(1); its text is built on the pool (perf review 2026-11-23 E2)
+        DocumentText document = b.documentText(); // O(1); its text is built on the pool
         EditorBuffer.HIGHLIGHT_POOL.execute(() -> {
-            com.editora.perf.BlockingSites.enter(RUN_SCAN_SITE);
+            BlockingSites.enter(RUN_SCAN_SITE);
             String text = document.text();
             RunScan.Result found = RunScan.scan(in, text);
-            com.editora.test.JavaTestScanner.CaretIndex index = testIndexOf(text, found);
+            JavaTestScanner.CaretIndex index = testIndexOf(text, found);
             Platform.runLater(() -> {
                 if (gen != runScanGen || b.disposed) {
                     return; // a newer pass answers
@@ -407,20 +414,17 @@ final class BufferRunGutter {
         if (afterRunScan.isEmpty()) {
             return;
         }
-        java.util.List<Runnable> waiting = java.util.List.copyOf(afterRunScan);
+        List<Runnable> waiting = List.copyOf(afterRunScan);
         afterRunScan.clear();
         waiting.forEach(Runnable::run);
     }
 
     /** The test-at-caret index of a scan's text, for its test targets; null when it found none. Scan thread. */
-    private static com.editora.test.JavaTestScanner.@Nullable CaretIndex testIndexOf(
-            String text, RunScan.Result found) {
-        return found.testLines().isEmpty()
-                ? null
-                : com.editora.test.JavaTestScanner.caretIndex(text, found.testLines());
+    private static JavaTestScanner.@Nullable CaretIndex testIndexOf(String text, RunScan.Result found) {
+        return found.testLines().isEmpty() ? null : JavaTestScanner.caretIndex(text, found.testLines());
     }
 
-    private void applyRunScan(RunScan.Result now, com.editora.test.JavaTestScanner.@Nullable CaretIndex index) {
+    private void applyRunScan(RunScan.Result now, JavaTestScanner.@Nullable CaretIndex index) {
         testIndex = index;
         boolean changed = now.runnable() != runnable;
         boolean linesChanged = !now.httpLines().equals(b.httpGutter.requestLines())
@@ -459,7 +463,7 @@ final class BufferRunGutter {
     }
 
     /** Sets the "Debug File" context-menu entry: shown beside "Run File" while {@code shown} holds. */
-    void setDebugFileHandler(Runnable handler, java.util.function.BooleanSupplier shown) {
+    void setDebugFileHandler(Runnable handler, BooleanSupplier shown) {
         this.debugFileHandler = handler;
         this.debugFileShown = shown == null ? () -> false : shown;
     }

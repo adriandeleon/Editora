@@ -54,7 +54,7 @@ class LineIndentTest {
 
     /**
      * lemminx answers a range from the previous line's end with one edit replacing the break and the indent,
-     * plus in-line edits elsewhere; and nothing at all for a one-line range (XML review B4).
+     * plus in-line edits elsewhere; and nothing at all for a one-line range.
      */
     @Test
     void anIndentGivenFromThePreviousLinesEndIsAdopted() {
@@ -85,7 +85,7 @@ class LineIndentTest {
     /**
      * Tab on a line that opens an element: lemminx formats the whole element, so besides this line's indent it
      * answers with the break before the end tag and the previous line's attribute spacing. Only the indent counts;
-     * before, the answer was "unusable" and the smart-Tab fallback typed spaces inside the tag (XML review 2 B4).
+     * before, the answer was "unusable" and the smart-Tab fallback typed spaces inside the tag.
      */
     @Test
     void editsAfterThisLinesTextOrOnLaterLinesDoNotSpoilTheIndent() {

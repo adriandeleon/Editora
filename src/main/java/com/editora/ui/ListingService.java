@@ -2,18 +2,34 @@ package com.editora.ui;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
+import com.editora.Os;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -121,7 +137,7 @@ final class ListingService implements AutoCloseable {
     }
 
     /** The order of one folder's listed children (see {@link ProjectPathOrder#forFolder}). */
-    static java.util.Comparator<Item> itemOrder(List<Item> items) {
+    static Comparator<Item> itemOrder(List<Item> items) {
         return ProjectPathOrder.forFolder(items, Item::sortsAsDirectory, Item::name);
     }
 
@@ -177,7 +193,7 @@ final class ListingService implements AutoCloseable {
      * invalidation) until the listing finishes, since nothing else may list the folder before that.
      */
     private static final class InFlight {
-        final java.util.concurrent.CompletableFuture<Outcome> future = new java.util.concurrent.CompletableFuture<>();
+        final CompletableFuture<Outcome> future = new CompletableFuture<>();
         final long startedNanos = System.nanoTime();
         final long epoch;
         final long version;
@@ -197,33 +213,33 @@ final class ListingService implements AutoCloseable {
 
     private final long timeoutMillis;
     private final java.util.function.@Nullable Consumer<Path> beforeListForTest;
-    private final Map<Key, Cached> cache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Key, Cached> cache = new ConcurrentHashMap<>();
     /**
      * When a remote folder's cached listing was made. No watcher on this machine follows a remote folder, so
      * its listing is reused for {@link #REMOTE_TTL_MILLIS} only, and dropped with every invalidation (an
      * in-app change, a focus regain): one SFTP round trip per open folder per click was the alternative
-     * (Project Map review 3 A4).
+     *.
      */
-    private final Map<Key, Long> remoteListedAt = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Key, Long> remoteListedAt = new ConcurrentHashMap<>();
     /** How long a remote folder's listing is reused. */
     static final long REMOTE_TTL_MILLIS = 30_000;
     /** Wall-clock milliseconds: when a listing was taken, and how old a remote one is. */
     private final LongSupplier clockMillis;
 
-    private final Map<Key, InFlight> inFlight = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Map<Path, Long> versions = new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.concurrent.atomic.AtomicLong epoch = new java.util.concurrent.atomic.AtomicLong();
-    private final java.util.concurrent.atomic.AtomicLong revalidations = new java.util.concurrent.atomic.AtomicLong();
+    private final Map<Key, InFlight> inFlight = new ConcurrentHashMap<>();
+    private final Map<Path, Long> versions = new ConcurrentHashMap<>();
+    private final AtomicLong epoch = new AtomicLong();
+    private final AtomicLong revalidations = new AtomicLong();
     private volatile Set<Path> watched = Set.of();
     private volatile Runnable onRecovered = () -> {};
     private java.util.concurrent.@Nullable ThreadPoolExecutor workers;
     private volatile boolean closed;
     /** How many directories were actually listed (not answered from the cache); for tests. */
-    final java.util.concurrent.atomic.AtomicInteger listedForTest = new java.util.concurrent.atomic.AtomicInteger();
+    final AtomicInteger listedForTest = new AtomicInteger();
     /** How many loads waited a listing's whole timeout out (not those told at once it hangs); for tests. */
-    final java.util.concurrent.atomic.AtomicInteger waitedOutForTest = new java.util.concurrent.atomic.AtomicInteger();
+    final AtomicInteger waitedOutForTest = new AtomicInteger();
     /** How many cached listings a regain kept after one attribute read; for tests. */
-    final java.util.concurrent.atomic.AtomicInteger confirmedForTest = new java.util.concurrent.atomic.AtomicInteger();
+    final AtomicInteger confirmedForTest = new AtomicInteger();
 
     /**
      * @param timeoutMillis how long one listing may take; {@code <= 0} lists on the calling thread
@@ -260,7 +276,7 @@ final class ListingService implements AutoCloseable {
 
     /** Whether {@code directory} is on a remote file system, whose listings are kept for a while. */
     private static boolean remoteCached(Path directory) {
-        return !com.editora.vfs.Vfs.isLocal(directory);
+        return !Vfs.isLocal(directory);
     }
 
     /** Whether a remote folder's cached listing is young enough to reuse. */
@@ -275,7 +291,7 @@ final class ListingService implements AutoCloseable {
     }
 
     /** Something in these folders came or went, or changed: their next load lists them again. */
-    void invalidate(java.util.Collection<Path> directories) {
+    void invalidate(Collection<Path> directories) {
         for (Path directory : directories) {
             Path normalized = ProjectMapModel.normalize(directory);
             if (normalized == null) {
@@ -327,7 +343,7 @@ final class ListingService implements AutoCloseable {
 
     /** How many listings are running now (a hung one runs until its folder answers); for tests. */
     int runningForTest() {
-        java.util.concurrent.ThreadPoolExecutor pool;
+        ThreadPoolExecutor pool;
         synchronized (this) {
             pool = workers;
         }
@@ -390,7 +406,7 @@ final class ListingService implements AutoCloseable {
             if (started[0] != null) {
                 try {
                     start(key, started[0]); // registered first, so finishing always removes it again
-                } catch (java.util.concurrent.RejectedExecutionException shutDown) {
+                } catch (RejectedExecutionException shutDown) {
                     inFlight.remove(key, started[0]);
                     return Awaited.CANCELLED;
                 }
@@ -398,7 +414,7 @@ final class ListingService implements AutoCloseable {
             if (running.hung()) {
                 return Awaited.TIMED_OUT; // still blocked: said at once, and no second listing is started
             }
-            long deadline = running.startedNanos + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+            long deadline = running.startedNanos + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
             Outcome outcome = null;
             while (outcome == null) {
                 long remaining = deadline - System.nanoTime();
@@ -411,16 +427,15 @@ final class ListingService implements AutoCloseable {
                 }
                 try {
                     outcome = running.future.get(
-                            Math.min(remaining, java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(100)),
-                            java.util.concurrent.TimeUnit.NANOSECONDS);
-                } catch (java.util.concurrent.TimeoutException stillListing) {
+                            Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(100)), TimeUnit.NANOSECONDS);
+                } catch (TimeoutException stillListing) {
                     if (cancelled.getAsBoolean()) {
                         return Awaited.CANCELLED; // the listing goes on; the next load picks its answer up
                     }
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     return Awaited.CANCELLED;
-                } catch (java.util.concurrent.ExecutionException | RuntimeException failed) {
+                } catch (ExecutionException | RuntimeException failed) {
                     outcome = new Outcome(null, -1, clockMillis.getAsLong(), false);
                 }
             }
@@ -436,7 +451,7 @@ final class ListingService implements AutoCloseable {
     }
 
     private void start(Key key, InFlight running) {
-        java.util.concurrent.CompletableFuture<Outcome> future = running.future;
+        CompletableFuture<Outcome> future = running.future;
         workers().execute(() -> {
             Outcome outcome = new Outcome(null, -1, clockMillis.getAsLong(), false);
             try {
@@ -454,17 +469,17 @@ final class ListingService implements AutoCloseable {
         });
     }
 
-    private synchronized java.util.concurrent.ExecutorService workers() {
+    private synchronized ExecutorService workers() {
         if (closed) {
-            throw new java.util.concurrent.RejectedExecutionException("closed");
+            throw new RejectedExecutionException("closed");
         }
         if (workers == null) {
-            java.util.concurrent.ThreadPoolExecutor pool = new java.util.concurrent.ThreadPoolExecutor(
+            ThreadPoolExecutor pool = new ThreadPoolExecutor(
                     MAX_LISTING_THREADS,
                     MAX_LISTING_THREADS,
                     30,
-                    java.util.concurrent.TimeUnit.SECONDS,
-                    new java.util.concurrent.LinkedBlockingQueue<>(),
+                    TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<>(),
                     runnable -> {
                         Thread thread = new Thread(runnable, "project-map-listing");
                         thread.setDaemon(true);
@@ -590,7 +605,7 @@ final class ListingService implements AutoCloseable {
     private static final Set<String> LINK_COUNTING_STORES = Set.of("ext2", "ext3", "ext4", "xfs", "tmpfs", "f2fs");
 
     /** By device: whether its file system counts subfolders in the link count (asked once per device). */
-    private static final Map<Object, Boolean> LINK_COUNTING_DEVICES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Object, Boolean> LINK_COUNTING_DEVICES = new ConcurrentHashMap<>();
 
     /**
      * Whether {@code directory} certainly holds no subfolder: on a local Linux file system that counts a
@@ -599,7 +614,7 @@ final class ListingService implements AutoCloseable {
      * and every child is read as before.
      */
     private static boolean holdsNoSubfolders(Path directory) throws IOException {
-        if (directory.getFileSystem() != java.nio.file.FileSystems.getDefault() || !LINUX) {
+        if (directory.getFileSystem() != FileSystems.getDefault() || !LINUX) {
             return false;
         }
         Map<String, Object> unix;
@@ -623,5 +638,5 @@ final class ListingService implements AutoCloseable {
         return counts;
     }
 
-    private static final boolean LINUX = com.editora.Os.isLinux();
+    private static final boolean LINUX = Os.isLinux();
 }

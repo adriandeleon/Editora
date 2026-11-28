@@ -6,6 +6,7 @@ import java.io.PipedReader;
 import java.io.PipedWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.jediterm.core.util.TermSize;
@@ -88,7 +89,7 @@ public final class FakeConnector implements TerminalConnector {
     }
 
     /** How many resizes reached the "shell". */
-    public final java.util.concurrent.atomic.AtomicInteger resizes = new java.util.concurrent.atomic.AtomicInteger();
+    public final AtomicInteger resizes = new AtomicInteger();
 
     @Override
     public int waitFor() throws InterruptedException {

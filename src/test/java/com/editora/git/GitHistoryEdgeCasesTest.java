@@ -1,5 +1,7 @@
 package com.editora.git;
 
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 
 import com.editora.git.RelativeTime.Span;
@@ -68,13 +70,13 @@ class GitHistoryEdgeCasesTest {
     @Test
     void aBlameDateIsTheDayTheAuthorSaw() {
         // 2026-01-01T23:30:00Z: still Jan 1 in UTC, already Jan 2 in UTC+2, still Jan 1 in UTC-5.
-        long t = java.time.Instant.parse("2026-01-01T23:30:00Z").getEpochSecond();
+        long t = Instant.parse("2026-01-01T23:30:00Z").getEpochSecond();
         assertEquals("2026-01-01", BlameParser.authorDate(t, "+0000"));
         assertEquals("2026-01-02", BlameParser.authorDate(t, "+0200"));
         assertEquals("2026-01-01", BlameParser.authorDate(t, "-0500"));
         assertEquals(
-                java.time.Instant.ofEpochSecond(t)
-                        .atZone(java.time.ZoneId.systemDefault())
+                Instant.ofEpochSecond(t)
+                        .atZone(ZoneId.systemDefault())
                         .toLocalDate()
                         .toString(),
                 BlameParser.authorDate(t, null),

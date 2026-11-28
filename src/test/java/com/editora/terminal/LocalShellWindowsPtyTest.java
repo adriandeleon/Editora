@@ -1,7 +1,10 @@
 package com.editora.terminal;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 import com.editora.testkit.Await;
@@ -24,7 +27,7 @@ class LocalShellWindowsPtyTest {
     @Test
     void powerShellStartsAtItsSizeFollowsAResizeAndEnds() throws Exception {
         LocalPtyConnector shell = LocalShell.start(List.of(), null, 80, 24);
-        String name = shell.getName().toLowerCase(java.util.Locale.ROOT);
+        String name = shell.getName().toLowerCase(Locale.ROOT);
         assumeTrue(name.contains("pwsh") || name.contains("powershell"), "no PowerShell on this machine: " + name);
         StringBuffer seen = new StringBuffer();
         Thread reader = Thread.ofVirtual().start(() -> {
@@ -34,7 +37,7 @@ class LocalShellWindowsPtyTest {
                 while ((n = shell.read(buf, 0, buf.length)) > 0) {
                     seen.append(buf, 0, n);
                 }
-            } catch (java.io.IOException ended) {
+            } catch (IOException ended) {
                 // closed
             }
         });
@@ -59,7 +62,7 @@ class LocalShellWindowsPtyTest {
         while (System.nanoTime() < deadline) {
             shell.write(line.getBytes(StandardCharsets.UTF_8));
             // each try waits up to five seconds for the needle, then types the line again
-            if (Await.holdsWithin(() -> seen.toString().contains(needle), java.time.Duration.ofSeconds(5))) return;
+            if (Await.holdsWithin(() -> seen.toString().contains(needle), Duration.ofSeconds(5))) return;
         }
         assertTrue(seen.toString().contains(needle), () -> needle + " in: " + seen);
     }

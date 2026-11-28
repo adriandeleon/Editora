@@ -1,6 +1,7 @@
 package com.editora.editor;
 
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -282,7 +283,7 @@ class KeystrokeCostFxTest {
                         runOnFx(() -> still[0] = ref.get().isRunnable());
                         return !still[0];
                     }),
-                    java.time.Duration.ofSeconds(20));
+                    Duration.ofSeconds(20));
             assertFalse(still[0], "the scan's answer lands");
         } finally {
             runOnFx(() -> ref.get().dispose());

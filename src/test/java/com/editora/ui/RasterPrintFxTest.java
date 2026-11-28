@@ -1,5 +1,9 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -7,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 
 import javafx.scene.Node;
 import javafx.scene.image.Image;
@@ -23,6 +28,7 @@ import com.editora.pdf.PdfExportService;
 import com.editora.print.PrintService;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -109,7 +115,7 @@ class RasterPrintFxTest {
     void anSvgIsRasterizedByTheServiceAtPrintDensity() throws Exception {
         byte[] svg =
                 "<svg xmlns='http://www.w3.org/2000/svg' width='240' height='160'><rect width='240' height='160'/></svg>"
-                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                        .getBytes(StandardCharsets.UTF_8);
         Path out = temp.resolve("pic.pdf");
         PdfExportService service = new PdfExportService();
         try {
@@ -118,7 +124,7 @@ class RasterPrintFxTest {
             assertTrue(done.get(30, TimeUnit.SECONDS).ok());
             try (PDDocument doc = Loader.loadPDF(out.toFile())) {
                 var res = doc.getPage(0).getResources();
-                var image = (org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject)
+                var image = (PDImageXObject)
                         res.getXObject(res.getXObjectNames().iterator().next());
                 assertEquals(960, image.getWidth(), "4× the SVG's 240 px: it used to be 480 px drawn 480 pt wide");
             }
@@ -134,9 +140,8 @@ class RasterPrintFxTest {
 
     @Test
     void pngPagesOfUnknownDensityAreDecodedOnlyWhenAPageIsAskedFor() throws Exception {
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(
-                new java.awt.image.BufferedImage(200, 300, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", bytes);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(200, 300, BufferedImage.TYPE_INT_RGB), "png", bytes);
         PrintService service = new PrintService();
         try {
             CompletableFuture<PrintService.Prepared> done = new CompletableFuture<>();
@@ -227,7 +232,7 @@ class RasterPrintFxTest {
         assertFalse(Files.exists(failed), "after a failed render — this one used to stay behind");
 
         Path unreadable = Files.createDirectory(temp.resolve("dir.png")); // reading it throws
-        assertThrows(java.io.IOException.class, () -> ExportCoordinator.takeRenderedPng(unreadable, true));
+        assertThrows(IOException.class, () -> ExportCoordinator.takeRenderedPng(unreadable, true));
         assertFalse(Files.exists(unreadable), "after a failed read — so did this one");
     }
 }

@@ -111,7 +111,7 @@ interface CoordinatorHost {
      * open in a tab. A background tab's server start is deferred, so a file can be visibly open and still
      * unknown to jdtls. Default false: only the real window answers this.
      */
-    default boolean isLspManaged(java.nio.file.Path file) {
+    default boolean isLspManaged(Path file) {
         return false;
     }
 

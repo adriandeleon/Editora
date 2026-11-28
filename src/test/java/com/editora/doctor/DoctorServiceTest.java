@@ -1,10 +1,12 @@
 package com.editora.doctor;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 
 import org.junit.jupiter.api.Test;
 
@@ -58,7 +60,7 @@ class DoctorServiceTest {
                     return base.ok("v2");
                 }));
             }
-            List<DoctorCheck> secondResults = java.util.Collections.synchronizedList(new ArrayList<>());
+            List<DoctorCheck> secondResults = Collections.synchronizedList(new ArrayList<>());
             service.run(second, secondResults::add, secondDone::countDown);
             releaseFirst.countDown();
             assertTrue(secondStarted.await(10, TimeUnit.SECONDS));
@@ -74,7 +76,7 @@ class DoctorServiceTest {
         }
     }
 
-    private static DoctorService.CheckSpec spec(String id, java.util.function.UnaryOperator<DoctorCheck> probe) {
+    private static DoctorService.CheckSpec spec(String id, UnaryOperator<DoctorCheck> probe) {
         DoctorCheck placeholder = DoctorCheck.checking(id, "test", id, "");
         return new DoctorService.CheckSpec(placeholder, () -> probe.apply(placeholder));
     }

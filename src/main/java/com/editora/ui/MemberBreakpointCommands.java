@@ -4,13 +4,19 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import javafx.scene.control.MenuItem;
 
 import com.editora.config.MemberBreakpoint;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
+import com.editora.editor.debug.BreakpointManager;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.SymbolNode;
 import org.jspecify.annotations.Nullable;
@@ -31,10 +37,10 @@ final class MemberBreakpointCommands {
     private final CoordinatorHost host;
     private final DebugCoordinator.Ops ops;
     /** The focused debug session's manager. */
-    private final java.util.function.Supplier<DapManager> dapManager;
+    private final Supplier<DapManager> dapManager;
 
     /** Every debug session's manager. */
-    private final java.util.function.Supplier<List<DapManager>> allManagers;
+    private final Supplier<List<DapManager>> allManagers;
 
     private final LspManager lspManager;
     private final BooleanSupplier muted;
@@ -42,8 +48,8 @@ final class MemberBreakpointCommands {
     MemberBreakpointCommands(
             CoordinatorHost host,
             DebugCoordinator.Ops ops,
-            java.util.function.Supplier<DapManager> dapManager,
-            java.util.function.Supplier<List<DapManager>> allManagers,
+            Supplier<DapManager> dapManager,
+            Supplier<List<DapManager>> allManagers,
             LspManager lspManager,
             BooleanSupplier muted) {
         this.host = host;
@@ -61,8 +67,7 @@ final class MemberBreakpointCommands {
 
     /** Tells the debugger the ones in force: the enabled ones, none while breakpoints are muted. */
     void push() {
-        List<com.editora.dap.DapModels.MemberBreakpoint> now =
-                muted.getAsBoolean() ? List.of() : adapterBreakpoints(all());
+        List<DapModels.MemberBreakpoint> now = muted.getAsBoolean() ? List.of() : adapterBreakpoints(all());
         for (DapManager each : allManagers.get()) { // every session of the window is told
             each.setMemberBreakpoints(now);
         }
@@ -216,16 +221,14 @@ final class MemberBreakpointCommands {
      * The gutter menu's Enable / Disable and Remove rows for the method breakpoints and field watchpoints marked on
      * {@code line} of {@code b}: each moves the caret to the line, as the menu's other rows do, and runs its command.
      */
-    List<javafx.scene.control.MenuItem> gutterRows(
-            EditorBuffer b, int line, com.editora.editor.debug.BreakpointManager.MemberMark mark) {
-        var flip =
-                new javafx.scene.control.MenuItem(tr(mark.enabled() ? "debug.gutter.disable" : "debug.gutter.enable"));
+    List<MenuItem> gutterRows(EditorBuffer b, int line, BreakpointManager.MemberMark mark) {
+        var flip = new MenuItem(tr(mark.enabled() ? "debug.gutter.disable" : "debug.gutter.enable"));
         flip.setOnAction(ev -> {
             b.getFocusedArea().moveTo(line, 0);
             flipMarkAtCaret();
         });
-        com.editora.editor.MenuChords.tag(flip, "debug.toggleMarkedMembersEnabled");
-        var remove = new javafx.scene.control.MenuItem(
+        MenuChords.tag(flip, "debug.toggleMarkedMembersEnabled");
+        var remove = new MenuItem(
                 tr(mark.field() ? "debug.gutter.removeFieldWatchpoint" : "debug.gutter.removeMethodBreakpoint"));
         remove.setGraphic(Icons.remove());
         remove.getStyleClass().add("danger"); // a destructive row reads red
@@ -233,7 +236,7 @@ final class MemberBreakpointCommands {
             b.getFocusedArea().moveTo(line, 0);
             removeMarkAtCaret();
         });
-        com.editora.editor.MenuChords.tag(remove, "debug.removeMarkedMembers");
+        MenuChords.tag(remove, "debug.removeMarkedMembers");
         return List.of(flip, remove);
     }
 
@@ -250,8 +253,7 @@ final class MemberBreakpointCommands {
         withMarkAtCaret(mark -> mark.members().forEach(this::remove));
     }
 
-    private void withMarkAtCaret(
-            java.util.function.Consumer<com.editora.editor.debug.BreakpointManager.MemberMark> op) {
+    private void withMarkAtCaret(Consumer<BreakpointManager.MemberMark> op) {
         EditorBuffer b = host.activeBuffer();
         var mark = b == null
                 ? null

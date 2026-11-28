@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.editops.Filler;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -110,7 +111,7 @@ class NullTolerantSettingsTest {
         s.setTodoGroupBy(null);
         assertEquals("FILE", s.getTodoGroupBy());
         s.setFillColumn(0);
-        assertEquals(com.editora.editops.Filler.DEFAULT_FILL_COLUMN, s.getFillColumn());
+        assertEquals(Filler.DEFAULT_FILL_COLUMN, s.getFillColumn());
         s.setFillColumn(Settings.MAX_FILL_COLUMN + 500);
         assertEquals(Settings.MAX_FILL_COLUMN, s.getFillColumn());
         s.setPdfCodeFontSize(-3);

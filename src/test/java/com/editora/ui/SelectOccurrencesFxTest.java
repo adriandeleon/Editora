@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SelectOccurrencesFxTest {
 
     /** Select All Occurrences, answered at once (the search runs in place here). */
-    private static int occurrences(com.editora.editor.EditorBuffer b) {
+    private static int occurrences(EditorBuffer b) {
         int[] placed = {-1};
         b.selectAllOccurrences(n -> placed[0] = n);
         return placed[0];

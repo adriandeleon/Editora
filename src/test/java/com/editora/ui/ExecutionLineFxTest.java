@@ -7,6 +7,7 @@ import javafx.scene.Scene;
 import javafx.scene.layout.VBox;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,7 @@ class ExecutionLineFxTest {
         });
         // The fold regions come from a scan off the FX thread: a test that folds before it lands finds no region
         // (it failed that way on a loaded CI runner, three times in a row).
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> {
                     try {
                         return FxTestSupport.callOnFx(

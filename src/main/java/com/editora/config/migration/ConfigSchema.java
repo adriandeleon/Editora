@@ -1,6 +1,7 @@
 package com.editora.config.migration;
 
 import java.util.Map;
+import java.util.Set;
 
 import com.editora.config.AbbrevStore;
 import com.editora.config.AgentSessionHistory;
@@ -19,6 +20,7 @@ import com.editora.config.SearchHistory;
 import com.editora.config.Settings;
 import com.editora.config.TrustStore;
 import com.editora.config.WorkspaceState;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -343,11 +345,11 @@ public enum ConfigSchema {
                     Map.entry(150, (Migration) ConfigMigrations::identity),
                     // v151→152: an XML command that is the path an install from before the pin wrote (Editora's
                     // own plugins/lsp/xml/lemminx-<platform>) is blanked: blank runs that same copy, and the stale
-                    // path no longer counts as a modified setting (XML/pom review 2, A7).
+                    // path no longer counts as a modified setting.
                     Map.entry(151, (Migration) ConfigMigrations::blankPrePinXmlCommand),
                     // v152→153: + bashShellcheckEnabled and bashShfmtEnabled (both on: off sends the Bash server
                     // an empty path, its way to stop linting or formatting) and bashSourceErrorDiagnostics (on: a
-                    // hint on source lines it cannot follow). Additive: absent is the default (Bash review A8, B4).
+                    // hint on source lines it cannot follow). Additive: absent is the default.
                     Map.entry(152, (Migration) ConfigMigrations::identity),
                     // v153→154: + javaDownloadSources (off), jdtls downloading every dependency's sources at
                     // import. Additive: absent is the default.
@@ -355,7 +357,7 @@ public enum ConfigSchema {
                     // v154→155: + the HTML server's settings: htmlFormatWrapLineLength (120), htmlFormatWrapAttributes
                     // ("auto"), htmlFormatContentUnformatted ("pre,code,textarea"), htmlAttributeQuotes
                     // ("doublequotes"), htmlValidateScripts and htmlValidateStyles (on) — VS Code's defaults, which the
-                    // server was never sent (HTML review B2, A4); htmlMarkupChecks (on), Editora's own unclosed-tag
+                    // server was never sent; htmlMarkupChecks (on), Editora's own unclosed-tag
                     // and missing-link checks (D5). Additive: absent is the default.
                     Map.entry(154, (Migration) ConfigMigrations::identity),
                     // v155→156: + eslintEnabled (on), eslintFixOnSave, jsFormatter ("auto"), jsFormatOnSave and
@@ -363,10 +365,10 @@ public enum ConfigSchema {
                     // review). Additive: absent is the default.
                     Map.entry(155, (Migration) ConfigMigrations::identity),
                     // v156→157: + pythonFormatOnSave (off) — format Python with Ruff/Black after an explicit save
-                    // (Python review 2, A111). Additive: absent is the default.
+                    // . Additive: absent is the default.
                     Map.entry(156, (Migration) ConfigMigrations::identity),
                     // v157→158: + debugShowToString (on) — Java objects show their toString() in Variables; off
-                    // shows Type@id (Java debugging review 3, B201). Additive: absent is the default.
+                    // shows Type@id. Additive: absent is the default.
                     Map.entry(157, (Migration) ConfigMigrations::identity),
                     // v158→159: + debugSuspendAllThreads (off) — a Java stop suspends every thread, Continue resumes
                     // them all. Additive: absent is the default.
@@ -715,7 +717,7 @@ public enum ConfigSchema {
      * key-binding overrides. A key can only be in the file if a build that knew it wrote the file, so it is
      * safe evidence that the steps before it have already run. Never more than the current version.
      */
-    public int versionWithoutMarker(com.fasterxml.jackson.databind.JsonNode tree) {
+    public int versionWithoutMarker(JsonNode tree) {
         int version = assumedLegacyVersion;
         if (tree != null && tree.isObject()) {
             for (Map.Entry<String, Integer> evidence : versionEvidence.entrySet()) {
@@ -742,10 +744,10 @@ public enum ConfigSchema {
      * in the preferences, the open-window set in the projects index. A file that differs from the defaults
      * only in these still counts as untouched (see {@link ConfigMigrations#restoreSetAsideCopy}).
      */
-    public java.util.Set<String> selfMaintainedKeys() {
+    public Set<String> selfMaintainedKeys() {
         return switch (this) {
             case SETTINGS ->
-                java.util.Set.of(
+                Set.of(
                         "lastUpdateCheckEpoch",
                         "dismissedUpdateVersion",
                         "latestReleaseVersion",
@@ -756,8 +758,8 @@ public enum ConfigSchema {
                         "keymapChosen",
                         "javaSourcesOffered",
                         "updateCheckAsked");
-            case PROJECTS -> java.util.Set.of("activeProjectId", "openProjectIds");
-            default -> java.util.Set.of();
+            case PROJECTS -> Set.of("activeProjectId", "openProjectIds");
+            default -> Set.of();
         };
     }
 

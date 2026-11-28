@@ -2,13 +2,27 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 
 import javafx.application.Platform;
+import javafx.css.PseudoClass;
+import javafx.event.Event;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -28,16 +42,23 @@ import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
+import javafx.stage.WindowEvent;
 import javafx.util.StringConverter;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.editor.fold.NarrowLines;
+import com.editora.editor.highlight.TextMateHighlighter;
 import com.editora.lsp.SymbolNode;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import com.editora.search.FuzzyMatch;
 import com.editora.text.FoldRegions.Region;
 import com.editora.ui.StructureNode.SyntaxRun;
@@ -104,8 +125,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
      */
     private boolean foldMode;
 
-    private final java.util.Set<EditorBuffer> foldModes =
-            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<EditorBuffer> foldModes = Collections.newSetFromMap(new WeakHashMap<>());
     private final ToggleButton narrowFold = new ToggleButton();
     /**
      * The whole file's outline while the buffer is narrowed, in document lines. The fold manager and the
@@ -118,11 +138,10 @@ public class StructurePanel extends VBox implements ToolWindowContent {
     /** Whether the selected row was picked by the user, as opposed to left selected by a rebuild. */
     private boolean userPicked;
 
-    private java.util.function.BooleanSupplier simpleMode = () -> false;
-    private java.util.function.Function<String, @Nullable String> chordFor = id -> null;
-    private static final javafx.css.PseudoClass NARROWED_ELSEWHERE =
-            javafx.css.PseudoClass.getPseudoClass("narrowed-elsewhere");
-    private static final javafx.css.PseudoClass OUT_OF_REACH = javafx.css.PseudoClass.getPseudoClass("out-of-reach");
+    private BooleanSupplier simpleMode = () -> false;
+    private Function<String, @Nullable String> chordFor = id -> null;
+    private static final PseudoClass NARROWED_ELSEWHERE = PseudoClass.getPseudoClass("narrowed-elsewhere");
+    private static final PseudoClass OUT_OF_REACH = PseudoClass.getPseudoClass("out-of-reach");
 
     private List<StructureNode> roots = List.of();
     /**
@@ -133,7 +152,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
 
     private SortMode sortMode = SortMode.POSITION;
     /** Symbol kinds toggled off in the kind filter (session-only). */
-    private final Set<String> hiddenKinds = new java.util.HashSet<>();
+    private final Set<String> hiddenKinds = new HashSet<>();
     /** Suppresses selection-driven navigation while the tree is rebuilt programmatically. */
     private boolean suppressNavigation;
     /** Guards against re-entrant kind-filter menu rebuilds firing the checkbox listeners. */
@@ -172,7 +191,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
     private @Nullable Runnable onHiddenOutlineChanged;
 
     /** Sets how a stale server outline is re-requested (for the attached buffer). */
-    void setLspSymbolsRequester(java.util.function.Consumer<EditorBuffer> requester) {
+    void setLspSymbolsRequester(Consumer<EditorBuffer> requester) {
         this.lspSymbolsRequester = requester;
     }
 
@@ -330,8 +349,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
             if (menu == null) {
                 return null;
             }
-            javafx.event.Event.fireEvent(
-                    menu, new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+            Event.fireEvent(menu, new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
             return menu.getItems();
         });
         VBox.setVgrow(tree, Priority.ALWAYS);
@@ -419,7 +437,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
      * here, and hands it to {@code then} on the FX thread with its docs and syntax colours, sorted — unless a later
      * build was asked for meanwhile. Text changed meanwhile: built again on the new text.
      */
-    private void buildOutline(EditorBuffer b, long gen, java.util.function.Consumer<List<StructureNode>> then) {
+    private void buildOutline(EditorBuffer b, long gen, Consumer<List<StructureNode>> then) {
         long version = b.docVersion();
         String text = b.getContent();
         boolean narrowed = b.isNarrowed();
@@ -433,12 +451,12 @@ public class StructurePanel extends VBox implements ToolWindowContent {
         boolean http = b.isHttpFile();
         boolean pom = b.isPom();
         List<Region> regions = List.copyOf(b.getFoldManager().regions());
-        List<com.editora.editor.highlight.TextMateHighlighter.Symbol> symbols = List.copyOf(b.symbols());
+        List<TextMateHighlighter.Symbol> symbols = List.copyOf(b.symbols());
         Path path = b.getPath();
         String fileName = path == null || path.getFileName() == null
                 ? null
                 : path.getFileName().toString();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 OUTLINE_SITE,
                 () -> {
                     List<String> lines = List.of(text.split("\n", -1));
@@ -466,13 +484,13 @@ public class StructurePanel extends VBox implements ToolWindowContent {
                                 symbols,
                                 fileName));
                     }
-                    java.util.Map<Integer, String> docs = new java.util.HashMap<>();
-                    java.util.Map<Integer, String> markers = new java.util.HashMap<>();
+                    Map<Integer, String> docs = new HashMap<>();
+                    Map<Integer, String> markers = new HashMap<>();
                     for (int line : cachedLines != null ? cachedLines : linesOf(built, new ArrayList<>())) {
                         docs.computeIfAbsent(line, l -> StructureDoc.commentAbove(lines, l));
                         if (python && line < lines.size()) {
                             // `async`, `property`, `classmethod` … beside the row, read from the decorators above
-                            // its line (review 2 C113): several lines per row, so here, not on the FX thread.
+                            // its line: several lines per row, so here, not on the FX thread.
                             markers.computeIfAbsent(line, l -> PythonOutlineSymbols.marker(lines::get, l));
                         }
                     }
@@ -501,8 +519,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
     }
 
     /** An outline built off the FX thread and the doc comment above each of its lines. */
-    private record Built(
-            List<StructureNode> nodes, java.util.Map<Integer, String> docs, java.util.Map<Integer, String> markers) {}
+    private record Built(List<StructureNode> nodes, Map<Integer, String> docs, Map<Integer, String> markers) {}
 
     /** The lines of {@code nodes} and their children, in tree order. */
     private static List<Integer> linesOf(List<StructureNode> nodes, List<Integer> out) {
@@ -515,8 +532,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
         return out;
     }
 
-    private static void applyDocs(
-            List<StructureNode> nodes, java.util.Map<Integer, String> docs, java.util.Map<Integer, String> markers) {
+    private static void applyDocs(List<StructureNode> nodes, Map<Integer, String> docs, Map<Integer, String> markers) {
         for (StructureNode n : nodes) {
             if (n.line() >= 0) {
                 n.setDoc(docs.getOrDefault(n.line(), ""));
@@ -621,7 +637,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
 
         MenuItem note = new MenuItem(tr("editmenu.addNote"));
         note.setGraphic(Icons.notes());
-        com.editora.editor.RowReasons.featureOn(note, actions.personalNotesEnabled(), "view.toggleNotes");
+        RowReasons.featureOn(note, actions.personalNotesEnabled(), "view.toggleNotes");
         note.setOnAction(e -> {
             if (buffer != null) {
                 actions.addPersonalNote(buffer, areaLine);
@@ -630,8 +646,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
         FocusCommands.row(bookmark, "structure.bookmarkSelected");
         FocusCommands.row(note, "structure.noteSelected");
         ContextMenu menu = new ContextMenu(bookmark, note);
-        menu.setOnShowing(
-                e -> com.editora.editor.RowReasons.featureOn(note, actions.personalNotesEnabled(), "view.toggleNotes"));
+        menu.setOnShowing(e -> RowReasons.featureOn(note, actions.personalNotesEnabled(), "view.toggleNotes"));
         return menu;
     }
 
@@ -807,13 +822,13 @@ public class StructurePanel extends VBox implements ToolWindowContent {
     }
 
     /** Whether Simple UI mode is on: the toggle is hidden there (the chords and the banner still work). */
-    public void setSimpleMode(java.util.function.BooleanSupplier simpleMode) {
+    public void setSimpleMode(BooleanSupplier simpleMode) {
         this.simpleMode = simpleMode;
         syncNarrowToggle();
     }
 
     /** How the toggle's tooltip learns the chords bound to a command (null when it is unbound). */
-    void setChordLookup(java.util.function.Function<String, @Nullable String> chordFor) {
+    void setChordLookup(Function<String, @Nullable String> chordFor) {
         this.chordFor = chordFor;
         refreshNarrowTooltips();
     }
@@ -944,7 +959,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
         boolean http = b.isHttpFile();
         boolean pom = b.isPom();
         Thread.ofVirtual().name("editora-structure-outline").start(() -> {
-            com.editora.perf.BlockingSites.enter(OUTLINE_SITE);
+            BlockingSites.enter(OUTLINE_SITE);
             List<StructureNode> nodes = StructureOutline.build(
                     StructureOutline.Source.file("", text).analyzedAs(language, markdown, typst, http, pom));
             Platform.runLater(() -> {
@@ -1000,7 +1015,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
     }
 
     /** Whether a mouse event landed on a row's own cell (not its disclosure arrow, not the empty space below). */
-    private boolean rowClick(javafx.scene.input.MouseEvent e) {
+    private boolean rowClick(MouseEvent e) {
         if (!(e.getTarget() instanceof Node target)) {
             return tree.getSelectionModel().getSelectedItem() != null; // a synthetic event: the selected row
         }
@@ -1110,7 +1125,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
                     && prevSelection != null
                     && now != null
                     && now.line() == prevSelection.line()
-                    && java.util.Objects.equals(now.label(), prevSelection.label());
+                    && Objects.equals(now.label(), prevSelection.label());
         });
     }
 
@@ -1128,9 +1143,9 @@ public class StructurePanel extends VBox implements ToolWindowContent {
             StructureNode x = a.get(i);
             StructureNode y = b.get(i);
             if (x.line() != y.line()
-                    || !java.util.Objects.equals(x.label(), y.label())
-                    || !java.util.Objects.equals(x.kind(), y.kind())
-                    || !java.util.Objects.equals(x.region(), y.region())
+                    || !Objects.equals(x.label(), y.label())
+                    || !Objects.equals(x.kind(), y.kind())
+                    || !Objects.equals(x.region(), y.region())
                     || !x.detail().equals(y.detail())
                     || !x.doc().equals(y.doc())
                     || !x.marker().equals(y.marker())
@@ -1163,7 +1178,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
 
     private static @Nullable TreeItem<StructureNode> findItem(TreeItem<StructureNode> node, StructureNode target) {
         StructureNode v = node.getValue();
-        if (v != null && v.line() == target.line() && java.util.Objects.equals(v.label(), target.label())) {
+        if (v != null && v.line() == target.line() && Objects.equals(v.label(), target.label())) {
             return node;
         }
         for (TreeItem<StructureNode> child : node.getChildren()) {
@@ -1188,7 +1203,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
         // re-fetches the same document symbols — rebuilding would reset the selection to row 0 and can
         // jump the editor back to the top while the user is navigating. SymbolNode is a record, so this
         // is deep value equality. (attach() already built the initial tree, so this never skips first paint.)
-        if (java.util.Objects.equals(symbols, lspSymbols)) {
+        if (Objects.equals(symbols, lspSymbols)) {
             return;
         }
         this.lspSymbols = symbols;
@@ -1285,7 +1300,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
     /**
      * Where {@code stem} (a symbol's name) stands in {@code line} as a whole word: {@code def f(} names {@code f}
      * at column 4, not the {@code f} inside {@code def}, whose leftovers then read as a return type "de"
-     * (review 2 A105). The first plain occurrence when it never stands alone; -1 when it is not there.
+     *. The first plain occurrence when it never stands alone; -1 when it is not there.
      */
     static int nameColumn(String line, String stem) {
         if (stem.isEmpty()) {
@@ -1452,8 +1467,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
         return null;
     }
 
-    private static final java.util.regex.Pattern PYTHON_DEF =
-            java.util.regex.Pattern.compile("\\s*(?:async\\s+)?def\\s+");
+    private static final Pattern PYTHON_DEF = Pattern.compile("\\s*(?:async\\s+)?def\\s+");
 
     /**
      * Where a Python return annotation that starts at {@code from} ends: at the {@code :} that opens the body,
@@ -1719,8 +1733,8 @@ public class StructurePanel extends VBox implements ToolWindowContent {
         }
         filterSearch.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(FILTER_SITE);
-                    java.util.BitSet hit = new java.util.BitSet(labels.size());
+                    BlockingSites.enter(FILTER_SITE);
+                    BitSet hit = new BitSet(labels.size());
                     for (int i = 0; i < labels.size(); i++) {
                         if (FuzzyMatch.of(labels.get(i), q) != null) {
                             hit.set(i);
@@ -1732,8 +1746,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
                     if (shown != roots) {
                         return; // a rebuild came since: it filters its own outline
                     }
-                    java.util.Set<StructureNode> matched =
-                            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                    Set<StructureNode> matched = Collections.newSetFromMap(new IdentityHashMap<>());
                     for (int i = hit.nextSetBit(0); i >= 0; i = hit.nextSetBit(i + 1)) {
                         matched.add(flat.get(i));
                     }
@@ -1795,7 +1808,7 @@ public class StructurePanel extends VBox implements ToolWindowContent {
                     ? tr("structure.noFileOpen")
                     : !q.isEmpty()
                             ? tr("structure.noMatches")
-                            // say why a large file has none, not just that (XML review C18)
+                            // say why a large file has none, not just that
                             : tr(buffer.isLargeFile() ? "structure.largeFile" : "structure.noStructure");
             root.getChildren().add(new TreeItem<>(new StructureNode(null, message, null, -1)));
             tree.setRoot(root);
@@ -1891,12 +1904,12 @@ public class StructurePanel extends VBox implements ToolWindowContent {
                 box.getChildren().add(styledText(run, "structure-name"));
             }
             if (!sig.isEmpty()) {
-                javafx.scene.text.Text detail = new javafx.scene.text.Text(sig);
+                Text detail = new Text(sig);
                 detail.getStyleClass().add("structure-detail");
                 box.getChildren().add(detail);
             }
             if (!item.returnRuns().isEmpty()) {
-                javafx.scene.text.Text separator = new javafx.scene.text.Text(" : ");
+                Text separator = new Text(" : ");
                 separator.getStyleClass().add("structure-detail");
                 box.getChildren().add(separator);
                 for (SyntaxRun run : item.returnRuns()) {
@@ -1904,18 +1917,18 @@ public class StructurePanel extends VBox implements ToolWindowContent {
                 }
             }
             if (!item.marker().isEmpty()) {
-                javafx.scene.text.Text marker = new javafx.scene.text.Text("  " + item.marker());
+                Text marker = new Text("  " + item.marker());
                 marker.getStyleClass().add("structure-marker");
                 box.getChildren().add(marker);
             }
-            javafx.scene.text.Text line = new javafx.scene.text.Text("  " + tr("structure.line", item.line() + 1));
+            Text line = new Text("  " + tr("structure.line", item.line() + 1));
             line.getStyleClass().add("structure-line-number");
             box.getChildren().add(line);
             setGraphic(CellNames.read(box));
         }
 
-        private static javafx.scene.text.Text styledText(SyntaxRun run, String role) {
-            javafx.scene.text.Text text = new javafx.scene.text.Text(run.text());
+        private static Text styledText(SyntaxRun run, String role) {
+            Text text = new Text(run.text());
             // The shared `text` + syntax classes are exactly what syntax.css and every editor-theme
             // override target, so changing the editor color theme recolors this run in the same pulse.
             text.getStyleClass().addAll("structure-name", "text");

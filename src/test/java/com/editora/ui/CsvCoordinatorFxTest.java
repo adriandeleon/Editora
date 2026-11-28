@@ -4,8 +4,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.scene.control.TableView;
+
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.perf.OffFx;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,12 +40,12 @@ class CsvCoordinatorFxTest {
     /** The grid's re-parse runs in place, so a test reads the grid as soon as the call returns. */
     @org.junit.jupiter.api.BeforeEach
     void parseInPlace() {
-        com.editora.perf.OffFx.runnerForTest((name, task) -> task.run());
+        OffFx.runnerForTest((name, task) -> task.run());
     }
 
     @org.junit.jupiter.api.AfterEach
     void parseOffFx() {
-        com.editora.perf.OffFx.runnerForTest(null);
+        OffFx.runnerForTest(null);
     }
 
     private static final class FakeHost extends CoordinatorHostStub {
@@ -258,7 +262,7 @@ class CsvCoordinatorFxTest {
             commit(c, b, 0, 1, "ALICE"); // "1,alice" is held aside by the narrowing
         });
         assertEquals(doc, FxTestSupport.callOnFx(b::getContent), "no other row may take the edit");
-        assertEquals(com.editora.i18n.Messages.tr("status.csv.cannotEditHiddenRow"), host.lastStatus);
+        assertEquals(Messages.tr("status.csv.cannotEditHiddenRow"), host.lastStatus);
     }
 
     @Test
@@ -274,7 +278,7 @@ class CsvCoordinatorFxTest {
             commit(c, b, 0, 1, "ALICE");
         });
         assertEquals("0,zed\nid,name\n1,alice\n2,bob\n", FxTestSupport.callOnFx(b::getContent));
-        assertEquals(com.editora.i18n.Messages.tr("status.csv.cannotEditChangedRow"), host.lastStatus);
+        assertEquals(Messages.tr("status.csv.cannotEditChangedRow"), host.lastStatus);
     }
 
     @Test
@@ -298,7 +302,7 @@ class CsvCoordinatorFxTest {
     }
 
     /**
-     * The re-parse runs off the FX thread (perf review P3), and a parse that lands after a newer one was started
+     * The re-parse runs off the FX thread, and a parse that lands after a newer one was started
      * is dropped: the grid shows the newest text, never an older one coming back late.
      */
     @Test
@@ -309,7 +313,7 @@ class CsvCoordinatorFxTest {
         EditorBuffer b = csvBuffer("a,b\n1,2\n");
         List<Runnable> queued = new ArrayList<>();
         List<String> sites = new ArrayList<>();
-        com.editora.perf.OffFx.runnerForTest((name, task) -> {
+        OffFx.runnerForTest((name, task) -> {
             sites.add(name);
             queued.add(task);
         });
@@ -332,7 +336,7 @@ class CsvCoordinatorFxTest {
         assertEquals(3, FxTestSupport.callOnFx(grid::rowCount), "the newest text's rows");
     }
 
-    /** A re-parse that changes no column keeps the columns and replaces only the rows (perf review P3). */
+    /** A re-parse that changes no column keeps the columns and replaces only the rows. */
     @Test
     void aReparseWithTheSameHeaderKeepsTheColumns() throws Exception {
         FakeHost host = new FakeHost();
@@ -344,7 +348,7 @@ class CsvCoordinatorFxTest {
             rebuild(c, b);
         });
         CsvGridPanel grid = (CsvGridPanel) c.gridNodeFor(b);
-        javafx.scene.control.TableView<?> table = FxTestSupport.field(grid, "table");
+        TableView<?> table = FxTestSupport.field(grid, "table");
         Object qty = FxTestSupport.callOnFx(() -> table.getColumns().get(2));
         FxTestSupport.runOnFx(() -> {
             b.setContent("name,qty\nApple,3\nPear,5\n");

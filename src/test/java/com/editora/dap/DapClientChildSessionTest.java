@@ -1,5 +1,7 @@
 package com.editora.dap;
 
+import java.io.IOException;
+import java.net.InetAddress;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -8,6 +10,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -283,9 +286,9 @@ class DapClientChildSessionTest {
     void anAdapterListeningOnTheIpv6LoopbackIsReached() throws Exception {
         FakeDebugAdapter adapter;
         try {
-            adapter = new FakeDebugAdapter(true, java.net.InetAddress.getByName("::1"));
-        } catch (java.io.IOException noIpv6) {
-            org.junit.jupiter.api.Assumptions.abort("no IPv6 loopback on this machine");
+            adapter = new FakeDebugAdapter(true, InetAddress.getByName("::1"));
+        } catch (IOException noIpv6) {
+            Assumptions.abort("no IPv6 loopback on this machine");
             return;
         }
         try (adapter) {

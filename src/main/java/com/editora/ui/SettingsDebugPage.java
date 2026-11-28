@@ -1,7 +1,16 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
+import javafx.application.Platform;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Hyperlink;
@@ -10,11 +19,22 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
+import com.editora.Os;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
+import com.editora.dap.BrowserLaunch;
+import com.editora.dap.DapManager;
+import com.editora.dap.DapServerRegistry;
+import com.editora.dap.DebugAdapterLocator;
+import com.editora.dap.DebugLanguage;
+import com.editora.dap.DebugLanguages;
+import com.editora.dap.PowerShellLaunch;
+import com.editora.dap.PythonTemplates;
 import com.editora.editor.UiZoom;
+import com.editora.run.DartRun;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
+import com.editora.web.Browsers;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -28,9 +48,9 @@ final class SettingsDebugPage {
 
     private final SettingsWindow w;
     private final ConfigManager config;
-    private final com.editora.dap.DapManager dapManager;
+    private final DapManager dapManager;
 
-    SettingsDebugPage(SettingsWindow w, ConfigManager config, com.editora.dap.DapManager dapManager) {
+    SettingsDebugPage(SettingsWindow w, ConfigManager config, DapManager dapManager) {
         this.w = w;
         this.config = config;
         this.dapManager = dapManager;
@@ -95,16 +115,16 @@ final class SettingsDebugPage {
             w.apply();
         });
         debugPythonTemplatesCombo = new ComboBox<>();
-        debugPythonTemplatesCombo.getItems().setAll(com.editora.dap.PythonTemplates.Mode.values());
+        debugPythonTemplatesCombo.getItems().setAll(PythonTemplates.Mode.values());
         debugPythonTemplatesCombo.setConverter(new StringConverter<>() {
             @Override
-            public String toString(com.editora.dap.PythonTemplates.Mode mode) {
+            public String toString(PythonTemplates.Mode mode) {
                 return mode == null ? "" : tr("settings.debug.pythonTemplates." + mode.setting());
             }
 
             @Override
-            public com.editora.dap.PythonTemplates.Mode fromString(String label) {
-                return com.editora.dap.PythonTemplates.Mode.AUTO;
+            public PythonTemplates.Mode fromString(String label) {
+                return PythonTemplates.Mode.AUTO;
             }
         });
         debugPythonTemplatesCombo.valueProperty().addListener((obs, was, now) -> {
@@ -151,13 +171,11 @@ final class SettingsDebugPage {
         });
         debugBrowserCombo = new ComboBox<>();
         debugBrowserCombo.getItems().add("");
-        debugBrowserCombo.getItems().addAll(com.editora.dap.BrowserLaunch.BROWSER_IDS);
+        debugBrowserCombo.getItems().addAll(BrowserLaunch.BROWSER_IDS);
         debugBrowserCombo.setConverter(new StringConverter<>() {
             @Override
             public String toString(String id) {
-                return id == null
-                        ? ""
-                        : id.isEmpty() ? tr("settings.debug.browser.auto") : com.editora.web.Browsers.knownName(id);
+                return id == null ? "" : id.isEmpty() ? tr("settings.debug.browser.auto") : Browsers.knownName(id);
             }
 
             @Override
@@ -247,7 +265,7 @@ final class SettingsDebugPage {
         });
         debugFlutterDeviceField = new TextField();
         // Blank: this computer's desktop, which the prompt names.
-        debugFlutterDeviceField.setPromptText(com.editora.run.DartRun.device(""));
+        debugFlutterDeviceField.setPromptText(DartRun.device(""));
         w.commitOnEnterOrBlur(
                 debugFlutterDeviceField, () -> config.getSettings().getFlutterDevice(), now -> {
                     config.getSettings().setFlutterDevice(now.strip());
@@ -275,7 +293,7 @@ final class SettingsDebugPage {
             w.webPage.refreshHttpNodeStatus(); // the Web page's Node.js row follows this field
         });
         for (DebugAdapterUi dbg : debugAdapterUis()) {
-            if (dbg.setEnabled() instanceof java.util.function.Consumer<Boolean> setEnabled
+            if (dbg.setEnabled() instanceof Consumer<Boolean> setEnabled
                     && dbg.enableLabelKey() instanceof String labelKey) { // the two are set together
                 CheckBox enable = new CheckBox(tr(labelKey));
                 enable.selectedProperty().addListener((obs, was, now) -> {
@@ -313,7 +331,7 @@ final class SettingsDebugPage {
     private CheckBox debugStepTimingCheck;
     private CheckBox debugPythonSubprocessesCheck;
     /** Python: breakpoints in Django and Jinja templates (Automatic, On, Off). */
-    private ComboBox<com.editora.dap.PythonTemplates.Mode> debugPythonTemplatesCombo;
+    private ComboBox<PythonTemplates.Mode> debugPythonTemplatesCombo;
 
     private TextField debugExceptionTypesField;
     /** C and C++ debugging, on the Rust card: they run on the same CodeLLDB. */
@@ -343,10 +361,10 @@ final class SettingsDebugPage {
     /** The Node.js for Run, Debug, npm scripts and code intelligence (Settings.nodePath; blank = automatic). */
     TextField nodePathField;
     /** Per-language debug-adapter controls, keyed by language id (java/python/javascript). */
-    private final java.util.Map<String, CheckBox> debugEnableChecks = new java.util.LinkedHashMap<>();
+    private final Map<String, CheckBox> debugEnableChecks = new LinkedHashMap<>();
 
-    final java.util.Map<String, TextField> debugCommandFields = new java.util.LinkedHashMap<>();
-    private final java.util.Map<String, ToolStatusRow> debugStatusLabels = new java.util.LinkedHashMap<>();
+    final Map<String, TextField> debugCommandFields = new LinkedHashMap<>();
+    private final Map<String, ToolStatusRow> debugStatusLabels = new LinkedHashMap<>();
 
     /** The Debugging page's line saying Java debugging needs LSP; empty while it is on. */
     private @Nullable Label javaDebugLspNote;
@@ -379,7 +397,7 @@ final class SettingsDebugPage {
                 tr("settings.debug.stepTiming.hint"),
                 "debug step timing elapsed time perftips milliseconds how long continue run");
         SettingsDependents.bind(debugCheck.selectedProperty(), debugStepTimingCheck);
-        // The Python interpreter is on the LSP page, editable with debugging off (Python review 2, C101).
+        // The Python interpreter is on the LSP page, editable with debugging off.
         Hyperlink pythonLink = new Hyperlink(tr("settings.debug.pythonInterpreterLink"));
         pythonLink.setWrapText(true);
         pythonLink.setOnAction(e -> w.sidebar.getSelectionModel().select(Category.LSP));
@@ -481,7 +499,7 @@ final class SettingsDebugPage {
                         "debug gdb path dap c cpp");
             }
             if ("javascript".equals(dbg.id())) {
-                // The one Node.js setting lives on Build Tools, editable with debugging off (review E102).
+                // The one Node.js setting lives on Build Tools, editable with debugging off.
                 Hyperlink nodeLink = new Hyperlink(tr("settings.debug.nodePathLink"));
                 nodeLink.setWrapText(true);
                 nodeLink.setOnAction(e -> w.sidebar.getSelectionModel().select(Category.BUILD_TOOLS));
@@ -495,7 +513,7 @@ final class SettingsDebugPage {
                         "debug browser chrome edge chromium brave vivaldi web page html javascript");
             }
             // Install fetches what this language's support lacks — the adapter included — keyed on the adapter.
-            DebugAdapterSettings.Binding binding = java.util.Objects.requireNonNull(DebugAdapterSettings.of(dbg.id()));
+            DebugAdapterSettings.Binding binding = Objects.requireNonNull(DebugAdapterSettings.of(dbg.id()));
             ToolStatusRow status = new ToolStatusRow(binding.toolId());
             if (!binding.installId().isEmpty()) { // (Dart's comes with its SDK: no Install)
                 status.install(() -> w.installSupport(binding.installId())); // D111
@@ -632,17 +650,17 @@ final class SettingsDebugPage {
             String keywords,
             java.util.function.@Nullable Consumer<Boolean> setEnabled,
             java.util.function.@Nullable BooleanSupplier getEnabled,
-            java.util.function.Consumer<String> setCommand,
-            java.util.function.Supplier<String> getCommand,
-            java.util.function.Consumer<java.util.function.BiConsumer<Boolean, String>> detect) {}
+            Consumer<String> setCommand,
+            Supplier<String> getCommand,
+            Consumer<BiConsumer<Boolean, String>> detect) {}
 
     /**
      * The debug adapters with a card of their own (Java, Python, JavaScript, Go, Rust, C#, Ruby, PHP, Bash, Dart, Lua,
      * Firefox, Elixir), in display
      * order.
      */
-    private java.util.List<DebugAdapterUi> debugAdapterUis() {
-        return java.util.List.of(
+    private List<DebugAdapterUi> debugAdapterUis() {
+        return List.of(
                 new DebugAdapterUi(
                         "java",
                         "settings.debug.java",
@@ -657,13 +675,13 @@ final class SettingsDebugPage {
                         cb -> { // lists the VS Code / mason folders: off the FX thread, like the other probes
                             String configured = config.getSettings().getJavaDebugPluginPath();
                             Thread.ofVirtual().name("settings-java-debug-probe").start(() -> {
-                                String jar = com.editora.dap.DebugAdapterLocator.locate(
-                                                configured, java.nio.file.Path.of(System.getProperty("user.home", "")))
+                                String jar = DebugAdapterLocator.locate(
+                                                configured, Path.of(System.getProperty("user.home", "")))
                                         .map(Object::toString)
                                         .orElse(null);
-                                // A jdtls that ships java-debug has no jar to find (review A7).
+                                // A jdtls that ships java-debug has no jar to find.
                                 boolean served = jar == null && dapManager != null && dapManager.isJavaDebugInstalled();
-                                javafx.application.Platform.runLater(() -> cb.accept(jar != null || served, jar));
+                                Platform.runLater(() -> cb.accept(jar != null || served, jar));
                             });
                         }),
                 new DebugAdapterUi(
@@ -671,7 +689,7 @@ final class SettingsDebugPage {
                         "settings.debug.python",
                         "settings.debug.enablePython",
                         "settings.debug.pythonCommand",
-                        com.editora.dap.DapServerRegistry.DEFAULT_PYTHON_INTERPRETER,
+                        DapServerRegistry.DEFAULT_PYTHON_INTERPRETER,
                         "debug python debugpy interpreter command path found",
                         v -> config.getSettings().setPythonDebugEnabled(v),
                         () -> config.getSettings().isPythonDebugEnabled(),
@@ -682,7 +700,7 @@ final class SettingsDebugPage {
                                 // installed, whether or not switched on; the detail is the interpreter that has it
                                 dapManager.detectPythonInstalled(found -> cb.accept(
                                         found,
-                                        ToolStatusRow.pathOf(com.editora.dap.DapServerRegistry.interpreterArgv(
+                                        ToolStatusRow.pathOf(DapServerRegistry.interpreterArgv(
                                                 "python", config.getSettings().getPythonDebugCommand()))));
                             } else {
                                 cb.accept(false, "");
@@ -701,7 +719,7 @@ final class SettingsDebugPage {
                         () -> config.getSettings().getJsDebugPath(),
                         cb -> {
                             if (dapManager != null) {
-                                // installed, whether or not switched on (review D13): its version and the Node.js
+                                // installed, whether or not switched on: its version and the Node.js
                                 dapManager.detectJsInstalled(js -> cb.accept(
                                         js.server() != null && js.nodeVersion() != null,
                                         ToolStatusRow.jsDebugDetail(js)));
@@ -723,10 +741,8 @@ final class SettingsDebugPage {
                         cb -> { // found, whether or not switched on: the PATH lookup is off the FX thread
                             String configured = config.getSettings().getGoDebugPath();
                             Thread.ofVirtual().name("settings-delve-probe").start(() -> {
-                                String dlv = com.editora.dap.DapManager.locateExternal(
-                                        com.editora.dap.DebugLanguages.GO, configured);
-                                javafx.application.Platform.runLater(
-                                        () -> cb.accept(dlv != null, dlv == null ? "" : dlv));
+                                String dlv = DapManager.locateExternal(DebugLanguages.GO, configured);
+                                Platform.runLater(() -> cb.accept(dlv != null, dlv == null ? "" : dlv));
                             });
                         }),
                 new DebugAdapterUi(
@@ -743,14 +759,12 @@ final class SettingsDebugPage {
                         cb -> { // found, whether or not switched on: it lists folders, off the FX thread
                             String configured = config.getSettings().getRustDebugPath();
                             Thread.ofVirtual().name("settings-codelldb-probe").start(() -> {
-                                String found = com.editora.dap.DapManager.locateExternal(
-                                        com.editora.dap.DebugLanguages.RUST, configured);
-                                javafx.application.Platform.runLater(
-                                        () -> cb.accept(found != null, found == null ? "" : found));
+                                String found = DapManager.locateExternal(DebugLanguages.RUST, configured);
+                                Platform.runLater(() -> cb.accept(found != null, found == null ? "" : found));
                             });
                         }),
                 externalAdapterUi(
-                        com.editora.dap.DebugLanguages.CSHARP,
+                        DebugLanguages.CSHARP,
                         "netcoredbg",
                         "debug c# csharp dotnet .net netcoredbg path found install",
                         v -> config.getSettings().setCsharpDebugEnabled(v),
@@ -758,7 +772,7 @@ final class SettingsDebugPage {
                         v -> config.getSettings().setCsharpDebugPath(v),
                         () -> config.getSettings().getCsharpDebugPath()),
                 externalAdapterUi(
-                        com.editora.dap.DebugLanguages.RUBY,
+                        DebugLanguages.RUBY,
                         "rdbg",
                         "debug ruby rdbg debug gem path found install",
                         v -> config.getSettings().setRubyDebugEnabled(v),
@@ -766,7 +780,7 @@ final class SettingsDebugPage {
                         v -> config.getSettings().setRubyDebugPath(v),
                         () -> config.getSettings().getRubyDebugPath()),
                 externalAdapterUi(
-                        com.editora.dap.DebugLanguages.PHP,
+                        DebugLanguages.PHP,
                         "phpDebug.js",
                         "debug php xdebug php-debug vscode-php-debug node path found install",
                         v -> config.getSettings().setPhpDebugEnabled(v),
@@ -774,7 +788,7 @@ final class SettingsDebugPage {
                         v -> config.getSettings().setPhpDebugPath(v),
                         () -> config.getSettings().getPhpDebugPath()),
                 externalAdapterUi(
-                        com.editora.dap.DebugLanguages.BASH,
+                        DebugLanguages.BASH,
                         "bashDebug.js",
                         "debug bash shell sh bashdb bash-debug vscode-bash-debug node path found install",
                         v -> config.getSettings().setBashDebugEnabled(v),
@@ -782,7 +796,7 @@ final class SettingsDebugPage {
                         v -> config.getSettings().setBashDebugPath(v),
                         () -> config.getSettings().getBashDebugPath()),
                 externalAdapterUi(
-                        com.editora.dap.DebugLanguages.DART,
+                        DebugLanguages.DART,
                         "dart",
                         "debug dart flutter dart debug_adapter sdk path found",
                         v -> config.getSettings().setDartDebugEnabled(v),
@@ -790,7 +804,7 @@ final class SettingsDebugPage {
                         v -> config.getSettings().setDartDebugPath(v),
                         () -> config.getSettings().getDartDebugPath()),
                 externalAdapterUi(
-                        com.editora.dap.DebugLanguages.LUA,
+                        DebugLanguages.LUA,
                         "debugAdapter.js",
                         "debug lua luajit local-lua-debugger lldebugger node path found install",
                         v -> config.getSettings().setLuaDebugEnabled(v),
@@ -798,7 +812,7 @@ final class SettingsDebugPage {
                         v -> config.getSettings().setLuaDebugPath(v),
                         () -> config.getSettings().getLuaDebugPath()),
                 externalAdapterUi(
-                        com.editora.dap.DebugLanguages.FIREFOX,
+                        DebugLanguages.FIREFOX,
                         "adapter.bundle.js",
                         "debug firefox browser vscode-firefox-debug mozilla web node path found install",
                         v -> config.getSettings().setFirefoxDebugEnabled(v),
@@ -806,16 +820,16 @@ final class SettingsDebugPage {
                         v -> config.getSettings().setFirefoxDebugPath(v),
                         () -> config.getSettings().getFirefoxDebugPath()),
                 externalAdapterUi(
-                        com.editora.dap.DebugLanguages.ELIXIR,
-                        com.editora.Os.isWindows() ? "debug_adapter.bat" : "debug_adapter.sh",
+                        DebugLanguages.ELIXIR,
+                        Os.isWindows() ? "debug_adapter.bat" : "debug_adapter.sh",
                         "debug elixir elixirls elixir-ls mix phoenix erlang beam path found install",
                         v -> config.getSettings().setElixirDebugEnabled(v),
                         () -> config.getSettings().isElixirDebugEnabled(),
                         v -> config.getSettings().setElixirDebugPath(v),
                         () -> config.getSettings().getElixirDebugPath()),
                 externalAdapterUi(
-                        com.editora.dap.DebugLanguages.POWERSHELL,
-                        com.editora.dap.PowerShellLaunch.START_SCRIPT,
+                        DebugLanguages.POWERSHELL,
+                        PowerShellLaunch.START_SCRIPT,
                         "debug powershell pwsh ps1 pses editor services path found",
                         v -> config.getSettings().setPowershellDebugEnabled(v),
                         () -> config.getSettings().isPowershellDebugEnabled(),
@@ -828,13 +842,13 @@ final class SettingsDebugPage {
      * {@link com.editora.dap.DapManager#locateExternal}, off the FX thread as it lists folders.
      */
     private DebugAdapterUi externalAdapterUi(
-            com.editora.dap.DebugLanguage language,
+            DebugLanguage language,
             String prompt,
             String keywords,
-            java.util.function.Consumer<Boolean> setEnabled,
-            java.util.function.BooleanSupplier getEnabled,
-            java.util.function.Consumer<String> setPath,
-            java.util.function.Supplier<String> getPath) {
+            Consumer<Boolean> setEnabled,
+            BooleanSupplier getEnabled,
+            Consumer<String> setPath,
+            Supplier<String> getPath) {
         String id = language.id();
         return new DebugAdapterUi(
                 id,
@@ -852,9 +866,8 @@ final class SettingsDebugPage {
                     Thread.ofVirtual()
                             .name("settings-" + id + "-debugger-probe")
                             .start(() -> {
-                                String found = com.editora.dap.DapManager.locateExternal(language, configured);
-                                javafx.application.Platform.runLater(
-                                        () -> cb.accept(found != null, found == null ? "" : found));
+                                String found = DapManager.locateExternal(language, configured);
+                                Platform.runLater(() -> cb.accept(found != null, found == null ? "" : found));
                             });
                 });
     }
@@ -900,7 +913,7 @@ final class SettingsDebugPage {
         debugShowToStringCheck.setSelected(settings.isDebugShowToString());
         debugSuspendAllThreadsCheck.setSelected(settings.isDebugSuspendAllThreads());
         debugPythonSubprocessesCheck.setSelected(settings.isDebugPythonSubprocesses());
-        debugPythonTemplatesCombo.setValue(com.editora.dap.PythonTemplates.Mode.of(settings.getDebugPythonTemplates()));
+        debugPythonTemplatesCombo.setValue(PythonTemplates.Mode.of(settings.getDebugPythonTemplates()));
         debugExceptionTypesField.setText(settings.getDebugExceptionTypes());
         debugCppCheck.setSelected(settings.isCppDebugEnabled());
         debugCppDebuggerCombo.setValue(settings.getCppDebugger());

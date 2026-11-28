@@ -3,8 +3,10 @@ package com.editora.git;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -159,7 +161,7 @@ public final class GitLog {
          * {@code truncated}), {@link #searchedCommits} says how many of the newest commits the search covered,
          * so older matches are not silently missing.
          */
-        public Page keep(java.util.Set<String> hashes) {
+        public Page keep(Set<String> hashes) {
             return keep(hashes, false);
         }
 
@@ -168,7 +170,7 @@ public final class GitLog {
          * short, which also leaves older matches out. The search then got no further than the oldest commit it
          * found, so {@link #searchedCommits} counts the history down to that one, not the whole history read.
          */
-        public Page keep(java.util.Set<String> hashes, boolean foundTruncated) {
+        public Page keep(Set<String> hashes, boolean foundTruncated) {
             List<Entry> kept = new ArrayList<>();
             int oldestFound = -1;
             for (int i = 0; i < entries.size(); i++) {
@@ -246,7 +248,7 @@ public final class GitLog {
      * history ({@link Page#keep}).
      */
     public static List<String> followedPaths(Page page) {
-        java.util.LinkedHashSet<String> paths = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> paths = new LinkedHashSet<>();
         for (Entry entry : page.entries()) {
             GitService.CommitFile file = page.followed().get(entry.hash());
             if (file != null) {

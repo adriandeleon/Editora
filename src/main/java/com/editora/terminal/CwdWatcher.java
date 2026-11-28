@@ -1,7 +1,9 @@
 package com.editora.terminal;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -95,7 +97,7 @@ public final class CwdWatcher implements AutoCloseable {
     }
 
     private void pollProgram(long pid, Consumer<String> onProgramChange) {
-        java.util.List<String> running = RunningProgram.in(pid);
+        List<String> running = RunningProgram.in(pid);
         programs = running;
         String program = running.isEmpty() ? "" : running.get(0);
         if (program.equals(lastProgram)) return;
@@ -107,7 +109,7 @@ public final class CwdWatcher implements AutoCloseable {
      * TEST SEAM — a no-op on the watchers' thread, due two ticks from now: once it has run, a watcher still running
      * would have polled since this call, so a test waits on this instead of a fixed time.
      */
-    static java.util.concurrent.Future<?> afterTwoTicksForTest() {
+    static Future<?> afterTwoTicksForTest() {
         return Pool.INSTANCE.schedule(() -> {}, 2 * INTERVAL_MS, TimeUnit.MILLISECONDS);
     }
 

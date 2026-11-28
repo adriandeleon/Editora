@@ -1,16 +1,24 @@
 package com.editora.config;
 
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+import javafx.application.Platform;
 
 import com.editora.config.migration.ConfigLoadProblem;
 import com.editora.config.migration.ConfigMigrations;
 import com.editora.config.migration.ConfigSchema;
+import com.editora.perf.BlockingSites;
 import com.editora.vfs.Vfs;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -74,8 +82,7 @@ public class ProjectManager {
         }
     }
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(ProjectManager.class.getName());
+    private static final Logger LOG = Logger.getLogger(ProjectManager.class.getName());
 
     private final ObjectMapper json = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
     private final Path configDir;
@@ -97,7 +104,7 @@ public class ProjectManager {
     private @Nullable ConfigWriter writer;
     /** Told of a failed {@link #save()}; the default only logs. */
     private BiConsumer<Path, IOException> onWriteError =
-            (file, e) -> LOG.log(java.util.logging.Level.SEVERE, "Failed to write " + file, e);
+            (file, e) -> LOG.log(Level.SEVERE, "Failed to write " + file, e);
 
     public ProjectManager(Path configDir) {
         this.configDir = configDir;
@@ -119,7 +126,7 @@ public class ProjectManager {
         try {
             sync.loaded(indexFile(), json.writeValueAsBytes(index));
         } catch (IOException e) {
-            LOG.log(java.util.logging.Level.WARNING, "Could not record the loaded projects index", e);
+            LOG.log(Level.WARNING, "Could not record the loaded projects index", e);
         }
     }
 
@@ -129,7 +136,7 @@ public class ProjectManager {
      */
     private boolean newerCopySetAside() {
         String prefix = INDEX_FILE_NAME + ".v";
-        try (java.nio.file.DirectoryStream<Path> copies = Files.newDirectoryStream(configDir, prefix + "*.bak*")) {
+        try (DirectoryStream<Path> copies = Files.newDirectoryStream(configDir, prefix + "*.bak*")) {
             for (Path copy : copies) {
                 String rest = copy.getFileName().toString().substring(prefix.length());
                 int end = rest.indexOf('.');
@@ -172,9 +179,8 @@ public class ProjectManager {
         if (holdingFailedIndex) {
             return false;
         }
-        com.editora.perf.BlockingSites.enter("ProjectManager.openSetIsComplete");
-        try (java.nio.file.DirectoryStream<Path> copies =
-                Files.newDirectoryStream(configDir, INDEX_FILE_NAME + ".*bak*")) {
+        BlockingSites.enter("ProjectManager.openSetIsComplete");
+        try (DirectoryStream<Path> copies = Files.newDirectoryStream(configDir, INDEX_FILE_NAME + ".*bak*")) {
             return !copies.iterator().hasNext();
         } catch (IOException | RuntimeException e) {
             return !Files.isDirectory(configDir); // no config dir: a first run, nothing to sweep anyway
@@ -230,7 +236,7 @@ public class ProjectManager {
         ConfigWriter queue = writer;
         if (queue != null) {
             saveQueued(queue);
-            if (javafx.application.Platform.isFxApplicationThread() || queue.onWriterThread()) {
+            if (Platform.isFxApplicationThread() || queue.onWriterThread()) {
                 return true;
             }
             queue.awaitQueued();
@@ -251,7 +257,7 @@ public class ProjectManager {
      * Counts saves, queued and direct, so a queued write that a later {@link #save} overtook writes nothing:
      * the two run on different threads, and the older bytes must not land after the newer ones.
      */
-    private final java.util.concurrent.atomic.AtomicLong saveGeneration = new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong saveGeneration = new AtomicLong();
 
     /**
      * As {@link #save()}, with the write queued on {@code writer} instead of done here: the index is copied now,
@@ -269,7 +275,7 @@ public class ProjectManager {
             if (generation != saveGeneration.get()) {
                 return ConfigWriter.UNCHANGED; // a newer save already wrote (or will write) the index
             }
-            com.editora.perf.BlockingSites.enter("json " + INDEX_FILE_NAME);
+            BlockingSites.enter("json " + INDEX_FILE_NAME);
             byte[] mine = json.writeValueAsBytes(snapshot);
             Files.createDirectories(configDir);
             return sync.write(file, mine, ConfigSchema.PROJECTS, null) ? null : ConfigWriter.UNCHANGED;
@@ -319,7 +325,7 @@ public class ProjectManager {
      * → {@code ""}). Used to reconcile the persisted set to the live set of open windows. Persist via
      * {@link #save()}.
      */
-    public void setOpenWindows(java.util.Collection<String> keys) {
+    public void setOpenWindows(Collection<String> keys) {
         List<String> list = new ArrayList<>();
         for (String k : keys) {
             String key = k == null ? "" : k;
@@ -366,7 +372,7 @@ public class ProjectManager {
     }
 
     private static void deleteQuietly(Path file) {
-        com.editora.perf.BlockingSites.enter("ProjectManager.delete");
+        BlockingSites.enter("ProjectManager.delete");
         try {
             Files.deleteIfExists(file);
         } catch (IOException ignored) {

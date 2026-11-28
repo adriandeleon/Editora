@@ -1,14 +1,19 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.diff.ConflictParser;
 import com.editora.diff.ThreeWayMerge;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -106,7 +111,7 @@ class MergeViewerPaneFxTest {
     /** A TextArea drops control characters; the resolution must not lose them from untouched lines. */
     @Test
     void applyKeepsControlCharactersOutsideTheEditedLines() throws Exception {
-        var file = com.editora.diff.ConflictParser.parse(java.util.List.of(
+        var file = ConflictParser.parse(List.of(
                 "section one",
                 "\f",
                 "two \u001b[0m esc",
@@ -146,7 +151,7 @@ class MergeViewerPaneFxTest {
     void aFailedComposeTurnsSaveOffUntilTheNextOneSucceeds() throws Exception {
         var merge = ThreeWayMerge.merge("before\nold\nafter\n", "before\nours\nafter\n", "before\ntheirs\nafter\n");
         AtomicReference<String> applied = new AtomicReference<>();
-        java.util.concurrent.atomic.AtomicBoolean fail = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean fail = new AtomicBoolean();
         MergeViewerPane pane = failingPane(merge.file(), applied, fail);
         Stage stage = FxTestSupport.callOnFx(() -> {
             Stage window = new Stage();
@@ -191,7 +196,7 @@ class MergeViewerPaneFxTest {
     void theQuitSavesAHandEditedResultAsShownAfterAFailedCompose() throws Exception {
         var merge = ThreeWayMerge.merge("before\nold\nafter\n", "before\nours\nafter\n", "before\ntheirs\nafter\n");
         AtomicReference<String> applied = new AtomicReference<>();
-        java.util.concurrent.atomic.AtomicBoolean fail = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean fail = new AtomicBoolean();
         MergeViewerPane pane = failingPane(merge.file(), applied, fail);
         Stage stage = FxTestSupport.callOnFx(() -> {
             Stage window = new Stage();
@@ -207,7 +212,7 @@ class MergeViewerPaneFxTest {
             fail.set(false);
             FxTestSupport.runOnFx(() -> result.setText("before\nmine by hand\nafter\n"));
             int[] queued = {0};
-            java.lang.reflect.Field after = MergeViewerPane.class.getDeclaredField("afterComposed");
+            Field after = MergeViewerPane.class.getDeclaredField("afterComposed");
             after.setAccessible(true);
             FxTestSupport.runOnFx(() -> {
                 try {
@@ -230,10 +235,7 @@ class MergeViewerPaneFxTest {
 
     /** A pane whose Result cannot be put together while {@code fail} is set. */
     private static MergeViewerPane failingPane(
-            com.editora.diff.ConflictParser.ConflictFile file,
-            AtomicReference<String> applied,
-            java.util.concurrent.atomic.AtomicBoolean fail)
-            throws Exception {
+            ConflictParser.ConflictFile file, AtomicReference<String> applied, AtomicBoolean fail) throws Exception {
         return FxTestSupport.callOnFx(() -> new MergeViewerPane(
                 "merge",
                 file,
@@ -254,7 +256,7 @@ class MergeViewerPaneFxTest {
     }
 
     private static String statusText(MergeViewerPane pane) throws Exception {
-        javafx.scene.control.Label status = FxTestSupport.field(pane, "status");
+        Label status = FxTestSupport.field(pane, "status");
         return FxTestSupport.callOnFx(status::getText);
     }
 

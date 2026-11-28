@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,11 +14,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
+
+import javafx.application.Platform;
 
 import com.editora.config.ConfigManager;
+import com.editora.config.migration.UserFileVersion;
+import com.editora.perf.BlockingSites;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.jspecify.annotations.Nullable;
@@ -109,7 +119,7 @@ public final class SnippetManager {
             "typescript",
             "maven-pom",
             "xml",
-            // HTML templates get the HTML snippets (HTML review C7)
+            // HTML templates get the HTML snippets
             "html-template",
             "html",
             "handlebars",
@@ -211,12 +221,11 @@ public final class SnippetManager {
      * is set up, so the first Tab or completion normally finds it loaded. Files are read and written outside this
      * object's lock, which is only ever held for what is in memory.
      */
-    private static final java.util.concurrent.ExecutorService FILE_THREAD =
-            java.util.concurrent.Executors.newSingleThreadExecutor(
-                    Thread.ofPlatform().daemon().name("snippet-files").factory());
+    private static final ExecutorService FILE_THREAD = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("snippet-files").factory());
 
     /** Where file work runs (a seam: a test may run it in place). */
-    public java.util.concurrent.Executor fileWork = FILE_THREAD;
+    public Executor fileWork = FILE_THREAD;
 
     /** Counts the cache drops ({@link #reload}, a new source): a load begun before one is not kept. Guarded. */
     private long cacheGeneration;
@@ -343,7 +352,7 @@ public final class SnippetManager {
      * answered from what is loaded meanwhile.
      */
     private void prepare(List<String> langs) {
-        if (javafx.application.Platform.isFxApplicationThread()) {
+        if (Platform.isFxApplicationThread()) {
             warmLanguages(langs);
             return;
         }
@@ -440,12 +449,12 @@ public final class SnippetManager {
 
     /** Runs {@code action} on the FX thread: at once there, else later (no toolkit: here). */
     private static void onFx(Runnable action) {
-        if (javafx.application.Platform.isFxApplicationThread()) {
+        if (Platform.isFxApplicationThread()) {
             action.run();
             return;
         }
         try {
-            javafx.application.Platform.runLater(action);
+            Platform.runLater(action);
         } catch (IllegalStateException noToolkit) {
             action.run();
         }
@@ -516,7 +525,7 @@ public final class SnippetManager {
 
     /** Every language that has snippets to show: the bundled files' plus the user's, {@code global} first. */
     public List<String> languagesWithSnippets() {
-        java.util.TreeSet<String> sorted = new java.util.TreeSet<>(BUNDLED_LANGUAGES);
+        TreeSet<String> sorted = new TreeSet<>(BUNDLED_LANGUAGES);
         sorted.addAll(FALLBACK.keySet());
         sorted.addAll(userSnippetLanguages());
         sorted.remove(GLOBAL);
@@ -683,7 +692,7 @@ public final class SnippetManager {
      * written whole, through Jackson (PLAT-14, Pauta 6.2.0).
      */
     public boolean userFileHasComments(String language) {
-        com.editora.perf.BlockingSites.enter("snippets read " + norm(language));
+        BlockingSites.enter("snippets read " + norm(language));
         Path file = userFile(norm(language));
         try {
             return Files.exists(file) && hasComment(Files.readString(file, StandardCharsets.UTF_8));
@@ -845,7 +854,7 @@ public final class SnippetManager {
     public static final int SCHEMA_VERSION = 1;
 
     private UserSnippetFile readUserDocument(String lang) throws IOException {
-        com.editora.perf.BlockingSites.enter("snippets read " + lang);
+        BlockingSites.enter("snippets read " + lang);
         Path file = userFile(lang);
         if (!Files.exists(file)) {
             return UserSnippetFile.parse("");
@@ -866,19 +875,15 @@ public final class SnippetManager {
 
     /** Writes {@code doc} as {@code lang}'s user file, through Jackson, with the version every file the editor writes carries. */
     private void writeUserDocument(String lang, UserSnippetFile doc) throws IOException {
-        com.editora.perf.BlockingSites.enter("snippets write " + lang);
+        BlockingSites.enter("snippets write " + lang);
         Path file = userFile(lang);
         Files.createDirectories(file.getParent());
-        if (!doc.hasVersion() && doc.get(com.editora.config.migration.UserFileVersion.KEY) == null) {
+        if (!doc.hasVersion() && doc.get(UserFileVersion.KEY) == null) {
             doc.setVersion((long) SCHEMA_VERSION);
         }
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         Files.writeString(tmp, doc.text(), StandardCharsets.UTF_8);
-        Files.move(
-                tmp,
-                file,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         Runnable changed;
         synchronized (this) {
             files.remove(lang);
@@ -938,7 +943,7 @@ public final class SnippetManager {
 
     /** Languages that currently have a user snippet file (the basenames under {@code snippets/}), sorted. */
     public List<String> userSnippetLanguages() {
-        if (javafx.application.Platform.isFxApplicationThread()) {
+        if (Platform.isFxApplicationThread()) {
             List<String> known;
             synchronized (this) {
                 known = userLanguages;
@@ -957,11 +962,11 @@ public final class SnippetManager {
 
     /** Lists the user snippet languages and keeps them for the FX thread. Blocking. */
     private List<String> listUserSnippetLanguages() {
-        com.editora.perf.BlockingSites.enter("snippets list");
+        BlockingSites.enter("snippets list");
         Path dir = config.getConfigDir().resolve("snippets");
         List<String> out = new ArrayList<>();
         if (Files.isDirectory(dir)) {
-            try (java.util.stream.Stream<Path> s = Files.list(dir)) {
+            try (Stream<Path> s = Files.list(dir)) {
                 s.map(p -> p.getFileName().toString())
                         .filter(n -> n.endsWith(".json"))
                         .map(n -> n.substring(0, n.length() - ".json".length()))
@@ -994,7 +999,7 @@ public final class SnippetManager {
      * never under the lock; what is wrong goes to {@code problems}.
      */
     private FileSet readFileSet(String language, List<Path> dirs, Consumer<Problem> problems) {
-        com.editora.perf.BlockingSites.enter("snippets load " + language);
+        BlockingSites.enter("snippets load " + language);
         List<Raw> bundled = new ArrayList<>();
         try (InputStream in = SnippetManager.class.getResourceAsStream("/com/editora/snippets/" + language + ".json")) {
             if (in != null) {
@@ -1043,7 +1048,7 @@ public final class SnippetManager {
             // A newer Editora's file: nothing is loaded from it. The user's own file stays where it is, for
             // that newer Editora, with a copy beside it; a plugin's is only passed over.
             Path copy = file != null && userFileLanguage(file) != null
-                    ? com.editora.config.migration.UserFileVersion.keepCopyOfNewer(file, stored)
+                    ? UserFileVersion.keepCopyOfNewer(file, stored)
                     : null;
             report(
                     problems,
@@ -1233,7 +1238,7 @@ public final class SnippetManager {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < parts.size(); i++) {
                 // a description line that ends in a line break needs no space after it: the second line of a
-                // two-line shell description started with one in the documentation panel (Bash review C15)
+                // two-line shell description started with one in the documentation panel
                 if (i > 0 && !(" ".equals(separator) && sb.length() > 0 && sb.charAt(sb.length() - 1) == '\n')) {
                     sb.append(separator);
                 }

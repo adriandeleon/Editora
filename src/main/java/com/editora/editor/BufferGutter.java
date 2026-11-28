@@ -1,7 +1,15 @@
 package com.editora.editor;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.BiConsumer;
 
+import javafx.scene.text.Font;
+import javafx.scene.text.Text;
+
+import com.editora.config.Bookmark;
+import com.editora.config.Breakpoint;
 import com.editora.editor.EditorBuffer.Split;
 import com.editora.editor.fold.StickyScroll;
 import com.editora.editor.git.BlameInfo;
@@ -42,8 +50,8 @@ final class BufferGutter {
      * per file, where measuring every line was one text layout per line on the FX thread (perf review
      * 2026-11-23 E5).
      */
-    static java.util.Set<String> distinctBlameLabels(java.util.List<BlameInfo> lines) {
-        java.util.Set<String> labels = new java.util.HashSet<>();
+    static Set<String> distinctBlameLabels(List<BlameInfo> lines) {
+        Set<String> labels = new HashSet<>();
         for (BlameInfo bi : lines) {
             if (bi != null && !bi.isEmpty()) {
                 labels.add(bi.author() + "  " + bi.date());
@@ -55,9 +63,9 @@ final class BufferGutter {
      *  (small) gutter font so the column isn't padded for the larger editor font, capped so a runaway long
      *  author can't let it dominate (it ellipsizes instead), plus a little cell padding. Off-scene
      *  {@code Text} layout bounds use the font directly, so this is safe. */
-    double measureBlameColumnWidth(java.util.List<BlameInfo> lines) {
-        javafx.scene.text.Text probe = new javafx.scene.text.Text();
-        probe.setFont(javafx.scene.text.Font.font(b.fontFamily, BLAME_FONT_SIZE));
+    double measureBlameColumnWidth(List<BlameInfo> lines) {
+        Text probe = new Text();
+        probe.setFont(Font.font(b.fontFamily, BLAME_FONT_SIZE));
         double max = 0;
         for (String label : distinctBlameLabels(lines)) {
             probe.setText(label);
@@ -120,7 +128,7 @@ final class BufferGutter {
     void setChangeBars(
             java.util.@Nullable Map<Integer, String> lineClasses, java.util.@Nullable Map<Integer, String> hunkText) {
         // Never tracked in large/huge-file mode. A null answer = the reserved slot appeared or disappeared.
-        java.util.Set<Integer> repaint = b.gitLines.setBars(b.largeFile ? null : lineClasses, hunkText);
+        Set<Integer> repaint = b.gitLines.setBars(b.largeFile ? null : lineClasses, hunkText);
         if (repaint == null) {
             refreshGutter(); // rebuild the factory
         } else {
@@ -129,7 +137,7 @@ final class BufferGutter {
     }
     /** Sets the bookmark add/remove handler ({@code (buffer, line)}) used by the right-click menu item;
      *  the controller adds, or confirms a removal. */
-    void setBookmarkToggleRequest(java.util.function.BiConsumer<EditorBuffer, Integer> handler) {
+    void setBookmarkToggleRequest(BiConsumer<EditorBuffer, Integer> handler) {
         if (handler != null) {
             b.bookmarkToggleRequest = handler;
         }
@@ -159,7 +167,7 @@ final class BufferGutter {
      * {@code true} if a bookmark was re-anchored to its content (the file changed outside the editor),
      * so the caller can persist the corrected indices.
      */
-    boolean applyBookmarks(List<com.editora.config.Bookmark> saved) {
+    boolean applyBookmarks(List<Bookmark> saved) {
         boolean reanchored = b.bookmarks.restore(saved);
         refreshGutter();
         return reanchored;
@@ -172,13 +180,13 @@ final class BufferGutter {
         }
     }
     /** Sets the breakpoint-strip click handler ({@code (buffer, line)}) — the controller persists + re-sends. */
-    void setGutterBreakpointClick(java.util.function.BiConsumer<EditorBuffer, Integer> handler) {
+    void setGutterBreakpointClick(BiConsumer<EditorBuffer, Integer> handler) {
         if (handler != null) {
             b.gutterBreakpointClick = handler;
         }
     }
     /** Sets the breakpoint-strip Shift+click handler ({@code (buffer, line)}) — the controller adds a logpoint. */
-    void setGutterLogpointClick(java.util.function.BiConsumer<EditorBuffer, Integer> handler) {
+    void setGutterLogpointClick(BiConsumer<EditorBuffer, Integer> handler) {
         if (handler != null) {
             b.gutterLogpointClick = handler;
         }
@@ -188,7 +196,7 @@ final class BufferGutter {
      * listener of {@link #setOnBreakpointRemoved} is told which.
      */
     boolean toggleBreakpoint(int line) {
-        com.editora.config.Breakpoint was = b.breakpoints.get(line);
+        Breakpoint was = b.breakpoints.get(line);
         boolean on = b.breakpoints.toggle(line);
         refreshGutterLine(line);
         if (!on && was != null) {
@@ -197,13 +205,12 @@ final class BufferGutter {
         return on;
     }
     /** Told the breakpoint {@link #toggleBreakpoint} removed, as it was (its line is the buffer's view line). */
-    private java.util.function.BiConsumer<EditorBuffer, com.editora.config.Breakpoint> breakpointRemoved =
-            (buffer, breakpoint) -> {};
+    private BiConsumer<EditorBuffer, Breakpoint> breakpointRemoved = (buffer, breakpoint) -> {};
     /**
      * Sets who is told when {@link #toggleBreakpoint} removes a breakpoint (the controller records how to put back one
      * that carried a condition). {@link #dropBreakpoint} tells nobody.
      */
-    void setOnBreakpointRemoved(java.util.function.BiConsumer<EditorBuffer, com.editora.config.Breakpoint> listener) {
+    void setOnBreakpointRemoved(BiConsumer<EditorBuffer, Breakpoint> listener) {
         breakpointRemoved = listener == null ? (buffer, breakpoint) -> {} : listener;
     }
     /**
@@ -219,7 +226,7 @@ final class BufferGutter {
      * Puts {@code breakpoint} back on its (view) line as it is, condition and all. False, changing nothing, when the
      * line is past the end of the text or has a breakpoint now.
      */
-    boolean restoreBreakpoint(com.editora.config.Breakpoint breakpoint) {
+    boolean restoreBreakpoint(Breakpoint breakpoint) {
         int line = breakpoint.line();
         if (line < 0 || line >= b.area.getParagraphs().size() || b.breakpoints.isBreakpoint(line)) {
             return false;
@@ -229,14 +236,14 @@ final class BufferGutter {
         return true;
     }
     /** Replaces this buffer's breakpoints from persisted state; returns whether any was re-anchored. */
-    boolean applyBreakpoints(List<com.editora.config.Breakpoint> saved) {
+    boolean applyBreakpoints(List<Breakpoint> saved) {
         boolean reanchored = b.breakpoints.restore(saved);
         refreshGutter();
         return reanchored;
     }
     /**
      * Marks {@code line} as the current execution point (a distinct background and a gutter arrow), puts the
-     * caret there and scrolls it into view clear of the sticky-scroll headers (review B6). Clears any previous mark.
+     * caret there and scrolls it into view clear of the sticky-scroll headers. Clears any previous mark.
      */
     void setExecutionLine(int line) {
         if (b.executionLine.set(b.area, b.folds, line, () -> b.lineHighlightColor, this::refreshGutterLine)) {
@@ -258,7 +265,7 @@ final class BufferGutter {
     }
     /** Sets the blame-annotation click handler ({@code (buffer, line)}) — the controller shows that
      *  line's commit. */
-    void setGutterBlameClick(java.util.function.BiConsumer<EditorBuffer, Integer> handler) {
+    void setGutterBlameClick(BiConsumer<EditorBuffer, Integer> handler) {
         if (handler != null) {
             b.gutterBlameClick = handler;
         }

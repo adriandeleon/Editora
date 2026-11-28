@@ -1,13 +1,16 @@
 package com.editora.dap;
 
 import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -179,7 +182,7 @@ class LocalProcessesTest {
         assertTrue(encoded.matches("[A-Za-z0-9+/=]+"), "nothing for the Windows launcher to quote");
         assertEquals(
                 LocalProcesses.WINDOWS_LIST,
-                new String(java.util.Base64.getDecoder().decode(encoded), java.nio.charset.StandardCharsets.UTF_16LE));
+                new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_16LE));
     }
 
     @Test
@@ -213,7 +216,7 @@ class LocalProcessesTest {
         try {
             // Another process starting up: nothing in this JVM says when it is listening, so the scan is repeated.
             LocalProcesses.Target[] seen = new LocalProcesses.Target[1];
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> {
                         for (LocalProcesses.Target t : LocalProcesses.scan()) {
                             if (t.pid() == p.pid()) {

@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 
 import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
@@ -239,7 +240,7 @@ class MarkdownAnchorLinkFxTest {
                     return b != null && workflows.loadingBuffers.isEmpty() && !b.isLoading();
                 },
                 "the load of " + file,
-                java.time.Duration.ofSeconds(15));
+                Duration.ofSeconds(15));
         settle();
     }
 

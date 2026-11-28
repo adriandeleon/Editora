@@ -14,6 +14,8 @@ import com.editora.config.ConfigManager;
 import com.editora.config.SharedConfig;
 import com.editora.i18n.Messages;
 import com.editora.perf.BlockingSites;
+import com.editora.process.ProcessRegistry;
+import com.editora.ui.DebugLog;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -45,8 +47,8 @@ class AppFallbackBootstrapFxTest {
     void restore() {
         BlockingSites.listenForTest(null);
         Messages.init("en");
-        com.editora.ui.DebugLog.detachFileForTest();
-        com.editora.process.ProcessRegistry.setLedgerFile(null);
+        DebugLog.detachFileForTest();
+        ProcessRegistry.setLedgerFile(null);
     }
 
     private App.Bootstrap fallback(Path dir) throws Exception {

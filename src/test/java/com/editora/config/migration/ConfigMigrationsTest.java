@@ -2,7 +2,15 @@ package com.editora.config.migration;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.IntFunction;
 
+import com.editora.ai.AiProvider;
+import com.editora.config.PluginStore;
+import com.editora.config.Settings;
+import com.editora.git.GitPullMode;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -22,11 +30,11 @@ class ConfigMigrationsTest {
 
     /**
      * v151→152: the path a pre-pin XML install wrote into the command is blanked (blank runs that same copy), so it
-     * stops counting as a modified setting; a command of the user's own is kept (XML/pom review 2, A7).
+     * stops counting as a modified setting; a command of the user's own is kept.
      */
     @Test
     void aPrePinXmlCommandIsBlankedAndAnyOtherKept() throws Exception {
-        for (String stale : java.util.List.of(
+        for (String stale : List.of(
                 "/home/u/.editora/plugins/lsp/xml/lemminx-linux-x86_64",
                 "\"/home/u/my files/.editora/plugins/lsp/xml/lemminx-osx-aarch_64\"",
                 "'/home/u/.editora/plugins/lsp/xml/lemminx-linux-x86_64'",
@@ -36,12 +44,12 @@ class ConfigMigrationsTest {
             ObjectNode out = ConfigMigrations.upgrade(ConfigSchema.SETTINGS, in, mapper);
             assertEquals("", out.get("xmlLspCommand").asText(), stale);
         }
-        for (String own : java.util.List.of(
+        for (String own : List.of(
                 "/opt/lemminx/lemminx-linux-x86_64 --log",
                 "/usr/local/bin/lemminx",
                 "java -cp \"/x/*\" Main",
                 "",
-                // the user's own argument after Editora's pre-pin copy is theirs to keep (XML/pom review 3, A25)
+                // the user's own argument after Editora's pre-pin copy is theirs to keep
                 "/home/u/.editora/plugins/lsp/xml/lemminx-linux-x86_64 -Xmx512m",
                 "\"/home/u/my files/.editora/plugins/lsp/xml/lemminx-linux-x86_64\" -Xmx512m",
                 "/home/u/.editora/plugins/lsp/xml/lemminx-linux-x86_64 \"-Dx=a b\"")) {
@@ -73,7 +81,7 @@ class ConfigMigrationsTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): the update check ran on a fresh install's first launch, before it could be
+     * Regression: the update check ran on a fresh install's first launch, before it could be
      * turned off; a fresh install is now asked first. An existing file has checked all along and is not asked.
      */
     @Test
@@ -92,7 +100,7 @@ class ConfigMigrationsTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): an MCP agent's edits applied unasked by default, and every settings file
+     * Regression: an MCP agent's edits applied unasked by default, and every settings file
      * stores the old default, so v190→191 turns asking on for an existing install too.
      */
     @Test
@@ -190,9 +198,9 @@ class ConfigMigrationsTest {
                 "later",
                 ConfigMigrations.splitCodexModel(out).get("aiModelCodex").asText(),
                 "safe to repeat");
-        com.editora.config.Settings s = mapper.treeToValue(out, com.editora.config.Settings.class);
-        s.setAiModelFor(com.editora.ai.AiProvider.ANTHROPIC, "claude-x");
-        assertEquals("later", s.getAiModelFor(com.editora.ai.AiProvider.CODEX), "no sharing any more");
+        Settings s = mapper.treeToValue(out, Settings.class);
+        s.setAiModelFor(AiProvider.ANTHROPIC, "claude-x");
+        assertEquals("later", s.getAiModelFor(AiProvider.CODEX), "no sharing any more");
     }
 
     @Test
@@ -210,7 +218,7 @@ class ConfigMigrationsTest {
     @Test
     void applyStepsRunsEachStepInOrder() {
         // v1 → v4 chain; each step appends its target version to a "trace" array.
-        java.util.function.IntFunction<Migration> stepFor = v -> input -> {
+        IntFunction<Migration> stepFor = v -> input -> {
             ObjectNode o = (ObjectNode) input;
             ArrayNode trace = o.has("trace") ? (ArrayNode) o.get("trace") : o.putArray("trace");
             trace.add(v + 1);
@@ -311,7 +319,7 @@ class ConfigMigrationsTest {
 
         ObjectNode out = (ObjectNode) ConfigMigrations.growTodoDefaultKeywords(settings);
         ArrayNode result = (ArrayNode) out.get("todoPatterns");
-        java.util.List<String> names = new java.util.ArrayList<>();
+        List<String> names = new ArrayList<>();
         result.forEach(n -> names.add(n.get("name").asText()));
 
         assertTrue(names.contains("MINE"), "a custom keyword is untouched");
@@ -413,9 +421,7 @@ class ConfigMigrationsTest {
         ObjectNode out = ConfigMigrations.upgrade(ConfigSchema.SETTINGS, stored, mapper);
         assertTrue(out.get("projectSupport").asBoolean(), "existing installs get Projects");
         assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                out.get("schemaVersion").asInt(),
-                "and are stamped to the current schema");
+                Settings.SCHEMA_VERSION, out.get("schemaVersion").asInt(), "and are stamped to the current schema");
         assertEquals(4, out.get("tabSize").asInt());
     }
 
@@ -470,9 +476,9 @@ class ConfigMigrationsTest {
 
     // ---- v100→101: Recent moved from the toolbar's fixed tail into the customizable cluster -----------
 
-    private java.util.List<String> layoutAfterMigration(String json) throws Exception {
+    private List<String> layoutAfterMigration(String json) throws Exception {
         ObjectNode out = (ObjectNode) ConfigMigrations.restoreRecentToToolbarLayout(mapper.readTree(json));
-        java.util.List<String> l = new java.util.ArrayList<>();
+        List<String> l = new ArrayList<>();
         out.path("toolbarLayout").forEach(n -> l.add(n.asText()));
         return l;
     }
@@ -480,7 +486,7 @@ class ConfigMigrationsTest {
     @Test
     void restoreRecentInsertsItAfterSaveAsInACustomizedLayout() throws Exception {
         assertEquals(
-                java.util.List.of("file.new", "file.save", "file.saveAs", "toolbar.recent", "|", "edit.undo"),
+                List.of("file.new", "file.save", "file.saveAs", "toolbar.recent", "|", "edit.undo"),
                 layoutAfterMigration(
                         "{\"toolbarLayout\":[\"file.new\",\"file.save\",\"file.saveAs\",\"|\",\"edit.undo\"]}"),
                 "a saved layout is used verbatim, so Recent has to be put back where the default puts it");
@@ -489,7 +495,7 @@ class ConfigMigrationsTest {
     @Test
     void restoreRecentAppendsWhenTheUserRemovedSaveAs() throws Exception {
         assertEquals(
-                java.util.List.of("file.new", "|", "edit.undo", "toolbar.recent"),
+                List.of("file.new", "|", "edit.undo", "toolbar.recent"),
                 layoutAfterMigration("{\"toolbarLayout\":[\"file.new\",\"|\",\"edit.undo\"]}"),
                 "no anchor to insert after, but the button must still be reachable");
     }
@@ -501,7 +507,7 @@ class ConfigMigrationsTest {
         assertTrue(layoutAfterMigration("{\"toolbarLayout\":[]}").isEmpty());
         // Idempotent, and it never MOVES a Recent the user has already placed somewhere of their own.
         assertEquals(
-                java.util.List.of("toolbar.recent", "file.saveAs"),
+                List.of("toolbar.recent", "file.saveAs"),
                 layoutAfterMigration("{\"toolbarLayout\":[\"toolbar.recent\",\"file.saveAs\"]}"));
     }
 
@@ -525,7 +531,7 @@ class ConfigMigrationsTest {
      */
     @Test
     void aCurrentShapeFileWithoutAMarkerIsNotMigratedFromTheBaseline() throws Exception {
-        ObjectNode current = mapper.valueToTree(new com.editora.config.Settings());
+        ObjectNode current = mapper.valueToTree(new Settings());
         current.remove("schemaVersion");
         current.put("projectSupport", false); // Projects deliberately turned off
         current.putArray("toolbarLayout").add("file.new").add("file.saveAs"); // Recent deliberately removed
@@ -563,19 +569,17 @@ class ConfigMigrationsTest {
             assertEquals(master, out.get("spellCheck").asBoolean(), "the global on/off choice is kept");
             assertEquals("es_MX", out.get("spellLanguage").asText());
             assertFalse(out.has("spellDisabledLanguages"), "left to the default");
-            com.editora.config.Settings loaded = mapper.treeToValue(out, com.editora.config.Settings.class);
+            Settings loaded = mapper.treeToValue(out, Settings.class);
             assertEquals(master, loaded.isSpellCheck());
-            assertEquals(
-                    com.editora.config.Settings.DEFAULT_SPELL_DISABLED_LANGUAGES, loaded.getSpellDisabledLanguages());
+            assertEquals(Settings.DEFAULT_SPELL_DISABLED_LANGUAGES, loaded.getSpellDisabledLanguages());
             assertTrue(loaded.getSpellDisabledLanguages().contains("json"));
             assertFalse(loaded.getSpellDisabledLanguages().contains("markdown"));
         }
         // A list the user has edited (JSON turned back on, Java turned off) round-trips as written.
         JsonNode chosen = mapper.readTree("{\"schemaVersion\":113,\"spellDisabledLanguages\":[\"yaml\",\"java\"]}");
-        com.editora.config.Settings kept = mapper.treeToValue(
-                ConfigMigrations.upgrade(ConfigSchema.SETTINGS, chosen.deepCopy(), mapper),
-                com.editora.config.Settings.class);
-        assertEquals(java.util.List.of("yaml", "java"), kept.getSpellDisabledLanguages());
+        Settings kept = mapper.treeToValue(
+                ConfigMigrations.upgrade(ConfigSchema.SETTINGS, chosen.deepCopy(), mapper), Settings.class);
+        assertEquals(List.of("yaml", "java"), kept.getSpellDisabledLanguages());
     }
 
     /** v127→128: httpInlineResults is new and on — results show after the request lines; nothing else moves. */
@@ -586,19 +590,16 @@ class ConfigMigrationsTest {
 
         ObjectNode out = ConfigMigrations.upgrade(ConfigSchema.SETTINGS, v127.deepCopy(), mapper);
 
-        assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                out.get("schemaVersion").asInt());
+        assertEquals(Settings.SCHEMA_VERSION, out.get("schemaVersion").asInt());
         assertFalse(out.has("httpInlineResults"), "left to the default");
-        com.editora.config.Settings loaded = mapper.treeToValue(out, com.editora.config.Settings.class);
+        Settings loaded = mapper.treeToValue(out, Settings.class);
         assertTrue(loaded.isHttpInlineResults(), "on for everyone, as nobody had a choice yet");
         assertFalse(loaded.isHttpClientSupport(), "the other HTTP choices are kept");
         assertFalse(loaded.isHttpScriptsEnabled());
         assertEquals(15, loaded.getFontSize());
         JsonNode chosen = mapper.readTree("{\"schemaVersion\":128,\"httpInlineResults\":false}");
         assertFalse(mapper.treeToValue(
-                        ConfigMigrations.upgrade(ConfigSchema.SETTINGS, chosen.deepCopy(), mapper),
-                        com.editora.config.Settings.class)
+                        ConfigMigrations.upgrade(ConfigSchema.SETTINGS, chosen.deepCopy(), mapper), Settings.class)
                 .isHttpInlineResults());
     }
 
@@ -612,9 +613,9 @@ class ConfigMigrationsTest {
         assertEquals(15, out.get("fontSize").asInt());
         assertFalse(out.has("remoteExecution"), "left to the default");
         // On since v122 (see remoteExecutionIsTurnedOnOnce…); each host is still asked first.
-        assertTrue(mapper.treeToValue(out, com.editora.config.Settings.class).isRemoteExecution());
+        assertTrue(mapper.treeToValue(out, Settings.class).isRemoteExecution());
         JsonNode chosen = mapper.readTree("{\"schemaVersion\":120,\"remoteExecution\":true}");
-        assertTrue(mapper.treeToValue(chosen, com.editora.config.Settings.class).isRemoteExecution());
+        assertTrue(mapper.treeToValue(chosen, Settings.class).isRemoteExecution());
     }
 
     /** v113→114: snippetTabExpansion is new — Tab expanded triggers for everyone before, and still does. */
@@ -622,17 +623,14 @@ class ConfigMigrationsTest {
     void theSnippetTabExpansionSettingArrivesOnWithoutTouchingAnythingElse() throws Exception {
         JsonNode v112 = mapper.readTree("{\"schemaVersion\":112,\"autocompleteSnippets\":false}");
         ObjectNode out = ConfigMigrations.upgrade(ConfigSchema.SETTINGS, v112.deepCopy(), mapper);
-        assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                out.get("schemaVersion").asInt());
+        assertEquals(Settings.SCHEMA_VERSION, out.get("schemaVersion").asInt());
         assertFalse(out.get("autocompleteSnippets").asBoolean(), "the popup switch is a different setting");
         assertFalse(out.has("snippetTabExpansion"), "left to the default");
-        com.editora.config.Settings loaded = mapper.treeToValue(out, com.editora.config.Settings.class);
+        Settings loaded = mapper.treeToValue(out, Settings.class);
         assertTrue(loaded.isSnippetTabExpansion(), "on for everyone who never chose");
 
         JsonNode chosen = mapper.readTree("{\"schemaVersion\":114,\"snippetTabExpansion\":false}");
-        assertFalse(
-                mapper.treeToValue(chosen, com.editora.config.Settings.class).isSnippetTabExpansion());
+        assertFalse(mapper.treeToValue(chosen, Settings.class).isSnippetTabExpansion());
     }
 
     /** v111→112: crashRecovery is new — nothing else in the file changes, and it starts on. */
@@ -645,12 +643,11 @@ class ConfigMigrationsTest {
         assertFalse(out.get("localHistory").asBoolean());
         assertEquals("afterDelay", out.get("autoSave").asText());
         assertFalse(out.has("crashRecovery"), "left to the default");
-        com.editora.config.Settings loaded = mapper.treeToValue(out, com.editora.config.Settings.class);
+        Settings loaded = mapper.treeToValue(out, Settings.class);
         assertTrue(loaded.isCrashRecovery(), "on for everyone who never chose");
 
         JsonNode chosen = mapper.readTree("{\"schemaVersion\":112,\"crashRecovery\":false}");
-        assertFalse(
-                mapper.treeToValue(chosen, com.editora.config.Settings.class).isCrashRecovery());
+        assertFalse(mapper.treeToValue(chosen, Settings.class).isCrashRecovery());
     }
 
     /** v110→111: the automatic fetch is new — and off: nobody's editor starts talking to a remote on upgrade. */
@@ -658,25 +655,22 @@ class ConfigMigrationsTest {
     void theAutomaticFetchArrivesSwitchedOffForExistingUsers() throws Exception {
         JsonNode v110 = mapper.readTree("{\"schemaVersion\":110,\"gitSupport\":true,\"gitPullMode\":\"rebase\"}");
         ObjectNode out = ConfigMigrations.upgrade(ConfigSchema.SETTINGS, v110.deepCopy(), mapper);
-        assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                out.get("schemaVersion").asInt(),
-                "stamped current");
+        assertEquals(Settings.SCHEMA_VERSION, out.get("schemaVersion").asInt(), "stamped current");
         assertEquals("rebase", out.get("gitPullMode").asText(), "nothing else changes");
         assertFalse(out.has("gitAutoFetch"), "left to the default");
-        com.editora.config.Settings loaded = mapper.treeToValue(out, com.editora.config.Settings.class);
+        Settings loaded = mapper.treeToValue(out, Settings.class);
         assertFalse(loaded.isGitAutoFetch(), "off unless the user switches it on");
         assertEquals(10, loaded.getGitAutoFetchMinutes());
 
         JsonNode chosen = mapper.readTree("{\"schemaVersion\":111,\"gitAutoFetch\":true,\"gitAutoFetchMinutes\":3}");
-        com.editora.config.Settings kept = mapper.treeToValue(chosen, com.editora.config.Settings.class);
+        Settings kept = mapper.treeToValue(chosen, Settings.class);
         assertTrue(kept.isGitAutoFetch());
         assertEquals(3, kept.getGitAutoFetchMinutes());
         // A hand-edited zero or a huge value is clamped rather than fetching in a tight loop.
         kept.setGitAutoFetchMinutes(0);
         assertEquals(1, kept.getGitAutoFetchMinutes());
         kept.setGitAutoFetchMinutes(1_000_000);
-        assertEquals(com.editora.config.Settings.MAX_GIT_AUTO_FETCH_MINUTES, kept.getGitAutoFetchMinutes());
+        assertEquals(Settings.MAX_GIT_AUTO_FETCH_MINUTES, kept.getGitAutoFetchMinutes());
     }
 
     /** v109→110: gitPullMode is new — an existing user's pull stays fast-forward only. */
@@ -684,22 +678,17 @@ class ConfigMigrationsTest {
     void thePullModeSettingArrivesAsFastForwardOnlyForExistingUsers() throws Exception {
         JsonNode v109 = mapper.readTree("{\"schemaVersion\":109,\"gitSupport\":true,\"gitPath\":\"/opt/git\"}");
         ObjectNode out = ConfigMigrations.upgrade(ConfigSchema.SETTINGS, v109.deepCopy(), mapper);
-        assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                out.get("schemaVersion").asInt(),
-                "stamped current");
+        assertEquals(Settings.SCHEMA_VERSION, out.get("schemaVersion").asInt(), "stamped current");
         assertEquals("/opt/git", out.get("gitPath").asText(), "nothing else changes");
         assertFalse(out.has("gitPullMode"), "left to the default");
-        com.editora.config.Settings loaded = mapper.treeToValue(out, com.editora.config.Settings.class);
+        Settings loaded = mapper.treeToValue(out, Settings.class);
         assertEquals("ff-only", loaded.getGitPullMode(), "what pull did before the setting existed");
-        assertEquals(com.editora.git.GitPullMode.FF_ONLY, com.editora.git.GitPullMode.of(loaded.getGitPullMode()));
+        assertEquals(GitPullMode.FF_ONLY, GitPullMode.of(loaded.getGitPullMode()));
 
         JsonNode chosen = mapper.readTree("{\"schemaVersion\":110,\"gitPullMode\":\"rebase\"}");
-        assertEquals(
-                "rebase",
-                mapper.treeToValue(chosen, com.editora.config.Settings.class).getGitPullMode());
+        assertEquals("rebase", mapper.treeToValue(chosen, Settings.class).getGitPullMode());
         // A hand-edited blank or null does not leave the field unusable.
-        com.editora.config.Settings blank = new com.editora.config.Settings();
+        Settings blank = new Settings();
         blank.setGitPullMode(" ");
         assertEquals("ff-only", blank.getGitPullMode());
         blank.setGitPullMode(null);
@@ -711,15 +700,13 @@ class ConfigMigrationsTest {
     void theCodeLensSettingArrivesOffWithoutTouchingAnythingElse() throws Exception {
         JsonNode v108 = mapper.readTree("{\"schemaVersion\":108,\"inlayHints\":true,\"lspEnabled\":true}");
         ObjectNode out = ConfigMigrations.upgrade(ConfigSchema.SETTINGS, v108.deepCopy(), mapper);
-        assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                out.get("schemaVersion").asInt());
+        assertEquals(Settings.SCHEMA_VERSION, out.get("schemaVersion").asInt());
         assertTrue(out.get("inlayHints").asBoolean());
         assertFalse(out.has("codeLens"), "left to the default");
-        assertFalse(mapper.treeToValue(out, com.editora.config.Settings.class).isCodeLens());
+        assertFalse(mapper.treeToValue(out, Settings.class).isCodeLens());
 
         JsonNode chosen = mapper.readTree("{\"schemaVersion\":109,\"codeLens\":true}");
-        assertTrue(mapper.treeToValue(chosen, com.editora.config.Settings.class).isCodeLens());
+        assertTrue(mapper.treeToValue(chosen, Settings.class).isCodeLens());
     }
 
     /** v107→108: debugProgramConsole is new — nothing else in the file changes, and it starts at its default. */
@@ -727,19 +714,15 @@ class ConfigMigrationsTest {
     void theProgramConsoleSettingArrivesWithoutTouchingAnythingElse() throws Exception {
         JsonNode v107 = mapper.readTree("{\"schemaVersion\":107,\"debugSupport\":true,\"javaDebugPluginPath\":\"/x\"}");
         ObjectNode out = ConfigMigrations.upgrade(ConfigSchema.SETTINGS, v107.deepCopy(), mapper);
-        assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                out.get("schemaVersion").asInt(),
-                "stamped current");
+        assertEquals(Settings.SCHEMA_VERSION, out.get("schemaVersion").asInt(), "stamped current");
         assertTrue(out.get("debugSupport").asBoolean());
         assertEquals("/x", out.get("javaDebugPluginPath").asText());
         assertFalse(out.has("debugProgramConsole"), "left to the default");
-        com.editora.config.Settings loaded = mapper.treeToValue(out, com.editora.config.Settings.class);
+        Settings loaded = mapper.treeToValue(out, Settings.class);
         assertTrue(loaded.isDebugProgramConsole(), "on for everyone who never chose");
 
         JsonNode chosen = mapper.readTree("{\"schemaVersion\":108,\"debugProgramConsole\":false}");
-        assertFalse(
-                mapper.treeToValue(chosen, com.editora.config.Settings.class).isDebugProgramConsole());
+        assertFalse(mapper.treeToValue(chosen, Settings.class).isDebugProgramConsole());
     }
 
     /** v106→107: a built-in URL frozen into the file goes back to blank; a URL the user chose is kept. */
@@ -749,9 +732,7 @@ class ConfigMigrationsTest {
                 + "\"pluginRegistryUrl\":\" " + ConfigMigrations.FROZEN_PLUGIN_REGISTRY + "\","
                 + "\"mavenArchetypeCatalogUrl\":\"" + ConfigMigrations.FROZEN_MAVEN_ARCHETYPE_CATALOG + "\"}");
         ObjectNode out = ConfigMigrations.upgrade(ConfigSchema.SETTINGS, frozen, mapper);
-        assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                out.get("schemaVersion").asInt());
+        assertEquals(Settings.SCHEMA_VERSION, out.get("schemaVersion").asInt());
         assertEquals("", out.get("pluginRegistryUrl").asText());
         assertEquals("", out.get("mavenArchetypeCatalogUrl").asText());
 
@@ -794,11 +775,9 @@ class ConfigMigrationsTest {
                 mapper.readTree("{\"cua\":{\"find.show\":[\"f3\",\"f8\"],\"file.save\":[\"C-s\",\"C-k\"]}}"),
                 out.get("keyBindings"));
         assertEquals(mapper.createObjectNode(), out.get("keyBindingsMacOnly"));
-        com.editora.config.Settings loaded = mapper.treeToValue(out, com.editora.config.Settings.class);
-        assertEquals(
-                java.util.List.of("f3", "f8"),
-                loaded.getKeyBindings().get("cua").get("find.show"));
-        assertEquals(java.util.Set.of("cua"), loaded.getKeyBindings().keySet(), "the other keymaps have none yet");
+        Settings loaded = mapper.treeToValue(out, Settings.class);
+        assertEquals(List.of("f3", "f8"), loaded.getKeyBindings().get("cua").get("find.show"));
+        assertEquals(Set.of("cua"), loaded.getKeyBindings().keySet(), "the other keymaps have none yet");
     }
 
     /**
@@ -826,10 +805,7 @@ class ConfigMigrationsTest {
 
         ObjectNode out = ConfigMigrations.upgrade(ConfigSchema.SETTINGS, stored, mapper);
 
-        assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                out.get("schemaVersion").asInt(),
-                "upgraded to the current version");
+        assertEquals(Settings.SCHEMA_VERSION, out.get("schemaVersion").asInt(), "upgraded to the current version");
         assertEquals(mapper.readTree("""
                 {
                   "emacs" : { "file.save" : [ "C-x s" ] },
@@ -843,19 +819,15 @@ class ConfigMigrationsTest {
                   "vscode" : { "edit.paste" : [ "C-Cmd-v" ] }
                 }
                 """), out.get("keyBindingsMacOnly"));
-        for (String gone :
-                java.util.List.of("keybindings", "keybindingsMac", "keymapKeybindings", "keymapKeybindingsMac")) {
+        for (String gone : List.of("keybindings", "keybindingsMac", "keymapKeybindings", "keymapKeybindingsMac")) {
             assertFalse(out.has(gone), gone);
         }
         assertEquals("vscode", out.get("keymap").asText());
         assertEquals(17, out.get("fontSize").asInt(), "nothing else changes");
-        com.editora.config.Settings loaded = mapper.treeToValue(out, com.editora.config.Settings.class);
+        Settings loaded = mapper.treeToValue(out, Settings.class);
+        assertEquals(List.of("C-M-S-f11"), loaded.getKeyBindings().get("vscode").get("file.save"));
         assertEquals(
-                java.util.List.of("C-M-S-f11"),
-                loaded.getKeyBindings().get("vscode").get("file.save"));
-        assertEquals(
-                java.util.List.of("C-Cmd-v"),
-                loaded.getKeyBindingsMacOnly().get("vscode").get("edit.paste"));
+                List.of("C-Cmd-v"), loaded.getKeyBindingsMacOnly().get("vscode").get("edit.paste"));
     }
 
     @Test
@@ -895,7 +867,7 @@ class ConfigMigrationsTest {
 
     @Test
     void keyBindingsByCommandLeavesAFileWithoutTheOldKeysAsItIs() throws Exception {
-        for (String json : java.util.List.of(
+        for (String json : List.of(
                 "{\"schemaVersion\":170,\"keymap\":\"cua\",\"fontSize\":17}",
                 "{\"keymap\":\"cua\",\"keyBindings\":{\"cua\":{\"find.show\":[\"f8\"]}},\"keyBindingsMacOnly\":{}}",
                 "[]")) {
@@ -1006,10 +978,7 @@ class ConfigMigrationsTest {
                     ConfigSchema.SETTINGS,
                     mapper.readTree("{\"schemaVersion\":117,\"wordWrap\":" + wrap + "}"),
                     mapper);
-            assertEquals(
-                    com.editora.config.Settings.SCHEMA_VERSION,
-                    up.get("schemaVersion").asInt(),
-                    "the step is registered");
+            assertEquals(Settings.SCHEMA_VERSION, up.get("schemaVersion").asInt(), "the step is registered");
             assertEquals(wrap, up.get("wordWrap").asBoolean(), "the stored switch is kept; it now means code");
             // Absent means wrapped prose, remote images on, "assets", levels 1–6: the new defaults.
             for (String key : new String[] {
@@ -1061,7 +1030,7 @@ class ConfigMigrationsTest {
         ObjectNode up = ConfigMigrations.upgrade(
                 ConfigSchema.SETTINGS, mapper.readTree("{\"schemaVersion\":121,\"remoteExecution\":false}"), mapper);
         assertTrue(up.get("remoteExecution").asBoolean());
-        assertTrue(new com.editora.config.Settings().isRemoteExecution(), "on for a new install too");
+        assertTrue(new Settings().isRemoteExecution(), "on for a new install too");
     }
 
     /** Pauta WIN-03: the menu bar in the title bar is the default, for a new install and an existing one. */
@@ -1082,7 +1051,7 @@ class ConfigMigrationsTest {
         ObjectNode current = ConfigMigrations.upgrade(
                 ConfigSchema.SETTINGS, mapper.readTree("{\"schemaVersion\":179,\"extendedWindow\":false}"), mapper);
         assertFalse(current.get("extendedWindow").asBoolean(), "turned off after the move, it stays off");
-        assertTrue(new com.editora.config.Settings().isExtendedWindow(), "on for a new install too");
+        assertTrue(new Settings().isExtendedWindow(), "on for a new install too");
     }
 
     @Test
@@ -1091,11 +1060,9 @@ class ConfigMigrationsTest {
                 ConfigSchema.SETTINGS,
                 mapper.readTree("{\"schemaVersion\":120,\"markdownRemoteImages\":false}"),
                 mapper);
-        assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                up.get("schemaVersion").asInt());
+        assertEquals(Settings.SCHEMA_VERSION, up.get("schemaVersion").asInt());
         assertEquals("never", up.get("markdownRemoteImagePolicy").asText());
-        com.editora.config.Settings loaded = mapper.treeToValue(up, com.editora.config.Settings.class);
+        Settings loaded = mapper.treeToValue(up, Settings.class);
         assertFalse(loaded.isMarkdownRemoteImages());
         // And from the version that introduced the boolean, through every step in between.
         ObjectNode older = ConfigMigrations.upgrade(
@@ -1164,9 +1131,7 @@ class ConfigMigrationsTest {
         ObjectNode out = ConfigMigrations.upgrade(ConfigSchema.SETTINGS, stored, mapper);
         assertEquals("", out.get("authorName").asText());
         assertFalse(out.has("authorNameRaw"));
-        assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                out.get("schemaVersion").asInt());
+        assertEquals(Settings.SCHEMA_VERSION, out.get("schemaVersion").asInt());
     }
 
     /** plugins.json v1 → v2: every enabled plugin keeps its consent until the next launch fingerprints it. */
@@ -1178,7 +1143,7 @@ class ConfigMigrationsTest {
         assertEquals("*", v2.get("consent").get("a").asText());
         assertFalse(v2.get("consent").has("b"), "a plugin that was off has nothing to carry");
         assertTrue(v2.get("enabled").get("a").asBoolean());
-        com.editora.config.PluginStore store = mapper.treeToValue(v2, com.editora.config.PluginStore.class);
+        PluginStore store = mapper.treeToValue(v2, PluginStore.class);
         assertTrue(store.allows("a", "whatever is installed"), "nobody's plugins switch off on the upgrade");
         assertFalse(store.allows("b", "x"));
     }
@@ -1190,11 +1155,9 @@ class ConfigMigrationsTest {
                 ConfigSchema.SETTINGS,
                 mapper.readTree("{\"schemaVersion\":177,\"largeFileThreshold\":10000,\"fontSize\":17}"),
                 mapper);
+        assertEquals(Settings.SCHEMA_VERSION, out.get("schemaVersion").asInt());
         assertEquals(
-                com.editora.config.Settings.SCHEMA_VERSION,
-                out.get("schemaVersion").asInt());
-        assertEquals(
-                com.editora.config.Settings.DEFAULT_LARGE_FILE_THRESHOLD,
+                Settings.DEFAULT_LARGE_FILE_THRESHOLD,
                 out.get("largeFileThreshold").asInt());
         assertEquals(17, out.get("fontSize").asInt(), "nothing else changes");
 

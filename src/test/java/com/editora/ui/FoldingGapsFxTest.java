@@ -1,9 +1,13 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import com.editora.text.FoldRegions.Region;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
@@ -206,23 +210,22 @@ class FoldingGapsFxTest {
         // The persistence seam, without a full restart: persistFolds writes the flattened pairs under the
         // file key; restoreFolds re-installs them and re-folds. Drive both directly (they are the exact
         // methods session restore uses), against a buffer with a real path so the key exists.
-        java.nio.file.Path file = java.nio.file.Files.createTempFile("manual-folds", ".java");
-        java.nio.file.Files.writeString(file, SRC);
+        Path file = Files.createTempFile("manual-folds", ".java");
+        Files.writeString(file, SRC);
         try {
             EditorBuffer b = FxTestSupport.callOnFx(() -> {
                 try {
                     FxTestSupport.call(
                             FxTestSupport.field(fx.controller, "fileWorkflows"),
                             "openPath",
-                            new Class[] {java.nio.file.Path.class},
+                            new Class[] {Path.class},
                             file);
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
                 return (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class[] {});
             });
-            com.editora.testkit.Await.holdsWithin(
-                    FxTestSupport.fxCondition(() -> SRC.equals(b.getContent())), java.time.Duration.ofSeconds(6));
+            Await.holdsWithin(FxTestSupport.fxCondition(() -> SRC.equals(b.getContent())), Duration.ofSeconds(6));
             assertEquals(SRC, FxTestSupport.callOnFx(b::getContent), "the async open should complete before selection");
             FxTestSupport.runOnFx(() -> area(b).selectRange(9, 0, 11, 10));
             run("view.createFoldFromSelection");
@@ -247,7 +250,7 @@ class FoldingGapsFxTest {
                     "the manual range came back from WorkspaceState");
             assertTrue(collapsed(fresh, 9), "and is collapsed again");
         } finally {
-            java.nio.file.Files.deleteIfExists(file);
+            Files.deleteIfExists(file);
         }
     }
 }

@@ -2,11 +2,14 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapTestSettings;
 import com.editora.editor.EditorBuffer;
+import com.editora.run.JvmTools;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -28,14 +31,14 @@ class GroovyRunDebugWindowFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        Assumptions.assumeTrue(com.editora.run.JvmTools.locate("groovy") != null, "Groovy is not installed here");
+        Assumptions.assumeTrue(JvmTools.locate("groovy") != null, "Groovy is not installed here");
     }
 
     @TempDir
     Path dir;
 
     private static void await(String what, BooleanSupplier condition) throws Exception {
-        FxTestSupport.awaitFxCondition(condition::getAsBoolean, what, java.time.Duration.ofSeconds(60));
+        FxTestSupport.awaitFxCondition(condition::getAsBoolean, what, Duration.ofSeconds(60));
     }
 
     private static EditorBuffer open(MainController c, Path file) throws Exception {
@@ -79,7 +82,7 @@ class GroovyRunDebugWindowFxTest {
             MainController c = fx.controller;
             DapManager manager = FxTestSupport.field(c, "dapManager");
             FxTestSupport.runOnFx(() -> fx.shared.getSettings().setDebugSupport(true));
-            FxTestSupport.runOnFx(() -> com.editora.dap.DapTestSettings.set(manager, "enabled", true));
+            FxTestSupport.runOnFx(() -> DapTestSettings.set(manager, "enabled", true));
             EditorBuffer b = open(c, script);
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(2)); // `total += n`, inside the closure
             CommandRegistry registry = FxTestSupport.field(c, "registry");

@@ -30,6 +30,7 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
 
@@ -180,10 +181,10 @@ final class HttpRunList extends VBox {
         ContextMenu menu = new ContextMenu(runAgain, copy, jump);
         menu.setOnShowing(e -> {
             HttpRunRows.Row row = list.getSelectionModel().getSelectedItem();
-            com.editora.editor.RowReasons.when(runAgain, row != null, "row.unavailable.noSelection");
-            com.editora.editor.RowReasons.when(jump, row != null, "row.unavailable.noSelection");
+            RowReasons.when(runAgain, row != null, "row.unavailable.noSelection");
+            RowReasons.when(jump, row != null, "row.unavailable.noSelection");
             // A request that was never sent has no command to copy: its URL and headers may still be templates.
-            com.editora.editor.RowReasons.because(
+            RowReasons.because(
                     copy,
                     row == null
                             ? "row.unavailable.noSelection"

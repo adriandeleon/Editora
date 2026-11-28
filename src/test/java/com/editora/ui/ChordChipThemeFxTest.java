@@ -1,9 +1,14 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.util.List;
 
+import javafx.application.Application;
+import javafx.collections.ObservableList;
 import javafx.scene.Node;
+import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
+import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
@@ -29,20 +34,19 @@ class ChordChipThemeFxTest {
 
     @AfterAll
     static void restoreTheme() throws Exception {
-        FxTestSupport.runOnFx(
-                () -> javafx.application.Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT)));
+        FxTestSupport.runOnFx(() -> Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT)));
     }
 
     @Test
     void theWelcomeKeysReadOnEveryAppThemeWhateverTheEditorTheme() throws Exception {
-        try (var fx = FxWindowFixture.create(java.nio.file.Files.createTempDirectory("editora-fx-test"), shared -> {
+        try (var fx = FxWindowFixture.create(Files.createTempDirectory("editora-fx-test"), shared -> {
             shared.getSettings().setEditorTheme("Editora Light"); // light editor ink, whatever the app theme
             shared.getSettings().setEditorThemeUserSet(true);
         })) {
             Stage main = FxTestSupport.field(fx.controller, "stage");
             for (String theme : List.of("Editora Dark", "Autumn", "Nord Dark", "Dracula", "Editora Light", "Yacht")) {
                 FxTestSupport.runOnFx(() -> {
-                    javafx.application.Application.setUserAgentStylesheet(Themes.stylesheetFor(theme));
+                    Application.setUserAgentStylesheet(Themes.stylesheetFor(theme));
                     main.getScene().getRoot().applyCss();
                     Node key = main.getScene().getRoot().lookup(".welcome-key");
                     assertNotNull(key, "the Welcome page shows its keys");
@@ -59,12 +63,11 @@ class ChordChipThemeFxTest {
 
     /** {@code -state-key} resolved on {@code stage}'s scene root, by a label added there for the moment. */
     static Color keyInk(Stage stage) {
-        javafx.scene.layout.Pane root =
-                (javafx.scene.layout.Pane) stage.getScene().getRoot();
-        javafx.scene.control.Label probe = new javafx.scene.control.Label("K");
+        Pane root = (Pane) stage.getScene().getRoot();
+        Label probe = new Label("K");
         probe.setStyle("-fx-text-fill: -state-key;");
         probe.setManaged(false);
-        javafx.collections.ObservableList<Node> children = root.getChildren();
+        ObservableList<Node> children = root.getChildren();
         children.add(probe);
         try {
             root.applyCss();

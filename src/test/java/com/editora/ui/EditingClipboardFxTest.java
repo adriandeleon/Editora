@@ -6,6 +6,7 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.DataFormat;
 
 import com.editora.command.CommandRegistry;
+import com.editora.editops.KillRing;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -51,8 +52,7 @@ class EditingClipboardFxTest {
     @BeforeEach
     void emptyRingAndClipboard() throws Exception {
         FxTestSupport.runOnFx(() -> {
-            FxTestSupport.<com.editora.editops.KillRing>field(editing, "killRing")
-                    .clear();
+            FxTestSupport.<KillRing>field(editing, "killRing").clear();
             Clipboard.getSystemClipboard().setContent(Map.of(DataFormat.PLAIN_TEXT, ""));
             fx.shared.getSettings().setCopyLineWhenNoSelection(false);
         });

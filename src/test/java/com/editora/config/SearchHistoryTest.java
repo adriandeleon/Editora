@@ -1,6 +1,7 @@
 package com.editora.config;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,7 +19,7 @@ class SearchHistoryTest {
         h.add("foo"); // dedupe → moves to top
         h.add("");
         h.add(null);
-        assertEquals(java.util.List.of("foo", "bar"), h.getList());
+        assertEquals(List.of("foo", "bar"), h.getList());
     }
 
     @Test
@@ -37,7 +38,7 @@ class SearchHistoryTest {
         a.add("alpha");
         a.add("beta");
         SearchHistory b = new SearchHistory(dir); // fresh instance reads the same file
-        assertEquals(java.util.List.of("beta", "alpha"), b.getList());
+        assertEquals(List.of("beta", "alpha"), b.getList());
     }
 
     @Test

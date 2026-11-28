@@ -1,15 +1,24 @@
 package com.editora.ui;
 
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.event.ActionEvent;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.stage.WindowEvent;
 
+import com.editora.dap.ConsoleEvaluation;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -71,9 +80,9 @@ class DebugPanelProgramInputFxTest {
             public void loadChildren(int variablesReference, Consumer<List<DapModels.VariableInfo>> cb) {}
 
             @Override
-            public void evaluate(String expression, int frameId, Consumer<com.editora.dap.ConsoleEvaluation> cb) {
+            public void evaluate(String expression, int frameId, Consumer<ConsoleEvaluation> cb) {
                 calls.add("eval:" + expression);
-                cb.accept(com.editora.dap.ConsoleEvaluation.value("42"));
+                cb.accept(ConsoleEvaluation.value("42"));
             }
 
             @Override
@@ -105,7 +114,7 @@ class DebugPanelProgramInputFxTest {
 
     private static void enter(TextField field, String text) {
         field.setText(text);
-        field.fireEvent(new javafx.event.ActionEvent());
+        field.fireEvent(new ActionEvent());
     }
 
     private static void controlD(TextField field) {
@@ -190,25 +199,23 @@ class DebugPanelProgramInputFxTest {
         List<String> calls = new ArrayList<>();
         String[] seen = FxTestSupport.callOnFx(() -> {
             DebugPanel.Actions base = recording(calls);
-            DebugPanel panel = new DebugPanel((DebugPanel.Actions) java.lang.reflect.Proxy.newProxyInstance(
+            DebugPanel panel = new DebugPanel((DebugPanel.Actions) Proxy.newProxyInstance(
                     getClass().getClassLoader(), new Class<?>[] {DebugPanel.Actions.class}, (proxy, method, args) -> {
                         if (method.getName().equals("stackMenuItems")) {
-                            javafx.scene.control.MenuItem restart = new javafx.scene.control.MenuItem("Restart");
-                            com.editora.editor.MenuChords.tag(restart, "debug.restartFrame");
-                            return List.of(
-                                    com.editora.editor.RowReasons.because(restart, "row.unavailable.bottomFrame"));
+                            MenuItem restart = new MenuItem("Restart");
+                            MenuChords.tag(restart, "debug.restartFrame");
+                            return List.of(RowReasons.because(restart, "row.unavailable.bottomFrame"));
                         }
                         if (method.isDefault()) {
-                            return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
+                            return InvocationHandler.invokeDefault(proxy, method, args);
                         }
                         method.setAccessible(true);
                         return method.invoke(base, args);
                     }));
             CodeArea console = FxTestSupport.field(panel, "console");
-            javafx.scene.control.ContextMenu menu = console.getContextMenu();
-            menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
-            String endInput =
-                    com.editora.editor.RowReasons.reasonOf(menu.getItems().get(1));
+            ContextMenu menu = console.getContextMenu();
+            menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
+            String endInput = RowReasons.reasonOf(menu.getItems().get(1));
             panel.setCallStack(List.of(new DapModels.StackFrameInfo(1, "main", null, 3, 0)), 0);
             boolean ran = panel.runMenuRow("debug.restartFrame");
             return new String[] {

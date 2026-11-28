@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,8 +11,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javafx.event.EventType;
 import javafx.geometry.Point2D;
 import javafx.scene.Scene;
+import javafx.scene.control.Label;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
@@ -27,6 +30,7 @@ import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.fxmisc.richtext.event.MouseOverTextEvent;
 import org.jspecify.annotations.Nullable;
@@ -329,7 +333,7 @@ class MapCardProblemsFxTest {
             assertEquals(1, card.cardProblems().size());
         });
         Files.writeString(file, "class Use { int x; }\n");
-        Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 5000));
+        Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() + 5000));
         FxTestSupport.runOnFx(() -> card.refresh(null));
         waitForFx(() -> links.watched.size() == 2);
         FxTestSupport.runOnFx(() -> {
@@ -488,7 +492,7 @@ class MapCardProblemsFxTest {
     // --- helpers ------------------------------------------------------------------------------------------------
 
     private static String status(ProjectMapPreview card) {
-        javafx.scene.control.Label label = FxTestSupport.field(card, "status");
+        Label label = FxTestSupport.field(card, "status");
         return label.getText();
     }
 
@@ -496,12 +500,7 @@ class MapCardProblemsFxTest {
         return new ProjectIndex() {
             @Override
             public ProjectMapSearchResult search(
-                    Path at,
-                    String query,
-                    Kinds kinds,
-                    int max,
-                    Freshness freshness,
-                    java.util.function.BooleanSupplier cancelled) {
+                    Path at, String query, Kinds kinds, int max, Freshness freshness, BooleanSupplier cancelled) {
                 return ProjectMapSearchResult.EMPTY;
             }
 
@@ -530,11 +529,11 @@ class MapCardProblemsFxTest {
         return stage;
     }
 
-    private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type) {
+    private static MouseEvent mouse(EventType<MouseEvent> type) {
         return mouse(type, 1, 1);
     }
 
-    private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type, double x, double y) {
+    private static MouseEvent mouse(EventType<MouseEvent> type, double x, double y) {
         return new MouseEvent(
                 type,
                 x,
@@ -562,7 +561,7 @@ class MapCardProblemsFxTest {
     }
 
     private static PublishDiagnosticsParams publish(String uri, String message) {
-        Diagnostic d = new Diagnostic(new org.eclipse.lsp4j.Range(new Position(1, 26), new Position(1, 27)), message);
+        Diagnostic d = new Diagnostic(new Range(new Position(1, 26), new Position(1, 27)), message);
         d.setSeverity(DiagnosticSeverity.Error);
         return new PublishDiagnosticsParams(uri, List.of(d));
     }

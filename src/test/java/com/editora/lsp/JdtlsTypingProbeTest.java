@@ -3,10 +3,14 @@ package com.editora.lsp;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.completion.CompletionEngine;
 import org.eclipse.lsp4j.*;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -146,8 +150,7 @@ class JdtlsTypingProbeTest {
         } finally {
             var processes = ProcessHandle.current()
                     .descendants()
-                    .filter(process -> java.util.Arrays.stream(
-                                    process.info().arguments().orElse(new String[0]))
+                    .filter(process -> Arrays.stream(process.info().arguments().orElse(new String[0]))
                             .anyMatch(argument -> argument.startsWith(temporary.toString())))
                     .toList();
             session.dispose();
@@ -165,7 +168,7 @@ class JdtlsTypingProbeTest {
     private static String applyEdits(String text, List<TextEdit> edits) {
         if (edits == null) return text;
         var ordered = new ArrayList<>(edits);
-        ordered.sort(java.util.Comparator.comparingInt(
+        ordered.sort(Comparator.comparingInt(
                         (TextEdit e) -> offset(text, e.getRange().getStart()))
                 .reversed());
         var result = new StringBuilder(text);
@@ -200,11 +203,11 @@ class JdtlsTypingProbeTest {
         var response = session.completion(uri, new Position(line, col)).get(30, TimeUnit.SECONDS);
         long arrived = System.nanoTime();
         var raw = CompletionMapper.itemsOf(response);
-        var mapped = com.editora.completion.CompletionEngine.sortLspByRelevance(CompletionMapper.map(raw));
+        var mapped = CompletionEngine.sortLspByRelevance(CompletionMapper.map(raw));
         long processed = System.nanoTime();
         if (rows != null)
             rows.add(String.format(
-                    java.util.Locale.ROOT,
+                    Locale.ROOT,
                     "JAVA_PROBE %s | sync=%.3fms request=%.3fms map+sort=%.3fms items=%d incomplete=%s top=%s",
                     body,
                     (sent - start) / 1e6,

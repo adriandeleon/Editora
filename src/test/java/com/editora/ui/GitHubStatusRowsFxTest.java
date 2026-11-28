@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.editora.doctor.DoctorCheck;
 import com.editora.doctor.DoctorStatus;
+import com.editora.github.GitHubService;
 import com.editora.github.GitHubService.Availability;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -27,12 +28,7 @@ class GitHubStatusRowsFxTest {
 
     private static Availability found(String version, String auth) {
         return new Availability(
-                true,
-                "SIGNED_IN".equals(auth),
-                version,
-                com.editora.github.GitHubService.AuthState.valueOf(auth),
-                List.of(),
-                "");
+                true, "SIGNED_IN".equals(auth), version, GitHubService.AuthState.valueOf(auth), List.of(), "");
     }
 
     /** G1: offline is neither "not authenticated" nor a red row. G19: an old gh names what it lacks. */

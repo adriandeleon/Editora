@@ -1,16 +1,22 @@
 package com.editora.run;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import javafx.application.Platform;
 
+import com.editora.Os;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.testfx.api.FxToolkit;
 
@@ -87,8 +93,8 @@ class RunServiceStartFxTest {
     }
 
     /** Starts held by the test: each is a task the test runs when it says, on its own thread. */
-    private static final class HeldStarts implements java.util.concurrent.Executor {
-        final java.util.concurrent.BlockingQueue<Runnable> held = new java.util.concurrent.LinkedBlockingQueue<>();
+    private static final class HeldStarts implements Executor {
+        final BlockingQueue<Runnable> held = new LinkedBlockingQueue<>();
 
         @Override
         public void execute(Runnable start) {
@@ -112,7 +118,7 @@ class RunServiceStartFxTest {
     }
 
     private static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 
     /**
@@ -180,7 +186,7 @@ class RunServiceStartFxTest {
     /** Lines typed, and the end of input, while the program is being started reach it once it has, in order. */
     @Test
     @org.junit.jupiter.api.condition.DisabledOnOs(
-            value = org.junit.jupiter.api.condition.OS.WINDOWS,
+            value = OS.WINDOWS,
             disabledReason = "cat stands in for a program that reads its input")
     void inputSentWhileStartingReachesTheProgramInOrder(@TempDir Path dir) throws Exception {
         RunService service = new RunService();
@@ -217,7 +223,7 @@ class RunServiceStartFxTest {
         Thread start = starts.release();
         // The start ends the program it made and returns: nothing reads it, so no event can follow the thread's end
         // but one it queued on the FX thread before it.
-        assertTrue(start.join(java.time.Duration.ofSeconds(20)), "the start returned");
+        assertTrue(start.join(Duration.ofSeconds(20)), "the start returned");
         assertFalse(service.isRunning(), "the start settled");
         drainFx();
         assertEquals(List.of(), listener.events(), "nothing reaches a closed window");

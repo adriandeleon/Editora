@@ -10,10 +10,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import javafx.animation.AnimationTimer;
 import javafx.scene.AccessibleAction;
 import javafx.scene.AccessibleAttribute;
 import javafx.scene.Scene;
@@ -419,8 +421,8 @@ class MapSurfaceExploreCoverageFxTest {
     }
 
     private static void awaitPulses(int count) throws Exception {
-        java.util.concurrent.CountDownLatch pulses = new java.util.concurrent.CountDownLatch(count);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        CountDownLatch pulses = new CountDownLatch(count);
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 pulses.countDown();

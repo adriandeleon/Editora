@@ -1,6 +1,8 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TypewriterMode;
@@ -20,8 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MarkdownFormattingFxTest {
 
     /** A command's outcome, landed in place. */
-    private static Outcome now(
-            java.util.function.BiConsumer<EditorBuffer, java.util.function.Consumer<Outcome>> c, EditorBuffer b) {
+    private static Outcome now(BiConsumer<EditorBuffer, Consumer<Outcome>> c, EditorBuffer b) {
         Outcome[] out = {null};
         c.accept(b, o -> out[0] = o);
         assertTrue(out[0] != null, "answered in place");

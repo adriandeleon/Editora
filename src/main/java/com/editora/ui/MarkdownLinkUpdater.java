@@ -12,7 +12,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import javafx.application.Platform;
 import javafx.scene.control.Alert;
@@ -25,6 +31,8 @@ import com.editora.io.AtomicFileWrite;
 import com.editora.markdown.MarkdownLinkIndex;
 import com.editora.markdown.MarkdownLinkRewrite;
 import com.editora.markdown.WikiTargets;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -81,7 +89,7 @@ final class MarkdownLinkUpdater {
     /** Records a closed file's text in Local History before it is rewritten; reports whether that is durable. */
     @FunctionalInterface
     interface HistoryRecorder {
-        void record(Path file, String content, java.util.function.Consumer<Boolean> done);
+        void record(Path file, String content, Consumer<Boolean> done);
     }
 
     /** Asks whether to apply a plan; replaced by tests, which have no one to click. */
@@ -282,7 +290,7 @@ final class MarkdownLinkUpdater {
 
         /** Off the FX thread: the rewrite of the snapshot's links. */
         Worked work(Plan plan) {
-            com.editora.perf.BlockingSites.enter(OPEN_REWRITE_SITE);
+            BlockingSites.enter(OPEN_REWRITE_SITE);
             try {
                 MarkdownLinkRewrite.Result result = MarkdownLinkRewrite.rewrite(
                         text, before(file, plan.from(), plan.to()), file, plan.from(), plan.to(), plan.wiki());
@@ -327,7 +335,7 @@ final class MarkdownLinkUpdater {
             done.run();
             return;
         }
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 OPEN_REWRITE_SITE,
                 () -> again.stream().map(doc -> doc.work(plan)).toList(),
                 a -> {
@@ -358,11 +366,11 @@ final class MarkdownLinkUpdater {
             }
         });
         try {
-            return durable.get(HISTORY_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+            return durable.get(HISTORY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
-        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+        } catch (ExecutionException | TimeoutException e) {
             return false;
         }
     }
@@ -391,7 +399,7 @@ final class MarkdownLinkUpdater {
      * Links rewritten in a closed file; -1 when it could not be written safely. The text it held goes to
      * Local History first ({@code keep}); a file whose previous text could not be kept is left alone.
      */
-    static int rewriteFile(Path file, Plan plan, java.util.function.BiPredicate<Path, String> keep, String[] written) {
+    static int rewriteFile(Path file, Plan plan, BiPredicate<Path, String> keep, String[] written) {
         try {
             if (!file.startsWith(plan.root()) || Files.isSymbolicLink(file)) {
                 return -1; // never follow a path out of the project
@@ -424,10 +432,7 @@ final class MarkdownLinkUpdater {
             }
             return;
         }
-        String paths = outcome.failed().stream()
-                .limit(8)
-                .map(Path::toString)
-                .collect(java.util.stream.Collectors.joining(", "));
+        String paths = outcome.failed().stream().limit(8).map(Path::toString).collect(Collectors.joining(", "));
         if (outcome.failed().size() > 8) {
             paths += ", …";
         }

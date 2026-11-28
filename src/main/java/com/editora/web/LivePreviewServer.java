@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -16,8 +17,12 @@ import java.nio.charset.CoderResult;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Collection;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,7 +49,7 @@ import org.jspecify.annotations.Nullable;
  * <p>It serves any number of <em>sites</em> ({@link #serve}), each a folder with <strong>its own origin</strong>:
  * its own loopback listener (port) and its own random token, so a page previewed later — a downloaded one, say —
  * cannot read an earlier site's files or unsaved buffers, which the browser's same-origin policy now keeps apart
- * (HTML review 2, E102). Every listener runs on one shared executor. A file that is open in the editor is served
+ *. Every listener runs on one shared executor. A file that is open in the editor is served
  * from its <em>live in-memory text</em> (the injected {@link #setLiveText lookup}), so unsaved edits show. Every
  * HTML page gets a small <strong>live-reload script</strong> that short-polls {@code /<token>/__editora_livereload}
  * every {@value #POLL_INTERVAL_MS} ms; the server answers each poll at once (no request is ever held), and {@link
@@ -569,8 +574,8 @@ public final class LivePreviewServer {
 
     private static String newToken() {
         byte[] bytes = new byte[16];
-        new java.security.SecureRandom().nextBytes(bytes);
-        return java.util.HexFormat.of().formatHex(bytes);
+        new SecureRandom().nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
     }
 
     /**
@@ -598,8 +603,8 @@ public final class LivePreviewServer {
         }
         int end = path.indexOf('/', 1);
         String first = end < 0 ? path.substring(1) : path.substring(1, end);
-        boolean same = java.security.MessageDigest.isEqual(
-                first.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8));
+        boolean same =
+                MessageDigest.isEqual(first.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8));
         if (!same) {
             return null;
         }
@@ -615,7 +620,7 @@ public final class LivePreviewServer {
             return false;
         }
         try {
-            java.net.URI uri = java.net.URI.create(referer.strip());
+            URI uri = URI.create(referer.strip());
             return "http".equalsIgnoreCase(uri.getScheme())
                     && isAllowedHost(uri.getRawAuthority(), port)
                     && route(uri.getPath(), token) != null;
@@ -725,7 +730,7 @@ public final class LivePreviewServer {
         Path resolved;
         try {
             resolved = root.resolve(rel).normalize();
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return null;
         }
         if (!resolved.startsWith(root)) {

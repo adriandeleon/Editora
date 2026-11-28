@@ -2,8 +2,10 @@ package com.editora.run;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
@@ -61,8 +63,8 @@ public final class RuntimeProbe {
         if (env == null || env.isEmpty()) {
             return Map.of();
         }
-        Map<String, String> set = new java.util.LinkedHashMap<>(env);
-        set.values().removeIf(java.util.Objects::isNull);
+        Map<String, String> set = new LinkedHashMap<>(env);
+        set.values().removeIf(Objects::isNull);
         return set;
     }
 }

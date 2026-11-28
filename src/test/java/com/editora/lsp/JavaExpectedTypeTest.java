@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.editora.lsp.JavaExpectedType.Expected;
 import com.editora.lsp.JavaExpectedType.Source;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -155,8 +156,8 @@ class JavaExpectedTypeTest {
                 "a real type stays");
         String plain = "    take(java.util.Set.of(n";
         assertEquals(null, JavaExpectedType.declaredTarget(plain, plain.length()));
-        org.junit.jupiter.api.Assertions.assertTrue(JavaExpectedType.isTypeVariable("E"));
-        org.junit.jupiter.api.Assertions.assertFalse(JavaExpectedType.isTypeVariable("Item"));
+        Assertions.assertTrue(JavaExpectedType.isTypeVariable("E"));
+        Assertions.assertFalse(JavaExpectedType.isTypeVariable("Item"));
     }
 
     /**
@@ -192,7 +193,7 @@ class JavaExpectedTypeTest {
         assertEquals("String", JavaExpectedType.declaredTarget(closed, closed.length()), "a closed call is not");
     }
 
-    /** Which argument the caret is in, for Smart Type when jdtls names none (fifth review AV8). */
+    /** Which argument the caret is in, for Smart Type when jdtls names none. */
     @Test
     void theArgumentAtTheCaretIsCountedAtTheCallsOwnDepth() {
         String a = "String s = String.valueOf(words, c";
@@ -205,7 +206,7 @@ class JavaExpectedTypeTest {
         assertNull(JavaExpectedType.argumentIndex(d, d.length()));
     }
 
-    /** A bound type variable inside a parameter type is named, not left as T (fifth review AV8). */
+    /** A bound type variable inside a parameter type is named, not left as T. */
     @Test
     void aBoundTypeVariableInsideAGenericParameterIsSubstituted() {
         assertEquals(
@@ -213,7 +214,7 @@ class JavaExpectedTypeTest {
                 JavaExpectedType.bindTypeVariables(List.of("Collection<? extends T>"), "String", "T"));
     }
 
-    /** A bracket in a literal or a comment is no bracket (sixth review AS3). */
+    /** A bracket in a literal or a comment is no bracket. */
     @Test
     void literalsAndCommentsAreNotCode() {
         for (String text : List.of(

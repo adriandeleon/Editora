@@ -1,10 +1,13 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -131,11 +134,11 @@ class ProjectMapDataReview3Test {
     /** The most loads waiting at once on one running listing ({@code ListingService}'s in-flight futures). */
     private static int waitersOnARunningListing(ListingService listings) {
         try {
-            java.lang.reflect.Field inFlight = ListingService.class.getDeclaredField("inFlight");
+            Field inFlight = ListingService.class.getDeclaredField("inFlight");
             inFlight.setAccessible(true);
             int most = 0;
             for (Object running : ((Map<?, ?>) inFlight.get(listings)).values()) {
-                java.lang.reflect.Field future = running.getClass().getDeclaredField("future");
+                Field future = running.getClass().getDeclaredField("future");
                 future.setAccessible(true);
                 most = Math.max(most, ((CompletableFuture<?>) future.get(running)).getNumberOfDependents());
             }
@@ -282,7 +285,7 @@ class ProjectMapDataReview3Test {
         }
         Path deep = Files.createDirectories(root.resolve("x/y"));
         Path big = folderWithFiles(deep, "big", 1_000);
-        Set<Path> expanded = new java.util.HashSet<>(shallow);
+        Set<Path> expanded = new HashSet<>(shallow);
         expanded.addAll(List.of(root, root.resolve("x"), deep, big));
         Map<Path, Integer> limits = new HashMap<>(Map.of(big, 900));
 
@@ -333,7 +336,7 @@ class ProjectMapDataReview3Test {
     @Test
     void sizesUseTheLocalesDecimalSeparator() throws Exception {
         Class<?> surface = Class.forName("com.editora.ui.MapSurface");
-        java.lang.reflect.Method format = surface.getDeclaredMethod("formatSize", long.class, Locale.class);
+        Method format = surface.getDeclaredMethod("formatSize", long.class, Locale.class);
         format.setAccessible(true);
         assertEquals("1,5 KiB", format.invoke(null, 1536L, Locale.GERMANY));
         assertEquals("1.5 KiB", format.invoke(null, 1536L, Locale.US));

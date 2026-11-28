@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 
+import com.editora.structured.XmlParser;
 import com.editora.text.LanguageRegistry;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -184,16 +186,16 @@ class NewFileCatalogTest {
 
     /**
      * New ▸ XML, XML Schema, XSLT and SVG start as well-formed documents with the caret inside the root, not as an
-     * empty file (XML review C14).
+     * empty file.
      */
     @Test
     void theXmlFamilyStartsWellFormed() {
         for (String id : List.of("web.xml", "web.xsd", "web.xslt", "web.svg")) {
             NewFileType type = NewFileCatalog.byId(id);
-            org.junit.jupiter.api.Assertions.assertNotNull(type, id);
+            Assertions.assertNotNull(type, id);
             NewFileContent.Rendered r = NewFileContent.render(type, "my notes", "");
             String text = r.text();
-            assertTrue(com.editora.structured.XmlParser.firstError(text) == null, id + " is well-formed:\n" + text);
+            assertTrue(XmlParser.firstError(text) == null, id + " is well-formed:\n" + text);
             assertTrue(r.caret() > 0 && r.caret() < text.length(), id + ": the caret is inside the document");
             assertTrue(!LanguageRegistry.PLAINTEXT.equals(LanguageRegistry.forFileName(type.suggestedFileName())), id);
         }

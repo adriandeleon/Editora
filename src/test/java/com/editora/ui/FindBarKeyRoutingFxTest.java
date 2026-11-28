@@ -1,10 +1,15 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import javafx.event.EventHandler;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.command.CommandRegistry;
+import com.editora.command.KeymapManager;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -85,7 +90,7 @@ class FindBarKeyRoutingFxTest {
 
     /** The platform shortcut chord the GUI keymaps use: Ctrl+key, or Cmd+key on macOS (the {@code .mac} map). */
     private static KeyEvent shortcut(TextField field, KeyCode code) {
-        boolean mac = com.editora.command.KeymapManager.isMac();
+        boolean mac = KeymapManager.isMac();
         KeyEvent e = new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, !mac, false, mac);
         field.fireEvent(e);
         return e;
@@ -144,8 +149,8 @@ class FindBarKeyRoutingFxTest {
         EditorBuffer b = openWithFindBar();
         FxTestSupport.runOnFx(() -> {
             setField(findField, "", 0);
-            java.util.List<String> reached = new java.util.ArrayList<>();
-            javafx.event.EventHandler<KeyEvent> recorder = e -> reached.add(e.getCharacter());
+            List<String> reached = new ArrayList<>();
+            EventHandler<KeyEvent> recorder = e -> reached.add(e.getCharacter());
             findField.addEventHandler(KeyEvent.KEY_TYPED, recorder);
             try {
                 press(findField, KeyCode.U, false, true, false); // C-u
@@ -155,7 +160,7 @@ class FindBarKeyRoutingFxTest {
                 // swallowed it and inserted three copies into the document instead.
                 findField.fireEvent(
                         new KeyEvent(KeyEvent.KEY_TYPED, "x", "", KeyCode.UNDEFINED, false, false, false, false));
-                assertEquals(java.util.List.of("x"), reached, "the character reaches the field to be typed");
+                assertEquals(List.of("x"), reached, "the character reaches the field to be typed");
             } finally {
                 findField.removeEventHandler(KeyEvent.KEY_TYPED, recorder);
             }

@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.Project;
@@ -41,7 +42,7 @@ class WindowManagerPrimaryStateFileTest {
             ProjectManager pm = shared.projects();
             Project a = pm.createOrGet("Alpha", dir.resolve("alpha"));
             Project b = pm.createOrGet("Beta", dir.resolve("beta"));
-            pm.setOpenWindows(java.util.List.of(a.id(), b.id()));
+            pm.setOpenWindows(List.of(a.id(), b.id()));
             pm.setActive(b.id());
             assertEquals(pm.stateFile(b), WindowManager.primaryWindowStateFile(shared, null, false));
 
@@ -77,7 +78,7 @@ class WindowManagerPrimaryStateFileTest {
         SharedConfig shared = shared(dir);
         try {
             ProjectManager pm = shared.projects();
-            pm.setOpenWindows(java.util.List.of("untitled:abcd1234"));
+            pm.setOpenWindows(List.of("untitled:abcd1234"));
             assertEquals(
                     dir.resolve("windows").resolve("abcd1234.json"),
                     WindowManager.primaryWindowStateFile(shared, null, false));

@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import javafx.scene.Node;
@@ -111,7 +112,7 @@ class ToolbarCustomizationFxTest {
         try (ConfirmAnswers questions = ConfirmAnswers.cancelling()) {
             rebuildWith(List.of()); // unset: the shipped default
             FxTestSupport.runOnFx(() -> coord.restoreDefault());
-            rebuildWith(new java.util.ArrayList<>(ToolbarCatalog.defaultLayout())); // arranged the same by hand
+            rebuildWith(new ArrayList<>(ToolbarCatalog.defaultLayout())); // arranged the same by hand
             FxTestSupport.runOnFx(() -> coord.restoreDefault());
             assertEquals(List.of(), questions.asked(), "nothing would be lost");
         }

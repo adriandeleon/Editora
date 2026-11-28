@@ -10,14 +10,24 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
+import javafx.scene.Scene;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.VBox;
 
+import com.editora.build.GradleDebugInit;
+import com.editora.config.NoteScope;
 import com.editora.config.PathKeys;
+import com.editora.config.PersonalNote;
 import com.editora.config.Settings;
+import com.editora.config.TextAnchor;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.completion.BufferCompletion;
+import com.editora.editor.notes.NoteManager;
+import com.editora.i18n.Messages;
 import com.editora.io.DocumentWriteSequencer;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
@@ -157,7 +167,7 @@ class InPlaceWorkOffFxThreadFxTest {
         awaitHeard("EditorBuffer.braceMatch");
         SettingsRig.awaitFx("the far partner matched", () -> {
             Object completion = FxTestSupport.field(buffer, "completionActions");
-            int[] pair = ((com.editora.editor.completion.BufferCompletion) completion).braceMatch();
+            int[] pair = ((BufferCompletion) completion).braceMatch();
             return pair != null && pair[0] == 0 && "}".equals(area.getText(pair[1], pair[1] + 1)) && pair[1] > 20_000;
         });
 
@@ -184,7 +194,7 @@ class InPlaceWorkOffFxThreadFxTest {
             shell.getArea().moveTo(shell.getArea().getLength());
             shell.triggerCompletion();
         });
-        awaitHeard(com.editora.editor.completion.BufferCompletion.SHELL_NAMES_SITE);
+        awaitHeard(BufferCompletion.SHELL_NAMES_SITE);
 
         // A request file edited: its Run scan (the ▶ of each request) runs off FX, and a Run asked meanwhile waits.
         boolean[] ran = {false};
@@ -197,8 +207,8 @@ class InPlaceWorkOffFxThreadFxTest {
 
         // Debug Test before the init script's warm-up: the command waits for the write, made off FX.
         CompletableFuture<Path> init = new CompletableFuture<>();
-        FxTestSupport.runOnFx(() -> com.editora.build.GradleDebugInit.whenPrepared(
-                List.of("perfGuardTask" + System.nanoTime()), init::complete));
+        FxTestSupport.runOnFx(
+                () -> GradleDebugInit.whenPrepared(List.of("perfGuardTask" + System.nanoTime()), init::complete));
         assertTrue(init.get(20, TimeUnit.SECONDS) != null, "the init script was written");
         awaitHeard("GradleDebugInit.write");
 
@@ -289,7 +299,7 @@ class InPlaceWorkOffFxThreadFxTest {
         fx = FxWindowFixture.createWithFileWorkOffThread(Files.createDirectories(dir.resolve("config")), shared -> {});
         EditorBuffer buffer = open(file);
         FxTestSupport.runOnFx(() -> buffer.getArea().appendText("more\n"));
-        try (DialogAnswers answers = DialogAnswers.pressing(com.editora.i18n.Messages.tr("dialog.save"))) {
+        try (DialogAnswers answers = DialogAnswers.pressing(Messages.tr("dialog.save"))) {
             boolean[] again = {false};
             CloseCoordinator.Answer answer =
                     FxTestSupport.callOnFx(() -> fx.controller.closes.askCloseIfDirty(buffer, () -> again[0] = true));
@@ -310,12 +320,8 @@ class InPlaceWorkOffFxThreadFxTest {
         });
         try {
             // Saved when the words were on line 0: the text has moved on by a line since.
-            com.editora.config.PersonalNote note = com.editora.config.PersonalNote.create(
-                    null,
-                    com.editora.config.NoteScope.WORD,
-                    new com.editora.config.TextAnchor(0, 4, 0, 9, "noted", "the ", " words"),
-                    "a note",
-                    List.of());
+            PersonalNote note = PersonalNote.create(
+                    null, NoteScope.WORD, new TextAnchor(0, 4, 0, 9, "noted", "the ", " words"), "a note", List.of());
             listen();
             boolean[] moved = {false};
             boolean[] landed = {false};
@@ -325,7 +331,7 @@ class InPlaceWorkOffFxThreadFxTest {
             }));
             SettingsRig.awaitFx("the relocation landed", () -> landed[0]);
             assertTrue(moved[0], "found a line down from where it was saved");
-            awaitHeard(com.editora.editor.notes.NoteManager.RELOCATE_SITE);
+            awaitHeard(NoteManager.RELOCATE_SITE);
             FxTestSupport.drainFx();
             assertNothingOnFx();
         } finally {
@@ -344,7 +350,7 @@ class InPlaceWorkOffFxThreadFxTest {
         }
 
         @Override
-        public void forEachBuffer(java.util.function.Consumer<EditorBuffer> action) {
+        public void forEachBuffer(Consumer<EditorBuffer> action) {
             buffers.forEach(action);
         }
     }
@@ -361,7 +367,7 @@ class InPlaceWorkOffFxThreadFxTest {
         List<String> status = new CopyOnWriteArrayList<>();
         FindReplaceBar bar = FxTestSupport.callOnFx(() -> {
             FindReplaceBar b = new FindReplaceBar(() -> buffer, status::add);
-            new javafx.scene.Scene(new javafx.scene.layout.VBox(b, buffer.getNode()), 600, 400);
+            new Scene(new VBox(b, buffer.getNode()), 600, 400);
             b.searchOn(held::add, Platform::runLater, 100);
             b.show(false);
             FxTestSupport.<TextField>field(b, "findField").setText("a");

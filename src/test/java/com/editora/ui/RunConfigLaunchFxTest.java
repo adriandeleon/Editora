@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -201,8 +202,7 @@ class RunConfigLaunchFxTest {
     private RunConfiguration choose(RecordingOps ops, String fqn) throws Exception {
         RunCoordinator c = new RunCoordinator(FxTestSupport.field(fx.controller, "coordinatorHost"), ops);
         c.planner = (name, task) -> task.run();
-        java.lang.reflect.Method m =
-                RunCoordinator.class.getDeclaredMethod("configurationForGutterRun", String.class, Path.class);
+        Method m = RunCoordinator.class.getDeclaredMethod("configurationForGutterRun", String.class, Path.class);
         m.setAccessible(true);
         return (RunConfiguration) m.invoke(c, fqn, root);
     }

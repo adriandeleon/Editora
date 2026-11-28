@@ -3,28 +3,44 @@ package com.editora.editor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
+import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
 import javafx.beans.Observable;
+import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Labeled;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.text.Text;
 import javafx.stage.Stage;
 
+import com.editora.command.KeymapManager;
 import com.editora.i18n.Messages;
+import com.editora.testkit.Await;
+import com.editora.ui.ContextMenuDismissal;
 import org.testfx.api.FxToolkit;
 
 /**
@@ -48,7 +64,7 @@ public final class EditorFx {
         FxToolkit.registerPrimaryStage();
         onFx(() -> {
             Messages.init("en");
-            com.editora.ui.ContextMenuDismissal.install(); // as App.start: a press closes an open right-click menu
+            ContextMenuDismissal.install(); // as App.start: a press closes an open right-click menu
         });
         booted = true;
     }
@@ -100,7 +116,7 @@ public final class EditorFx {
      * {@code condition} as a {@link java.util.function.BooleanSupplier} for {@link com.editora.testkit.Await}, a
      * checked exception it throws rethrown unchecked. Read on the waiting thread.
      */
-    public static java.util.function.BooleanSupplier check(Callable<Boolean> condition) {
+    public static BooleanSupplier check(Callable<Boolean> condition) {
         return () -> {
             try {
                 return condition.call();
@@ -113,7 +129,7 @@ public final class EditorFx {
     }
 
     /** As {@link #check}, with {@code condition} read on the FX thread. */
-    public static java.util.function.BooleanSupplier checkOnFx(Callable<Boolean> condition) {
+    public static BooleanSupplier checkOnFx(Callable<Boolean> condition) {
         return check(() -> callFx(condition));
     }
 
@@ -123,7 +139,7 @@ public final class EditorFx {
      * Then drains the FX queue.
      */
     public static void awaitEditsSettled(EditorBuffer buffer) throws Exception {
-        com.editora.testkit.Await.until(
+        Await.until(
                 checkOnFx(() -> EditorFx.<Long>field(field(buffer, "settledEdits"), "armedMillis") == -1L),
                 "every settled-edit milestone has run");
         drain();
@@ -132,7 +148,7 @@ public final class EditorFx {
     /** Waits for {@code count} FX pulses: layout and CSS run in a pulse. */
     public static void awaitPulses(int count) throws Exception {
         CountDownLatch pulses = new CountDownLatch(count);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 pulses.countDown();
@@ -187,8 +203,7 @@ public final class EditorFx {
      * Blocks until {@code done} holds, re-checking it (on the FX thread) each time the observable {@code target}
      * supplies is invalidated. Returns at once when it already holds.
      */
-    public static void awaitUntil(Supplier<Observable> target, java.util.function.BooleanSupplier done)
-            throws Exception {
+    public static void awaitUntil(Supplier<Observable> target, BooleanSupplier done) throws Exception {
         CountDownLatch reached = new CountDownLatch(1);
         onFx(() -> {
             if (done.getAsBoolean()) {
@@ -216,7 +231,7 @@ public final class EditorFx {
      * Occupies {@code threads} workers of {@code pool} until the returned action is run, so that work
      * submitted meanwhile queues up behind them in a known order.
      */
-    public static Runnable holdPool(java.util.concurrent.ExecutorService pool, int threads) throws Exception {
+    public static Runnable holdPool(ExecutorService pool, int threads) throws Exception {
         CountDownLatch started = new CountDownLatch(threads);
         CountDownLatch release = new CountDownLatch(1);
         for (int i = 0; i < threads; i++) {
@@ -360,19 +375,17 @@ public final class EditorFx {
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static String shownText(Node node) {
         StringBuilder text = new StringBuilder(textOf(node));
-        java.util.List<Node> lists = new java.util.ArrayList<>();
-        if (node instanceof javafx.scene.control.ListView<?>) {
+        List<Node> lists = new ArrayList<>();
+        if (node instanceof ListView<?>) {
             lists.add(node);
         }
         lists.addAll(node.lookupAll(".list-view"));
-        for (Node found : new java.util.LinkedHashSet<>(lists)) {
-            javafx.scene.control.ListView list = (javafx.scene.control.ListView) found;
+        for (Node found : new LinkedHashSet<>(lists)) {
+            ListView list = (ListView) found;
             for (Object item : list.getItems()) {
-                javafx.scene.control.ListCell cell =
-                        (javafx.scene.control.ListCell) list.getCellFactory().call(list);
+                ListCell cell = (ListCell) list.getCellFactory().call(list);
                 try {
-                    java.lang.reflect.Method update =
-                            cell.getClass().getDeclaredMethod("updateItem", Object.class, boolean.class);
+                    Method update = cell.getClass().getDeclaredMethod("updateItem", Object.class, boolean.class);
                     update.setAccessible(true);
                     update.invoke(cell, item, false);
                 } catch (ReflectiveOperationException e) {
@@ -400,7 +413,7 @@ public final class EditorFx {
         } else if (node instanceof Text text) {
             sb.append(text.getText()).append('\n');
         }
-        if (node instanceof javafx.scene.control.ScrollPane scroll) {
+        if (node instanceof ScrollPane scroll) {
             collectText(scroll.getContent(), sb);
         }
         if (node instanceof Parent parent) {
@@ -421,7 +434,7 @@ public final class EditorFx {
         if (root.getStyleClass().contains(styleClass)) {
             return root;
         }
-        if (root instanceof javafx.scene.control.ScrollPane scroll) {
+        if (root instanceof ScrollPane scroll) {
             Node found = styled(scroll.getContent(), styleClass);
             if (found != null) {
                 return found;
@@ -439,7 +452,7 @@ public final class EditorFx {
     }
 
     /** The first item titled {@code text}, searching submenus; fails when the menu has no such item. */
-    public static MenuItem menuItem(java.util.List<MenuItem> items, String text) {
+    public static MenuItem menuItem(List<MenuItem> items, String text) {
         MenuItem found = findMenuItem(items, text);
         if (found == null) {
             throw new AssertionError("no menu item \"" + text + "\" in " + titles(items));
@@ -447,12 +460,12 @@ public final class EditorFx {
         return found;
     }
 
-    public static MenuItem findMenuItem(java.util.List<MenuItem> items, String text) {
+    public static MenuItem findMenuItem(List<MenuItem> items, String text) {
         for (MenuItem item : items) {
             if (text.equals(item.getText())) {
                 return item;
             }
-            if (item instanceof javafx.scene.control.Menu menu) {
+            if (item instanceof Menu menu) {
                 MenuItem nested = findMenuItem(menu.getItems(), text);
                 if (nested != null) {
                     return nested;
@@ -462,13 +475,13 @@ public final class EditorFx {
         return null;
     }
 
-    public static java.util.List<String> titles(java.util.List<MenuItem> items) {
-        java.util.List<String> out = new java.util.ArrayList<>();
+    public static List<String> titles(List<MenuItem> items) {
+        List<String> out = new ArrayList<>();
         for (MenuItem item : items) {
             if (item.getText() != null) {
                 out.add(item.getText());
             }
-            if (item instanceof javafx.scene.control.Menu menu) {
+            if (item instanceof Menu menu) {
                 out.addAll(titles(menu.getItems()));
             }
         }
@@ -486,37 +499,24 @@ public final class EditorFx {
     }
 
     /** A primary-button press at local {@code (x, y)} / screen {@code (sx, sy)}; {@code shortcut} holds Ctrl. */
-    public static javafx.scene.input.MouseEvent mousePressed(
-            double x, double y, double sx, double sy, boolean shortcut) {
-        return mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, x, y, sx, sy, shortcut, 1);
+    public static MouseEvent mousePressed(double x, double y, double sx, double sy, boolean shortcut) {
+        return mouse(MouseEvent.MOUSE_PRESSED, x, y, sx, sy, shortcut, 1);
     }
 
-    static javafx.scene.input.MouseEvent mouse(
-            javafx.event.EventType<javafx.scene.input.MouseEvent> type,
-            double x,
-            double y,
-            double sx,
-            double sy,
-            boolean shortcut,
-            int clicks) {
+    static MouseEvent mouse(
+            EventType<MouseEvent> type, double x, double y, double sx, double sy, boolean shortcut, int clicks) {
         return mouse(type, x, y, sx, sy, shortcut, false, clicks);
     }
 
     /** {@link #mouse} holding the platform's shortcut key: Command on macOS, Ctrl everywhere else. */
-    public static javafx.scene.input.MouseEvent mouseWithShortcut(
-            javafx.event.EventType<javafx.scene.input.MouseEvent> type,
-            double x,
-            double y,
-            double sx,
-            double sy,
-            boolean shortcut,
-            int clicks) {
-        boolean mac = com.editora.command.KeymapManager.isMac();
+    public static MouseEvent mouseWithShortcut(
+            EventType<MouseEvent> type, double x, double y, double sx, double sy, boolean shortcut, int clicks) {
+        boolean mac = KeymapManager.isMac();
         return mouse(type, x, y, sx, sy, shortcut && !mac, shortcut && mac, clicks);
     }
 
-    private static javafx.scene.input.MouseEvent mouse(
-            javafx.event.EventType<javafx.scene.input.MouseEvent> type,
+    private static MouseEvent mouse(
+            EventType<MouseEvent> type,
             double x,
             double y,
             double sx,
@@ -524,14 +524,14 @@ public final class EditorFx {
             boolean control,
             boolean meta,
             int clicks) {
-        boolean pressed = type != javafx.scene.input.MouseEvent.MOUSE_MOVED;
-        return new javafx.scene.input.MouseEvent(
+        boolean pressed = type != MouseEvent.MOUSE_MOVED;
+        return new MouseEvent(
                 type,
                 x,
                 y,
                 sx,
                 sy,
-                pressed ? javafx.scene.input.MouseButton.PRIMARY : javafx.scene.input.MouseButton.NONE,
+                pressed ? MouseButton.PRIMARY : MouseButton.NONE,
                 clicks,
                 false,
                 control,

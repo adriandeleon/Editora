@@ -1,18 +1,33 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 
+import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
+import javafx.geometry.Dimension2D;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -22,31 +37,72 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
+import javafx.scene.control.Control;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.ScrollBar;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextBoundsType;
+import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import javafx.stage.WindowEvent;
 import javafx.util.StringConverter;
 
+import atlantafx.base.theme.Styles;
+import com.editora.AppInfo;
+import com.editora.Os;
+import com.editora.build.BuildExecutable;
 import com.editora.build.BuildTool;
+import com.editora.build.NpmPackageManager;
+import com.editora.command.KeybindingEdits;
 import com.editora.config.ConfigManager;
+import com.editora.config.RulerColumns;
+import com.editora.config.RunConfiguration;
 import com.editora.config.Settings;
+import com.editora.crypto.Gpg;
+import com.editora.dap.DapManager;
+import com.editora.diagram.DiagramService;
+import com.editora.doctor.DoctorProbes;
+import com.editora.editops.Filler;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
+import com.editora.git.GitService;
+import com.editora.github.GitHubService;
+import com.editora.i18n.Messages;
+import com.editora.lsp.LspManager;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.mermaid.MermaidService;
+import com.editora.perf.OffFx;
+import com.editora.plugin.PluginDescriptor;
+import com.editora.process.BlockingTasks;
+import com.editora.process.DesktopActions;
+import com.editora.process.ElevatedSave;
+import com.editora.search.Ripgrep;
+import com.editora.snippet.SnippetManager;
+import com.editora.template.TemplateRegistry;
 import com.editora.terminal.TerminalThemes;
+import com.editora.toolchain.JkitCli;
+import com.editora.typst.TypstService;
+import com.editora.vfs.RemoteConnection;
 import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.StyleSpans;
@@ -199,11 +255,11 @@ public class SettingsWindow {
     private @Nullable TrustActions trustActions;
 
     private final ToolWindowManager toolWindows;
-    private final com.editora.git.GitService gitService;
-    final com.editora.github.GitHubService githubService;
-    private final java.util.List<BuildCoordinator> buildCoordinators;
-    private final com.editora.lsp.LspManager lspManager;
-    private final com.editora.dap.DapManager dapManager;
+    private final GitService gitService;
+    final GitHubService githubService;
+    private final List<BuildCoordinator> buildCoordinators;
+    private final LspManager lspManager;
+    private final DapManager dapManager;
     /**
      * The window. Like every control below it is made by {@link #build}, on the first {@link #show}: a main window
      * whose Settings were never opened holds no Settings stage, page or control. What can run before that checks
@@ -318,9 +374,9 @@ public class SettingsWindow {
     /** The Remote page's site editor; null until that page is built. */
     private @Nullable RemoteSitesPane remoteSites;
     /** Opens the Connect form pre-filled with a saved site (the Remote page's Connect… button). */
-    private @Nullable Consumer<com.editora.vfs.RemoteConnection> onConnectRemote;
+    private @Nullable Consumer<RemoteConnection> onConnectRemote;
 
-    void setRemoteConnect(Consumer<com.editora.vfs.RemoteConnection> connect) {
+    void setRemoteConnect(Consumer<RemoteConnection> connect) {
         this.onConnectRemote = connect;
     }
 
@@ -328,9 +384,9 @@ public class SettingsWindow {
     private Runnable onRunConfigsChanged = () -> {};
 
     private java.util.function.@Nullable Supplier<String> runConfigSuggestion;
-    private java.util.function.@Nullable Supplier<com.editora.config.RunConfiguration> runConfigScriptSuggestion;
-    private java.util.function.@Nullable Supplier<com.editora.config.RunConfiguration> runConfigTypeSuggestion;
-    private java.util.function.@Nullable Supplier<java.nio.file.Path> runConfigProjectRoot;
+    private java.util.function.@Nullable Supplier<RunConfiguration> runConfigScriptSuggestion;
+    private java.util.function.@Nullable Supplier<RunConfiguration> runConfigTypeSuggestion;
+    private java.util.function.@Nullable Supplier<Path> runConfigProjectRoot;
     private @Nullable RunConfigurationsWindow runConfigurationsWindow;
 
     CheckBox snippetTabExpansionCheck;
@@ -348,8 +404,8 @@ public class SettingsWindow {
     private Spinner<Integer> historyMaxAgeSpinner;
     private Spinner<Integer> historyMaxTotalSpinner;
 
-    private final java.util.Map<BuildTool, CheckBox> buildToolChecks = new java.util.EnumMap<>(BuildTool.class);
-    private final java.util.Map<BuildTool, TextField> buildToolCommandFields = new java.util.EnumMap<>(BuildTool.class);
+    private final Map<BuildTool, CheckBox> buildToolChecks = new EnumMap<>(BuildTool.class);
+    private final Map<BuildTool, TextField> buildToolCommandFields = new EnumMap<>(BuildTool.class);
     private ComboBox<JdkChoice> mavenJdkCombo;
     /** Build Tools ▸ jkit: the jkit program (blank: found on PATH) and whether it is there. */
     private TextField jkitPathField;
@@ -358,7 +414,7 @@ public class SettingsWindow {
     private @Nullable ToolStatusRow jkitStatus;
 
     private TextField mavenArchetypeCatalogField;
-    private final java.util.Map<BuildTool, Label> buildToolStatusLabels = new java.util.EnumMap<>(BuildTool.class);
+    private final Map<BuildTool, Label> buildToolStatusLabels = new EnumMap<>(BuildTool.class);
     private CheckBox ripgrepCheck;
     private TextField encryptionGpgPathField;
     private @Nullable Label encryptionGpgStatus;
@@ -372,13 +428,13 @@ public class SettingsWindow {
     private TextField ripgrepCommandField;
     private @Nullable Label ripgrepStatusLabel;
     /** Injected probe (MainController): runs {@code rg --version} off-thread, delivers found/not-found on FX. */
-    private java.util.function.@Nullable Consumer<java.util.function.Consumer<Boolean>> ripgrepProbe;
+    private java.util.function.@Nullable Consumer<Consumer<Boolean>> ripgrepProbe;
 
     @Nullable
     Runnable onKeymapChanged; // → MainController: reload the shared keymap live
 
     /** Install buttons keyed by install-language ({@code java}/{@code python}/{@code javascript}/{@code mermaid}). */
-    final java.util.Map<String, Button> installButtons = new java.util.HashMap<>();
+    final Map<String, Button> installButtons = new HashMap<>();
     /** Injected by MainController: runs {@code InstallCoordinator.installSupport} for the given language key. */
     private java.util.function.@Nullable Consumer<String> onInstallSupport;
 
@@ -429,14 +485,14 @@ public class SettingsWindow {
     public SettingsWindow(
             ConfigManager config,
             ToolWindowManager toolWindows,
-            com.editora.git.GitService gitService,
-            com.editora.github.GitHubService githubService,
-            com.editora.mermaid.MermaidService mermaidService,
-            com.editora.diagram.DiagramService diagramService,
-            com.editora.typst.TypstService typstService,
-            java.util.List<BuildCoordinator> buildCoordinators,
-            com.editora.lsp.LspManager lspManager,
-            com.editora.dap.DapManager dapManager,
+            GitService gitService,
+            GitHubService githubService,
+            MermaidService mermaidService,
+            DiagramService diagramService,
+            TypstService typstService,
+            List<BuildCoordinator> buildCoordinators,
+            LspManager lspManager,
+            DapManager dapManager,
             Consumer<Settings> onApply,
             Consumer<Boolean> onToggleZen,
             Consumer<Boolean> onToggleExpert,
@@ -470,9 +526,9 @@ public class SettingsWindow {
         this.renderPages = new SettingsRenderToolPages(this, config, mermaidService, diagramService, typstService);
         this.spellPage = new SettingsSpellPage(this, config);
         this.webPage = new SettingsWebPage(this, config);
-        if (com.editora.AppInfo.isSnapshot()) {
+        if (AppInfo.isSnapshot()) {
             // Start the (background, bounded) branch lookup now, so About has it without ever waiting on git.
-            com.editora.AppInfo.gitBranchAsync();
+            AppInfo.gitBranchAsync();
         }
     }
 
@@ -554,10 +610,10 @@ public class SettingsWindow {
     /** Layout read/write the Toolbar page drives, backed by {@code ToolbarCoordinator} in the controller. */
     public interface ToolbarActions {
         /** The current effective layout (item ids + {@code "|"} separators). */
-        java.util.List<String> current();
+        List<String> current();
 
         /** Persist + apply a new layout (rebuilds every window's toolbar). */
-        void apply(java.util.List<String> layout);
+        void apply(List<String> layout);
 
         /** Restore the shipped default arrangement. */
         void restoreDefault();
@@ -577,9 +633,9 @@ public class SettingsWindow {
     public void setPluginActions(
             Runnable onBrowse,
             Runnable onInstallFromFile,
-            Consumer<com.editora.plugin.PluginDescriptor> onUninstall,
-            java.util.function.Predicate<com.editora.plugin.PluginDescriptor> onEnable,
-            Consumer<com.editora.plugin.PluginDescriptor> onDisable) {
+            Consumer<PluginDescriptor> onUninstall,
+            Predicate<PluginDescriptor> onEnable,
+            Consumer<PluginDescriptor> onDisable) {
         pluginsPage.setPluginActions(onBrowse, onInstallFromFile, onUninstall, onEnable, onDisable);
     }
 
@@ -606,7 +662,7 @@ public class SettingsWindow {
     /** What the Run Configurations window's Run on → Deployments… opens. */
     private java.util.function.@Nullable Consumer<String> editDeployments;
 
-    public void setEditDeployments(java.util.function.Consumer<String> editDeployments) {
+    public void setEditDeployments(Consumer<String> editDeployments) {
         this.editDeployments = editDeployments;
         if (runConfigurationsWindow != null) {
             runConfigurationsWindow.setEditDeployments(editDeployments);
@@ -621,7 +677,7 @@ public class SettingsWindow {
     }
 
     /** Supplies the active Java main class used to seed a newly added configuration. */
-    public void setRunConfigSuggestion(java.util.function.Supplier<String> suggestion) {
+    public void setRunConfigSuggestion(Supplier<String> suggestion) {
         this.runConfigSuggestion = suggestion;
     }
 
@@ -629,9 +685,7 @@ public class SettingsWindow {
      * Supplies a configuration for the active Python or shell script (Add proposes it before a Java one) and
      * the project root a browsed script is made relative to.
      */
-    public void setRunConfigScriptSuggestion(
-            java.util.function.Supplier<com.editora.config.RunConfiguration> suggestion,
-            java.util.function.Supplier<java.nio.file.Path> projectRoot) {
+    public void setRunConfigScriptSuggestion(Supplier<RunConfiguration> suggestion, Supplier<Path> projectRoot) {
         this.runConfigScriptSuggestion = suggestion;
         this.runConfigProjectRoot = projectRoot;
     }
@@ -640,8 +694,7 @@ public class SettingsWindow {
      * Supplies a blank configuration of the type that launches the active file (a makefile, a
      * {@code package.json}): what Add starts from when neither a script nor a main class is on offer.
      */
-    public void setRunConfigTypeSuggestion(
-            java.util.function.Supplier<com.editora.config.RunConfiguration> suggestion) {
+    public void setRunConfigTypeSuggestion(Supplier<RunConfiguration> suggestion) {
         this.runConfigTypeSuggestion = suggestion;
     }
 
@@ -713,7 +766,7 @@ public class SettingsWindow {
 
     /** Wires the Settings Install buttons (LSP/Mermaid pages) to {@code InstallCoordinator.installSupport}.
      *  The argument is the install-language key: {@code java}/{@code python}/{@code javascript}/{@code mermaid}. */
-    public void setInstallActions(java.util.function.Consumer<String> onInstallSupport) {
+    public void setInstallActions(Consumer<String> onInstallSupport) {
         this.onInstallSupport = onInstallSupport;
     }
 
@@ -774,7 +827,7 @@ public class SettingsWindow {
 
     /** Centres on the owner using the size the window actually has, kept on the owner's screen. */
     private void centerOnOwner(Window owner) {
-        javafx.geometry.Dimension2D size = preferredSize(owner);
+        Dimension2D size = preferredSize(owner);
         WindowPlacement.centerOnOwner(
                 stage,
                 owner,
@@ -786,7 +839,7 @@ public class SettingsWindow {
     private void build(Window owner) {
         stage = new Stage();
         overlay = new OverlayHost();
-        modifiedOnly = new javafx.scene.control.ToggleButton(tr("settings.search.modifiedOnly"));
+        modifiedOnly = new ToggleButton(tr("settings.search.modifiedOnly"));
         restartNote = new Label();
         restartBox = UiZoom.spacing(new HBox(), 8);
         stage.setTitle(tr("settings.window.title"));
@@ -796,7 +849,7 @@ public class SettingsWindow {
                 reloadStoreBackedEditors();
             }
         });
-        stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDING, e -> commitPendingFields());
+        stage.addEventHandler(WindowEvent.WINDOW_HIDING, e -> commitPendingFields());
         stage.initOwner(owner);
         stage.initModality(Modality.NONE);
 
@@ -834,7 +887,7 @@ public class SettingsWindow {
                 // that fits, silently nowhere at all. Deferred: the new content has not been laid out
                 // yet, and setting vvalue before that is undone when the scroll range is recomputed.
                 contentScroll.setVvalue(0);
-                javafx.application.Platform.runLater(() -> {
+                Platform.runLater(() -> {
                     contentScroll.setVvalue(0);
                     // A command or a search can pick a page far down the list: keep its row in view.
                     revealSidebarRow(sidebar.getSelectionModel().getSelectedIndex());
@@ -863,8 +916,7 @@ public class SettingsWindow {
 
             private double barWidth() {
                 for (Node n : getChildrenUnmodifiable()) {
-                    if (n instanceof javafx.scene.control.ScrollBar bar
-                            && bar.getOrientation() == javafx.geometry.Orientation.VERTICAL) {
+                    if (n instanceof ScrollBar bar && bar.getOrientation() == Orientation.VERTICAL) {
                         return snapSizeX(bar.prefWidth(-1));
                     }
                 }
@@ -882,7 +934,7 @@ public class SettingsWindow {
         modifiedOnly.setOnAction(e -> filter(searchField.getText()));
         // The window's buttons and links that act are commands too (KBD-01), found while this window shows.
         FocusCommands.press(modifiedOnly, "settings.toggleModifiedOnly");
-        modifiedOnly.getStyleClass().add(atlantafx.base.theme.Styles.SMALL); // under the search: it filters it
+        modifiedOnly.getStyleClass().add(Styles.SMALL); // under the search: it filters it
         VBox nav = UiZoom.spacing(new VBox(searchField, modifiedOnly, sidebar), 8);
         nav.getStyleClass().add("settings-nav");
         VBox.setVgrow(sidebar, Priority.ALWAYS);
@@ -924,21 +976,21 @@ public class SettingsWindow {
         scopeUi.setRows(() -> rows.stream().map(SettingsSearch.Row::node).toList());
         scopeUi.setRemovalUndo(() -> removalUndo); // "Use my setting" on a row records there too
         registerScopedControls();
-        javafx.geometry.Dimension2D size = preferredSize(owner);
+        Dimension2D size = preferredSize(owner);
         root.setPrefWidth(size.getWidth());
         root.setPrefHeight(size.getHeight());
 
         // The window has a card host of its own, so a picker it asks with is shown over Settings itself.
-        javafx.scene.layout.StackPane sceneRoot = new javafx.scene.layout.StackPane(root);
+        StackPane sceneRoot = new StackPane(root);
         overlay.install(sceneRoot);
         Scene scene = new Scene(sceneRoot, size.getWidth(), size.getHeight());
         // The live preview needs the editor surface + token colors; the dialog controls keep AtlantaFX.
         scene.getStylesheets()
                 .addAll(
-                        com.editora.editor.UiZoom.sheet(SettingsWindow.class
+                        UiZoom.sheet(SettingsWindow.class
                                 .getResource("/com/editora/styles/app.css")
                                 .toExternalForm()),
-                        com.editora.editor.UiZoom.sheet(SettingsWindow.class
+                        UiZoom.sheet(SettingsWindow.class
                                 .getResource("/com/editora/styles/syntax.css")
                                 .toExternalForm()));
         SettingsKeys.install(
@@ -951,7 +1003,7 @@ public class SettingsWindow {
         stage.setScene(scene);
         // The list-and-form pages commit a field when it loses the focus, and closing the window does not
         // take the focus away: text typed last (an abbreviation's expansion, a site's host) was dropped.
-        stage.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDING, e -> root.requestFocus());
+        stage.addEventHandler(WindowEvent.WINDOW_HIDING, e -> root.requestFocus());
         // Floor the window size: the rows wrap, but the list-beside-form pages need MIN_WIDTH.
         // Never wider than a small screen allows.
         UiZoom.follow(stage, () -> stage.setMinWidth(Math.min(UiZoom.px(MIN_WIDTH), size.getWidth())));
@@ -969,7 +1021,7 @@ public class SettingsWindow {
      * (which exclude the menu bar / taskbar) of the screen the owner is on. Without the clamp the window
      * would open taller than a laptop display and hide its own Close button.
      */
-    private static javafx.geometry.Dimension2D preferredSize(Window owner) {
+    private static Dimension2D preferredSize(Window owner) {
         return WindowPlacement.clampSize(
                 UiZoom.px(WIDTH), UiZoom.px(HEIGHT), WindowPlacement.screenOf(owner), MAX_SCREEN_FRACTION);
     }
@@ -989,7 +1041,7 @@ public class SettingsWindow {
         jkitStatus = jkitRow;
         commitOnEnterOrBlur(jkitPathField, () -> config.getSettings().getJkitPath(), now -> {
             config.getSettings().setJkitPath(now.strip());
-            com.editora.toolchain.JkitCli.useProgram(config.getSettings().getJkitPath());
+            JkitCli.useProgram(config.getSettings().getJkitPath());
             apply();
             refreshJkitStatus();
         });
@@ -1004,14 +1056,12 @@ public class SettingsWindow {
         finalNewlineCombo = scopeUi.projectOnlyCombo("editor.insertFinalNewline");
         languageCombo = new ComboBox<>();
         languageCombo.getItems().add(""); // "" = automatic (system language)
-        languageCombo.getItems().addAll(com.editora.i18n.Messages.available().keySet());
+        languageCombo.getItems().addAll(Messages.available().keySet());
         UiZoom.prefWidth(languageCombo, 220);
         languageCombo.setConverter(new StringConverter<>() {
             @Override
             public String toString(String code) {
-                return code == null || code.isEmpty()
-                        ? tr("settings.language.auto")
-                        : com.editora.i18n.Messages.languageName(code);
+                return code == null || code.isEmpty() ? tr("settings.language.auto") : Messages.languageName(code);
             }
 
             @Override
@@ -1035,12 +1085,11 @@ public class SettingsWindow {
                 .visibleProperty()
                 .bind(Bindings.createBooleanBinding(
                         () -> languageCombo.getValue() != null
-                                && !com.editora.i18n.Messages.resolve(
+                                && !Messages.resolve(
                                                 languageCombo.getValue(),
-                                                com.editora.i18n.Messages.available()
-                                                        .keySet(),
+                                                Messages.available().keySet(),
                                                 System.getProperty("user.language"))
-                                        .equals(com.editora.i18n.Messages.current()),
+                                        .equals(Messages.current()),
                         languageCombo.valueProperty()));
         restartNote.managedProperty().bind(restartNote.visibleProperty());
         languageControl = UiZoom.spacing(new VBox(languageCombo, restartNote), 4);
@@ -1071,8 +1120,8 @@ public class SettingsWindow {
             apply();
         });
 
-        uiZoom = IntSpinners.editable(
-                Settings.MIN_UI_ZOOM, Settings.MAX_UI_ZOOM, Settings.DEFAULT_UI_ZOOM, com.editora.editor.UiZoom.STEP);
+        uiZoom =
+                IntSpinners.editable(Settings.MIN_UI_ZOOM, Settings.MAX_UI_ZOOM, Settings.DEFAULT_UI_ZOOM, UiZoom.STEP);
         UiZoom.prefWidth(uiZoom, 90);
         uiZoom.valueProperty().addListener((obs, old, now) -> {
             if (loading || now == null) {
@@ -1142,8 +1191,8 @@ public class SettingsWindow {
             apply();
         });
 
-        fillColumnSpinner = IntSpinners.editable(
-                Settings.MIN_FILL_COLUMN, Settings.MAX_FILL_COLUMN, com.editora.editops.Filler.DEFAULT_FILL_COLUMN, 1);
+        fillColumnSpinner =
+                IntSpinners.editable(Settings.MIN_FILL_COLUMN, Settings.MAX_FILL_COLUMN, Filler.DEFAULT_FILL_COLUMN, 1);
         UiZoom.prefWidth(fillColumnSpinner, 90);
         fillColumnSpinner.valueProperty().addListener((obs, was, now) -> {
             if (loading || now == null) {
@@ -1182,7 +1231,7 @@ public class SettingsWindow {
         markdownPage.buildMarkdownControls();
         adminSaveCheck = viewCheck(tr("settings.adminSave"), Settings::setAdminSave);
         // Windows has no prompt Editora can elevate one save through. The row stays, disabled, and its note says so.
-        adminSaveCheck.setDisable(!com.editora.process.ElevatedSave.supportedOnOs(com.editora.Os.current()));
+        adminSaveCheck.setDisable(!ElevatedSave.supportedOnOs(Os.current()));
         whitespaceCheck = viewCheck(tr("settings.showWhitespace"), Settings::setShowWhitespace);
         notesCheck = viewCheck(tr("settings.enableNotes"), Settings::setNotesSupport);
         noteIndicatorsCheck = viewCheck(tr("settings.showNoteIndicators"), Settings::setShowNoteIndicators);
@@ -1312,7 +1361,7 @@ public class SettingsWindow {
         menuBarCheck = viewCheck(tr("settings.showMenuBar"), Settings::setShowMenuBar);
         // Not offered on macOS either: the menu sits in the system menu bar at the top of the screen, which a
         // window cannot hide, so the switch would do nothing. Disabled, not hidden, so its note says why.
-        menuBarCheck.setDisable(!ExtendedWindow.supportedOn(com.editora.Os.current()));
+        menuBarCheck.setDisable(!ExtendedWindow.supportedOn(Os.current()));
         toolbarCheck = viewCheck(tr("settings.showToolbar"), Settings::setShowToolbar);
         statusBarCheck = viewCheck(tr("settings.showStatusBar"), Settings::setShowStatusBar);
         tabBarCheck = viewCheck(tr("settings.showTabBar"), Settings::setShowTabBar);
@@ -1322,7 +1371,7 @@ public class SettingsWindow {
         extendedWindowCheck = viewCheck(tr("settings.extendedWindow"), Settings::setExtendedWindow);
         // Not offered on macOS: the menu belongs to the system menu bar there, so the setting could only
         // ever be a switch that does nothing. Disabled rather than hidden, so its note still explains why.
-        extendedWindowCheck.setDisable(!ExtendedWindow.supportedOn(com.editora.Os.current()));
+        extendedWindowCheck.setDisable(!ExtendedWindow.supportedOn(Os.current()));
         paletteSearchEverywhereCheck =
                 viewCheck(tr("settings.paletteSearchEverywhere"), Settings::setPaletteUsesSearchEverywhere);
         projectHiddenCheck = viewCheck(tr("settings.projectShowHidden"), Settings::setProjectShowHidden);
@@ -1452,11 +1501,7 @@ public class SettingsWindow {
             apply();
         });
         encryptionPromptCombo = new ComboBox<>();
-        encryptionPromptCombo
-                .getItems()
-                .setAll(
-                        com.editora.config.Settings.PASSPHRASE_PROMPT_AGENT,
-                        com.editora.config.Settings.PASSPHRASE_PROMPT_EDITORA);
+        encryptionPromptCombo.getItems().setAll(Settings.PASSPHRASE_PROMPT_AGENT, Settings.PASSPHRASE_PROMPT_EDITORA);
         encryptionPromptCombo.setConverter(new StringConverter<>() {
             @Override
             public String toString(String id) {
@@ -1492,7 +1537,7 @@ public class SettingsWindow {
             apply();
         });
         ripgrepCommandField = new TextField();
-        ripgrepCommandField.setPromptText(com.editora.search.Ripgrep.DEFAULT_COMMAND);
+        ripgrepCommandField.setPromptText(Ripgrep.DEFAULT_COMMAND);
         commitOnEnterOrBlur(ripgrepCommandField, () -> config.getSettings().getRipgrepCommand(), now -> {
             config.getSettings().setRipgrepCommand(now);
             apply();
@@ -1572,8 +1617,7 @@ public class SettingsWindow {
     }
 
     /** A small editable int spinner that writes {@code setter} + re-applies (skipping the loading phase). */
-    private Spinner<Integer> historySpinner(
-            int min, int max, int def, java.util.function.BiConsumer<Settings, Integer> setter) {
+    private Spinner<Integer> historySpinner(int min, int max, int def, BiConsumer<Settings, Integer> setter) {
         Spinner<Integer> s = IntSpinners.editable(min, max, def, 1);
         UiZoom.prefWidth(s, 100);
         s.valueProperty().addListener((obs, was, now) -> {
@@ -1626,7 +1670,7 @@ public class SettingsWindow {
     }
 
     /** A view-toggle checkbox that writes {@code setter} and applies live. */
-    private CheckBox viewCheck(String label, java.util.function.BiConsumer<Settings, Boolean> setter) {
+    private CheckBox viewCheck(String label, BiConsumer<Settings, Boolean> setter) {
         CheckBox check = new CheckBox(label);
         check.selectedProperty().addListener((obs, was, now) -> {
             setter.accept(config.getSettings(), now);
@@ -1683,7 +1727,7 @@ public class SettingsWindow {
         for (Category c : Category.values()) {
             if (pages.get(c) instanceof VBox page
                     && !page.getChildren().isEmpty()
-                    && page.getChildren().get(0) instanceof javafx.scene.text.Text title) {
+                    && page.getChildren().get(0) instanceof Text title) {
                 page.getChildren().remove(0);
                 HBox heading = UiZoom.spacing(new HBox(title), 8);
                 if (c.beta) {
@@ -1766,15 +1810,15 @@ public class SettingsWindow {
             Path dir = config.getConfigDir().resolve("themes");
             Path editorThemes = config.getConfigDir().resolve("editor-themes");
             // made off the FX thread (PERF-01, Pauta 6.2.0); a config folder that cannot be written to has no themes
-            com.editora.perf.OffFx.run(
+            OffFx.run(
                     "themes-folder",
                     () -> {
-                        java.nio.file.Files.createDirectories(dir);
-                        java.nio.file.Files.createDirectories(editorThemes);
+                        Files.createDirectories(dir);
+                        Files.createDirectories(editorThemes);
                     },
                     failure -> {
                         if (failure == null) {
-                            com.editora.process.DesktopActions.reveal(dir, true, msg -> {});
+                            DesktopActions.reveal(dir, true, msg -> {});
                         }
                     });
         });
@@ -1782,7 +1826,7 @@ public class SettingsWindow {
         reloadThemes.setOnAction(e -> {
             Path configDir = config.getConfigDir();
             // read off the FX thread (PERF-01, Pauta 6.2.0), shown when they land
-            com.editora.perf.OffFx.run("themes-reload", () -> UserThemes.load(configDir), failure -> syncThemes());
+            OffFx.run("themes-reload", () -> UserThemes.load(configDir), failure -> syncThemes());
         });
         controlRow(
                 mainCard,
@@ -1807,7 +1851,7 @@ public class SettingsWindow {
      * own verb, and Cancel is the default answer.
      */
     boolean askBeforeLoss(Confirm.Question question) {
-        java.util.function.BiPredicate<String, String> answer = confirmLoss;
+        BiPredicate<String, String> answer = confirmLoss;
         if (answer != null) {
             return answer.test(question.title(), question.message());
         }
@@ -1842,30 +1886,29 @@ public class SettingsWindow {
                 Category.EDITOR,
                 "rulers",
                 "80, 120",
-                st -> com.editora.config.RulerColumns.format(scopeUi.shown("editor.rulers", st.getRulers())),
+                st -> RulerColumns.format(scopeUi.shown("editor.rulers", st.getRulers())),
                 (st, v) -> { // only called once the problem check below passed: v parses
-                    List<Integer> columns = com.editora.config.RulerColumns.parse(v);
+                    List<Integer> columns = RulerColumns.parse(v);
                     if (columns != null && !scopeUi.write("editor.rulers", columns)) {
                         st.setRulers(columns);
                     }
                 },
-                v -> rulerProblem(com.editora.config.RulerColumns.problem(v)),
+                v -> rulerProblem(RulerColumns.problem(v)),
                 "rulers ruler columns column margin line length 80 100 120");
         textRow(
                 display,
                 Category.EDITOR,
                 "languageRulers",
                 "java: 100; python: 79, 88",
-                st -> com.editora.config.RulerColumns.formatByLanguage(
-                        scopeUi.shown("editor.languageRulers", st.getLanguageRulers())),
+                st -> RulerColumns.formatByLanguage(scopeUi.shown("editor.languageRulers", st.getLanguageRulers())),
                 (st, v) -> {
-                    java.util.Map<String, List<Integer>> by = com.editora.config.RulerColumns.parseByLanguage(v);
+                    Map<String, List<Integer>> by = RulerColumns.parseByLanguage(v);
                     if (by != null && !scopeUi.write("editor.languageRulers", by.isEmpty() ? null : by)) {
                         st.setLanguageRulers(by);
                     }
                 },
-                v -> rulerProblem(com.editora.config.RulerColumns.byLanguageProblem(
-                        v, SpellFileTypesEditor.languageNames(config.getSettings()))),
+                v -> rulerProblem(
+                        RulerColumns.byLanguageProblem(v, SpellFileTypesEditor.languageNames(config.getSettings()))),
                 "rulers per language ruler columns margin line length");
         SettingsDependents.bind(columnRulerCheck.selectedProperty(), rowsSince(firstRulerRow));
         // Simple UI mode hides some of what this card shows, whatever the switches below say.
@@ -1952,7 +1995,7 @@ public class SettingsWindow {
                 autoCloseTagsCheck,
                 null,
                 "auto close tags html xml closing tag insert body vs code");
-        choiceRow( // what a typed `=` and a completed attribute get, server or not (HTML review 3 C204)
+        choiceRow( // what a typed `=` and a completed attribute get, server or not
                 editing,
                 Category.EDITOR,
                 "htmlAttributeQuotes",
@@ -2157,8 +2200,7 @@ public class SettingsWindow {
      * A combo over the fixed {@code keys} of a PDF page setting, shown as {@code tr(prefix + key)} and
      * written through {@code setter} — the shape of the "PDF page size" combo.
      */
-    private ComboBox<String> pdfChoiceCombo(
-            List<String> keys, String prefix, java.util.function.BiConsumer<Settings, String> setter) {
+    private ComboBox<String> pdfChoiceCombo(List<String> keys, String prefix, BiConsumer<Settings, String> setter) {
         ComboBox<String> combo = new ComboBox<>();
         combo.getItems().setAll(keys);
         combo.setConverter(new StringConverter<>() {
@@ -2198,10 +2240,10 @@ public class SettingsWindow {
     }
 
     /** Shows a stored value in its control; run by {@link #syncMarkdownControls} for every row built below. */
-    final java.util.List<Consumer<Settings>> settingSyncs = new java.util.ArrayList<>();
+    final List<Consumer<Settings>> settingSyncs = new ArrayList<>();
 
     /** The control of each row built below, by its setting key (a switch row's is its bound checkbox). */
-    final Map<String, javafx.scene.control.Control> settingControls = new java.util.HashMap<>();
+    final Map<String, Control> settingControls = new HashMap<>();
 
     /**
      * An on/off row for one boolean setting: titled {@code settings.<key>} (described by
@@ -2212,8 +2254,8 @@ public class SettingsWindow {
             Category cat,
             String key,
             boolean described,
-            java.util.function.Predicate<Settings> get,
-            java.util.function.BiConsumer<Settings, Boolean> set,
+            Predicate<Settings> get,
+            BiConsumer<Settings, Boolean> set,
             String keywords) {
         CheckBox check = viewCheck(tr("settings." + key), set);
         settingControls.put(key, check);
@@ -2233,8 +2275,7 @@ public class SettingsWindow {
         choices.addAll(ThemeGroups.grouped(TerminalThemes.NAMES, TerminalThemes::isDark, Set.of()));
         combo.getItems().setAll(choices);
         UiZoom.prefWidth(combo, 220);
-        java.util.function.Function<String, String> label =
-                name -> name.isEmpty() ? tr("settings.terminal.theme.editor") : name;
+        Function<String, String> label = name -> name.isEmpty() ? tr("settings.terminal.theme.editor") : name;
         ThemeGroups.install(combo, label);
         combo.setButtonCell(labelledCell(label));
         settingControls.put("terminal.theme", combo);
@@ -2261,9 +2302,9 @@ public class SettingsWindow {
             Category cat,
             String key,
             boolean described,
-            java.util.List<String> values,
-            java.util.function.Function<Settings, String> get,
-            java.util.function.BiConsumer<Settings, String> set,
+            List<String> values,
+            Function<Settings, String> get,
+            BiConsumer<Settings, String> set,
             String keywords) {
         ComboBox<String> combo = new ComboBox<>();
         combo.getItems().setAll(values);
@@ -2311,8 +2352,8 @@ public class SettingsWindow {
             String key,
             int max,
             int step,
-            java.util.function.ToIntFunction<Settings> get,
-            java.util.function.BiConsumer<Settings, Integer> set,
+            ToIntFunction<Settings> get,
+            BiConsumer<Settings, Integer> set,
             String keywords) {
         Spinner<Integer> spinner = IntSpinners.editable(0, max, 0, step);
         UiZoom.prefWidth(spinner, 100);
@@ -2343,8 +2384,8 @@ public class SettingsWindow {
             Category cat,
             String key,
             String prompt,
-            java.util.function.Function<Settings, String> get,
-            java.util.function.BiConsumer<Settings, String> set,
+            Function<Settings, String> get,
+            BiConsumer<Settings, String> set,
             String keywords) {
         textRow(card, cat, key, prompt, get, set, null, keywords);
     }
@@ -2358,8 +2399,8 @@ public class SettingsWindow {
             Category cat,
             String key,
             String prompt,
-            java.util.function.Function<Settings, String> get,
-            java.util.function.BiConsumer<Settings, String> set,
+            Function<Settings, String> get,
+            BiConsumer<Settings, String> set,
             java.util.function.@Nullable Function<String, @Nullable String> problem,
             String keywords) {
         TextField field = new TextField();
@@ -2386,21 +2427,21 @@ public class SettingsWindow {
 
     /**
      * Names {@code field} for a screen reader, unless it has a name, and makes its whole value its tooltip while it
-     * is too long to read in the field and holds no problem (XML/pom review 3, C28; review 4, C36).
+     * is too long to read in the field and holds no problem.
      */
     static void fullValueTip(TextField field, String name) {
         if (field.getAccessibleText() == null) {
             field.setAccessibleText(name);
         }
         field.textProperty().addListener((o, was, now) -> {
-            if (!(field instanceof javafx.scene.control.PasswordField) // a secret is never shown
-                    && !field.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER)) {
+            if (!(field instanceof PasswordField) // a secret is never shown
+                    && !field.getPseudoClassStates().contains(Styles.STATE_DANGER)) {
                 showProblem(field, null);
             }
         });
     }
 
-    /** Widens text row {@code key}'s field: a list the usual 220 px shows only the start of (XML review 3, C28). */
+    /** Widens text row {@code key}'s field: a list the usual 220 px shows only the start of. */
     void widenField(String key, double width) {
         if (settingControls.get(key) instanceof TextField field) {
             UiZoom.prefWidth(field, width);
@@ -2408,13 +2449,12 @@ public class SettingsWindow {
     }
 
     /** The field message for a typed ruler list that cannot be read, or null. */
-    private static @Nullable String rulerProblem(com.editora.config.RulerColumns.@Nullable Problem problem) {
+    private static @Nullable String rulerProblem(RulerColumns.@Nullable Problem problem) {
         if (problem == null) {
             return null;
         }
         return switch (problem.kind()) {
-            case NOT_A_COLUMN ->
-                tr("settings.rulers.notAColumn", problem.part(), com.editora.config.RulerColumns.MAX_COLUMN);
+            case NOT_A_COLUMN -> tr("settings.rulers.notAColumn", problem.part(), RulerColumns.MAX_COLUMN);
             case NO_LANGUAGE -> tr("settings.rulers.noLanguage", problem.part());
             case UNKNOWN_LANGUAGE -> tr("settings.rulers.unknownLanguage", problem.part());
         };
@@ -2422,8 +2462,8 @@ public class SettingsWindow {
 
     /** Marks {@code field} as holding text that is not kept ({@code why} != null), with the reason, or clears it. */
     private static void showProblem(TextField field, @Nullable String why) {
-        field.pseudoClassStateChanged(atlantafx.base.theme.Styles.STATE_DANGER, why != null);
-        // No problem: a value too long to read in the field is the tooltip, whole (XML/pom review 3, C28)
+        field.pseudoClassStateChanged(Styles.STATE_DANGER, why != null);
+        // No problem: a value too long to read in the field is the tooltip, whole
         String text = field.getText();
         String tip = why != null ? why : text != null && text.length() > 24 ? text : null;
         Tooltip tooltip = tip == null ? null : ControlNames.tooltip(tip);
@@ -2671,8 +2711,8 @@ public class SettingsWindow {
                 "organize optimize imports on save actions java jdtls");
         checkRow(lsp, Category.COMPLETION, javaFormatOnSaveCheck, null, "format reformat on save actions java jdtls");
         checkRow(lsp, Category.COMPLETION, javaCleanupOnSaveCheck, null, "clean up cleanup on save actions java jdtls");
-        javafx.scene.control.Button chooseCleanups = FocusCommands.press(
-                new javafx.scene.control.Button(tr("settings.javaCleanups.choose")), "settings.chooseJavaCleanups");
+        Button chooseCleanups =
+                FocusCommands.press(new Button(tr("settings.javaCleanups.choose")), "settings.chooseJavaCleanups");
         chooseCleanups.setOnAction(
                 e -> JavaCleanupsDialog.show(stage, config.getSettings().getJavaCleanups(), ids -> {
                     config.getSettings().setJavaCleanups(ids);
@@ -2692,7 +2732,7 @@ public class SettingsWindow {
                 "javaExcludedTypes",
                 "java.awt.*, com.sun.*",
                 st -> String.join(", ", st.getJavaExcludedTypes()),
-                (st, v) -> st.setJavaExcludedTypes(java.util.Arrays.stream(v.split("[,\\s]+"))
+                (st, v) -> st.setJavaExcludedTypes(Arrays.stream(v.split("[,\\s]+"))
                         .filter(t -> !t.isBlank())
                         .toList()),
                 "exclude excluded types auto import completion filter awt java jdtls");
@@ -2774,7 +2814,7 @@ public class SettingsWindow {
                 cat,
                 "terminal.cursor",
                 false,
-                java.util.List.of("block", "underline", "bar"),
+                List.of("block", "underline", "bar"),
                 Settings::getTerminalCursor,
                 Settings::setTerminalCursor,
                 "terminal cursor block underline bar caret shape");
@@ -2802,7 +2842,7 @@ public class SettingsWindow {
                 "terminal.ideCommands",
                 "",
                 st -> String.join(", ", st.getTerminalIdeCommands()),
-                (st, text) -> st.setTerminalIdeCommands(java.util.Arrays.stream(text.split("[,\\s]+"))
+                (st, text) -> st.setTerminalIdeCommands(Arrays.stream(text.split("[,\\s]+"))
                         .filter(id -> !id.isBlank())
                         .toList()),
                 "terminal keys shortcuts commands shell keyboard ctrl escape allow");
@@ -2889,7 +2929,7 @@ public class SettingsWindow {
     private final SettingsAiPages aiPages;
 
     /** Wires the security-notice confirm shown before the MCP checkbox enables the server. */
-    public void setMcpConfirm(java.util.function.BooleanSupplier confirm) {
+    public void setMcpConfirm(BooleanSupplier confirm) {
         aiPages.setMcpConfirm(confirm);
     }
 
@@ -2904,8 +2944,7 @@ public class SettingsWindow {
     }
 
     /** Injected by MainController: runs a live AI connection check (green/red status on the AI page). */
-    public void setAiConnectionProbe(
-            java.util.function.BiConsumer<Boolean, java.util.function.BiConsumer<Boolean, String>> probe) {
+    public void setAiConnectionProbe(BiConsumer<Boolean, BiConsumer<Boolean, String>> probe) {
         aiPages.setAiConnectionProbe(probe);
     }
 
@@ -2922,7 +2961,7 @@ public class SettingsWindow {
      * What the active file's project markdownlint config does to the rule list below, as one localized line
      * ("" when none applies). Not observable: read again whenever the Markdown page is shown or synced.
      */
-    public void setMarkdownLintConfigNote(java.util.function.Supplier<String> note) {
+    public void setMarkdownLintConfigNote(Supplier<String> note) {
         markdownPage.setMarkdownLintConfigNote(note);
     }
 
@@ -2930,12 +2969,12 @@ public class SettingsWindow {
     private final SettingsSnippetPages snippetPages;
 
     /** Injects the shared {@link com.editora.snippet.SnippetManager} backing the Snippets management page. */
-    public void setSnippetManager(com.editora.snippet.SnippetManager snippetManager) {
+    public void setSnippetManager(SnippetManager snippetManager) {
         snippetPages.setSnippetManager(snippetManager);
     }
 
     /** Injects the shared {@link com.editora.template.TemplateRegistry} backing the Templates page. */
-    public void setTemplateRegistry(com.editora.template.TemplateRegistry registry) {
+    public void setTemplateRegistry(TemplateRegistry registry) {
         snippetPages.setTemplateRegistry(registry);
     }
 
@@ -2963,12 +3002,12 @@ public class SettingsWindow {
     private final SettingsLspPage lspPage;
 
     /** Installs a pinned command-line tool (shellcheck/shfmt) from the Bash card's Install buttons. */
-    public void setInstallToolActions(java.util.function.Consumer<String> onInstallTool) {
+    public void setInstallToolActions(Consumer<String> onInstallTool) {
         lspPage.setInstallToolActions(onInstallTool);
     }
 
     /** Wires the per-LSP-server Install buttons (json/bash/yaml/…) to {@code InstallCoordinator.installServer}. */
-    public void setInstallServerActions(java.util.function.Consumer<String> onInstallServer) {
+    public void setInstallServerActions(Consumer<String> onInstallServer) {
         lspPage.setInstallServerActions(onInstallServer);
     }
 
@@ -3050,9 +3089,9 @@ public class SettingsWindow {
         status.getStyleClass().setAll("settings-git-status");
         status.setText(tr("settings.search.checking"));
         Thread.ofVirtual().name("settings-gpg-probe").start(() -> {
-            String exe = com.editora.crypto.Gpg.resolve(configured);
-            String version = new com.editora.crypto.Gpg(exe, java.util.Map.of()).version();
-            javafx.application.Platform.runLater(() -> {
+            String exe = Gpg.resolve(configured);
+            String version = new Gpg(exe, Map.of()).version();
+            Platform.runLater(() -> {
                 if (gen != encryptionProbeGen) {
                     return;
                 }
@@ -3107,31 +3146,30 @@ public class SettingsWindow {
     private void refreshBuildCommandStatus(BuildTool bt) {
         ToolStatusRow status = buildToolCommandStatus.get(bt);
         if (status != null) {
-            // npm: the manager the active project uses (pnpm, yarn, bun), not always npm (review E9).
+            // npm: the manager the active project uses (pnpm, yarn, bun), not always npm.
             String command = bt == BuildTool.NPM ? npmManagerName() : bt.commandExample();
             String override = bt.commandIn(config.getSettings());
-            if (bt == BuildTool.NPM && !com.editora.build.NpmPackageManager.overrideApplies(override, command)) {
+            if (bt == BuildTool.NPM && !NpmPackageManager.overrideApplies(override, command)) {
                 override = "";
             }
-            List<String> argv = com.editora.build.BuildExecutable.resolve(List.of(), override, command);
+            List<String> argv = BuildExecutable.resolve(List.of(), override, command);
             status.tool(ToolStatusRow.toolName(argv, command));
             boolean on = bt.enabledIn(config.getSettings());
             long mine = buildCommandLooks.merge(bt, 1L, Long::sum);
             // Whether it is there is looked at off the FX thread (PERF-01, Pauta 6.2.0); the row says so when it lands.
-            com.editora.perf.OffFx.then(
-                    "SettingsWindow.buildCommandStatus", () -> com.editora.doctor.DoctorProbes.lookAt(argv), a -> {
-                        if (mine == buildCommandLooks.getOrDefault(bt, 0L)) {
-                            String found = a.or("");
-                            status.show(!found.isEmpty(), found, on);
-                        }
-                    });
+            OffFx.then("SettingsWindow.buildCommandStatus", () -> DoctorProbes.lookAt(argv), a -> {
+                if (mine == buildCommandLooks.getOrDefault(bt, 0L)) {
+                    String found = a.or("");
+                    status.show(!found.isEmpty(), found, on);
+                }
+            });
         }
     }
 
     /** The latest look at each build tool's command: an older one that lands later is dropped. */
-    private final Map<BuildTool, Long> buildCommandLooks = new java.util.EnumMap<>(BuildTool.class);
+    private final Map<BuildTool, Long> buildCommandLooks = new EnumMap<>(BuildTool.class);
 
-    private final Map<BuildTool, ToolStatusRow> buildToolCommandStatus = new java.util.EnumMap<>(BuildTool.class);
+    private final Map<BuildTool, ToolStatusRow> buildToolCommandStatus = new EnumMap<>(BuildTool.class);
 
     /** The package manager of the npm project detected for the active file, else npm. */
     private String npmManagerName() {
@@ -3157,7 +3195,7 @@ public class SettingsWindow {
             return; // the callers' maps hold a field for every row they build
         }
         UiZoom.prefWidth(field, PATH_FIELD_WIDTH);
-        fullValueTip(field, title); // a 111-character server command was cut off, unnamed (XML/pom review 4, C36)
+        fullValueTip(field, title); // a 111-character server command was cut off, unnamed
         HBox path = UiZoom.spacing(new HBox(field, browseButton(title, field)), 6);
         controlRow(c, cat, title, description, master == null ? path : dependent(master, path), keywords + " path");
         controlRow(c, cat, tr("settings.git.detected"), null, status.node(), keywords + " found not found install");
@@ -3206,7 +3244,7 @@ public class SettingsWindow {
         }
         for (BuildTool bt : BuildTool.enabled()) {
             if (bt == BuildTool.NPM) {
-                // One Node.js for Run, npm scripts, Debug, the language servers and HTTP scripts (review E102):
+                // One Node.js for Run, npm scripts, Debug, the language servers and HTTP scripts:
                 // beside npm, never greyed out by another feature's switch.
                 Card nodeCard = card(p, "Node.js");
                 UiZoom.prefWidth(debugPage.nodePathField, PATH_FIELD_WIDTH);
@@ -3251,7 +3289,7 @@ public class SettingsWindow {
                 pomLsp.setWrapText(true);
                 pomLsp.setOnAction(e -> {
                     if (lspPage.languages != null) {
-                        lspPage.languages.show(com.editora.lsp.LspServerRegistry.MAVEN_POM_SERVER_ID);
+                        lspPage.languages.show(LspServerRegistry.MAVEN_POM_SERVER_ID);
                     }
                     sidebar.getSelectionModel().select(Category.LSP);
                 });
@@ -3407,7 +3445,7 @@ public class SettingsWindow {
         return p;
     }
 
-    private static <T> StringConverter<T> enumConverter(java.util.function.Function<T, String> label) {
+    private static <T> StringConverter<T> enumConverter(Function<T, String> label) {
         return new StringConverter<>() {
             @Override
             public String toString(T value) {
@@ -3422,11 +3460,7 @@ public class SettingsWindow {
     }
 
     /** The MCP page's link to the app-wide server: its endpoint ({@code ""} when not running), and two actions. */
-    record McpActions(
-            java.util.function.Supplier<String> endpoint,
-            Runnable copyCommand,
-            Runnable copyHttpCommand,
-            Runnable newToken) {}
+    record McpActions(Supplier<String> endpoint, Runnable copyCommand, Runnable copyHttpCommand, Runnable newToken) {}
 
     /**
      * The plugin picker is an overlay in the main window, which this window would cover: hidden when the picker
@@ -3477,7 +3511,7 @@ public class SettingsWindow {
     }
 
     /** A simple "label: control" row (no Browse button), used for the AI provider combo + endpoint URL. */
-    HBox labeledRow(String label, javafx.scene.control.Control control) {
+    HBox labeledRow(String label, Control control) {
         HBox.setHgrow(control, Priority.ALWAYS);
         HBox box = UiZoom.spacing(new HBox(ControlNames.label(label, control), control), 6);
         box.setAlignment(Pos.CENTER_LEFT);
@@ -3494,7 +3528,7 @@ public class SettingsWindow {
      * that happened to resolve was launched and killed by the next. For the other fields it saved the settings
      * file, re-applied every window and probed a half-typed executable or URL on each key.
      */
-    void commitOnEnterOrBlur(TextField field, java.util.function.Supplier<String> stored, Consumer<String> commit) {
+    void commitOnEnterOrBlur(TextField field, Supplier<String> stored, Consumer<String> commit) {
         Runnable run = () -> {
             String text = field.getText() == null ? "" : field.getText();
             String current = stored.get();
@@ -3510,8 +3544,8 @@ public class SettingsWindow {
             }
         });
         field.getProperties().put(COMMIT_KEY, run);
-        field.getProperties().put(PENDING_KEY, (java.util.function.BooleanSupplier) () ->
-                !java.util.Objects.toString(field.getText(), "").equals(java.util.Objects.toString(stored.get(), "")));
+        field.getProperties().put(PENDING_KEY, (BooleanSupplier)
+                () -> !Objects.toString(field.getText(), "").equals(Objects.toString(stored.get(), "")));
     }
 
     private static final Object PENDING_KEY = new Object();
@@ -3520,7 +3554,7 @@ public class SettingsWindow {
     private @Nullable TextField typingField() {
         return stage.getScene() != null
                         && stage.getScene().getFocusOwner() instanceof TextField f
-                        && f.getProperties().get(PENDING_KEY) instanceof java.util.function.BooleanSupplier pending
+                        && f.getProperties().get(PENDING_KEY) instanceof BooleanSupplier pending
                         && pending.getAsBoolean()
                 ? f
                 : null;
@@ -3557,9 +3591,9 @@ public class SettingsWindow {
     Button browseButton(String title, TextField field) {
         Button browse = new Button(tr("settings.mermaid.browse"));
         browse.setOnAction(e -> {
-            javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
+            FileChooser fc = new FileChooser();
             fc.setTitle(title);
-            java.io.File f = fc.showOpenDialog(stage);
+            File f = fc.showOpenDialog(stage);
             if (f != null) {
                 field.setText(f.getAbsolutePath());
                 commitNow(field);
@@ -3608,7 +3642,7 @@ public class SettingsWindow {
                 label.setText(label.getText() + " · " + c.detectedManager().describe()); // "pnpm (pnpm-lock.yaml)"
             }
             // What a build from the detected root actually runs as — the project's wrapper and its trust, the
-            // override, or the PATH command — not just whether `mvn` is installed (review B32).
+            // override, or the PATH command — not just whether `mvn` is installed.
             String executable = found ? c.executableSummary() : null;
             if (executable != null && !executable.isBlank()) {
                 label.setText(label.getText() + " · " + executable);
@@ -3632,7 +3666,7 @@ public class SettingsWindow {
     }
 
     /** Injected by MainController: probes {@code rg} off-thread, delivering found/not-found on the FX thread. */
-    public void setRipgrepProbe(java.util.function.Consumer<java.util.function.Consumer<Boolean>> probe) {
+    public void setRipgrepProbe(Consumer<Consumer<Boolean>> probe) {
         this.ripgrepProbe = probe;
     }
 
@@ -3782,7 +3816,7 @@ public class SettingsWindow {
                 trustedFoldersList,
                 ListRowCommands.copyRow(
                         trustedFoldersList, () -> ListRowCommands.selectedText(trustedFoldersList, path -> path)),
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 ListRowCommands.danger(
                         ListRowCommands.buttonRow(trustedFoldersList, ListRowCommands.REMOVE, revoke, null)));
         cardRow(trust, Category.ADVANCED, trustedFoldersList, "workspace trust trusted folders list revoke");
@@ -3922,8 +3956,8 @@ public class SettingsWindow {
         // bold heading on every Settings page looked like it was missing slivers of letters. A Text node
         // renders the full glyph ink and doesn't self-clip. Styled via .settings-page-title (Text honors
         // -fx-font-* and -fx-fill).
-        javafx.scene.text.Text heading = new javafx.scene.text.Text(title);
-        heading.setBoundsType(javafx.scene.text.TextBoundsType.VISUAL);
+        Text heading = new Text(title);
+        heading.setBoundsType(TextBoundsType.VISUAL);
         heading.getStyleClass().add("settings-page-title");
         VBox box = UiZoom.spacing(new VBox(heading), 10);
         box.getStyleClass().add("settings-page");
@@ -4074,7 +4108,7 @@ public class SettingsWindow {
         List<SettingSwitch> found = new ArrayList<>();
         if (control instanceof SettingSwitch sw) {
             found.add(sw);
-        } else if (control instanceof javafx.scene.layout.Pane pane) {
+        } else if (control instanceof Pane pane) {
             pane.getChildren().forEach(child -> found.addAll(switchesIn(child)));
         }
         return found;
@@ -4276,7 +4310,7 @@ public class SettingsWindow {
         preview.setWrapText(false);
         // The sample is tokenized off the FX thread, its grammar loaded there the first time (PERF-01, Pauta 6.2.0).
         CodeArea shown = preview;
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 PREVIEW_HIGHLIGHT_SITE,
                 () -> {
                     IGrammar g = GrammarRegistry.shared().forLanguageName("java");
@@ -4345,8 +4379,8 @@ public class SettingsWindow {
     private OverlayHost overlay;
 
     /** The picker for the settings backup to put back, newest first, each named by its dated file. */
-    private void chooseBackup(java.util.List<java.nio.file.Path> backups, Consumer<java.nio.file.Path> onChosen) {
-        QuickOpen<java.nio.file.Path> picker = new QuickOpen<>(
+    private void chooseBackup(List<Path> backups, Consumer<Path> onChosen) {
+        QuickOpen<Path> picker = new QuickOpen<>(
                 tr("settings.restore.title"),
                 tr("settings.restore.prompt"),
                 () -> backups,
@@ -4416,13 +4450,13 @@ public class SettingsWindow {
     private ComboBox<String> finalNewlineCombo;
 
     /** How the User / Project bar names the window's project, kept for {@link #build}. */
-    private java.util.function.Supplier<String> projectName = () -> null;
+    private Supplier<String> projectName = () -> null;
 
     @Nullable
     LspCoordinator projectLsp;
 
     /** How the User / Project bar names the window's project: the name the main window's title shows. */
-    void setProjectName(java.util.function.Supplier<String> projectName) {
+    void setProjectName(Supplier<String> projectName) {
         this.projectName = projectName;
         if (built) {
             scopeUi.setProjectName(projectName);
@@ -4672,7 +4706,7 @@ public class SettingsWindow {
         refreshModified();
         // Once per open and per command: a sync from another window used to spawn `git --version` each time.
         String gitCommand = config.getSettings().getGitPath();
-        if (!java.util.Objects.equals(gitCommand, gitProbedFor)) {
+        if (!Objects.equals(gitCommand, gitProbedFor)) {
             gitProbedFor = gitCommand;
             gitPages.probeGit();
         }
@@ -4701,10 +4735,10 @@ public class SettingsWindow {
             return; // the page is not built yet
         }
         status.checking();
-        com.editora.process.BlockingTasks.named("settings-jkit-probe").execute(() -> {
-            String jkit = com.editora.toolchain.JkitCli.locate();
-            String version = jkit == null ? null : com.editora.toolchain.JkitCli.version(jkit);
-            javafx.application.Platform.runLater(() -> status.show(
+        BlockingTasks.named("settings-jkit-probe").execute(() -> {
+            String jkit = JkitCli.locate();
+            String version = jkit == null ? null : JkitCli.version(jkit);
+            Platform.runLater(() -> status.show(
                     jkit != null, jkit == null ? "" : (version == null ? "" : version + " — ") + jkit, false));
         });
     }
@@ -4745,12 +4779,12 @@ public class SettingsWindow {
 
     /** Backs the keybinding editor; all logic + persistence lives in {@code MainController}. */
     public interface ShortcutActions {
-        java.util.List<Shortcut> rows();
+        List<Shortcut> rows();
 
         /** Existing bindings that binding {@code chordSeq} to {@code commandId} would collide with — an exact
          *  match, a prefix that would shadow multi-key chords, or a shorter chord that makes this unreachable.
          *  Empty when there's no conflict. */
-        java.util.List<com.editora.command.KeybindingEdits.Conflict> conflicts(String chordSeq, String commandId);
+        List<KeybindingEdits.Conflict> conflicts(String chordSeq, String commandId);
 
         void rebind(String commandId, String chordSeq);
 
@@ -4767,8 +4801,8 @@ public class SettingsWindow {
         default void clear(String commandId) {}
 
         /** The default chords of {@code commandId} another command's override now holds (Reset takes them back). */
-        default java.util.List<com.editora.command.KeybindingEdits.Conflict> takenDefaults(String commandId) {
-            return java.util.List.of();
+        default List<KeybindingEdits.Conflict> takenDefaults(String commandId) {
+            return List.of();
         }
 
         /** Drops every binding of a command that is gone (a deleted macro), in every keymap. */
@@ -5003,7 +5037,7 @@ public class SettingsWindow {
     }
 
     /** A list cell showing {@code label.apply(item)} for each item. */
-    private static ListCell<String> labelledCell(java.util.function.Function<String, String> label) {
+    private static ListCell<String> labelledCell(Function<String, String> label) {
         return new ListCell<>() {
             @Override
             protected void updateItem(String item, boolean empty) {
@@ -5028,7 +5062,7 @@ public class SettingsWindow {
 
     /** "" (Automatic), "System", then the editor themes under their Light / Dark / Your themes headings. */
     static List<String> editorThemeChoices() {
-        Set<String> user = new java.util.HashSet<>(UserThemes.controlThemes().keySet());
+        Set<String> user = new HashSet<>(UserThemes.controlThemes().keySet());
         user.addAll(UserThemes.editorThemes().keySet());
         List<String> choices = new ArrayList<>();
         choices.add("");
@@ -5207,10 +5241,10 @@ public class SettingsWindow {
      * Reset to default on one row: its {@code keys} go back to their defaults, with no question. When a value
      * differed, Undo Last Removal puts the row's values back.
      */
-    private void resetRow(java.util.Set<String> keys) {
+    private void resetRow(Set<String> keys) {
         Settings settings = config.getSettings();
         boolean differed = SettingsModified.modifiedKeys(settings).stream().anyMatch(keys::contains);
-        java.util.Map<String, @Nullable Object> previous = SettingsModified.values(settings, keys);
+        Map<String, @Nullable Object> previous = SettingsModified.values(settings, keys);
         SettingsModified.reset(settings, keys);
         commitReset(); // saves, applies, re-reads every control
         if (differed) {
@@ -5225,7 +5259,7 @@ public class SettingsWindow {
      * Puts a reset row's {@code previous} values back, through what every settings change goes through (saved,
      * applied, every control read again). False, changing nothing, when one of {@code keys} was changed again since.
      */
-    boolean restoreRow(java.util.Set<String> keys, java.util.Map<String, @Nullable Object> previous) {
+    boolean restoreRow(Set<String> keys, Map<String, @Nullable Object> previous) {
         Settings settings = config.getSettings();
         if (SettingsModified.modifiedKeys(settings).stream().anyMatch(keys::contains)) {
             return false;
@@ -5237,7 +5271,7 @@ public class SettingsWindow {
 
     private SettingsModified modified; // which rows differ from their defaults (built with the pages)
     private Map<Object, Integer> modifiedPerPage = Map.of();
-    private javafx.scene.control.ToggleButton modifiedOnly;
+    private ToggleButton modifiedOnly;
     private Label restartNote;
     private HBox restartBox;
 

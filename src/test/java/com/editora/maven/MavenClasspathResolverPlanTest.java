@@ -1,5 +1,6 @@
 package com.editora.maven;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -78,7 +79,7 @@ class MavenClasspathResolverPlanTest {
     void finishReadsTheClasspathTheCommandWroteAndDropsTheFile(@TempDir Path module) throws Exception {
         Files.writeString(module.resolve("pom.xml"), "<project><artifactId>m</artifactId></project>");
         MavenClasspathResolver.Plan plan = MavenClasspathResolver.plan(module, MVN, MavenClasspath.Scope.RUNTIME);
-        Files.writeString(plan.outputFile(), "/repo/a.jar" + java.io.File.pathSeparator + "/repo/b.jar");
+        Files.writeString(plan.outputFile(), "/repo/a.jar" + File.pathSeparator + "/repo/b.jar");
         assertEquals(
                 List.of(module.resolve("target").resolve("classes").toString(), "/repo/a.jar", "/repo/b.jar"),
                 MavenClasspathResolver.finish(plan));

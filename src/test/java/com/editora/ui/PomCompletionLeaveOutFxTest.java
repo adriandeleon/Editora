@@ -3,9 +3,11 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -29,8 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A degraded Maven coordinate completion takes the root's poms that are malformed on disk out of the server's
- * workspace and asks again (review 2, E3); an honest empty answer changes nothing; a failure with nothing malformed
- * any more, a left-out pom saved or fixed on disk, restarts that root's server alone (review 3, E21–E24).
+ * workspace and asks again; an honest empty answer changes nothing; a failure with nothing malformed
+ * any more, a left-out pom saved or fixed on disk, restarts that root's server alone (E21–E24).
  */
 @Tag("fx")
 class PomCompletionLeaveOutFxTest {
@@ -159,7 +161,7 @@ class PomCompletionLeaveOutFxTest {
     /** Waits for the search threads to end and for what they handed the FX thread (an act, then its status). */
     private void settle() throws Exception {
         for (Thread search : searches) {
-            assertTrue(search.join(java.time.Duration.ofSeconds(10)), "the search " + search.getName() + " ended");
+            assertTrue(search.join(Duration.ofSeconds(10)), "the search " + search.getName() + " ended");
         }
         FxTestSupport.drainFx();
         FxTestSupport.drainFx();
@@ -173,7 +175,7 @@ class PomCompletionLeaveOutFxTest {
 
         assertEquals("again", complete(support(), r.resolve("pom.xml"), MARKUP, true));
 
-        assertEquals(java.util.Set.of(a, b), java.util.Set.copyOf(maven.out.get(r)));
+        assertEquals(Set.of(a, b), Set.copyOf(maven.out.get(r)));
         String first = PomServerSupport.displayPath(r, maven.out.get(r).get(0));
         assertTrue(statuses.get(0).startsWith("Left out " + first), statuses.get(0));
         assertTrue(statuses.get(0).contains("one more pom"), "plural-safe: " + statuses.get(0));
@@ -207,7 +209,7 @@ class PomCompletionLeaveOutFxTest {
         assertEquals(tr("status.maven.restartStale", "reactor"), statuses.get(statuses.size() - 1));
 
         // the restart cleared the root's throttle: the next failure is searched at once; the files are as they were
-        // at that restart, so it is not restarted again but said (review 4, E31: it restarted every two minutes)
+        // at that restart, so it is not restarted again but said (E31: it restarted every two minutes)
         assertEquals("deliver", complete(support, r.resolve("pom.xml"), MARKUP, true));
         settle();
         assertEquals(List.of(r), shutDown, "never twice for the same files");

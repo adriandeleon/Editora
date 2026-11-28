@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Regression (HN dry run, 2026-11-27): a repository's own {@code .git/config} (an extracted archive, a USB stick)
+ * Regression: a repository's own {@code .git/config} (an extracted archive, a USB stick)
  * can name a program as a filter driver, and {@code .gitattributes} selects it. The gutter diff of a changed file
  * ran it in a folder nobody had trusted. Background commands now empty the repository's own filters there; a
  * trusted folder's run as before.

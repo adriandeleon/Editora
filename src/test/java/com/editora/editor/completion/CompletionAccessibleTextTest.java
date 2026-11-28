@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** What a screen reader says for a completion row, which is drawn as a graphic (Python review 2, C112). */
+/** What a screen reader says for a completion row, which is drawn as a graphic. */
 class CompletionAccessibleTextTest {
 
     @Test

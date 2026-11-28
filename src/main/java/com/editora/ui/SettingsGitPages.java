@@ -13,6 +13,10 @@ import javafx.util.StringConverter;
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.editor.UiZoom;
+import com.editora.git.GitPullMode;
+import com.editora.git.GitService;
+import com.editora.github.GhVersion;
+import com.editora.github.GitHubService;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import org.jspecify.annotations.Nullable;
@@ -28,14 +32,10 @@ final class SettingsGitPages {
 
     private final SettingsWindow w;
     private final ConfigManager config;
-    private final com.editora.git.GitService gitService;
-    private final com.editora.github.GitHubService githubService;
+    private final GitService gitService;
+    private final GitHubService githubService;
 
-    SettingsGitPages(
-            SettingsWindow w,
-            ConfigManager config,
-            com.editora.git.GitService gitService,
-            com.editora.github.GitHubService githubService) {
+    SettingsGitPages(SettingsWindow w, ConfigManager config, GitService gitService, GitHubService githubService) {
         this.w = w;
         this.config = config;
         this.gitService = gitService;
@@ -67,10 +67,10 @@ final class SettingsGitPages {
         });
 
         gitPullModeCombo = new ComboBox<>();
-        gitPullModeCombo.getItems().setAll(com.editora.git.GitPullMode.values());
+        gitPullModeCombo.getItems().setAll(GitPullMode.values());
         gitPullModeCombo.setConverter(new StringConverter<>() {
             @Override
-            public String toString(com.editora.git.GitPullMode mode) {
+            public String toString(GitPullMode mode) {
                 return mode == null ? "" : GitCoordinator.pullModeLabel(mode);
             }
 
@@ -98,10 +98,7 @@ final class SettingsGitPages {
             w.apply(); // applySupport starts or stops the timer
         });
         gitAutoFetchSpinner = IntSpinners.editable(
-                1,
-                com.editora.config.Settings.MAX_GIT_AUTO_FETCH_MINUTES,
-                config.getSettings().getGitAutoFetchMinutes(),
-                1);
+                1, Settings.MAX_GIT_AUTO_FETCH_MINUTES, config.getSettings().getGitAutoFetchMinutes(), 1);
         UiZoom.prefWidth(gitAutoFetchSpinner, 90);
         gitAutoFetchSpinner.setAccessibleText(tr("settings.git.autoFetchMinutes"));
         gitAutoFetchSpinner.valueProperty().addListener((obs, was, now) -> {
@@ -136,7 +133,7 @@ final class SettingsGitPages {
 
     private @Nullable Label gitStatusLabel;
     private TextField gitPathField;
-    private ComboBox<com.editora.git.GitPullMode> gitPullModeCombo;
+    private ComboBox<GitPullMode> gitPullModeCombo;
     private CheckBox gitAutoFetchCheck;
     private Spinner<Integer> gitAutoFetchSpinner;
 
@@ -263,7 +260,7 @@ final class SettingsGitPages {
         // Re-applying an unchanged command keeps the service's cached answer, so it is shown at once and
         // only replaced when the fresh probe lands — no "Checking…" flash on every Settings sync.
         githubService.setCommand(config.getSettings().getGhPath());
-        com.editora.github.GitHubService.Availability cached = githubService.availability();
+        GitHubService.Availability cached = githubService.availability();
         if (cached == null) {
             githubStatusLabel.getStyleClass().setAll("settings-git-status");
             githubStatusLabel.setText(tr("settings.github.checking"));
@@ -273,7 +270,7 @@ final class SettingsGitPages {
         githubService.detect(this::showGithubStatus);
     }
 
-    private void showGithubStatus(com.editora.github.GitHubService.Availability a) {
+    private void showGithubStatus(GitHubService.Availability a) {
         if (githubStatusLabel == null) {
             return; // the GitHub page makes it before anything probes
         }
@@ -283,7 +280,7 @@ final class SettingsGitPages {
     }
 
     /** The GitHub page's status row for a probe result: {@code [style class, text]}. Pure — unit-tested. */
-    static String[] githubStatus(com.editora.github.GitHubService.Availability a, String ghPath) {
+    static String[] githubStatus(GitHubService.Availability a, String ghPath) {
         String missing = "settings-git-missing";
         if (!a.found()) {
             // A typo in the path is not a missing install: name the path rather than say "install gh".
@@ -303,11 +300,7 @@ final class SettingsGitPages {
                 a.supportsChecks()
                         ? new String[] {"settings-git-found", tr("settings.github.found", a.version())}
                         : new String[] {
-                            missing,
-                            tr(
-                                    "settings.github.foundOld",
-                                    com.editora.github.GhVersion.number(a.version()),
-                                    com.editora.github.GhVersion.MINIMUM)
+                            missing, tr("settings.github.foundOld", GhVersion.number(a.version()), GhVersion.MINIMUM)
                         };
         };
     }
@@ -341,7 +334,7 @@ final class SettingsGitPages {
         gitCheck.setSelected(settings.isGitSupport());
         blameCheck.setSelected(settings.isGitBlameInline());
         gitPathField.setText(settings.getGitPath());
-        gitPullModeCombo.setValue(com.editora.git.GitPullMode.of(settings.getGitPullMode()));
+        gitPullModeCombo.setValue(GitPullMode.of(settings.getGitPullMode()));
         gitAutoFetchCheck.setSelected(settings.isGitAutoFetch());
         gitAutoFetchSpinner.getValueFactory().setValue(settings.getGitAutoFetchMinutes());
         gitAutoFetchSpinner.setDisable(!settings.isGitAutoFetch());
@@ -359,8 +352,7 @@ final class SettingsGitPages {
         w.loading = true;
         try {
             blameCheck.setSelected(config.getSettings().isGitBlameInline());
-            gitPullModeCombo.setValue(
-                    com.editora.git.GitPullMode.of(config.getSettings().getGitPullMode()));
+            gitPullModeCombo.setValue(GitPullMode.of(config.getSettings().getGitPullMode()));
             gitAutoFetchCheck.setSelected(config.getSettings().isGitAutoFetch());
             gitAutoFetchSpinner.getValueFactory().setValue(config.getSettings().getGitAutoFetchMinutes());
             gitAutoFetchSpinner.setDisable(!config.getSettings().isGitAutoFetch());

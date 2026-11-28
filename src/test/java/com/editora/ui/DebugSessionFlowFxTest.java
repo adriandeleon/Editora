@@ -3,16 +3,20 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import javafx.event.ActionEvent;
 import javafx.scene.control.TextField;
 
 import com.editora.command.CommandRegistry;
+import com.editora.dap.ConsoleEvaluation;
 import com.editora.dap.DapClient;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
+import com.editora.dap.DapTestSettings;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.AfterAll;
@@ -49,10 +53,10 @@ class DebugSessionFlowFxTest {
             fx.shared.getSettings().setPythonDebugEnabled(true);
             // debugpy "installed", with an interpreter that cannot be spawned: a launch gets as far as the
             // coordinator can take it and then fails harmlessly instead of starting a real debuggee.
-            com.editora.dap.DapTestSettings.set(manager, "enabled", true);
-            com.editora.dap.DapTestSettings.set(manager, "pythonEnabled", true);
-            com.editora.dap.DapTestSettings.set(manager, "pythonAvailable", true);
-            com.editora.dap.DapTestSettings.set(
+            DapTestSettings.set(manager, "enabled", true);
+            DapTestSettings.set(manager, "pythonEnabled", true);
+            DapTestSettings.set(manager, "pythonAvailable", true);
+            DapTestSettings.set(
                     manager,
                     "pythonCommand",
                     fx.configDir.resolve("no-such-python").toString());
@@ -150,7 +154,7 @@ class DebugSessionFlowFxTest {
      */
     @Test
     void theEvaluateFieldStaysEnabledWhileTheProgramRunsButOnlyEvaluatesWhenPaused() throws Exception {
-        java.util.List<String> evaluated = new java.util.ArrayList<>();
+        List<String> evaluated = new ArrayList<>();
         DebugPanel panel = FxTestSupport.callOnFx(() -> new DebugPanel(new DebugPanel.Actions() {
             @Override
             public void start() {}
@@ -186,7 +190,7 @@ class DebugSessionFlowFxTest {
             public void loadChildren(int ref, Consumer<List<DapModels.VariableInfo>> cb) {}
 
             @Override
-            public void evaluate(String expr, int frameId, Consumer<com.editora.dap.ConsoleEvaluation> cb) {
+            public void evaluate(String expr, int frameId, Consumer<ConsoleEvaluation> cb) {
                 evaluated.add(expr);
             }
 
@@ -202,11 +206,11 @@ class DebugSessionFlowFxTest {
             panel.setState(DapManager.State.RUNNING); // a step, or Continue
             assertFalse(eval.isDisabled(), "a disabled focus owner loses focus to the next control");
             eval.setText("x + 1");
-            eval.fireEvent(new javafx.event.ActionEvent());
+            eval.fireEvent(new ActionEvent());
             assertEquals(List.of(), evaluated, "there is no frame to evaluate against while running");
             assertEquals("x + 1", eval.getText(), "what was typed ahead is kept for the next stop");
             panel.setState(DapManager.State.SUSPENDED);
-            eval.fireEvent(new javafx.event.ActionEvent());
+            eval.fireEvent(new ActionEvent());
             assertEquals(List.of("x + 1"), evaluated);
             panel.setState(DapManager.State.INACTIVE);
             assertTrue(eval.isDisabled());

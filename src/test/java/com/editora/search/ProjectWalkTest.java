@@ -1,11 +1,14 @@
 package com.editora.search;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -61,7 +64,7 @@ class ProjectWalkTest {
             }
 
             @Override
-            public ProjectWalk.Verdict file(Path file, String rel, java.nio.file.attribute.BasicFileAttributes attrs) {
+            public ProjectWalk.Verdict file(Path file, String rel, BasicFileAttributes attrs) {
                 files.add(rel);
                 return ProjectWalk.Verdict.ACCEPT;
             }
@@ -200,7 +203,7 @@ class ProjectWalkTest {
         Path link = dir.resolve("proj");
         try {
             Files.createSymbolicLink(link, real);
-        } catch (java.io.IOException | UnsupportedOperationException noLinks) {
+        } catch (IOException | UnsupportedOperationException noLinks) {
             assumeTrue(false, "symbolic links unavailable");
         }
 
@@ -246,7 +249,7 @@ class ProjectWalkTest {
             }
 
             @Override
-            public ProjectWalk.Verdict file(Path f, String rel, java.nio.file.attribute.BasicFileAttributes attrs) {
+            public ProjectWalk.Verdict file(Path f, String rel, BasicFileAttributes attrs) {
                 files.add(rel);
                 return ProjectWalk.Verdict.ACCEPT;
             }
@@ -264,7 +267,7 @@ class ProjectWalkTest {
         assertFalse(entered.contains("packages/a/node_modules"), "pruned before it is listed: " + entered);
         assertFalse(entered.contains("packages/a/dist"));
         assertTrue(entered.contains("packages/b/dist"), "a's rules do not reach its sibling");
-        // b's node_modules goes too, by the built-in dependency rule (review E1), not by a's file.
+        // b's node_modules goes too, by the built-in dependency rule, not by a's file.
         assertFalse(entered.contains("packages/b/node_modules"), entered.toString());
     }
 
@@ -318,14 +321,13 @@ class ProjectWalkTest {
         assertTrue(ProjectWalk.isBuildOutputFile("lib/App.class"), "a compiled class anywhere");
         assertTrue(ProjectWalk.isBuildOutputFile("build/generated/Gen.java"));
         assertTrue(ProjectWalk.isBuildOutputFile("web/node_modules/x/index.js"));
-        org.junit.jupiter.api.Assertions.assertFalse(ProjectWalk.isBuildOutputFile("src/main/java/demo/App.java"));
-        org.junit.jupiter.api.Assertions.assertFalse(
+        Assertions.assertFalse(ProjectWalk.isBuildOutputFile("src/main/java/demo/App.java"));
+        Assertions.assertFalse(
                 ProjectWalk.isBuildOutputFile("src/main/java/com/acme/build/Tool.java"), "a package named build");
         assertEquals(
-                java.util.List.of("src/A.java", "target/A.class"),
-                ProjectWalk.sourcesFirst(java.util.List.of("target/A.class", "src/A.java"), s -> s, 5));
+                List.of("src/A.java", "target/A.class"),
+                ProjectWalk.sourcesFirst(List.of("target/A.class", "src/A.java"), s -> s, 5));
         assertEquals(
-                java.util.List.of("src/A.java"),
-                ProjectWalk.sourcesFirst(java.util.List.of("target/A.class", "src/A.java"), s -> s, 1));
+                List.of("src/A.java"), ProjectWalk.sourcesFirst(List.of("target/A.class", "src/A.java"), s -> s, 1));
     }
 }

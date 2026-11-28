@@ -2,11 +2,19 @@ package com.editora.ui;
 
 import java.util.List;
 
+import javafx.css.PseudoClass;
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuBar;
+import javafx.scene.control.ToolBar;
+import javafx.scene.layout.HBox;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
+import com.editora.editor.MenuTitles;
+import com.editora.i18n.Messages;
+import com.editora.toolbar.ToolbarCatalog;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -76,7 +84,7 @@ class SimpleModeFxTest {
     @Test
     void theToolbarButtonReadsAsSelectedWhileSimpleModeIsOn() throws Exception {
         Button simpleButton = FxTestSupport.field(fx.controller, "simpleModeButton");
-        javafx.css.PseudoClass open = javafx.css.PseudoClass.getPseudoClass("open");
+        PseudoClass open = PseudoClass.getPseudoClass("open");
 
         assertFalse(
                 FxTestSupport.callOnFx(() -> simpleButton.getPseudoClassStates().contains(open)),
@@ -111,19 +119,19 @@ class SimpleModeFxTest {
         Button simpleButton = FxTestSupport.field(fx.controller, "simpleModeButton");
         Button settingsButton = FxTestSupport.field(fx.controller, "settingsButton");
         Button openFolder = FxTestSupport.field(fx.controller, "openFolderButton");
-        javafx.scene.layout.HBox tail = FxTestSupport.field(fx.controller, "toolbarTail");
-        javafx.scene.control.ToolBar bar = FxTestSupport.field(fx.controller, "toolBar");
+        HBox tail = FxTestSupport.field(fx.controller, "toolbarTail");
+        ToolBar bar = FxTestSupport.field(fx.controller, "toolBar");
 
-        assertFalse(com.editora.toolbar.ToolbarCatalog.isKnownId("view.toggleSimpleMode"));
+        assertFalse(ToolbarCatalog.isKnownId("view.toggleSimpleMode"));
         assertFalse(FxTestSupport.callOnFx(() -> bar.getItems().contains(simpleButton)), "not in the cluster");
-        List<javafx.scene.Node> tailNodes = FxTestSupport.callOnFx(() -> List.copyOf(tail.getChildren()));
+        List<Node> tailNodes = FxTestSupport.callOnFx(() -> List.copyOf(tail.getChildren()));
         assertEquals(
                 List.of(simpleButton, settingsButton),
                 tailNodes.subList(tailNodes.size() - 2, tailNodes.size()),
                 "the tail should end with the Simple-mode toggle then Settings");
 
         double gap = FxTestSupport.callOnFx(() -> {
-            javafx.scene.Parent root = tail.getScene().getRoot();
+            Parent root = tail.getScene().getRoot();
             root.resize(1600, 800);
             root.applyCss();
             root.layout();
@@ -162,8 +170,7 @@ class SimpleModeFxTest {
                             .flatMap(m -> m.getItems().stream())
                             .anyMatch(i -> !MainMenuBar.displayTextOf(i).isBlank()
                                     && MainMenuBar.displayTextOf(i)
-                                            .startsWith(com.editora.editor.MenuTitles.of(
-                                                    com.editora.i18n.Messages.tr("command.view.toggleSimpleMode"))))),
+                                            .startsWith(MenuTitles.of(Messages.tr("command.view.toggleSimpleMode"))))),
                     "the Simple-mode menu offers the way back out");
         } finally {
             FxTestSupport.runOnFx(() -> {

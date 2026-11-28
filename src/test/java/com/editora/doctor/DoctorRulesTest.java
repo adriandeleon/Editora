@@ -1,5 +1,10 @@
 package com.editora.doctor;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -63,56 +68,50 @@ class DoctorRulesTest {
     }
 
     /**
-     * pyright-langserver answers --version with an error, so Doctor showed only a path (Python review B16):
+     * pyright-langserver answers --version with an error, so Doctor showed only a path:
      * the version comes from the npm package the launcher is linked into.
      */
     @org.junit.jupiter.api.Test
-    void anNpmLaunchersVersionComesFromItsPackage(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path pkg = java.nio.file.Files.createDirectories(dir.resolve("lib/node_modules/pyright"));
-        java.nio.file.Files.writeString(
-                pkg.resolve("package.json"), "{\n  \"name\": \"pyright\",\n  \"version\": \"1.1.411\"\n}\n");
-        java.nio.file.Path js = java.nio.file.Files.writeString(pkg.resolve("langserver.index.js"), "");
-        java.nio.file.Path bin = java.nio.file.Files.createDirectories(dir.resolve("bin"));
-        java.nio.file.Path launcher = bin.resolve("pyright-langserver");
+    void anNpmLaunchersVersionComesFromItsPackage(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path pkg = Files.createDirectories(dir.resolve("lib/node_modules/pyright"));
+        Files.writeString(pkg.resolve("package.json"), "{\n  \"name\": \"pyright\",\n  \"version\": \"1.1.411\"\n}\n");
+        Path js = Files.writeString(pkg.resolve("langserver.index.js"), "");
+        Path bin = Files.createDirectories(dir.resolve("bin"));
+        Path launcher = bin.resolve("pyright-langserver");
         try {
-            java.nio.file.Files.createSymbolicLink(launcher, js);
-        } catch (UnsupportedOperationException | java.io.IOException e) {
+            Files.createSymbolicLink(launcher, js);
+        } catch (UnsupportedOperationException | IOException e) {
             launcher = js; // no symlinks here: the package file itself
         }
-        org.junit.jupiter.api.Assertions.assertEquals("pyright 1.1.411", DoctorRules.npmPackageVersion(launcher));
-        org.junit.jupiter.api.Assertions.assertEquals("", DoctorRules.npmPackageVersion(dir.resolve("missing")));
-        org.junit.jupiter.api.Assertions.assertEquals("2.0", DoctorRules.packageJsonVersion("{\"version\": \"2.0\"}"));
+        Assertions.assertEquals("pyright 1.1.411", DoctorRules.npmPackageVersion(launcher));
+        Assertions.assertEquals("", DoctorRules.npmPackageVersion(dir.resolve("missing")));
+        Assertions.assertEquals("2.0", DoctorRules.packageJsonVersion("{\"version\": \"2.0\"}"));
     }
 
     /** Bash review A3: an npm launcher is a Node.js script, which cannot start where its {@code node} is not found. */
     @org.junit.jupiter.api.Test
-    void aLauncherRunByNodeIsTold(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        org.junit.jupiter.api.Assertions.assertEquals("node", DoctorRules.shebangNode("#!/usr/bin/env node"));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                "node", DoctorRules.shebangNode("#!/usr/bin/env -S node --max-old-space-size=4096"));
-        org.junit.jupiter.api.Assertions.assertEquals(
-                "/opt/node/bin/node", DoctorRules.shebangNode("#!/opt/node/bin/node"));
-        org.junit.jupiter.api.Assertions.assertNull(DoctorRules.shebangNode("#!/bin/sh"));
-        org.junit.jupiter.api.Assertions.assertNull(DoctorRules.shebangNode("#!/usr/bin/env python3"));
-        org.junit.jupiter.api.Assertions.assertNull(DoctorRules.shebangNode("ELF"));
-        org.junit.jupiter.api.Assertions.assertNull(DoctorRules.shebangNode(null));
+    void aLauncherRunByNodeIsTold(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Assertions.assertEquals("node", DoctorRules.shebangNode("#!/usr/bin/env node"));
+        Assertions.assertEquals("node", DoctorRules.shebangNode("#!/usr/bin/env -S node --max-old-space-size=4096"));
+        Assertions.assertEquals("/opt/node/bin/node", DoctorRules.shebangNode("#!/opt/node/bin/node"));
+        Assertions.assertNull(DoctorRules.shebangNode("#!/bin/sh"));
+        Assertions.assertNull(DoctorRules.shebangNode("#!/usr/bin/env python3"));
+        Assertions.assertNull(DoctorRules.shebangNode("ELF"));
+        Assertions.assertNull(DoctorRules.shebangNode(null));
 
-        java.nio.file.Path js =
-                java.nio.file.Files.writeString(dir.resolve("cli.js"), "#!/usr/bin/env node\n'use strict'\n");
-        org.junit.jupiter.api.Assertions.assertEquals("node", DoctorRules.launcherNode(js));
-        java.nio.file.Path sh = java.nio.file.Files.writeString(dir.resolve("tool"), "#!/bin/sh\necho hi\n");
-        org.junit.jupiter.api.Assertions.assertNull(DoctorRules.launcherNode(sh));
-        org.junit.jupiter.api.Assertions.assertNull(DoctorRules.launcherNode(dir.resolve("missing")));
+        Path js = Files.writeString(dir.resolve("cli.js"), "#!/usr/bin/env node\n'use strict'\n");
+        Assertions.assertEquals("node", DoctorRules.launcherNode(js));
+        Path sh = Files.writeString(dir.resolve("tool"), "#!/bin/sh\necho hi\n");
+        Assertions.assertNull(DoctorRules.launcherNode(sh));
+        Assertions.assertNull(DoctorRules.launcherNode(dir.resolve("missing")));
     }
 
     /** Bash review A12: the version in what {@link DoctorRules#npmPackageVersion} said, for the package asked. */
     @org.junit.jupiter.api.Test
     void theVersionOfANamedPackage() {
-        org.junit.jupiter.api.Assertions.assertEquals(
-                "5.8.1", DoctorRules.versionOf("bash-language-server 5.8.1", "bash-language-server"));
-        org.junit.jupiter.api.Assertions.assertNull(DoctorRules.versionOf("pyright 1.1.411", "bash-language-server"));
-        org.junit.jupiter.api.Assertions.assertNull(DoctorRules.versionOf("", "bash-language-server"));
-        org.junit.jupiter.api.Assertions.assertNull(DoctorRules.versionOf("bash-language-server 5.8.1", null));
+        Assertions.assertEquals("5.8.1", DoctorRules.versionOf("bash-language-server 5.8.1", "bash-language-server"));
+        Assertions.assertNull(DoctorRules.versionOf("pyright 1.1.411", "bash-language-server"));
+        Assertions.assertNull(DoctorRules.versionOf("", "bash-language-server"));
+        Assertions.assertNull(DoctorRules.versionOf("bash-language-server 5.8.1", null));
     }
 }

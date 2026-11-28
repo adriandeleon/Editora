@@ -4,21 +4,37 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
+import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.stage.Stage;
 
 import com.editora.config.ConfigManager;
+import com.editora.config.EditorGroupLayout;
 import com.editora.config.PathDisplay;
 import com.editora.config.Project;
 import com.editora.config.ProjectManager;
+import com.editora.config.RunConfiguration;
+import com.editora.config.SessionScan;
 import com.editora.config.WorkspaceState;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.Startup;
+import com.editora.process.BlockingTasks;
+import com.editora.run.MainClassSource;
+import com.editora.text.LanguageRegistry;
 import com.editora.ui.MainController.OpenTarget;
+import com.editora.vfs.Vfs;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -159,19 +175,17 @@ final class WindowSessionCoordinator {
         // any other way scans here, with the same rules. parseStorable reconstructs a local path directly, or
         // a remote (sftp://) one via the resolver — which is null until its connection is open, so a remote
         // entry is skipped at startup rather than reopened as a same-named *local* file.
-        com.editora.config.SessionScan scan =
-                skipSessionFiles ? null : host.config().takeStartupSessionScan();
+        SessionScan scan = skipSessionFiles ? null : host.config().takeStartupSessionScan();
         if (scan == null) {
-            scan = com.editora.config.SessionScan.of(
-                    skipSessionFiles ? List.<WorkspaceState.OpenFile>of() : state.getOpenFiles(),
-                    com.editora.vfs.Vfs::parseStorable);
+            scan = SessionScan.of(
+                    skipSessionFiles ? List.<WorkspaceState.OpenFile>of() : state.getOpenFiles(), Vfs::parseStorable);
         }
         List<WorkspaceState.OpenFile> files = new ArrayList<>(scan.openable());
         // Not openable right now, but not known to be gone either (its folder is missing — an unmounted
         // volume). Dropping these here made the next save persist a session without them.
         Project project = host.windowProject();
         for (WorkspaceState.OpenFile kept : scan.missing()) {
-            boolean resolves = com.editora.vfs.Vfs.parseStorable(kept.getPath()) != null;
+            boolean resolves = Vfs.parseStorable(kept.getPath()) != null;
             if (SessionEntries.retainUnreachable(kept.getPath(), resolves, project == null ? null : project.root())) {
                 missingSessionFiles.add(kept);
             }
@@ -213,7 +227,7 @@ final class WindowSessionCoordinator {
         int selectIndex = cliIndex >= 0 ? cliIndex : (hasStartupWork ? -1 : activeIndex);
         // Rebuild the split shape *before* opening anything, so each file can be inserted straight into its
         // group rather than opened into one group and moved afterwards.
-        com.editora.config.EditorGroupLayout layout = state.getEditorLayout();
+        EditorGroupLayout layout = state.getEditorLayout();
         host.editorArea().restoreLayout(layout);
         restoreFiles = files;
         restoreTabs = new ArrayList<>();
@@ -253,8 +267,8 @@ final class WindowSessionCoordinator {
         for (int i = 0; i < files.size(); i++) {
             WorkspaceState.OpenFile f = files.get(i);
             host.editorArea().setRestoreTargetGroup(layout == null ? -1 : f.getGroup());
-            Path p = java.util.Objects.requireNonNull(
-                    com.editora.vfs.Vfs.parseStorable(f.getPath()), "the session scan kept only entries that parse");
+            Path p = Objects.requireNonNull(
+                    Vfs.parseStorable(f.getPath()), "the session scan kept only entries that parse");
             boolean active = i == selectIndex;
             // A raster image restores into the read-only image viewer.
             if (ImageFormats.isSupported(PathDisplay.fileName(p))) {
@@ -407,7 +421,7 @@ final class WindowSessionCoordinator {
             if (!host.fileWorkflows().loadingBuffers.contains(buffer)) {
                 return false; // built and filled (or filling) already
             }
-            file = com.editora.vfs.Vfs.parseStorable(f.getPath());
+            file = Vfs.parseStorable(f.getPath());
         } else {
             RestorePlaceholder placeholder = RestorePlaceholder.of(tab);
             if (placeholder == null) {
@@ -521,7 +535,7 @@ final class WindowSessionCoordinator {
      * completed — the same reasoning as the startup instrumentation's first-paint mark.
      */
     static void afterNextPaint(Runnable action) {
-        new javafx.animation.AnimationTimer() {
+        new AnimationTimer() {
             private int ticks;
 
             @Override
@@ -539,7 +553,7 @@ final class WindowSessionCoordinator {
      * {@code MacOpenFiles.install} → {@code WindowManager.openExternalFiles}). Each target is opened like any
      * other file (an already-open file just re-focuses its tab) and, when it carries one, jumped to its line.
      */
-    public void openExternalFiles(java.util.List<OpenTarget> files) {
+    public void openExternalFiles(List<OpenTarget> files) {
         if (files == null || files.isEmpty()) {
             return;
         }
@@ -584,7 +598,7 @@ final class WindowSessionCoordinator {
         for (OpenTarget t : startupTargets) {
             Path want = t.file().toAbsolutePath().normalize();
             for (int i = 0; i < files.size(); i++) {
-                Path p = com.editora.vfs.Vfs.parseStorable(files.get(i).getPath());
+                Path p = Vfs.parseStorable(files.get(i).getPath());
                 if (p != null && p.toAbsolutePath().normalize().equals(want)) {
                     return i;
                 }
@@ -659,11 +673,8 @@ final class WindowSessionCoordinator {
             Path leftPath = left == null ? null : left.toAbsolutePath().normalize();
             Path rightPath = right == null ? null : right.toAbsolutePath().normalize();
             // The two paths are any the user typed: looked at off the FX thread, the answer applied on it.
-            java.util.concurrent.CompletableFuture.supplyAsync(
-                            () -> diffPathProblem(leftPath, rightPath),
-                            com.editora.process.BlockingTasks.named("diff-paths"))
-                    .thenAcceptAsync(
-                            problem -> startDiff(leftPath, rightPath, problem), javafx.application.Platform::runLater);
+            CompletableFuture.supplyAsync(() -> diffPathProblem(leftPath, rightPath), BlockingTasks.named("diff-paths"))
+                    .thenAcceptAsync(problem -> startDiff(leftPath, rightPath, problem), Platform::runLater);
         };
         openInitialBuffer();
     }
@@ -673,7 +684,7 @@ final class WindowSessionCoordinator {
      * kind, else the status message to show. Blocking: it looks at the disk.
      */
     static @Nullable String diffPathProblem(@Nullable Path leftPath, @Nullable Path rightPath) {
-        com.editora.perf.BlockingSites.enter("diff-paths");
+        BlockingSites.enter("diff-paths");
         if (leftPath == null || rightPath == null || !readableDiffPath(leftPath) || !readableDiffPath(rightPath)) {
             Path bad = !readableDiffPath(leftPath) ? leftPath : rightPath;
             return tr("status.diff.unreadable", bad == null ? "" : bad);
@@ -732,7 +743,7 @@ final class WindowSessionCoordinator {
     /** Marks the restore complete, running the CLI startup action first if it hasn't already run. */
     void runPendingAfterRestore() {
         runPendingStartupAction(false);
-        com.editora.perf.Startup.mark(com.editora.perf.Startup.SESSION_RESTORED);
+        Startup.mark(Startup.SESSION_RESTORED);
         openMainClassForRunConfig();
     }
 
@@ -770,9 +781,8 @@ final class WindowSessionCoordinator {
             hasAnyTab = true;
             // A restored Java tab not built yet is a Java tab all the same (its language is the file's).
             Path p = b != null ? b.getPath() : host.tabPath(t);
-            String language = b != null
-                    ? b.getLanguage()
-                    : p == null ? null : com.editora.text.LanguageRegistry.forFileName(p.toString());
+            String language =
+                    b != null ? b.getLanguage() : p == null ? null : LanguageRegistry.forFileName(p.toString());
             if (p != null && "java".equals(language)) {
                 hasJavaOpen = true;
                 break;
@@ -781,15 +791,14 @@ final class WindowSessionCoordinator {
         if (hasJavaOpen) {
             return; // an open Java tab already gives the launch something to route through
         }
-        List<Path> candidates = new java.util.ArrayList<>();
-        for (String relative : com.editora.run.MainClassSource.candidates(fqn)) {
+        List<Path> candidates = new ArrayList<>();
+        for (String relative : MainClassSource.candidates(fqn)) {
             candidates.add(root.resolve(relative));
         }
         boolean background = hasAnyTab;
         // The candidates are looked at off the FX thread; the one found is opened on it.
-        mainClassLookup = java.util.concurrent.CompletableFuture.supplyAsync(
-                        () -> firstRegularFile(candidates),
-                        com.editora.process.BlockingTasks.named("main-class-source"))
+        mainClassLookup = CompletableFuture.supplyAsync(
+                        () -> firstRegularFile(candidates), BlockingTasks.named("main-class-source"))
                 .thenAcceptAsync(
                         found -> {
                             if (found == null) {
@@ -801,16 +810,15 @@ final class WindowSessionCoordinator {
                                 host.fileWorkflows().openPath(found);
                             }
                         },
-                        javafx.application.Platform::runLater);
+                        Platform::runLater);
     }
 
     /** The last {@link #openMainClassForRunConfig} in flight, done once its file is opened (a test waits on it). */
-    java.util.concurrent.CompletableFuture<Void> mainClassLookup =
-            java.util.concurrent.CompletableFuture.completedFuture(null);
+    CompletableFuture<Void> mainClassLookup = CompletableFuture.completedFuture(null);
 
     /** The first of {@code candidates} that is a regular file, or {@code null}. Blocking: it looks at the disk. */
     static @Nullable Path firstRegularFile(List<Path> candidates) {
-        com.editora.perf.BlockingSites.enter("main-class-source");
+        BlockingSites.enter("main-class-source");
         for (Path candidate : candidates) {
             if (Files.isRegularFile(candidate)) {
                 return candidate;
@@ -822,13 +830,12 @@ final class WindowSessionCoordinator {
     /** The main class of this window's selected Java run configuration (else the first one), or null. */
     @Nullable
     String mainClassOfSelectedJavaConfig() {
-        List<com.editora.config.RunConfiguration> configs =
-                host.config().getWorkspaceState().getRunConfigurations();
+        List<RunConfiguration> configs = host.config().getWorkspaceState().getRunConfigurations();
         if (configs == null || configs.isEmpty()) {
             return null;
         }
         String selected = host.config().getWorkspaceState().getSelectedRunConfig();
-        com.editora.config.RunConfiguration chosen = configs.stream()
+        RunConfiguration chosen = configs.stream()
                 .filter(c -> c.name().equals(selected))
                 .findFirst()
                 .orElse(configs.get(0));
@@ -890,7 +897,7 @@ final class WindowSessionCoordinator {
         EditorBuffer buffer = host.bufferOf(tab);
         if (buffer == null) {
             if (focusEditor) {
-                TabFocus.focusTab(tab, MainController::bufferOf); // its page (thirteenth review AK1)
+                TabFocus.focusTab(tab, MainController::bufferOf); // its page
             }
             return; // an image or hex viewer tab: no text to place the caret in
         }
@@ -989,8 +996,7 @@ final class WindowSessionCoordinator {
         }
         List<WorkspaceState.OpenFile> waiting = new ArrayList<>();
         for (WorkspaceState.OpenFile f : missingSessionFiles) {
-            if (com.editora.vfs.Vfs.isRemoteUri(f.getPath())
-                    && com.editora.vfs.Vfs.parseStorable(f.getPath()) != null) {
+            if (Vfs.isRemoteUri(f.getPath()) && Vfs.parseStorable(f.getPath()) != null) {
                 waiting.add(f);
             }
         }
@@ -998,13 +1004,12 @@ final class WindowSessionCoordinator {
             return;
         }
         Thread.ofVirtual().name("remote-session-scan").start(() -> {
-            com.editora.config.SessionScan scan =
-                    com.editora.config.SessionScan.of(waiting, com.editora.vfs.Vfs::parseStorable);
+            SessionScan scan = SessionScan.of(waiting, Vfs::parseStorable);
             Platform.runLater(() -> reopen(waiting, scan));
         });
     }
 
-    private void reopen(List<WorkspaceState.OpenFile> waiting, com.editora.config.SessionScan scan) {
+    private void reopen(List<WorkspaceState.OpenFile> waiting, SessionScan scan) {
         if (host.fileWorkflows().isShutdown()) {
             return;
         }
@@ -1021,7 +1026,7 @@ final class WindowSessionCoordinator {
                 continue;
             }
             missingSessionFiles.remove(f);
-            Path file = com.editora.vfs.Vfs.parseStorable(f.getPath());
+            Path file = Vfs.parseStorable(f.getPath());
             if (file == null || host.isOpen(file)) {
                 continue;
             }
@@ -1132,9 +1137,9 @@ final class WindowSessionCoordinator {
         } catch (RuntimeException ignored) {
             // No viewport yet; the laid-out pass below positions it.
         }
-        area.heightProperty().addListener(new javafx.beans.value.ChangeListener<Number>() {
+        area.heightProperty().addListener(new ChangeListener<Number>() {
             @Override
-            public void changed(javafx.beans.value.ObservableValue<? extends Number> obs, Number was, Number now) {
+            public void changed(ObservableValue<? extends Number> obs, Number was, Number now) {
                 if (now.doubleValue() > 0) {
                     area.heightProperty().removeListener(this);
                     // Deferred: this fires inside the layout pass that sized the area.
@@ -1176,7 +1181,7 @@ final class WindowSessionCoordinator {
         CodeArea area = buffer.getArea();
         double[] targetY = {-1}; // the scroll offset the restore produced, once it's known
         boolean[] applying = {false}; // re-entrancy guard: our own set fires the listener again
-        javafx.beans.value.ChangeListener<Number> hold = (o, ov, nv) -> {
+        ChangeListener<Number> hold = (o, ov, nv) -> {
             if (applying[0] || targetY[0] <= 1 || nv == null || nv.doubleValue() > 1) {
                 return;
             }
@@ -1258,7 +1263,7 @@ final class WindowSessionCoordinator {
     }
 
     private void captureOpenFiles(WorkspaceState state) {
-        java.util.Map<String, WorkspaceState.OpenFile> saved = new java.util.HashMap<>();
+        Map<String, WorkspaceState.OpenFile> saved = new HashMap<>();
         for (WorkspaceState.OpenFile f : state.getOpenFiles()) {
             saved.putIfAbsent(f.getPath(), f);
         }
@@ -1269,7 +1274,7 @@ final class WindowSessionCoordinator {
             if (p != null) {
                 // Vfs.toStorableString keeps a remote file's sftp:// URI — a bare path would be reopened as a
                 // *local* file on restart (a same-named local file could silently open in its place).
-                String stored = com.editora.vfs.Vfs.toStorableString(p);
+                String stored = Vfs.toStorableString(p);
                 RestorePlaceholder placeholder = buffer == null ? RestorePlaceholder.of(tab) : null;
                 int caret = buffer != null
                         ? buffer.getArea().getCaretPosition()
@@ -1291,7 +1296,7 @@ final class WindowSessionCoordinator {
         // Same predicate the loop above filters on, so the saved selection index counts the same tabs.
         state.setEditorLayout(host.editorArea().snapshotLayout(t -> host.tabPath(t) != null));
         Path activePath = host.tabPath(host.editorArea().selectedTab());
-        state.setActiveFile(activePath != null ? com.editora.vfs.Vfs.toStorableString(activePath) : "");
+        state.setActiveFile(activePath != null ? Vfs.toStorableString(activePath) : "");
     }
 
     /**

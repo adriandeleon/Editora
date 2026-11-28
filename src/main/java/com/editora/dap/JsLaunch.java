@@ -1,15 +1,23 @@
 package com.editora.dap;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.install.VersionFloor;
+import com.editora.run.DenoRun;
+import com.editora.run.DenoTests;
+import com.editora.run.JsTestNames;
+import com.editora.run.JsTestRunner;
 import com.editora.run.NodeRuntimes;
 import org.jspecify.annotations.Nullable;
 
@@ -22,13 +30,13 @@ import org.jspecify.annotations.Nullable;
  *       program is started by Editora ({@code integratedTerminal} → the adapter's {@code runInTerminal}), which
  *       gives it a standard input and all of its output and exit code. Off, js-debug starts it and
  *       {@code outputCapture: "std"} reads its stdout/stderr — the default ({@code "console"}) only sees
- *       {@code console.*} calls, so {@code process.stdout.write} output never appeared (review D1).</li>
+ *       {@code console.*} calls, so {@code process.stdout.write} output never appeared.</li>
  *   <li>{@code cwd} and {@code __workspaceFolder}: the package root, as Run and npm use it. js-debug resolves
  *       {@code ${workspaceFolder}} (its default {@code outFiles} and {@code resolveSourceMapLocations}) from
  *       them; with the file's own folder a compiled {@code dist/} file was never mapped back to its {@code .ts}
- *       (review D3).</li>
+ *      .</li>
  *   <li>{@code skipFiles}: Node's own modules, as VS Code's templates set it — no loader frames in every stack,
- *       no stepping into them (review D10).</li>
+ *       no stepping into them.</li>
  *   <li>{@code runtimeExecutable}/{@code runtimeArgs}: the Node.js {@link NodeRuntimes} resolved for the file.</li>
  * </ul>
  */
@@ -43,7 +51,7 @@ public final class JsLaunch {
      * The oldest Node.js major that runs the vscode-js-debug server itself. The program being debugged may be
      * older: js-debug then runs on another Node and debugs it through the inspector.
      */
-    public static final int MIN_ADAPTER_NODE_MAJOR = com.editora.install.VersionFloor.NODE_JS_DEBUG.major();
+    public static final int MIN_ADAPTER_NODE_MAJOR = VersionFloor.NODE_JS_DEBUG.major();
 
     /**
      * The {@code launch} request for {@code program}. {@code runtime} is the Node command (its executable, then
@@ -301,7 +309,7 @@ public final class JsLaunch {
      * {@code *.spec.*}, {@code test-*}/{@code *-test}/{@code *_test} names, or anything under a {@code test/} or
      * {@code __tests__/} folder — JavaScript and TypeScript alike.
      */
-    public static boolean isTestFile(java.nio.file.Path file) {
+    public static boolean isTestFile(Path file) {
         if (file == null || file.getFileName() == null) {
             return false;
         }
@@ -317,7 +325,7 @@ public final class JsLaunch {
                 || stem.endsWith("_test")) {
             return true;
         }
-        for (java.nio.file.Path part : file) {
+        for (Path part : file) {
             String p = part.toString();
             if (p.equals("test") || p.equals("__tests__")) {
                 return true;
@@ -364,13 +372,13 @@ public final class JsLaunch {
             out.add("--test-name-pattern");
             out.add(literalPattern(name));
         });
-        String deno = content == null ? null : com.editora.run.DenoTests.at(content, line);
+        String deno = content == null ? null : DenoTests.at(content, line);
         if (deno != null) {
-            out.add(com.editora.run.DenoRun.FILTER_ARG + deno);
+            out.add(DenoRun.FILTER_ARG + deno);
         }
-        var jest = content == null ? null : com.editora.run.JsTestNames.at(content, line);
+        var jest = content == null ? null : JsTestNames.at(content, line);
         if (jest != null) {
-            out.add(com.editora.run.JsTestRunner.namesArg(jest)); // Jest's or Vitest's full name, with its suites
+            out.add(JsTestRunner.namesArg(jest)); // Jest's or Vitest's full name, with its suites
         }
         return List.copyOf(out);
     }
@@ -419,7 +427,7 @@ public final class JsLaunch {
             Path p;
             try {
                 p = Path.of(word);
-            } catch (java.nio.file.InvalidPathException e) {
+            } catch (InvalidPathException e) {
                 continue;
             }
             if (!p.isAbsolute() && cwd != null) {
@@ -440,16 +448,15 @@ public final class JsLaunch {
      * program runs code that is not in the editor. {@code modified} reads a file's last-modified time (empty when it
      * cannot).
      */
-    public static boolean builtIsStale(
-            Path source, Path built, java.util.function.Function<Path, Optional<java.time.Instant>> modified) {
-        Optional<java.time.Instant> src = modified.apply(source);
-        Optional<java.time.Instant> out = modified.apply(built);
+    public static boolean builtIsStale(Path source, Path built, Function<Path, Optional<Instant>> modified) {
+        Optional<Instant> src = modified.apply(source);
+        Optional<Instant> out = modified.apply(built);
         return src.isPresent() && out.isPresent() && out.get().isBefore(src.get());
     }
 
     /**
      * {@code FORCE_COLOR=1} unless {@code NO_COLOR} is set — what Run gives a Node.js program, so a debugged one
-     * prints the same colours (the Debug console draws them, review D104).
+     * prints the same colours (the Debug console draws them).
      */
     public static Map<String, String> colourEnvironment(@Nullable String noColor) {
         return noColor != null && !noColor.isEmpty() ? Map.of() : Map.of("FORCE_COLOR", "1");

@@ -6,6 +6,8 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -23,7 +25,7 @@ class ProgramFilesTest {
         ByteArrayOutputStream table = new ByteArrayOutputStream();
         table.write(0);
         int[] offsets = new int[names.size() + 1];
-        List<String> all = new java.util.ArrayList<>(names);
+        List<String> all = new ArrayList<>(names);
         all.add(".shstrtab");
         for (int i = 0; i < all.size(); i++) {
             offsets[i] = table.size();
@@ -90,7 +92,7 @@ class ProgramFilesTest {
         assertFalse(ProgramFiles.isGo(dir.resolve("missing")));
         byte[] cut = elf(List.of(".go.buildinfo"));
         assertFalse(
-                ProgramFiles.isGo(Files.write(dir.resolve("cut"), java.util.Arrays.copyOf(cut, 80))),
+                ProgramFiles.isGo(Files.write(dir.resolve("cut"), Arrays.copyOf(cut, 80))),
                 "section headers past its end");
         byte[] wild = elf(List.of(".go.buildinfo"));
         ByteBuffer.wrap(wild).order(ByteOrder.LITTLE_ENDIAN).putShort(0x3C, (short) 60000);
@@ -153,9 +155,9 @@ class ProgramFilesTest {
 
     /** A 32-bit big-endian ELF file with sections named {@code names} (the name table last). */
     static byte[] elf32BigEndian(List<String> names) {
-        java.io.ByteArrayOutputStream table = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream table = new ByteArrayOutputStream();
         table.write(0);
-        List<String> all = new java.util.ArrayList<>(names);
+        List<String> all = new ArrayList<>(names);
         all.add(".shstrtab");
         int[] offsets = new int[all.size()];
         for (int i = 0; i < all.size(); i++) {

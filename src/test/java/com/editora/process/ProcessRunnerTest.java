@@ -1,5 +1,11 @@
 package com.editora.process;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,8 +57,8 @@ class ProcessRunnerTest {
 
     // --- resolveExecutable -------------------------------------------------------------------------
 
-    private static java.nio.file.Path executable(java.nio.file.Path file) throws java.io.IOException {
-        java.nio.file.Files.writeString(file, "");
+    private static Path executable(Path file) throws IOException {
+        Files.writeString(file, "");
         file.toFile().setExecutable(true); // stands in for Windows, where isExecutable is true for any file
         return file;
     }
@@ -62,50 +68,46 @@ class ProcessRunnerTest {
      * first (extension-less, "executable"), and CreateProcess cannot start it.
      */
     @Test
-    void onWindowsTheRealLauncherWinsOverThePosixShimBesideIt(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws java.io.IOException {
+    void onWindowsTheRealLauncherWinsOverThePosixShimBesideIt(@org.junit.jupiter.api.io.TempDir Path dir)
+            throws IOException {
         executable(dir.resolve("npm"));
-        java.nio.file.Path npmCmd = executable(dir.resolve("npm.cmd"));
+        Path npmCmd = executable(dir.resolve("npm.cmd"));
         executable(dir.resolve("gradle"));
-        java.nio.file.Path gradleBat = executable(dir.resolve("gradle.bat"));
+        Path gradleBat = executable(dir.resolve("gradle.bat"));
         executable(dir.resolve("onlyshim"));
         String path = dir.toString();
 
         assertEquals(
-                java.util.List.of(npmCmd.toString(), "run", "build"),
-                ProcessRunner.resolveExecutable(java.util.List.of("npm", "run", "build"), path, true));
+                List.of(npmCmd.toString(), "run", "build"),
+                ProcessRunner.resolveExecutable(List.of("npm", "run", "build"), path, true));
+        assertEquals(List.of(gradleBat.toString()), ProcessRunner.resolveExecutable(List.of("gradle"), path, true));
         assertEquals(
-                java.util.List.of(gradleBat.toString()),
-                ProcessRunner.resolveExecutable(java.util.List.of("gradle"), path, true));
-        assertEquals(
-                java.util.List.of(npmCmd.toString()),
-                ProcessRunner.resolveExecutable(java.util.List.of("npm.cmd"), path, true),
+                List.of(npmCmd.toString()),
+                ProcessRunner.resolveExecutable(List.of("npm.cmd"), path, true),
                 "a name that already carries its extension resolves as written");
         assertEquals(
-                java.util.List.of("onlyshim"),
-                ProcessRunner.resolveExecutable(java.util.List.of("onlyshim"), path, true),
+                List.of("onlyshim"),
+                ProcessRunner.resolveExecutable(List.of("onlyshim"), path, true),
                 "a shim with no launcher is left for ProcessBuilder, not resolved to a file Windows cannot run");
         // Elsewhere the extension-less file is the executable.
         assertEquals(
-                java.util.List.of(dir.resolve("npm").toString(), "run"),
-                ProcessRunner.resolveExecutable(java.util.List.of("npm", "run"), path, false));
+                List.of(dir.resolve("npm").toString(), "run"),
+                ProcessRunner.resolveExecutable(List.of("npm", "run"), path, false));
     }
 
     /**
      * Started from an activated environment, its bin folder leads the augmented PATH: the login shell's PATH
-     * (which went first) has lost the activation, so python3 meant the system Python (Python review B2).
+     * (which went first) has lost the activation, so python3 meant the system Python.
      */
     @Test
     void anActivatedEnvironmentsBinLeadsThePath() {
         assertEquals(
-                java.util.List.of("/work/.venv/bin", "/opt/conda/bin"),
+                List.of("/work/.venv/bin", "/opt/conda/bin"),
                 ProcessRunner.activatedEnvironmentBins(
-                        java.util.Map.of("VIRTUAL_ENV", "/work/.venv", "CONDA_PREFIX", "/opt/conda"), false));
+                        Map.of("VIRTUAL_ENV", "/work/.venv", "CONDA_PREFIX", "/opt/conda"), false));
         assertEquals(
-                java.util.List.of("C:\\envs\\ml\\Scripts", "C:\\envs\\ml"),
-                ProcessRunner.activatedEnvironmentBins(java.util.Map.of("CONDA_PREFIX", "C:\\envs\\ml"), true));
-        assertEquals(
-                java.util.List.of(),
-                ProcessRunner.activatedEnvironmentBins(java.util.Map.of("VIRTUAL_ENV", " "), false));
+                List.of("C:\\envs\\ml\\Scripts", "C:\\envs\\ml"),
+                ProcessRunner.activatedEnvironmentBins(Map.of("CONDA_PREFIX", "C:\\envs\\ml"), true));
+        assertEquals(List.of(), ProcessRunner.activatedEnvironmentBins(Map.of("VIRTUAL_ENV", " "), false));
     }
 }

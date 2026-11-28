@@ -1,27 +1,49 @@
 package com.editora.dap;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.ServerSocket;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
 import com.editora.lsp.LspManager;
+import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
+import com.editora.run.DenoRun;
+import com.editora.run.JvmTools;
+import com.editora.run.PythonRunPlan;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -232,7 +254,7 @@ public final class DapManager {
     }
 
     /** Condition errors js-debug already reported this session (it repeats each one per script it loads). */
-    final java.util.Set<String> reportedConditionErrors = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    final Set<String> reportedConditionErrors = ConcurrentHashMap.newKeySet();
 
     volatile @Nullable DapClient client;
     volatile long sessionEpoch;
@@ -264,7 +286,7 @@ public final class DapManager {
      * suspends and resumes <em>per thread</em>: two workers can sit on the same breakpoint, and resuming the
      * one on screen leaves the other suspended with no further event to say so.
      */
-    final java.util.LinkedHashMap<Integer, String> stoppedThreads = new java.util.LinkedHashMap<>();
+    final LinkedHashMap<Integer, String> stoppedThreads = new LinkedHashMap<>();
     /**
      * java-debug suspended the whole program (Pause, or a stop with {@code allThreadsStopped} under "Suspend all
      * threads"), and steps since have not resumed it: Continue must resume every thread, not just the one shown
@@ -275,7 +297,7 @@ public final class DapManager {
      * The threads resumed one by one (Threads view → Resume Thread) since the whole program was suspended: while
      * {@link #allSuspended}, every other thread is still suspended (FX thread).
      */
-    final java.util.Set<Integer> resumedSinceSuspendAll = new java.util.HashSet<>();
+    final Set<Integer> resumedSinceSuspendAll = new HashSet<>();
     /** Counts stops shown, so a late step acknowledgement can tell the step has already ended. */
     int stopCount;
     /** A step was acknowledged and its stop has not arrived yet (FX thread). */
@@ -333,19 +355,15 @@ public final class DapManager {
      * Wraps every reply and event this manager hands the FX thread; the window's debug sessions run each one as the
      * session of the manager it came from. Identity by default.
      */
-    private java.util.function.UnaryOperator<Runnable> callbackWrapper = java.util.function.UnaryOperator.identity();
+    private UnaryOperator<Runnable> callbackWrapper = UnaryOperator.identity();
 
     /** Sets {@link #callbackWrapper} ({@code null}: none). */
     public void setCallbackWrapper(java.util.function.@Nullable UnaryOperator<Runnable> wrapper) {
-        this.callbackWrapper = wrapper == null ? java.util.function.UnaryOperator.identity() : wrapper;
+        this.callbackWrapper = wrapper == null ? UnaryOperator.identity() : wrapper;
     }
 
     /** {@link LspManager#executeCommand}, its answer handed back through {@link #callbackWrapper}. */
-    void executeCommand(
-            @Nullable Path file,
-            String command,
-            List<Object> args,
-            java.util.function.BiConsumer<Object, Throwable> cb) {
+    void executeCommand(@Nullable Path file, String command, List<Object> args, BiConsumer<Object, Throwable> cb) {
         lsp.executeCommand(
                 file,
                 command,
@@ -358,8 +376,8 @@ public final class DapManager {
             @Nullable Path file,
             String command,
             List<Object> args,
-            java.time.Duration timeout,
-            java.util.function.BiConsumer<Object, Throwable> cb) {
+            Duration timeout,
+            BiConsumer<Object, Throwable> cb) {
         lsp.executeCommand(
                 file,
                 command,
@@ -520,7 +538,7 @@ public final class DapManager {
 
     /** The exception filters chosen per language (a language not listed uses its adapter's defaults). */
     public Map<String, List<String>> exceptionChoices() {
-        return new java.util.LinkedHashMap<>(shared.exceptionChoices);
+        return new LinkedHashMap<>(shared.exceptionChoices);
     }
 
     /** The exception filters in force for {@code language}: the chosen ones, else the adapter's defaults. */
@@ -557,7 +575,7 @@ public final class DapManager {
      * remote host's, over SSH — a dozen reads a level there would hold up the launch; Settings' On still applies).
      */
     static PythonTemplates.Found templatesIn(@Nullable Path dir) {
-        if (dir == null || dir.getFileSystem() != java.nio.file.FileSystems.getDefault()) {
+        if (dir == null || dir.getFileSystem() != FileSystems.getDefault()) {
             return PythonTemplates.Found.NONE;
         }
         return PythonTemplates.detect(
@@ -609,7 +627,7 @@ public final class DapManager {
             return;
         }
         liveGoGoroutines = options;
-        java.util.concurrent.CompletableFuture<?> chain = java.util.concurrent.CompletableFuture.completedFuture(null);
+        CompletableFuture<?> chain = CompletableFuture.completedFuture(null);
         for (String command : GoGoroutines.liveCommands(options)) {
             chain = chain.thenCompose(x -> c.evaluate(command, 0, "repl").exceptionally(e -> {
                 LOG.log(Level.FINE, "Delve did not take " + command, e);
@@ -629,7 +647,7 @@ public final class DapManager {
 
     /** Sets {@link #jsNodeArgs}; sticky across {@link #restart()}, like the program arguments. */
     public void setJsNodeArgs(List<String> args) {
-        this.jsNodeArgs = com.editora.run.DenoRun.withoutFilter(args); // a Deno test's name is not for Node
+        this.jsNodeArgs = DenoRun.withoutFilter(args); // a Deno test's name is not for Node
     }
 
     /** The project root a JavaScript launch resolves its Node.js, package root and workspace folder from. */
@@ -705,7 +723,7 @@ public final class DapManager {
 
     /**
      * Whether the java-debug plugin is installed — a jar is found, or the running jdtls provides it — whether
-     * or not debugging is switched on. What Install and Settings ask (review A6, A7): asked through
+     * or not debugging is switched on. What Install and Settings ask: asked through
      * {@link #isAdapterAvailable}, every Install re-downloaded a plugin that was there all along while
      * debugging was off, and Settings said "not found" for a jdtls that ships it.
      */
@@ -762,7 +780,7 @@ public final class DapManager {
     }
 
     /**
-     * What the Settings card shows about js-debug, whatever the enable flags say (review D13, D108): the server
+     * What the Settings card shows about js-debug, whatever the enable flags say: the server
      * (null when not found), its version (null when its bundle does not say), and the version of the Node.js that
      * runs it (null when none runs).
      */
@@ -901,7 +919,7 @@ public final class DapManager {
 
     /**
      * The {@code java} of a remote host's configured JDK for the next launch ({@code ""}: what jdtls resolves
-     * there) — a saved configuration's, as Run uses it (review D9). Set before {@link #startLaunchMainClass}.
+     * there) — a saved configuration's, as Run uses it. Set before {@link #startLaunchMainClass}.
      */
     private volatile String hostJavaExec = "";
 
@@ -917,15 +935,15 @@ public final class DapManager {
      */
     @Nullable
     String javaExecFor(Path file, String javaExecOverride, @Nullable String resolved) {
-        if (!com.editora.process.ExecTargets.runsHere(file)) {
+        if (!ExecTargets.runsHere(file)) {
             return hostJavaExec.isBlank() ? resolved : hostJavaExec;
         }
         return javaExecOverride == null || javaExecOverride.isBlank() ? resolved : javaExecOverride;
     }
 
-    /** The machine the adapter of a session for {@code file} runs on (review D8). */
+    /** The machine the adapter of a session for {@code file} runs on. */
     static LaunchConfig.Target targetFor(Path file) {
-        return file == null || com.editora.process.ExecTargets.runsHere(file)
+        return file == null || ExecTargets.runsHere(file)
                 ? LaunchConfig.Target.LOCAL
                 : LaunchConfig.Target.REMOTE_POSIX;
     }
@@ -953,17 +971,17 @@ public final class DapManager {
     }
 
     /** Run's plan request for the next Python launch (its root, choice, setting, shebang), or null. */
-    volatile com.editora.run.PythonRunPlan.@Nullable Request pythonRequest;
+    volatile PythonRunPlan.@Nullable Request pythonRequest;
 
     /** The machine the next Python program runs on, as Run plans it, or null (decided from the file). */
-    volatile com.editora.run.PythonRunPlan.@Nullable Host pythonHost;
+    volatile PythonRunPlan.@Nullable Host pythonHost;
 
     /**
      * Plans the next Python launch the way Run plans one: {@code request}'s project root, picked interpreter,
      * interpreter setting (a host's {@code python} tool elsewhere) and first line, on {@code host}. Only the
      * interpreter and the environment are taken from the plan; the target and its arguments are the session's.
      */
-    public void setPythonPlan(com.editora.run.PythonRunPlan.Request request, com.editora.run.PythonRunPlan.Host host) {
+    public void setPythonPlan(PythonRunPlan.Request request, PythonRunPlan.Host host) {
         this.pythonProjectRoot = request == null ? null : request.projectRoot();
         this.pythonProjectChoice = request == null ? "" : request.projectChoice();
         this.pythonRequest = request;
@@ -971,11 +989,11 @@ public final class DapManager {
     }
 
     /** Environment variables for the next launch (from a saved run configuration; empty otherwise). */
-    volatile java.util.Map<String, String> env = java.util.Map.of();
+    volatile Map<String, String> env = Map.of();
 
     /** Sets the debuggee's environment variables; call before {@link #startLaunchMainClass}. Empty clears them. */
-    public void setEnv(java.util.Map<String, String> env) {
-        this.env = env == null ? java.util.Map.of() : java.util.Map.copyOf(env);
+    public void setEnv(Map<String, String> env) {
+        this.env = env == null ? Map.of() : Map.copyOf(env);
     }
 
     /**
@@ -1163,8 +1181,8 @@ public final class DapManager {
 
     /** How the adapter of a session for {@code file} names files: its host's paths for a remote file. */
     static DapPaths pathsFor(@Nullable Path file) {
-        return file != null && !com.editora.process.ExecTargets.runsHere(file)
-                ? DapPaths.on(com.editora.process.ExecTargets.forPath(file), file.getFileSystem())
+        return file != null && !ExecTargets.runsHere(file)
+                ? DapPaths.on(ExecTargets.forPath(file), file.getFileSystem())
                 : DapPaths.LOCAL;
     }
 
@@ -1218,7 +1236,7 @@ public final class DapManager {
         List<String> filters = filtersFor(language);
         startupTask = io.submit(() -> {
             try {
-                boolean remote = !com.editora.process.ExecTargets.runsHere(file);
+                boolean remote = !ExecTargets.runsHere(file);
                 if (spec.kind() == DapServerRegistry.Kind.STDIO) {
                     if (remote) {
                         pythonSessions.startRemoteStdio(file, spec, bps, filters, epoch, module);
@@ -1261,9 +1279,9 @@ public final class DapManager {
         if (configured == null) {
             return planned;
         }
-        Map<String, Object> out = new java.util.LinkedHashMap<>(planned);
+        Map<String, Object> out = new LinkedHashMap<>(planned);
         configured.forEach((k, v) -> {
-            if (!java.util.Set.of("type", "console", "outputCapture").contains(k)) {
+            if (!Set.of("type", "console", "outputCapture").contains(k)) {
                 out.put(k, v);
             }
         });
@@ -1271,7 +1289,7 @@ public final class DapManager {
     }
 
     /** How long an {@link ExternalAdapter.Transport#ANNOUNCED_PORT} adapter has to say where it listens. */
-    static final java.time.Duration ANNOUNCE_TIMEOUT = java.time.Duration.ofSeconds(15);
+    static final Duration ANNOUNCE_TIMEOUT = Duration.ofSeconds(15);
 
     /** See {@link ExternalLaunches#configureExternal}. */
     public void configureExternal(
@@ -1339,7 +1357,7 @@ public final class DapManager {
     }
 
     /** See {@link ExternalLaunches#launchWait}. */
-    static java.time.Duration launchWait(DebugLanguage language) {
+    static Duration launchWait(DebugLanguage language) {
         return ExternalLaunches.launchWait(language);
     }
 
@@ -1405,7 +1423,7 @@ public final class DapManager {
             listener.onError(tr("debug.error.openFile"));
             return false;
         }
-        if (!com.editora.process.ExecTargets.runsHere(file)) {
+        if (!ExecTargets.runsHere(file)) {
             String problem = remoteProblem(file, language);
             if (problem != null) {
                 listener.onError(problem);
@@ -1428,17 +1446,17 @@ public final class DapManager {
     }
 
     /** Finds the tool a JVM language's program runs with ({@code groovy}, {@code scala-cli}); a test supplies one. */
-    volatile java.util.function.Function<String, @Nullable String> jvmToolLocator = com.editora.run.JvmTools::locate;
+    volatile Function<String, @Nullable String> jvmToolLocator = JvmTools::locate;
 
     /** Test seam for {@link #jvmToolLocator}: a stand-in tool, so the launch can be checked without one installed. */
-    void setJvmToolLocatorForTest(java.util.function.Function<String, @Nullable String> locator) {
-        this.jvmToolLocator = locator == null ? com.editora.run.JvmTools::locate : locator;
+    void setJvmToolLocatorForTest(Function<String, @Nullable String> locator) {
+        this.jvmToolLocator = locator == null ? JvmTools::locate : locator;
     }
 
     static String readQuietly(Path file) {
         try {
-            return java.nio.file.Files.readString(file);
-        } catch (java.io.IOException | RuntimeException e) {
+            return Files.readString(file);
+        } catch (IOException | RuntimeException e) {
             return "";
         }
     }
@@ -1465,7 +1483,7 @@ public final class DapManager {
             runtime = List.copyOf(runtime);
             program = program == null ? "" : program;
             args = args == null ? List.of() : List.copyOf(args);
-            env = env == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(env));
+            env = env == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(env));
         }
     }
 
@@ -1509,7 +1527,7 @@ public final class DapManager {
      */
     public void startBrowser(@Nullable Path anchor, Map<String, Object> request) {
         Map<String, Object> copy = Map.copyOf(request);
-        jsSessions.startJsRequest(anchor, () -> new java.util.LinkedHashMap<>(copy), () -> startBrowser(anchor, copy));
+        jsSessions.startJsRequest(anchor, () -> new LinkedHashMap<>(copy), () -> startBrowser(anchor, copy));
     }
 
     // --- On a remote host ------------------------------------------------------------------------
@@ -1528,7 +1546,7 @@ public final class DapManager {
         if ("python".equals(language) ? !shared.pythonEnabled : !shared.jsEnabled) {
             return "python".equals(language) ? tr("debug.error.remotePythonOff") : tr("debug.error.remoteJsOff");
         }
-        if (!com.editora.process.ExecTargets.forPath(file).isAvailable()) {
+        if (!ExecTargets.forPath(file).isAvailable()) {
             return tr("debug.error.remoteNoCommands");
         }
         return null;
@@ -1542,7 +1560,7 @@ public final class DapManager {
     record HostPython(String executable, List<String> args, Map<String, String> env) {
         static HostPython parse(List<String> command) {
             int i = 0;
-            Map<String, String> env = new java.util.LinkedHashMap<>();
+            Map<String, String> env = new LinkedHashMap<>();
             if (!command.isEmpty() && "env".equals(command.get(0))) {
                 i = 1;
                 while (i < command.size() && command.get(i).matches("[A-Za-z_][A-Za-z0-9_]*=.*")) {
@@ -1590,7 +1608,7 @@ public final class DapManager {
             """;
 
     /** See {@link JsSessions#listeningPort}. */
-    static int listeningPort(java.io.InputStream out, java.time.Duration timeout) {
+    static int listeningPort(InputStream out, Duration timeout) {
         return JsSessions.listeningPort(out, timeout);
     }
 
@@ -1658,7 +1676,7 @@ public final class DapManager {
             List<DapModels.ThreadInfo> threads,
             Map<Integer, String> stopped,
             boolean allSuspended,
-            java.util.Set<Integer> resumedSinceSuspendAll,
+            Set<Integer> resumedSinceSuspendAll,
             int shownId) {
         return ExecutionControl.threadStatuses(threads, stopped, allSuspended, resumedSinceSuspendAll, shownId);
     }
@@ -2112,7 +2130,7 @@ public final class DapManager {
         String toString = lazyValues.stuck();
         if (toString != null) {
             // java-debug runs a toString() on the stopped thread and takes no other request until it returns: a
-            // step sent now would wait for it, and one that never returns would never step (review 3, B201).
+            // step sent now would wait for it, and one that never returns would never step.
             listener.onStatus(tr("status.debug.toStringRunning", toString));
             return true;
         }
@@ -2191,18 +2209,16 @@ public final class DapManager {
      * {@code cb} on the FX thread: empty when the adapter can watch nothing there.
      */
     public void dataBreakpointInfo(
-            int variablesReference,
-            String name,
-            java.util.function.Consumer<java.util.Optional<DapModels.DataBreakpointTarget>> cb) {
+            int variablesReference, String name, Consumer<Optional<DapModels.DataBreakpointTarget>> cb) {
         DapClient c = client;
         if (c == null || state == State.INACTIVE || variablesReference <= 0) {
-            cb.accept(java.util.Optional.empty());
+            cb.accept(Optional.empty());
             return;
         }
         c.dataBreakpointInfo(variablesReference, name)
                 .whenComplete((r, e) -> fx(() -> {
                     if (client == c) {
-                        cb.accept(e != null || r == null ? java.util.Optional.empty() : r);
+                        cb.accept(e != null || r == null ? Optional.empty() : r);
                     }
                 }));
     }
@@ -2286,10 +2302,10 @@ public final class DapManager {
     }
 
     /** How a file's modification time is read for the compiled-JavaScript check (a test holds it). */
-    volatile java.util.function.Function<Path, Optional<java.time.Instant>> fileTimes = DebuggeeProcesses::modifiedTime;
+    volatile Function<Path, Optional<Instant>> fileTimes = DebuggeeProcesses::modifiedTime;
 
     /** Test seam for {@link #fileTimes}. */
-    void setFileTimesForTest(java.util.function.Function<Path, Optional<java.time.Instant>> times) {
+    void setFileTimesForTest(Function<Path, Optional<Instant>> times) {
         this.fileTimes = times;
     }
 
@@ -2367,7 +2383,7 @@ public final class DapManager {
         lspLease.run(); // the old session's jdtls pin; a Java session takes its own once it has an adapter
         lspLease = () -> {};
         // A launch still waiting for its adapter has no client for ready() to stop, but it may already hold
-        // its compiled classes: the next launch would overwrite the only reference to them (review D6).
+        // its compiled classes: the next launch would overwrite the only reference to them.
         javaLaunch.releaseCompilationDirectory();
         debuggees.releaseExitWrapper();
         debuggees.releaseGoDebugBinary();
@@ -2512,7 +2528,7 @@ public final class DapManager {
         failWithConsole(epoch, console, status, false);
     }
 
-    /** As above; {@code compileFailed}: the launched file did not compile, so nothing was started (review 3, A201). */
+    /** As above; {@code compileFailed}: the launched file did not compile, so nothing was started. */
     void failWithConsole(long epoch, String console, String status, boolean compileFailed) {
         fx(() -> {
             if (!isCurrent(epoch)) {
@@ -2542,12 +2558,10 @@ public final class DapManager {
     static String msg(Throwable t) {
         // A failed request arrives wrapped (CompletionException / ExecutionException), whose own message is
         // "<exception class>: <adapter message>" — show what the adapter said, not the Java class name.
-        while ((t instanceof java.util.concurrent.CompletionException
-                        || t instanceof java.util.concurrent.ExecutionException)
-                && t.getCause() != null) {
+        while ((t instanceof CompletionException || t instanceof ExecutionException) && t.getCause() != null) {
             t = t.getCause();
         }
-        if (t instanceof java.util.concurrent.TimeoutException) {
+        if (t instanceof TimeoutException) {
             // "java.util.concurrent.TimeoutException" told the user nothing; a launch names its own (longer) wait
             return tr(
                     "status.debug.noAnswer",
@@ -2555,9 +2569,8 @@ public final class DapManager {
         }
         // java-debug words a refusal as the Java exception behind it: "org.eclipse.debug.core.DebugException:
         // com.sun.jdi.…: what happened". Only what happened is for the user.
-        if (t instanceof org.eclipse.lsp4j.jsonrpc.ResponseErrorException refused
-                && refused.getResponseError() != null) {
-            // js-debug words a failed evaluation in the body only (review D6): "Unset error message." otherwise.
+        if (t instanceof ResponseErrorException refused && refused.getResponseError() != null) {
+            // js-debug words a failed evaluation in the body only: "Unset error message." otherwise.
             String said = DapErrors.responseText(
                     refused.getResponseError().getMessage(),
                     refused.getResponseError().getData());
@@ -2638,10 +2651,10 @@ public final class DapManager {
 
     /** Receives java-debug's {@code hotcodereplace} progress and problems (FX thread); see {@link
      *  #setCodeReplaceNotices}. */
-    java.util.function.BiConsumer<String, String> codeReplaceNotices = (type, message) -> {};
+    BiConsumer<String, String> codeReplaceNotices = (type, message) -> {};
 
     /** Who is told java-debug's hot code replace events ({@code changeType}, message), on the FX thread. */
-    public void setCodeReplaceNotices(java.util.function.BiConsumer<String, String> notices) {
+    public void setCodeReplaceNotices(BiConsumer<String, String> notices) {
         this.codeReplaceNotices = notices == null ? (type, message) -> {} : notices;
     }
 
@@ -2727,10 +2740,7 @@ public final class DapManager {
                         return;
                     }
                     if (e != null) {
-                        done.accept(msg(
-                                e instanceof java.util.concurrent.CompletionException && e.getCause() != null
-                                        ? e.getCause()
-                                        : e));
+                        done.accept(msg(e instanceof CompletionException && e.getCause() != null ? e.getCause() : e));
                         return;
                     }
                     recording = start;
@@ -2749,9 +2759,7 @@ public final class DapManager {
         backward(DapClient::reverseContinue, "reverse-continue");
     }
 
-    private void backward(
-            java.util.function.BiFunction<DapClient, Integer, java.util.concurrent.CompletableFuture<Void>> request,
-            String gdbCommand) {
+    private void backward(BiFunction<DapClient, Integer, CompletableFuture<Void>> request, String gdbCommand) {
         DapClient c = client;
         if (c == null || state != State.SUSPENDED) {
             return;

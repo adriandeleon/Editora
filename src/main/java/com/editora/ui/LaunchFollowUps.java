@@ -1,8 +1,13 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
+import com.editora.Os;
 import com.editora.dap.DapManager;
+import com.editora.dap.LaunchJson;
+import com.editora.dap.ServerReadyAction;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
@@ -29,16 +34,16 @@ final class LaunchFollowUps {
     LaunchFollowUp followUp(
             Path launchJson,
             Path workspace,
-            com.editora.dap.LaunchJson.File parsed,
+            LaunchJson.File parsed,
             String name,
-            java.util.Map<String, Object> body,
-            java.util.Map<String, String> answers,
+            Map<String, Object> body,
+            Map<String, String> answers,
             @Nullable EditorBuffer b) {
-        com.editora.dap.ServerReadyAction ready = null;
+        ServerReadyAction ready = null;
         String problem = "";
         try {
-            ready = com.editora.dap.ServerReadyAction.of(body, workspace.toString());
-        } catch (com.editora.dap.ServerReadyAction.Invalid e) {
+            ready = ServerReadyAction.of(body, workspace.toString());
+        } catch (ServerReadyAction.Invalid e) {
             problem = tr("debug.serverReady.invalid", e.getMessage());
         }
         String post = body.get("postDebugTask") instanceof String t ? t.strip() : "";
@@ -73,7 +78,7 @@ final class LaunchFollowUps {
     /** The program's output, watched for its {@code serverReadyAction}'s pattern; acted on at the first match. */
     void output(String text, String category) {
         LaunchFollowUp f = d.s().followUp;
-        com.editora.dap.ServerReadyAction ready = f == null ? null : f.serverReady;
+        ServerReadyAction ready = f == null ? null : f.serverReady;
         if (f == null
                 || ready == null
                 || !f.started
@@ -81,7 +86,7 @@ final class LaunchFollowUps {
                 || "telemetry".equals(category)) {
             return;
         }
-        com.editora.dap.ServerReadyAction.Result r = ready.feed(text);
+        ServerReadyAction.Result r = ready.feed(text);
         if (r == null) {
             return;
         }
@@ -90,32 +95,32 @@ final class LaunchFollowUps {
             d.panel().appendNotice(tr("debug.serverReady.noAddress", r.problem()));
             return;
         }
-        String os = com.editora.dap.LaunchJson.osKey(com.editora.Os.current());
+        String os = LaunchJson.osKey(Os.current());
         switch (ready.kind()) {
             case OPEN_EXTERNALLY -> {
                 d.panel().appendNotice(tr("debug.serverReady.opening", uri));
                 d.host.openExternalUrl(uri);
             }
             case DEBUG_WITH_CHROME, DEBUG_WITH_EDGE -> {
-                java.util.Map<String, Object> body = ready.browserLaunch(uri);
+                Map<String, Object> body = ready.browserLaunch(uri);
                 if (!d.browser.browserArgs.isEmpty()) {
                     body.put("runtimeArgs", d.browser.browserArgs); // as F5 on a page starts it (headless in tests)
                 }
                 startFollowing(f, String.valueOf(body.get("name")), uri, body);
             }
             case START_DEBUGGING -> {
-                java.util.Map<String, Object> config = ready.config();
+                Map<String, Object> config = ready.config();
                 if (config != null) {
                     String name = config.get("name") instanceof String n && !n.isBlank() ? n : f.name;
-                    startFollowing(f, name, uri, com.editora.dap.LaunchJson.forPlatform(config, os));
+                    startFollowing(f, name, uri, LaunchJson.forPlatform(config, os));
                     return;
                 }
-                com.editora.dap.LaunchJson.Configuration c = f.parsed.configuration(ready.name());
+                LaunchJson.Configuration c = f.parsed.configuration(ready.name());
                 if (c == null) {
                     d.panel().appendNotice(tr("debug.serverReady.missing", ready.name()));
                     return;
                 }
-                startFollowing(f, c.name(), uri, com.editora.dap.LaunchJson.forPlatform(c.body(), os));
+                startFollowing(f, c.name(), uri, LaunchJson.forPlatform(c.body(), os));
             }
         }
     }
@@ -124,15 +129,11 @@ final class LaunchFollowUps {
      * Starts configuration {@code body} ({@code name}) for the server of {@code f}, ready at {@code uri}: beside it, in
      * a session of its own, which the server's end stops when the action says {@code killOnServerStop}.
      */
-    private void startFollowing(LaunchFollowUp f, String name, String uri, java.util.Map<String, Object> body) {
+    private void startFollowing(LaunchFollowUp f, String name, String uri, Map<String, Object> body) {
         d.panel().appendNotice(tr("debug.serverReady.starting", name, uri));
         DebugSession server = d.s();
         d.launchJson.askInputs(
-                f.parsed.inputs(),
-                com.editora.dap.LaunchJson.inputsUsed(body),
-                0,
-                new java.util.LinkedHashMap<>(f.answers),
-                answers -> {
+                f.parsed.inputs(), LaunchJson.inputsUsed(body), 0, new LinkedHashMap<>(f.answers), answers -> {
                     DebugSession target = d.inSession(server, d::sessionForLaunch);
                     f.child = target;
                     f.childAt = target.runtimeGeneration;
@@ -148,7 +149,7 @@ final class LaunchFollowUps {
      * {@code killOnServerStop}, then the {@code postDebugTask} runs, then {@code then} (a restart's launch again).
      */
     void ended(LaunchFollowUp f, @Nullable Runnable then) {
-        com.editora.dap.ServerReadyAction ready = f.serverReady;
+        ServerReadyAction ready = f.serverReady;
         DebugSession child = f.child;
         if (ready != null
                 && ready.killOnServerStop()
@@ -179,7 +180,7 @@ final class LaunchFollowUps {
                             d.host,
                             new BeforeLaunchStep.Command(task, argv, "status.run.postDebugTask"),
                             f.workspace,
-                            java.util.Map.of(),
+                            Map.of(),
                             new BeforeLaunchStep.Console() {
                                 @Override
                                 public void started(String commandLine) {

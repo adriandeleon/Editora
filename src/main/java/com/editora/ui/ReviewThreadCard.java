@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import javafx.scene.control.Button;
@@ -140,7 +142,7 @@ final class ReviewThreadCard {
     }
 
     /** Closes the card, then runs {@code run} on the thread it showed (read first: closing forgets it). */
-    private void closeThen(java.util.function.BiConsumer<Actions, ReviewThread> run) {
+    private void closeThen(BiConsumer<Actions, ReviewThread> run) {
         Actions a = actions;
         ReviewThread t = shown;
         overlayHost.hide();
@@ -183,7 +185,7 @@ final class ReviewThreadCard {
     /** What the line under the title says: the state, an agent's severity, and when the code moved on. Pure. */
     static String statusText(ReviewThread t, boolean outdated) {
         StringBuilder s =
-                new StringBuilder(tr("review.state." + t.state().name().toLowerCase(java.util.Locale.ROOT)));
+                new StringBuilder(tr("review.state." + t.state().name().toLowerCase(Locale.ROOT)));
         if (t.stateNote() != null && !t.stateNote().isBlank()) {
             s.append(" — ").append(t.stateNote());
         }

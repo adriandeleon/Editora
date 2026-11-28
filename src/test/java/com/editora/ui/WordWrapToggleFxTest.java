@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.Callable;
 import java.util.function.BooleanSupplier;
 
 import javafx.geometry.Orientation;
@@ -13,6 +14,7 @@ import javafx.scene.control.ScrollBar;
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.fxmisc.flowless.VirtualFlow;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -131,7 +133,7 @@ class WordWrapToggleFxTest {
 
     /** What the view looks like, for a failure's message. */
     private static String state(CodeArea area) {
-        org.fxmisc.flowless.VirtualFlow<?, ?> flow = FxTestSupport.field(area, "virtualFlow");
+        VirtualFlow<?, ?> flow = FxTestSupport.field(area, "virtualFlow");
         return onFx(() -> "wrapText=" + area.isWrapText() + ", width=" + area.getWidth() + ", cells laid out at="
                 + flow.totalBreadthEstimateProperty().getValue() + ", first visible="
                 + area.firstVisibleParToAllParIndex());
@@ -152,7 +154,7 @@ class WordWrapToggleFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

@@ -3,8 +3,10 @@ package com.editora.structured;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.SAXParserFactory;
 
 import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Document;
@@ -12,6 +14,8 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
+import org.xml.sax.SAXParseException;
+import org.xml.sax.helpers.DefaultHandler;
 
 /**
  * Parses XML text into a neutral {@link XmlNode} DOM tree for the 3-mode preview, using the JDK's own DOM
@@ -29,7 +33,7 @@ public final class XmlParser {
     /**
      * The parse outcome: a {@code root} element (never null on success) or an {@code error} message, with the
      * 1-based {@code line} and {@code column} the parser stopped at (0 when it gave none) so the preview can say
-     * where and jump there (XML review C15).
+     * where and jump there.
      */
     public record Parsed(@Nullable XmlNode root, @Nullable String error, int line, int column) {
         public Parsed(@Nullable XmlNode root, @Nullable String error) {
@@ -65,7 +69,7 @@ public final class XmlParser {
             return new Parsed(fromElement(root, new int[] {0}), null);
         } catch (TooLargeException e) {
             return new Parsed(null, "document too large to preview (over " + MAX_NODES + " nodes)");
-        } catch (org.xml.sax.SAXParseException e) {
+        } catch (SAXParseException e) {
             return new Parsed(
                     null, firstLine(e.getMessage()), Math.max(0, e.getLineNumber()), Math.max(0, e.getColumnNumber()));
         } catch (Exception e) {
@@ -84,15 +88,15 @@ public final class XmlParser {
             return new Parsed(null, "empty document");
         }
         try {
-            javax.xml.parsers.SAXParserFactory f = javax.xml.parsers.SAXParserFactory.newInstance();
-            f.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            SAXParserFactory f = SAXParserFactory.newInstance();
+            f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
             f.setFeature("http://xml.org/sax/features/external-general-entities", false);
             f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
             f.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
             f.setXIncludeAware(false);
-            f.newSAXParser().parse(new InputSource(new StringReader(text)), new org.xml.sax.helpers.DefaultHandler());
+            f.newSAXParser().parse(new InputSource(new StringReader(text)), new DefaultHandler());
             return null;
-        } catch (org.xml.sax.SAXParseException e) {
+        } catch (SAXParseException e) {
             return new Parsed(
                     null, firstLine(e.getMessage()), Math.max(0, e.getLineNumber()), Math.max(0, e.getColumnNumber()));
         } catch (Exception e) {

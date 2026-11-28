@@ -1,7 +1,10 @@
 package com.editora.lsp;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -122,7 +125,7 @@ public final class SmartTypeFilter {
     }
 
     private static Set<String> union(Set<String> a, Set<String> b) {
-        Set<String> out = new java.util.HashSet<>(a);
+        Set<String> out = new HashSet<>(a);
         out.addAll(b);
         return out;
     }
@@ -145,7 +148,7 @@ public final class SmartTypeFilter {
      */
     public static List<Completion> filter(List<Completion> items, List<String> expected, boolean afterNew) {
         List<Completion> out = new ArrayList<>();
-        java.util.Set<Completion> kept = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Set<Completion> kept = Collections.newSetFromMap(new IdentityHashMap<>());
         for (String e : expected) {
             kept.addAll(filterOne(items, e, afterNew));
         }

@@ -3,10 +3,19 @@ package com.editora.ui;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.image.WritableImage;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import com.editora.config.Settings;
+import com.editora.editor.EditorBuffer;
 import com.editora.print.PrintService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -30,17 +39,17 @@ class ExportCoordinatorPrintFxTest {
     }
 
     private static final class Host extends CoordinatorHostStub {
-        final com.editora.config.Settings settings = new com.editora.config.Settings();
+        final Settings settings = new Settings();
         final List<String> statuses = new ArrayList<>();
-        com.editora.editor.EditorBuffer active;
+        EditorBuffer active;
 
         @Override
-        public com.editora.config.Settings settings() {
+        public Settings settings() {
             return settings;
         }
 
         @Override
-        public com.editora.editor.EditorBuffer activeBuffer() {
+        public EditorBuffer activeBuffer() {
             return active;
         }
 
@@ -57,7 +66,7 @@ class ExportCoordinatorPrintFxTest {
     /** Every fake job handed out, in order. */
     private final List<PrintPreviewFxTest.FakeJob> jobs = new ArrayList<>();
     /** The "no printer" dialogs the coordinator built — recorded, never shown. */
-    private final List<javafx.scene.control.Alert> noPrinterDialogs = new ArrayList<>();
+    private final List<Alert> noPrinterDialogs = new ArrayList<>();
     /** Which button of a "no printer" dialog the test presses: 0 = Export to PDF…, 1 = Cancel. */
     private int noPrinterAnswer = 1;
     /** The file names the Save dialog of an export was opened with (it is then "cancelled"). */
@@ -78,7 +87,7 @@ class ExportCoordinatorPrintFxTest {
             exports.printReporter = reported::add;
             exports.noPrinterPrompt = alert -> {
                 noPrinterDialogs.add(alert);
-                return java.util.Optional.of(alert.getButtonTypes().get(noPrinterAnswer));
+                return Optional.of(alert.getButtonTypes().get(noPrinterAnswer));
             };
         });
     }
@@ -111,9 +120,8 @@ class ExportCoordinatorPrintFxTest {
                 () -> FxTestSupport.callOnFx(() -> previews().size()) == count && !preparing());
         // A second, wrongly-opened preview would arrive right behind the first: its preparation queued on the print
         // worker behind the first, and its answer posted to the FX thread. Let both run.
-        java.util.concurrent.ExecutorService printWorker =
-                FxTestSupport.field(FxTestSupport.<Object>field(exports, "printService"), "exec");
-        printWorker.submit(() -> {}).get(10, java.util.concurrent.TimeUnit.SECONDS);
+        ExecutorService printWorker = FxTestSupport.field(FxTestSupport.<Object>field(exports, "printService"), "exec");
+        printWorker.submit(() -> {}).get(10, TimeUnit.SECONDS);
         FxTestSupport.drainFx();
         assertEquals(count, FxTestSupport.callOnFx(() -> previews().size()), "open Print Preview windows");
     }
@@ -153,8 +161,7 @@ class ExportCoordinatorPrintFxTest {
         FxTestSupport.runOnFx(() -> exports.csvPrint(CSV));
         awaitPreviews(1);
         PrintPreview first = openPreview();
-        FxTestSupport.runOnFx(() ->
-                FxTestSupport.<javafx.scene.control.Button>field(first, "close").fire());
+        FxTestSupport.runOnFx(() -> FxTestSupport.<Button>field(first, "close").fire());
         awaitPreviews(0);
         assertNull(openPreview());
         assertEquals(tr("status.print.cancelled"), host.statuses.get(host.statuses.size() - 1));
@@ -171,8 +178,7 @@ class ExportCoordinatorPrintFxTest {
         awaitPreviews(1);
         PrintPreview first = openPreview();
         // Print… on the fake job: the pages go to its recorder.
-        FxTestSupport.runOnFx(() ->
-                FxTestSupport.<javafx.scene.control.Button>field(first, "print").fire());
+        FxTestSupport.runOnFx(() -> FxTestSupport.<Button>field(first, "print").fire());
         awaitPreviews(0);
         assertEquals(1, reported.size());
         assertTrue(reported.get(0).ok());
@@ -209,8 +215,7 @@ class ExportCoordinatorPrintFxTest {
         });
         awaitPreviews(1);
         PrintPreview first = openPreview();
-        FxTestSupport.runOnFx(() ->
-                FxTestSupport.<javafx.scene.control.Button>field(first, "close").fire());
+        FxTestSupport.runOnFx(() -> FxTestSupport.<Button>field(first, "close").fire());
         FxTestSupport.runOnFx(() -> exports.openPrintPreview(
                 new PrintPreviewFxTest.FakeJob(silently(PrintPreviewFxTest::letter)),
                 new PrintService.Prepared(null, "mmdc failed")));
@@ -250,15 +255,13 @@ class ExportCoordinatorPrintFxTest {
             exports.csvPrint(CSV);
         });
         assertEquals(1, noPrinterDialogs.size(), "Ctrl+P must not look like it did nothing");
-        javafx.scene.control.Alert dialog = noPrinterDialogs.get(0);
+        Alert dialog = noPrinterDialogs.get(0);
         FxTestSupport.runOnFx(() -> {
             assertEquals(tr("dialog.print.noPrinter.header"), dialog.getHeaderText());
             assertEquals(tr("dialog.print.noPrinter.content"), dialog.getContentText());
             assertEquals(
-                    List.of(tr("dialog.print.noPrinter.exportPdf"), javafx.scene.control.ButtonType.CANCEL.getText()),
-                    dialog.getButtonTypes().stream()
-                            .map(javafx.scene.control.ButtonType::getText)
-                            .toList());
+                    List.of(tr("dialog.print.noPrinter.exportPdf"), ButtonType.CANCEL.getText()),
+                    dialog.getButtonTypes().stream().map(ButtonType::getText).toList());
             assertTrue(
                     dialog.getDialogPane().getStylesheets().stream().anyMatch(u -> u.endsWith("app.css")),
                     "styled like the other dialogs");
@@ -275,21 +278,21 @@ class ExportCoordinatorPrintFxTest {
         noPrinterAnswer = 0; // Export to PDF…
         FxTestSupport.runOnFx(() -> {
             exports.printJobs = () -> null;
-            com.editora.editor.EditorBuffer code = new com.editora.editor.EditorBuffer();
+            EditorBuffer code = new EditorBuffer();
             code.setDisplayName("Main.java");
             code.setContent("class Main {}\n");
             host.active = code;
             exports.printCode(); // → editor.exportPdf
             assertEquals(List.of("Main.pdf"), saveDialogs);
 
-            com.editora.editor.EditorBuffer markdown = new com.editora.editor.EditorBuffer();
+            EditorBuffer markdown = new EditorBuffer();
             markdown.setDisplayName("notes.md");
             markdown.setContent("# Notes\n");
             host.active = markdown;
             exports.printPreview(); // → preview.exportPdf
             assertEquals(List.of("Main.pdf", "notes.pdf"), saveDialogs);
 
-            com.editora.editor.EditorBuffer csv = new com.editora.editor.EditorBuffer();
+            EditorBuffer csv = new EditorBuffer();
             csv.setDisplayName("table.csv");
             csv.setContent(CSV);
             host.active = csv;
@@ -341,8 +344,7 @@ class ExportCoordinatorPrintFxTest {
         assertEquals(0, jobs.get(0).cancelled, "the open preview keeps its job");
 
         PrintPreview first = openPreview();
-        FxTestSupport.runOnFx(() ->
-                FxTestSupport.<javafx.scene.control.Button>field(first, "close").fire());
+        FxTestSupport.runOnFx(() -> FxTestSupport.<Button>field(first, "close").fire());
         awaitPreviews(0);
         assertEquals(1, jobs.get(0).cancelled, "Close cancels it");
     }
@@ -353,8 +355,7 @@ class ExportCoordinatorPrintFxTest {
         FxTestSupport.runOnFx(() -> exports.csvPrint(CSV));
         awaitPreviews(1);
         PrintPreview first = openPreview();
-        FxTestSupport.runOnFx(() ->
-                FxTestSupport.<javafx.scene.control.Button>field(first, "print").fire());
+        FxTestSupport.runOnFx(() -> FxTestSupport.<Button>field(first, "print").fire());
         awaitPreviews(0);
         assertEquals(1, jobs.get(0).ended);
         assertEquals(0, jobs.get(0).cancelled);
@@ -373,7 +374,7 @@ class ExportCoordinatorPrintFxTest {
             stage.setWidth(650);
             stage.setHeight(510);
             first.setZoom(PrintZoom.Setting.percent(1.5));
-            FxTestSupport.<javafx.scene.control.Button>field(first, "close").fire();
+            FxTestSupport.<Button>field(first, "close").fire();
         });
         awaitPreviews(0);
 
@@ -400,7 +401,7 @@ class ExportCoordinatorPrintFxTest {
             public Rendered render(double pageWidth, double pageHeight) {
                 ProjectMapOutputPlan.Plan plan = ProjectMapOutputPlan.plan(
                         new ProjectMapOutputPlan.Box(0, 0, 10, 10), List.of(), pageWidth, pageHeight);
-                return new Rendered(List.of(new javafx.scene.image.WritableImage(10, 10)), 1, plan);
+                return new Rendered(List.of(new WritableImage(10, 10)), 1, plan);
             }
         };
     }

@@ -1,11 +1,23 @@
 package com.editora.ui;
 
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+
+import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.SplitPane;
 
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.http.HttpClientService;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -222,19 +234,19 @@ class HttpClientCoordinatorFxTest {
      * (which needs a live {@code Scene}), so descend into {@code getItems()} explicitly — otherwise a
      * detached SPLIT view looks empty here even though it is wired correctly.
      */
-    private static boolean containsNode(javafx.scene.Node root, javafx.scene.Node target) {
+    private static boolean containsNode(Node root, Node target) {
         if (root == target) {
             return true;
         }
-        if (root instanceof javafx.scene.control.SplitPane sp) {
-            for (javafx.scene.Node item : sp.getItems()) {
+        if (root instanceof SplitPane sp) {
+            for (Node item : sp.getItems()) {
                 if (containsNode(item, target)) {
                     return true;
                 }
             }
         }
-        if (root instanceof javafx.scene.Parent p) {
-            for (javafx.scene.Node child : p.getChildrenUnmodifiable()) {
+        if (root instanceof Parent p) {
+            for (Node child : p.getChildrenUnmodifiable()) {
                 if (containsNode(child, target)) {
                     return true;
                 }
@@ -320,20 +332,19 @@ class HttpClientCoordinatorFxTest {
     }
 
     @Test
-    void cancellingARunningRequestStopsItAndIgnoresItsLateResult(
-            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+    void cancellingARunningRequestStopsItAndIgnoresItsLateResult(@org.junit.jupiter.api.io.TempDir Path dir)
+            throws Exception {
         // A server that accepts the connection and never answers.
-        try (java.net.ServerSocket silent =
-                new java.net.ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress())) {
+        try (ServerSocket silent = new ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
             FakeHost host = new FakeHost();
             host.settings.setHttpClientSupport(true);
             HttpClientCoordinator c = new HttpClientCoordinator(host, new FakeOps());
-            java.nio.file.Path file = dir.resolve("r.http");
-            java.nio.file.Files.writeString(file, "GET http://127.0.0.1:" + silent.getLocalPort() + "/\n");
+            Path file = dir.resolve("r.http");
+            Files.writeString(file, "GET http://127.0.0.1:" + silent.getLocalPort() + "/\n");
             EditorBuffer b = FxTestSupport.callOnFx(() -> {
                 EditorBuffer nb = new EditorBuffer();
                 nb.setPath(file);
-                nb.setContent(java.nio.file.Files.readString(file));
+                nb.setContent(Files.readString(file));
                 return nb;
             });
             host.active = b;
@@ -343,10 +354,10 @@ class HttpClientCoordinatorFxTest {
             });
             assertTrue(FxTestSupport.callOnFx(() -> c.isRunningForTest(b)), "the request is in flight");
             HttpClientPanel panel = FxTestSupport.callOnFx(() -> c.panelForTest(b));
-            javafx.scene.control.Button cancel = panel.controlsForTest().runButton();
+            Button cancel = panel.controlsForTest().runButton();
             assertTrue(FxTestSupport.callOnFx(panel::isRunning), "the Run button is Cancel while it runs");
 
-            com.editora.http.HttpClientService.Handle run = FxTestSupport.callOnFx(() -> c.handleForTest(b));
+            HttpClientService.Handle run = FxTestSupport.callOnFx(() -> c.handleForTest(b));
 
             FxTestSupport.runOnFx(c::cancelActiveRequest);
             assertEquals(tr("status.http.cancelled"), host.lastStatus);
@@ -354,7 +365,7 @@ class HttpClientCoordinatorFxTest {
             assertFalse(FxTestSupport.callOnFx(panel::isRunning));
             assertEquals(tr("httppanel.run"), FxTestSupport.callOnFx(cancel::getText));
             assertTrue(run.isCancelled());
-            run.delivered().get(30, java.util.concurrent.TimeUnit.SECONDS); // the late callback has now run
+            run.delivered().get(30, TimeUnit.SECONDS); // the late callback has now run
             assertEquals(tr("status.http.cancelled"), host.lastStatus, "…and did not report a failed request");
             assertNull(
                     FxTestSupport.callOnFx(panel::getSelectedExchange),
@@ -375,6 +386,6 @@ class HttpClientCoordinatorFxTest {
     }
 
     private static String tr(String key) {
-        return com.editora.i18n.Messages.tr(key);
+        return Messages.tr(key);
     }
 }

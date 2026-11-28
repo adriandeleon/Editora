@@ -8,7 +8,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
+import javafx.animation.AnimationTimer;
 import javafx.event.Event;
 import javafx.event.EventType;
 import javafx.geometry.Bounds;
@@ -34,6 +37,7 @@ import javafx.stage.Stage;
 import com.editora.editor.EditorBuffer;
 import com.editora.test.JavaTestScanner;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.multi.MultiCaretManager;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -469,11 +473,10 @@ class EditorMouseFxTest {
     }
 
     /** The buffer's multi-caret manager, for placing extra carets the way Ctrl+click and Alt+drag do. */
-    private static org.fxmisc.richtext.multi.MultiCaretManager<?, ?, ?> carets(EditorBuffer b) {
+    private static MultiCaretManager<?, ?, ?> carets(EditorBuffer b) {
         Object layer = FxTestSupport.field(FxTestSupport.field(b, "caretOps"), "multiCaret");
         assertNotNull(layer, "multiple carets are enabled");
-        return (org.fxmisc.richtext.multi.MultiCaretManager<?, ?, ?>)
-                FxTestSupport.call(layer, "getManager", new Class<?>[] {});
+        return (MultiCaretManager<?, ?, ?>) FxTestSupport.call(layer, "getManager", new Class<?>[] {});
     }
 
     private static void rightClick(CodeArea area, int offset) {
@@ -603,8 +606,8 @@ class EditorMouseFxTest {
     /** Lets queued FX work run, then a few pulses (each a CSS and layout pass), then what those queued. */
     private static void settle() throws Exception {
         FxTestSupport.drainFx();
-        java.util.concurrent.CountDownLatch frames = new java.util.concurrent.CountDownLatch(5);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        CountDownLatch frames = new CountDownLatch(5);
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 frames.countDown();
@@ -612,7 +615,7 @@ class EditorMouseFxTest {
         };
         FxTestSupport.runOnFx(counter::start);
         try {
-            assertTrue(frames.await(10, java.util.concurrent.TimeUnit.SECONDS), "pulses ran");
+            assertTrue(frames.await(10, TimeUnit.SECONDS), "pulses ran");
         } finally {
             FxTestSupport.runOnFx(counter::stop);
         }

@@ -1,5 +1,7 @@
 package com.editora.http;
 
+import java.util.List;
+
 import com.editora.http.HttpFile.Parsed;
 import org.junit.jupiter.api.Test;
 
@@ -66,7 +68,7 @@ class HttpRequestParseTest {
     void rendererKeepsTheBodyAsReceivedAndAddsStatusFooter() {
         HttpResult r = HttpFixtures.text(
                 200,
-                java.util.List.<String[]>of(new String[] {"content-type", "application/json"}),
+                List.<String[]>of(new String[] {"content-type", "application/json"}),
                 "{\"a\":1.50}",
                 "application/json",
                 12,
@@ -83,7 +85,7 @@ class HttpRequestParseTest {
 
     @Test
     void rendererShowsErrorForFailedRequest() {
-        HttpResult r = HttpFixtures.text(0, java.util.List.of(), "", "", 0, 0, "Connection refused");
+        HttpResult r = HttpFixtures.text(0, List.of(), "", "", 0, 0, "Connection refused");
         assertTrue(HttpResponseFormat.render(r).contains("Connection refused"));
     }
 

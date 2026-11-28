@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import javafx.collections.ObservableList;
 import javafx.scene.control.Tab;
@@ -45,7 +47,7 @@ final class TabGitStatus {
 
     /** The status in words for a tab's tooltip, "Git: modified". */
     static String words(GitFileStatus status) {
-        return tr("tab.tooltip.gitStatus", tr("git.fileStatus." + status.name().toLowerCase(java.util.Locale.ROOT)));
+        return tr("tab.tooltip.gitStatus", tr("git.fileStatus." + status.name().toLowerCase(Locale.ROOT)));
     }
 
     /**
@@ -64,7 +66,7 @@ final class TabGitStatus {
                     break;
                 }
             }
-            if (java.util.Objects.equals(current, wanted)) {
+            if (Objects.equals(current, wanted)) {
                 continue;
             }
             if (current != null) {

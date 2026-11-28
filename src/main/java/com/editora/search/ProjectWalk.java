@@ -7,8 +7,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import org.jspecify.annotations.Nullable;
 
@@ -123,13 +128,13 @@ public final class ProjectWalk {
             return new Outcome(0, false, false, 1);
         }
         Path given = root;
-        java.util.function.UnaryOperator<Path> shown =
+        UnaryOperator<Path> shown =
                 real == given ? p -> p : p -> given.resolve(real.relativize(p).toString());
         // The filter in force for the directory being listed: the root's, plus one layer per directory on the
         // way down that has a .gitignore of its own. Only pushed where it changes, so a tree without nested
         // files keeps one filter throughout.
-        java.util.ArrayDeque<GitignoreFilter> filters = new java.util.ArrayDeque<>();
-        java.util.ArrayDeque<Path> filterDirs = new java.util.ArrayDeque<>();
+        ArrayDeque<GitignoreFilter> filters = new ArrayDeque<>();
+        ArrayDeque<Path> filterDirs = new ArrayDeque<>();
         filters.push(options.gitignore());
         BooleanSupplier stop = options.cancelled(); // never null once constructed: see Options
         BooleanSupplier cancelled = stop != null ? stop : () -> false;
@@ -243,7 +248,7 @@ public final class ProjectWalk {
      * Whether the file at root-relative {@code relFile} is build output: a compiled {@code .class} file, or any file
      * under a directory {@link #isBuildOutputDir} names. Go to File lists such files after the sources, so a
      * project without a {@code .gitignore} does not offer {@code target/classes/App.class} before {@code App.java}
-     * (HN dry run, 2026-11-27). '/'-separated.
+     *. '/'-separated.
      */
     public static boolean isBuildOutputFile(String relFile) {
         if (relFile == null || relFile.isEmpty()) {
@@ -264,15 +269,14 @@ public final class ProjectWalk {
      * {@code items} with the build output ({@link #isBuildOutputFile} of {@code relPath}) moved after everything else,
      * each part in its order, cut to {@code limit}. Pure.
      */
-    public static <T> java.util.List<T> sourcesFirst(
-            java.util.List<T> items, java.util.function.Function<T, String> relPath, int limit) {
-        java.util.List<T> sources = new java.util.ArrayList<>();
-        java.util.List<T> output = new java.util.ArrayList<>();
+    public static <T> List<T> sourcesFirst(List<T> items, Function<T, String> relPath, int limit) {
+        List<T> sources = new ArrayList<>();
+        List<T> output = new ArrayList<>();
         for (T item : items) {
             (isBuildOutputFile(relPath.apply(item)) ? output : sources).add(item);
         }
         sources.addAll(output);
-        return java.util.List.copyOf(sources.subList(0, Math.min(limit, sources.size())));
+        return List.copyOf(sources.subList(0, Math.min(limit, sources.size())));
     }
 
     /**

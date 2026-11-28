@@ -8,6 +8,7 @@ import java.util.List;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 
+import com.editora.editor.TabContent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -56,7 +57,7 @@ class CliTargetFirstFxTest {
     /** Tabs carry a graphic header (icon + title label), so the title isn't in {@code Tab.getText()}. */
     private static String tabTitle(Tab tab) {
         Object content = tab.getUserData();
-        if (content instanceof com.editora.editor.TabContent tc) {
+        if (content instanceof TabContent tc) {
             return tc.title();
         }
         return tab.getText();

@@ -1,5 +1,6 @@
 package com.editora.command;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -163,7 +164,7 @@ class KeymapManagerTest {
     }
 
     private static Map<String, String> orderedOf(String... kv) {
-        Map<String, String> m = new java.util.LinkedHashMap<>();
+        Map<String, String> m = new LinkedHashMap<>();
         for (int i = 0; i < kv.length; i += 2) {
             m.put(kv[i], kv[i + 1]);
         }
@@ -171,7 +172,7 @@ class KeymapManagerTest {
     }
 
     /**
-     * Regression (r/JavaFX dry run, 2026-11-27): IntelliJ's Ctrl+Shift+N and VS Code's and Sublime's Ctrl+P ran the
+     * Regression: IntelliJ's Ctrl+Shift+N and VS Code's and Sublime's Ctrl+P ran the
      * path-relative Find File prompt, so a class name found nothing and Enter made a new empty buffer. They are
      * Go to File in those editors: a search of the project's files by name.
      */

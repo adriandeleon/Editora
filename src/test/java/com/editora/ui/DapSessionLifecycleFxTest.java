@@ -2,12 +2,18 @@ package com.editora.ui;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.editora.dap.DapClient;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
+import com.editora.dap.FakeDebugAdapter;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -66,9 +72,9 @@ class DapSessionLifecycleFxTest {
 
     /** Records what the debug UI is told, with a latch per stop so a test can wait for one. */
     private static class RecordingListener implements DapManager.Listener {
-        final List<DapManager.State> states = new java.util.concurrent.CopyOnWriteArrayList<>();
-        final List<String> output = new java.util.concurrent.CopyOnWriteArrayList<>();
-        final java.util.concurrent.BlockingQueue<Integer> stops = new java.util.concurrent.LinkedBlockingQueue<>();
+        final List<DapManager.State> states = new CopyOnWriteArrayList<>();
+        final List<String> output = new CopyOnWriteArrayList<>();
+        final BlockingQueue<Integer> stops = new LinkedBlockingQueue<>();
 
         @Override
         public void onState(DapManager.State state) {
@@ -89,7 +95,7 @@ class DapSessionLifecycleFxTest {
         public void onError(String message) {}
 
         void awaitStop() throws InterruptedException {
-            assertTrue(stops.poll(10, java.util.concurrent.TimeUnit.SECONDS) != null, "the stop never arrived");
+            assertTrue(stops.poll(10, TimeUnit.SECONDS) != null, "the stop never arrived");
         }
     }
 
@@ -107,13 +113,13 @@ class DapSessionLifecycleFxTest {
      */
     @Test
     void steppingPutsTheSessionBackIntoRunningUntilTheNextStop() throws Exception {
-        try (var adapter = new com.editora.dap.FakeDebugAdapter(false)) {
+        try (var adapter = new FakeDebugAdapter(false)) {
             DapManager manager = new DapManager(null);
             RecordingListener listener = new RecordingListener();
             manager.setListener(listener);
             long epoch = beginSession(manager);
             DapClient client = new DapClient(sessionHost(manager, epoch));
-            client.connect(adapter.port(), "java").get(10, java.util.concurrent.TimeUnit.SECONDS);
+            client.connect(adapter.port(), "java").get(10, TimeUnit.SECONDS);
             assertTrue((Boolean) FxTestSupport.call(
                     manager, "publishClient", new Class<?>[] {long.class, DapClient.class}, epoch, client));
             var session = adapter.awaitSession();
@@ -143,11 +149,10 @@ class DapSessionLifecycleFxTest {
     }
 
     /** A manager connected to {@code adapter}, as after a launch; the adapter's side is the returned session. */
-    private static com.editora.dap.FakeDebugAdapter.Session connect(
-            DapManager manager, com.editora.dap.FakeDebugAdapter adapter) throws Exception {
+    private static FakeDebugAdapter.Session connect(DapManager manager, FakeDebugAdapter adapter) throws Exception {
         long epoch = beginSession(manager);
         DapClient client = new DapClient(sessionHost(manager, epoch));
-        client.connect(adapter.port(), "java").get(10, java.util.concurrent.TimeUnit.SECONDS);
+        client.connect(adapter.port(), "java").get(10, TimeUnit.SECONDS);
         assertTrue((Boolean) FxTestSupport.call(
                 manager, "publishClient", new Class<?>[] {long.class, DapClient.class}, epoch, client));
         return adapter.awaitSession();
@@ -160,10 +165,10 @@ class DapSessionLifecycleFxTest {
      */
     @Test
     void aStepTheAdapterRefusesLeavesTheSessionSuspended() throws Exception {
-        try (var adapter = new com.editora.dap.FakeDebugAdapter(false)) {
+        try (var adapter = new FakeDebugAdapter(false)) {
             DapManager manager = new DapManager(null);
-            List<String> errors = new java.util.concurrent.CopyOnWriteArrayList<>();
-            java.util.concurrent.CountDownLatch errored = new java.util.concurrent.CountDownLatch(1);
+            List<String> errors = new CopyOnWriteArrayList<>();
+            CountDownLatch errored = new CountDownLatch(1);
             RecordingListener listener = new RecordingListener() {
                 @Override
                 public void onError(String message) {
@@ -181,7 +186,7 @@ class DapSessionLifecycleFxTest {
             session.awaitRequest("next");
             session.awaitDelivered();
             FxTestSupport.runOnFx(() -> {});
-            errored.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            errored.await(10, TimeUnit.SECONDS);
             FxTestSupport.drainFx();
 
             assertEquals(DapManager.State.SUSPENDED, FxTestSupport.callOnFx(manager::state));
@@ -199,22 +204,19 @@ class DapSessionLifecycleFxTest {
      */
     @Test
     void continuingOneOfTwoStoppedThreadsBringsTheOtherForward() throws Exception {
-        try (var adapter = new com.editora.dap.FakeDebugAdapter(false)) {
+        try (var adapter = new FakeDebugAdapter(false)) {
             DapManager manager = new DapManager(null);
             RecordingListener listener = new RecordingListener();
             manager.setListener(listener);
             var session = connect(manager, adapter);
             session.allThreadsContinued = false; // java-debug: only the thread that was asked for
             session.stop(11, "breakpoint", false);
-            assertEquals(11, listener.stops.poll(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(11, listener.stops.poll(10, TimeUnit.SECONDS));
             session.stop(12, "breakpoint", false);
-            assertEquals(12, listener.stops.poll(10, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(12, listener.stops.poll(10, TimeUnit.SECONDS));
 
             FxTestSupport.runOnFx(manager::resume);
-            assertEquals(
-                    11,
-                    listener.stops.poll(10, java.util.concurrent.TimeUnit.SECONDS),
-                    "thread 11 is still stopped and must be shown");
+            assertEquals(11, listener.stops.poll(10, TimeUnit.SECONDS), "thread 11 is still stopped and must be shown");
             assertEquals(DapManager.State.SUSPENDED, FxTestSupport.callOnFx(manager::state));
             assertEquals(11, FxTestSupport.callOnFx(manager::currentThreadId));
 
@@ -235,7 +237,7 @@ class DapSessionLifecycleFxTest {
      */
     @Test
     void continuingAfterAnAllThreadsStopLeavesTheSessionRunning() throws Exception {
-        try (var adapter = new com.editora.dap.FakeDebugAdapter(false)) {
+        try (var adapter = new FakeDebugAdapter(false)) {
             DapManager manager = new DapManager(null);
             RecordingListener listener = new RecordingListener();
             manager.setListener(listener);

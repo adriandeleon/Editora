@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Toggle Comment by what the selection is in: HTML, an embedded script or style, or PHP (HTML review C3, C7). */
+/** Toggle Comment by what the selection is in: HTML, an embedded script or style, or PHP. */
 class CommenterHtmlTest {
 
     private static final String PAGE = "<p>hi</p>\n" // 0

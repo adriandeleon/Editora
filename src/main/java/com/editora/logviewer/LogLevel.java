@@ -1,6 +1,12 @@
 package com.editora.logviewer;
 
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
@@ -39,20 +45,20 @@ public enum LogLevel {
      * Every spelling {@link #fromToken} understands, upper case. This is the one vocabulary: the line
      * patterns in {@link LogPatterns} are built from it, so a word cannot be mapped here and unmatchable there.
      */
-    private static final java.util.Map<String, LogLevel> TOKENS = tokens();
+    private static final Map<String, LogLevel> TOKENS = tokens();
 
-    private static java.util.Map<String, LogLevel> tokens() {
-        java.util.Map<String, LogLevel> map = new java.util.LinkedHashMap<>();
+    private static Map<String, LogLevel> tokens() {
+        Map<String, LogLevel> map = new LinkedHashMap<>();
         put(map, TRACE, "TRACE", "TRC", "TRCE", "FINEST", "FINER", "VERBOSE");
         put(map, DEBUG, "DEBUG", "DBG", "DBUG", "FINE", "CONFIG");
         put(map, INFO, "INFO", "INF", "INFORMATION", "NOTICE");
         put(map, WARN, "WARN", "WRN", "WARNING");
         put(map, ERROR, "ERROR", "ERR", "SEVERE", "FAILURE", "FAIL");
         put(map, FATAL, "FATAL", "FTL", "CRIT", "CRITICAL", "ALERT", "EMERG", "EMERGENCY", "PANIC", "PNC");
-        return java.util.Collections.unmodifiableMap(map);
+        return Collections.unmodifiableMap(map);
     }
 
-    private static void put(java.util.Map<String, LogLevel> map, LogLevel level, String... words) {
+    private static void put(Map<String, LogLevel> map, LogLevel level, String... words) {
         for (String word : words) {
             map.put(word, level);
         }
@@ -69,14 +75,12 @@ public enum LogLevel {
     /** The known level words as a regex alternation, longest first so {@code INFORMATION} wins over {@code INFO}. */
     static String wordAlternation() {
         return TOKENS.keySet().stream()
-                .sorted(java.util.Comparator.comparingInt(String::length)
-                        .reversed()
-                        .thenComparing(w -> w))
-                .collect(java.util.stream.Collectors.joining("|"));
+                .sorted(Comparator.comparingInt(String::length).reversed().thenComparing(w -> w))
+                .collect(Collectors.joining("|"));
     }
 
     /** Every known level word, upper case (for tests that keep the grammar in step). */
-    public static java.util.Set<String> words() {
+    public static Set<String> words() {
         return TOKENS.keySet();
     }
 }

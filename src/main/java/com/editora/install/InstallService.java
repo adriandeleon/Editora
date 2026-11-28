@@ -1,35 +1,61 @@
 package com.editora.install;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.zip.GZIPInputStream;
 
 import javafx.application.Platform;
 
+import com.editora.Os;
 import com.editora.dap.DebugAdapterLocator;
 import com.editora.install.InstallCatalog.Prereq;
 import com.editora.install.InstallCatalog.Step;
+import com.editora.io.LazyHttpClient;
 import com.editora.plugin.PluginRegistry;
 import com.editora.plugin.Unzip;
 import com.editora.process.ProcessRunner;
+import com.editora.run.JdkToolchain;
+import com.editora.run.NodeRuntimes;
+import com.editora.run.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -62,8 +88,7 @@ public final class InstallService {
     /** A bounded cap on any single download (vsix/tarball/JSON) so a hostile/oversized response can't OOM. */
     private static final long MAX_DOWNLOAD_BYTES = 200L * 1024 * 1024;
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(InstallService.class.getName());
+    private static final Logger LOG = Logger.getLogger(InstallService.class.getName());
 
     private static final Duration NET_TIMEOUT = Duration.ofMinutes(3);
     /** npm/pip can take minutes (compiling/native deps); generous but bounded. */
@@ -76,13 +101,13 @@ public final class InstallService {
     });
 
     /** Built by the first download, not with the service (a {@code MainController} field initializer). */
-    private final com.editora.io.LazyHttpClient client;
+    private final LazyHttpClient client;
 
     /** The cap one download is held to ({@link #MAX_DOWNLOAD_BYTES} in production). */
     private final long maxDownloadBytes;
 
     public InstallService() {
-        this(com.editora.io.LazyHttpClient.following(Duration.ofSeconds(20)), MAX_DOWNLOAD_BYTES);
+        this(LazyHttpClient.following(Duration.ofSeconds(20)), MAX_DOWNLOAD_BYTES);
     }
 
     /**
@@ -90,55 +115,52 @@ public final class InstallService {
      * answer the catalog's URLs from a loopback server and reach the cap with a small body. The URL rules in
      * {@link #download} are not part of the seam — they apply to every instance.
      */
-    InstallService(com.editora.io.LazyHttpClient client, long maxDownloadBytes) {
+    InstallService(LazyHttpClient client, long maxDownloadBytes) {
         this.client = client;
         this.maxDownloadBytes = maxDownloadBytes;
     }
 
     /** The JDK home chosen in Settings → Build Tools (blank = none); the JVM servers run and are smoke-tested on it. */
-    private volatile java.util.function.Supplier<String> jdkHome = () -> "";
+    private volatile Supplier<String> jdkHome = () -> "";
 
     /** Wires the Settings → Build Tools JDK: it satisfies the {@link Prereq#JAVA} prerequisite and runs the
      *  post-install smoke, so a machine with no {@code java} on PATH can still install the Maven server (C4). */
-    public void setJdkHomeSupplier(java.util.function.Supplier<String> jdkHome) {
+    public void setJdkHomeSupplier(Supplier<String> jdkHome) {
         this.jdkHome = jdkHome == null ? () -> "" : jdkHome;
     }
 
     /** The Node.js chosen in Settings → Build Tools → Node.js (blank = none): npm installs run with it (A105). */
-    private volatile java.util.function.Supplier<String> nodeSetting = () -> "";
+    private volatile Supplier<String> nodeSetting = () -> "";
 
     /**
      * Wires the Settings Node.js: npm is looked for beside it as well as on PATH, an npm install runs with its bin
      * folder first on PATH (npm's own {@code #!/usr/bin/env node} needs that), and a Node.js floor is checked
-     * against it — the Node.js the installed servers then run on (HTML review 2 A105).
+     * against it — the Node.js the installed servers then run on.
      */
-    public void setNodeSettingSupplier(java.util.function.Supplier<String> nodeSetting) {
+    public void setNodeSettingSupplier(Supplier<String> nodeSetting) {
         this.nodeSetting = nodeSetting == null ? () -> "" : nodeSetting;
     }
 
     /** The Settings Node.js, or null when none is chosen. */
-    private com.editora.run.NodeRuntimes.@Nullable NodeRuntime settingsNode() {
+    private NodeRuntimes.@Nullable NodeRuntime settingsNode() {
         String setting;
         try {
             setting = nodeSetting.get();
         } catch (RuntimeException e) {
             return null;
         }
-        return setting == null || setting.isBlank()
-                ? null
-                : com.editora.run.NodeRuntimes.resolveLocal(null, null, "", setting);
+        return setting == null || setting.isBlank() ? null : NodeRuntimes.resolveLocal(null, null, "", setting);
     }
 
     /** The bin folder of the Settings Node.js when it names one by its path, else null. */
     @Nullable
     Path settingsNodeBin() {
-        com.editora.run.NodeRuntimes.NodeRuntime node = settingsNode();
+        NodeRuntimes.NodeRuntime node = settingsNode();
         return node == null ? null : node.binDir().orElse(null);
     }
 
     /** npm beside the Node.js in {@code nodeBin} ({@code npm.cmd} first on Windows, as on PATH), or null. Pure. */
-    static @Nullable Path npmBeside(
-            @Nullable Path nodeBin, boolean windows, java.util.function.Predicate<Path> isFile) {
+    static @Nullable Path npmBeside(@Nullable Path nodeBin, boolean windows, Predicate<Path> isFile) {
         if (nodeBin == null) {
             return null;
         }
@@ -151,13 +173,13 @@ public final class InstallService {
         return null;
     }
 
-    /** Whether npm is on PATH or beside the Settings Node.js (HTML review 2 A105). File lookups. */
+    /** Whether npm is on PATH or beside the Settings Node.js. File lookups. */
     boolean npmFound() {
         return onPath("npm") || npmBeside(settingsNodeBin(), windows(), Files::isRegularFile) != null;
     }
 
     private static boolean windows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 
     /**
@@ -165,7 +187,7 @@ public final class InstallService {
      * bin folder first on PATH; otherwise as given (npm from PATH). The PATH entry is empty when nothing is added.
      */
     static Map.Entry<List<String>, String> npmCommand(
-            List<String> argv, @Nullable Path nodeBin, boolean windows, java.util.function.Predicate<Path> isFile) {
+            List<String> argv, @Nullable Path nodeBin, boolean windows, Predicate<Path> isFile) {
         if (nodeBin == null || argv.isEmpty() || !"npm".equals(argv.get(0))) {
             return Map.entry(argv, "");
         }
@@ -185,7 +207,7 @@ public final class InstallService {
         } catch (RuntimeException e) {
             return "";
         }
-        return home == null || home.isBlank() ? "" : com.editora.run.JdkToolchain.javaExecutable(home);
+        return home == null || home.isBlank() ? "" : JdkToolchain.javaExecutable(home);
     }
 
     /** Probes which {@link Prereq}s are present on the augmented PATH, off-thread; posts the set on FX. */
@@ -237,16 +259,16 @@ public final class InstallService {
     }
 
     /** What {@code node --version} prints on the augmented PATH ({@code v24.18.1}), or null; a test answers itself. */
-    private volatile java.util.function.Supplier<@Nullable String> nodeVersion = this::probeNodeVersion;
+    private volatile Supplier<@Nullable String> nodeVersion = this::probeNodeVersion;
 
-    void setNodeVersionForTest(java.util.function.Supplier<@Nullable String> version) {
+    void setNodeVersionForTest(Supplier<@Nullable String> version) {
         this.nodeVersion = Objects.requireNonNull(version, "version");
     }
 
     /**
      * Asks the Node.js on the augmented PATH for its version, off-thread, and posts what it printed (null when it
      * does not run) on the FX thread: the {@code npm install} of a server with a {@link InstallCatalog#nodeFloor}
-     * waits for it (Bash review A6).
+     * waits for it.
      */
     public void detectNodeVersion(Consumer<@Nullable String> onResult) {
         exec.submit(() -> {
@@ -263,7 +285,7 @@ public final class InstallService {
 
     @Nullable
     String probeNodeVersion() {
-        com.editora.run.NodeRuntimes.NodeRuntime node = settingsNode(); // what the installed server runs on (A105)
+        NodeRuntimes.NodeRuntime node = settingsNode(); // what the installed server runs on (A105)
         List<String> argv = node == null ? List.of("node", "--version") : node.argv(List.of("--version"));
         ProcessRunner.Result r = ProcessRunner.run(null, Duration.ofSeconds(10), argv);
         return r.ok() && r.out() != null && !r.out().isBlank() ? r.out().strip() : null;
@@ -319,10 +341,10 @@ public final class InstallService {
     private static void writeReceipt(Step s, Path configDir) {
         PinnedVersions.forStep(s.id()).ifPresent(pin -> {
             try {
-                new InstallReceipt(pin.stepId(), pin.version(), java.time.Instant.now())
+                new InstallReceipt(pin.stepId(), pin.version(), Instant.now())
                         .write(configDir.resolve(s.destSubpath()));
             } catch (IOException | RuntimeException e) {
-                LOG.log(java.util.logging.Level.WARNING, "could not record the installed version of " + s.id(), e);
+                LOG.log(Level.WARNING, "could not record the installed version of " + s.id(), e);
             }
         });
     }
@@ -383,12 +405,10 @@ public final class InstallService {
     }
 
     /** Where pinned-tool recipes come from ({@link InstallCatalog#pinnedTool}); a test supplies its own. */
-    private java.util.function.Function<String, java.util.Optional<InstallCatalog.PinnedTool>> pinnedTools =
-            InstallCatalog::pinnedTool;
+    private Function<String, Optional<InstallCatalog.PinnedTool>> pinnedTools = InstallCatalog::pinnedTool;
 
     /** Test seam for {@link #pinnedTools}: recipes whose hashes match a test's own small archives. */
-    void setPinnedToolsForTest(
-            java.util.function.Function<String, java.util.Optional<InstallCatalog.PinnedTool>> recipes) {
+    void setPinnedToolsForTest(Function<String, Optional<InstallCatalog.PinnedTool>> recipes) {
         this.pinnedTools = recipes;
     }
 
@@ -414,7 +434,7 @@ public final class InstallService {
         }
         String fileName = InstallCatalog.toolFileName(tool.id(), platform);
         // The program inside an archive: the asset's own name for it (lemminx's zips name it per platform),
-        // matched exactly — a prefix took any sibling such as "lemminx.log" for the server (review A14).
+        // matched exactly — a prefix took any sibling such as "lemminx.log" for the server.
         String member = asset.member() != null ? withoutExe(asset.member()) : tool.binaryName();
         boolean smoke = InstallCatalog.LEMMINX_STEP.equals(tool.id());
         Path dest = configDir.resolve(s.destSubpath());
@@ -458,7 +478,7 @@ public final class InstallService {
      * install, so RELAX NG completion works: review 4, A31), if at the bundle's lemminx release — what vscode-xml
      * falls back to where its binary cannot run. Its classpath names lemminx's own jars only ({@link
      * XmlServerInstall#javaLemminxCommand}): on the bundle's whole folder lemminx-maven joined in and resolved an
-     * untrusted pom, running its plugins (XML/pom review 3, A21).
+     * untrusted pom, running its plugins.
      */
     static @Nullable String javaLemminx(Path configDir) {
         String sub = InstallCatalog.serverInstall("maven-pom").orElse(List.of()).stream()
@@ -518,8 +538,8 @@ public final class InstallService {
             makeExecutable(program);
             if (smoke) {
                 // A native build can be the right file and still not run here — lemminx needs glibc 2.34, so it
-                // installed "fine" on older Linux and then crash-looped on every XML file (review A4).
-                java.util.Optional<String> failed = nativeLspSmoke.check(List.of(program.toString()), staged);
+                // installed "fine" on older Linux and then crash-looped on every XML file.
+                Optional<String> failed = nativeLspSmoke.check(List.of(program.toString()), staged);
                 if (failed.isPresent()) {
                     throw new Unrunnable(failed.get());
                 }
@@ -530,10 +550,10 @@ public final class InstallService {
 
     /** Lower-case hex SHA-256 of a file, read in chunks. */
     private static String sha256Of(Path file) throws IOException {
-        java.security.MessageDigest sha;
+        MessageDigest sha;
         try {
-            sha = java.security.MessageDigest.getInstance("SHA-256");
-        } catch (java.security.NoSuchAlgorithmException e) {
+            sha = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is always available", e);
         }
         try (InputStream in = Files.newInputStream(file)) {
@@ -543,30 +563,28 @@ public final class InstallService {
                 sha.update(buf, 0, n);
             }
         }
-        return java.util.HexFormat.of().formatHex(sha.digest());
+        return HexFormat.of().formatHex(sha.digest());
     }
 
     /** The jars a {@link InstallCatalog.Kind#JVM_LSP_ZIP} step adds beside its bundle, by step id; a test supplies its own. */
-    private java.util.function.Function<String, List<InstallCatalog.JvmLspJar>> jvmLspExtraJars =
-            InstallCatalog::jvmLspExtraJars;
+    private Function<String, List<InstallCatalog.JvmLspJar>> jvmLspExtraJars = InstallCatalog::jvmLspExtraJars;
 
     /** The request a freshly extracted JVM server must answer before it counts as installed; a test supplies its own. */
     @FunctionalInterface
     interface JvmLspSmokeCheck {
         /** Why the server launched by {@code argv} (whose jars are in {@code dir}) failed, or empty when it answered. */
-        java.util.Optional<String> check(List<String> argv, Path dir);
+        Optional<String> check(List<String> argv, Path dir);
     }
 
     private JvmLspSmokeCheck jvmLspSmoke = (argv, dir) -> JvmLspSmoke.hoverCheck(argv);
 
     /** Test seam for {@link #jvmLspExtraJars}: recipes whose hashes match a test's own bytes, or none. */
-    void setJvmLspExtraJarsForTest(java.util.function.Function<String, List<InstallCatalog.JvmLspJar>> recipes) {
+    void setJvmLspExtraJarsForTest(Function<String, List<InstallCatalog.JvmLspJar>> recipes) {
         this.jvmLspExtraJars = recipes;
     }
 
     /** The request a freshly unpacked native server must answer (initialize: does it run here?); a test supplies its own. */
-    private JvmLspSmokeCheck nativeLspSmoke =
-            (argv, dir) -> JvmLspSmoke.initializeCheck(argv, java.time.Duration.ofSeconds(30));
+    private JvmLspSmokeCheck nativeLspSmoke = (argv, dir) -> JvmLspSmoke.initializeCheck(argv, Duration.ofSeconds(30));
 
     /** Test seam for {@link #nativeLspSmoke}: a verdict without a process. */
     void setNativeLspSmokeForTest(JvmLspSmokeCheck smoke) {
@@ -617,19 +635,19 @@ public final class InstallService {
                 Files.write(staged.resolve(extras.get(i).fileName()), extraData.get(i));
             }
             // Eclipse's signature on the lemminx jar kept its RELAX NG plugin from loading beside the unsigned Jing
-            // (XML/pom review 4, A31): the jars are unsigned here, after their checks and before the smoke test.
+            // : the jars are unsigned here, after their checks and before the smoke test.
             if (InstallCatalog.LEMMINX_MAVEN_STEP.equals(s.id())) {
                 JarSignatures.ensureUnsigned(staged);
             }
             // A bundle that starts and says it is ready can still fail every request inside the server (the
             // upstream zip without its `provided` jars did, for a whole release): ask it one before swapping it in.
-            List<String> argv = new java.util.ArrayList<>(com.editora.run.ProgramArgs.commandLine(
+            List<String> argv = new ArrayList<>(ProgramArgs.commandLine(
                     InstallCatalog.jvmClasspathCommand(staged, InstallCatalog.LEMMINX_MAIN_CLASS)));
             String java = jdkJava();
             if (!java.isBlank() && !argv.isEmpty() && "java".equals(argv.get(0))) {
                 argv.set(0, java); // the same JDK the coordinator runs the server on (JvmServerCommand.withJdk)
             }
-            java.util.Optional<String> failed = jvmLspSmoke.check(List.copyOf(argv), staged);
+            Optional<String> failed = jvmLspSmoke.check(List.copyOf(argv), staged);
             if (failed.isPresent()) {
                 throw new InstallException(s.id() + ": the server was extracted but could not answer a request ("
                         + failed.get() + ") — not installed");
@@ -640,12 +658,10 @@ public final class InstallService {
     }
 
     /** Where server-jar recipes come from ({@link InstallCatalog#jvmLspJar}); a test supplies its own. */
-    private java.util.function.Function<String, java.util.Optional<InstallCatalog.JvmLspJar>> jvmLspJars =
-            InstallCatalog::jvmLspJar;
+    private Function<String, Optional<InstallCatalog.JvmLspJar>> jvmLspJars = InstallCatalog::jvmLspJar;
 
     /** Test seam for {@link #jvmLspJars}: a recipe whose hash matches a test's own bytes. */
-    void setJvmLspJarsForTest(
-            java.util.function.Function<String, java.util.Optional<InstallCatalog.JvmLspJar>> recipes) {
+    void setJvmLspJarsForTest(Function<String, Optional<InstallCatalog.JvmLspJar>> recipes) {
         this.jvmLspJars = recipes;
     }
 
@@ -673,16 +689,14 @@ public final class InstallService {
     }
 
     /** Where coursier-resolved server recipes come from ({@link InstallCatalog#coursierLsp}); a test supplies its own. */
-    private java.util.function.Function<String, java.util.Optional<InstallCatalog.CoursierLsp>> coursierLsps =
-            InstallCatalog::coursierLsp;
+    private Function<String, Optional<InstallCatalog.CoursierLsp>> coursierLsps = InstallCatalog::coursierLsp;
 
     /** The coursier launcher a {@link InstallCatalog.Kind#COURSIER_LSP} step downloads; a test supplies its own. */
     private InstallCatalog.PinnedTool coursierTool = InstallCatalog.COURSIER_TOOL;
 
     /** Test seam: a coursier "release" whose hash matches a test's own launcher, and the server it resolves. */
     void setCoursierForTest(
-            InstallCatalog.PinnedTool tool,
-            java.util.function.Function<String, java.util.Optional<InstallCatalog.CoursierLsp>> recipes) {
+            InstallCatalog.PinnedTool tool, Function<String, Optional<InstallCatalog.CoursierLsp>> recipes) {
         this.coursierTool = tool;
         this.coursierLsps = recipes;
     }
@@ -738,7 +752,7 @@ public final class InstallService {
                     staged,
                     CMD_TIMEOUT,
                     InstallCatalog.coursierFetchArgv(cs.toString(), server.artifact()),
-                    java.util.Map.of("COURSIER_CACHE", cache.toString()));
+                    Map.of("COURSIER_CACHE", cache.toString()));
             if (!fetched.ok()) {
                 throw new InstallException(s.id() + ": coursier could not resolve " + server.artifact() + ": "
                         + (fetched.message().isBlank() ? "command failed" : fetched.message()));
@@ -760,7 +774,7 @@ public final class InstallService {
      */
     static int copyFetchedJars(String fetchOutput, Path lib) throws IOException {
         int copied = 0;
-        java.util.Set<String> names = new java.util.HashSet<>();
+        Set<String> names = new HashSet<>();
         for (String line : fetchOutput == null ? new String[0] : fetchOutput.split("\\R")) {
             String path = line.strip();
             if (!path.endsWith(".jar")) {
@@ -782,18 +796,16 @@ public final class InstallService {
     }
 
     private static byte[] gunzip(byte[] data) throws IOException {
-        try (var in = new java.util.zip.GZIPInputStream(new ByteArrayInputStream(data))) {
+        try (var in = new GZIPInputStream(new ByteArrayInputStream(data))) {
             return in.readAllBytes();
         }
     }
 
     /** Where pinned server distributions come from ({@link InstallCatalog#pinnedServer}); a test supplies its own. */
-    private java.util.function.Function<String, java.util.Optional<InstallCatalog.PinnedServer>> pinnedServers =
-            InstallCatalog::pinnedServer;
+    private Function<String, Optional<InstallCatalog.PinnedServer>> pinnedServers = InstallCatalog::pinnedServer;
 
     /** Test seam for {@link #pinnedServers}: a recipe whose hash matches a test's own small archive. */
-    void setPinnedServersForTest(
-            java.util.function.Function<String, java.util.Optional<InstallCatalog.PinnedServer>> recipes) {
+    void setPinnedServersForTest(Function<String, Optional<InstallCatalog.PinnedServer>> recipes) {
         this.pinnedServers = recipes;
     }
 
@@ -894,15 +906,15 @@ public final class InstallService {
             resp.body().close();
             throw new InstallException("HTTP " + resp.statusCode() + " for " + url);
         }
-        java.security.MessageDigest sha;
+        MessageDigest sha;
         try {
-            sha = java.security.MessageDigest.getInstance("SHA-256");
-        } catch (java.security.NoSuchAlgorithmException e) {
+            sha = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is always available", e);
         }
         long total = 0;
         try (InputStream in = resp.body();
-                java.io.OutputStream out = Files.newOutputStream(file)) {
+                OutputStream out = Files.newOutputStream(file)) {
             byte[] buf = new byte[1 << 16];
             int n;
             while ((n = in.read(buf)) > 0) {
@@ -914,7 +926,7 @@ public final class InstallService {
                 out.write(buf, 0, n);
             }
         }
-        return java.util.HexFormat.of().formatHex(sha.digest());
+        return HexFormat.of().formatHex(sha.digest());
     }
 
     private static boolean hasTopLevelJar(Path dir) throws IOException {
@@ -954,9 +966,7 @@ public final class InstallService {
         String prefix = STAGING_PREFIX + target.getFileName() + "-";
         sweepAbandonedStaging(parent, prefix);
         // A short tag: the staging name is part of every extracted path, and Windows paths are finite.
-        String tag = prefix
-                + Integer.toHexString(
-                        java.util.concurrent.ThreadLocalRandom.current().nextInt());
+        String tag = prefix + Integer.toHexString(ThreadLocalRandom.current().nextInt());
         Path staged = Files.createDirectory(parent.resolve(tag));
         try {
             T result = unpack.into(staged);
@@ -975,13 +985,13 @@ public final class InstallService {
      * ones only: another window may be installing the same tool right now.
      */
     private static void sweepAbandonedStaging(Path parent, String prefix) {
-        java.time.Instant cutoff = java.time.Instant.now().minus(STAGING_ABANDONED_AFTER);
+        Instant cutoff = Instant.now().minus(STAGING_ABANDONED_AFTER);
         List<Path> abandoned;
         try (Stream<Path> list = Files.list(parent)) {
             abandoned = list.filter(p -> p.getFileName().toString().startsWith(prefix))
                     .filter(p -> {
                         try {
-                            return Files.getLastModifiedTime(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                            return Files.getLastModifiedTime(p, LinkOption.NOFOLLOW_LINKS)
                                     .toInstant()
                                     .isBefore(cutoff);
                         } catch (IOException e) {
@@ -998,7 +1008,7 @@ public final class InstallService {
     /** Puts {@code staged} where {@code dest} is; the previous install comes back if that fails. */
     private static void swapIn(Path staged, Path dest, Path aside) throws IOException {
         boolean previous = false;
-        if (Files.exists(dest, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        if (Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
             moveAside(dest, aside);
             previous = true;
         }
@@ -1028,7 +1038,7 @@ public final class InstallService {
      * Renames the old install out of the way. On Windows a file another process holds open cannot be renamed:
      * a server stopped a moment ago may still be letting go, so it is tried again for a few seconds. Then the
      * install is refused and the old copy left whole. Deleting it in place instead, as before, could stop part
-     * way through and leave neither copy (third review CT6).
+     * way through and leave neither copy.
      */
     static void moveAside(Path dest, Path aside) throws IOException {
         IOException last = null;
@@ -1123,14 +1133,14 @@ public final class InstallService {
     /** Every archive suffix {@link #installArchive} can extract. The {@code .tar.xz}/{@code .txz} pair was
      *  missing here although its extraction branch existed, so the Typst CLI — published only as
      *  {@code .tar.xz} for Linux and macOS — never matched and "no download asset" was all an install said. */
-    private static final java.util.regex.Pattern ARCHIVE_URL =
-            java.util.regex.Pattern.compile("https://[^\"\\s]+?(?:\\.zip|\\.tar\\.gz|\\.tgz|\\.tar\\.xz|\\.txz)");
+    private static final Pattern ARCHIVE_URL =
+            Pattern.compile("https://[^\"\\s]+?(?:\\.zip|\\.tar\\.gz|\\.tgz|\\.tar\\.xz|\\.txz)");
 
     /** The first archive URL (.zip/.tar.gz/.tgz/.tar.xz/.txz) in {@code json} that contains {@code substr} —
      *  skips the sibling {@code .sha256}/{@code .sig} checksum URLs that also contain the per-platform
      *  substring. */
     static @Nullable String pickArchiveUrl(String json, String substr) {
-        java.util.regex.Matcher m = ARCHIVE_URL.matcher(json == null ? "" : json);
+        Matcher m = ARCHIVE_URL.matcher(json == null ? "" : json);
         while (m.find()) {
             if (m.group().contains(substr)) {
                 return m.group();
@@ -1176,10 +1186,10 @@ public final class InstallService {
     /** Best-effort {@code chmod +x} (zip extraction drops the Unix exec bit); no-op on Windows. */
     static void makeExecutable(Path file) {
         try {
-            var perms = new java.util.HashSet<>(Files.getPosixFilePermissions(file));
-            perms.add(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE);
-            perms.add(java.nio.file.attribute.PosixFilePermission.GROUP_EXECUTE);
-            perms.add(java.nio.file.attribute.PosixFilePermission.OTHERS_EXECUTE);
+            var perms = new HashSet<>(Files.getPosixFilePermissions(file));
+            perms.add(PosixFilePermission.OWNER_EXECUTE);
+            perms.add(PosixFilePermission.GROUP_EXECUTE);
+            perms.add(PosixFilePermission.OTHERS_EXECUTE);
             Files.setPosixFilePermissions(file, perms);
         } catch (UnsupportedOperationException | IOException ignored) {
             // Windows (no POSIX perms) or a transient FS error — the launcher resolves it regardless
@@ -1190,34 +1200,33 @@ public final class InstallService {
      * Test seam: runs a package manager's command line ({@code npm install -g …}) with a folder to put first on PATH
      * ({@code ""}: none); a test records it instead.
      */
-    private volatile java.util.function.BiFunction<List<String>, String, ProcessRunner.Result> commands =
+    private volatile BiFunction<List<String>, String, ProcessRunner.Result> commands =
             (argv, pathFirst) -> pathFirst.isEmpty()
                     ? ProcessRunner.runInUserLocale(null, CMD_TIMEOUT, argv)
                     : ProcessRunner.runInUserLocale(
                             null,
                             CMD_TIMEOUT,
                             argv,
-                            Map.of("PATH", pathFirst + java.io.File.pathSeparator + ProcessRunner.augmentedPath()));
+                            Map.of("PATH", pathFirst + File.pathSeparator + ProcessRunner.augmentedPath()));
 
     /**
      * Fakes the package managers. A faked {@code npm -g} puts no program anywhere, so its servers count as found
      * afterwards ({@link #checkNpmGlobalFound}) unless a test says otherwise with {@link #setNpmProgramFoundForTest}.
      */
-    void setCommandsForTest(java.util.function.Function<List<String>, ProcessRunner.Result> commands) {
+    void setCommandsForTest(Function<List<String>, ProcessRunner.Result> commands) {
         Objects.requireNonNull(commands, "commands");
         this.commands = (argv, pathFirst) -> commands.apply(argv);
         this.npmProgramFound = serverId -> true;
     }
 
     /** As {@link #setCommandsForTest} with the folder put first on PATH ({@code ""}: none). */
-    void setCommandsWithPathForTest(
-            java.util.function.BiFunction<List<String>, String, ProcessRunner.Result> commands) {
+    void setCommandsWithPathForTest(BiFunction<List<String>, String, ProcessRunner.Result> commands) {
         this.commands = Objects.requireNonNull(commands, "commands");
         this.npmProgramFound = serverId -> true;
     }
 
     /** Whether a server's default program is where Editora looks for it: PATH, then the Settings Node.js (A203). */
-    private volatile java.util.function.Predicate<String> npmProgramFound = this::defaultProgramFound;
+    private volatile Predicate<String> npmProgramFound = this::defaultProgramFound;
 
     /** Test seam for {@link #npmProgramFound}, after {@link #setCommandsForTest}; null: the real check. */
     void setNpmProgramFoundForTest(java.util.function.@Nullable Predicate<String> found) {
@@ -1240,7 +1249,7 @@ public final class InstallService {
     /**
      * After {@code npm install -g}: each of the step's servers must now be found where Editora looks — PATH, then the
      * Settings Node.js's bin folder. An npm configured with a global folder of its own puts them elsewhere, and Install
-     * said "installed" while nothing changed; now it fails, saying where npm put them (HTML review 3, A203).
+     * said "installed" while nothing changed; now it fails, saying where npm put them.
      */
     private void checkNpmGlobalFound(Step s) throws InstallException {
         for (String serverId : InstallCatalog.serversOfStep(s.id())) {
@@ -1293,7 +1302,7 @@ public final class InstallService {
     /**
      * {@code npm install --prefix} into the step's own folder under the config dir (npm updates it in place, keeping
      * its lockfile), then, for the HTML/CSS/JSON package, the link its HTML server needs to find TypeScript's
-     * libraries ({@link WebServerInstall#linkTypeScriptLibs}, HTML review A2).
+     * libraries ({@link WebServerInstall#linkTypeScriptLibs}).
      */
     private void installNpmPrefix(Step s, Path configDir) throws Exception {
         Path dest = configDir.resolve(s.destSubpath());
@@ -1480,11 +1489,7 @@ public final class InstallService {
         Path target = dir.resolve(jar.fileName());
         Path part = dir.resolve(jar.fileName() + ".part");
         Files.write(part, bytes);
-        Files.move(
-                part,
-                target,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        Files.move(part, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         return target;
     }
 
@@ -1549,7 +1554,7 @@ public final class InstallService {
                     Files.createDirectories(target);
                 } else {
                     Files.createDirectories(target.getParent());
-                    Files.copy(p, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    Files.copy(p, target, StandardCopyOption.REPLACE_EXISTING);
                 }
             }
         }

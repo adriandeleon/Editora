@@ -1,16 +1,20 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
+import com.editora.dap.DebugLanguages;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.eclipse.lsp4j.debug.Source;
 import org.eclipse.lsp4j.debug.StackFrame;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -44,7 +48,7 @@ class DartDebugWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-ins are shell scripts");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -77,7 +81,7 @@ class DartDebugWindowFxTest {
             debug.applySupport();
         });
         await("Dart debugging available", () -> call(() -> debug.debugEffectiveFor("dart")));
-        await("flutter found", () -> call(() -> manager.isExternalLocated(com.editora.dap.DebugLanguages.FLUTTER)));
+        await("flutter found", () -> call(() -> manager.isExternalLocated(DebugLanguages.FLUTTER)));
     }
 
     @AfterEach
@@ -109,7 +113,7 @@ class DartDebugWindowFxTest {
     }
 
     private static void await(String what, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(20));
+        Await.until(condition, what, Duration.ofSeconds(20));
     }
 
     private EditorBuffer open(Path file) throws Exception {
@@ -132,7 +136,7 @@ class DartDebugWindowFxTest {
         f.setId(1);
         f.setName(name);
         f.setLine(line + 1);
-        org.eclipse.lsp4j.debug.Source source = new org.eclipse.lsp4j.debug.Source();
+        Source source = new Source();
         source.setPath(file.toString());
         f.setSource(source);
         return f;

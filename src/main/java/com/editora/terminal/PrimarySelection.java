@@ -1,5 +1,6 @@
 package com.editora.terminal;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.function.Function;
 
 import javafx.application.Platform;
 
+import com.editora.Os;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -39,7 +41,7 @@ final class PrimarySelection {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(2);
 
-    private static final boolean LINUX = com.editora.Os.isLinux();
+    private static final boolean LINUX = Os.isLinux();
 
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "editora-primary-selection");
@@ -141,7 +143,7 @@ final class PrimarySelection {
         Process process = pb.start();
         try {
             try (var in = process.getOutputStream()) {
-                in.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                in.write(text.getBytes(StandardCharsets.UTF_8));
             }
             process.waitFor(TIMEOUT.toNanos(), TimeUnit.NANOSECONDS);
         } finally {

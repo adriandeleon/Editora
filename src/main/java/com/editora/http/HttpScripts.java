@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.install.VersionFloor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -81,12 +82,10 @@ public final class HttpScripts {
         if (version == null || version.length < 2) {
             return Guard.NONE;
         }
-        if (com.editora.install.VersionFloor.NODE_HTTP_PERMISSION.metBy(version)) {
+        if (VersionFloor.NODE_HTTP_PERMISSION.metBy(version)) {
             return Guard.PERMISSION;
         }
-        return com.editora.install.VersionFloor.NODE_HTTP_SCRIPTS.metBy(version)
-                ? Guard.EXPERIMENTAL_PERMISSION
-                : Guard.NONE;
+        return VersionFloor.NODE_HTTP_SCRIPTS.metBy(version) ? Guard.EXPERIMENTAL_PERMISSION : Guard.NONE;
     }
 
     /** The flags that switch {@code guard} on, letting the script read only {@code shim}. */

@@ -2,14 +2,21 @@ package com.editora.lsp;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.text.LspTextEdit;
+import com.editora.text.LspTextEdits;
+import org.eclipse.lsp4j.FormattingOptions;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.TextEdit;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -29,8 +36,7 @@ final class LspFormatting {
      * A formatting request's options for {@code s}: {@code indent}'s, and for the HTML server the document's wrap
      * column and final newline too, which it takes from settings it may have cached before they changed (A3, D6).
      */
-    private static org.eclipse.lsp4j.FormattingOptions formattingOptions(
-            LanguageServerSession s, FormattingIndent indent) {
+    private static FormattingOptions formattingOptions(LanguageServerSession s, FormattingIndent indent) {
         return HtmlServerSettings.SERVER_ID.equals(s.serverId())
                 ? s.htmlSettings().formattingOptions(indent)
                 : indent.options();
@@ -40,18 +46,16 @@ final class LspFormatting {
      * {@code edits}, the HTML server's format of {@code sent}, with the final newline Editora keeps itself (HTML
      * review 2, B104); any other server's as they are. {@code whole}: a Format Document, not a selection's.
      */
-    private static List<com.editora.text.LspTextEdit> keptFinalNewline(
+    private static List<LspTextEdit> keptFinalNewline(
             LanguageServerSession s,
             FormattingIndent indent,
             @Nullable String sent,
-            List<com.editora.text.LspTextEdit> edits,
+            List<LspTextEdit> edits,
             boolean whole) {
         Boolean want = HtmlServerSettings.SERVER_ID.equals(s.serverId())
                 ? s.htmlSettings().finalNewline(indent)
                 : null;
-        return want == null || sent == null
-                ? edits
-                : com.editora.text.LspTextEdits.withFinalNewline(sent, edits, want, whole);
+        return want == null || sent == null ? edits : LspTextEdits.withFinalNewline(sent, edits, want, whole);
     }
 
     /** The text an HTML server holds for {@code file}, what its format edits are against; null for other servers. */
@@ -97,12 +101,12 @@ final class LspFormatting {
      * {@code moreTriggerCharacter} list, a distinction that matters to the server and not to us (#740).
      * Empty when the server has no provider, which is also how the feature stays inert for those servers.
      */
-    static java.util.Set<Character> onTypeTriggersOf(org.eclipse.lsp4j.@Nullable ServerCapabilities caps) {
+    static Set<Character> onTypeTriggersOf(org.eclipse.lsp4j.@Nullable ServerCapabilities caps) {
         if (caps == null || caps.getDocumentOnTypeFormattingProvider() == null) {
-            return java.util.Set.of();
+            return Set.of();
         }
         var provider = caps.getDocumentOnTypeFormattingProvider();
-        java.util.Set<Character> out = new java.util.HashSet<>();
+        Set<Character> out = new HashSet<>();
         String first = provider.getFirstTriggerCharacter();
         if (first != null && !first.isEmpty()) {
             out.add(first.charAt(0));
@@ -118,9 +122,9 @@ final class LspFormatting {
     }
 
     /** The on-type formatting trigger characters for {@code file}'s server; empty when unsupported (#740). */
-    public java.util.Set<Character> onTypeTriggerCharacters(Path file) {
+    public Set<Character> onTypeTriggerCharacters(Path file) {
         LanguageServerSession s = m.sessionFor(file);
-        return s == null ? java.util.Set.of() : onTypeTriggersOf(s.capabilities());
+        return s == null ? Set.of() : onTypeTriggersOf(s.capabilities());
     }
 
     /**
@@ -135,7 +139,7 @@ final class LspFormatting {
             char ch,
             int tabSize,
             boolean insertSpaces,
-            Consumer<List<com.editora.text.LspTextEdit>> cb) {
+            Consumer<List<LspTextEdit>> cb) {
         LanguageServerSession s = m.sessionFor(file);
         if (s == null || onTypeTriggersOf(s.capabilities()).isEmpty()) {
             Platform.runLater(() -> cb.accept(List.of()));
@@ -145,13 +149,13 @@ final class LspFormatting {
                         LspManager.uri(file),
                         new Position(line, character),
                         String.valueOf(ch),
-                        new org.eclipse.lsp4j.FormattingOptions(tabSize, insertSpaces))
+                        new FormattingOptions(tabSize, insertSpaces))
                 .whenComplete((result, error) -> {
-                    List<com.editora.text.LspTextEdit> edits = new ArrayList<>();
+                    List<LspTextEdit> edits = new ArrayList<>();
                     if (error == null && result != null) {
-                        for (org.eclipse.lsp4j.TextEdit e : result) {
+                        for (TextEdit e : result) {
                             if (e != null && e.getRange() != null) {
-                                edits.add(new com.editora.text.LspTextEdit(
+                                edits.add(new LspTextEdit(
                                         e.getRange().getStart().getLine(),
                                         e.getRange().getStart().getCharacter(),
                                         e.getRange().getEnd().getLine(),
@@ -177,7 +181,7 @@ final class LspFormatting {
             int endChar,
             int tabSize,
             boolean insertSpaces,
-            Consumer<List<com.editora.text.LspTextEdit>> cb) {
+            Consumer<List<LspTextEdit>> cb) {
         rangeFormatting(file, startLine, startChar, endLine, endChar, new FormattingIndent(tabSize, insertSpaces), cb);
     }
 
@@ -189,23 +193,22 @@ final class LspFormatting {
             int endLine,
             int endChar,
             FormattingIndent indent,
-            Consumer<List<com.editora.text.LspTextEdit>> cb) {
+            Consumer<List<LspTextEdit>> cb) {
         LanguageServerSession s = m.sessionFor(file);
         if (s == null) {
             Platform.runLater(() -> cb.accept(List.of()));
             return;
         }
-        org.eclipse.lsp4j.Range range =
-                new org.eclipse.lsp4j.Range(new Position(startLine, startChar), new Position(endLine, endChar));
+        Range range = new Range(new Position(startLine, startChar), new Position(endLine, endChar));
         String sent = htmlText(s, file);
         s.rangeFormatting(LspManager.uri(file), range, formattingOptions(s, indent))
                 .whenComplete((result, error) -> {
                     noteFormatOutcome(file, error);
-                    List<com.editora.text.LspTextEdit> edits = new ArrayList<>();
+                    List<LspTextEdit> edits = new ArrayList<>();
                     if (error == null && result != null) {
-                        for (org.eclipse.lsp4j.TextEdit e : result) {
+                        for (TextEdit e : result) {
                             if (e != null && e.getRange() != null) {
-                                edits.add(new com.editora.text.LspTextEdit(
+                                edits.add(new LspTextEdit(
                                         e.getRange().getStart().getLine(),
                                         e.getRange().getStart().getCharacter(),
                                         e.getRange().getEnd().getLine(),
@@ -214,14 +217,14 @@ final class LspFormatting {
                             }
                         }
                     }
-                    List<com.editora.text.LspTextEdit> kept = keptFinalNewline(s, indent, sent, edits, false);
+                    List<LspTextEdit> kept = keptFinalNewline(s, indent, sent, edits, false);
                     Platform.runLater(() -> cb.accept(kept));
                 });
     }
 
     /**
      * Why the last format request of each file failed — {@link FormatFailure} — while it is the last outcome: a
-     * failed, timed-out or abandoned request delivers no edits, which read as "Already formatted" (HTML review A5).
+     * failed, timed-out or abandoned request delivers no edits, which read as "Already formatted".
      */
     private final Map<Path, FormatFailure> formatFailures = new ConcurrentHashMap<>();
 
@@ -244,13 +247,12 @@ final class LspFormatting {
      * #formatFailure} then says which).
      * {@code tabSize}/{@code insertSpaces} are formatter hints (many formatters use their own config).
      */
-    public void formatDocument(
-            Path file, int tabSize, boolean insertSpaces, Consumer<List<com.editora.text.LspTextEdit>> cb) {
+    public void formatDocument(Path file, int tabSize, boolean insertSpaces, Consumer<List<LspTextEdit>> cb) {
         formatDocument(file, new FormattingIndent(tabSize, insertSpaces), cb);
     }
 
     /** As above, with the file's save rules in the request's options (see {@link FormattingIndent#options}). */
-    public void formatDocument(Path file, FormattingIndent indent, Consumer<List<com.editora.text.LspTextEdit>> cb) {
+    public void formatDocument(Path file, FormattingIndent indent, Consumer<List<LspTextEdit>> cb) {
         LanguageServerSession s = m.sessionFor(file);
         if (s == null) {
             noteFormatOutcome(file, new IllegalStateException("language server not available"));
@@ -260,11 +262,11 @@ final class LspFormatting {
         String sent = htmlText(s, file);
         s.formatting(LspManager.uri(file), formattingOptions(s, indent)).whenComplete((result, error) -> {
             noteFormatOutcome(file, error);
-            List<com.editora.text.LspTextEdit> edits = new ArrayList<>();
+            List<LspTextEdit> edits = new ArrayList<>();
             if (error == null && result != null) {
-                for (org.eclipse.lsp4j.TextEdit e : result) {
+                for (TextEdit e : result) {
                     if (e != null && e.getRange() != null) {
-                        edits.add(new com.editora.text.LspTextEdit(
+                        edits.add(new LspTextEdit(
                                 e.getRange().getStart().getLine(),
                                 e.getRange().getStart().getCharacter(),
                                 e.getRange().getEnd().getLine(),
@@ -273,7 +275,7 @@ final class LspFormatting {
                     }
                 }
             }
-            List<com.editora.text.LspTextEdit> kept = keptFinalNewline(s, indent, sent, edits, true);
+            List<LspTextEdit> kept = keptFinalNewline(s, indent, sent, edits, true);
             Platform.runLater(() -> cb.accept(kept));
         });
     }

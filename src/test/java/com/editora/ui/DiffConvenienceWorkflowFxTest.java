@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Callable;
 
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
@@ -96,7 +97,7 @@ class DiffConvenienceWorkflowFxTest {
 
     @SuppressWarnings("unchecked")
     private static List<DiffViewerPane> awaitPanes(Object ops, int count) throws Exception {
-        java.util.concurrent.Callable<List<DiffViewerPane>> open =
+        Callable<List<DiffViewerPane>> open =
                 () -> (List<DiffViewerPane>) FxTestSupport.call(ops, "openDiffPanes", new Class<?>[] {});
         if (EventuallyFx.holdsWithin(
                 Duration.ofSeconds(5), () -> FxTestSupport.callOnFx(open).size() >= count)) {

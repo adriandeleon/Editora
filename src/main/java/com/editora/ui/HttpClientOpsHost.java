@@ -5,7 +5,9 @@ import java.util.List;
 
 import javafx.application.Platform;
 
+import com.editora.config.HttpResponseHistory;
 import com.editora.editor.EditorBuffer;
+import com.editora.http.NodeResponseScripts;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -37,7 +39,7 @@ final class HttpClientOpsHost implements HttpClientCoordinator.WindowOps {
     }
 
     @Override
-    public com.editora.config.HttpResponseHistory historyStore() {
+    public HttpResponseHistory historyStore() {
         return mc.config.shared().httpHistory();
     }
 
@@ -77,7 +79,7 @@ final class HttpClientOpsHost implements HttpClientCoordinator.WindowOps {
     }
 
     @Override
-    public com.editora.http.NodeResponseScripts.@Nullable Debugger scriptDebugger() {
+    public NodeResponseScripts.@Nullable Debugger scriptDebugger() {
         if (mc.debugCoordinator == null || !mc.debugCoordinator.debugEffectiveFor("javascript")) {
             return null;
         }

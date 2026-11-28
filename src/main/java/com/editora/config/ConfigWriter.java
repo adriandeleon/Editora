@@ -6,18 +6,25 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import javafx.application.Platform;
+
 import com.editora.io.AtomicFileWrite;
+import com.editora.perf.BlockingSites;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -57,7 +64,7 @@ public final class ConfigWriter {
         /** Deletes {@code file}, dropping a write of it still queued. By default on the calling thread. */
         default void delete(Path file) {
             try {
-                java.nio.file.Files.deleteIfExists(file);
+                Files.deleteIfExists(file);
             } catch (IOException e) {
                 Logger.getLogger(ConfigWriter.class.getName()).log(Level.WARNING, "Failed to delete " + file, e);
             }
@@ -100,7 +107,7 @@ public final class ConfigWriter {
     private static final AtomicFileWrite.FileOperations FILES = AtomicFileWrite.systemFileOperations();
 
     /** Config files can hold credentials + private content, so they are owner-only (0600). */
-    private static final java.util.Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
+    private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
 
     private final ExecutorService io;
     /** Serializes the executor drain with the post-shutdown synchronous fallback. */
@@ -174,7 +181,7 @@ public final class ConfigWriter {
                     guarded.run();
                 }
             };
-            if (javafx.application.Platform.isFxApplicationThread()) {
+            if (Platform.isFxApplicationThread()) {
                 Thread.ofVirtual().name("config-writer-late").start(late);
             } else {
                 late.run();
@@ -196,7 +203,7 @@ public final class ConfigWriter {
      * Sets the write-failure handler (see {@link #onWriteError}) and hands it the failures that happened
      * before it was installed; {@code null} removes it.
      */
-    public void setOnWriteError(java.util.function.BiConsumer<Path, IOException> handler) {
+    public void setOnWriteError(BiConsumer<Path, IOException> handler) {
         Map<Path, IOException> earlier;
         synchronized (unreported) {
             this.onWriteError = handler;
@@ -216,7 +223,7 @@ public final class ConfigWriter {
      * read-only config folder at startup used to be logged and never shown.
      */
     private void surfaceWriteError(Path file, IOException failure) {
-        java.util.function.BiConsumer<Path, IOException> handler;
+        BiConsumer<Path, IOException> handler;
         synchronized (unreported) {
             handler = onWriteError;
             if (handler == null) {
@@ -229,8 +236,7 @@ public final class ConfigWriter {
         notifyWriteError(handler, file, failure);
     }
 
-    private static void notifyWriteError(
-            java.util.function.BiConsumer<Path, IOException> handler, Path file, IOException failure) {
+    private static void notifyWriteError(BiConsumer<Path, IOException> handler, Path file, IOException failure) {
         try {
             handler.accept(file, failure);
         } catch (RuntimeException handlerFailure) {
@@ -257,7 +263,7 @@ public final class ConfigWriter {
 
     /** Files whose write is revoked: dropped from {@code pending} AND suppressed if a drain already claimed
      *  the bytes but hasn't written them yet. Cleared for a file by a fresh {@link #enqueue}. */
-    private final java.util.Set<Path> cancelled = new java.util.HashSet<>();
+    private final Set<Path> cancelled = new HashSet<>();
 
     /** Test seam: run right after {@link #drain} claims a batch (pending cleared), before it writes — lets a
      *  test slip a {@link #cancel} in between to exercise the "claimed but not yet written" race (#491). */
@@ -325,7 +331,7 @@ public final class ConfigWriter {
         if (onWriterThread()) {
             return true;
         }
-        if (!quitting && javafx.application.Platform.isFxApplicationThread()) {
+        if (!quitting && Platform.isFxApplicationThread()) {
             IllegalStateException where = new IllegalStateException("waited for the config writer on the FX thread");
             LOG.log(Level.SEVERE, "A config write was waited for on the FX thread outside the quit", where);
             assert false : where.getMessage();
@@ -369,7 +375,7 @@ public final class ConfigWriter {
         if (onWriterThread()) {
             return !hasFailedWrites();
         }
-        if (!quitting && javafx.application.Platform.isFxApplicationThread()) {
+        if (!quitting && Platform.isFxApplicationThread()) {
             IllegalStateException where = new IllegalStateException("waited for the config writer on the FX thread");
             LOG.log(Level.SEVERE, "A config write was waited for on the FX thread outside the quit", where);
             assert false : where.getMessage();
@@ -540,8 +546,7 @@ public final class ConfigWriter {
      *
      * <p>Temp-file-plus-atomic-move means the target is only ever replaced by a complete file.
      */
-    public static void writeAtomic(Path file, com.fasterxml.jackson.databind.ObjectMapper mapper, Object value)
-            throws IOException {
+    public static void writeAtomic(Path file, ObjectMapper mapper, Object value) throws IOException {
         writeAtomicOrThrow(file, mapper.writeValueAsBytes(value));
     }
 
@@ -561,7 +566,7 @@ public final class ConfigWriter {
 
     private static void writeAtomicOrThrow(Path file, byte[] bytes, AtomicFileWrite.FileOperations files)
             throws IOException {
-        com.editora.perf.BlockingSites.enter("config write " + file.getFileName());
+        BlockingSites.enter("config write " + file.getFileName());
         Path parent = file.getParent();
         if (parent != null) {
             files.createDirectories(parent);

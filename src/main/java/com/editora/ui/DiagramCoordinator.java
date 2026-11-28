@@ -1,6 +1,9 @@
 package com.editora.ui;
 
 import java.io.File;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.function.Consumer;
 
 import javafx.scene.control.Alert;
 import javafx.stage.FileChooser;
@@ -10,6 +13,7 @@ import com.editora.diagram.DiagramKind;
 import com.editora.diagram.DiagramService;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.markdown.DiagramImages;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -42,8 +46,8 @@ final class DiagramCoordinator {
     void exportToPath(
             com.editora.diagram.@Nullable DiagramKind kind,
             String source,
-            java.nio.file.Path dest,
-            java.util.function.Consumer<com.editora.process.ProcessRunner.Result> onResult) {
+            Path dest,
+            Consumer<ProcessRunner.Result> onResult) {
         exportToPath(kind, source, dest, host.appThemeDark(), onResult);
     }
 
@@ -51,9 +55,9 @@ final class DiagramCoordinator {
     void exportToPath(
             com.editora.diagram.@Nullable DiagramKind kind,
             String source,
-            java.nio.file.Path dest,
+            Path dest,
             boolean dark,
-            java.util.function.Consumer<com.editora.process.ProcessRunner.Result> onResult) {
+            Consumer<ProcessRunner.Result> onResult) {
         if (kind != null) { // callers only export a buffer whose isRenderedDiagram() is true
             service.export(kind, source, dest, dark, onResult);
         }
@@ -74,7 +78,7 @@ final class DiagramCoordinator {
     void applySupport() {
         Settings s = host.settings();
         boolean on = s.isDiagramSupport();
-        service.setPaths(java.util.Map.of(DiagramKind.DOT, s.getDotPath(), DiagramKind.PLANTUML, s.getPlantumlPath()));
+        service.setPaths(Map.of(DiagramKind.DOT, s.getDotPath(), DiagramKind.PLANTUML, s.getPlantumlPath()));
         DiagramImages.configure(on, service.commands(), host.appThemeDark());
         host.forEachBuffer(b -> {
             host.ensurePreviewControls(b);

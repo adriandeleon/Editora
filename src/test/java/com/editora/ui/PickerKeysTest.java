@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.Map;
 
 import com.editora.command.KeymapManager;
+import com.editora.i18n.Messages;
 import com.editora.ui.PickerKeys.Action;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ class PickerKeysTest {
 
     @BeforeAll
     static void english() {
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     private static KeymapManager keymap(String name) {

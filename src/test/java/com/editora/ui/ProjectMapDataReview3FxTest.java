@@ -1,15 +1,19 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.AnimationTimer;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -102,7 +106,7 @@ class ProjectMapDataReview3FxTest {
             Map<Path, GitFileStatus> status = Map.of(file, GitFileStatus.MODIFIED);
             FxTestSupport.runOnFx(() -> h.view().setGitStatus(status));
             Object applied = FxTestSupport.callOnFx(() -> FxTestSupport.field(h.view(), "gitChangedDirectories"));
-            assertTrue(((java.util.Set<?>) applied).containsAll(List.of(deep, deep.getParent(), project)));
+            assertTrue(((Set<?>) applied).containsAll(List.of(deep, deep.getParent(), project)));
             FxTestSupport.runOnFx(() -> h.view().setGitStatus(Map.copyOf(status))); // an equal map, a new object
             assertSame(
                     applied,
@@ -120,8 +124,8 @@ class ProjectMapDataReview3FxTest {
             FxTestSupport.runOnFx(() -> r.panel.setGitStatus(Map.copyOf(status)));
             assertSame(dirs, FxTestSupport.callOnFx(() -> FxTestSupport.field(r.panel, "gitChangedDirs")));
             FxTestSupport.runOnFx(() -> r.panel.setGitStatus(Map.of()));
-            assertTrue(FxTestSupport.callOnFx(() -> FxTestSupport.<java.util.Set<?>>field(r.panel, "gitChangedDirs")
-                    .isEmpty()));
+            assertTrue(FxTestSupport.callOnFx(
+                    () -> FxTestSupport.<Set<?>>field(r.panel, "gitChangedDirs").isEmpty()));
         }
     }
 
@@ -169,7 +173,7 @@ class ProjectMapDataReview3FxTest {
 
     private static void setField(Object target, String name, double value) {
         try {
-            java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+            Field field = target.getClass().getDeclaredField(name);
             field.setAccessible(true);
             field.setDouble(target, value);
         } catch (ReflectiveOperationException e) {
@@ -321,8 +325,8 @@ class ProjectMapDataReview3FxTest {
     }
 
     private static void awaitPulses(int count) throws Exception {
-        java.util.concurrent.CountDownLatch pulses = new java.util.concurrent.CountDownLatch(count);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        CountDownLatch pulses = new CountDownLatch(count);
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 pulses.countDown();

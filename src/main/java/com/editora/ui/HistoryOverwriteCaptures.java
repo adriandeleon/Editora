@@ -9,6 +9,8 @@ import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.perf.OffFx;
+
 /**
  * Copies files that something outside the editor's save path is about to overwrite in place — Git's Rollback of
  * tracked changes, Decrypt to File onto an existing file — into Local History first, one at a time, and says
@@ -42,21 +44,20 @@ final class HistoryOverwriteCaptures {
         }
         Path file = files.get(index);
         // Looked at off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
-                "history-overwrite-look", () -> Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS), regular -> {
-                    if (!regular.or(false)) {
-                        next(files, index + 1, capturer, done);
-                        return;
-                    }
-                    capturer.capture(
-                            file,
-                            capture -> Platform.runLater(() -> {
-                                if (capture.safe()) {
-                                    next(files, index + 1, capturer, done); // one file per FX turn
-                                } else {
-                                    done.accept(Optional.of(file));
-                                }
-                            }));
-                });
+        OffFx.then("history-overwrite-look", () -> Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS), regular -> {
+            if (!regular.or(false)) {
+                next(files, index + 1, capturer, done);
+                return;
+            }
+            capturer.capture(
+                    file,
+                    capture -> Platform.runLater(() -> {
+                        if (capture.safe()) {
+                            next(files, index + 1, capturer, done); // one file per FX turn
+                        } else {
+                            done.accept(Optional.of(file));
+                        }
+                    }));
+        });
     }
 }

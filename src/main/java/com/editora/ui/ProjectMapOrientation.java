@@ -24,7 +24,7 @@ import com.editora.search.ProjectFileList;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What the Project Map knows about a project beyond its listings, worked out off the FX thread (review 3): why rows
+ * What the Project Map knows about a project beyond its listings, worked out off the FX thread: why rows
  * are dimmed ({@link ProjectMapIgnored}, A11) and the project's facts for the Overview card, the module badges and
  * the folder tooltips ({@link ProjectMapOverview}, B4). One worker thread; results are applied on the FX thread and
  * announced with {@code onChanged}. Everything else is FX-thread only.

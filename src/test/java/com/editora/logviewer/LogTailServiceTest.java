@@ -4,10 +4,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 
+import com.editora.perf.BlockingSites;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -64,9 +67,7 @@ class LogTailServiceTest {
     }
 
     private static void await(BooleanSupplier condition, String what) throws InterruptedException {
-        assertTrue(
-                com.editora.testkit.Await.holdsWithin(condition, java.time.Duration.ofSeconds(5)),
-                "timed out waiting for " + what);
+        assertTrue(Await.holdsWithin(condition, Duration.ofSeconds(5)), "timed out waiting for " + what);
     }
 
     private static void append(Path file, String text) throws Exception {
@@ -95,8 +96,8 @@ class LogTailServiceTest {
         Path file = dir.resolve("a.log");
         Files.writeString(file, "old\n");
         Events events = new Events();
-        java.util.List<String> sites = new CopyOnWriteArrayList<>();
-        com.editora.perf.BlockingSites.listenForTest((site, thread) -> sites.add(site + "@" + thread.getName()));
+        List<String> sites = new CopyOnWriteArrayList<>();
+        BlockingSites.listenForTest((site, thread) -> sites.add(site + "@" + thread.getName()));
         try {
             LogTailService.Handle handle = service.follow(file, -1, StandardCharsets.UTF_8, events);
             await(() -> handle.offset() == 4, "the end measured");
@@ -107,7 +108,7 @@ class LogTailServiceTest {
                     sites.stream().anyMatch(s -> s.startsWith("LogTailService.fromEnd@")),
                     "the size was measured where the follow polls: " + sites);
         } finally {
-            com.editora.perf.BlockingSites.listenForTest(null);
+            BlockingSites.listenForTest(null);
         }
     }
 

@@ -1,13 +1,17 @@
 package com.editora.ui;
 
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
+
+import javafx.stage.Window;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.Deployment;
 import com.editora.config.RunConfiguration;
 import com.editora.editor.EditorBuffer;
+import com.editora.vfs.RemoteConnection;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -35,16 +39,16 @@ final class DeploymentHost implements DeploymentCoordinator.Host {
     @Override
     public @Nullable Path projectRoot() {
         Path root = mc.windowProjectRoot();
-        return root != null && root.getFileSystem() == java.nio.file.FileSystems.getDefault() ? root : null;
+        return root != null && root.getFileSystem() == FileSystems.getDefault() ? root : null;
     }
 
     @Override
-    public void hold(com.editora.vfs.RemoteConnection conn, Consumer<Path> onReady) {
+    public void hold(RemoteConnection conn, Consumer<Path> onReady) {
         mc.remoteCoordinator.holdForDeployment(conn, onReady);
     }
 
     @Override
-    public javafx.stage.Window window() {
+    public Window window() {
         return mc.stage;
     }
 

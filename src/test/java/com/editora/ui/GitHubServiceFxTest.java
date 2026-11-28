@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -16,6 +17,7 @@ import com.editora.github.GitHubService.Activity;
 import com.editora.github.GitHubService.AuthState;
 import com.editora.github.GitHubService.Availability;
 import com.editora.process.ProcessRunner;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
@@ -103,8 +105,7 @@ class GitHubServiceFxTest {
         }
         if (dir != null) {
             try (var paths = Files.walk(dir.getParent())) {
-                for (Path path :
-                        paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                     Files.deleteIfExists(path);
                 }
             }
@@ -326,7 +327,7 @@ class GitHubServiceFxTest {
         long pid = awaitPid(1);
         try {
             CompletableFuture<GitHubService.PrListResult> list = new CompletableFuture<>();
-            service.listPrsOnce(dir, com.editora.github.GitHubListQuery.open(5), list::complete);
+            service.listPrsOnce(dir, GitHubListQuery.open(5), list::complete);
             assertTrue(list.get(10, TimeUnit.SECONDS).ok(), "the list answered while the log downloads");
             CompletableFuture<GitHubService.DiffResult> diff = new CompletableFuture<>();
             service.prDiff(dir, 7, diff::complete);
@@ -462,7 +463,7 @@ class GitHubServiceFxTest {
     }
 
     private static void await(String what, Callable<Boolean> condition) throws Exception {
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> {
                     try {
                         return condition.call();
@@ -471,6 +472,6 @@ class GitHubServiceFxTest {
                     }
                 },
                 what,
-                java.time.Duration.ofSeconds(20));
+                Duration.ofSeconds(20));
     }
 }

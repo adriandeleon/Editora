@@ -1,9 +1,13 @@
 package com.editora.ui;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
+import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyEvent;
 
@@ -44,7 +48,7 @@ final class CodeFieldKeymap {
     private CodeFieldKeymap() {}
 
     /** Installs {@code keymap}'s actions on {@code area}; the keymap is read at each press (null: none yet). */
-    static void install(CodeArea area, Hooks hooks, java.util.function.Supplier<@Nullable KeymapManager> keymap) {
+    static void install(CodeArea area, Hooks hooks, Supplier<@Nullable KeymapManager> keymap) {
         boolean[] consumed = {false};
         area.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
             consumed[0] = false;
@@ -75,7 +79,7 @@ final class CodeFieldKeymap {
     }
 
     /** The command ids this keymap acts on (for tests and for the chords a field claims). */
-    static java.util.Set<String> commands() {
+    static Set<String> commands() {
         return ACTIONS.keySet();
     }
 
@@ -139,14 +143,14 @@ final class CodeFieldKeymap {
         m.put("edit.selectAll", (a, h) -> a.selectAll());
         m.put("edit.undo", (a, h) -> a.undo());
         m.put("edit.redo", (a, h) -> a.redo());
-        return java.util.Collections.unmodifiableMap(m);
+        return Collections.unmodifiableMap(m);
     }
 
     /** Deletes {@code [from, to)} of {@code a}, putting the text on the clipboard for a later yank. */
     private static void kill(CodeArea a, int from, int to) {
         ClipboardContent content = new ClipboardContent();
         content.putString(a.getText(from, to));
-        javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+        Clipboard.getSystemClipboard().setContent(content);
         a.deleteText(from, to);
     }
 

@@ -1,8 +1,14 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
+import com.editora.command.KeymapManager;
 import com.editora.config.Project;
+import com.editora.config.ProjectManager;
+import com.editora.vfs.RemoteConnection;
+import com.editora.vfs.RemoteFileSystems;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,7 +25,7 @@ final class RemoteOpsHost implements RemoteCoordinator.Ops {
     }
 
     @Override
-    public com.editora.command.KeymapManager keymap() {
+    public KeymapManager keymap() {
         return mc.keymap;
     }
 
@@ -39,15 +45,15 @@ final class RemoteOpsHost implements RemoteCoordinator.Ops {
     }
 
     @Override
-    public com.editora.config.ProjectManager projects() {
+    public ProjectManager projects() {
         return mc.projects;
     }
 
     @Override
     public void openRemoteProject(
             Project project,
-            com.editora.vfs.RemoteConnection conn,
-            com.editora.vfs.RemoteFileSystems.@Nullable LiveConnection live,
+            RemoteConnection conn,
+            RemoteFileSystems.@Nullable LiveConnection live,
             char @Nullable [] secret) {
         if (mc.windowManager != null) { // null only before the window is placed
             mc.windowManager.openRemoteProject(project, conn, live, secret);
@@ -76,7 +82,7 @@ final class RemoteOpsHost implements RemoteCoordinator.Ops {
     }
 
     @Override
-    public java.util.Map<String, String> remoteTools(String id) {
+    public Map<String, String> remoteTools(String id) {
         return mc.config.remoteTools(id);
     }
 
@@ -111,12 +117,12 @@ final class RemoteOpsHost implements RemoteCoordinator.Ops {
     }
 
     @Override
-    public java.util.List<com.editora.vfs.RemoteConnection> connections() {
+    public List<RemoteConnection> connections() {
         return mc.config.getConnections();
     }
 
     @Override
-    public void putConnection(com.editora.vfs.RemoteConnection conn) {
+    public void putConnection(RemoteConnection conn) {
         mc.config.putConnection(conn);
     }
 

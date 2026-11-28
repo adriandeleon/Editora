@@ -1,10 +1,12 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import javafx.geometry.Pos;
@@ -25,7 +27,10 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import com.editora.command.KeyDispatcher;
 import com.editora.config.ReviewThread;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.review.ReviewText;
 import org.jspecify.annotations.Nullable;
@@ -116,7 +121,7 @@ final class ReviewsPanel extends VBox implements ToolWindowContent {
         tree.setAccessibleText(tr("toolwindow.reviews"));
         tree.setCellFactory(t -> new Cell());
         RowContextMenu.install(tree);
-        tree.getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, java.util.Set.of("delete"));
+        tree.getProperties().put(KeyDispatcher.CLAIMED_KEYS, Set.of("delete"));
         VBox.setVgrow(tree, Priority.ALWAYS);
         tree.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
@@ -185,8 +190,7 @@ final class ReviewsPanel extends VBox implements ToolWindowContent {
                 TreeItem<Row> file = new TreeItem<>(new FileRow(e.getKey(), open));
                 file.setExpanded(true);
                 e.getValue().stream()
-                        .sorted(java.util.Comparator.comparingInt(
-                                t -> t.anchor().line()))
+                        .sorted(Comparator.comparingInt(t -> t.anchor().line()))
                         .forEach(t -> file.getChildren().add(new TreeItem<>(new ThreadRow(scope.place(), t))));
                 root.getChildren().add(file);
             });
@@ -201,8 +205,8 @@ final class ReviewsPanel extends VBox implements ToolWindowContent {
     }
 
     /** Findings by severity (blocker first), then file, then line. Pure. */
-    static java.util.Comparator<ReviewThread> findingOrder() {
-        return java.util.Comparator.<ReviewThread>comparingInt(t ->
+    static Comparator<ReviewThread> findingOrder() {
+        return Comparator.<ReviewThread>comparingInt(t ->
                         t.severity() == null ? Integer.MAX_VALUE : t.severity().ordinal())
                 .thenComparing(ReviewThread::path)
                 .thenComparingInt(t -> t.anchor().line());
@@ -245,26 +249,25 @@ final class ReviewsPanel extends VBox implements ToolWindowContent {
         toggle.setOnAction(e -> actions.resolve(r.place(), r.thread(), isOpen));
         MenuItem fix = new MenuItem(tr("review.card.fix"));
         fix.setOnAction(e -> actions.fixWithAgent(r.place(), r.thread()));
-        com.editora.editor.RowReasons.when(fix, isOpen, "review.reason.notOpen");
+        RowReasons.when(fix, isOpen, "review.reason.notOpen");
         MenuItem copy = new MenuItem(tr("review.panel.copyFixPrompt"));
         copy.setOnAction(e -> actions.copyFixPrompt(r.place(), r.thread()));
         MenuItem dismiss = new MenuItem(tr("review.card.dismiss"));
         dismiss.setOnAction(e -> actions.dismiss(r.place(), r.thread()));
-        com.editora.editor.RowReasons.when(
-                dismiss, r.thread().state() != ReviewThread.State.DISMISSED, "review.reason.alreadyDismissed");
+        RowReasons.when(dismiss, r.thread().state() != ReviewThread.State.DISMISSED, "review.reason.alreadyDismissed");
         MenuItem delete = new MenuItem(tr("review.card.delete"));
         delete.setGraphic(Icons.trash());
         delete.getStyleClass().add("danger");
         delete.setOnAction(e -> actions.delete(r.place(), r.thread()));
         return List.of(
-                com.editora.editor.MenuChords.tag(open, "review.openSelected"),
-                com.editora.editor.MenuChords.tag(fix, "review.fixSelectedWithAgent"),
-                com.editora.editor.MenuChords.tag(copy, "review.copySelectedFixPrompt"),
+                MenuChords.tag(open, "review.openSelected"),
+                MenuChords.tag(fix, "review.fixSelectedWithAgent"),
+                MenuChords.tag(copy, "review.copySelectedFixPrompt"),
                 new SeparatorMenuItem(),
-                com.editora.editor.MenuChords.tag(toggle, "review.toggleSelectedResolved"),
-                com.editora.editor.MenuChords.tag(dismiss, "review.dismissSelected"),
+                MenuChords.tag(toggle, "review.toggleSelectedResolved"),
+                MenuChords.tag(dismiss, "review.dismissSelected"),
                 new SeparatorMenuItem(),
-                com.editora.editor.MenuChords.tag(delete, "review.deleteSelected"));
+                MenuChords.tag(delete, "review.deleteSelected"));
     }
 
     /** Runs the row of the selected thread's menu that {@code commandId} stands for; false with no thread selected. */

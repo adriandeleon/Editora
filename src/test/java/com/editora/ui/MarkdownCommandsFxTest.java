@@ -2,13 +2,21 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 
+import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.Node;
+import javafx.scene.control.TextField;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -64,7 +72,7 @@ class MarkdownCommandsFxTest {
                 FxTestSupport.field(fx.controller, "fileWorkflows"), "openPath", new Class[] {Path.class}, file));
         // The file is read off the FX thread: wait for its text, not a fixed number of pulses (on a slow
         // Windows machine the caret was moved in a still-empty buffer).
-        EditorBuffer b = com.editora.testkit.Await.value(
+        EditorBuffer b = Await.value(
                 () -> {
                     try {
                         return FxTestSupport.callOnFx(() -> {
@@ -167,10 +175,10 @@ class MarkdownCommandsFxTest {
         // The card is what the keyboard reaches: it used to stay with the editor under the scrim.
         FxTestSupport.runOnFx(() -> {
             card.requestFocus();
-            javafx.event.Event.fireEvent(card, key(KeyEvent.KEY_TYPED, "q", KeyCode.UNDEFINED));
-            javafx.event.Event.fireEvent(card, key(KeyEvent.KEY_PRESSED, "", KeyCode.RIGHT));
-            javafx.event.Event.fireEvent(card, key(KeyEvent.KEY_PRESSED, "", KeyCode.UP));
-            javafx.event.Event.fireEvent(card, key(KeyEvent.KEY_PRESSED, "", KeyCode.ENTER));
+            Event.fireEvent(card, key(KeyEvent.KEY_TYPED, "q", KeyCode.UNDEFINED));
+            Event.fireEvent(card, key(KeyEvent.KEY_PRESSED, "", KeyCode.RIGHT));
+            Event.fireEvent(card, key(KeyEvent.KEY_PRESSED, "", KeyCode.UP));
+            Event.fireEvent(card, key(KeyEvent.KEY_PRESSED, "", KeyCode.ENTER));
         });
         FxTestSupport.drainFx();
         assertNull(FxTestSupport.callOnFx(() -> area.getScene().lookup(".table-size-picker")), "Enter closed it");
@@ -185,14 +193,14 @@ class MarkdownCommandsFxTest {
         String before = text(b);
         FxTestSupport.runOnFx(() -> {
             again.requestFocus();
-            javafx.event.Event.fireEvent(again, key(KeyEvent.KEY_PRESSED, "", KeyCode.ESCAPE));
+            Event.fireEvent(again, key(KeyEvent.KEY_PRESSED, "", KeyCode.ESCAPE));
         });
         FxTestSupport.drainFx();
         assertNull(FxTestSupport.callOnFx(() -> area.getScene().lookup(".table-size-picker")), "Esc closed it");
         assertEquals(before, text(b));
     }
 
-    private static KeyEvent key(javafx.event.EventType<KeyEvent> type, String ch, KeyCode code) {
+    private static KeyEvent key(EventType<KeyEvent> type, String ch, KeyCode code) {
         return new KeyEvent(type, ch, ch, code, false, false, false, false);
     }
 
@@ -236,9 +244,9 @@ class MarkdownCommandsFxTest {
         assertEquals(tr("status.markdown.linkNotReference"), statusAfter("markdown.linkToInline"));
 
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.input.ClipboardContent c = new javafx.scene.input.ClipboardContent();
+            ClipboardContent c = new ClipboardContent();
             c.putString("nothing tabular");
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(c);
+            Clipboard.getSystemClipboard().setContent(c);
         });
         open("x\n", 0);
         assertEquals(tr("status.markdown.nothingToConvert"), statusAfter("markdown.pasteAsMarkdown"));
@@ -250,15 +258,15 @@ class MarkdownCommandsFxTest {
         CodeArea area = FxTestSupport.callOnFx(b::getFocusedArea);
         FxTestSupport.runOnFx(() -> registry.run("markdown.editLink"));
         FxTestSupport.drainFx();
-        java.util.List<javafx.scene.control.TextField> fields = FxTestSupport.callOnFx(() -> java.util.List.of(
-                (javafx.scene.control.TextField) area.getScene().lookup("#link-edit-text"),
-                (javafx.scene.control.TextField) area.getScene().lookup("#link-edit-url")));
+        List<TextField> fields =
+                FxTestSupport.callOnFx(() -> List.of((TextField) area.getScene().lookup("#link-edit-text"), (TextField)
+                        area.getScene().lookup("#link-edit-url")));
         assertEquals("docs", FxTestSupport.callOnFx(() -> fields.get(0).getText()));
         assertEquals("http://old", FxTestSupport.callOnFx(() -> fields.get(1).getText()));
         FxTestSupport.runOnFx(() -> {
             fields.get(0).setText("the docs");
             fields.get(1).setText("http://new");
-            javafx.event.Event.fireEvent(fields.get(1), key(KeyEvent.KEY_PRESSED, "", KeyCode.ENTER));
+            Event.fireEvent(fields.get(1), key(KeyEvent.KEY_PRESSED, "", KeyCode.ENTER));
         });
         FxTestSupport.drainFx();
         assertEquals("see [the docs](http://new) now\n", text(b));
@@ -271,13 +279,13 @@ class MarkdownCommandsFxTest {
         });
         FxTestSupport.drainFx();
         CodeArea second = FxTestSupport.callOnFx(plain::getFocusedArea);
-        java.util.List<javafx.scene.control.TextField> again = FxTestSupport.callOnFx(() -> java.util.List.of(
-                (javafx.scene.control.TextField) second.getScene().lookup("#link-edit-text"),
-                (javafx.scene.control.TextField) second.getScene().lookup("#link-edit-url")));
+        List<TextField> again = FxTestSupport.callOnFx(
+                () -> List.of((TextField) second.getScene().lookup("#link-edit-text"), (TextField)
+                        second.getScene().lookup("#link-edit-url")));
         assertEquals("this", FxTestSupport.callOnFx(() -> again.get(0).getText()));
         FxTestSupport.runOnFx(() -> {
             again.get(1).setText("x.md");
-            javafx.event.Event.fireEvent(again.get(1), key(KeyEvent.KEY_PRESSED, "", KeyCode.ENTER));
+            Event.fireEvent(again.get(1), key(KeyEvent.KEY_PRESSED, "", KeyCode.ENTER));
         });
         FxTestSupport.drainFx();
         assertEquals("make [this](x.md) a link\n", text(plain));
@@ -321,7 +329,7 @@ class MarkdownCommandsFxTest {
                 on.getFocusedArea().insertText(on.getFocusedArea().getLength(), "## B\n");
                 registry.run("file.save");
             });
-            OnFx.holdsWithin(() -> !on.isDirty(), java.time.Duration.ofSeconds(10)); // the write is asynchronous
+            OnFx.holdsWithin(() -> !on.isDirty(), Duration.ofSeconds(10)); // the write is asynchronous
             FxTestSupport.drainFx();
             assertFalse(FxTestSupport.callOnFx(on::isDirty), "the save was acknowledged");
             assertTrue(text(on).contains("- [Doc](#doc)\n  - [A](#a)\n  - [B](#b)\n"), text(on));
@@ -351,14 +359,14 @@ class MarkdownCommandsFxTest {
     @Test
     void anInlineWordSnippetExpandsOnlyAloneOnItsLine() throws Exception {
         EditorBuffer sentence = open("see the code\n", 12);
-        FxTestSupport.runOnFx(() ->
-                javafx.event.Event.fireEvent(sentence.getFocusedArea(), key(KeyEvent.KEY_PRESSED, "", KeyCode.TAB)));
+        FxTestSupport.runOnFx(
+                () -> Event.fireEvent(sentence.getFocusedArea(), key(KeyEvent.KEY_PRESSED, "", KeyCode.TAB)));
         assertFalse(text(sentence).contains("`"), text(sentence));
         assertTrue(text(sentence).startsWith("see the code"), "Tab did what Tab does there");
 
         EditorBuffer alone = open("code\n", 4);
         FxTestSupport.runOnFx(
-                () -> javafx.event.Event.fireEvent(alone.getFocusedArea(), key(KeyEvent.KEY_PRESSED, "", KeyCode.TAB)));
+                () -> Event.fireEvent(alone.getFocusedArea(), key(KeyEvent.KEY_PRESSED, "", KeyCode.TAB)));
         assertTrue(text(alone).startsWith("`"), text(alone));
     }
 
@@ -368,16 +376,16 @@ class MarkdownCommandsFxTest {
         CodeArea area = FxTestSupport.callOnFx(b::getFocusedArea);
         FxTestSupport.runOnFx(() -> registry.run("markdown.editLink"));
         FxTestSupport.drainFx();
-        javafx.scene.control.TextField textField = FxTestSupport.callOnFx(
-                () -> (javafx.scene.control.TextField) area.getScene().lookup("#link-edit-text"));
-        javafx.scene.control.TextField urlField = FxTestSupport.callOnFx(
-                () -> (javafx.scene.control.TextField) area.getScene().lookup("#link-edit-url"));
+        TextField textField =
+                FxTestSupport.callOnFx(() -> (TextField) area.getScene().lookup("#link-edit-text"));
+        TextField urlField =
+                FxTestSupport.callOnFx(() -> (TextField) area.getScene().lookup("#link-edit-url"));
         assertEquals("old", FxTestSupport.callOnFx(textField::getText));
         assertEquals("Note", FxTestSupport.callOnFx(urlField::getText), "the card shows what is between the brackets");
         FxTestSupport.runOnFx(() -> {
             textField.setText("new");
             urlField.setText("Note#Part");
-            javafx.event.Event.fireEvent(urlField, key(KeyEvent.KEY_PRESSED, "", KeyCode.ENTER));
+            Event.fireEvent(urlField, key(KeyEvent.KEY_PRESSED, "", KeyCode.ENTER));
         });
         FxTestSupport.drainFx();
         assertEquals("see [[Note#Part|new]] now\n", text(b));
@@ -395,13 +403,13 @@ class MarkdownCommandsFxTest {
     @Test
     void tabExpandsABlockSnippetOnlyAtTheStartOfALine() throws Exception {
         EditorBuffer sentence = open("take a note\n", 11);
-        FxTestSupport.runOnFx(() ->
-                javafx.event.Event.fireEvent(sentence.getFocusedArea(), key(KeyEvent.KEY_PRESSED, "", KeyCode.TAB)));
+        FxTestSupport.runOnFx(
+                () -> Event.fireEvent(sentence.getFocusedArea(), key(KeyEvent.KEY_PRESSED, "", KeyCode.TAB)));
         assertFalse(text(sentence).contains("[!NOTE]"), text(sentence));
 
         EditorBuffer start = open("note\n", 4);
         FxTestSupport.runOnFx(
-                () -> javafx.event.Event.fireEvent(start.getFocusedArea(), key(KeyEvent.KEY_PRESSED, "", KeyCode.TAB)));
+                () -> Event.fireEvent(start.getFocusedArea(), key(KeyEvent.KEY_PRESSED, "", KeyCode.TAB)));
         assertTrue(text(start).startsWith("> [!NOTE]\n> "), text(start));
     }
 }

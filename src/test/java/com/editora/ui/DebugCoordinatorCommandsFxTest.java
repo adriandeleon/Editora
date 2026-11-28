@@ -2,29 +2,60 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.StackPane;
 
+import com.editora.build.BuildTool;
 import com.editora.config.Breakpoint;
+import com.editora.config.MemberBreakpoint;
+import com.editora.config.RunCompound;
 import com.editora.config.RunConfiguration;
 import com.editora.config.Settings;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapModels;
+import com.editora.dap.ExceptionFilterCatalog;
+import com.editora.dap.ExitCodeWrappers;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.debug.BreakpointManager;
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
 import com.editora.run.BuildBeforeLaunch;
 import com.editora.run.StackTraceLinks;
 import com.editora.testkit.Await;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticSeverity;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.debug.BreakpointNotVerifiedReason;
+import org.eclipse.lsp4j.debug.SetBreakpointsArguments;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -76,11 +107,11 @@ class DebugCoordinatorCommandsFxTest {
     private DebugCoordinator debug;
     private FakeDebugAdapter adapter;
     private List<FakeLanguageServer> fakes;
-    private final Map<String, Object> replies = new java.util.concurrent.ConcurrentHashMap<>();
-    private final List<String> commands = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final Map<String, Object> replies = new ConcurrentHashMap<>();
+    private final List<String> commands = new CopyOnWriteArrayList<>();
     private final Map<String, List<Breakpoint>> store = new LinkedHashMap<>();
     /** The project's method breakpoints and field watchpoints, as the Ops keeps them. */
-    private final List<com.editora.config.MemberBreakpoint> members = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<MemberBreakpoint> members = new CopyOnWriteArrayList<>();
 
     private final List<String> edited = new ArrayList<>();
     private final List<String> stored = new ArrayList<>();
@@ -89,7 +120,7 @@ class DebugCoordinatorCommandsFxTest {
     private volatile String promptInitial;
     private int settingsSaves;
     private OverlayHost overlay;
-    private javafx.scene.layout.StackPane sceneRoot;
+    private StackPane sceneRoot;
     private int saves;
     /** The files Debug saved, in order. */
     private final List<Path> savedFiles = new ArrayList<>();
@@ -148,14 +179,14 @@ class DebugCoordinatorCommandsFxTest {
     private volatile boolean refuseTrust;
 
     /** Which tool's gate was asked, from which folder ({@code lein@proj}). */
-    private final List<String> trustAsked = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final List<String> trustAsked = new CopyOnWriteArrayList<>();
 
     /** Saves held back, answered when the test says (null: answered at once, as before). */
     private List<Runnable> heldSaves;
 
     private final class Ops implements DebugCoordinator.Ops {
         @Override
-        public void saveThen(EditorBuffer buffer, java.util.function.Consumer<Boolean> then) {
+        public void saveThen(EditorBuffer buffer, Consumer<Boolean> then) {
             if (heldSaves != null) {
                 heldSaves.add(() -> then.accept(saveBuffer(buffer)));
             } else {
@@ -164,7 +195,7 @@ class DebugCoordinatorCommandsFxTest {
         }
 
         @Override
-        public List<String> buildExecutable(com.editora.build.BuildTool tool, Path root) {
+        public List<String> buildExecutable(BuildTool tool, Path root) {
             trustAsked.add(tool.id() + "@" + root.getFileName());
             if (refuseTrust) {
                 return null; // the user declined the tasks tree's workspace-trust prompt
@@ -263,12 +294,12 @@ class DebugCoordinatorCommandsFxTest {
         }
 
         @Override
-        public List<com.editora.config.MemberBreakpoint> memberBreakpoints() {
+        public List<MemberBreakpoint> memberBreakpoints() {
             return List.copyOf(members);
         }
 
         @Override
-        public void persistMemberBreakpoints(List<com.editora.config.MemberBreakpoint> breakpoints) {
+        public void persistMemberBreakpoints(List<MemberBreakpoint> breakpoints) {
             members.clear();
             members.addAll(breakpoints);
         }
@@ -297,8 +328,8 @@ class DebugCoordinatorCommandsFxTest {
         lspManager.configure(true, Map.of("java", "jdtls"));
         dap = new DapManager(lspManager);
         FxTestSupport.runOnFx(() -> {
-            sceneRoot = new javafx.scene.layout.StackPane();
-            new javafx.scene.Scene(sceneRoot, 900, 600);
+            sceneRoot = new StackPane();
+            new Scene(sceneRoot, 900, 600);
             overlay = new OverlayHost();
             overlay.install(sceneRoot);
             host = new Host();
@@ -326,7 +357,7 @@ class DebugCoordinatorCommandsFxTest {
         adapter.close();
     }
 
-    // --- a Map card's gutter (Map gaps round 3, item 1) ------------------------------------------------------
+    // --- a Map card's gutter ------------------------------------------------------
 
     @Test
     void aMapCardsGutterShowsAndTogglesBreakpointsInATabOrInTheStore() throws Exception {
@@ -350,8 +381,8 @@ class DebugCoordinatorCommandsFxTest {
             assertEquals(List.of(2), set.stream().map(Breakpoint::line).toList());
             assertEquals("  int a = 1;", set.getFirst().lineText());
             assertTrue(stored.contains(key));
-            Map<Integer, com.editora.ui.MapCardGutter.Breakpoint> marks = debug.mapFollow.cardBreakpoints(closed);
-            assertEquals(java.util.Set.of(2), marks.keySet());
+            Map<Integer, MapCardGutter.Breakpoint> marks = debug.mapFollow.cardBreakpoints(closed);
+            assertEquals(Set.of(2), marks.keySet());
             assertNull(marks.get(2).classes(), "a plain breakpoint");
 
             debug.mapFollow.toggleCardBreakpoint(closed, 1, text);
@@ -384,9 +415,7 @@ class DebugCoordinatorCommandsFxTest {
             // A file with a tab: through the tab, as its gutter would.
             debug.mapFollow.toggleCardBreakpoint(openFile, 2, SOURCE);
             assertTrue(open.getBreakpointManager().isBreakpoint(2));
-            assertEquals(
-                    java.util.Set.of(2),
-                    debug.mapFollow.cardBreakpoints(openFile).keySet());
+            assertEquals(Set.of(2), debug.mapFollow.cardBreakpoints(openFile).keySet());
             debug.mapFollow.toggleCardBreakpoint(openFile, 2, SOURCE);
             assertFalse(open.getBreakpointManager().isBreakpoint(2));
 
@@ -439,7 +468,7 @@ class DebugCoordinatorCommandsFxTest {
 
     /** Whether {@code message} is the {@code key} message around a file name. */
     private static boolean framed(String message, String key) {
-        String[] parts = com.editora.i18n.Messages.tr(key, "\u0001").split("\u0001", -1);
+        String[] parts = Messages.tr(key, "\u0001").split("\u0001", -1);
         if (message.length() <= parts[0].length() + parts[1].length()
                 || !message.startsWith(parts[0])
                 || !message.endsWith(parts[1])) {
@@ -609,7 +638,7 @@ class DebugCoordinatorCommandsFxTest {
                 "");
     }
 
-    // --- the launch fix pass (review A2, A12, A14, A16, B3, D1) -------------------------------------------
+    // --- the launch fix pass -------------------------------------------
 
     /** jdtls's answers to {@code java/buildWorkspace}: publishes {@code errors} for {@code file}, then {@code status}. */
     private void buildAnswers(Path file, int status, String... errors) {
@@ -619,20 +648,16 @@ class DebugCoordinatorCommandsFxTest {
                 if (!"java/buildWorkspace".equals(raw.method())) {
                     return null;
                 }
-                List<org.eclipse.lsp4j.Diagnostic> list = new ArrayList<>();
+                List<Diagnostic> list = new ArrayList<>();
                 for (String message : errors) {
-                    var d = new org.eclipse.lsp4j.Diagnostic(
-                            new org.eclipse.lsp4j.Range(
-                                    new org.eclipse.lsp4j.Position(2, 4), new org.eclipse.lsp4j.Position(2, 9)),
-                            message);
-                    d.setSeverity(org.eclipse.lsp4j.DiagnosticSeverity.Error);
+                    var d = new Diagnostic(new Range(new Position(2, 4), new Position(2, 9)), message);
+                    d.setSeverity(DiagnosticSeverity.Error);
                     list.add(d);
                 }
                 LspTestHooks.publishDiagnostics(
                         lspManager,
                         project.resolve("src/main/java/demo/Args.java"),
-                        new org.eclipse.lsp4j.PublishDiagnosticsParams(
-                                file.toUri().toString(), list));
+                        new PublishDiagnosticsParams(file.toUri().toString(), list));
                 return status;
             };
         }
@@ -689,10 +714,9 @@ class DebugCoordinatorCommandsFxTest {
         mainClasses("demo.Args");
         adapter.memberBreakpoints = true;
         promptAnswer = "demo.Args#run";
-        FxTestSupport.runOnFx(
-                () -> debug.memberBreakpoints().promptByName(com.editora.config.MemberBreakpoint.Kind.METHOD, ""));
+        FxTestSupport.runOnFx(() -> debug.memberBreakpoints().promptByName(MemberBreakpoint.Kind.METHOD, ""));
         awaitStatus(tr("status.debug.methodBreakpointAdded", "Args.run()"));
-        assertEquals(List.of(com.editora.config.MemberBreakpoint.method("demo.Args", "run")), members);
+        assertEquals(List.of(MemberBreakpoint.method("demo.Args", "run")), members);
 
         FakeDebugAdapter.Session session = launch();
         assertEquals(List.of("demo.Args#run"), awaitNth(session.functionBreakpoints, 1), "sent at the start");
@@ -712,8 +736,7 @@ class DebugCoordinatorCommandsFxTest {
         assertEquals(List.of("demo.Args#count/WRITE"), awaitNth(session.dataBreakpoints, 4));
 
         FxTestSupport.runOnFx(() -> debug.memberBreakpoints()
-                .replace(com.editora.config.MemberBreakpoint.method("demo.Args", "run")
-                        .withEnabled(false)));
+                .replace(MemberBreakpoint.method("demo.Args", "run").withEnabled(false)));
         assertEquals(List.of(), awaitNth(session.functionBreakpoints, 5), "a disabled one is not sent");
         assertEquals(2, members.size(), "but kept");
 
@@ -733,9 +756,8 @@ class DebugCoordinatorCommandsFxTest {
     void stopDuringTheBuildBeforeALaunchLaunchesNothing() throws Exception {
         open("src/main/java/demo/Args.java");
         mainClasses("demo.Args");
-        java.util.concurrent.CountDownLatch built = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicReference<Runnable> stopNow =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        CountDownLatch built = new CountDownLatch(1);
+        AtomicReference<Runnable> stopNow = new AtomicReference<>();
         for (FakeLanguageServer fake : fakes) {
             fake.rawHandler = raw -> {
                 stopNow.get().run(); // the user presses Stop while jdtls is still building
@@ -756,7 +778,7 @@ class DebugCoordinatorCommandsFxTest {
         assertFalse(FxTestSupport.callOnFx(debug::sessionLive));
     }
 
-    /** Debug ▶ on a class with a saved configuration debugs that configuration, as Run ▶ runs it (review D1). */
+    /** Debug ▶ on a class with a saved configuration debugs that configuration, as Run ▶ runs it. */
     @Test
     void debugOnAFileUsesTheRunConfigurationOfItsClass() throws Exception {
         open("src/main/java/demo/Args.java");
@@ -778,10 +800,10 @@ class DebugCoordinatorCommandsFxTest {
                 ((Map<?, ?>) session.launchArgs.get("env"))
                         .entrySet().stream()
                                 .filter(e -> e.getKey().equals("GREETING"))
-                                .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+                                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
     }
 
-    /** Restart reads the configuration again: an edit made since the first launch applies (review A14). */
+    /** Restart reads the configuration again: an edit made since the first launch applies. */
     @Test
     void restartUsesTheConfigurationAsItIsNow() throws Exception {
         open("src/main/java/demo/Args.java");
@@ -813,8 +835,8 @@ class DebugCoordinatorCommandsFxTest {
         mainClasses("demo.Args");
         configs.add(config("Server", "java", "demo.Args", ""));
         configs.add(config("Client", "java", "demo.Args", ""));
-        FxTestSupport.runOnFx(() -> debug.launchJson.debugRunCompound(
-                new com.editora.config.RunCompound("Both", List.of("Server", "Client"), true)));
+        FxTestSupport.runOnFx(
+                () -> debug.launchJson.debugRunCompound(new RunCompound("Both", List.of("Server", "Client"), true)));
         FakeDebugAdapter.Session server = session("launch");
         FakeDebugAdapter.Session client = session("launch");
         assertEquals(2, FxTestSupport.callOnFx(() -> debug.sessions().size()), "a session each");
@@ -826,8 +848,8 @@ class DebugCoordinatorCommandsFxTest {
         assertTrue(server.disconnected.await(10, TimeUnit.SECONDS));
         assertTrue(client.disconnected.await(10, TimeUnit.SECONDS), "and the client stops with it");
 
-        FxTestSupport.runOnFx(() -> debug.launchJson.debugRunCompound(
-                new com.editora.config.RunCompound("Missing", List.of("Server", "Gone"), false)));
+        FxTestSupport.runOnFx(
+                () -> debug.launchJson.debugRunCompound(new RunCompound("Missing", List.of("Server", "Gone"), false)));
         assertEquals(
                 tr("status.debug.compoundMissing", "Missing", "Gone"),
                 statuses().getLast(),
@@ -846,8 +868,8 @@ class DebugCoordinatorCommandsFxTest {
         configs.add(config("Client", "java", "demo.Args", ""));
         List<Runnable> held = new ArrayList<>();
         DebugPlanning.planner = (name, task) -> held.add(task); // read later, as the planner thread does
-        FxTestSupport.runOnFx(() -> debug.launchJson.debugRunCompound(
-                new com.editora.config.RunCompound("Both", List.of("Server", "Client"), true)));
+        FxTestSupport.runOnFx(
+                () -> debug.launchJson.debugRunCompound(new RunCompound("Both", List.of("Server", "Client"), true)));
         DebugPlanning.planner = (name, task) -> task.run();
         FxTestSupport.runOnFx(() -> {
             while (!held.isEmpty()) {
@@ -858,7 +880,7 @@ class DebugCoordinatorCommandsFxTest {
         session("launch");
         List<DebugSession> both = FxTestSupport.callOnFx(() -> debug.sessions().all());
         assertEquals(2, both.size());
-        OnFx.holdsWithin(() -> both.stream().allMatch(x -> x.dap.isActive()), java.time.Duration.ofSeconds(10));
+        OnFx.holdsWithin(() -> both.stream().allMatch(x -> x.dap.isActive()), Duration.ofSeconds(10));
         assertTrue(
                 FxTestSupport.callOnFx(() -> both.stream().allMatch(x -> x.dap.isActive())),
                 "both sessions run a program of their own");
@@ -877,8 +899,8 @@ class DebugCoordinatorCommandsFxTest {
         configs.add(config("Server", "java", "demo.Args", ""));
         configs.add(config("Client", "java", "demo.Args", ""));
         heldSaves = new ArrayList<>();
-        FxTestSupport.runOnFx(() -> debug.launchJson.debugRunCompound(
-                new com.editora.config.RunCompound("Both", List.of("Server", "Client"), true)));
+        FxTestSupport.runOnFx(
+                () -> debug.launchJson.debugRunCompound(new RunCompound("Both", List.of("Server", "Client"), true)));
         List<Runnable> saves = heldSaves;
         heldSaves = null;
         FxTestSupport.runOnFx(() -> saves.forEach(Runnable::run));
@@ -887,7 +909,7 @@ class DebugCoordinatorCommandsFxTest {
         List<DebugSession> both = FxTestSupport.callOnFx(() -> debug.sessions().all());
         assertEquals(2, both.size());
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(() -> allActive(both), java.time.Duration.ofSeconds(10)),
+                Await.holdsWithin(() -> allActive(both), Duration.ofSeconds(10)),
                 "both sessions run a program of their own");
     }
 
@@ -925,7 +947,7 @@ class DebugCoordinatorCommandsFxTest {
         session("launch");
     }
 
-    /** The other unsaved Java files of the project are saved before a launch; other files are not (review B3). */
+    /** The other unsaved Java files of the project are saved before a launch; other files are not. */
     @Test
     void unsavedJavaFilesOfTheProjectAreSavedBeforeDebug() throws Exception {
         EditorBuffer helper =
@@ -969,7 +991,7 @@ class DebugCoordinatorCommandsFxTest {
 
     /**
      * A plain-folder project window: a file's program runs in the project root, and Debug Main Class works
-     * there too — both used to be Maven/Gradle only (review A16).
+     * there too — both used to be Maven/Gradle only.
      */
     @Test
     void aPlainFolderProjectRunsInItsRootAndHasMainClasses() throws Exception {
@@ -1041,16 +1063,14 @@ class DebugCoordinatorCommandsFxTest {
                 if (!"java/buildWorkspace".equals(raw.method())) {
                     return null;
                 }
-                var d = new org.eclipse.lsp4j.Diagnostic(
-                        new org.eclipse.lsp4j.Range(
-                                new org.eclipse.lsp4j.Position(0, 0), new org.eclipse.lsp4j.Position(0, 7)),
+                var d = new Diagnostic(
+                        new Range(new Position(0, 0), new Position(0, 7)),
                         "The declared package \"com.acme.util\" does not match the expected package \"\"");
-                d.setSeverity(org.eclipse.lsp4j.DiagnosticSeverity.Error);
+                d.setSeverity(DiagnosticSeverity.Error);
                 LspTestHooks.publishDiagnostics(
                         lspManager,
                         main,
-                        new org.eclipse.lsp4j.PublishDiagnosticsParams(
-                                util.toUri().toString(), List.of(d)));
+                        new PublishDiagnosticsParams(util.toUri().toString(), List.of(d)));
                 return 2;
             };
         }
@@ -1079,7 +1099,7 @@ class DebugCoordinatorCommandsFxTest {
         FxTestSupport.drainFx();
         CodeArea console = FxTestSupport.field(debug.panel(), "console");
         assertTrue(FxTestSupport.callOnFx(console::getText).contains("Util.java:3: error"), "javac's own report");
-        javafx.scene.control.Label header = FxTestSupport.field(debug.panel(), "status");
+        Label header = FxTestSupport.field(debug.panel(), "status");
         assertEquals(tr("debugpanel.state.buildFailed"), FxTestSupport.callOnFx(header::getText));
         assertEquals(1, adapter.sessionCount(), "nothing was launched the second time");
     }
@@ -1100,7 +1120,7 @@ class DebugCoordinatorCommandsFxTest {
         Path ran = loose.resolve("gradle-ran.txt");
         buildCommand = List.of("/bin/sh", "-c", "printf '%s' \"$*\" > '" + ran + "'", "gradle");
         FxTestSupport.runOnFx(() -> host.settings.setBuildBeforeRun(true));
-        List<Boolean> gradleFirst = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<Boolean> gradleFirst = new CopyOnWriteArrayList<>();
         for (FakeLanguageServer fake : fakes) {
             fake.executeCommandHandler = params -> {
                 commands.add(params.getCommand());
@@ -1133,13 +1153,13 @@ class DebugCoordinatorCommandsFxTest {
 
     /**
      * Debug Test / Debug via Build attach to a JVM their run started: Stop used to detach only, and the test or
-     * app ran on (review A4). Every JVM of the run is attached in turn — several surefire forks each wait
-     * suspended on a port of their own (review D11).
+     * app ran on. Every JVM of the run is attached in turn — several surefire forks each wait
+     * suspended on a port of their own.
      */
     @Test
     void anAttachedTestRunIsStoppedWithItsSessionAndItsOtherJvmsAreAttachedInTurn() throws Exception {
         Path test = open("src/main/java/demo/Args.java");
-        List<String> owner = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> owner = new CopyOnWriteArrayList<>();
         FxTestSupport.runOnFx(() -> debug.attach.attachToPort(test, "localhost", 41001, () -> owner.add("stopped")));
         FakeDebugAdapter.Session first = session("attach");
         awaitState("debug.state.running");
@@ -1159,7 +1179,7 @@ class DebugCoordinatorCommandsFxTest {
         assertEquals(List.of("stopped"), owner, "Stop ends the run that owns the JVM, once");
     }
 
-    /** Each missing piece of Java debugging says what to do about it (review A7). */
+    /** Each missing piece of Java debugging says what to do about it. */
     @Test
     void unavailableJavaDebuggingSaysWhichPieceIsMissing() throws Exception {
         open("src/main/java/demo/Args.java");
@@ -1239,7 +1259,7 @@ class DebugCoordinatorCommandsFxTest {
         FxTestSupport.runOnFx(() -> debug.debugStart()); // same file, running: nothing to continue or replace
         assertEquals(List.of(tr("status.debug.alreadyRunning", "Args.java")), statuses(), "and it says so");
         Path other = open("src/main/java/demo/Other.java");
-        List<String> asked = new java.util.ArrayList<>();
+        List<String> asked = new ArrayList<>();
         debug.fileLaunch.confirmRetarget = question -> {
             asked.add(question);
             return false; // "Cancel": a running program is not ended by a key pressed in another tab
@@ -1351,14 +1371,14 @@ class DebugCoordinatorCommandsFxTest {
         // With an address remembered, Attach offers it first and "Another address…" last.
         promptAnswer = "localhost:5006";
         FxTestSupport.runOnFx(() -> debug.attach.debugAttach());
-        answerPicker(1, javafx.scene.input.KeyCode.ENTER);
+        answerPicker(1, KeyCode.ENTER);
         assertEquals(
                 "5006", String.valueOf(session("attach").launchArgs.get("port")).replace(".0", ""));
         awaitState("debug.state.running");
         assertEquals(List.of("localhost:5006", "build.example.test:8000"), attachTargets, "most recent first");
 
         FxTestSupport.runOnFx(() -> debug.attach.debugAttach());
-        answerPicker(1, javafx.scene.input.KeyCode.ENTER); // the earlier one
+        answerPicker(1, KeyCode.ENTER); // the earlier one
         assertEquals("build.example.test", session("attach").launchArgs.get("hostName"));
         assertEquals(List.of("build.example.test:8000", "localhost:5006"), attachTargets);
         assertEquals(file, FxTestSupport.callOnFx(dap::debugFile));
@@ -1732,7 +1752,7 @@ class DebugCoordinatorCommandsFxTest {
         mainClasses("demo.Args");
         FakeDebugAdapter.Session session = launch();
         assertEquals(0, session.exceptionBreakpoints.size(), "java-debug has none on by default");
-        var uncaught = new com.editora.dap.DapModels.ExceptionFilterOption("uncaught", "Uncaught Exceptions", false);
+        var uncaught = new DapModels.ExceptionFilterOption("uncaught", "Uncaught Exceptions", false);
         assertEquals("    Uncaught Exceptions", FxTestSupport.callOnFx(() -> debug.exceptionRow("java", uncaught)));
 
         FxTestSupport.runOnFx(() -> debug.toggleExceptionFilter("java", "uncaught"));
@@ -1753,7 +1773,7 @@ class DebugCoordinatorCommandsFxTest {
 
     @Test
     void theExceptionFilterOrderIsTheAdapters() {
-        var options = com.editora.dap.ExceptionFilterCatalog.known("python");
+        var options = ExceptionFilterCatalog.known("python");
         assertEquals(List.of("uncaught"), DebugCoordinator.toggledFilter(List.of(), "uncaught", options));
         assertEquals(
                 List.of("raised", "uncaught"), DebugCoordinator.toggledFilter(List.of("uncaught"), "raised", options));
@@ -1810,24 +1830,21 @@ class DebugCoordinatorCommandsFxTest {
     /** The rows of the picker on screen, as shown. */
     private List<String> pickerRows() throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            javafx.scene.Node card = sceneRoot.lookup(".command-palette");
+            Node card = sceneRoot.lookup(".command-palette");
             assertTrue(card != null, "a picker is showing");
-            javafx.scene.control.ListView<?> list = (javafx.scene.control.ListView<?>) card.lookup(".list-view");
+            ListView<?> list = (ListView<?>) card.lookup(".list-view");
             return list.getItems().stream().map(String::valueOf).toList();
         });
     }
 
     /** Highlights row {@code index} of the picker and presses {@code key} in its field. */
-    private void answerPicker(int index, javafx.scene.input.KeyCode key) throws Exception {
+    private void answerPicker(int index, KeyCode key) throws Exception {
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.Node card = sceneRoot.lookup(".command-palette");
+            Node card = sceneRoot.lookup(".command-palette");
             assertTrue(card != null, "a picker is showing");
-            ((javafx.scene.control.ListView<?>) card.lookup(".list-view"))
-                    .getSelectionModel()
-                    .select(index);
+            ((ListView<?>) card.lookup(".list-view")).getSelectionModel().select(index);
             card.lookup(".text-field")
-                    .fireEvent(new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", key, false, false, false, false));
+                    .fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", key, false, false, false, false));
         });
         FxTestSupport.drainFx();
     }
@@ -1836,7 +1853,7 @@ class DebugCoordinatorCommandsFxTest {
     void severalMainClassesAreOfferedAndTheChosenOneIsDebugged() throws Exception {
         open("src/main/java/demo/Helper.java");
         mainClasses("demo.Args", "demo.Other");
-        java.util.concurrent.CountDownLatch listed = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch listed = new CountDownLatch(1);
         FxTestSupport.runOnFx(() -> {
             debug.javaLaunch.debugMainClass();
             dap.resolveMainClasses(active.getPath(), options -> listed.countDown()); // answered after the first
@@ -1845,7 +1862,7 @@ class DebugCoordinatorCommandsFxTest {
         FxTestSupport.drainFx();
 
         assertEquals(2, pickerRows().size());
-        answerPicker(1, javafx.scene.input.KeyCode.ENTER);
+        answerPicker(1, KeyCode.ENTER);
 
         assertEquals("demo.Other", session("launch").launchArgs.get("mainClass"));
         assertEquals(List.of(), statuses());
@@ -1876,7 +1893,7 @@ class DebugCoordinatorCommandsFxTest {
                         "powershell"),
                 pickerRows());
         promptAnswer = "  " + python + " ";
-        answerPicker(1, javafx.scene.input.KeyCode.ENTER);
+        answerPicker(1, KeyCode.ENTER);
 
         assertEquals("python3", promptInitial, "the prompt starts from the current value");
         assertEquals(python, host.settings.getPythonDebugCommand(), "trimmed, and stored for Python only");
@@ -1888,20 +1905,20 @@ class DebugCoordinatorCommandsFxTest {
         String plugin = project.resolve("no-plugin-here").toString();
         promptAnswer = plugin;
         FxTestSupport.runOnFx(() -> debug.chooseAdapterPath());
-        answerPicker(0, javafx.scene.input.KeyCode.ENTER);
+        answerPicker(0, KeyCode.ENTER);
         assertEquals(plugin, host.settings.getJavaDebugPluginPath());
         assertEquals(List.of(tr("status.settingChanged", "Java", plugin)), statuses());
 
         clearLog();
         promptAnswer = "/opt/js-debug";
         FxTestSupport.runOnFx(() -> debug.chooseAdapterPath());
-        answerPicker(2, javafx.scene.input.KeyCode.ENTER);
+        answerPicker(2, KeyCode.ENTER);
         assertEquals("/opt/js-debug", host.settings.getJsDebugPath());
         assertEquals(List.of(tr("status.settingChanged", "JavaScript", "/opt/js-debug")), statuses());
 
         clearLog();
         FxTestSupport.runOnFx(() -> debug.chooseAdapterPath());
-        answerPicker(1, javafx.scene.input.KeyCode.ESCAPE);
+        answerPicker(1, KeyCode.ESCAPE);
         assertEquals(List.of(), statuses(), "a dismissed picker changes nothing");
         assertEquals(python, host.settings.getPythonDebugCommand());
         assertEquals(3, settingsSaves);
@@ -1932,14 +1949,14 @@ class DebugCoordinatorCommandsFxTest {
                         "elixir",
                         "powershell"),
                 pickerRows());
-        answerPicker(0, javafx.scene.input.KeyCode.ENTER);
+        answerPicker(0, KeyCode.ENTER);
         assertTrue(host.settings.isPythonDebugEnabled());
         assertEquals(javascript, host.settings.isJsDebugEnabled(), "the other adapter is left as it was");
         assertEquals(List.of(tr("status.settingToggled", "Python", tr("common.on"))), statuses());
 
         clearLog();
         FxTestSupport.runOnFx(() -> debug.chooseAdapterToggle());
-        answerPicker(0, javafx.scene.input.KeyCode.ENTER);
+        answerPicker(0, KeyCode.ENTER);
         assertFalse(host.settings.isPythonDebugEnabled());
         assertEquals(List.of(tr("status.settingToggled", "Python", tr("common.off"))), statuses());
         assertEquals(2, settingsSaves);
@@ -1947,7 +1964,7 @@ class DebugCoordinatorCommandsFxTest {
 
         clearLog();
         FxTestSupport.runOnFx(() -> debug.chooseAdapterToggle());
-        answerPicker(0, javafx.scene.input.KeyCode.ESCAPE);
+        answerPicker(0, KeyCode.ESCAPE);
         assertEquals(List.of(), statuses(), "a dismissed picker toggles nothing");
         assertEquals(2, settingsSaves);
     }
@@ -2022,7 +2039,7 @@ class DebugCoordinatorCommandsFxTest {
                         .toList()),
                 "the temporary breakpoint is gone, the ordinary one is not");
         await("the breakpoints re-sent", () -> session.breakpoints.size() > sent);
-        org.eclipse.lsp4j.debug.SetBreakpointsArguments last = session.breakpoints.get(session.breakpoints.size() - 1);
+        SetBreakpointsArguments last = session.breakpoints.get(session.breakpoints.size() - 1);
         assertEquals(1, last.getBreakpoints().length, "the live session no longer has it");
         assertEquals(3, last.getBreakpoints()[0].getLine());
 
@@ -2051,7 +2068,7 @@ class DebugCoordinatorCommandsFxTest {
         FakeDebugAdapter.Session session = launch();
         session.awaitRequests("setBreakpoints", 2);
 
-        Map<String, Integer> armed = new java.util.HashMap<>();
+        Map<String, Integer> armed = new HashMap<>();
         for (var request : session.breakpoints) {
             armed.put(request.getSource().getPath(), request.getBreakpoints()[0].getLine());
         }
@@ -2083,7 +2100,7 @@ class DebugCoordinatorCommandsFxTest {
     private EditorBuffer compact(Path file, String source) throws Exception {
         Files.createDirectories(file.getParent());
         Files.writeString(file, source);
-        java.util.concurrent.CountDownLatch scanned = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch scanned = new CountDownLatch(1);
         EditorBuffer b = FxTestSupport.callOnFx(() -> {
             EditorBuffer made = new EditorBuffer();
             made.setOnRunnableChanged(scanned::countDown);
@@ -2113,9 +2130,9 @@ class DebugCoordinatorCommandsFxTest {
     void aCompactSourceIsCompiledWithTheSelectedJdkAndDebuggedAsTheClassNamedAfterIt() throws Exception {
         Path jdk = loose.resolve("jdk");
         Path javac = Files.createDirectories(jdk.resolve("bin")).resolve("javac");
-        Files.writeString(jdk.resolve("bin").resolve("java"), ""); // a JDK that exists (review 3, A206)
+        Files.writeString(jdk.resolve("bin").resolve("java"), ""); // a JDK that exists
         Files.writeString(javac, "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + loose.resolve("javac-args.txt") + "'\n");
-        Files.setPosixFilePermissions(javac, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+        Files.setPosixFilePermissions(javac, PosixFilePermissions.fromString("rwxr-xr-x"));
         host.settings.setMavenJdkHome(jdk.toString());
         Path file = loose.resolve("Hello.java");
         compact(file, "void main() {\n    IO.println(\"hi\");\n}\n");
@@ -2130,7 +2147,7 @@ class DebugCoordinatorCommandsFxTest {
         assertEquals("Hello", session.launchArgs.get("mainClass"));
         assertEquals(
                 jdk.resolve("bin").resolve("java").toString(),
-                com.editora.dap.ExitCodeWrappers.wrappedJava(session.launchArgs.get("javaExec")));
+                ExitCodeWrappers.wrappedJava(session.launchArgs.get("javaExec")));
         List<String> args = Files.readAllLines(loose.resolve("javac-args.txt"));
         assertEquals(file.toString(), args.get(args.size() - 1));
         assertEquals("-g", args.get(0));
@@ -2158,7 +2175,7 @@ class DebugCoordinatorCommandsFxTest {
             Integer id, boolean verified, int line1, String message, boolean failed) {
         org.eclipse.lsp4j.debug.Breakpoint b = FakeDebugAdapter.Session.breakpoint(id, verified, line1, message);
         if (failed) {
-            b.setReason(org.eclipse.lsp4j.debug.BreakpointNotVerifiedReason.FAILED);
+            b.setReason(BreakpointNotVerifiedReason.FAILED);
         }
         return b;
     }
@@ -2205,7 +2222,7 @@ class DebugCoordinatorCommandsFxTest {
                     "the same rejection is not repeated for every answer: " + log);
         }
         assertEquals(
-                com.editora.editor.debug.BreakpointManager.LiveState.VERIFIED,
+                BreakpointManager.LiveState.VERIFIED,
                 FxTestSupport.callOnFx(() -> b.getBreakpointManager().live(4).state()));
     }
 
@@ -2237,7 +2254,7 @@ class DebugCoordinatorCommandsFxTest {
         session.userNotification("WARNING", "Cannot format the log message 'b is {b +}'");
         awaitStatus(tr("status.debug.error", "Cannot format the log message 'b is {b +}'"));
 
-        List<com.editora.editor.debug.BreakpointManager.LiveState> states = FxTestSupport.callOnFx(() -> List.of(
+        List<BreakpointManager.LiveState> states = FxTestSupport.callOnFx(() -> List.of(
                 b.getBreakpointManager().live(2).state(),
                 b.getBreakpointManager().live(3).state(),
                 b.getBreakpointManager().live(4).state()));
@@ -2262,8 +2279,7 @@ class DebugCoordinatorCommandsFxTest {
         session.stop(7, "pause");
         awaitState("debug.state.suspended");
         awaitStatus(tr("status.debug.stoppedWithoutSource", "Unsafe.park"));
-        javafx.scene.control.ListView<com.editora.dap.DapModels.StackFrameInfo> stack =
-                FxTestSupport.field(debug.panel(), "stack");
+        ListView<DapModels.StackFrameInfo> stack = FxTestSupport.field(debug.panel(), "stack");
         assertEquals(2, FxTestSupport.callOnFx(() -> stack.getSelectionModel().getSelectedIndex()));
 
         // Picking a library frame says there is nothing to show, instead of failing to open a tab.
@@ -2279,8 +2295,7 @@ class DebugCoordinatorCommandsFxTest {
         FakeDebugAdapter.Session session = launch();
         session.runningThreads.add(9);
         stopAt(session, file, 3);
-        javafx.scene.control.ComboBox<com.editora.dap.DapModels.ThreadInfo> threads =
-                FxTestSupport.field(debug.panel(), "threads");
+        ComboBox<DapModels.ThreadInfo> threads = FxTestSupport.field(debug.panel(), "threads");
         await("both threads to be listed", () -> threads.getItems().size() == 2);
         assertEquals(7, FxTestSupport.callOnFx(() -> threads.getValue().id()));
 
@@ -2456,7 +2471,7 @@ class DebugCoordinatorCommandsFxTest {
 
     @Test
     void stopWhileATestRunWaitsForItsJvmEndsThatRunInstead() throws Exception {
-        // Debug Test on Maven: the build runs, the fork is not listening yet, there is no session (review D1).
+        // Debug Test on Maven: the build runs, the fork is not listening yet, there is no session.
         List<String> ended = new ArrayList<>();
         FxTestSupport.runOnFx(() -> debug.setPendingAttach(() -> ended.add("build stopped")));
         assertTrue(FxTestSupport.callOnFx(debug::sessionLive), "the wait counts as live: the window stays");
@@ -2482,7 +2497,7 @@ class DebugCoordinatorCommandsFxTest {
         map.put(project.resolve("Open.java").toString(), List.of(at(2)));
 
         var armed = DebugCoordinator.closedFileBreakpoints(
-                map, java.util.Set.of(project.resolve("Open.java").toString()), p -> true, p -> null);
+                map, Set.of(project.resolve("Open.java").toString()), p -> true, p -> null);
 
         assertEquals(1, armed.size());
         assertEquals(closed, armed.get(0).file());
@@ -2492,13 +2507,13 @@ class DebugCoordinatorCommandsFxTest {
         assertEquals(List.of(), DebugCoordinator.closedFileBreakpoints(null, null, p -> true, p -> null));
         // A recording breakpoint in a closed file is sent recording, read or not.
         Map<String, List<Breakpoint>> recording = Map.of(closed.toString(), List.of(at(4).withRecording(true)));
-        assertTrue(DebugCoordinator.closedFileBreakpoints(recording, java.util.Set.of(), p -> true, p -> null)
+        assertTrue(DebugCoordinator.closedFileBreakpoints(recording, Set.of(), p -> true, p -> null)
                 .getFirst()
                 .breakpoints()
                 .getFirst()
                 .recording());
         assertTrue(DebugCoordinator.closedFileBreakpoints(
-                        recording, java.util.Set.of(), p -> true, p -> List.of("a", "b", "c", "d", "e", "f"))
+                        recording, Set.of(), p -> true, p -> List.of("a", "b", "c", "d", "e", "f"))
                 .getFirst()
                 .breakpoints()
                 .getFirst()

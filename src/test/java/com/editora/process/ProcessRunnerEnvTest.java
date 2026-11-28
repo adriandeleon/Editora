@@ -3,6 +3,7 @@ package com.editora.process;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -97,37 +98,36 @@ class ProcessRunnerEnvTest {
         Map<String, String> inherited = inherited();
         inherited.put("GIT_DIR", "/elsewhere/.git");
         inherited.put("GIT_WORK_TREE", "/elsewhere");
-        Map<String, String> overrides = new java.util.HashMap<>();
+        Map<String, String> overrides = new HashMap<>();
         overrides.put("GIT_DIR", null);
         overrides.put("GIT_WORK_TREE", null);
         overrides.put("GIT_NEVER_SET", null);
         overrides.put("GIT_PAGER", "cat");
         for (boolean userLocale : new boolean[] {true, false}) {
-            Map<String, String> env =
-                    ProcessRunner.childEnvironment(new java.util.HashMap<>(inherited), userLocale, overrides);
-            org.junit.jupiter.api.Assertions.assertFalse(env.containsKey("GIT_DIR"));
-            org.junit.jupiter.api.Assertions.assertFalse(env.containsKey("GIT_WORK_TREE"));
-            org.junit.jupiter.api.Assertions.assertFalse(env.containsKey("GIT_NEVER_SET"));
-            org.junit.jupiter.api.Assertions.assertEquals("cat", env.get("GIT_PAGER"));
+            Map<String, String> env = ProcessRunner.childEnvironment(new HashMap<>(inherited), userLocale, overrides);
+            Assertions.assertFalse(env.containsKey("GIT_DIR"));
+            Assertions.assertFalse(env.containsKey("GIT_WORK_TREE"));
+            Assertions.assertFalse(env.containsKey("GIT_NEVER_SET"));
+            Assertions.assertEquals("cat", env.get("GIT_PAGER"));
         }
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): the .NET SDK and PowerShell that Editora starts kept their usage telemetry
+     * Regression: the .NET SDK and PowerShell that Editora starts kept their usage telemetry
      * on. Every child is told to opt out, unless the user set the variable themselves.
      */
     @Test
     void launchedToolsAreToldToOptOutOfTelemetryUnlessTheUserChose() {
-        Map<String, String> env = new java.util.HashMap<>();
+        Map<String, String> env = new HashMap<>();
         ProcessRunner.applyUserEnv(env);
         assertEquals("1", env.get("DOTNET_CLI_TELEMETRY_OPTOUT"));
         assertEquals("1", env.get("POWERSHELL_TELEMETRY_OPTOUT"));
 
-        Map<String, String> standard = new java.util.HashMap<>();
+        Map<String, String> standard = new HashMap<>();
         ProcessRunner.applyStandardEnv(standard);
         assertEquals("1", standard.get("DOTNET_CLI_TELEMETRY_OPTOUT"), "the C-locale path too");
 
-        Map<String, String> chose = new java.util.HashMap<>(Map.of("DOTNET_CLI_TELEMETRY_OPTOUT", "0"));
+        Map<String, String> chose = new HashMap<>(Map.of("DOTNET_CLI_TELEMETRY_OPTOUT", "0"));
         ProcessRunner.applyUserEnv(chose);
         assertEquals("0", chose.get("DOTNET_CLI_TELEMETRY_OPTOUT"), "the user's own value stands");
     }

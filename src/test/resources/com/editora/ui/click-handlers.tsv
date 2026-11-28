@@ -115,6 +115,7 @@ com/editora/ui/ProjectMapTrailNote.java	top	addEventHandler	drags a trail note; 
 com/editora/ui/ProjectMapTrails.java	title	setOnMouseClicked	the trail bar title brings back a closed stop; projectMap.trailShowStop does it from the keyboard
 com/editora/ui/ProjectPanel.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
 com/editora/ui/PrReviewPane.java	row	setOnMouseClicked	a file row: a click anywhere fires its Hyperlink, which is the Tab stop
+com/editora/ui/PrReviewPane.java	box	addEventHandler	the file row's Viewed check box: its click is consumed so it does not also open the file; the box is its own Tab stop and toggles with Space
 com/editora/ui/QuickOpen.java	this	setOnMouseClicked	a cell or row of a list, tree or table (a Control): Enter on the selected row does what the click does
 com/editora/ui/RecipientPicker.java	this	setOnMouseClicked	a cell or row of a list, tree or table (a Control): Enter on the selected row does what the click does
 com/editora/ui/ReferencesPanel.java	tree	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)

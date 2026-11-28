@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
@@ -154,8 +155,7 @@ public final class JavaLombok {
      * {@code -javaagent:…} after a {@code java} executable — unless it names a Lombok agent already or is a
      * command of another shape.
      */
-    static List<String> withAgent(
-            List<String> command, @Nullable Path jar, java.util.function.Predicate<String> isLauncher) {
+    static List<String> withAgent(List<String> command, @Nullable Path jar, Predicate<String> isLauncher) {
         if (jar == null
                 || command.isEmpty()
                 || command.stream().anyMatch(a -> a.contains("-javaagent:") && a.contains("lombok"))) {

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A banner's buttons keep their labels however long the message is (XML review 2 C5): the XML install banner's
+ * A banner's buttons keep their labels however long the message is: the XML install banner's
  * Install and Not now read "…" even in a 1700 px window, because the wrapping message took their room.
  */
 @Tag("fx")

@@ -1,6 +1,10 @@
 package com.editora.ui;
 
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+import javafx.stage.Window;
 
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
@@ -51,13 +55,13 @@ final class GitWindowGate {
      * stay the active one ({@link GitCoordinator#contextPath}). It looks at the scene because the engine is
      * not told which tab is selected; with split editors, any pane showing such a tab counts.
      */
-    static boolean showsGitView(javafx.stage.Window window) {
-        javafx.scene.Scene scene = window == null ? null : window.getScene();
+    static boolean showsGitView(Window window) {
+        Scene scene = window == null ? null : window.getScene();
         if (scene == null || scene.getRoot() == null) {
             return false;
         }
-        for (javafx.scene.Node node : scene.getRoot().lookupAll(".tab-pane")) {
-            if (node instanceof javafx.scene.control.TabPane pane) {
+        for (Node node : scene.getRoot().lookupAll(".tab-pane")) {
+            if (node instanceof TabPane pane) {
                 Tab selected = pane.getSelectionModel().getSelectedItem();
                 if (selected != null && localGitView(selected.getUserData())) {
                     return true;

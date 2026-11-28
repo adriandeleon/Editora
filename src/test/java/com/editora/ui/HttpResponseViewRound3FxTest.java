@@ -7,25 +7,31 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableView;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 import javafx.stage.Stage;
 
@@ -37,6 +43,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.http.HttpExchange;
 import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
+import com.editora.http.HttpTests;
 import com.editora.vfs.Vfs;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -91,7 +98,7 @@ class HttpResponseViewRound3FxTest {
     void setUp() throws Exception {
         keymapBefore = TextInputKeymap.sharedKeymap();
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -171,7 +178,7 @@ class HttpResponseViewRound3FxTest {
         Stage st = FxTestSupport.callOnFx(() -> {
             Stage s = new Stage();
             stages.add(s);
-            s.setScene(new Scene((javafx.scene.Parent) root, w, h));
+            s.setScene(new Scene((Parent) root, w, h));
             s.show();
             return s;
         });
@@ -179,8 +186,8 @@ class HttpResponseViewRound3FxTest {
         return st;
     }
 
-    private static void await(java.util.concurrent.Callable<Boolean> check) throws Exception {
-        FxTestSupport.awaitFxCondition(check, "the condition", java.time.Duration.ofSeconds(WAIT_SECONDS));
+    private static void await(Callable<Boolean> check) throws Exception {
+        FxTestSupport.awaitFxCondition(check, "the condition", Duration.ofSeconds(WAIT_SECONDS));
     }
 
     private String finished() throws InterruptedException {
@@ -228,7 +235,7 @@ class HttpResponseViewRound3FxTest {
     private static double rowHeight() throws Exception {
         return FxTestSupport.callOnFx(() -> {
             Text t = new Text("Xg");
-            t.setFont(javafx.scene.text.Font.font("monospace", 12));
+            t.setFont(Font.font("monospace", 12));
             return t.getLayoutBounds().getHeight();
         });
     }
@@ -329,7 +336,7 @@ class HttpResponseViewRound3FxTest {
         show(p, 700, 600);
         assertEquals(HttpResponseTab.BODY, FxTestSupport.callOnFx(p::selectedTabForTest), "warnings do not switch");
         HttpTabStrip strip = p.tabsForTest();
-        javafx.scene.control.ToggleButton body = strip.button(HttpResponseTab.BODY);
+        ToggleButton body = strip.button(HttpResponseTab.BODY);
         assertTrue(FxTestSupport.callOnFx(body::isFocusTraversable), "Tab reaches the selected tab");
         assertFalse(
                 FxTestSupport.callOnFx(
@@ -425,8 +432,7 @@ class HttpResponseViewRound3FxTest {
         for (int i = 1; i <= 11; i++) {
             eleven.add("{{u" + i + "}} was sent as empty text");
         }
-        com.editora.http.HttpTests tests = new com.editora.http.HttpTests(
-                List.of(new com.editora.http.HttpTests.Test("a", true, "")), List.of(), null);
+        HttpTests tests = new HttpTests(List.of(new HttpTests.Test("a", true, "")), List.of(), null);
         List<String[]> headers = List.<String[]>of(new String[] {"content-type", "application/json"});
         show(p, 900, 600);
         FxTestSupport.runOnFx(() -> p.getScene() // the app's widths: its tab padding and the compact strip's

@@ -1,6 +1,7 @@
 package com.editora.office;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,10 +10,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
+import javax.xml.parsers.DocumentBuilderFactory;
 
+import org.apache.poi.openxml4j.opc.PackagingURIHelper;
 import org.apache.poi.xwpf.usermodel.ParagraphAlignment;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFHyperlinkRun;
@@ -205,12 +209,11 @@ class OfficeStructureTest {
             String rels = new String(
                     doc.getPackagePart()
                             .getPackage()
-                            .getPart(org.apache.poi.openxml4j.opc.PackagingURIHelper.createPartName(
-                                    "/word/_rels/document.xml.rels"))
+                            .getPart(PackagingURIHelper.createPartName("/word/_rels/document.xml.rels"))
                             .getInputStream()
                             .readAllBytes(),
                     StandardCharsets.UTF_8);
-            assertFalse(rels.toLowerCase(java.util.Locale.ROOT).contains("javascript"), rels);
+            assertFalse(rels.toLowerCase(Locale.ROOT).contains("javascript"), rels);
             assertFalse(rels.contains("passwd"), rels);
         }
     }
@@ -243,7 +246,7 @@ class OfficeStructureTest {
         assertTrue(xml.contains("xlink:href=\"docs/my guide.md#x\">rel</text:a>"), xml);
         assertFalse(xml.contains("javascript"), xml);
         assertFalse(xml.contains("passwd"), xml);
-        assertFalse(xml.toLowerCase(java.util.Locale.ROOT).contains("vbscript"), xml);
+        assertFalse(xml.toLowerCase(Locale.ROOT).contains("vbscript"), xml);
         assertFalse(xml.contains("#nowhere"), xml);
         for (String plain : List.of("js", "file", "vb", "custom", "nowhere")) {
             assertTrue(xml.contains(" " + plain + " ") || xml.contains(" " + plain + "<"), plain + " keeps its text");
@@ -319,9 +322,9 @@ class OfficeStructureTest {
         assertTrue(meta.contains("<dc:title>Release notes &amp; 1 &lt; 2</dc:title>"), meta);
         assertTrue(meta.contains("<meta:generator>Editora</meta:generator>"), meta);
         assertTrue(manifest.contains("manifest:full-path=\"meta.xml\""), manifest);
-        javax.xml.parsers.DocumentBuilderFactory f = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
         f.setNamespaceAware(true);
-        f.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(meta.getBytes(StandardCharsets.UTF_8)));
+        f.newDocumentBuilder().parse(new ByteArrayInputStream(meta.getBytes(StandardCharsets.UTF_8)));
         assertFalse(OdtWriter.metaXml(null).contains("dc:title"));
     }
 

@@ -4,13 +4,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import javafx.application.Platform;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+
+import com.editora.editor.EditorBuffer;
 import com.editora.git.ChangeType;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -108,17 +116,17 @@ class GitStateFxTest {
     @Test
     void outsideARepositoryTheStatusBarSaysNoVcsAndTheCommitWindowOffersClone() throws Exception {
         StatusBar statusBar = FxTestSupport.field(fx.controller, "statusBar");
-        javafx.scene.control.Label segment = FxTestSupport.field(statusBar, "git");
+        Label segment = FxTestSupport.field(statusBar, "git");
         ToolWindowManager toolWindows = FxTestSupport.field(fx.controller, "toolWindows");
         ToolWindow commit = FxTestSupport.field(fx.controller, "commitToolWindow");
         ToolWindow log = FxTestSupport.field(fx.controller, "gitLogToolWindow");
-        java.util.Set<ToolWindow> unavailable = FxTestSupport.field(toolWindows, "unavailable");
+        Set<ToolWindow> unavailable = FxTestSupport.field(toolWindows, "unavailable");
         GitPanel panel = FxTestSupport.field(fx.controller, "gitPanel");
         FxTestSupport.runOnFx(() -> FxTestSupport.call(
                 fx.controller,
                 "addBuffer",
-                new Class<?>[] {com.editora.editor.EditorBuffer.class, boolean.class},
-                new com.editora.editor.EditorBuffer(),
+                new Class<?>[] {EditorBuffer.class, boolean.class},
+                new EditorBuffer(),
                 true));
 
         Object coordinator = git();
@@ -129,18 +137,18 @@ class GitStateFxTest {
         assertFalse(unavailable.contains(log));
 
         applyGitState(GitService.RepoState.NONE);
-        assertEquals(com.editora.i18n.Messages.tr("statusbar.noGit"), FxTestSupport.callOnFx(segment::getText));
+        assertEquals(Messages.tr("statusbar.noGit"), FxTestSupport.callOnFx(segment::getText));
         assertTrue(FxTestSupport.callOnFx(segment::isVisible), "the segment is shown, not hidden");
         assertFalse(FxTestSupport.callOnFx(segment::isDisable), "and clickable: it opens Clone / Init");
         assertFalse(unavailable.contains(commit), "the Commit window stays available");
         assertTrue(unavailable.contains(log), "the Log has nothing to list");
-        javafx.scene.Node placeholder = FxTestSupport.field(panel, "placeholderPane");
+        Node placeholder = FxTestSupport.field(panel, "placeholderPane");
         assertTrue(FxTestSupport.callOnFx(() -> panel.getChildren().contains(placeholder)), "…with its Clone button");
 
         fx.shared.getSettings().setGitSupport(false);
         Object git = git();
         FxTestSupport.runOnFx(() -> FxTestSupport.invoke(git, "applySupport"));
-        assertEquals(com.editora.i18n.Messages.tr("statusbar.gitOff"), FxTestSupport.callOnFx(segment::getText));
+        assertEquals(Messages.tr("statusbar.gitOff"), FxTestSupport.callOnFx(segment::getText));
         assertTrue(FxTestSupport.callOnFx(segment::isVisible));
         assertTrue(FxTestSupport.callOnFx(segment::isDisable));
         assertTrue(unavailable.contains(commit), "Git off: no Commit window");
@@ -148,7 +156,7 @@ class GitStateFxTest {
         fx.shared.getSettings().setGitSupport(true);
         FxTestSupport.runOnFx(() -> FxTestSupport.invoke(git, "applySupport"));
         assertEquals(
-                com.editora.i18n.Messages.tr("statusbar.noGit"),
+                Messages.tr("statusbar.noGit"),
                 FxTestSupport.callOnFx(segment::getText),
                 "switched back on: no longer \"Git off\"");
     }
@@ -180,9 +188,9 @@ class GitStateFxTest {
         GitService service = new GitService();
         try {
             AtomicInteger callbacks = new AtomicInteger();
-            java.util.concurrent.CountDownLatch fxBlocked = new java.util.concurrent.CountDownLatch(1);
-            java.util.concurrent.CountDownLatch releaseFx = new java.util.concurrent.CountDownLatch(1);
-            javafx.application.Platform.runLater(() -> {
+            CountDownLatch fxBlocked = new CountDownLatch(1);
+            CountDownLatch releaseFx = new CountDownLatch(1);
+            Platform.runLater(() -> {
                 fxBlocked.countDown();
                 try {
                     releaseFx.await(10, TimeUnit.SECONDS);

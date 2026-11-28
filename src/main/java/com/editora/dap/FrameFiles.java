@@ -9,6 +9,10 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
+import javafx.application.Platform;
+
+import com.editora.perf.BlockingSites;
+
 /**
  * Whether a stack frame's file is on the disk, looked at off the JavaFX thread (PERF-01, Pauta 6.2.0). A stop's
  * frames are looked at on the adapter's reader thread as they arrive, before the FX thread picks the frame to
@@ -95,7 +99,7 @@ public final class FrameFiles {
     }
 
     private static boolean lookNow(Path file) {
-        com.editora.perf.BlockingSites.enter("FrameFiles.look");
+        BlockingSites.enter("FrameFiles.look");
         boolean is;
         try {
             is = Files.isRegularFile(file);
@@ -111,7 +115,7 @@ public final class FrameFiles {
 
     private static boolean onFx() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }

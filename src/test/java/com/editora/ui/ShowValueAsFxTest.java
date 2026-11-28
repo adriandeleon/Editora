@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -13,7 +14,10 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.input.Clipboard;
+import javafx.stage.WindowEvent;
 
+import com.editora.dap.ConsoleEvaluation;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.NumberViews.Radix;
@@ -97,8 +101,8 @@ class ShowValueAsFxTest {
         }
 
         @Override
-        public void evaluate(String expression, int frameId, Consumer<com.editora.dap.ConsoleEvaluation> cb) {
-            cb.accept(com.editora.dap.ConsoleEvaluation.value(expression));
+        public void evaluate(String expression, int frameId, Consumer<ConsoleEvaluation> cb) {
+            cb.accept(ConsoleEvaluation.value(expression));
         }
 
         @Override
@@ -179,7 +183,7 @@ class ShowValueAsFxTest {
     private Menu showAs(TreeItem<DebugPanel.VarRow> item) {
         tree().getSelectionModel().select(item);
         ContextMenu menu = tree().getContextMenu();
-        menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+        menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
         return menu.getItems().stream()
                 .filter(m -> tr("debugpanel.showAs").equals(m.getText()))
                 .map(Menu.class::cast)
@@ -189,7 +193,7 @@ class ShowValueAsFxTest {
 
     private static void choose(Menu menu, Radix radix) {
         MenuItem choice = menu.getItems().get(List.of(Radix.values()).indexOf(radix));
-        assertEquals(tr("debugpanel.showAs." + radix.name().toLowerCase(java.util.Locale.ROOT)), choice.getText());
+        assertEquals(tr("debugpanel.showAs." + radix.name().toLowerCase(Locale.ROOT)), choice.getText());
         choice.fire();
     }
 
@@ -220,9 +224,7 @@ class ShowValueAsFxTest {
             // Copy Value copies what is on screen.
             tree().getSelectionModel().select(row("Locals", "neg"));
             panel.copySelectedValue();
-            assertEquals(
-                    "0xffffffd6",
-                    javafx.scene.input.Clipboard.getSystemClipboard().getString());
+            assertEquals("0xffffffd6", Clipboard.getSystemClipboard().getString());
 
             // The next stop: the same expression, the same radix.
             stop();

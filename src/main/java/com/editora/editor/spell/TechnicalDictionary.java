@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -51,7 +52,7 @@ public final class TechnicalDictionary {
     }
 
     private static Set<String> load() {
-        com.editora.perf.BlockingSites.enter("TechnicalDictionary.load");
+        BlockingSites.enter("TechnicalDictionary.load");
         Set<String> set = new HashSet<>();
         try (InputStream in = TechnicalDictionary.class.getResourceAsStream(RESOURCE)) {
             if (in == null) {

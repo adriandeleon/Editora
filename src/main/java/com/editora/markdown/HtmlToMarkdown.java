@@ -1,6 +1,7 @@
 package com.editora.markdown;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -208,7 +209,7 @@ public final class HtmlToMarkdown {
                 nameEnd++;
             }
             String name = tag.substring(0, nameEnd).toLowerCase(Locale.ROOT);
-            Map<String, String> attrs = new java.util.HashMap<>();
+            Map<String, String> attrs = new HashMap<>();
             Matcher m = ATTR.matcher(tag.substring(nameEnd));
             while (m.find()) {
                 String v = m.group(2) == null ? "" : m.group(2);
@@ -430,7 +431,7 @@ public final class HtmlToMarkdown {
     }
 
     private static void rows(Node n, List<List<String>> rows) {
-        rows(n, rows, new java.util.HashMap<>());
+        rows(n, rows, new HashMap<>());
     }
 
     /**

@@ -2,10 +2,14 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.scene.Scene;
+import javafx.scene.control.ListView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
@@ -15,9 +19,12 @@ import com.editora.completion.*;
 import com.editora.editor.*;
 import com.editora.editor.completion.CompletionPopup;
 import com.editora.lsp.CompletionMapper;
+import com.editora.snippet.Snippet;
+import com.editora.snippet.SnippetParser;
 import com.editora.text.LspTextEdit;
 import org.eclipse.lsp4j.*;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -57,7 +64,7 @@ class JavaTypingCompletionFxTest {
             buffer.setLanguageOverride("java");
             buffer.setContent("System.out.");
             buffer.setLspActive(true);
-            buffer.setLspTriggerChars(java.util.Set.of('.'));
+            buffer.setLspTriggerChars(Set.of('.'));
             buffer.setCompletionDocEnabled(false);
             buffer.setLspCompletionSource((line, col, kind, trigger, cb) -> {
                 var request = new Request(buffer.text(), kind, trigger, cb);
@@ -130,9 +137,8 @@ class JavaTypingCompletionFxTest {
 
     @SuppressWarnings("unchecked")
     private List<String> shownLabels() throws Exception {
-        return FxTestSupport.callOnFx(
-                () -> ((javafx.scene.control.ListView<Completion>) FxTestSupport.field(popup(), "list"))
-                        .getItems().stream().map(Completion::label).toList());
+        return FxTestSupport.callOnFx(() -> ((ListView<Completion>) FxTestSupport.field(popup(), "list"))
+                .getItems().stream().map(Completion::label).toList());
     }
 
     @Test
@@ -284,7 +290,7 @@ class JavaTypingCompletionFxTest {
     @Test
     void methodAcceptanceKeepsExistingArgumentsAndRequestsSignatureHelp() throws Exception {
         for (String args : List.of("", "existingText")) {
-            var help = new java.util.concurrent.atomic.AtomicInteger();
+            var help = new AtomicInteger();
             FxTestSupport.runOnFx(() -> {
                 buffer.cancelCompletion();
                 buffer.setContent("System.out.pr(" + args + ")");
@@ -304,7 +310,7 @@ class JavaTypingCompletionFxTest {
 
     @Test
     void completedNoArgumentCallDoesNotRequestParameterHelpAfterItsClosingParenthesis() throws Exception {
-        var help = new java.util.concurrent.atomic.AtomicInteger();
+        var help = new AtomicInteger();
         FxTestSupport.runOnFx(() -> buffer.setSignatureHelpRequester(ch -> help.incrementAndGet()));
         invoke();
         respond(0, false, method("println()", "println()", 11, 11));
@@ -316,7 +322,7 @@ class JavaTypingCompletionFxTest {
 
     @Test
     void methodReferenceDoesNotRequestInvocationSignatureHelp() throws Exception {
-        var help = new java.util.concurrent.atomic.AtomicInteger();
+        var help = new AtomicInteger();
         FxTestSupport.runOnFx(() -> {
             buffer.cancelCompletion();
             buffer.setContent("String::tr");
@@ -333,7 +339,7 @@ class JavaTypingCompletionFxTest {
 
     @Test
     void emptyArgumentPlaceholderStillRequestsSignatureHelp() throws Exception {
-        var help = new java.util.concurrent.atomic.AtomicInteger();
+        var help = new AtomicInteger();
         FxTestSupport.runOnFx(() -> buffer.setSignatureHelpRequester(ch -> help.incrementAndGet()));
         invoke();
         respond(0, false, method("println(String)", "println($0)", 11, 11));
@@ -359,7 +365,7 @@ class JavaTypingCompletionFxTest {
 
     @Test
     void deferredImportSurvivesContinuousTypingAndPreservesCaret() throws Exception {
-        var apply = new java.util.concurrent.atomic.AtomicReference<Consumer<List<LspTextEdit>>>();
+        var apply = new AtomicReference<Consumer<List<LspTextEdit>>>();
         FxTestSupport.runOnFx(() -> {
             buffer.cancelCompletion();
             buffer.setContent("class A { Arr");
@@ -381,7 +387,7 @@ class JavaTypingCompletionFxTest {
     }
 
     private Consumer<List<LspTextEdit>> acceptArrayList(boolean eager) throws Exception {
-        var apply = new java.util.concurrent.atomic.AtomicReference<Consumer<List<LspTextEdit>>>();
+        var apply = new AtomicReference<Consumer<List<LspTextEdit>>>();
         FxTestSupport.runOnFx(() -> {
             buffer.cancelCompletion();
             buffer.setContent("class A { Arr");
@@ -464,7 +470,7 @@ class JavaTypingCompletionFxTest {
         scope.awaitFx();
         var apply = acceptArrayList(false);
         FxTestSupport.runOnFx(() -> apply.accept(arrayListImport()));
-        FxTestSupport.runOnFx(() -> ((org.fxmisc.richtext.CodeArea) FxTestSupport.field(buffer, "area2")).undo());
+        FxTestSupport.runOnFx(() -> ((CodeArea) FxTestSupport.field(buffer, "area2")).undo());
         assertEquals("class A { Arr", FxTestSupport.callOnFx(buffer::text));
     }
 
@@ -482,7 +488,7 @@ class JavaTypingCompletionFxTest {
         FxTestSupport.runOnFx(() -> apply.accept(arrayListImport()));
         String accepted = FxTestSupport.callOnFx(buffer::text);
         FxTestSupport.runOnFx(() -> {
-            org.fxmisc.richtext.CodeArea second = FxTestSupport.field(buffer, "area2");
+            CodeArea second = FxTestSupport.field(buffer, "area2");
             // The views share one history, so this one undoes what the other would: the word, then the space.
             second.undo();
             assertEquals("import java.util.ArrayList;\nclass A { ArrayList ", buffer.text());
@@ -499,13 +505,13 @@ class JavaTypingCompletionFxTest {
 
     @Test
     void aCompletionAcceptedInTheSecondSplitViewUndoesWithItsImportFromTheFirst() throws Exception {
-        org.fxmisc.richtext.CodeArea second = FxTestSupport.callOnFx(() -> {
+        CodeArea second = FxTestSupport.callOnFx(() -> {
             buffer.setSplit(EditorBuffer.Split.SIDE_BY_SIDE);
             stage.getScene().getRoot().applyCss();
             stage.getScene().getRoot().layout();
             buffer.cancelCompletion();
             buffer.setContent("class A { Arr");
-            org.fxmisc.richtext.CodeArea view = FxTestSupport.field(buffer, "area2");
+            CodeArea view = FxTestSupport.field(buffer, "area2");
             view.requestFocus();
             view.moveTo(13);
             return view;
@@ -513,7 +519,7 @@ class JavaTypingCompletionFxTest {
         scope.awaitFx();
         org.junit.jupiter.api.Assumptions.assumeTrue(
                 FxTestSupport.callOnFx(() -> buffer.getFocusedArea() == second), "headless focus");
-        var apply = new java.util.concurrent.atomic.AtomicReference<Consumer<List<LspTextEdit>>>();
+        var apply = new AtomicReference<Consumer<List<LspTextEdit>>>();
         invoke();
         respond(
                 requests.size() - 1,
@@ -533,7 +539,7 @@ class JavaTypingCompletionFxTest {
         assertEquals("import java.util.ArrayList;\nclass A { ArrayList values", accepted);
         assertEquals(accepted.length(), FxTestSupport.callOnFx(second::getCaretPosition), "the import moved it along");
         FxTestSupport.runOnFx(() -> {
-            org.fxmisc.richtext.CodeArea first = buffer.getArea();
+            CodeArea first = buffer.getArea();
             first.undo(); // the word
             first.undo(); // the space
             assertEquals("import java.util.ArrayList;\nclass A { ArrayList", buffer.text());
@@ -552,7 +558,7 @@ class JavaTypingCompletionFxTest {
         var firstImport = acceptArrayList(false);
         type(" values; HashM");
         invoke();
-        var secondImport = new java.util.concurrent.atomic.AtomicReference<Consumer<List<LspTextEdit>>>();
+        var secondImport = new AtomicReference<Consumer<List<LspTextEdit>>>();
         respond(
                 requests.size() - 1,
                 false,
@@ -708,8 +714,8 @@ class JavaTypingCompletionFxTest {
         acceptNestedMethod();
         press("ESCAPE");
         assertFalse(FxTestSupport.callOnFx(buffer::hasActiveSnippet));
-        FxTestSupport.runOnFx(() -> buffer.applyTemplate(
-                com.editora.snippet.SnippetParser.parse("make(${1:arg}, ${2:tail})", name -> null)));
+        FxTestSupport.runOnFx(
+                () -> buffer.applyTemplate(SnippetParser.parse("make(${1:arg}, ${2:tail})", name -> null)));
         // Undo must never restore a suspended parent's listeners or apply mirrors during undo.
         FxTestSupport.runOnFx(() -> buffer.getArea().undo());
         assertFalse(FxTestSupport.callOnFx(buffer::hasActiveSnippet));
@@ -719,7 +725,7 @@ class JavaTypingCompletionFxTest {
     void inactiveSplitCaretCannotDismissTheFocusedCompletion() throws Exception {
         FxTestSupport.runOnFx(() -> {
             buffer.setSplit(EditorBuffer.Split.SIDE_BY_SIDE);
-            var other = (org.fxmisc.richtext.CodeArea) FxTestSupport.field(buffer, "area2");
+            var other = (CodeArea) FxTestSupport.field(buffer, "area2");
             other.moveTo(0);
             buffer.getArea().requestFocus();
         });
@@ -734,7 +740,7 @@ class JavaTypingCompletionFxTest {
         respond(requests.size() - 1, false, method("println()", "println()", 11, 11));
         expectCompletion("println");
         FxTestSupport.runOnFx(() -> {
-            var other = (org.fxmisc.richtext.CodeArea) FxTestSupport.field(buffer, "area2");
+            var other = (CodeArea) FxTestSupport.field(buffer, "area2");
             other.moveTo(1);
         });
         scope.awaitFx();
@@ -768,7 +774,7 @@ class JavaTypingCompletionFxTest {
 
     @Test
     void aTypedSnippetTriggerIsTheHighlightedRowSoTabExpandsItNotTheServersFirstRow() throws Exception {
-        var sout = new com.editora.snippet.Snippet("Print", "sout", "System.out.println();", "Print a line", "java");
+        var sout = new Snippet("Print", "sout", "System.out.println();", "Print a line", "java");
         FxTestSupport.runOnFx(() -> {
             buffer.setSnippetProvider((lang, p) -> "sout".equals(p) ? sout : null);
             buffer.setContent("sout");

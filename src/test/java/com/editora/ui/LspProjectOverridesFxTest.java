@@ -2,17 +2,21 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.ProjectSettings;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
+import com.editora.lsp.XmlBundledSchemas;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -125,11 +129,9 @@ class LspProjectOverridesFxTest {
         // The XML schema cache is written into the config folder on a thread of its own; the temporary folder
         // can only be deleted once that write is done.
         FxTestSupport.awaitValue(
-                () -> !com.editora.lsp.XmlBundledSchemas.ensuringInBackground(config.getConfigDir())
-                        ? Boolean.TRUE
-                        : null,
+                () -> !XmlBundledSchemas.ensuringInBackground(config.getConfigDir()) ? Boolean.TRUE : null,
                 "the XML schema cache written",
-                java.time.Duration.ofSeconds(30));
+                Duration.ofSeconds(30));
     }
 
     private void projectFile(String json) throws Exception {
@@ -236,7 +238,7 @@ class LspProjectOverridesFxTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): trusting the project here lets its own {@code .venv} be used too, as
+     * Regression: trusting the project here lets its own {@code .venv} be used too, as
      * Workspace: Trust This Folder does; it was held back until the next settings reload.
      */
     @Test
@@ -284,7 +286,7 @@ class LspProjectOverridesFxTest {
         assertTrue(config.getTrustStore().isTrusted(project));
     }
 
-    /** A folder without Astro is not asked about Astro: the prompt listed its TypeScript for it (JS review B110). */
+    /** A folder without Astro is not asked about Astro: the prompt listed its TypeScript for it. */
     @Test
     void aFolderWithoutAstroIsNotAskedAboutAstro() throws Exception {
         Path sdk = Files.createDirectories(project.resolve("node_modules/typescript/lib"));
@@ -357,7 +359,7 @@ class LspProjectOverridesFxTest {
         ops.projectRoot = null;
         applySupport();
         assertEquals("jdtls", configuredJava());
-        java.util.concurrent.ConcurrentLinkedQueue<Runnable> held = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        ConcurrentLinkedQueue<Runnable> held = new ConcurrentLinkedQueue<>();
         FxTestSupport.runOnFx(() -> coordinator.projectScope().reads = held::add);
 
         ops.projectRoot = project;
@@ -390,21 +392,20 @@ class LspProjectOverridesFxTest {
         applySupport();
         Path file = project.resolve("A.java");
         Files.writeString(file, "class A {}\n");
-        List<com.editora.lsp.FakeLanguageServer> fakes = LspTestHooks.useFakeSessions(manager);
+        List<FakeLanguageServer> fakes = LspTestHooks.useFakeSessions(manager);
 
         FxTestSupport.runOnFx(() -> manager.openDocument(file, project, "java", "class A {}\n"));
         int pushed = fakes.get(0).configurations.size();
         host.settings.setLspOnTypeFormatting(false);
         FxTestSupport.runOnFx(coordinator::applyOnTypeFormatting);
         // jdtls's push reads the project's style on a thread of its own (PERF-01, Pauta 6.2.0): wait for it
-        Await.holdsWithin(() -> fakes.get(0).configurations.size() >= pushed + 1, java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> fakes.get(0).configurations.size() >= pushed + 1, Duration.ofSeconds(10));
 
         assertEquals(pushed + 1, fakes.get(0).configurations.size(), "a running jdtls is told when it flips");
         @SuppressWarnings("unchecked")
-        Map<String, Object> settings =
-                (Map<String, Object>) com.editora.lsp.FakeLanguageServer.last(fakes.get(0).configurations)
-                        .getSettings();
-        // beside the project's profile: none here, so the empty one, jdtls's defaults (fifth review DV2)
+        Map<String, Object> settings = (Map<String, Object>)
+                FakeLanguageServer.last(fakes.get(0).configurations).getSettings();
+        // beside the project's profile: none here, so the empty one, jdtls's defaults
         assertEquals(
                 Map.of("enabled", false), ((Map<?, ?>) ((Map<?, ?>) settings.get("java")).get("format")).get("onType"));
     }

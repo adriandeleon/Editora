@@ -3,12 +3,14 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import com.editora.lsp.LspManager;
 import com.editora.run.PythonInterpreters;
 import com.editora.text.LspDiagnostic;
@@ -21,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Opt-in probe against the real Pyright (Python review 2, D108). Every other Python language-server test talks to
+ * Opt-in probe against the real Pyright. Every other Python language-server test talks to
  * {@code FakeLanguageServer}, so what Pyright really does with what Editora sends was checked only by hand. In a
  * real window with a project {@code .venv}:
  * <ul>
@@ -59,7 +61,7 @@ class PyrightProbeFxTest {
 
     private static List<LspDiagnostic> waitForDiagnostics(MainController c, Predicate<List<LspDiagnostic>> done)
             throws Exception {
-        List<List<LspDiagnostic>> now = new java.util.ArrayList<>(List.of(List.of()));
+        List<List<LspDiagnostic>> now = new ArrayList<>(List.of(List.of()));
         PulseChecks.holdsWithin(
                 () -> {
                     now.set(0, diagnostics(FxTestSupport.callOnFx(c::activeBuffer)));
@@ -145,8 +147,8 @@ class PyrightProbeFxTest {
             StatusBar bar = FxTestSupport.field(c, "statusBar");
             PulseChecks.untilOnFx(
                     () -> FxTestSupport.<MessageLog>field(bar, "messageLog").entries().stream()
-                            .anyMatch(e -> com.editora.i18n.Messages.tr("status.lsp.importsOrganized")
-                                    .equals(e.text())),
+                            .anyMatch(e ->
+                                    Messages.tr("status.lsp.importsOrganized").equals(e.text())),
                     "the organize's answer",
                     Duration.ofSeconds(WAIT_SECONDS));
             FxTestSupport.drainFx();

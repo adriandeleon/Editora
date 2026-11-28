@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -44,7 +45,7 @@ public final class ToolbarCatalog {
      * <p>Recent is the only one: it is a {@code MenuButton} that drops a list of paths, not a button that
      * dispatches a command, so the coordinator cannot build it generically the way it builds the rest.
      */
-    public static final java.util.Set<String> SPECIAL_WIDGET_IDS = java.util.Set.of("toolbar.recent");
+    public static final Set<String> SPECIAL_WIDGET_IDS = Set.of("toolbar.recent");
 
     /** A customizable toolbar item. {@code commandId} is null for a non-command widget (the Recent button). */
     public record Item(String id, String iconKey, @Nullable String commandId) {}

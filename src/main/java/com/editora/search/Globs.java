@@ -3,6 +3,7 @@ package com.editora.search;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.editora.Os;
 import com.editora.editorconfig.EditorConfigGlob;
 
 /**
@@ -116,7 +117,7 @@ public final class Globs {
      * one-character class, anything else the character itself.
      */
     static String javaGlob(String glob) {
-        return javaGlob(glob, !com.editora.Os.isWindows());
+        return javaGlob(glob, !Os.isWindows());
     }
 
     static String javaGlob(String glob, boolean backslashEscapes) {

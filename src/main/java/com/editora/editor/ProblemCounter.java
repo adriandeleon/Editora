@@ -1,7 +1,9 @@
 package com.editora.editor;
 
 import java.util.List;
+import java.util.function.Function;
 
+import javafx.beans.value.ChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Group;
@@ -41,7 +43,7 @@ final class ProblemCounter extends HBox {
             "M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99"
                     + "-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5-4-4V4h8v3.5l-4 4z";
 
-    /** Below this width of the code pane the counter hides: it would cover the first line's text (fifth review AV9). */
+    /** Below this width of the code pane the counter hides: it would cover the first line's text. */
     static final double MIN_PANE_WIDTH = 520;
 
     private final Label errors = new Label();
@@ -60,9 +62,9 @@ final class ProblemCounter extends HBox {
     /** Why the counts are not known (not checked yet, the project did not import), or null when they are. */
     private @Nullable String pending;
 
-    private java.util.function.Function<String, @Nullable String> chords = id -> null;
+    private Function<String, @Nullable String> chords = id -> null;
     private boolean roomy = true;
-    private final javafx.beans.value.ChangeListener<Number> paneWidth = (o, was, now) -> fit(now.doubleValue());
+    private final ChangeListener<Number> paneWidth = (o, was, now) -> fit(now.doubleValue());
     private @Nullable Region pane;
 
     ProblemCounter(Runnable open, Runnable onPrevious, Runnable onNext) {
@@ -98,7 +100,7 @@ final class ProblemCounter extends HBox {
     }
 
     /** The active keymap's chords for command ids, for the tooltips; set by the window. */
-    void setChords(java.util.function.Function<String, @Nullable String> chords) {
+    void setChords(Function<String, @Nullable String> chords) {
         this.chords = chords == null ? id -> null : chords;
         nameArrows();
     }
@@ -138,7 +140,7 @@ final class ProblemCounter extends HBox {
     /**
      * Pure: errors, warnings and notes among {@code diagnostics}. A tag-only hint (Pyright's "x is not accessed",
      * drawn faded) is not counted: Problems leaves it out too, so the counter agreed with nothing it opened
-     * (Python review 2, C104).
+     *.
      */
     static int[] tally(List<LspDiagnostic> diagnostics) {
         int[] counts = new int[3];
@@ -157,9 +159,9 @@ final class ProblemCounter extends HBox {
     /**
      * Counts {@code diagnostics}' errors, warnings and notes; the arrows go only when there is somewhere to go. The
      * check means no problem at all: ShellCheck reports its commonest findings (unquoted variables) as information,
-     * and a script full of them showed "No problems found" with no arrows to reach them (Bash review C5). With a
+     * and a script full of them showed "No problems found" with no arrows to reach them. With a
      * {@code pendingReason} the counts are not known: an hourglass and the reason instead of a check, which said "no
-     * problems" before the server had looked (fifth review CV1).
+     * problems" before the server had looked.
      */
     void show(List<LspDiagnostic> diagnostics, @Nullable String pendingReason) {
         pending = pendingReason;

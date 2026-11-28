@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import com.editora.lsp.StartRefusal;
+
 import static com.editora.i18n.Messages.tr;
 
 /** The status-line words for a language server Editora did not start ({@link com.editora.lsp.StartRefusal}). */
@@ -8,7 +10,7 @@ final class LspStartMessages {
     private LspStartMessages() {}
 
     /** The status-line words for a {@link com.editora.lsp.StartRefusal}; only a project can be trusted (B111). */
-    static String refused(String server, com.editora.lsp.StartRefusal refusal, boolean project) {
+    static String refused(String server, StartRefusal refusal, boolean project) {
         return switch (refusal.kind()) {
             case SERVER_REFUSED -> tr("status.lsp.startRefused", server, refusal.detail());
             case NO_TYPESCRIPT ->

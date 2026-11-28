@@ -1,5 +1,6 @@
 package com.editora.dap;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -24,7 +25,7 @@ public final class ExitCodeWrappers {
                     return line.substring(1, line.indexOf("' \"$@\"")).replace("'\\''", "'");
                 }
             }
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             throw new AssertionError(e);
         }
         throw new AssertionError("no java in " + script);

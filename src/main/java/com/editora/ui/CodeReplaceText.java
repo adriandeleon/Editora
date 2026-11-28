@@ -1,6 +1,10 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 
 import org.jspecify.annotations.Nullable;
 
@@ -16,15 +20,15 @@ final class CodeReplaceText {
 
     /**
      * What a replace that worked names: its classes, or — java-debug sends none with its "obsolete methods" warning
-     * (review 2, B103) — the saved files, so the message never reads "Code changes applied: ".
+     * — the saved files, so the message never reads "Code changes applied: ".
      */
-    static String appliedNames(List<String> classes, java.util.Collection<java.nio.file.Path> files) {
+    static String appliedNames(List<String> classes, Collection<Path> files) {
         String names = classList(classes);
         if (!names.isEmpty() || files == null || files.isEmpty()) {
             return names;
         }
-        List<String> fileNames = new java.util.ArrayList<>();
-        for (java.nio.file.Path f : files) {
+        List<String> fileNames = new ArrayList<>();
+        for (Path f : files) {
             if (f != null && f.getFileName() != null) {
                 String name = f.getFileName().toString();
                 fileNames.add(name.endsWith(".java") ? name.substring(0, name.length() - 5) : name);
@@ -68,7 +72,7 @@ final class CodeReplaceText {
         if (!"ERROR".equals(changeType) && !"WARNING".equals(changeType)) {
             return null;
         }
-        if (text.toLowerCase(java.util.Locale.ROOT).contains("obsolete methods")) {
+        if (text.toLowerCase(Locale.ROOT).contains("obsolete methods")) {
             return tr("debug.hcr.obsoleteMethods");
         }
         return text.isEmpty() ? null : text;
@@ -86,7 +90,7 @@ final class CodeReplaceText {
     }
 
     /**
-     * What to say after a replace left running methods on their old code (review 3, B209), given the stopped
+     * What to say after a replace left running methods on their old code, given the stopped
      * thread's frame names as java-debug gives them after the replace (top first; a method left on its old code
      * reads {@code Main.Obsolete method()[native method]}). Restart Frame runs a method again only when something
      * called it: when the one old-code frame is the bottom one ({@code main}), the hint says it keeps the old code

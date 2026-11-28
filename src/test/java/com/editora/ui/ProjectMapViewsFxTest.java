@@ -25,6 +25,7 @@ import com.editora.config.MapTrails;
 import com.editora.config.ProjectMapState;
 import com.editora.config.ProjectMapWorkingSet;
 import com.editora.ui.ProjectMapView.FlowDirection;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -379,11 +380,9 @@ class ProjectMapViewsFxTest {
                 assertEquals(h.app(), selected(h.surface()), "the stop's file revealed on the map");
                 ProjectMapPreview card = h.cards().codeCard(h.app());
                 var editor = card.editor();
-                int from = editor.offsetToPosition(
-                                editor.getSelection().getStart(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward)
+                int from = editor.offsetToPosition(editor.getSelection().getStart(), TwoDimensional.Bias.Forward)
                         .getMajor();
-                int to = editor.offsetToPosition(
-                                editor.getSelection().getEnd(), org.fxmisc.richtext.model.TwoDimensional.Bias.Backward)
+                int to = editor.offsetToPosition(editor.getSelection().getEnd(), TwoDimensional.Bias.Backward)
                         .getMajor();
                 assertEquals(3, from, "the card at the stop's lines");
                 assertEquals(5, to);

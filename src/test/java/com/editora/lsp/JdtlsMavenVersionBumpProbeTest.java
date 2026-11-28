@@ -1,11 +1,15 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntSupplier;
 
+import com.editora.testkit.Await;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -66,7 +70,7 @@ class JdtlsMavenVersionBumpProbeTest {
     private static String readQuietly(Path file) {
         try {
             return Files.readString(file);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return "";
         }
     }
@@ -97,19 +101,18 @@ class JdtlsMavenVersionBumpProbeTest {
         m.setJdtlsWorkspaceBase(base);
         m.configure(true, Map.of("java", jdtls));
         Path key = main.toAbsolutePath().normalize();
-        java.util.function.IntSupplier errors = () -> (int) diagnostics.getOrDefault(key, List.of()).stream()
+        IntSupplier errors = () -> (int) diagnostics.getOrDefault(key, List.of()).stream()
                 .filter(d -> d.severity() == LspDiagnostic.Severity.ERROR)
                 .count();
         try {
             m.openDocument(main, project, "java", Files.readString(main));
             assertTrue(
-                    com.editora.testkit.Await.holdsWithin(
+                    Await.holdsWithin(
                             () -> m.isRunning("java", project) && diagnostics.containsKey(key),
-                            java.time.Duration.ofSeconds(120)),
+                            Duration.ofSeconds(120)),
                     "the server and Main's first diagnostics");
             System.out.println("PROBE errors before the bump: " + diagnostics.get(key));
-            com.editora.testkit.Await.until(
-                    () -> errors.getAsInt() == 0, "resolved before the bump", java.time.Duration.ofSeconds(60));
+            Await.until(() -> errors.getAsInt() == 0, "resolved before the bump", Duration.ofSeconds(60));
 
             writePoms(project, "1.1-SNAPSHOT");
             // the watcher reports the burst, jdtls updates the projects, and once the poms settle the forced update
@@ -117,12 +120,11 @@ class JdtlsMavenVersionBumpProbeTest {
             try (var dirs = Files.list(base)) {
                 log = dirs.findFirst().orElseThrow().resolve(".metadata/.log");
             }
-            com.editora.testkit.Await.until(
+            Await.until(
                     () -> readQuietly(log).contains("Projects updated in"),
                     "the forced update",
-                    java.time.Duration.ofSeconds(60));
-            com.editora.testkit.Await.until(
-                    () -> errors.getAsInt() == 0, "Main republished", java.time.Duration.ofSeconds(30));
+                    Duration.ofSeconds(60));
+            Await.until(() -> errors.getAsInt() == 0, "Main republished", Duration.ofSeconds(30));
             System.out.println("PROBE errors after the bump: " + diagnostics.get(key));
             assertTrue(errors.getAsInt() == 0, "still resolved after the bump: " + diagnostics.get(key));
         } finally {

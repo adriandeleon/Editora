@@ -1,9 +1,12 @@
 package com.editora.dap;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.Os;
+import com.editora.run.JavaFxModules;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -94,12 +97,12 @@ public final class LaunchConfig {
         Target on = target == null ? Target.LOCAL : target;
         // JavaFX found only on the class path stops an Application subclass before main ("JavaFX runtime
         // components are missing"): its jars go on the module path, its modules into --add-modules.
-        com.editora.run.JavaFxModules.Split fx = com.editora.run.JavaFxModules.split(classPaths, vmArgs);
+        JavaFxModules.Split fx = JavaFxModules.split(classPaths, vmArgs);
         List<String> cp = fx.any() ? fx.rest() : classPaths;
         List<String> mp = modulePaths;
         String vm = vmArgs;
         if (fx.any()) {
-            List<String> mods = new java.util.ArrayList<>(modulePaths == null ? List.of() : modulePaths);
+            List<String> mods = new ArrayList<>(modulePaths == null ? List.of() : modulePaths);
             mods.addAll(fx.jars());
             mp = mods;
             String nativeAccess = fx.enableNativeAccess();
@@ -215,7 +218,7 @@ public final class LaunchConfig {
     }
 
     private static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 
     /**
@@ -303,7 +306,7 @@ public final class LaunchConfig {
      * machine waiting on its inspector {@code port} (started with {@code --inspect-brk}): js-debug resumes it once the
      * breakpoints are set ({@code continueOnAttach}), and steps over {@code skipFiles} (glob patterns or paths).
      */
-    public static Map<String, Object> nodeAttach(String type, String name, int port, java.util.List<String> skipFiles) {
+    public static Map<String, Object> nodeAttach(String type, String name, int port, List<String> skipFiles) {
         return nodeAttach(type, name, "127.0.0.1", port, skipFiles, true);
     }
 
@@ -312,12 +315,7 @@ public final class LaunchConfig {
      * a program held by {@code --inspect-brk} once the breakpoints are set (else it stays paused on its first line).
      */
     public static Map<String, Object> nodeAttach(
-            String type,
-            String name,
-            String host,
-            int port,
-            java.util.List<String> skipFiles,
-            boolean continueOnAttach) {
+            String type, String name, String host, int port, List<String> skipFiles, boolean continueOnAttach) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("type", type);
         m.put("name", notBlank(name) ? name : "Editora (Attach)");
@@ -327,7 +325,7 @@ public final class LaunchConfig {
         m.put("continueOnAttach", continueOnAttach);
         m.put("attachExistingChildren", false);
         if (skipFiles != null && !skipFiles.isEmpty()) {
-            m.put("skipFiles", java.util.List.copyOf(skipFiles));
+            m.put("skipFiles", List.copyOf(skipFiles));
         }
         return m;
     }

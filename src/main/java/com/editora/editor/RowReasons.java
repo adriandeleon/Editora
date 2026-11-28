@@ -1,6 +1,7 @@
 package com.editora.editor;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javafx.beans.value.ObservableValue;
@@ -192,9 +193,9 @@ public final class RowReasons {
     }
 
     /** The nodes that draw {@code menu}'s rows: the skin's {@code .menu-item} nodes. */
-    private static java.util.Set<Node> rows(ContextMenu menu) {
+    private static Set<Node> rows(ContextMenu menu) {
         Node content = menu.getSkin() == null ? null : menu.getSkin().getNode();
-        return content == null ? java.util.Set.of() : content.lookupAll(".menu-item");
+        return content == null ? Set.of() : content.lookupAll(".menu-item");
     }
 
     /**

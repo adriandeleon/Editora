@@ -2,13 +2,24 @@ package com.editora.ui;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import javafx.application.Platform;
@@ -16,19 +27,29 @@ import javafx.collections.ListChangeListener;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.DataFormat;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.stage.WindowEvent;
 
+import com.editora.Os;
 import com.editora.command.KeyDispatcher;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.terminal.DesktopNotifier;
 import com.editora.terminal.LinkActions;
@@ -155,7 +176,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
         boolean confirm(String title, List<String> programs);
     }
 
-    private static final boolean MAC = com.editora.Os.isMac();
+    private static final boolean MAC = Os.isMac();
 
     private final TabPane tabs = new TabPane();
     private final TerminalFindBar findBar = new TerminalFindBar();
@@ -169,14 +190,13 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
      */
     private final Map<Tab, String> dirs = new LinkedHashMap<>();
 
-    private java.util.function.Function<@Nullable Path, String> targetLabel = dir -> tr("terminal.target.local");
+    private Function<@Nullable Path, String> targetLabel = dir -> tr("terminal.target.local");
 
     /** For a tab's folder, how its shell's paths map to paths here (null: this machine). */
-    private java.util.function.Function<@Nullable Path, java.util.function.@Nullable Function<String, Path>>
-            shellPaths = dir -> null;
+    private Function<@Nullable Path, java.util.function.@Nullable Function<String, Path>> shellPaths = dir -> null;
 
     /** What a shell elsewhere (its folder, its pid there) is running; asked before its tab closes. */
-    private java.util.function.BiFunction<Path, Long, List<String>> remotePrograms = (dir, pid) -> List.of();
+    private BiFunction<Path, Long, List<String>> remotePrograms = (dir, pid) -> List.of();
 
     private final Shells shells;
     private final CloseGuard closeGuard;
@@ -280,7 +300,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
 
     /** Ends a closed tab's shell (or program) and forgets it. */
     private void release(Tab removed) {
-        java.util.function.IntConsumer killed = programExits.remove(removed);
+        IntConsumer killed = programExits.remove(removed);
         if (killed != null) {
             killed.accept(-1); // its tab closed under it: the program ends with it
         }
@@ -323,7 +343,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     private @Nullable EditorHost editorHost;
 
     /** Tabs shown in the editor rather than this panel, in the order they moved there. */
-    private final java.util.Set<Tab> inEditor = new java.util.LinkedHashSet<>();
+    private final Set<Tab> inEditor = new LinkedHashSet<>();
 
     void setEditorHost(@Nullable EditorHost editorHost) {
         this.editorHost = editorHost;
@@ -467,14 +487,12 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     }
 
     /** How a tab's shell's paths map to paths here, by the tab's folder (null for this machine). */
-    void setShellPaths(
-            java.util.function.Function<@Nullable Path, java.util.function.@Nullable Function<String, Path>>
-                    shellPaths) {
+    void setShellPaths(Function<@Nullable Path, java.util.function.@Nullable Function<String, Path>> shellPaths) {
         this.shellPaths = shellPaths == null ? dir -> null : shellPaths;
     }
 
     /** What a shell elsewhere is running, for the close prompt (a shell here is asked of this machine). */
-    void setRemotePrograms(java.util.function.BiFunction<Path, Long, List<String>> remotePrograms) {
+    void setRemotePrograms(BiFunction<Path, Long, List<String>> remotePrograms) {
         this.remotePrograms = remotePrograms == null ? (dir, pid) -> List.of() : remotePrograms;
     }
 
@@ -505,7 +523,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     }
 
     /** What a tab's chip says about where its shell runs ("Local", a host name). */
-    void setTargetLabel(java.util.function.Function<@Nullable Path, String> targetLabel) {
+    void setTargetLabel(Function<@Nullable Path, String> targetLabel) {
         this.targetLabel = targetLabel == null ? dir -> tr("terminal.target.local") : targetLabel;
     }
 
@@ -515,9 +533,9 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     }
 
     /** Asks whether to paste several lines into a program that would run each at once; true pastes. */
-    private java.util.function.Predicate<String> pasteGuard = text -> true;
+    private Predicate<String> pasteGuard = text -> true;
 
-    void setPasteGuard(java.util.function.Predicate<String> pasteGuard) {
+    void setPasteGuard(Predicate<String> pasteGuard) {
         this.pasteGuard = pasteGuard == null ? text -> true : pasteGuard;
     }
 
@@ -593,7 +611,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     }
 
     /** Program tabs, with whom to tell when the program ends; told once. */
-    private final Map<Tab, java.util.function.IntConsumer> programExits = new LinkedHashMap<>();
+    private final Map<Tab, IntConsumer> programExits = new LinkedHashMap<>();
 
     /** What a program tab runs, by name, for the question its close asks while it runs. */
     private final Map<Tab, String> programNames = new LinkedHashMap<>();
@@ -604,19 +622,14 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
      * when it was ended without one: its tab closed, its connection lost). Throws when it cannot start; no tab
      * is left then.
      */
-    ProgramRun runProgram(
-            String title, Path dir, TerminalConnector.Factory connector, java.util.function.IntConsumer onExit)
+    ProgramRun runProgram(String title, Path dir, TerminalConnector.Factory connector, IntConsumer onExit)
             throws IOException {
         return runProgram(title, title, dir, connector, onExit);
     }
 
     /** As above; {@code program} names what runs (its executable), for the question closing its tab asks. */
     ProgramRun runProgram(
-            String title,
-            String program,
-            @Nullable Path dir,
-            TerminalConnector.Factory connector,
-            java.util.function.IntConsumer onExit)
+            String title, String program, @Nullable Path dir, TerminalConnector.Factory connector, IntConsumer onExit)
             throws IOException {
         TerminalView view = new TerminalView(config.fontSize());
         configure(view);
@@ -741,7 +754,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
 
     /** A program tab's program ended: the tab stays, saying how, and its starter is told the exit code. */
     private void programEnded(Tab tab, TerminalView view) {
-        java.util.function.IntConsumer onExit = programExits.remove(tab);
+        IntConsumer onExit = programExits.remove(tab);
         if (onExit == null || views.get(tab) != view) {
             return;
         }
@@ -878,7 +891,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
      * tabs in one folder all read "project" and could not be told apart.
      */
     private void refreshTitles() {
-        Map<String, Integer> seen = new java.util.HashMap<>();
+        Map<String, Integer> seen = new HashMap<>();
         for (Tab tab : allTabs()) {
             Supplier<String> title = titles.get(tab);
             if (title == null) {
@@ -963,8 +976,8 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
         // Above the text, taking rows from it, not over it: what the shell printed last (often the error) is
         // exactly what an overlay covered.
         StackPane content = (StackPane) tab.getContent();
-        javafx.scene.layout.VBox column = new javafx.scene.layout.VBox(banner, view);
-        javafx.scene.layout.VBox.setVgrow(view, javafx.scene.layout.Priority.ALWAYS);
+        VBox column = new VBox(banner, view);
+        VBox.setVgrow(view, Priority.ALWAYS);
         content.getChildren().setAll(column);
         if (inView(tab)) {
             Platform.runLater(reconnect::requestFocus);
@@ -1155,7 +1168,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     }
 
     /** Tabs whose remote shell is being asked what it runs; a second close request waits for that answer. */
-    private final java.util.Set<Tab> asking = new java.util.HashSet<>();
+    private final Set<Tab> asking = new HashSet<>();
 
     /**
      * Closes {@code tab} once it may: at once, or after asking when its shell is running something. What the shell
@@ -1218,7 +1231,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
      * last answer its host gave, which this asks again in the background for the next question. A host never
      * answered yet is not asked about, as one that did not answer in time was not.
      */
-    List<String> busyTabs(java.time.Duration remoteWait) {
+    List<String> busyTabs(Duration remoteWait) {
         List<String> busy = new ArrayList<>();
         for (Tab tab : allTabs()) {
             TerminalView view = views.get(tab);
@@ -1259,7 +1272,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     }
 
     /** What each remote shell's host last said it runs (FX thread). */
-    private final Map<Tab, List<String>> remoteAnswers = new java.util.WeakHashMap<>();
+    private final Map<Tab, List<String>> remoteAnswers = new WeakHashMap<>();
 
     private static String describe(Tab tab, List<String> programs) {
         String running = programs.size() <= RunningProgram.MAX_NAMED
@@ -1337,9 +1350,9 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     private boolean reordering;
 
     /** Asks for a tab's new name: the current one, and where the answer goes. */
-    private java.util.function.BiConsumer<String, Consumer<String>> renamer = (current, onName) -> {};
+    private BiConsumer<String, Consumer<String>> renamer = (current, onName) -> {};
 
-    void setRenamer(java.util.function.BiConsumer<String, Consumer<String>> renamer) {
+    void setRenamer(BiConsumer<String, Consumer<String>> renamer) {
         this.renamer = renamer == null ? (current, onName) -> {} : renamer;
     }
 
@@ -1406,8 +1419,8 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
         if (tab == null) {
             return null;
         }
-        javafx.scene.control.ContextMenu menu = tabMenu(tab);
-        menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
+        ContextMenu menu = tabMenu(tab);
+        menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
         List<MenuItem> rows = new ArrayList<>(menu.getItems());
         TerminalView view = views.get(tab);
         if (view != null) {
@@ -1417,7 +1430,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     }
 
     /** A tab's own menu (right-click on its header): the tab it acts on is the clicked one. */
-    private javafx.scene.control.ContextMenu tabMenu(Tab tab) {
+    private ContextMenu tabMenu(Tab tab) {
         MenuItem rename = new MenuItem(tr("terminal.tab.rename"), Icons.edit());
         rename.setOnAction(e -> askRename(tab));
         MenuItem newTab = new MenuItem(tr("terminal.new"), Icons.plus());
@@ -1448,14 +1461,14 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
         MenuChords.tag(moveLeft, "terminal.moveTabLeft");
         MenuChords.tag(moveRight, "terminal.moveTabRight");
         MenuChords.tag(toEditor, "terminal.moveToEditor");
-        javafx.scene.control.ContextMenu menu = new javafx.scene.control.ContextMenu(
+        ContextMenu menu = new ContextMenu(
                 rename,
                 newTab,
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 close,
                 closeOthers,
                 closeRight,
-                new javafx.scene.control.SeparatorMenuItem(),
+                new SeparatorMenuItem(),
                 moveLeft,
                 moveRight,
                 toEditor);
@@ -1466,11 +1479,10 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
             toEditor.setVisible(editorHost != null);
             int at = tabs.getTabs().indexOf(tab);
             int count = tabs.getTabs().size();
-            com.editora.editor.RowReasons.because(closeOthers, count >= 2 ? null : "row.unavailable.onlyTerminal");
-            com.editora.editor.RowReasons.because(
-                    closeRight, afterReason(at, count, "row.unavailable.noTerminalsRight"));
-            com.editora.editor.RowReasons.because(moveLeft, at > 0 ? null : "row.unavailable.firstRow");
-            com.editora.editor.RowReasons.because(moveRight, afterReason(at, count, "row.unavailable.lastRow"));
+            RowReasons.because(closeOthers, count >= 2 ? null : "row.unavailable.onlyTerminal");
+            RowReasons.because(closeRight, afterReason(at, count, "row.unavailable.noTerminalsRight"));
+            RowReasons.because(moveLeft, at > 0 ? null : "row.unavailable.firstRow");
+            RowReasons.because(moveRight, afterReason(at, count, "row.unavailable.lastRow"));
         });
         return menu;
     }
@@ -1478,8 +1490,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
     /** The tab being dragged (a Dragboard carries only serialisable data, and a Tab is not). */
     private @Nullable Tab draggedTab;
 
-    private static final javafx.scene.input.DataFormat TAB_DRAG =
-            new javafx.scene.input.DataFormat("application/x-editora-terminal-tab");
+    private static final DataFormat TAB_DRAG = new DataFormat("application/x-editora-terminal-tab");
 
     private static final String TAB_DRAG_INSTALLED = "editora.terminalTabDrag";
 
@@ -1518,8 +1529,8 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
                 return;
             }
             draggedTab = tab;
-            var board = header.startDragAndDrop(javafx.scene.input.TransferMode.MOVE);
-            javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+            var board = header.startDragAndDrop(TransferMode.MOVE);
+            ClipboardContent content = new ClipboardContent();
             content.put(TAB_DRAG, "tab"); // a marker: the tab itself is draggedTab
             board.setContent(content);
             board.setDragView(header.snapshot(null, null));
@@ -1531,7 +1542,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
                     || !e.getDragboard().hasContent(TAB_DRAG)) {
                 return;
             }
-            e.acceptTransferModes(javafx.scene.input.TransferMode.MOVE);
+            e.acceptTransferModes(TransferMode.MOVE);
             e.consume();
         });
         header.setOnDragDropped(e -> {

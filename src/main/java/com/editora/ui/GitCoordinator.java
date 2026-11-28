@@ -1,38 +1,68 @@
 package com.editora.ui;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.logging.Logger;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tab;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.stage.DirectoryChooser;
+import javafx.stage.Stage;
+import javafx.util.Duration;
 
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
+import com.editora.config.PathKeys;
+import com.editora.diff.ConflictParser;
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.UiZoom;
 import com.editora.git.GitChangeBars;
 import com.editora.git.GitConflicts;
+import com.editora.git.GitFileStatus;
+import com.editora.git.GitIgnore;
 import com.editora.git.GitOperation;
 import com.editora.git.GitPullMode;
 import com.editora.git.GitSafety;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
+import com.editora.git.StashParser;
+import com.editora.perf.OffFx;
+import com.editora.process.ExecTargets;
 import com.editora.process.ProcessRunner;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -92,7 +122,7 @@ final class GitCoordinator {
         }
 
         /** Pushes the per-file Git working-tree status to the Project tree for IntelliJ-style file coloring. */
-        void setProjectGitStatus(java.util.Map<java.nio.file.Path, com.editora.git.GitFileStatus> byPath);
+        void setProjectGitStatus(Map<Path, GitFileStatus> byPath);
 
         /** Re-diffs any open diff tabs (a mutation moved HEAD/index/working). */
         void refreshOpenDiffs();
@@ -166,8 +196,8 @@ final class GitCoordinator {
          * on the FX thread the first one whose copy could not be made, or empty when every one is safe. A change
          * made outside Editora (a formatter, {@code sed}, another editor) is in no commit and no other copy.
          */
-        default void captureBeforeOverwrite(List<Path> files, Consumer<java.util.Optional<Path>> completion) {
-            completion.accept(java.util.Optional.empty());
+        default void captureBeforeOverwrite(List<Path> files, Consumer<Optional<Path>> completion) {
+            completion.accept(Optional.empty());
         }
 
         /**
@@ -191,7 +221,7 @@ final class GitCoordinator {
         void focusCommitMessage();
 
         /** This window's active keymap (for installing caret navigation on the clone form's text fields). */
-        com.editora.command.KeymapManager keymap();
+        KeymapManager keymap();
 
         /** Opens (or focuses) the tab for {@code file} (used to open a file from a fresh clone). */
         void openPath(@Nullable Path file);
@@ -228,7 +258,7 @@ final class GitCoordinator {
     private GitStatus lastStatus = GitStatus.NOT_A_REPO;
     /** The last computed per-file status (absolute normalized path → status); used by the Project-tree
      *  actions to tell whether a file is untracked (so Revert = clean vs. checkout). */
-    private java.util.Map<Path, com.editora.git.GitFileStatus> lastStatusByPath = java.util.Map.of();
+    private Map<Path, GitFileStatus> lastStatusByPath = Map.of();
 
     /** Puts a file's diff against HEAD on its buffer's gutter. */
     interface GutterSink {
@@ -244,7 +274,7 @@ final class GitCoordinator {
     }
 
     private String branchName = "";
-    private java.util.function.BiConsumer<Path, String> repositoryListener = (root, branch) -> {};
+    private BiConsumer<Path, String> repositoryListener = (root, branch) -> {};
     private Runnable mutationListener = () -> {};
     private String upstream = "";
     /** The multi-step operation the active repository is in the middle of; pairs with {@link #repoRoot}. */
@@ -348,7 +378,7 @@ final class GitCoordinator {
     }
 
     /** Whether the Commit / Log tool windows have a Git context on {@code selected} (see {@link GitWindowGate}). */
-    boolean windowsAllowed(javafx.scene.control.Tab selected) {
+    boolean windowsAllowed(Tab selected) {
         return GitWindowGate.allows(selected, ops.projectRoot() != null);
     }
 
@@ -365,7 +395,7 @@ final class GitCoordinator {
      * Told (on the FX thread) whenever a refresh has applied the active repository root and branch — the
      * Git Log uses it to stop listing the commits of a repository that is no longer the active one.
      */
-    void onRepositoryChanged(java.util.function.BiConsumer<Path, String> listener) {
+    void onRepositoryChanged(BiConsumer<Path, String> listener) {
         repositoryListener = listener;
     }
 
@@ -454,8 +484,8 @@ final class GitCoordinator {
             ops.setGitOperation(GitOperation.NONE, 0);
             ops.setGitOperationAutostash(false); // no operation, so no autostash it holds
             ops.setGitPanelStatus(null);
-            lastStatusByPath = java.util.Map.of();
-            ops.setProjectGitStatus(java.util.Map.of()); // Git turned off → clear the Project tree coloring
+            lastStatusByPath = Map.of();
+            ops.setProjectGitStatus(Map.of()); // Git turned off → clear the Project tree coloring
             host.forEachBuffer(b -> {
                 b.setChangeBars(null);
                 b.setBlame(null);
@@ -550,16 +580,15 @@ final class GitCoordinator {
     /** Watches {@code root}'s git folder (null: none), the active repository, from now on. */
     private void watchMetadata(@Nullable Path root) {
         GitMetadataWatcher.Handle current = metadataWatch;
-        if (java.util.Objects.equals(root, watchedRoot) && (current == null || !current.stale())) {
+        if (Objects.equals(root, watchedRoot) && (current == null || !current.stale())) {
             return; // a stale watch (the git folder made again, a watch the system dropped) is made again below
         }
         closeMetadataWatch();
         watchedRoot = root;
-        if (root == null || !com.editora.vfs.Vfs.isLocal(root)) {
+        if (root == null || !Vfs.isLocal(root)) {
             return; // a remote host's .git is not watched: focus regain refreshes it
         }
-        metadataWatch = GitMetadataWatcher.SHARED.watch(
-                root, () -> javafx.application.Platform.runLater(() -> metadataChanged(root)));
+        metadataWatch = GitMetadataWatcher.SHARED.watch(root, () -> Platform.runLater(() -> metadataChanged(root)));
     }
 
     private void closeMetadataWatch() {
@@ -581,10 +610,10 @@ final class GitCoordinator {
         }
         lastHeardNanos = System.nanoTime();
         if (externalRefresh == null) {
-            externalRefresh = new javafx.animation.PauseTransition();
+            externalRefresh = new PauseTransition();
             externalRefresh.setOnFinished(e -> externalRefreshDue());
         }
-        externalRefresh.setDuration(javafx.util.Duration.millis(EXTERNAL_QUIET_MS));
+        externalRefresh.setDuration(Duration.millis(EXTERNAL_QUIET_MS));
         externalRefresh.playFromStart(); // each change in a burst moves the refresh back: one for the burst
     }
 
@@ -601,7 +630,7 @@ final class GitCoordinator {
             return;
         }
         if (treeRefresh == null) {
-            treeRefresh = new javafx.animation.PauseTransition(javafx.util.Duration.millis(EXTERNAL_QUIET_MS));
+            treeRefresh = new PauseTransition(Duration.millis(EXTERNAL_QUIET_MS));
             treeRefresh.setOnFinished(e -> refresh());
         }
         treeRefresh.playFromStart();
@@ -614,7 +643,7 @@ final class GitCoordinator {
         }
         if (delay > 0 && externalRefresh != null) {
             // Heard after this window's own command finished, but inside its echo: once the echo is over.
-            externalRefresh.setDuration(javafx.util.Duration.millis(Math.max(1, delay / 1_000_000L)));
+            externalRefresh.setDuration(Duration.millis(Math.max(1, delay / 1_000_000L)));
             externalRefresh.playFromStart();
             return;
         }
@@ -644,7 +673,7 @@ final class GitCoordinator {
     private javafx.animation.@Nullable PauseTransition trailingRefresh;
 
     /** The clock the coalescing window is measured on; a test moves it instead of waiting. */
-    java.util.function.LongSupplier refreshClock = System::nanoTime;
+    LongSupplier refreshClock = System::nanoTime;
 
     /**
      * {@link #refresh()} for a tab switch, a save or an autosave. A moment after a full refresh of the same
@@ -663,7 +692,7 @@ final class GitCoordinator {
                 || root == null
                 || !lastStatus.isRepo()
                 || context == null
-                || !com.editora.vfs.Vfs.isLocal(context)
+                || !Vfs.isLocal(context)
                 || !RemoteExec.runsFor(context)) {
             refresh();
             return;
@@ -690,11 +719,11 @@ final class GitCoordinator {
                     false);
         });
         if (trailingRefresh == null) {
-            trailingRefresh = new javafx.animation.PauseTransition();
+            trailingRefresh = new PauseTransition();
             trailingRefresh.setOnFinished(e -> refresh());
         }
-        if (trailingRefresh.getStatus() != javafx.animation.Animation.Status.RUNNING) {
-            trailingRefresh.setDuration(javafx.util.Duration.millis(Math.max(1, delay / 1_000_000L)));
+        if (trailingRefresh.getStatus() != Animation.Status.RUNNING) {
+            trailingRefresh.setDuration(Duration.millis(Math.max(1, delay / 1_000_000L)));
             trailingRefresh.playFromStart();
         }
     }
@@ -735,8 +764,8 @@ final class GitCoordinator {
             ops.setGitOperation(GitOperation.NONE, 0);
             ops.setGitOperationAutostash(false); // no operation, so no autostash it holds
             ops.setGitPanelStatus(null);
-            lastStatusByPath = java.util.Map.of();
-            ops.setProjectGitStatus(java.util.Map.of()); // clear the tree's file coloring (outside a repo / Git off)
+            lastStatusByPath = Map.of();
+            ops.setProjectGitStatus(Map.of()); // clear the tree's file coloring (outside a repo / Git off)
             if (b != null) {
                 b.setChangeBars(null);
                 refreshBlame(b); // clears it, except on a revision tab, which carries its own repository
@@ -758,15 +787,14 @@ final class GitCoordinator {
         }
         if (!status.equals(previousStatus) || !root.equals(previousRoot)) {
             // Built only when the status moved: a path resolve and normalize per changed file, each refresh.
-            lastStatusByPath = com.editora.git.GitFileStatus.byPath(status, root);
+            lastStatusByPath = GitFileStatus.byPath(status, root);
         }
         ops.setProjectGitStatus(lastStatusByPath); // color the tree
         if (b != null && b.isNarrowed()) {
             b.setChangeBars(null, null); // line numbers refer to the whole file, the view to the region
         } else if (b != null
                 && b.getPath() != null
-                && (state.diffFile() == null
-                        || com.editora.config.PathKeys.sameNormalized(b.getPath(), state.diffFile()))) {
+                && (state.diffFile() == null || PathKeys.sameNormalized(b.getPath(), state.diffFile()))) {
             // An empty map still marks the buffer as tracked (reserves the slot); hunk text feeds the
             // change-bar hover tooltip.
             gutterSink.show(b, new GitService.GitDiff(state.changes(), state.hunks(), state.hunkList()));
@@ -819,7 +847,7 @@ final class GitCoordinator {
                 if (!buf.isDisposed()
                         && !buf.isNarrowed()
                         && buf.getPath() != null
-                        && com.editora.config.PathKeys.sameNormalized(buf.getPath(), path)) {
+                        && PathKeys.sameNormalized(buf.getPath(), path)) {
                     gutterSink.show(buf, diff);
                 }
             });
@@ -1135,11 +1163,11 @@ final class GitCoordinator {
                 Path file = root.resolve(entry.path());
                 if (Files.isRegularFile(file)
                         && Files.size(file) <= MARKER_SCAN_MAX_BYTES
-                        && com.editora.diff.ConflictParser.hasConflictMarkers(
-                                new String(Files.readAllBytes(file), java.nio.charset.StandardCharsets.ISO_8859_1))) {
+                        && ConflictParser.hasConflictMarkers(
+                                new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1))) {
                     marked.add(entry.path());
                 }
-            } catch (java.io.IOException | RuntimeException unreadable) {
+            } catch (IOException | RuntimeException unreadable) {
                 // Deleted on one side, or not readable: nothing to warn about, git decides.
             }
         }
@@ -1179,7 +1207,7 @@ final class GitCoordinator {
         if (status == null) {
             return pathspecs;
         }
-        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>(pathspecs);
+        LinkedHashSet<String> out = new LinkedHashSet<>(pathspecs);
         for (GitStatus.FileEntry entry : status.files()) {
             if (entry.origPath() != null
                     && entry.staged()
@@ -1224,7 +1252,7 @@ final class GitCoordinator {
         // The Commit window's Changes rows go back to the index — except a file added with "git add -N", whose
         // index entry is an empty placeholder: checkout would empty it. It leaves the index and is deleted.
         List<String> worktree = new ArrayList<>(tracked.size());
-        java.util.LinkedHashSet<String> added = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> added = new LinkedHashSet<>();
         boolean keepsStaged = false;
         for (String spec : tracked) {
             boolean onlyIntentToAdd = false;
@@ -1274,7 +1302,7 @@ final class GitCoordinator {
             tracked.addAll(head);
             List<Path> overwritten = new ArrayList<>(GitDiscardCaptures.overwritten(root, status, tracked));
             // An added file is deleted, not overwritten: it is copied with the deleted files.
-            java.util.Set<Path> deleted = new java.util.HashSet<>();
+            Set<Path> deleted = new HashSet<>();
             for (String path : added) {
                 deleted.add(root.resolve(path).normalize());
             }
@@ -1336,7 +1364,7 @@ final class GitCoordinator {
         List<EditorBuffer> edited = editedBuffers(root, discard);
         // which rows are folders, and which of those are repositories of their own, is looked at off the FX
         // thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "git-untracked-look",
                 () -> GitUntrackedDelete.look(root, untracked),
                 looked -> discardLooked(root, copying, looked.or(GitUntrackedDelete.Look.NONE), edited));
@@ -1690,10 +1718,10 @@ final class GitCoordinator {
         }
 
         static DiscardAll of(GitStatus status) {
-            java.util.LinkedHashSet<String> worktree = new java.util.LinkedHashSet<>();
-            java.util.LinkedHashSet<String> head = new java.util.LinkedHashSet<>();
-            java.util.LinkedHashSet<String> untracked = new java.util.LinkedHashSet<>();
-            java.util.LinkedHashSet<String> added = new java.util.LinkedHashSet<>();
+            LinkedHashSet<String> worktree = new LinkedHashSet<>();
+            LinkedHashSet<String> head = new LinkedHashSet<>();
+            LinkedHashSet<String> untracked = new LinkedHashSet<>();
+            LinkedHashSet<String> added = new LinkedHashSet<>();
             String conflict = null;
             for (GitStatus.FileEntry entry : status == null ? List.<GitStatus.FileEntry>of() : status.files()) {
                 GitDiscardPlan plan = GitDiscardPlan.of(status, entry.path());
@@ -1737,7 +1765,7 @@ final class GitCoordinator {
         List<String> untracked = discard.untracked();
         List<EditorBuffer> edited = editedBuffers(root, discard);
         // which rows are folders or nested repositories is looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "git-untracked-look",
                 () -> GitUntrackedDelete.look(root, untracked),
                 looked -> discardAllLooked(root, discard, looked.or(GitUntrackedDelete.Look.NONE), edited));
@@ -2033,7 +2061,7 @@ final class GitCoordinator {
 
     /** One continue / skip / abort in {@code root}: pending saves superseded, buffers reloaded afterwards. */
     private void runOperationStep(Path root, GitOperation op, String[] args, String successMessage) {
-        boolean abort = java.util.Arrays.equals(args, op.abortArgs());
+        boolean abort = Arrays.equals(args, op.abortArgs());
         aroundWorkingTreeMutation(
                 root,
                 done -> service.runWorktreeMutation(root, running(args, done), args),
@@ -2105,12 +2133,12 @@ final class GitCoordinator {
         GitOperation.Kind kind = op.kind();
         if (!op.inProgress()
                 || (kind != GitOperation.Kind.MERGE && kind != GitOperation.Kind.REBASE)
-                || !com.editora.vfs.Vfs.isLocal(root)) {
+                || !Vfs.isLocal(root)) {
             ops.setGitOperationAutostash(false);
             return;
         }
         // two stats of the git folder, off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then("git-autostash-look", () -> holdsAutostash(root, kind), held -> {
+        OffFx.then("git-autostash-look", () -> holdsAutostash(root, kind), held -> {
             if (root.equals(repoRoot) && operation.kind() == kind) {
                 ops.setGitOperationAutostash(held.or(false));
             }
@@ -2188,7 +2216,7 @@ final class GitCoordinator {
         String relative = GitService.repoRelative(root, file);
         if (relative == null
                 || GitConflicts.unmerged(lastStatus).stream().noneMatch(e -> relative.equals(e.path()))
-                || com.editora.diff.ConflictParser.hasConflictMarkers(buffer.getContent())) {
+                || ConflictParser.hasConflictMarkers(buffer.getContent())) {
             return;
         }
         ops.saveBeforeGitThen(buffer, saved -> {
@@ -2341,7 +2369,7 @@ final class GitCoordinator {
     }
 
     private void pullIn(Path root, GitPullMode mode, boolean offerOnDivergence) {
-        java.util.function.Predicate<ProcessRunner.Result> diverged = result -> {
+        Predicate<ProcessRunner.Result> diverged = result -> {
             if (!offerOnDivergence || mode != GitPullMode.FF_ONLY || !GitPullMode.diverged(result)) {
                 return false;
             }
@@ -2357,7 +2385,7 @@ final class GitCoordinator {
     }
 
     /** Asks how to pull a diverged branch; null = cancel. Replaceable so a test need not show the dialog. */
-    java.util.function.Supplier<GitPullMode> divergedPullChooser = this::askDivergedPull;
+    Supplier<GitPullMode> divergedPullChooser = this::askDivergedPull;
 
     private @Nullable GitPullMode askDivergedPull() {
         ButtonType rebase = new ButtonType(tr("dialog.pullDiverged.rebase"), ButtonBar.ButtonData.OTHER);
@@ -2481,7 +2509,7 @@ final class GitCoordinator {
      * produced either no pathspec at all (the action silently did nothing) or one the outer repository
      * rejects. The active repository is answered at once from the last status; another one is asked for.
      */
-    private void inRepositoryOf(@Nullable Path file, java.util.function.BiConsumer<Path, GitStatus> action) {
+    private void inRepositoryOf(@Nullable Path file, BiConsumer<Path, GitStatus> action) {
         // The repository the path is in is known only once its folders have been looked at: off the FX thread,
         // for a path no menu has asked about yet (PERF-01, Pauta 6.2.0). The active repository as it was asked.
         Path root = repoRoot;
@@ -2494,7 +2522,7 @@ final class GitCoordinator {
             GitPathScope scope,
             @Nullable Path root,
             GitStatus status,
-            java.util.function.BiConsumer<Path, GitStatus> action) {
+            BiConsumer<Path, GitStatus> action) {
         if (scope == GitPathScope.ACTIVE && root != null) { // ACTIVE needs a root, OTHER a file
             action.accept(root, status);
         } else if (scope == GitPathScope.OTHER && file != null) {
@@ -2545,9 +2573,9 @@ final class GitCoordinator {
                 action.run();
                 return;
             }
-            if (com.editora.vfs.Vfs.isLocal(file)) {
+            if (Vfs.isLocal(file)) {
                 // a folder? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-                com.editora.perf.OffFx.then("git-path-look", () -> Files.isDirectory(file), folder -> {
+                OffFx.then("git-path-look", () -> Files.isDirectory(file), folder -> {
                     if (folder.or(false)) {
                         action.run();
                     } else {
@@ -2564,7 +2592,7 @@ final class GitCoordinator {
         ops.openPath(file);
         // Queued behind the refresh the tab switch started, so normally that has been applied by now.
         service.status(file, state -> {
-            if (state.isRepo() && !java.util.Objects.equals(state.root(), repoRoot)) {
+            if (state.isRepo() && !Objects.equals(state.root(), repoRoot)) {
                 applyState(state);
             }
             action.run();
@@ -2653,12 +2681,12 @@ final class GitCoordinator {
         DebugPlanning.offFx(
                 "git-ignore-write",
                 () -> {
-                    String entry = com.editora.git.GitIgnore.entryFor(rel, java.nio.file.Files.isDirectory(file));
+                    String entry = GitIgnore.entryFor(rel, Files.isDirectory(file));
                     Path ignore = root.resolve(".gitignore");
-                    String existing = java.nio.file.Files.exists(ignore) ? java.nio.file.Files.readString(ignore) : "";
-                    String updated = com.editora.git.GitIgnore.withEntry(existing, entry);
+                    String existing = Files.exists(ignore) ? Files.readString(ignore) : "";
+                    String updated = GitIgnore.withEntry(existing, entry);
                     if (updated != null) {
-                        java.nio.file.Files.writeString(ignore, updated);
+                        Files.writeString(ignore, updated);
                     }
                     return new String[] {entry, updated == null ? "" : "added"};
                 },
@@ -2693,7 +2721,7 @@ final class GitCoordinator {
         stashes.pickToDrop();
     }
 
-    void dropStash(Path root, com.editora.git.StashParser.StashEntry entry) {
+    void dropStash(Path root, StashParser.StashEntry entry) {
         stashes.drop(root, entry);
     }
 
@@ -2745,7 +2773,7 @@ final class GitCoordinator {
         host.setStatus(summary);
         if (!host.window().isShowing()) {
             // git finished after its window closed: a dialog now would be an orphan nobody can see to close, so another
-            // open window says it (HTML review 3, A204); with none, the Debug Log does
+            // open window says it; with none, the Debug Log does
             String said = closedWindowError(summary, detail, windowName());
             if (!ops.errorInAnotherWindow(said)) {
                 LOG.warning(() -> "git failed after its window closed: " + said);
@@ -2790,11 +2818,10 @@ final class GitCoordinator {
         if (name != null) {
             return name.toString();
         }
-        return host.window() instanceof javafx.stage.Stage stage && stage.getTitle() != null ? stage.getTitle() : "";
+        return host.window() instanceof Stage stage && stage.getTitle() != null ? stage.getTitle() : "";
     }
 
-    private static final java.util.logging.Logger LOG =
-            java.util.logging.Logger.getLogger(GitCoordinator.class.getName());
+    private static final Logger LOG = Logger.getLogger(GitCoordinator.class.getName());
 
     // --- clone (URL + destination form → git clone → open a file so Git lights up) ---
 
@@ -2821,31 +2848,29 @@ final class GitCoordinator {
                     if (text == null || text.isBlank()) {
                         return;
                     }
-                    if (suggested != null && com.editora.vfs.Vfs.isRemote(suggested)) {
+                    if (suggested != null && Vfs.isRemote(suggested)) {
                         // A folder on the window's host: named as the host names it, ~ its home there, and
                         // checked over SFTP, off the FX thread.
                         Thread.ofVirtual().name("git-init-folder").start(() -> {
                             Path dir;
                             try {
-                                Path home = com.editora.process.ExecTargets.forPath(suggested)
-                                        .homeDir();
-                                dir = com.editora.config.PathKeys.resolveUserInputOn(
+                                Path home = ExecTargets.forPath(suggested).homeDir();
+                                dir = PathKeys.resolveUserInputOn(
                                         text.strip(), suggested, home == null ? null : home.toString());
-                                dir = dir != null && java.nio.file.Files.isDirectory(dir) ? dir : null;
-                            } catch (java.io.IOException | RuntimeException e) {
+                                dir = dir != null && Files.isDirectory(dir) ? dir : null;
+                            } catch (IOException | RuntimeException e) {
                                 dir = null;
                             }
                             Path found = dir;
-                            javafx.application.Platform.runLater(() -> initIn(found, text.strip()));
+                            Platform.runLater(() -> initIn(found, text.strip()));
                         });
                         return;
                     }
-                    Path dir = com.editora.config.PathKeys.resolveUserInput(
-                            text.strip(), suggested, System.getProperty("user.home"));
+                    Path dir = PathKeys.resolveUserInput(text.strip(), suggested, System.getProperty("user.home"));
                     // a folder? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-                    com.editora.perf.OffFx.then(
+                    OffFx.then(
                             "git-init-folder",
-                            () -> dir != null && java.nio.file.Files.isDirectory(dir),
+                            () -> dir != null && Files.isDirectory(dir),
                             folder -> initIn(folder.or(false) ? dir : null, text.strip()));
                 });
     }
@@ -2900,7 +2925,7 @@ final class GitCoordinator {
         depthField.setPromptText(tr("dialog.clone.depthPrompt"));
         depthField.setPrefColumnCount(8);
         TextInputKeymap.install(depthField, keymap);
-        javafx.scene.control.CheckBox submodules = new javafx.scene.control.CheckBox(tr("dialog.clone.submodules"));
+        CheckBox submodules = new CheckBox(tr("dialog.clone.submodules"));
         urlField.setId("clone-url");
         dirField.setId("clone-directory");
         branchField.setId("clone-branch");
@@ -2910,7 +2935,7 @@ final class GitCoordinator {
         // In a window on a remote folder the repository is cloned on that host, by its git, next to the open
         // project: the folder is a path there, and the local folder dialog has nothing to offer.
         Path project = ops.projectRoot();
-        Path remoteBase = project != null && com.editora.vfs.Vfs.isRemote(project)
+        Path remoteBase = project != null && Vfs.isRemote(project)
                 ? (project.getParent() != null ? project.getParent() : project)
                 : null;
         String defaultParent = remoteBase != null ? remoteBase.toString() : System.getProperty("user.home", "");
@@ -2919,8 +2944,7 @@ final class GitCoordinator {
                         ? ""
                         : tr(
                                 "dialog.clone.onHost",
-                                com.editora.process.ExecTargets.forPath(remoteBase)
-                                        .id()));
+                                ExecTargets.forPath(remoteBase).id()));
         onHost.getStyleClass().add("dim");
         onHost.setId("clone-on-host");
         browse.setVisible(remoteBase == null);
@@ -3002,7 +3026,7 @@ final class GitCoordinator {
                         // its missing parent folders created — git creates the target, not what is above it. Off
                         // the FX thread (PERF-01, Pauta 6.2.0).
                         host.setStatus(tr("status.cloning", url));
-                        com.editora.perf.OffFx.then(
+                        OffFx.then(
                                 "clone-destination",
                                 () -> CloneDestination.prepare(
                                         typed, defaultParent.isBlank() ? null : Path.of(defaultParent), defaultParent),
@@ -3023,14 +3047,13 @@ final class GitCoordinator {
                     Thread.ofVirtual().name("clone-destination").start(() -> {
                         CloneDestination target;
                         try {
-                            Path home = com.editora.process.ExecTargets.forPath(remoteBase)
-                                    .homeDir();
+                            Path home = ExecTargets.forPath(remoteBase).homeDir();
                             target = CloneDestination.prepare(typed, remoteBase, home == null ? null : home.toString());
-                        } catch (java.io.IOException | RuntimeException e) {
+                        } catch (IOException | RuntimeException e) {
                             target = new CloneDestination(null, "status.clone.invalidDest", typed.strip());
                         }
                         CloneDestination prepared = target;
-                        javafx.application.Platform.runLater(() -> startClone(url, prepared, options));
+                        Platform.runLater(() -> startClone(url, prepared, options));
                     });
                 },
                 null,
@@ -3086,7 +3109,7 @@ final class GitCoordinator {
         }
         try {
             return Path.of(parent == null ? "" : parent).resolve(name).toString();
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return "";
         }
     }
@@ -3098,7 +3121,7 @@ final class GitCoordinator {
         }
         try {
             return parent.resolve(name).toString();
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return "";
         }
     }
@@ -3110,11 +3133,10 @@ final class GitCoordinator {
      */
     private void openClonedEntry(Path dir) {
         // Each look is a stat (an SFTP round trip on a host): made off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "clone-entry",
-                () -> java.util.Optional.ofNullable(clonedEntry(dir)),
-                entry -> openClonedEntry(
-                        dir, entry.or(java.util.Optional.<Path>empty()).orElse(null)));
+                () -> Optional.ofNullable(clonedEntry(dir)),
+                entry -> openClonedEntry(dir, entry.or(Optional.<Path>empty()).orElse(null)));
     }
 
     private void openClonedEntry(Path dir, @Nullable Path entry) {

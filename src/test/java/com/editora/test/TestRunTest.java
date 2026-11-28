@@ -1,7 +1,9 @@
 package com.editora.test;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import com.editora.build.BuildTool;
 import org.junit.jupiter.api.Test;
@@ -136,7 +138,7 @@ class TestRunTest {
 
     private static TestRun runWith(BuildTool tool, String cls, String... failedMethods) {
         TestRun run = new TestRun(tool, Path.of("."), List.of("test"), List.of(), 0L);
-        List<ParsedTest> tests = new java.util.ArrayList<>();
+        List<ParsedTest> tests = new ArrayList<>();
         for (String m : failedMethods) {
             tests.add(ParsedTest.of(cls, m, TestStatus.FAILED, 0));
         }
@@ -169,6 +171,6 @@ class TestRunTest {
     void goFilterUsesTheTopLevelTestsSoSubtestNamesCannotBreakTheRegex() {
         TestRun run = runWith(BuildTool.GO, "ex/p", "TestParse", "TestParse/a[b", "TestParse/1+1_(sum)", "TestOther");
         assertEquals(List.of("test", "-run", "^(TestParse|TestOther)$", "./..."), run.failedTestFilters());
-        java.util.regex.Pattern.compile(run.failedTestFilters().get(2)); // and it is a valid expression
+        Pattern.compile(run.failedTestFilters().get(2)); // and it is a valid expression
     }
 }

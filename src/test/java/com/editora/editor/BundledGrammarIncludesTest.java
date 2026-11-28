@@ -11,6 +11,7 @@ import java.util.TreeSet;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -115,7 +116,7 @@ class BundledGrammarIncludesTest {
     void theJvmLanguageGrammarsAreChecked() {
         Set<String> names = GrammarRegistry.shared().availableLanguageNames();
         for (String name : List.of("groovy", "kotlin", "scala", "clojure")) {
-            org.junit.jupiter.api.Assertions.assertTrue(names.contains(name), name);
+            Assertions.assertTrue(names.contains(name), name);
         }
     }
 }

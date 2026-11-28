@@ -4,6 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.HistoryRevision;
@@ -106,13 +110,13 @@ class NoUndoGuardFxTest {
     void theSafetyCopyIsWrittenBeforeALaterCaptureOfTheSameFile(@TempDir Path dir) throws Exception {
         Path file = Files.writeString(dir.resolve("big.txt"), SAVED);
         EditorBuffer b = largeBuffer(file);
-        java.util.concurrent.CompletableFuture<Boolean> later = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<Boolean> later = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> {
             SearchCoordinator.replaceOpenBuffer(b, QUERY, "new", false); // the copy, then the edit
             fx.controller.historyCoordinator.recordDurably(
                     file, b.getContent(), HistoryRevision.REASON_SAVE, later::complete);
         });
-        assertTrue(later.get(20, java.util.concurrent.TimeUnit.SECONDS), "the later capture is durable");
+        assertTrue(later.get(20, TimeUnit.SECONDS), "the later capture is durable");
         assertTrue(fx.shared.flushWrites());
         List<HistoryRevision> revisions = revisions(file);
         assertEquals(2, revisions.size(), revisions.toString());
@@ -134,7 +138,7 @@ class NoUndoGuardFxTest {
         FxTestSupport.drainFx(); // the guard posts its message after the writer's own status
         return FxTestSupport.callOnFx(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            javafx.scene.control.Label echo = FxTestSupport.field(bar, "echo");
+            Label echo = FxTestSupport.field(bar, "echo");
             return echo.getText();
         });
     }

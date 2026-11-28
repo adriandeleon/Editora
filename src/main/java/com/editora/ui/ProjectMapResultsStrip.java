@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * The Project Map window's results strip, under its search row (Project Map review 3 B1, positions 1 and 6):
+ * The Project Map window's results strip, under its search row (positions 1 and 6):
  * "3 of 49" (and "partial" when the search did not reach the whole project), previous / next buttons, and a
  * drop-down list of every ranked match — relative paths, folders and declarations marked. Stepping or choosing a
  * match lands on it in the Map ({@link ProjectMapView#resultsGoTo}); the Map tells the strip when its answer or

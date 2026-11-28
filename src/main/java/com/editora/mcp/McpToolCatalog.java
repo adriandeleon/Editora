@@ -1,5 +1,6 @@
 package com.editora.mcp;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -319,7 +320,7 @@ final class McpToolCatalog {
                 resolve,
                 "thread_id",
                 "note"));
-        for (com.fasterxml.jackson.databind.JsonNode t : tools) {
+        for (JsonNode t : tools) {
             annotate((ObjectNode) t);
         }
         ObjectNode r = m.createObjectNode();

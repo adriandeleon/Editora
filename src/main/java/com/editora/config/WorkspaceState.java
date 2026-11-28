@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.jspecify.annotations.Nullable;
@@ -211,7 +213,7 @@ public class WorkspaceState {
      * Encodings the user chose per file (absolute path -> charset name, see {@code io/TextEncodings}). Read on
      * the file-load worker as well as the FX thread, so it is a concurrent map.
      */
-    private Map<String, String> fileEncodings = new java.util.concurrent.ConcurrentHashMap<>();
+    private Map<String, String> fileEncodings = new ConcurrentHashMap<>();
     /** Files the user pinned read-only ("View mode"): absolute paths. */
     private List<String> readOnlyFiles = new ArrayList<>();
     /** Debugger watch expressions (the Debug window's Watches node), re-evaluated on every stop. */
@@ -256,13 +258,13 @@ public class WorkspaceState {
     private boolean projectMapCompactChains = true;
     /** Project Map "Always select opened file". Additive in v27; off by default. */
     private boolean projectMapFollowActiveFile;
-    /** Project Map "Compact rows" (denser rows, review 3 B15). Additive in v28; off by default. */
+    /** Project Map "Compact rows" (denser rows). Additive in v28; off by default. */
     private boolean projectMapCompactRows;
-    /** Project Map "Hide ignored and generated" (review 3 A11; dimmed otherwise). Additive in v28; off by default. */
+    /** Project Map "Hide ignored and generated" (dimmed otherwise). Additive in v28; off by default. */
     private boolean projectMapHideIgnored;
-    /** The Project Map's Overview card was shown for this workspace (review 3 B4). Additive in v28. */
+    /** The Project Map's Overview card was shown for this workspace. Additive in v28. */
     private boolean projectMapOverviewSeen;
-    /** What the Project Map keeps of the exploration across restarts (review 3 B6); null for none. v28. */
+    /** What the Project Map keeps of the exploration across restarts; null for none. v28. */
     private @Nullable ProjectMapState projectMapState;
     /** The Project Map's named views (⋯ → Working sets), in the order they were saved. Additive in v29. */
     private List<ProjectMapWorkingSet> projectMapWorkingSets = new ArrayList<>();
@@ -270,7 +272,7 @@ public class WorkspaceState {
     private boolean projectMapShowRecentChanges;
     /** Project Map "Show dependencies of the selection" (rows it uses and that use it, tinted). v34; off by default. */
     private boolean projectMapShowDependencies;
-    /** Project Map "Follow the Debugger" turned off (round 3, item 2). v35; absent means it follows. */
+    /** Project Map "Follow the Debugger" turned off. v35; absent means it follows. */
     private boolean projectMapIgnoreDebugger;
     /** Branch dropdown sections shown folded ("local", "remote", "remote:<name>", "actions"). Additive in v14. */
     private List<String> collapsedBranchSections = new ArrayList<>();
@@ -400,16 +402,16 @@ public class WorkspaceState {
         @Override
         public boolean equals(@Nullable Object o) {
             return o instanceof LogViewState v
-                    && java.util.Objects.equals(viewAsLog, v.viewAsLog)
-                    && java.util.Objects.equals(minLevel, v.minLevel)
-                    && java.util.Objects.equals(include, v.include)
-                    && java.util.Objects.equals(exclude, v.exclude)
+                    && Objects.equals(viewAsLog, v.viewAsLog)
+                    && Objects.equals(minLevel, v.minLevel)
+                    && Objects.equals(include, v.include)
+                    && Objects.equals(exclude, v.exclude)
                     && matchCase == v.matchCase;
         }
 
         @Override
         public int hashCode() {
-            return java.util.Objects.hash(viewAsLog, minLevel, include, exclude, matchCase);
+            return Objects.hash(viewAsLog, minLevel, include, exclude, matchCase);
         }
     }
 
@@ -666,9 +668,7 @@ public class WorkspaceState {
     }
 
     public void setFileEncodings(Map<String, String> fileEncodings) {
-        this.fileEncodings = fileEncodings == null
-                ? new java.util.concurrent.ConcurrentHashMap<>()
-                : new java.util.concurrent.ConcurrentHashMap<>(fileEncodings);
+        this.fileEncodings = fileEncodings == null ? new ConcurrentHashMap<>() : new ConcurrentHashMap<>(fileEncodings);
     }
 
     public List<String> getReadOnlyFiles() {

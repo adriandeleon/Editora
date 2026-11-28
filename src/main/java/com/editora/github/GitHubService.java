@@ -1,23 +1,32 @@
 package com.editora.github;
 
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.ReadOnlyIntegerWrapper;
 
 import com.editora.diff.PatchParser;
+import com.editora.git.SshHosts;
 import com.editora.process.CommandLog;
 import com.editora.process.ConfiguredCommand;
 import com.editora.process.ExecTargets;
@@ -131,7 +140,7 @@ public final class GitHubService {
 
     private static final String LOCAL = "local";
 
-    private final java.util.Map<String, Availability> byHost = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Availability> byHost = new ConcurrentHashMap<>();
 
     /** Guards {@link #probeWaiters}, and pairs {@link #command} with the {@link #availability} it was probed for. */
     private final Object probeLock = new Object();
@@ -200,7 +209,7 @@ public final class GitHubService {
             AuthState auth,
             List<String> hosts,
             String detail,
-            java.util.Map<String, String> accounts,
+            Map<String, String> accounts,
             List<String> rejectedHosts) {
         public static final Availability UNKNOWN = new Availability(false, false, "");
 
@@ -211,7 +220,7 @@ public final class GitHubService {
                 AuthState auth,
                 List<String> hosts,
                 String detail,
-                java.util.Map<String, String> accounts) {
+                Map<String, String> accounts) {
             this(found, authenticated, version, auth, hosts, detail, accounts, List.of());
         }
 
@@ -222,7 +231,7 @@ public final class GitHubService {
                 AuthState auth,
                 List<String> hosts,
                 String detail) {
-            this(found, authenticated, version, auth, hosts, detail, java.util.Map.of());
+            this(found, authenticated, version, auth, hosts, detail, Map.of());
         }
 
         public Availability(boolean found, boolean authenticated, String version) {
@@ -236,15 +245,11 @@ public final class GitHubService {
         }
 
         static Availability found(String version, AuthState auth, List<String> hosts, String detail) {
-            return found(version, auth, hosts, detail, java.util.Map.of());
+            return found(version, auth, hosts, detail, Map.of());
         }
 
         static Availability found(
-                String version,
-                AuthState auth,
-                List<String> hosts,
-                String detail,
-                java.util.Map<String, String> accounts) {
+                String version, AuthState auth, List<String> hosts, String detail, Map<String, String> accounts) {
             return found(version, auth, hosts, detail, accounts, List.of());
         }
 
@@ -253,7 +258,7 @@ public final class GitHubService {
                 AuthState auth,
                 List<String> hosts,
                 String detail,
-                java.util.Map<String, String> accounts,
+                Map<String, String> accounts,
                 List<String> rejectedHosts) {
             return new Availability(
                     true,
@@ -262,7 +267,7 @@ public final class GitHubService {
                     auth,
                     List.copyOf(hosts),
                     detail,
-                    java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(accounts)),
+                    Collections.unmodifiableMap(new LinkedHashMap<>(accounts)),
                     List.copyOf(rejectedHosts));
         }
 
@@ -271,7 +276,7 @@ public final class GitHubService {
          * repository not resolved yet — a single account is still the answer; several are not guessed among.
          */
         public String account(String host) {
-            String h = host == null ? "" : host.strip().toLowerCase(java.util.Locale.ROOT);
+            String h = host == null ? "" : host.strip().toLowerCase(Locale.ROOT);
             if (h.isEmpty()) {
                 return accounts.size() == 1 ? accounts.values().iterator().next() : "";
             }
@@ -305,7 +310,7 @@ public final class GitHubService {
      */
     public boolean setCommand(String configured) {
         lastConfigured = configured == null ? "" : configured.strip();
-        com.editora.process.ConfiguredCommand.onLearned(commandLearned);
+        ConfiguredCommand.onLearned(commandLearned);
         List<String> next = commandTokens(configured);
         synchronized (probeLock) {
             if (next.equals(command)) {
@@ -333,7 +338,7 @@ public final class GitHubService {
     private volatile String lastConfigured = "";
 
     /** Kept in a field: {@link ConfiguredCommand#onLearned} holds it weakly. */
-    private final java.util.function.Consumer<String> commandLearned = raw -> {
+    private final Consumer<String> commandLearned = raw -> {
         if (raw.equals(lastConfigured)) {
             setCommand(raw);
         }
@@ -438,7 +443,7 @@ public final class GitHubService {
                 // folder itself when it is this machine's but its tools run elsewhere. This machine from anywhere.
                 Path anchor = at == null || LOCAL.equals(host) // no location is this machine
                         ? null
-                        : at.getFileSystem() == java.nio.file.FileSystems.getDefault()
+                        : at.getFileSystem() == FileSystems.getDefault()
                                 ? at.toAbsolutePath()
                                 : at.toAbsolutePath().getRoot();
                 Availability fresh = probe(probed, anchor, QUICK);
@@ -530,7 +535,7 @@ public final class GitHubService {
             if (plain.ok()) {
                 return Availability.found(version, AuthState.SIGNED_IN, List.of(), "");
             }
-            String said = (plain.err() + "\n" + plain.out()).toLowerCase(java.util.Locale.ROOT);
+            String said = (plain.err() + "\n" + plain.out()).toLowerCase(Locale.ROOT);
             boolean noLogin = !plain.timedOut() && said.contains("not logged in");
             return Availability.found(version, noLogin ? AuthState.SIGNED_OUT : AuthState.UNVERIFIED, List.of(), "");
         } catch (RuntimeException failed) {
@@ -770,8 +775,8 @@ public final class GitHubService {
         return new String[] {"repo", "create", "--private", "--description", description, "--", name};
     }
 
-    private static final java.util.regex.Pattern REPO_WEB_URL = java.util.regex.Pattern.compile(
-            "https://([A-Za-z0-9.-]+)/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\\.git)?/?\\s*$");
+    private static final Pattern REPO_WEB_URL =
+            Pattern.compile("https://([A-Za-z0-9.-]+)/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\\.git)?/?\\s*$");
 
     /**
      * The git remote for the repository whose web address {@code gh repo create} printed (the last line of
@@ -783,7 +788,7 @@ public final class GitHubService {
             return "";
         }
         for (String line : output.strip().split("\\R")) {
-            java.util.regex.Matcher m = REPO_WEB_URL.matcher(line.strip());
+            Matcher m = REPO_WEB_URL.matcher(line.strip());
             if (m.find()) {
                 String path = m.group(2) + "/" + m.group(3) + ".git";
                 return protocol != null && protocol.strip().equalsIgnoreCase("ssh")
@@ -849,13 +854,13 @@ public final class GitHubService {
 
     /** Whether {@code gh pr view}'s error says the branch has no pull request (rather than that gh failed). Pure. */
     static boolean noPullRequest(String error) {
-        String e = error == null ? "" : error.toLowerCase(java.util.Locale.ROOT);
+        String e = error == null ? "" : error.toLowerCase(Locale.ROOT);
         return e.contains("no pull requests found") || e.contains("no open pull requests");
     }
 
     /** Whether {@code gh pr checks}' error says the pull request has no checks (rather than that gh failed). Pure. */
     static boolean noChecks(String error) {
-        String e = error == null ? "" : error.toLowerCase(java.util.Locale.ROOT);
+        String e = error == null ? "" : error.toLowerCase(Locale.ROOT);
         return e.contains("no checks reported");
     }
 
@@ -1031,7 +1036,7 @@ public final class GitHubService {
      * the organization) — retrying cannot help. Pure.
      */
     static boolean ssoRefused(String error) {
-        String e = error == null ? "" : error.toLowerCase(java.util.Locale.ROOT);
+        String e = error == null ? "" : error.toLowerCase(Locale.ROOT);
         return e.contains("saml") || e.contains("single sign-on");
     }
 
@@ -1157,7 +1162,7 @@ public final class GitHubService {
         try {
             lane.execute(task);
             return true;
-        } catch (java.util.concurrent.RejectedExecutionException closed) {
+        } catch (RejectedExecutionException closed) {
             return false; // the window is closing — nothing is waiting for the answer
         }
     }
@@ -1262,9 +1267,8 @@ public final class GitHubService {
     public void resolveRemoteHosts(@Nullable Path dir, List<String> remoteUrls, Consumer<List<String>> onResult) {
         List<String> urls = List.copyOf(remoteUrls);
         submit(ssh, () -> {
-            List<String> resolved = urls.stream()
-                    .map(url -> com.editora.git.SshHosts.resolveUrl(dir, url))
-                    .toList();
+            List<String> resolved =
+                    urls.stream().map(url -> SshHosts.resolveUrl(dir, url)).toList();
             Platform.runLater(() -> onResult.accept(resolved));
         });
     }

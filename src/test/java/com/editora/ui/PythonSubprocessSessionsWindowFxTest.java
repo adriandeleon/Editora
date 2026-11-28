@@ -3,7 +3,10 @@ package com.editora.ui;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+
+import javafx.scene.control.Label;
 
 import com.editora.dap.DapManager;
 import com.editora.dap.DapTestSettings;
@@ -77,7 +80,7 @@ class PythonSubprocessSessionsWindowFxTest {
     private String status() {
         return call(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            return FxTestSupport.<javafx.scene.control.Label>field(bar, "echo").getText();
+            return FxTestSupport.<Label>field(bar, "echo").getText();
         });
     }
 
@@ -115,7 +118,7 @@ class PythonSubprocessSessionsWindowFxTest {
 
         FxTestSupport.runOnFx(() -> debug.focusSession(parent));
         FxTestSupport.runOnFx(debug::stop); // the parent: its subprocesses go with it
-        assertTrue(child.disconnected.await(10, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(child.disconnected.await(10, TimeUnit.SECONDS));
         await("its tab gone once it ended", () -> call(() -> debug.sessions().size()) == 1);
         assertSame(parent, call(() -> debug.sessions().focused()));
     }

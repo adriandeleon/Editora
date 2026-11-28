@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import javax.imageio.ImageIO;
 
 import javafx.scene.control.Tab;
 
@@ -55,7 +56,7 @@ class WindowSessionRestoreShapeFxTest {
         Path b = Files.writeString(work.resolve("b.txt"), "beta\n");
         Path c = Files.writeString(work.resolve("c.txt"), "gamma\n");
         Path picture = work.resolve("picture.png");
-        javax.imageio.ImageIO.write(new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB), "png", picture.toFile());
+        ImageIO.write(new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB), "png", picture.toFile());
         Path doc = work.resolve("doc.pdf");
         try (PDDocument pdf = new PDDocument()) {
             pdf.addPage(new PDPage());

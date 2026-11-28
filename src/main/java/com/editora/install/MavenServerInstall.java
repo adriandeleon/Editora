@@ -1,6 +1,8 @@
 package com.editora.install;
 
+import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -8,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import com.editora.run.ProgramArgs;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -16,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  * <p>The server runs as {@code java -cp "<dir>/*" org.eclipse.lemminx.XMLServerLauncher}, so "the command's
  * executable resolves" only says that {@code java} is on PATH: an emptied folder, or the upstream bundle without
  * the jars it leaves out ({@link InstallCatalog#LEMMINX_MAVEN_EXTRA_JARS}), looked installed in Settings and
- * Doctor while the server could not answer a request (Maven review C1, C3). This checks the folder itself:
+ * Doctor while the server could not answer a request. This checks the folder itself:
  * lemminx core, the Maven extension and the three extra jars must all be there. Pure (file lookups only).
  */
 public final class MavenServerInstall {
@@ -75,7 +78,7 @@ public final class MavenServerInstall {
      * Windows drive letter ({@code C:\…}) in a stored command must not read as two entries. Pure.
      */
     static boolean severalEntries(String cp) {
-        String sep = java.io.File.pathSeparator;
+        String sep = File.pathSeparator;
         int at = cp.indexOf(sep);
         while (at >= 0) {
             boolean driveColon = ":".equals(sep) && at == 1 && Character.isLetter(cp.charAt(0));
@@ -96,7 +99,7 @@ public final class MavenServerInstall {
         if (dir != null && Files.isDirectory(dir)) {
             try (Stream<Path> list = Files.list(dir)) {
                 list.map(p -> p.getFileName().toString()).forEach(names::add);
-            } catch (IOException | java.io.UncheckedIOException e) {
+            } catch (IOException | UncheckedIOException e) {
                 names.clear();
             }
         }
@@ -122,7 +125,7 @@ public final class MavenServerInstall {
     public static List<String> missingJars(List<String> argv) {
         return classpathDir(argv).map(MavenServerInstall::missingJars).orElse(List.of());
     }
-    // --- Editora's own copy (XML/pom review 2, A3) ---------------------------------------------------------------
+    // --- Editora's own copy ---------------------------------------------------------------
 
     /** Where Editora installs the pom.xml server under {@code configDir}. */
     public static Path folder(Path configDir) {
@@ -147,7 +150,7 @@ public final class MavenServerInstall {
      * The pom.xml server command that runs: {@code configured} as it is, unless it is blank — then Editora's own
      * complete bundle, when there is one. The installer used to store its absolute {@code java -cp} command as an
      * override of a blank default, so "Reset to default" (or settings imported from another machine) disconnected
-     * a bundle still sitting in the config folder and only a second download brought it back (review 2, A3).
+     * a bundle still sitting in the config folder and only a second download brought it back.
      */
     public static String effectiveCommand(@Nullable String configured, @Nullable Path configDir) {
         String raw = configured == null ? "" : configured.strip();
@@ -171,7 +174,7 @@ public final class MavenServerInstall {
         if (configDir == null) {
             return false;
         }
-        return classpathDir(com.editora.run.ProgramArgs.commandLine(raw))
+        return classpathDir(ProgramArgs.commandLine(raw))
                 .map(dir -> sameFolder(dir, folder(configDir)))
                 .orElse(false);
     }
@@ -184,7 +187,7 @@ public final class MavenServerInstall {
         if (installedCommand == null || installedCommand.isBlank()) {
             return false;
         }
-        return classpathDir(com.editora.run.ProgramArgs.commandLine(installedCommand))
+        return classpathDir(ProgramArgs.commandLine(installedCommand))
                 .map(dir -> {
                     try {
                         return dir.endsWith(Path.of(InstallCatalog.LEMMINX_MAVEN_DIR));

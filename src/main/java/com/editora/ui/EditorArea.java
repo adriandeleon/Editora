@@ -1,7 +1,9 @@
 package com.editora.ui;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -15,6 +17,7 @@ import javafx.collections.ListChangeListener;
 import javafx.event.Event;
 import javafx.event.EventHandler;
 import javafx.event.EventType;
+import javafx.geometry.Bounds;
 import javafx.geometry.Orientation;
 import javafx.scene.Node;
 import javafx.scene.control.SplitPane;
@@ -808,7 +811,7 @@ final class EditorArea {
         relocating = true;
         try {
             container.getChildren().remove(primary);
-            Node rebuilt = rebuild(layout, new java.util.ArrayDeque<>(List.of(primary)));
+            Node rebuilt = rebuild(layout, new ArrayDeque<>(List.of(primary)));
             tree = rebuilt;
             container.getChildren().setAll(rebuilt, dropIndicator);
         } finally {
@@ -818,7 +821,7 @@ final class EditorArea {
     }
 
     /** Materialises {@code node}, reusing the primary pane for the first leaf so its identity is preserved. */
-    private Node rebuild(EditorGroupLayout node, java.util.Deque<TabPane> reusable) {
+    private Node rebuild(EditorGroupLayout node, Deque<TabPane> reusable) {
         if (node.isLeaf()) {
             TabPane leaf = reusable.poll();
             if (leaf == null) {
@@ -955,7 +958,7 @@ final class EditorArea {
 
     /** Highlights the region the dragged tab would occupy: the whole group, or the half it would split off. */
     private void showDropIndicator(TabPane group, DropZone zone) {
-        javafx.geometry.Bounds b = container.sceneToLocal(group.localToScene(group.getBoundsInLocal()));
+        Bounds b = container.sceneToLocal(group.localToScene(group.getBoundsInLocal()));
         double x = b.getMinX();
         double y = b.getMinY();
         double w = b.getWidth();

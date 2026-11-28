@@ -1,15 +1,23 @@
 package com.editora.build;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 
+import com.editora.config.ConfigManager;
+import com.editora.config.WorkspaceState;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -206,7 +214,7 @@ class AotTrainerOptionsTest {
 
         // Run the script's own seeding and read the result back through the real config code.
         Path classes = Files.createTempDirectory("aot-build-classes");
-        javax.tools.JavaCompiler javac = javax.tools.ToolProvider.getSystemJavaCompiler();
+        JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
         assertEquals(
                 0,
                 javac.run(
@@ -220,27 +228,25 @@ class AotTrainerOptionsTest {
                 "scripts/aot_build.java should compile");
         Path cfg = Files.createTempDirectory("aot-training-cfg");
         Path file;
-        try (java.net.URLClassLoader loader =
-                new java.net.URLClassLoader(new java.net.URL[] {classes.toUri().toURL()}, null)) {
-            java.lang.reflect.Method seed =
-                    loader.loadClass("aot_build").getDeclaredMethod("seedTrainingConfig", Path.class);
+        try (URLClassLoader loader =
+                new URLClassLoader(new URL[] {classes.toUri().toURL()}, null)) {
+            Method seed = loader.loadClass("aot_build").getDeclaredMethod("seedTrainingConfig", Path.class);
             seed.setAccessible(true);
             file = (Path) seed.invoke(null, cfg);
         }
         assertTrue(Files.isRegularFile(file), "the FILE argument must exist: " + file);
 
-        com.editora.config.ConfigManager config = new com.editora.config.ConfigManager(cfg);
+        ConfigManager config = new ConfigManager(cfg);
         try {
             config.load();
             assertEquals(
-                    java.util.List.of(),
+                    List.of(),
                     config.shared().takeLoadProblems(),
                     "the seeded settings and session must load as written (a refused file trains nothing)");
-            java.util.List<com.editora.config.WorkspaceState.OpenFile> open =
-                    config.getWorkspaceState().getOpenFiles();
+            List<WorkspaceState.OpenFile> open = config.getWorkspaceState().getOpenFiles();
             assertEquals(3, open.size(), "the seeded session restores three files");
             Set<String> extensions = new LinkedHashSet<>();
-            for (com.editora.config.WorkspaceState.OpenFile f : open) {
+            for (WorkspaceState.OpenFile f : open) {
                 Path p = Path.of(f.getPath());
                 assertTrue(Files.isReadable(p), "a session file the restore would skip: " + p);
                 String name = p.getFileName().toString();

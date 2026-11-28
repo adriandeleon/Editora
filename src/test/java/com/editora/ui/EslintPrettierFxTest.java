@@ -3,10 +3,16 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.function.Predicate;
 
+import com.editora.command.CommandRegistry;
+import com.editora.config.PathKeys;
+import com.editora.run.PythonInterpreters;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -19,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * ESLint, Prettier and the JS/TS actions on save in a real window (JS review F), against stand-in Node scripts that
+ * ESLint, Prettier and the JS/TS actions on save in a real window, against stand-in Node scripts that
  * print what the real tools print: ESLint's {@code --format json} report (a {@code no-var} error with its fix) and
  * Prettier's formatted text. The TypeScript server is off, so the problems seen are ESLint's alone.
  */
@@ -66,7 +72,7 @@ class EslintPrettierFxTest {
             """;
 
     private static boolean nodeOnPath() {
-        return com.editora.run.PythonInterpreters.onAugmentedPath("node").isPresent();
+        return PythonInterpreters.onAugmentedPath("node").isPresent();
     }
 
     private static Path project(Path root) throws Exception {
@@ -89,8 +95,8 @@ class EslintPrettierFxTest {
         });
     }
 
-    private static <T> T waitFor(Callable<T> read, java.util.function.Predicate<T> done) throws Exception {
-        List<T> now = new java.util.ArrayList<>(java.util.Collections.singletonList(FxTestSupport.callOnFx(read)));
+    private static <T> T waitFor(Callable<T> read, Predicate<T> done) throws Exception {
+        List<T> now = new ArrayList<>(Collections.singletonList(FxTestSupport.callOnFx(read)));
         EventuallyFx.holdsWithin(Duration.ofSeconds(20), () -> {
             now.set(0, FxTestSupport.callOnFx(read));
             return done.test(now.get(0));
@@ -101,7 +107,7 @@ class EslintPrettierFxTest {
     private static List<LspDiagnostic> problemsOf(MainController c, Path file) throws Exception {
         LspCoordinator lsp = FxTestSupport.field(c, "lspCoordinator");
         Map<Path, List<LspDiagnostic>> problems = FxTestSupport.field(lsp, "problems");
-        return problems.getOrDefault(com.editora.config.PathKeys.canonical(file), List.of());
+        return problems.getOrDefault(PathKeys.canonical(file), List.of());
     }
 
     private static String text(MainController c) throws Exception {
@@ -135,7 +141,7 @@ class EslintPrettierFxTest {
             assertTrue(call.contains("\"flat\":\"true\""), call);
             assertTrue(call.contains("--stdin-filename"), call);
 
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(c, "registry");
+            CommandRegistry registry = FxTestSupport.field(c, "registry");
             FxTestSupport.runOnFx(() -> registry.run("eslint.fixAll"));
             assertEquals("let x=1\n", waitFor(() -> text(c), "let x=1\n"::equals));
             assertTrue(waitFor(() -> problemsOf(c, app), List::isEmpty).isEmpty(), "what is left: nothing");
@@ -170,7 +176,7 @@ class EslintPrettierFxTest {
             assertFalse(Files.exists(log), "ESLint never ran");
             assertTrue(problemsOf(c, app).isEmpty());
 
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(c, "registry");
+            CommandRegistry registry = FxTestSupport.field(c, "registry");
             MessageLog said = FxTestSupport.field(FxTestSupport.field(c, "statusBar"), "messageLog");
             MessageLog.Entry before = FxTestSupport.callOnFx(
                     () -> said.isEmpty() ? null : said.entries().getFirst());
@@ -210,7 +216,7 @@ class EslintPrettierFxTest {
             FxTestSupport.runOnFx(() -> c.openAndNavigate(app, 1));
             FxTestSupport.drainFx();
             FxTestSupport.runOnFx(() -> c.activeBuffer().getArea().appendText("var y=2\n"));
-            com.editora.command.CommandRegistry registry = FxTestSupport.field(c, "registry");
+            CommandRegistry registry = FxTestSupport.field(c, "registry");
             FxTestSupport.runOnFx(() -> registry.run("file.save"));
 
             String expected = "let x = 1\nlet y = 2\n";

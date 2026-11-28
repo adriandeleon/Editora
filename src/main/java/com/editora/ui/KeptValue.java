@@ -3,7 +3,7 @@ package com.editora.ui;
 /**
  * A value kept from an earlier stop (Debug History, the changed-value marks): its first {@link #MAX_KEPT} characters,
  * enough for every place an old value is shown, plus the whole value's length and hash, enough to tell whether a later
- * value differs. A 1 MB string local stepped over 200 times kept 200 copies of itself (perf review 2026-11-23, D6).
+ * value differs. A 1 MB string local stepped over 200 times kept 200 copies of itself.
  *
  * @param prefix the value's first characters: all of it when it is at most {@link #MAX_KEPT} long
  * @param length the whole value's length

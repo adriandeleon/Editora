@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -48,7 +49,7 @@ public final class Messages {
 
     /** Every catalog key (the English base defines the full set). */
     public static Set<String> keys() {
-        return java.util.Collections.unmodifiableSet(base.keySet());
+        return Collections.unmodifiableSet(base.keySet());
     }
 
     /** Changes whenever {@link #init} reloads the catalog, so a cache derived from it knows to rebuild. */

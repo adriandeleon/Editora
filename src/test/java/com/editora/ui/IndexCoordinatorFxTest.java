@@ -2,10 +2,25 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
+import javafx.application.Platform;
+
+import com.editora.config.Settings;
+import com.editora.i18n.Messages;
 import com.editora.index.SymbolIndex;
 import com.editora.search.FuzzyMatch;
+import com.editora.search.ProjectFileList;
+import com.editora.search.SearchEverywhere;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -48,12 +63,12 @@ class IndexCoordinatorFxTest {
     private record Harness(IndexCoordinator coordinator, List<String> statuses, List<Path> opened) {}
 
     private Harness harness(Path root) throws Exception {
-        List<String> statuses = new java.util.ArrayList<>();
-        List<Path> opened = new java.util.ArrayList<>();
-        com.editora.config.Settings settings = new com.editora.config.Settings();
+        List<String> statuses = new ArrayList<>();
+        List<Path> opened = new ArrayList<>();
+        Settings settings = new Settings();
         CoordinatorHostStub host = new CoordinatorHostStub() {
             @Override
-            public com.editora.config.Settings settings() {
+            public Settings settings() {
                 return settings; // the stub's default is null, and isEnabled() reads the feature flag
             }
 
@@ -88,8 +103,7 @@ class IndexCoordinatorFxTest {
     /** Runs the walk + apply synchronously enough to assert on, by pumping the FX queue until it lands. */
     private static void buildAndSettle(IndexCoordinator c) throws Exception {
         FxTestSupport.runOnFx(() -> FxTestSupport.invoke(c, "rebuild"));
-        com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.unchecked(() -> indexOf(c).symbolCount() > 0), java.time.Duration.ofSeconds(2));
+        Await.holdsWithin(FxTestSupport.unchecked(() -> indexOf(c).symbolCount() > 0), Duration.ofSeconds(2));
     }
 
     @Test
@@ -138,7 +152,7 @@ class IndexCoordinatorFxTest {
         buildAndSettle(h.coordinator());
         FxTestSupport.runOnFx(() -> {});
 
-        String truncated = com.editora.i18n.Messages.tr("status.index.truncated", 2);
+        String truncated = Messages.tr("status.index.truncated", 2);
         assertEquals(truncated, h.statuses().get(h.statuses().size() - 1), "statuses: " + h.statuses());
         assertEquals(2, indexOf(h.coordinator()).fileCount());
     }
@@ -152,7 +166,7 @@ class IndexCoordinatorFxTest {
         buildAndSettle(h.coordinator());
         FxTestSupport.runOnFx(() -> {});
 
-        String built = com.editora.i18n.Messages.tr("status.index.built", 1, 1);
+        String built = Messages.tr("status.index.built", 1, 1);
         assertEquals(built, h.statuses().get(h.statuses().size() - 1), "statuses: " + h.statuses());
     }
 
@@ -190,7 +204,7 @@ class IndexCoordinatorFxTest {
     void everyCallerWaitingOnAWalkInFlightIsAnswered() throws Exception {
         Files.writeString(project.resolve("Waited.java"), "class Waited {}\n");
         Harness h = harness(project);
-        List<String> order = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> order = new CopyOnWriteArrayList<>();
         FxTestSupport.runOnFx(() -> {
             // One FX runnable: the walk cannot land between the two calls.
             h.coordinator()
@@ -199,7 +213,7 @@ class IndexCoordinatorFxTest {
                     .ensureBuilt(() -> order.add("second:" + h.coordinator().isBuilt()));
             assertTrue(order.isEmpty(), "neither runs before the walk lands");
         });
-        com.editora.testkit.Await.holdsWithin(() -> order.size() >= 2, java.time.Duration.ofSeconds(5));
+        Await.holdsWithin(() -> order.size() >= 2, Duration.ofSeconds(5));
         FxTestSupport.drainFx();
         assertEquals(List.of("first:true", "second:true"), order);
     }
@@ -260,14 +274,14 @@ class IndexCoordinatorFxTest {
     /** The pre-#876 algorithm for the file source: score everything, sort it all, truncate. */
     private static List<String> referenceFiles(List<String> rels, String query, int limit) {
         record H(String rel, int score) {}
-        List<H> hits = new java.util.ArrayList<>();
+        List<H> hits = new ArrayList<>();
         for (String rel : rels) {
             FuzzyMatch.Match m = FuzzyMatch.ofPath(rel, query);
             if (m != null) {
                 hits.add(new H(rel, m.score()));
             }
         }
-        hits.sort(java.util.Comparator.comparingInt(H::score).reversed().thenComparing(H::rel));
+        hits.sort(Comparator.comparingInt(H::score).reversed().thenComparing(H::rel));
         return hits.subList(0, Math.min(limit, hits.size())).stream()
                 .map(H::rel)
                 .toList();
@@ -288,32 +302,29 @@ class IndexCoordinatorFxTest {
         Files.writeString(root.resolve("src/test/app/Widget.java"), "class Widget {}\n");
         Files.writeString(root.resolve("src/main/app/Widget.java"), "class Widget {}\n");
         Harness h = harness(root);
-        java.util.concurrent.ExecutorService thread = java.util.concurrent.Executors.newSingleThreadExecutor();
+        ExecutorService thread = Executors.newSingleThreadExecutor();
         try {
             ProjectFileIndex index = new ProjectFileIndex(
                     thread,
-                    javafx.application.Platform::runLater,
-                    () -> new com.editora.search.ProjectFileList.Settings(false, false),
+                    Platform::runLater,
+                    () -> new ProjectFileList.Settings(false, false),
                     () -> false,
                     relisted -> {});
-            java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+            CountDownLatch ready = new CountDownLatch(1);
             FxTestSupport.runOnFx(() -> {
                 h.coordinator().setFileIndex(index);
                 h.coordinator().ensureSearchable(ready::countDown);
             });
-            assertTrue(ready.await(10, java.util.concurrent.TimeUnit.SECONDS), "ensureSearchable ran its callback");
-            List<com.editora.search.SearchEverywhere.Item> rows =
+            assertTrue(ready.await(10, TimeUnit.SECONDS), "ensureSearchable ran its callback");
+            List<SearchEverywhere.Item> rows =
                     FxTestSupport.callOnFx(() -> h.coordinator().fileItems("Widget.java"));
             assertEquals(
                     List.of("src/main/app", "vendor/app", "src/test/app"),
-                    rows.stream()
-                            .map(com.editora.search.SearchEverywhere.Item::detail)
-                            .toList());
+                    rows.stream().map(SearchEverywhere.Item::detail).toList());
             for (int i = 1; i < rows.size(); i++) {
                 assertTrue(rows.get(i - 1).score() > rows.get(i).score(), "scores keep the order: " + rows);
             }
-            List<com.editora.search.SearchEverywhere.Item> merged =
-                    com.editora.search.SearchEverywhere.flatten(com.editora.search.SearchEverywhere.merge(rows));
+            List<SearchEverywhere.Item> merged = SearchEverywhere.flatten(SearchEverywhere.merge(rows));
             assertEquals(rows, merged, "the merge keeps the index's order");
             assertEquals(
                     root.resolve("src/main/app/Widget.java").toAbsolutePath().normalize(),
@@ -324,7 +335,7 @@ class IndexCoordinatorFxTest {
     }
 
     /**
-     * Regression (HN dry run, 2026-11-27): in a project with no {@code .gitignore}, Go to File offered
+     * Regression: in a project with no {@code .gitignore}, Go to File offered
      * {@code target/classes/demo/HelloApp.class} above {@code src/main/java/demo/HelloApp.java}. Build output comes
      * after the sources.
      */
@@ -336,27 +347,25 @@ class IndexCoordinatorFxTest {
         Files.writeString(root.resolve("src/main/java/demo/HelloApp.java"), "class HelloApp {}\n");
         Files.write(root.resolve("target/classes/demo/HelloApp.class"), new byte[] {(byte) 0xCA, (byte) 0xFE});
         Harness h = harness(root);
-        java.util.concurrent.ExecutorService thread = java.util.concurrent.Executors.newSingleThreadExecutor();
+        ExecutorService thread = Executors.newSingleThreadExecutor();
         try {
             ProjectFileIndex index = new ProjectFileIndex(
                     thread,
-                    javafx.application.Platform::runLater,
-                    () -> new com.editora.search.ProjectFileList.Settings(false, false),
+                    Platform::runLater,
+                    () -> new ProjectFileList.Settings(false, false),
                     () -> false,
                     relisted -> {});
-            java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+            CountDownLatch ready = new CountDownLatch(1);
             FxTestSupport.runOnFx(() -> {
                 h.coordinator().setFileIndex(index);
                 h.coordinator().ensureSearchable(ready::countDown);
             });
-            assertTrue(ready.await(10, java.util.concurrent.TimeUnit.SECONDS), "ensureSearchable ran its callback");
-            List<com.editora.search.SearchEverywhere.Item> rows =
+            assertTrue(ready.await(10, TimeUnit.SECONDS), "ensureSearchable ran its callback");
+            List<SearchEverywhere.Item> rows =
                     FxTestSupport.callOnFx(() -> h.coordinator().fileItems("HelloApp"));
             assertEquals(
                     List.of("HelloApp.java", "HelloApp.class"),
-                    rows.stream()
-                            .map(com.editora.search.SearchEverywhere.Item::label)
-                            .toList(),
+                    rows.stream().map(SearchEverywhere.Item::label).toList(),
                     "the source first");
         } finally {
             thread.shutdownNow();

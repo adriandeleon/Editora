@@ -22,7 +22,7 @@ public final class CaretLook {
 
     /**
      * The text and the caret a look searches. The document is taken in O(1) on the FX thread; {@link #text()}
-     * builds its String on the search's thread (perf review 2026-11-23 E11).
+     * builds its String on the search's thread.
      */
     public record At(DocumentText document, int caret, int anchor) {
         /** The whole text; built on first use, off the FX thread. */

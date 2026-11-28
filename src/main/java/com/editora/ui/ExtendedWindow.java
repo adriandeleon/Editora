@@ -7,6 +7,8 @@ import javafx.scene.layout.HeaderDragType;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
 
+import com.editora.Os;
+
 /**
  * The window drawn without a system title bar, with the menu bar in its place
  * ({@link StageStyle#EXTENDED}, JavaFX 27+).
@@ -34,16 +36,16 @@ final class ExtendedWindow {
      *
      * <p>Pure, and takes the OS, so the gate is testable off the platform it gates.
      */
-    static boolean supportedOn(com.editora.Os.Kind os) {
+    static boolean supportedOn(Os.Kind os) {
         // Windows, plus Linux and the BSDs, where the desktop draws client-side decorations anyway.
-        return os != com.editora.Os.Kind.MAC;
+        return os != Os.Kind.MAC;
     }
 
     /**
      * Whether a window built now should be extended: the user asked for it and the OS allows it.
      * {@code StageStyle.EXTENDED} is a stable API in JavaFX 27, so no preview-feature gate is required.
      */
-    static boolean enabled(boolean setting, com.editora.Os.Kind os) {
+    static boolean enabled(boolean setting, Os.Kind os) {
         return setting && supportedOn(os);
     }
 

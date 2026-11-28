@@ -1,44 +1,123 @@
 package com.editora.dap;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import org.eclipse.lsp4j.debug.Breakpoint;
+import org.eclipse.lsp4j.debug.BreakpointEventArguments;
+import org.eclipse.lsp4j.debug.BreakpointEventArgumentsReason;
 import org.eclipse.lsp4j.debug.Capabilities;
+import org.eclipse.lsp4j.debug.CapabilitiesEventArguments;
+import org.eclipse.lsp4j.debug.CompletionItem;
+import org.eclipse.lsp4j.debug.CompletionsArguments;
+import org.eclipse.lsp4j.debug.CompletionsResponse;
 import org.eclipse.lsp4j.debug.ConfigurationDoneArguments;
 import org.eclipse.lsp4j.debug.ContinueArguments;
 import org.eclipse.lsp4j.debug.ContinueResponse;
+import org.eclipse.lsp4j.debug.ContinuedEventArguments;
+import org.eclipse.lsp4j.debug.DataBreakpointInfoArguments;
+import org.eclipse.lsp4j.debug.DataBreakpointInfoResponse;
+import org.eclipse.lsp4j.debug.DisassembleArguments;
+import org.eclipse.lsp4j.debug.DisassembleResponse;
+import org.eclipse.lsp4j.debug.DisassembledInstruction;
 import org.eclipse.lsp4j.debug.DisconnectArguments;
+import org.eclipse.lsp4j.debug.EvaluateArguments;
+import org.eclipse.lsp4j.debug.EvaluateResponse;
+import org.eclipse.lsp4j.debug.ExceptionInfoArguments;
+import org.eclipse.lsp4j.debug.ExceptionInfoResponse;
+import org.eclipse.lsp4j.debug.ExitedEventArguments;
+import org.eclipse.lsp4j.debug.GotoArguments;
+import org.eclipse.lsp4j.debug.GotoTarget;
+import org.eclipse.lsp4j.debug.GotoTargetsArguments;
+import org.eclipse.lsp4j.debug.GotoTargetsResponse;
 import org.eclipse.lsp4j.debug.InitializeRequestArguments;
+import org.eclipse.lsp4j.debug.InstructionBreakpoint;
+import org.eclipse.lsp4j.debug.LoadedSourceEventArguments;
+import org.eclipse.lsp4j.debug.LoadedSourceEventArgumentsReason;
+import org.eclipse.lsp4j.debug.LoadedSourcesArguments;
+import org.eclipse.lsp4j.debug.LoadedSourcesResponse;
+import org.eclipse.lsp4j.debug.ModuleEventArguments;
+import org.eclipse.lsp4j.debug.ModuleEventArgumentsReason;
+import org.eclipse.lsp4j.debug.ModulesArguments;
+import org.eclipse.lsp4j.debug.ModulesResponse;
 import org.eclipse.lsp4j.debug.NextArguments;
 import org.eclipse.lsp4j.debug.OutputEventArguments;
+import org.eclipse.lsp4j.debug.PauseArguments;
+import org.eclipse.lsp4j.debug.ReadMemoryArguments;
+import org.eclipse.lsp4j.debug.ReadMemoryResponse;
+import org.eclipse.lsp4j.debug.RestartFrameArguments;
+import org.eclipse.lsp4j.debug.ReverseContinueArguments;
+import org.eclipse.lsp4j.debug.RunInTerminalRequestArguments;
+import org.eclipse.lsp4j.debug.RunInTerminalRequestArgumentsKind;
+import org.eclipse.lsp4j.debug.RunInTerminalResponse;
+import org.eclipse.lsp4j.debug.Scope;
+import org.eclipse.lsp4j.debug.ScopesArguments;
+import org.eclipse.lsp4j.debug.ScopesResponse;
 import org.eclipse.lsp4j.debug.SetBreakpointsArguments;
 import org.eclipse.lsp4j.debug.SetBreakpointsResponse;
+import org.eclipse.lsp4j.debug.SetDataBreakpointsArguments;
+import org.eclipse.lsp4j.debug.SetDataBreakpointsResponse;
 import org.eclipse.lsp4j.debug.SetExceptionBreakpointsArguments;
 import org.eclipse.lsp4j.debug.SetExceptionBreakpointsResponse;
+import org.eclipse.lsp4j.debug.SetFunctionBreakpointsArguments;
+import org.eclipse.lsp4j.debug.SetFunctionBreakpointsResponse;
+import org.eclipse.lsp4j.debug.SetInstructionBreakpointsArguments;
+import org.eclipse.lsp4j.debug.SetInstructionBreakpointsResponse;
+import org.eclipse.lsp4j.debug.SetVariableArguments;
+import org.eclipse.lsp4j.debug.SetVariableResponse;
+import org.eclipse.lsp4j.debug.Source;
+import org.eclipse.lsp4j.debug.SourceArguments;
+import org.eclipse.lsp4j.debug.SourceResponse;
 import org.eclipse.lsp4j.debug.StackFrame;
 import org.eclipse.lsp4j.debug.StackTraceArguments;
 import org.eclipse.lsp4j.debug.StackTraceResponse;
 import org.eclipse.lsp4j.debug.StartDebuggingRequestArguments;
 import org.eclipse.lsp4j.debug.StartDebuggingRequestArgumentsType;
+import org.eclipse.lsp4j.debug.StepBackArguments;
 import org.eclipse.lsp4j.debug.StepInArguments;
+import org.eclipse.lsp4j.debug.StepInTarget;
+import org.eclipse.lsp4j.debug.StepInTargetsArguments;
+import org.eclipse.lsp4j.debug.StepInTargetsResponse;
 import org.eclipse.lsp4j.debug.StepOutArguments;
 import org.eclipse.lsp4j.debug.StoppedEventArguments;
 import org.eclipse.lsp4j.debug.TerminatedEventArguments;
 import org.eclipse.lsp4j.debug.ThreadsResponse;
+import org.eclipse.lsp4j.debug.Variable;
+import org.eclipse.lsp4j.debug.VariablesArguments;
+import org.eclipse.lsp4j.debug.VariablesResponse;
+import org.eclipse.lsp4j.debug.WriteMemoryArguments;
+import org.eclipse.lsp4j.debug.WriteMemoryResponse;
 import org.eclipse.lsp4j.debug.launch.DSPLauncher;
 import org.eclipse.lsp4j.debug.services.IDebugProtocolClient;
 import org.eclipse.lsp4j.debug.services.IDebugProtocolServer;
+import org.eclipse.lsp4j.jsonrpc.RemoteEndpoint;
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
 
 /**
  * An in-process debug adapter listening on a loopback port, speaking real DAP over real sockets. Every
@@ -91,7 +170,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
      * When set (before the client connects), sessions advertise {@code supportsExceptionInfoRequest} and
      * answer {@code exceptionInfo} with it.
      */
-    public volatile org.eclipse.lsp4j.debug.ExceptionInfoResponse exceptionInfo;
+    public volatile ExceptionInfoResponse exceptionInfo;
 
     /** When set (before the client connects), sessions advertise {@code supportsDelayedStackTraceLoading}. */
     public volatile boolean delayedStackTraceLoading;
@@ -159,20 +238,20 @@ public final class FakeDebugAdapter implements AutoCloseable {
     public volatile boolean stepInTargets;
 
     /** The sources the {@code loadedSources} request answers with; null: the request is not offered. */
-    public volatile List<org.eclipse.lsp4j.debug.Source> loadedSources;
+    public volatile List<Source> loadedSources;
 
     /** The modules the {@code modules} request answers with; null: the request is not offered. */
     public volatile List<org.eclipse.lsp4j.debug.Module> modules;
 
     /** The text the {@code source} request answers with, by source reference. */
-    public final Map<Integer, String> sourceTexts = new java.util.concurrent.ConcurrentHashMap<>();
+    public final Map<Integer, String> sourceTexts = new ConcurrentHashMap<>();
 
     /**
      * When set (before the client connects), sessions advertise {@code supportsCompletionsRequest} and answer
      * {@code completions} with these targets; the arguments of each request land in the session's
      * {@code completionRequests}.
      */
-    public volatile List<org.eclipse.lsp4j.debug.CompletionItem> completions;
+    public volatile List<CompletionItem> completions;
 
     /** When set (before the client connects), every {@code launch}/{@code attach} is refused with this message. */
     public volatile String launchFailure;
@@ -192,15 +271,14 @@ public final class FakeDebugAdapter implements AutoCloseable {
     public volatile boolean setVariableWithoutValue;
 
     /** When set, every {@code evaluate} is answered only when this completes (a slow expression). */
-    public volatile CompletableFuture<org.eclipse.lsp4j.debug.EvaluateResponse> evaluateGate;
+    public volatile CompletableFuture<EvaluateResponse> evaluateGate;
 
     /**
      * When set (before the client connects), what every new session's {@link Session#breakpointAnswer} starts
      * as — for the {@code setBreakpoints} a client sends as soon as it is connected, before a test can reach
      * the session.
      */
-    public volatile java.util.function.Function<SetBreakpointsArguments, List<org.eclipse.lsp4j.debug.Breakpoint>>
-            sessionBreakpointAnswer;
+    public volatile Function<SetBreakpointsArguments, List<Breakpoint>> sessionBreakpointAnswer;
 
     public FakeDebugAdapter(boolean multiSession) throws IOException {
         this(multiSession, InetAddress.getLoopbackAddress());
@@ -283,7 +361,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
             }
         });
         try {
-            closer.join(java.time.Duration.ofSeconds(2));
+            closer.join(Duration.ofSeconds(2));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -342,13 +420,13 @@ public final class FakeDebugAdapter implements AutoCloseable {
             this.breakpointAnswer = sessionBreakpointAnswer;
         }
 
-        private volatile org.eclipse.lsp4j.jsonrpc.RemoteEndpoint remote;
+        private volatile RemoteEndpoint remote;
 
         private void start() throws IOException {
             var launcher = DSPLauncher.createServerLauncher(this, socket.getInputStream(), socket.getOutputStream());
             client = launcher.getRemoteProxy();
             remote = launcher.getRemoteEndpoint();
-            java.util.concurrent.Future<Void> listening = launcher.startListening();
+            Future<Void> listening = launcher.startListening();
             Thread.ofVirtual().name("fake-dap-session-end").start(() -> {
                 try {
                     listening.get();
@@ -364,16 +442,14 @@ public final class FakeDebugAdapter implements AutoCloseable {
          * Answers {@code setBreakpoints}: one breakpoint per requested one, in order. Null answers an empty
          * response, as an adapter that says nothing about them.
          */
-        public volatile java.util.function.Function<SetBreakpointsArguments, List<org.eclipse.lsp4j.debug.Breakpoint>>
-                breakpointAnswer;
+        public volatile Function<SetBreakpointsArguments, List<Breakpoint>> breakpointAnswer;
 
         /** When set, every {@code setBreakpoints} is refused with this message. */
         public volatile String breakpointFailure;
 
         /** An adapter breakpoint as a {@code setBreakpoints} answer or a {@code breakpoint} event carries it. */
-        public static org.eclipse.lsp4j.debug.Breakpoint breakpoint(
-                Integer id, boolean verified, Integer line, String message) {
-            org.eclipse.lsp4j.debug.Breakpoint b = new org.eclipse.lsp4j.debug.Breakpoint();
+        public static Breakpoint breakpoint(Integer id, boolean verified, Integer line, String message) {
+            Breakpoint b = new Breakpoint();
             b.setId(id);
             b.setVerified(verified);
             b.setLine(line);
@@ -382,10 +458,9 @@ public final class FakeDebugAdapter implements AutoCloseable {
         }
 
         /** The {@code breakpoint} event: the adapter changed its mind about one it already answered for. */
-        public void breakpointChanged(org.eclipse.lsp4j.debug.Breakpoint breakpoint) {
-            org.eclipse.lsp4j.debug.BreakpointEventArguments event =
-                    new org.eclipse.lsp4j.debug.BreakpointEventArguments();
-            event.setReason(org.eclipse.lsp4j.debug.BreakpointEventArgumentsReason.CHANGED);
+        public void breakpointChanged(Breakpoint breakpoint) {
+            BreakpointEventArguments event = new BreakpointEventArguments();
+            event.setReason(BreakpointEventArgumentsReason.CHANGED);
             event.setBreakpoint(breakpoint);
             client.breakpoint(event);
         }
@@ -409,8 +484,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.ExceptionInfoResponse> exceptionInfo(
-                org.eclipse.lsp4j.debug.ExceptionInfoArguments args) {
+        public CompletableFuture<ExceptionInfoResponse> exceptionInfo(ExceptionInfoArguments args) {
             record("exceptionInfo");
             return CompletableFuture.completedFuture(exceptionInfo);
         }
@@ -431,7 +505,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
         public void awaitRequests(String request, int count) throws InterruptedException {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             synchronized (requests) {
-                while (java.util.Collections.frequency(requests, request) < count) {
+                while (Collections.frequency(requests, request) < count) {
                     long remaining = deadline - System.nanoTime();
                     if (remaining <= 0) {
                         throw new AssertionError(
@@ -462,43 +536,34 @@ public final class FakeDebugAdapter implements AutoCloseable {
         }
 
         /** A {@code loadedSource} event: {@code source} was loaded (or changed, or removed). */
-        public void loadedSource(
-                org.eclipse.lsp4j.debug.Source source,
-                org.eclipse.lsp4j.debug.LoadedSourceEventArgumentsReason reason) {
-            org.eclipse.lsp4j.debug.LoadedSourceEventArguments a =
-                    new org.eclipse.lsp4j.debug.LoadedSourceEventArguments();
+        public void loadedSource(Source source, LoadedSourceEventArgumentsReason reason) {
+            LoadedSourceEventArguments a = new LoadedSourceEventArguments();
             a.setSource(source);
             a.setReason(reason);
             client.loadedSource(a);
         }
 
         /** A {@code module} event: {@code module} was loaded (or changed, or removed). */
-        public void module(
-                org.eclipse.lsp4j.debug.Module module, org.eclipse.lsp4j.debug.ModuleEventArgumentsReason reason) {
-            org.eclipse.lsp4j.debug.ModuleEventArguments a = new org.eclipse.lsp4j.debug.ModuleEventArguments();
+        public void module(org.eclipse.lsp4j.debug.Module module, ModuleEventArgumentsReason reason) {
+            ModuleEventArguments a = new ModuleEventArguments();
             a.setModule(module);
             a.setReason(reason);
             client.module(a);
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.LoadedSourcesResponse> loadedSources(
-                org.eclipse.lsp4j.debug.LoadedSourcesArguments args) {
+        public CompletableFuture<LoadedSourcesResponse> loadedSources(LoadedSourcesArguments args) {
             record("loadedSources");
-            org.eclipse.lsp4j.debug.LoadedSourcesResponse r = new org.eclipse.lsp4j.debug.LoadedSourcesResponse();
-            List<org.eclipse.lsp4j.debug.Source> list = loadedSources;
-            r.setSources(
-                    list == null
-                            ? new org.eclipse.lsp4j.debug.Source[0]
-                            : list.toArray(new org.eclipse.lsp4j.debug.Source[0]));
+            LoadedSourcesResponse r = new LoadedSourcesResponse();
+            List<Source> list = loadedSources;
+            r.setSources(list == null ? new Source[0] : list.toArray(new Source[0]));
             return CompletableFuture.completedFuture(r);
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.ModulesResponse> modules(
-                org.eclipse.lsp4j.debug.ModulesArguments args) {
+        public CompletableFuture<ModulesResponse> modules(ModulesArguments args) {
             record("modules");
-            org.eclipse.lsp4j.debug.ModulesResponse r = new org.eclipse.lsp4j.debug.ModulesResponse();
+            ModulesResponse r = new ModulesResponse();
             List<org.eclipse.lsp4j.debug.Module> list = modules;
             r.setModules(
                     list == null
@@ -508,21 +573,20 @@ public final class FakeDebugAdapter implements AutoCloseable {
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.SourceResponse> source(
-                org.eclipse.lsp4j.debug.SourceArguments args) {
+        public CompletableFuture<SourceResponse> source(SourceArguments args) {
             record("source");
             String text = sourceTexts.get(args.getSourceReference());
             if (text == null) {
                 return refused("no such source");
             }
-            org.eclipse.lsp4j.debug.SourceResponse r = new org.eclipse.lsp4j.debug.SourceResponse();
+            SourceResponse r = new SourceResponse();
             r.setContent(text);
             return CompletableFuture.completedFuture(r);
         }
 
         /** A source as an adapter names one: a file ({@code reference} 0) or a reference with a name. */
-        public static org.eclipse.lsp4j.debug.Source source(String name, String path, int reference) {
-            org.eclipse.lsp4j.debug.Source s = new org.eclipse.lsp4j.debug.Source();
+        public static Source source(String name, String path, int reference) {
+            Source s = new Source();
             s.setName(name);
             s.setPath(path);
             if (reference > 0) {
@@ -534,7 +598,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
         /** A module as an adapter names one. */
         public static org.eclipse.lsp4j.debug.Module module(String id, String name, String path, String symbols) {
             org.eclipse.lsp4j.debug.Module m = new org.eclipse.lsp4j.debug.Module();
-            m.setId(org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(id));
+            m.setId(Either.forRight(id));
             m.setName(name);
             m.setPath(path);
             m.setSymbolStatus(symbols);
@@ -553,20 +617,19 @@ public final class FakeDebugAdapter implements AutoCloseable {
          * answered only after the events written before it have been handled, on the same reader thread.
          */
         public void awaitDelivered() throws Exception {
-            org.eclipse.lsp4j.debug.RunInTerminalRequestArguments ping =
-                    new org.eclipse.lsp4j.debug.RunInTerminalRequestArguments();
+            RunInTerminalRequestArguments ping = new RunInTerminalRequestArguments();
             ping.setArgs(new String[0]);
             ping.setCwd("");
             try {
                 client.runInTerminal(ping).get(10, TimeUnit.SECONDS);
-            } catch (java.util.concurrent.ExecutionException answeredWithAnError) {
+            } catch (ExecutionException answeredWithAnError) {
                 // The client does not run terminals; any answer at all is the acknowledgement we wanted.
             }
         }
 
         /** Sends {@code exited} with {@code code} — java-debug's carries 0 whatever the program exited with. */
         public void exited(int code) {
-            org.eclipse.lsp4j.debug.ExitedEventArguments args = new org.eclipse.lsp4j.debug.ExitedEventArguments();
+            ExitedEventArguments args = new ExitedEventArguments();
             args.setExitCode(code);
             client.exited(args);
         }
@@ -592,11 +655,10 @@ public final class FakeDebugAdapter implements AutoCloseable {
          * The reverse request java-debug sends for a launch with {@code console: integratedTerminal}: the
          * client is to start {@code argv} itself. Completes with the client's answer (the process id).
          */
-        public CompletableFuture<org.eclipse.lsp4j.debug.RunInTerminalResponse> runInTerminal(
+        public CompletableFuture<RunInTerminalResponse> runInTerminal(
                 String cwd, List<String> argv, Map<String, String> env) {
-            org.eclipse.lsp4j.debug.RunInTerminalRequestArguments request =
-                    new org.eclipse.lsp4j.debug.RunInTerminalRequestArguments();
-            request.setKind(org.eclipse.lsp4j.debug.RunInTerminalRequestArgumentsKind.INTEGRATED);
+            RunInTerminalRequestArguments request = new RunInTerminalRequestArguments();
+            request.setKind(RunInTerminalRequestArgumentsKind.INTEGRATED);
             request.setTitle("Debug: Echo");
             request.setCwd(cwd);
             request.setArgs(argv.toArray(new String[0]));
@@ -607,20 +669,15 @@ public final class FakeDebugAdapter implements AutoCloseable {
         // --- IDebugProtocolServer -------------------------------------------------------------------
 
         /** The {@code completions} requests received, in order. */
-        public final List<org.eclipse.lsp4j.debug.CompletionsArguments> completionRequests =
-                new CopyOnWriteArrayList<>();
+        public final List<CompletionsArguments> completionRequests = new CopyOnWriteArrayList<>();
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.CompletionsResponse> completions(
-                org.eclipse.lsp4j.debug.CompletionsArguments args) {
+        public CompletableFuture<CompletionsResponse> completions(CompletionsArguments args) {
             record("completions");
             completionRequests.add(args);
-            org.eclipse.lsp4j.debug.CompletionsResponse r = new org.eclipse.lsp4j.debug.CompletionsResponse();
-            List<org.eclipse.lsp4j.debug.CompletionItem> scripted = completions;
-            r.setTargets(
-                    scripted == null
-                            ? new org.eclipse.lsp4j.debug.CompletionItem[0]
-                            : scripted.toArray(new org.eclipse.lsp4j.debug.CompletionItem[0]));
+            CompletionsResponse r = new CompletionsResponse();
+            List<CompletionItem> scripted = completions;
+            r.setTargets(scripted == null ? new CompletionItem[0] : scripted.toArray(new CompletionItem[0]));
             return CompletableFuture.completedFuture(r);
         }
 
@@ -774,44 +831,42 @@ public final class FakeDebugAdapter implements AutoCloseable {
             SetBreakpointsResponse response = new SetBreakpointsResponse();
             var answer = breakpointAnswer;
             if (answer != null) {
-                response.setBreakpoints(answer.apply(args).toArray(new org.eclipse.lsp4j.debug.Breakpoint[0]));
+                response.setBreakpoints(answer.apply(args).toArray(new Breakpoint[0]));
             }
             return CompletableFuture.completedFuture(response);
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.SetFunctionBreakpointsResponse> setFunctionBreakpoints(
-                org.eclipse.lsp4j.debug.SetFunctionBreakpointsArguments args) {
-            List<String> names = new java.util.ArrayList<>();
+        public CompletableFuture<SetFunctionBreakpointsResponse> setFunctionBreakpoints(
+                SetFunctionBreakpointsArguments args) {
+            List<String> names = new ArrayList<>();
             for (var b : args.getBreakpoints()) {
                 names.add(b.getName());
             }
             functionBreakpoints.add(names);
             record("setFunctionBreakpoints");
             CompletableFuture<Void> gate = memberBreakpointGate;
-            var answer = new org.eclipse.lsp4j.debug.SetFunctionBreakpointsResponse();
+            var answer = new SetFunctionBreakpointsResponse();
             return gate == null ? CompletableFuture.completedFuture(answer) : gate.thenApply(v -> answer);
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.SetDataBreakpointsResponse> setDataBreakpoints(
-                org.eclipse.lsp4j.debug.SetDataBreakpointsArguments args) {
-            List<String> ids = new java.util.ArrayList<>();
+        public CompletableFuture<SetDataBreakpointsResponse> setDataBreakpoints(SetDataBreakpointsArguments args) {
+            List<String> ids = new ArrayList<>();
             for (var b : args.getBreakpoints()) {
                 ids.add(b.getDataId() + "/" + b.getAccessType());
             }
             dataBreakpoints.add(ids);
             record("setDataBreakpoints");
             CompletableFuture<Void> gate = memberBreakpointGate;
-            var answer = new org.eclipse.lsp4j.debug.SetDataBreakpointsResponse();
+            var answer = new SetDataBreakpointsResponse();
             return gate == null ? CompletableFuture.completedFuture(answer) : gate.thenApply(v -> answer);
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.DataBreakpointInfoResponse> dataBreakpointInfo(
-                org.eclipse.lsp4j.debug.DataBreakpointInfoArguments args) {
+        public CompletableFuture<DataBreakpointInfoResponse> dataBreakpointInfo(DataBreakpointInfoArguments args) {
             record("dataBreakpointInfo");
-            var r = new org.eclipse.lsp4j.debug.DataBreakpointInfoResponse();
+            var r = new DataBreakpointInfoResponse();
             r.setDescription(args.getName());
             if ("count".equals(args.getName())) {
                 r.setDataId("demo.Args#count");
@@ -846,7 +901,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
             if (failure != null) {
                 return refused(failure);
             }
-            List<org.eclipse.lsp4j.debug.Thread> all = new java.util.ArrayList<>();
+            List<org.eclipse.lsp4j.debug.Thread> all = new ArrayList<>();
             all.add(thread(mainThread, "main"));
             for (int id : runningThreads) {
                 all.add(thread(id, "worker-" + id));
@@ -893,7 +948,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
                 frame.setInstructionPointerReference(LOW_LEVEL_IP);
             }
             if (framePath != null) {
-                org.eclipse.lsp4j.debug.Source source = new org.eclipse.lsp4j.debug.Source();
+                Source source = new Source();
                 source.setPath(framePath);
                 frame.setSource(source);
             }
@@ -926,9 +981,8 @@ public final class FakeDebugAdapter implements AutoCloseable {
             if (failure == null) {
                 return CompletableFuture.completedFuture(null);
             }
-            return CompletableFuture.failedFuture(new org.eclipse.lsp4j.jsonrpc.ResponseErrorException(
-                    new org.eclipse.lsp4j.jsonrpc.messages.ResponseError(
-                            org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode.RequestFailed, failure, null)));
+            return CompletableFuture.failedFuture(
+                    new ResponseErrorException(new ResponseError(ResponseErrorCode.RequestFailed, failure, null)));
         }
 
         @Override
@@ -963,14 +1017,13 @@ public final class FakeDebugAdapter implements AutoCloseable {
         public static final int LOCALS = 1000;
 
         /** Container reference → its children, as the test scripted them (see {@link #variable}). */
-        public final Map<Integer, List<org.eclipse.lsp4j.debug.Variable>> variables =
-                new java.util.concurrent.ConcurrentHashMap<>();
+        public final Map<Integer, List<Variable>> variables = new ConcurrentHashMap<>();
         /** Container reference → the length of an int array whose {@code [i]} children are generated. */
-        public final Map<Integer, Integer> arrays = new java.util.concurrent.ConcurrentHashMap<>();
+        public final Map<Integer, Integer> arrays = new ConcurrentHashMap<>();
         /** Whether a {@code start}/{@code count} request for an array is honoured (else: every element). */
         public volatile boolean pagingHonoured = true;
         /** Every {@code variables} request, in arrival order. */
-        public final List<org.eclipse.lsp4j.debug.VariablesArguments> variableRequests = new CopyOnWriteArrayList<>();
+        public final List<VariablesArguments> variableRequests = new CopyOnWriteArrayList<>();
         /** When set, every {@code setVariable} is refused with this message. */
         public volatile String setVariableFailure;
         /** Every {@code stackTrace} request, in arrival order. */
@@ -978,15 +1031,15 @@ public final class FakeDebugAdapter implements AutoCloseable {
         /** When set, {@code stackTrace} answers these frames instead of the single default one. */
         public volatile List<StackFrame> frames;
         /** A thread's own frames, in place of {@link #frames} (or the default one) for that thread. */
-        public final Map<Integer, List<StackFrame>> threadFrames = new java.util.concurrent.ConcurrentHashMap<>();
+        public final Map<Integer, List<StackFrame>> threadFrames = new ConcurrentHashMap<>();
         /** Extra threads that are listed but not suspended: their {@code stackTrace} is refused. */
         public final List<Integer> runningThreads = new CopyOnWriteArrayList<>();
         /** Extra threads that are listed and suspended, named {@code pool-<id>}: their stack is the main thread's. */
         public final List<Integer> idleThreads = new CopyOnWriteArrayList<>();
 
         /** A child for {@link #variables}; {@code reference > 0} makes it expandable. */
-        public static org.eclipse.lsp4j.debug.Variable variable(String name, String value, int reference) {
-            org.eclipse.lsp4j.debug.Variable v = new org.eclipse.lsp4j.debug.Variable();
+        public static Variable variable(String name, String value, int reference) {
+            Variable v = new Variable();
             v.setName(name);
             v.setValue(value);
             v.setVariablesReference(reference);
@@ -994,9 +1047,9 @@ public final class FakeDebugAdapter implements AutoCloseable {
         }
 
         /** An expandable array child for {@link #variables} that reports its length, as a paging adapter does. */
-        public org.eclipse.lsp4j.debug.Variable array(String name, int reference, int length) {
+        public Variable array(String name, int reference, int length) {
             arrays.put(reference, length);
-            org.eclipse.lsp4j.debug.Variable v = variable(name, "int[" + length + "]", reference);
+            Variable v = variable(name, "int[" + length + "]", reference);
             v.setIndexedVariables(length);
             return v;
         }
@@ -1008,7 +1061,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
             frame.setName(name);
             frame.setLine(line);
             if (path != null) {
-                org.eclipse.lsp4j.debug.Source source = new org.eclipse.lsp4j.debug.Source();
+                Source source = new Source();
                 source.setPath(path);
                 frame.setSource(source);
             }
@@ -1016,30 +1069,27 @@ public final class FakeDebugAdapter implements AutoCloseable {
         }
 
         private static <T> CompletableFuture<T> refused(String message) {
-            return CompletableFuture.failedFuture(new org.eclipse.lsp4j.jsonrpc.ResponseErrorException(
-                    new org.eclipse.lsp4j.jsonrpc.messages.ResponseError(
-                            org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode.RequestFailed, message, null)));
+            return CompletableFuture.failedFuture(
+                    new ResponseErrorException(new ResponseError(ResponseErrorCode.RequestFailed, message, null)));
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.ScopesResponse> scopes(
-                org.eclipse.lsp4j.debug.ScopesArguments args) {
+        public CompletableFuture<ScopesResponse> scopes(ScopesArguments args) {
             record("scopes");
-            org.eclipse.lsp4j.debug.Scope scope = new org.eclipse.lsp4j.debug.Scope();
+            Scope scope = new Scope();
             scope.setName("Locals");
             scope.setVariablesReference(LOCALS);
             scope.setExpensive(false);
-            org.eclipse.lsp4j.debug.ScopesResponse response = new org.eclipse.lsp4j.debug.ScopesResponse();
-            response.setScopes(new org.eclipse.lsp4j.debug.Scope[] {scope});
+            ScopesResponse response = new ScopesResponse();
+            response.setScopes(new Scope[] {scope});
             return CompletableFuture.completedFuture(response);
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.VariablesResponse> variables(
-                org.eclipse.lsp4j.debug.VariablesArguments args) {
+        public CompletableFuture<VariablesResponse> variables(VariablesArguments args) {
             variableRequests.add(args);
             record("variables");
-            List<org.eclipse.lsp4j.debug.Variable> out = new java.util.ArrayList<>();
+            List<Variable> out = new ArrayList<>();
             Integer length = arrays.get(args.getVariablesReference());
             if (length != null) {
                 int from = 0;
@@ -1054,21 +1104,20 @@ public final class FakeDebugAdapter implements AutoCloseable {
             } else {
                 out.addAll(variables.getOrDefault(args.getVariablesReference(), List.of()));
             }
-            org.eclipse.lsp4j.debug.VariablesResponse response = new org.eclipse.lsp4j.debug.VariablesResponse();
-            response.setVariables(out.toArray(new org.eclipse.lsp4j.debug.Variable[0]));
+            VariablesResponse response = new VariablesResponse();
+            response.setVariables(out.toArray(new Variable[0]));
             return CompletableFuture.completedFuture(response);
         }
 
         /** The type {@code evaluate} gives an expression's value (none for the rest). */
-        public final Map<String, String> evaluateTypes = new java.util.concurrent.ConcurrentHashMap<>();
+        public final Map<String, String> evaluateTypes = new ConcurrentHashMap<>();
 
         /** What {@code evaluate} answers for an expression, in place of {@code val(<expression>)}. */
-        public final Map<String, String> evaluateResults = new java.util.concurrent.ConcurrentHashMap<>();
+        public final Map<String, String> evaluateResults = new ConcurrentHashMap<>();
 
         /** Evaluates to {@code val(<expression>)}; an expression starting with {@code bad} is refused. */
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.EvaluateResponse> evaluate(
-                org.eclipse.lsp4j.debug.EvaluateArguments args) {
+        public CompletableFuture<EvaluateResponse> evaluate(EvaluateArguments args) {
             evaluateRequests.add(args);
             record("evaluate");
             if (args.getExpression().startsWith("bad")) {
@@ -1078,7 +1127,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
             if (gate != null) {
                 return gate;
             }
-            org.eclipse.lsp4j.debug.EvaluateResponse response = new org.eclipse.lsp4j.debug.EvaluateResponse();
+            EvaluateResponse response = new EvaluateResponse();
             String scripted = evaluateResults.get(args.getExpression());
             response.setResult(scripted != null ? scripted : "val(" + args.getExpression() + ")");
             response.setType(evaluateTypes.get(args.getExpression()));
@@ -1092,58 +1141,55 @@ public final class FakeDebugAdapter implements AutoCloseable {
         public final List<NextArguments> nexts = new CopyOnWriteArrayList<>();
 
         /** Every {@code disassemble} request, in arrival order. */
-        public final List<org.eclipse.lsp4j.debug.DisassembleArguments> disassembles = new CopyOnWriteArrayList<>();
+        public final List<DisassembleArguments> disassembles = new CopyOnWriteArrayList<>();
 
         /** Every {@code setInstructionBreakpoints} request, in arrival order. */
-        public final List<org.eclipse.lsp4j.debug.SetInstructionBreakpointsArguments> instructionBreakpointSets =
-                new CopyOnWriteArrayList<>();
+        public final List<SetInstructionBreakpointsArguments> instructionBreakpointSets = new CopyOnWriteArrayList<>();
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.SetInstructionBreakpointsResponse> setInstructionBreakpoints(
-                org.eclipse.lsp4j.debug.SetInstructionBreakpointsArguments args) {
+        public CompletableFuture<SetInstructionBreakpointsResponse> setInstructionBreakpoints(
+                SetInstructionBreakpointsArguments args) {
             instructionBreakpointSets.add(args);
             record("setInstructionBreakpoints");
             if (instructionBreakpointsFail) {
-                return CompletableFuture.failedFuture(new org.eclipse.lsp4j.jsonrpc.ResponseErrorException(
-                        new org.eclipse.lsp4j.jsonrpc.messages.ResponseError(1, "adapter fell over", null)));
+                return CompletableFuture.failedFuture(
+                        new ResponseErrorException(new ResponseError(1, "adapter fell over", null)));
             }
-            org.eclipse.lsp4j.debug.InstructionBreakpoint[] asked = args.getBreakpoints();
-            org.eclipse.lsp4j.debug.Breakpoint[] out = new org.eclipse.lsp4j.debug.Breakpoint[asked.length];
+            InstructionBreakpoint[] asked = args.getBreakpoints();
+            Breakpoint[] out = new Breakpoint[asked.length];
             for (int i = 0; i < asked.length; i++) {
-                out[i] = new org.eclipse.lsp4j.debug.Breakpoint();
+                out[i] = new Breakpoint();
                 boolean refused = asked[i].getInstructionReference().equals(unsettableInstruction);
                 out[i].setVerified(!refused);
                 if (refused) {
                     out[i].setMessage("no code here");
                 }
             }
-            org.eclipse.lsp4j.debug.SetInstructionBreakpointsResponse response =
-                    new org.eclipse.lsp4j.debug.SetInstructionBreakpointsResponse();
+            SetInstructionBreakpointsResponse response = new SetInstructionBreakpointsResponse();
             response.setBreakpoints(out);
             return CompletableFuture.completedFuture(response);
         }
 
         /** Every {@code writeMemory} request, in arrival order. */
-        public final List<org.eclipse.lsp4j.debug.WriteMemoryArguments> memoryWrites = new CopyOnWriteArrayList<>();
+        public final List<WriteMemoryArguments> memoryWrites = new CopyOnWriteArrayList<>();
 
         /** The bytes {@code writeMemory} wrote, by address: reads show them. */
-        private final java.util.Map<Long, Byte> written = new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<Long, Byte> written = new ConcurrentHashMap<>();
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.WriteMemoryResponse> writeMemory(
-                org.eclipse.lsp4j.debug.WriteMemoryArguments args) {
+        public CompletableFuture<WriteMemoryResponse> writeMemory(WriteMemoryArguments args) {
             memoryWrites.add(args);
             record("writeMemory");
             if (writeMemoryFails) {
                 return refused("Cannot access memory");
             }
-            byte[] data = java.util.Base64.getDecoder().decode(args.getData());
+            byte[] data = Base64.getDecoder().decode(args.getData());
             int count = writeMemoryPartly ? Math.min(1, data.length) : data.length;
             long at = Long.decode(args.getMemoryReference()) + (args.getOffset() == null ? 0 : args.getOffset());
             for (int i = 0; i < count; i++) {
                 written.put(at + i, data[i]);
             }
-            org.eclipse.lsp4j.debug.WriteMemoryResponse response = new org.eclipse.lsp4j.debug.WriteMemoryResponse();
+            WriteMemoryResponse response = new WriteMemoryResponse();
             if (writeMemoryPartly) {
                 response.setBytesWritten(count);
             }
@@ -1151,11 +1197,10 @@ public final class FakeDebugAdapter implements AutoCloseable {
         }
 
         /** Every {@code readMemory} request, in arrival order. */
-        public final List<org.eclipse.lsp4j.debug.ReadMemoryArguments> memoryReads = new CopyOnWriteArrayList<>();
+        public final List<ReadMemoryArguments> memoryReads = new CopyOnWriteArrayList<>();
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.DisassembleResponse> disassemble(
-                org.eclipse.lsp4j.debug.DisassembleArguments args) {
+        public CompletableFuture<DisassembleResponse> disassemble(DisassembleArguments args) {
             disassembles.add(args);
             record("disassemble");
             long base = Long.decode(args.getMemoryReference());
@@ -1166,41 +1211,38 @@ public final class FakeDebugAdapter implements AutoCloseable {
                 base += 1 - Math.floorMod(bytes, 4); // one byte into an instruction, however far back
             }
             int from = args.getInstructionOffset() == null ? 0 : args.getInstructionOffset();
-            org.eclipse.lsp4j.debug.DisassembledInstruction[] out =
-                    new org.eclipse.lsp4j.debug.DisassembledInstruction[args.getInstructionCount()];
+            DisassembledInstruction[] out = new DisassembledInstruction[args.getInstructionCount()];
             for (int i = 0; i < out.length; i++) {
-                org.eclipse.lsp4j.debug.DisassembledInstruction d =
-                        new org.eclipse.lsp4j.debug.DisassembledInstruction();
+                DisassembledInstruction d = new DisassembledInstruction();
                 d.setAddress(String.format("0x%08x", base + (long) (from + i) * 4));
                 d.setInstruction("nop " + (from + i));
                 d.setSymbol("main");
                 if (framePath != null) {
-                    org.eclipse.lsp4j.debug.Source source = new org.eclipse.lsp4j.debug.Source();
+                    Source source = new Source();
                     source.setPath(framePath);
                     d.setLocation(source);
                     d.setLine(frameLine + (from + i) / 4); // four instructions a line
                 }
                 out[i] = d;
             }
-            org.eclipse.lsp4j.debug.DisassembleResponse response = new org.eclipse.lsp4j.debug.DisassembleResponse();
+            DisassembleResponse response = new DisassembleResponse();
             response.setInstructions(out);
             return CompletableFuture.completedFuture(response);
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.ReadMemoryResponse> readMemory(
-                org.eclipse.lsp4j.debug.ReadMemoryArguments args) {
+        public CompletableFuture<ReadMemoryResponse> readMemory(ReadMemoryArguments args) {
             memoryReads.add(args);
             record("readMemory");
             if (args.getMemoryReference().equals("0xdead")) {
                 return refused("Cannot access memory at address 0xdead");
             }
             byte[] data = new byte[args.getCount()];
-            byte[] hello = "hello".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            byte[] hello = "hello".getBytes(StandardCharsets.US_ASCII);
             if (args.getOffset() == null || args.getOffset() == 0) {
                 System.arraycopy(hello, 0, data, 0, Math.min(hello.length, data.length));
             }
-            org.eclipse.lsp4j.debug.ReadMemoryResponse response = new org.eclipse.lsp4j.debug.ReadMemoryResponse();
+            ReadMemoryResponse response = new ReadMemoryResponse();
             long at = Long.decode(args.getMemoryReference()) + (args.getOffset() == null ? 0 : args.getOffset());
             for (int i = 0; i < data.length; i++) {
                 Byte b = written.get(at + i);
@@ -1209,23 +1251,22 @@ public final class FakeDebugAdapter implements AutoCloseable {
                 }
             }
             response.setAddress(String.format("0x%x", at));
-            response.setData(java.util.Base64.getEncoder().encodeToString(data));
+            response.setData(Base64.getEncoder().encodeToString(data));
             return CompletableFuture.completedFuture(response);
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.SetVariableResponse> setVariable(
-                org.eclipse.lsp4j.debug.SetVariableArguments args) {
+        public CompletableFuture<SetVariableResponse> setVariable(SetVariableArguments args) {
             record("setVariable");
             String failure = setVariableFailure;
             if (failure != null) {
                 return refused(failure);
             }
-            org.eclipse.lsp4j.debug.SetVariableResponse response = new org.eclipse.lsp4j.debug.SetVariableResponse();
+            SetVariableResponse response = new SetVariableResponse();
             response.setValue(args.getValue());
             if (setVariableWithoutValue) {
                 try { // the setter refuses null; the wire can still carry an answer without it
-                    java.lang.reflect.Field value = response.getClass().getDeclaredField("value");
+                    Field value = response.getClass().getDeclaredField("value");
                     value.setAccessible(true);
                     value.set(response, null);
                 } catch (ReflectiveOperationException e) {
@@ -1245,54 +1286,51 @@ public final class FakeDebugAdapter implements AutoCloseable {
         /** When set, every {@code goto} is refused with this message. */
         public volatile String gotoFailure;
         /** Every {@code gotoTargets} request, in arrival order. */
-        public final List<org.eclipse.lsp4j.debug.GotoTargetsArguments> gotoTargetRequests =
-                new CopyOnWriteArrayList<>();
+        public final List<GotoTargetsArguments> gotoTargetRequests = new CopyOnWriteArrayList<>();
         /** Every {@code goto} request, in arrival order. */
-        public final List<org.eclipse.lsp4j.debug.GotoArguments> gotoRequests = new CopyOnWriteArrayList<>();
+        public final List<GotoArguments> gotoRequests = new CopyOnWriteArrayList<>();
         /** When set, every {@code threads} request is refused with this message. */
         public volatile String threadsFailure;
         /** Every {@code evaluate} request, in arrival order. */
-        public final List<org.eclipse.lsp4j.debug.EvaluateArguments> evaluateRequests = new CopyOnWriteArrayList<>();
+        public final List<EvaluateArguments> evaluateRequests = new CopyOnWriteArrayList<>();
 
         /** The {@code continued} event; {@code allThreads} null leaves the property out. */
         public void continued(int threadId, Boolean allThreads) {
-            org.eclipse.lsp4j.debug.ContinuedEventArguments event =
-                    new org.eclipse.lsp4j.debug.ContinuedEventArguments();
+            ContinuedEventArguments event = new ContinuedEventArguments();
             event.setThreadId(threadId);
             event.setAllThreadsContinued(allThreads);
             client.continued(event);
         }
 
         @Override
-        public CompletableFuture<Void> pause(org.eclipse.lsp4j.debug.PauseArguments args) {
+        public CompletableFuture<Void> pause(PauseArguments args) {
             pausedThreads.add(args.getThreadId());
             record("pause");
             return CompletableFuture.completedFuture(null);
         }
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.GotoTargetsResponse> gotoTargets(
-                org.eclipse.lsp4j.debug.GotoTargetsArguments args) {
+        public CompletableFuture<GotoTargetsResponse> gotoTargets(GotoTargetsArguments args) {
             gotoTargetRequests.add(args);
             record("gotoTargets");
             if (gotoTargetsFailure != null) {
                 return refused(gotoTargetsFailure);
             }
-            List<org.eclipse.lsp4j.debug.GotoTarget> targets = new java.util.ArrayList<>();
+            List<GotoTarget> targets = new ArrayList<>();
             for (int id : gotoTargetIds) {
-                org.eclipse.lsp4j.debug.GotoTarget target = new org.eclipse.lsp4j.debug.GotoTarget();
+                GotoTarget target = new GotoTarget();
                 target.setId(id);
                 target.setLabel("line " + args.getLine());
                 target.setLine(args.getLine());
                 targets.add(target);
             }
-            org.eclipse.lsp4j.debug.GotoTargetsResponse response = new org.eclipse.lsp4j.debug.GotoTargetsResponse();
-            response.setTargets(targets.toArray(new org.eclipse.lsp4j.debug.GotoTarget[0]));
+            GotoTargetsResponse response = new GotoTargetsResponse();
+            response.setTargets(targets.toArray(new GotoTarget[0]));
             return CompletableFuture.completedFuture(response);
         }
 
         @Override
-        public CompletableFuture<Void> goto_(org.eclipse.lsp4j.debug.GotoArguments args) {
+        public CompletableFuture<Void> goto_(GotoArguments args) {
             gotoRequests.add(args);
             record("goto");
             return gotoFailure != null ? refused(gotoFailure) : CompletableFuture.completedFuture(null);
@@ -1331,8 +1369,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
 
         /** The thread id of a java-debug {@code pauseAll} / {@code continueAll} request's arguments. */
         private static int threadIdOf(Object args) {
-            com.google.gson.JsonElement json =
-                    args instanceof com.google.gson.JsonElement el ? el : new com.google.gson.Gson().toJsonTree(args);
+            JsonElement json = args instanceof JsonElement el ? el : new Gson().toJsonTree(args);
             return json.getAsJsonObject().get("threadId").getAsInt();
         }
 
@@ -1364,29 +1401,28 @@ public final class FakeDebugAdapter implements AutoCloseable {
         public final List<Integer> restartedFrames = new CopyOnWriteArrayList<>();
 
         @Override
-        public CompletableFuture<Void> stepBack(org.eclipse.lsp4j.debug.StepBackArguments args) {
+        public CompletableFuture<Void> stepBack(StepBackArguments args) {
             record("stepBack");
             return stepResult();
         }
 
         @Override
-        public CompletableFuture<Void> reverseContinue(org.eclipse.lsp4j.debug.ReverseContinueArguments args) {
+        public CompletableFuture<Void> reverseContinue(ReverseContinueArguments args) {
             record("reverseContinue");
             return stepResult();
         }
 
         /** Says, after {@code initialize}, that the session now steps back (a {@code capabilities} event, as Delve on rr). */
         public void announceStepBack() {
-            org.eclipse.lsp4j.debug.Capabilities c = new org.eclipse.lsp4j.debug.Capabilities();
+            Capabilities c = new Capabilities();
             c.setSupportsStepBack(true);
-            org.eclipse.lsp4j.debug.CapabilitiesEventArguments args =
-                    new org.eclipse.lsp4j.debug.CapabilitiesEventArguments();
+            CapabilitiesEventArguments args = new CapabilitiesEventArguments();
             args.setCapabilities(c);
             client.capabilities(args);
         }
 
         @Override
-        public CompletableFuture<Void> restartFrame(org.eclipse.lsp4j.debug.RestartFrameArguments args) {
+        public CompletableFuture<Void> restartFrame(RestartFrameArguments args) {
             restartedFrames.add(args.getFrameId());
             record("restartFrame");
             return stepResult();
@@ -1399,22 +1435,20 @@ public final class FakeDebugAdapter implements AutoCloseable {
         public final List<Integer> stepTargetFrames = new CopyOnWriteArrayList<>();
 
         @Override
-        public CompletableFuture<org.eclipse.lsp4j.debug.StepInTargetsResponse> stepInTargets(
-                org.eclipse.lsp4j.debug.StepInTargetsArguments args) {
+        public CompletableFuture<StepInTargetsResponse> stepInTargets(StepInTargetsArguments args) {
             stepTargetFrames.add(args.getFrameId());
             record("stepInTargets");
-            List<org.eclipse.lsp4j.debug.StepInTarget> targets = new java.util.ArrayList<>();
+            List<StepInTarget> targets = new ArrayList<>();
             List<String> labels = stepTargetLabels;
             for (int i = 0; i < labels.size(); i++) {
-                org.eclipse.lsp4j.debug.StepInTarget t = new org.eclipse.lsp4j.debug.StepInTarget();
+                StepInTarget t = new StepInTarget();
                 t.setId(100 + i);
                 t.setLabel(labels.get(i));
                 t.setLine(frameLine);
                 targets.add(t);
             }
-            org.eclipse.lsp4j.debug.StepInTargetsResponse response =
-                    new org.eclipse.lsp4j.debug.StepInTargetsResponse();
-            response.setTargets(targets.toArray(new org.eclipse.lsp4j.debug.StepInTarget[0]));
+            StepInTargetsResponse response = new StepInTargetsResponse();
+            response.setTargets(targets.toArray(new StepInTarget[0]));
             return CompletableFuture.completedFuture(response);
         }
     }

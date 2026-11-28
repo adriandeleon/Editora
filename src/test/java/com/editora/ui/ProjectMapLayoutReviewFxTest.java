@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,6 +39,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Font;
+import javafx.scene.text.Text;
 import javafx.stage.Stage;
 
 import org.junit.jupiter.api.AfterEach;
@@ -373,7 +375,7 @@ class ProjectMapLayoutReviewFxTest {
         FxTestSupport.runOnFx(() -> {
             Font row = (Font) FxTestSupport.call(map.surface, "rowFont", new Class<?>[] {boolean.class}, false);
             assertEquals("Inter", row.getFamily(), "rows are drawn in the UI family, not the logical System font");
-            javafx.scene.text.Text measurer = FxTestSupport.field(map.surface, "textMeasurer");
+            Text measurer = FxTestSupport.field(map.surface, "textMeasurer");
             assertEquals("Inter", measurer.getFont().getFamily(), "and measured in it");
 
             ToggleButton chip = FxTestSupport.field(map.view, "openFilter");
@@ -663,8 +665,7 @@ class ProjectMapLayoutReviewFxTest {
             if (extraCss != null) {
                 scene.getStylesheets()
                         .add("data:text/css;base64,"
-                                + java.util.Base64.getEncoder()
-                                        .encodeToString(extraCss.getBytes(StandardCharsets.UTF_8)));
+                                + Base64.getEncoder().encodeToString(extraCss.getBytes(StandardCharsets.UTF_8)));
             }
             stage.setScene(scene);
             stage.show();

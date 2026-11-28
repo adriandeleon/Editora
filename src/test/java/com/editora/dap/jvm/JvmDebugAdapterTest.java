@@ -1,18 +1,31 @@
 package com.editora.dap.jvm;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassTransform;
+import java.lang.classfile.attribute.SourceDebugExtensionAttribute;
 import java.net.InetAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import javax.tools.ToolProvider;
 
+import com.editora.run.JvmScriptRun;
+import com.editora.run.JvmTools;
+import com.editora.run.KotlinRun;
+import com.editora.test.TestDebug;
 import org.eclipse.lsp4j.debug.ContinueArguments;
+import org.eclipse.lsp4j.debug.DisconnectArguments;
 import org.eclipse.lsp4j.debug.EvaluateArguments;
 import org.eclipse.lsp4j.debug.ExitedEventArguments;
 import org.eclipse.lsp4j.debug.InitializeRequestArguments;
@@ -181,7 +194,7 @@ class JvmDebugAdapterTest {
                     }
                 }
                 """);
-        var javac = javax.tools.ToolProvider.getSystemJavaCompiler();
+        var javac = ToolProvider.getSystemJavaCompiler();
         assertNotNull(javac, "tests run on a JDK");
         assertEquals(
                 0, javac.run(null, null, null, "-g", "-d", dir.resolve("out").toString(), source.toString()));
@@ -287,7 +300,7 @@ class JvmDebugAdapterTest {
                     }
                 }
                 """);
-        var javac = javax.tools.ToolProvider.getSystemJavaCompiler();
+        var javac = ToolProvider.getSystemJavaCompiler();
         assertNotNull(javac, "tests run on a JDK");
         assertEquals(
                 0, javac.run(null, null, null, "-g", "-d", dir.resolve("out").toString(), source.toString()));
@@ -372,7 +385,7 @@ class JvmDebugAdapterTest {
 
     @Test
     void aGroovyScriptStopsInsideAClosureWhereGroovyIsInstalled(@TempDir Path dir) throws Exception {
-        String groovy = com.editora.run.JvmTools.locate("groovy");
+        String groovy = JvmTools.locate("groovy");
         Assumptions.assumeTrue(groovy != null, "Groovy is not installed here");
         Path script = dir.resolve("Tally.groovy");
         Files.writeString(script, """
@@ -423,7 +436,7 @@ class JvmDebugAdapterTest {
 
     @Test
     void aGroovyScriptsUncaughtExceptionStopsWhereItIsThrownAndNowhereElse(@TempDir Path dir) throws Exception {
-        String groovy = com.editora.run.JvmTools.locate("groovy");
+        String groovy = JvmTools.locate("groovy");
         Assumptions.assumeTrue(groovy != null, "Groovy is not installed here");
         Path script = dir.resolve("Boom.groovy");
         Files.writeString(script, """
@@ -470,7 +483,7 @@ class JvmDebugAdapterTest {
     /** Scala CLI here: {@code -Deditora.test.scalaCli=<path>}, else the one {@link com.editora.run.JvmTools} finds. */
     private static String scalaCli() {
         String set = System.getProperty("editora.test.scalaCli", "");
-        return !set.isBlank() ? set : com.editora.run.JvmTools.locate("scala-cli");
+        return !set.isBlank() ? set : JvmTools.locate("scala-cli");
     }
 
     /**
@@ -496,13 +509,12 @@ class JvmDebugAdapterTest {
                 """);
         Session s = open();
         try {
-            Map<String, Object> launch = new java.util.LinkedHashMap<>();
+            Map<String, Object> launch = new LinkedHashMap<>();
             // --server=false: compiled in Scala CLI's own process, so the test needs no Bloop daemon.
             launch.put(
                     "argv",
-                    com.editora.run.JvmScriptRun.scalaCliDebug(
-                            cli, List.of("--server=false", main.toString()), List.of(), List.of()));
-            launch.put("agentArgument", com.editora.run.JvmScriptRun.AGENT_ARGUMENT);
+                    JvmScriptRun.scalaCliDebug(cli, List.of("--server=false", main.toString()), List.of(), List.of()));
+            launch.put("agentArgument", JvmScriptRun.AGENT_ARGUMENT);
             launch.put("connectTimeoutMs", 600_000);
             launch.put("cwd", dir.toString());
             launch.put("env", Map.of("JAVA_HOME", System.getProperty("java.home")));
@@ -541,12 +553,11 @@ class JvmDebugAdapterTest {
 
     /** Compiles {@code source} with {@code kotlinc} into {@code jar} on this JDK; fails the test when it does not. */
     private static void kotlinc(String kotlinc, Path source, Path jar) throws Exception {
-        ProcessBuilder pb = new ProcessBuilder(
-                        com.editora.run.KotlinRun.compileArgv(kotlinc, source.toString(), jar.toString()))
+        ProcessBuilder pb = new ProcessBuilder(KotlinRun.compileArgv(kotlinc, source.toString(), jar.toString()))
                 .redirectErrorStream(true);
         pb.environment().put("JAVA_HOME", System.getProperty("java.home"));
         Process p = pb.start();
-        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertTrue(p.waitFor(180, TimeUnit.SECONDS), "kotlinc finished");
         assertEquals(0, p.exitValue(), out);
     }
@@ -554,7 +565,7 @@ class JvmDebugAdapterTest {
     @Test
     void aKotlinProgramStopsInItsFileWhicheverFolderItSitsInAndNamesItsFramesAsKotlin(@TempDir Path dir)
             throws Exception {
-        String kotlinc = com.editora.run.JvmTools.locate("kotlinc");
+        String kotlinc = JvmTools.locate("kotlinc");
         Assumptions.assumeTrue(kotlinc != null, "Kotlin is not installed here");
         // package demo, in a folder that is not demo/: Kotlin allows it, and its classes say demo/Hello.kt.
         Path source = dir.resolve("Hello.kt");
@@ -579,9 +590,7 @@ class JvmDebugAdapterTest {
         Session s = open();
         try {
             Map<String, Object> launch = Map.of(
-                    "argv",
-                            com.editora.run.KotlinRun.programArgv(
-                                    javaExecutable(), List.of(), jar.toString(), List.of()),
+                    "argv", KotlinRun.programArgv(javaExecutable(), List.of(), jar.toString(), List.of()),
                     "cwd", dir.resolve("out").toString(),
                     "jvmOptionsInArgv", true,
                     "sourceFiles", List.of(source.toString()),
@@ -627,7 +636,7 @@ class JvmDebugAdapterTest {
 
     @Test
     void aKotlinScriptStopsOnItsLine(@TempDir Path dir) throws Exception {
-        String kotlinc = com.editora.run.JvmTools.locate("kotlinc");
+        String kotlinc = JvmTools.locate("kotlinc");
         Assumptions.assumeTrue(kotlinc != null, "Kotlin is not installed here");
         Path script = dir.resolve("tally.main.kts");
         Files.writeString(script, """
@@ -640,7 +649,7 @@ class JvmDebugAdapterTest {
         Session s = open();
         try {
             Map<String, Object> launch = Map.of(
-                    "argv", com.editora.run.KotlinRun.scriptArgv(kotlinc, script.toString(), List.of()),
+                    "argv", KotlinRun.scriptArgv(kotlinc, script.toString(), List.of()),
                     "cwd", dir.toString(),
                     "env", Map.of("JAVA_HOME", System.getProperty("java.home")),
                     "jvmOptionsVariable", "JAVA_OPTS",
@@ -702,20 +711,18 @@ class JvmDebugAdapterTest {
                     }
                 }
                 """);
-        var javac = javax.tools.ToolProvider.getSystemJavaCompiler();
+        var javac = ToolProvider.getSystemJavaCompiler();
         Path out = dir.resolve("out");
         assertEquals(0, javac.run(null, null, null, "-g", "-d", out.toString(), source.toString(), bad.toString()));
         // A line section JDI's SMAP parser stops at: `x` where a line number and ':' belong.
         Path badClass = out.resolve("p/Bad.class");
-        var cf = java.lang.classfile.ClassFile.of();
-        byte[] smap = "SMAP\nBad.java\nJava\n*S Java\n*F\n1 Bad.java\n*L\nx\n*E\n"
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var cf = ClassFile.of();
+        byte[] smap = "SMAP\nBad.java\nJava\n*S Java\n*F\n1 Bad.java\n*L\nx\n*E\n".getBytes(StandardCharsets.UTF_8);
         Files.write(
                 badClass,
                 cf.transformClass(
                         cf.parse(badClass),
-                        java.lang.classfile.ClassTransform.endHandler(
-                                b -> b.with(java.lang.classfile.attribute.SourceDebugExtensionAttribute.of(smap)))));
+                        ClassTransform.endHandler(b -> b.with(SourceDebugExtensionAttribute.of(smap)))));
 
         Session s = open();
         try {
@@ -767,7 +774,7 @@ class JvmDebugAdapterTest {
                     }
                 }
                 """);
-        var javac = javax.tools.ToolProvider.getSystemJavaCompiler();
+        var javac = ToolProvider.getSystemJavaCompiler();
         assertEquals(
                 0, javac.run(null, null, null, "-g", "-d", dir.resolve("out").toString(), source.toString()));
         Process program = new ProcessBuilder(
@@ -779,9 +786,9 @@ class JvmDebugAdapterTest {
                 .redirectErrorStream(true)
                 .start();
         try {
-            java.io.BufferedReader out = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(program.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
-            int port = com.editora.test.TestDebug.jdwpPort(out.readLine());
+            BufferedReader out =
+                    new BufferedReader(new InputStreamReader(program.getInputStream(), StandardCharsets.UTF_8));
+            int port = TestDebug.jdwpPort(out.readLine());
             assertTrue(port > 0, "the JVM says where it listens");
             Session s = open();
             try {
@@ -799,9 +806,7 @@ class JvmDebugAdapterTest {
                 assertEquals(5, frame.getLine());
                 assertEquals("7", valueOf(locals(s.server(), frame.getId()), "x"));
 
-                s.server()
-                        .disconnect(new org.eclipse.lsp4j.debug.DisconnectArguments())
-                        .get(WAIT, TimeUnit.SECONDS);
+                s.server().disconnect(new DisconnectArguments()).get(WAIT, TimeUnit.SECONDS);
                 s.client().terminated.get(WAIT, TimeUnit.SECONDS);
                 String line;
                 do {

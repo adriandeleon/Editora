@@ -1,16 +1,22 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.ToDoubleFunction;
 
 import javafx.beans.value.ChangeListener;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.KeyCode;
@@ -23,6 +29,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.transform.Scale;
 
+import com.editora.command.KeyDispatcher;
+import com.editora.command.TextInputKeymap;
 import com.editora.config.NoteScope;
 import com.editora.config.NoteStatus;
 import com.editora.config.PersonalNote;
@@ -74,12 +82,12 @@ final class ProjectMapStickyNotes implements CardAttachment {
             getProperties().put("editora.ownsKeys", Boolean.TRUE);
             MapButtonCommands.stuckOn(this, card); // a card command typed in a sheet is its card's
             // Alt+arrows move a sheet, as they move its card (see ProjectMapPreview.geometryStep).
-            getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, ProjectMapPreview.GEOMETRY_KEYS);
+            getProperties().put(KeyDispatcher.CLAIMED_KEYS, ProjectMapPreview.GEOMETRY_KEYS);
             setManaged(false);
             zoom.xProperty().bind(card.mapScaleProperty());
             zoom.yProperty().bind(card.mapScaleProperty());
             getTransforms().add(zoom);
-            // Typing in a sheet is use of its card: the card is not evicted under the user's hands (review 3, C1).
+            // Typing in a sheet is use of its card: the card is not evicted under the user's hands.
             focusWithinProperty().addListener((obs, was, within) -> {
                 if (within) {
                     onActivate.run();
@@ -132,7 +140,7 @@ final class ProjectMapStickyNotes implements CardAttachment {
 
     /** The sheet for the notes two stacks cannot hold: it says how many and opens the file's note card. */
     private final class More extends Sheet {
-        private final javafx.scene.control.Button open = new javafx.scene.control.Button();
+        private final Button open = new Button();
 
         private More(int count, int total) {
             getStyleClass().add("project-map-sticky-more");
@@ -180,7 +188,7 @@ final class ProjectMapStickyNotes implements CardAttachment {
             where.setMinWidth(0);
             where.setMaxWidth(Double.MAX_VALUE);
             HBox.setHgrow(where, Priority.ALWAYS);
-            javafx.scene.control.Button close = new javafx.scene.control.Button("×");
+            Button close = new Button("×");
             close.getStyleClass().addAll("flat", "project-map-sticky-note-close");
             close.setFocusTraversable(false);
             // One name, for the tooltip and a screen reader alike: what closing does, and that the note is kept.
@@ -199,7 +207,7 @@ final class ProjectMapStickyNotes implements CardAttachment {
             editor.getStyleClass().add("project-map-sticky-note-editor");
             editor.setWrapText(true);
             // The configured keymap's caret moves and basic edits (Emacs C-f, C-n, C-a, M-f…), as the Notes box has.
-            com.editora.command.TextInputKeymap.installShared(editor);
+            TextInputKeymap.installShared(editor);
             VBox.setVgrow(editor, Priority.ALWAYS);
             editor.focusedProperty().addListener((obs, was, focused) -> {
                 if (!focused) {
@@ -271,13 +279,13 @@ final class ProjectMapStickyNotes implements CardAttachment {
     private final Runnable onActivate;
     private Runnable onMore = () -> {};
     /** What else stands beside the card on each side, in unzoomed units: the sheets go past it. */
-    private java.util.function.ToDoubleFunction<Side> reserved = which -> 0;
+    private ToDoubleFunction<Side> reserved = which -> 0;
 
     private final List<Sticky> stickies = new ArrayList<>();
     /** The "+K more notes" sheet, when the notes outnumber what two stacks hold. */
     private @Nullable More more;
     /** Notes whose sheet the user closed: off the card until the card's notes are shown again. */
-    private final java.util.Set<UUID> closed = new java.util.HashSet<>();
+    private final Set<UUID> closed = new HashSet<>();
     /** The card's notes as last handed over, closed ones included. */
     private List<PersonalNote> all = List.of();
 
@@ -316,7 +324,7 @@ final class ProjectMapStickyNotes implements CardAttachment {
      * What else stands beside the card — its Structure column — on a side, in unzoomed units ({@link Side#OVER}
      * is never asked): the sheets are placed past it. Sheets that were not dragged are placed again.
      */
-    void setReserved(java.util.function.ToDoubleFunction<Side> room) {
+    void setReserved(ToDoubleFunction<Side> room) {
         reserved = room == null ? which -> 0 : room;
         if (shown) {
             place();
@@ -443,7 +451,7 @@ final class ProjectMapStickyNotes implements CardAttachment {
 
     /** {@code {line, column}} of a text offset. */
     private static int[] positionOf(List<Integer> starts, int offset) {
-        int index = java.util.Collections.binarySearch(starts, offset);
+        int index = Collections.binarySearch(starts, offset);
         int line = index >= 0 ? index : -index - 2;
         line = Math.max(0, line);
         return new int[] {line, offset - starts.get(line)};
@@ -484,7 +492,7 @@ final class ProjectMapStickyNotes implements CardAttachment {
     @Override
     public boolean contains(javafx.scene.@Nullable Node node) {
         List<Sheet> sheets = sheets();
-        for (javafx.scene.Node current = node; current != null; current = current.getParent()) {
+        for (Node current = node; current != null; current = current.getParent()) {
             if (current instanceof Sheet sheet && sheets.contains(sheet)) {
                 return true;
             }
@@ -645,7 +653,7 @@ final class ProjectMapStickyNotes implements CardAttachment {
     /** Puts the sheets above their card, which was just raised above the others. */
     @Override
     public void raise() {
-        stickies.forEach(javafx.scene.Node::toFront);
+        stickies.forEach(Node::toFront);
         if (more != null) {
             more.toFront();
         }

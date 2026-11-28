@@ -1,5 +1,9 @@
 package com.editora.git;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -148,7 +152,7 @@ class GitWebLinksTest {
     void sshAliasesAndPort443EndpointsResolveToTheSite() {
         GitWebLinks.Repo github = new GitWebLinks.Repo(GitWebLinks.Host.GITHUB, "https://github.com/o/r");
         assertEquals(github, repo("ssh://git@ssh.github.com:443/o/r.git"));
-        java.util.function.Function<String, SshHosts.Resolved> aliases =
+        Function<String, SshHosts.Resolved> aliases =
                 h -> SshHosts.Resolved.of(h.equals("github-work") || h.equals("github.com-work") ? "github.com" : h);
         assertEquals(github, GitWebLinks.repo("git@github-work:o/r.git", aliases));
         assertEquals(github, GitWebLinks.repo("git@github.com-work:o/r.git", aliases));
@@ -201,12 +205,12 @@ class GitWebLinksTest {
     /** R3-G3: the alias reaches the resolver as written — ssh's Host matching is case-sensitive. */
     @Test
     void theAliasIsResolvedInItsOwnCase() {
-        java.util.List<String> asked = new java.util.ArrayList<>();
+        List<String> asked = new ArrayList<>();
         GitWebLinks.Repo repo = GitWebLinks.repo("git@GitHub-Work:o/r.git", h -> {
             asked.add(h);
             return SshHosts.Resolved.of(h.equals("GitHub-Work") ? "github.com" : h);
         });
-        assertEquals(java.util.List.of("GitHub-Work"), asked);
+        assertEquals(List.of("GitHub-Work"), asked);
         assertEquals(new GitWebLinks.Repo(GitWebLinks.Host.GITHUB, "https://github.com/o/r"), repo);
         assertEquals(
                 "https://git.corp.example/o/r",
@@ -220,7 +224,7 @@ class GitWebLinksTest {
      */
     @Test
     void bitbucketServersSshPortMayComeFromTheSshConfig() {
-        java.util.function.Function<String, SshHosts.Resolved> bitbucket =
+        Function<String, SshHosts.Resolved> bitbucket =
                 h -> h.equals("bb") ? new SshHosts.Resolved("git.corp.example", "7999") : SshHosts.Resolved.of(h);
         assertEquals(
                 new GitWebLinks.Repo(

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Without a Bash server, a script's own names complete after the snippets (Bash review C9). */
+/** Without a Bash server, a script's own names complete after the snippets. */
 class ShellBufferNamesTest {
 
     private static final String SCRIPT = """

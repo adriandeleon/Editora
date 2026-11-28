@@ -105,7 +105,7 @@ public final class GitChanges {
     /**
      * A reading: the changed files in path order, whether there were more than {@link #MAX_FILES} (or more output than
      * could be read), why there are none when Git could not answer ({@code error} not empty), and the commit the
-     * working tree was compared with ({@code base}: {@code HEAD}, or a commit's id; Map gaps round 3, item 3).
+     * working tree was compared with ({@code base}: {@code HEAD}, or a commit's id).
      */
     public record Result(List<FileDiff> files, boolean truncated, String error, String base) {
         public static final Result UNAVAILABLE = new Result(List.of(), false, "unavailable");

@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 
@@ -108,7 +110,7 @@ class DoctorPaneLayoutFxTest {
 
     @Test
     void aRedundantCommandIsDroppedAndLongTextKeepsAHoverTooltip() throws Exception {
-        String underHome = java.nio.file.Path.of(System.getProperty("user.home"), ".editora/plugins/lsp/java/bin/jdtls")
+        String underHome = Path.of(System.getProperty("user.home"), ".editora/plugins/lsp/java/bin/jdtls")
                 .toString();
         List<DoctorCheck> rows =
                 List.of(DoctorCheck.checking("lsp.java", "lsp", "Java", "jdtls").ok(underHome));
@@ -134,7 +136,7 @@ class DoctorPaneLayoutFxTest {
         assertEquals(1, details.size());
         Label detail = (Label) details.iterator().next();
         assertTrue(
-                detail.getText().startsWith("~" + java.io.File.separator),
+                detail.getText().startsWith("~" + File.separator),
                 "the home prefix should collapse: " + detail.getText());
         assertNotNull(ControlNames.tipText(detail), "a long path needs the full text on hover");
     }

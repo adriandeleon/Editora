@@ -1,11 +1,21 @@
 package com.editora.editor;
 
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
 
+import com.editora.csv.CsvParser;
+import com.editora.editor.highlight.CsvRainbow;
+import com.editora.testkit.Await;
+import org.fxmisc.richtext.model.StyleSpans;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -49,7 +59,7 @@ class DocumentSnapshotFxTest {
 
     /**
      * A typing pause takes the document in O(1) on the FX thread and the highlight pass builds its text on the
-     * pool (perf review 2026-11-23 E2); a consumer on the FX thread afterwards reuses that String.
+     * pool; a consumer on the FX thread afterwards reuses that String.
      */
     @Test
     void aHighlightPassBuildsTheTextOffTheFxThreadAndTheFxThreadReusesIt() throws Exception {
@@ -57,7 +67,7 @@ class DocumentSnapshotFxTest {
         runOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             holder[0] = buffer;
-            buffer.setPath(java.nio.file.Path.of("/tmp/snap/A.java").toAbsolutePath());
+            buffer.setPath(Path.of("/tmp/snap/A.java").toAbsolutePath());
             buffer.setInitialContent("class A {\n  void one() {}\n}\n");
         });
         EditorBuffer buffer = holder[0];
@@ -95,7 +105,7 @@ class DocumentSnapshotFxTest {
         runOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             holder[0] = buffer;
-            buffer.setPath(java.nio.file.Path.of("/tmp/snap/B.java").toAbsolutePath());
+            buffer.setPath(Path.of("/tmp/snap/B.java").toAbsolutePath());
             buffer.setInitialContent("class B {\n  void one() {}\n}\n");
         });
         EditorBuffer buffer = holder[0];
@@ -106,7 +116,7 @@ class DocumentSnapshotFxTest {
                 long all = buffer.documentSnapshotMaterializations();
                 long onFx = buffer.documentSnapshotFxMaterializations();
                 buffer.highlighter.applyHighlighting();
-                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
                 while (buffer.documentSnapshotMaterializations() == all && System.nanoTime() < deadline) {
                     Thread.onSpinWait(); // the worker builds the text meanwhile
                 }
@@ -127,7 +137,7 @@ class DocumentSnapshotFxTest {
         runOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             holder[0] = buffer;
-            buffer.setPath(java.nio.file.Path.of("/tmp/snap/rows.csv").toAbsolutePath());
+            buffer.setPath(Path.of("/tmp/snap/rows.csv").toAbsolutePath());
             buffer.setCsvRainbowEnabled(true);
             buffer.setInitialContent(rows);
         });
@@ -135,10 +145,7 @@ class DocumentSnapshotFxTest {
         try {
             awaitOnFx(() -> !buffer.settlingForTest() && buffer.highlighter.csvRestyledForTest >= 0);
             runOnFx(() -> assertEquals(
-                    styles(
-                            rows,
-                            com.editora.editor.highlight.CsvRainbow.buildSpans(
-                                    rows, ',', com.editora.editor.highlight.CsvRainbow.COLORS)),
+                    styles(rows, CsvRainbow.buildSpans(rows, ',', CsvRainbow.COLORS)),
                     styles(rows, buffer.getArea().getStyleSpans(0, rows.length())),
                     "coloured whole once"));
             int at = rows.indexOf("apple", rows.length() / 2) + 2;
@@ -148,16 +155,10 @@ class DocumentSnapshotFxTest {
             awaitOnFx(() -> !buffer.settlingForTest());
             runOnFx(() -> {
                 int restyled = buffer.highlighter.csvRestyledForTest;
-                org.junit.jupiter.api.Assertions.assertTrue(
-                        restyled > 0 && restyled < 20, "only that record's tail: " + restyled);
+                Assertions.assertTrue(restyled > 0 && restyled < 20, "only that record's tail: " + restyled);
                 String text = buffer.getArea().getText();
                 assertEquals(
-                        styles(
-                                text,
-                                com.editora.editor.highlight.CsvRainbow.buildSpans(
-                                        text,
-                                        com.editora.csv.CsvParser.detectDelimiter(text),
-                                        com.editora.editor.highlight.CsvRainbow.COLORS)),
+                        styles(text, CsvRainbow.buildSpans(text, CsvParser.detectDelimiter(text), CsvRainbow.COLORS)),
                         styles(text, buffer.getArea().getStyleSpans(0, text.length())),
                         "the document shows the colours a whole restyle would");
             });
@@ -167,9 +168,8 @@ class DocumentSnapshotFxTest {
     }
 
     /** Each character's style, line breaks left out (the area gives a break its line's last style). */
-    private static java.util.List<Object> styles(
-            String text, org.fxmisc.richtext.model.StyleSpans<java.util.Collection<String>> spans) {
-        java.util.List<Object> out = new java.util.ArrayList<>();
+    private static List<Object> styles(String text, StyleSpans<Collection<String>> spans) {
+        List<Object> out = new ArrayList<>();
         int pos = 0;
         for (var span : spans) {
             for (int i = 0; i < span.getLength(); i++, pos++) {
@@ -181,8 +181,8 @@ class DocumentSnapshotFxTest {
         return out;
     }
 
-    private static void awaitOnFx(java.util.function.BooleanSupplier condition) throws Exception {
-        com.editora.testkit.Await.until(
+    private static void awaitOnFx(BooleanSupplier condition) throws Exception {
+        Await.until(
                 () -> {
                     boolean[] ok = {false};
                     try {

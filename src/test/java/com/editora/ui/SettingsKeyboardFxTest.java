@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.TraversalDirection;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ComboBox;
@@ -20,6 +22,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
+import com.editora.i18n.Messages;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -143,14 +146,14 @@ class SettingsKeyboardFxTest {
                     assertFalse(first.isFocusTraversable(), "the list is one Tab stop, not one per command");
                     list.requestFocus();
                     list.getSelectionModel().select(0);
-                    javafx.event.Event.fireEvent(list, press(KeyCode.DOWN));
+                    Event.fireEvent(list, press(KeyCode.DOWN));
                     assertEquals(1, list.getSelectionModel().getSelectedIndex(), "Down moves to the next row");
                     assertSame(list, stage[0].getScene().getFocusOwner(), "and the keyboard stays in the list");
                     id[0] = list.getItems().get(1).id();
                     second[0] = SettingsRig.shortcutRow(window, id[0]);
                     assertFalse(second[0].isFocusTraversable());
                     assertTrue(all(second[0], Button.class, new ArrayList<>()).isEmpty());
-                    javafx.event.Event.fireEvent(list, press(KeyCode.ENTER));
+                    Event.fireEvent(list, press(KeyCode.ENTER));
                 });
                 FxTestSupport.drainFx();
                 FxTestSupport.runOnFx(() -> {
@@ -163,7 +166,7 @@ class SettingsKeyboardFxTest {
                     assertSame(list, stage[0].getScene().getFocusOwner(), "focus stays in the list");
                     assertEquals(
                             id[0], list.getSelectionModel().getSelectedItem().id(), "on the selected row");
-                    javafx.event.Event.fireEvent(list, press(KeyCode.ENTER));
+                    Event.fireEvent(list, press(KeyCode.ENTER));
                 });
                 FxTestSupport.drainFx();
                 FxTestSupport.runOnFx(() -> SettingsRig.shortcutRow(window, id[0])); // the row is built by a layout
@@ -174,9 +177,9 @@ class SettingsKeyboardFxTest {
                             all(recording, TextField.class, new ArrayList<>()).get(0);
                     assertSame(capture, stage[0].getScene().getFocusOwner(), "a second Enter starts recording");
                     assertNotNull(capture.getAccessibleText());
-                    javafx.event.Event.fireEvent(capture, press(KeyCode.F9, true, true, true));
+                    Event.fireEvent(capture, press(KeyCode.F9, true, true, true));
                     assertEquals("C-M-S-f9", capture.getText());
-                    javafx.event.Event.fireEvent(capture, press(KeyCode.ENTER));
+                    Event.fireEvent(capture, press(KeyCode.ENTER));
                 });
                 FxTestSupport.drainFx();
                 FxTestSupport.runOnFx(() -> {
@@ -253,8 +256,7 @@ class SettingsKeyboardFxTest {
             Button resetAll = null;
             for (Region page : pages.values()) {
                 for (Button b : all(page, Button.class, new ArrayList<>())) {
-                    if (com.editora.i18n.Messages.tr("settings.shortcuts.resetAll")
-                            .equals(b.getText())) {
+                    if (Messages.tr("settings.shortcuts.resetAll").equals(b.getText())) {
                         resetAll = b;
                     }
                 }
@@ -266,11 +268,9 @@ class SettingsKeyboardFxTest {
                 resetAll.fire();
                 Dialogs.Asked question = answers.only();
                 assertEquals(
-                        com.editora.i18n.Messages.tr("dialog.shortcut.resetAll.title"),
-                        question.title(),
-                        "a confirmation was asked");
+                        Messages.tr("dialog.shortcut.resetAll.title"), question.title(), "a confirmation was asked");
                 assertEquals(
-                        com.editora.i18n.Messages.tr("confirm.action.reset"),
+                        Messages.tr("confirm.action.reset"),
                         question.answer(ButtonBar.ButtonData.OK_DONE).label());
                 assertTrue(question.answer(ButtonBar.ButtonData.OK_DONE).destructive());
                 assertTrue(question.answer(ButtonBar.ButtonData.CANCEL_CLOSE).isDefault(), "Enter keeps them");
@@ -307,7 +307,7 @@ class SettingsKeyboardFxTest {
                 for (boolean shift : new boolean[] {true, false}) {
                     body.requestFocus();
                     assertSame(body, stage.getScene().getFocusOwner());
-                    javafx.event.Event.fireEvent(body, press(KeyCode.TAB, shift, !shift, false));
+                    Event.fireEvent(body, press(KeyCode.TAB, shift, !shift, false));
                     assertNotSame(
                             body,
                             stage.getScene().getFocusOwner(),
@@ -317,9 +317,7 @@ class SettingsKeyboardFxTest {
             assertNull(
                     SettingsSnippetPages.focusEscape(KeyCode.TAB, false, false, false), "plain Tab still types a tab");
             assertNull(SettingsSnippetPages.focusEscape(KeyCode.A, true, false, false));
-            assertEquals(
-                    javafx.scene.TraversalDirection.PREVIOUS,
-                    SettingsSnippetPages.focusEscape(KeyCode.TAB, true, true, false));
+            assertEquals(TraversalDirection.PREVIOUS, SettingsSnippetPages.focusEscape(KeyCode.TAB, true, true, false));
         });
     }
 
@@ -338,27 +336,27 @@ class SettingsKeyboardFxTest {
             // Arrow keys never rest on a group header.
             sidebar.requestFocus();
             sidebar.getSelectionModel().select(category(sidebar, "TOOL_WINDOWS"));
-            javafx.event.Event.fireEvent(sidebar, press(KeyCode.DOWN));
+            Event.fireEvent(sidebar, press(KeyCode.DOWN));
             assertSame(category(sidebar, "EDITOR"), sidebar.getSelectionModel().getSelectedItem());
             assertSame(pages.get(category(sidebar, "EDITOR")), scroll.getContent());
-            javafx.event.Event.fireEvent(sidebar, press(KeyCode.UP));
+            Event.fireEvent(sidebar, press(KeyCode.UP));
             assertSame(
                     category(sidebar, "TOOL_WINDOWS"),
                     sidebar.getSelectionModel().getSelectedItem());
-            javafx.event.Event.fireEvent(sidebar, press(KeyCode.HOME));
+            Event.fireEvent(sidebar, press(KeyCode.HOME));
             assertSame(
                     category(sidebar, "APPEARANCE"), sidebar.getSelectionModel().getSelectedItem());
-            javafx.event.Event.fireEvent(sidebar, press(KeyCode.UP));
+            Event.fireEvent(sidebar, press(KeyCode.UP));
             assertSame(
                     category(sidebar, "APPEARANCE"), sidebar.getSelectionModel().getSelectedItem());
-            javafx.event.Event.fireEvent(sidebar, press(KeyCode.END));
+            Event.fireEvent(sidebar, press(KeyCode.END));
             assertTrue(pages.containsKey(sidebar.getSelectionModel().getSelectedItem()));
 
             // While searching, only pages with a hit can be reached.
             search.setText("minimap");
             assertFalse(hidden.isEmpty());
             for (KeyCode code : List.of(KeyCode.HOME, KeyCode.DOWN, KeyCode.DOWN, KeyCode.DOWN, KeyCode.PAGE_DOWN)) {
-                javafx.event.Event.fireEvent(sidebar, press(code));
+                Event.fireEvent(sidebar, press(code));
                 Object sel = sidebar.getSelectionModel().getSelectedItem();
                 assertTrue(pages.containsKey(sel) && !hidden.contains(sel), code + " landed on " + sel);
             }
@@ -376,11 +374,11 @@ class SettingsKeyboardFxTest {
             assertFalse(SettingsSearch.namesPage("windows", "Tool Windows"));
 
             // Escape: first the query, then the window.
-            javafx.event.Event.fireEvent(search, press(KeyCode.ESCAPE));
+            Event.fireEvent(search, press(KeyCode.ESCAPE));
             assertEquals("", search.getText(), "Escape clears the search");
             assertTrue(stage.isShowing());
             assertTrue(hidden.isEmpty());
-            javafx.event.Event.fireEvent(sidebar, press(KeyCode.ESCAPE));
+            Event.fireEvent(sidebar, press(KeyCode.ESCAPE));
             assertFalse(stage.isShowing(), "Escape with no search closes the window");
         });
     }

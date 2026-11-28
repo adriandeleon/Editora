@@ -5,12 +5,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import com.editora.text.ConfigFileType;
+import com.editora.text.HtmlElements;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.ShellFiles;
 import org.eclipse.tm4e.core.grammar.IGrammar;
@@ -41,7 +48,7 @@ public final class GrammarRegistry {
     /**
      * tm4e's loggers silenced below, held: JUL keeps a logger only weakly, so one collected before tm4e first asked
      * for it came back at the default level, and 20–64 "character class has ']' without escape" warnings per run
-     * reached the Debug Log from the bundled grammars (twelfth review CL5).
+     * reached the Debug Log from the bundled grammars.
      */
     private static final List<Logger> QUIET_LOGGERS = List.of(
             Logger.getLogger("org.eclipse.tm4e.core.internal.oniguruma.OnigRegExp"),
@@ -66,7 +73,7 @@ public final class GrammarRegistry {
      * every time, so the grammar a tab was waiting for (the first file opened) waited for most of the warm-up, and
      * the tab, its window and a closed window with them were held that long.
      */
-    final java.util.concurrent.locks.ReentrantLock loadLock = new java.util.concurrent.locks.ReentrantLock(true);
+    final ReentrantLock loadLock = new ReentrantLock(true);
 
     /** The process's one registry is {@link #shared}; a test makes a cold one of its own here. */
     GrammarRegistry() {
@@ -142,9 +149,9 @@ public final class GrammarRegistry {
             "source.tsx",
             "javascriptreact",
             "source.tsx",
-            com.editora.text.HtmlElements.TEMPLATE_LANGUAGE,
+            HtmlElements.TEMPLATE_LANGUAGE,
             "text.html.basic",
-            com.editora.text.HtmlElements.HANDLEBARS_LANGUAGE,
+            HtmlElements.HANDLEBARS_LANGUAGE,
             "text.html.basic",
             "cython",
             "source.python",
@@ -193,7 +200,7 @@ public final class GrammarRegistry {
      * else once a thread of its own has loaded it (PERF-01, Pauta 6.2.0: the FX thread never reads, parses or
      * compiles a grammar, nor waits for the load lock). {@code then} gets null when none is bundled.
      */
-    public void whenLanguageLoaded(@Nullable String name, java.util.function.Consumer<@Nullable IGrammar> then) {
+    public void whenLanguageLoaded(@Nullable String name, Consumer<@Nullable IGrammar> then) {
         String scope = scopeForLanguageName(name);
         IGrammar cached = scope == null ? null : grammarCache.get(scope);
         if (scope == null || cached != null || failedScopes.contains(scope)) {
@@ -202,12 +209,11 @@ public final class GrammarRegistry {
         }
         Thread.ofVirtual().name("grammar-load").start(() -> {
             IGrammar loaded = grammarForScope(scope);
-            com.editora.perf.OffFx.onFx(() -> then.accept(loaded));
+            OffFx.onFx(() -> then.accept(loaded));
         });
     }
 
-    private static final java.util.concurrent.atomic.AtomicBoolean WARMED =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private static final AtomicBoolean WARMED = new AtomicBoolean();
 
     /**
      * Loads every bundled grammar once, on a thread of its own, so that a later caller on the FX thread finds the
@@ -237,7 +243,7 @@ public final class GrammarRegistry {
         if (cached != null || failedScopes.contains(scope)) {
             return cached;
         }
-        com.editora.perf.BlockingSites.enter(LOAD_SITE);
+        BlockingSites.enter(LOAD_SITE);
         loadLock.lock();
         try {
             cached = grammarCache.get(scope); // loaded while this thread waited for the lock
@@ -279,11 +285,11 @@ public final class GrammarRegistry {
             return null;
         }
         String ext = base.substring(dot + 1).toLowerCase(Locale.ROOT);
-        String inner = com.editora.text.LanguageRegistry.templateInnerExtension(base); // nginx.conf.j2: the inner file
+        String inner = LanguageRegistry.templateInnerExtension(base); // nginx.conf.j2: the inner file
         if (inner != null) {
             ext = inner;
         }
-        return com.editora.text.LanguageRegistry.isGoModule(base) ? null : extensionToScope.get(ext);
+        return LanguageRegistry.isGoModule(base) ? null : extensionToScope.get(ext);
     }
 
     private void registerGrammars() {
@@ -320,7 +326,7 @@ public final class GrammarRegistry {
         // tag in a Markdown file was plain text (and one of the grammar's HTML block rules was dropped at load).
         scopeToResource.put("text.html.derivative", "html-derivative");
         // the Javadoc comment Groovy's grammar includes: without it tm4e warned twice per Gradle build file opened, and
-        // a /** */ comment had no documentation scopes (thirteenth review CK4)
+        // a /** */ comment had no documentation scopes
         scopeToResource.put("text.html.javadoc", "javadoc");
         scopeToResource.put("source.astro", "astro");
         // Astro embeds JavaScript and stylesheet dialect scopes. Reuse the bundled TypeScript/CSS
@@ -372,7 +378,7 @@ public final class GrammarRegistry {
 
         // file extension -> scope name
         mapExtensions("source.java", "java");
-        // XML dialects too, as LanguageRegistry lists them (XML review A8).
+        // XML dialects too, as LanguageRegistry lists them.
         mapExtensions(
                 "text.xml",
                 "xml",
@@ -431,12 +437,12 @@ public final class GrammarRegistry {
         mapExtensions("source.dart", "dart");
         mapExtensions("source.cs", "cs", "csx");
         mapExtensions("text.html.markdown", "md", "markdown", "mdown", "mkd", "mkdn", "mdwn", "mdx", "rmd", "qmd");
-        // a Jupyter notebook is JSON; a VS Code workspace file is JSON with comments (JS review A102)
+        // a Jupyter notebook is JSON; a VS Code workspace file is JSON with comments
         mapExtensions("source.json", "json", "jsonc", "json5", "ipynb", "code-workspace");
         mapExtensions("source.json.lines", "jsonl", "ndjson", "jsonlines");
         mapExtensions("source.css", "css");
         mapExtensions("text.html.basic", "html", "htm", "xhtml");
-        // HTML templates (HTML review C7): coloured as HTML, the template tags as text.
+        // HTML templates: coloured as HTML, the template tags as text.
         mapExtensions(
                 "text.html.basic",
                 "erb",
@@ -515,8 +521,8 @@ public final class GrammarRegistry {
     }
 
     /** Every extension with a bundled grammar, mapped to the grammar's language name (its resource name). */
-    public java.util.Map<String, String> extensionLanguages() {
-        java.util.Map<String, String> out = new java.util.TreeMap<>();
+    public Map<String, String> extensionLanguages() {
+        Map<String, String> out = new TreeMap<>();
         extensionToScope.forEach((ext, scope) -> out.put(ext, scopeToResource.get(scope)));
         return out;
     }

@@ -1,14 +1,23 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
+import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.event.Event;
+import javafx.event.EventHandler;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.CheckBox;
@@ -27,15 +36,21 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Window;
 
+import atlantafx.base.theme.Styles;
 import com.editora.AppInfo;
+import com.editora.PautaConformance;
 import com.editora.config.Settings;
 import com.editora.editor.ControlNames;
+import com.editora.editor.todo.TodoColors;
+import com.editora.install.InstallCatalog;
 import com.editora.markdown.MarkdownLint;
 import com.editora.plugin.PluginManager;
 import com.editora.todo.TodoPattern;
+import com.editora.typst.TypstService;
 import com.editora.update.UpdateStatus;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -56,7 +71,7 @@ class SettingsPagesFxTest {
     private SettingsRig rig;
 
     /** The command ids About's links ran (the Pauta pages, the homepage, the releases), in order. */
-    private final java.util.List<String> aboutCommands = new java.util.ArrayList<>();
+    private final List<String> aboutCommands = new ArrayList<>();
 
     private Settings settings;
 
@@ -82,7 +97,7 @@ class SettingsPagesFxTest {
 
     @Test
     void aDoctorRowOpensThePageItsCheckBelongsTo() throws Exception {
-        Map<String, String> targets = new java.util.LinkedHashMap<>();
+        Map<String, String> targets = new LinkedHashMap<>();
         targets.put("git", "GIT");
         targets.put("github", "GITHUB");
         targets.put("search", "SEARCH");
@@ -143,7 +158,7 @@ class SettingsPagesFxTest {
                     key(KeyCode.DOWN, false, false, true),
                     new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, false, true))) {
                 KeyEvent[] seen = new KeyEvent[1];
-                javafx.event.EventHandler<KeyEvent> probe = e -> seen[0] = e;
+                EventHandler<KeyEvent> probe = e -> seen[0] = e;
                 sidebar.addEventHandler(KeyEvent.KEY_PRESSED, probe);
                 Event.fireEvent(sidebar, chord);
                 sidebar.removeEventHandler(KeyEvent.KEY_PRESSED, probe);
@@ -272,7 +287,7 @@ class SettingsPagesFxTest {
 
     /**
      * Java debugging runs through the Java language server: with LSP off the Debugging page said nothing about
-     * it (every adapter "found"), and it had no Install button (review C6).
+     * it (every adapter "found"), and it had no Install button.
      */
     @Test
     void theDebuggingPageSaysJavaNeedsLspAndInstallsJavaSupport() throws Exception {
@@ -280,7 +295,7 @@ class SettingsPagesFxTest {
         settings.setLspSupport(false);
         FxTestSupport.runOnFx(() -> {
             rig.show();
-            javafx.scene.control.Label note = rig.control("javaDebugLspNote");
+            Label note = rig.control("javaDebugLspNote");
             assertEquals(tr("status.debug.javaNeedsLsp"), note.getText());
             assertTrue(note.isManaged());
             Map<String, Button> buttons = rig.control("installButtons");
@@ -293,7 +308,7 @@ class SettingsPagesFxTest {
         settings.setLspSupport(true);
         FxTestSupport.runOnFx(() -> {
             rig.window.refreshDetectionStatus();
-            javafx.scene.control.Label note = rig.control("javaDebugLspNote");
+            Label note = rig.control("javaDebugLspNote");
             assertFalse(note.isManaged(), "nothing to say while LSP is on");
         });
     }
@@ -326,7 +341,7 @@ class SettingsPagesFxTest {
                     .toList();
             serverKeys.forEach(k -> buttons.get(k).fire());
             assertEquals(
-                    com.editora.install.InstallCatalog.installableServerIds().stream()
+                    InstallCatalog.installableServerIds().stream()
                             .filter(id ->
                                     !List.of("java", "python", "typescript").contains(id))
                             .sorted()
@@ -344,14 +359,13 @@ class SettingsPagesFxTest {
     @Test
     void theTypstProgramAndItsLanguageServerEachHaveTheirOwnInstalledState(@org.junit.jupiter.api.io.TempDir Path dir)
             throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win"));
+        Assumptions.assumeFalse(
+                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"));
         Path server = Files.writeString(dir.resolve("tinymist"), "#!/bin/sh\n");
         assertTrue(server.toFile().setExecutable(true));
         Path missing = dir.resolve("not-installed");
         try (SettingsRig detecting = SettingsRig.createWithDetection()) {
-            com.editora.typst.TypstService typst =
+            TypstService typst =
                     FxTestSupport.callOnFx(() -> FxTestSupport.<TypstCoordinator>field(detecting.fx.controller, "typst")
                             .service());
             Button[] buttons = new Button[2];
@@ -404,9 +418,9 @@ class SettingsPagesFxTest {
     }
 
     /** What the Typst service last found, without running the program to find out. */
-    private static void setCached(com.editora.typst.TypstService service, boolean present) {
+    private static void setCached(TypstService service, boolean present) {
         try {
-            java.lang.reflect.Field cached = com.editora.typst.TypstService.class.getDeclaredField("cached");
+            Field cached = TypstService.class.getDeclaredField("cached");
             cached.setAccessible(true);
             cached.set(service, present);
         } catch (ReflectiveOperationException e) {
@@ -437,11 +451,11 @@ class SettingsPagesFxTest {
     @Test
     void aPathUnderTheHomeDirectoryIsShownWithATilde() {
         String home = System.getProperty("user.home", "");
-        org.junit.jupiter.api.Assumptions.assumeFalse(home.isEmpty());
+        Assumptions.assumeFalse(home.isEmpty());
         Path inside = Path.of(home).resolve("cfg").resolve("settings.json");
         assertEquals("~" + inside.toString().substring(home.length()), SettingsWindow.displaySettingsPath(inside));
         Path outside = Path.of(home).getRoot().resolve("somewhere-else").resolve("settings.json");
-        org.junit.jupiter.api.Assumptions.assumeFalse(outside.toString().startsWith(home));
+        Assumptions.assumeFalse(outside.toString().startsWith(home));
         assertEquals(outside.toString(), SettingsWindow.displaySettingsPath(outside));
     }
 
@@ -575,11 +589,11 @@ class SettingsPagesFxTest {
             SettingsRig.typeAndEnter(regex, "(unclosed");
             assertEquals("\\bHACK\\b", settings.getTodoPatterns().get(1).getPattern());
             assertNotNull(ControlNames.tipText(regex));
-            assertTrue(regex.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
+            assertTrue(regex.getPseudoClassStates().contains(Styles.STATE_DANGER));
             SettingsRig.typeAndEnter(regex, "HACK!?");
             assertEquals("HACK!?", settings.getTodoPatterns().get(1).getPattern());
             assertNull(ControlNames.tipText(regex));
-            assertFalse(regex.getPseudoClassStates().contains(atlantafx.base.theme.Styles.STATE_DANGER));
+            assertFalse(regex.getPseudoClassStates().contains(Styles.STATE_DANGER));
 
             // An unusable stored colour shows the default swatch instead of failing the page.
             ColorPicker first = (ColorPicker)
@@ -613,7 +627,7 @@ class SettingsPagesFxTest {
             rig.show();
             VBox rows = FxTestSupport.field(rig.<Object>control("todoSettings"), "patternsBox");
             assertEquals(
-                    com.editora.editor.todo.TodoColors.solid(null), // the neutral fallback (ICON-18)
+                    TodoColors.solid(null), // the neutral fallback (ICON-18)
                     ((ColorPicker) ((HBox) rows.getChildren().get(0))
                                     .getChildren()
                                     .get(3))
@@ -633,7 +647,7 @@ class SettingsPagesFxTest {
             String first = MarkdownLint.RULES.get(0).code();
             String second = MarkdownLint.RULES.get(1).code();
             List<String> stored = new ArrayList<>();
-            stored.add(" " + second.toLowerCase(java.util.Locale.ROOT) + " "); // hand-edited: case and spaces
+            stored.add(" " + second.toLowerCase(Locale.ROOT) + " "); // hand-edited: case and spaces
             stored.add(null);
             settings.setMarkdownLintDisabledRules(stored);
             rig.show();
@@ -641,13 +655,9 @@ class SettingsPagesFxTest {
             assertEquals(MarkdownLint.RULES.size(), rules.getChildren().size());
             // Each rule is a row: its checkbox, then its severity.
             CheckBox firstBox =
-                    (CheckBox) ((javafx.scene.layout.HBox) rules.getChildren().get(0))
-                            .getChildren()
-                            .get(0);
+                    (CheckBox) ((HBox) rules.getChildren().get(0)).getChildren().get(0);
             CheckBox secondBox =
-                    (CheckBox) ((javafx.scene.layout.HBox) rules.getChildren().get(1))
-                            .getChildren()
-                            .get(0);
+                    (CheckBox) ((HBox) rules.getChildren().get(1)).getChildren().get(0);
             assertTrue(firstBox.isSelected());
             assertFalse(secondBox.isSelected(), "a rule disabled in the file shows unticked");
             assertTrue(firstBox.getAccessibleText().startsWith(first + " "));
@@ -755,7 +765,7 @@ class SettingsPagesFxTest {
             rig.window.setPluginManager(manager);
             // The consent is the coordinator's (PluginCoordinatorFxTest); here: what the page does with its answer.
             boolean[] accept = {false};
-            List<String> asked = new java.util.ArrayList<>();
+            List<String> asked = new ArrayList<>();
             rig.window.setPluginActions(
                     () -> {},
                     () -> {},
@@ -820,8 +830,8 @@ class SettingsPagesFxTest {
             // Reload re-reads the folder: a plugin removed on disk is gone from the list.
             try {
                 Files.delete(pluginsDir.resolve("plain").resolve("plugin.json"));
-            } catch (java.io.IOException e) {
-                throw new java.io.UncheckedIOException(e);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
             SettingsRig.button(rig.page("PLUGINS"), tr("settings.plugins.reload"))
                     .fire();
@@ -836,13 +846,13 @@ class SettingsPagesFxTest {
      */
     private void about(
             Path settingsFile,
-            java.util.function.Consumer<Path> openFile,
-            java.util.function.Consumer<String> openUrl,
+            Consumer<Path> openFile,
+            Consumer<String> openUrl,
             String commit,
             AboutDialog.Updates updates,
-            java.util.function.Consumer<DialogPane> inside) {
+            Consumer<DialogPane> inside) {
         Throwable[] failure = new Throwable[1];
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             DialogPane pane = aboutPaneOrNull();
             try {
                 assertNotNull(pane, "the About panel is showing");
@@ -851,7 +861,7 @@ class SettingsPagesFxTest {
                 failure[0] = t;
             } finally {
                 // A test that clicks a link closing the panel has already taken it out of its scene.
-                javafx.scene.Scene scene = pane == null ? null : pane.getScene();
+                Scene scene = pane == null ? null : pane.getScene();
                 if (scene != null
                         && scene.getWindow() != null
                         && scene.getWindow().isShowing()) {
@@ -877,7 +887,7 @@ class SettingsPagesFxTest {
             }
 
             @Override
-            public void checkNow(java.util.function.Consumer<String> done) {
+            public void checkNow(Consumer<String> done) {
                 throw new AssertionError("not asked to check");
             }
         };
@@ -916,7 +926,7 @@ class SettingsPagesFxTest {
             }
 
             @Override
-            public void checkNow(java.util.function.Consumer<String> done) {
+            public void checkNow(Consumer<String> done) {
                 if (answer[0] == null) {
                     status[0] = new UpdateStatus("9.9.9", "", CHECKED_AT);
                 }
@@ -1017,7 +1027,7 @@ class SettingsPagesFxTest {
      */
     @Test
     void theAboutPanelNamesThePautaEditionAndTheConformance() throws Exception {
-        com.editora.PautaConformance.Conformance conformance = com.editora.PautaConformance.conformance();
+        PautaConformance.Conformance conformance = PautaConformance.conformance();
         String edition = tr(AboutDialog.editionKey(conformance), AppInfo.PAUTA_EDITION);
         String conformanceLink = tr("about.pautaConformance", PautaWindow.conformanceName(conformance));
         FxTestSupport.runOnFx(() -> {
@@ -1034,17 +1044,16 @@ class SettingsPagesFxTest {
         });
         // At Partial the link never says "Built to": the app does not meet that edition yet.
         assertEquals(
-                conformance == com.editora.PautaConformance.Conformance.PARTIAL,
+                conformance == PautaConformance.Conformance.PARTIAL,
                 edition.equals(tr("about.pautaWorkingToward", AppInfo.PAUTA_EDITION)));
-        assertEquals("about.pauta", AboutDialog.editionKey(com.editora.PautaConformance.Conformance.CORE));
+        assertEquals("about.pauta", AboutDialog.editionKey(PautaConformance.Conformance.CORE));
 
         List<String> lines = AboutDialog.environmentDetails(AppInfo.VERSION, "abc1234", rig.config.getSettingsFile())
                 .lines()
                 .toList();
         assertEquals(tr("about.commit", "abc1234"), lines.get(1));
         assertEquals("Pauta: " + AppInfo.PAUTA_EDITION, lines.get(2));
-        assertEquals(
-                com.editora.PautaConformance.environmentLine(com.editora.PautaConformance.exceptions()), lines.get(3));
+        assertEquals(PautaConformance.environmentLine(PautaConformance.exceptions()), lines.get(3));
         // With no commit to show, the two lines follow the version line.
         assertEquals(
                 "Pauta: " + AppInfo.PAUTA_EDITION,

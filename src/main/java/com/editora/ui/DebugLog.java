@@ -12,13 +12,31 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+import java.util.logging.ConsoleHandler;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
+import javafx.application.Platform;
+import javafx.scene.Scene;
+import javafx.stage.Window;
+
+import com.editora.config.ConfigWriter;
+import com.editora.i18n.Messages;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -72,13 +90,12 @@ public final class DebugLog {
     private record Pending(
             @Nullable PrintWriter to, @Nullable String text, java.util.concurrent.@Nullable CountDownLatch flushed) {}
 
-    private static final java.util.concurrent.LinkedBlockingQueue<Pending> PENDING =
-            new java.util.concurrent.LinkedBlockingQueue<>();
+    private static final LinkedBlockingQueue<Pending> PENDING = new LinkedBlockingQueue<>();
 
     private static @Nullable Thread writer; // guarded by LOCK; started with the first write
 
     /** The root logger's console handlers, whose output the writer prints instead (see {@link #install()}). */
-    private static final List<Handler> CONSOLE = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final List<Handler> CONSOLE = new CopyOnWriteArrayList<>();
 
     /** The least time between two echo messages about uncaught exceptions: one that repeats must not flood. */
     static final long UNCAUGHT_ECHO_INTERVAL_MS = 10_000;
@@ -86,8 +103,7 @@ public final class DebugLog {
     /** Where an uncaught exception is announced besides this log: the focused window's echo area. */
     private static volatile java.util.function.@Nullable Consumer<String> uncaughtEcho;
 
-    private static final java.util.concurrent.atomic.AtomicLong LAST_UNCAUGHT_ECHO =
-            new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
+    private static final AtomicLong LAST_UNCAUGHT_ECHO = new AtomicLong(Long.MIN_VALUE);
 
     private DebugLog() {}
 
@@ -103,7 +119,7 @@ public final class DebugLog {
         // formatted there (a string, no I/O) and printed by the writer, in order with the session file (PERF-01).
         Logger root = Logger.getLogger("");
         for (Handler h : root.getHandlers()) {
-            if (h instanceof java.util.logging.ConsoleHandler) {
+            if (h instanceof ConsoleHandler) {
                 root.removeHandler(h);
                 CONSOLE.add(h);
             }
@@ -142,7 +158,7 @@ public final class DebugLog {
             if (Boolean.getBoolean("editora.debug.stderr")) {
                 enqueue(new Pending(null, record + System.lineSeparator(), null));
             }
-            announceUncaught(error, System.currentTimeMillis(), javafx.application.Platform::runLater);
+            announceUncaught(error, System.currentTimeMillis(), Platform::runLater);
         });
     }
 
@@ -163,9 +179,9 @@ public final class DebugLog {
      *
      * @return whether a message was handed to {@code onFx}
      */
-    static boolean announceUncaught(Throwable error, long nowMillis, java.util.function.Consumer<Runnable> onFx) {
+    static boolean announceUncaught(Throwable error, long nowMillis, Consumer<Runnable> onFx) {
         try {
-            java.util.function.Consumer<String> echo = uncaughtEcho;
+            Consumer<String> echo = uncaughtEcho;
             if (echo == null) {
                 return false;
             }
@@ -176,8 +192,8 @@ public final class DebugLog {
             if (!LAST_UNCAUGHT_ECHO.compareAndSet(last, nowMillis)) {
                 return false; // another thread's exception is being announced right now
             }
-            String message = com.editora.i18n.Messages.tr(
-                    "status.uncaughtError", error.getClass().getSimpleName());
+            String message =
+                    Messages.tr("status.uncaughtError", error.getClass().getSimpleName());
             onFx.accept(() -> echo.accept(message));
             return true;
         } catch (Throwable ignored) {
@@ -206,14 +222,14 @@ public final class DebugLog {
      */
     private static String focusContext() {
         try {
-            if (!javafx.application.Platform.isFxApplicationThread()) {
+            if (!Platform.isFxApplicationThread()) {
                 return "";
             }
-            javafx.stage.Window window = javafx.stage.Window.getWindows().stream()
-                    .filter(javafx.stage.Window::isFocused)
+            Window window = Window.getWindows().stream()
+                    .filter(Window::isFocused)
                     .findFirst()
                     .orElse(null);
-            javafx.scene.Scene scene = window == null ? null : window.getScene();
+            Scene scene = window == null ? null : window.getScene();
             return describeFocus(scene == null ? null : scene.getFocusOwner());
         } catch (Throwable ignored) {
             return ""; // a diagnostic must never become the failure it is describing
@@ -239,7 +255,7 @@ public final class DebugLog {
         if (configDir == null) {
             return;
         }
-        com.editora.perf.BlockingSites.enter("DebugLog.attachFile");
+        BlockingSites.enter("DebugLog.attachFile");
         flushWrites(1000); // the writes queued for a file attached before go out before it is replaced
         synchronized (LOCK) {
             if (file != null) {
@@ -251,7 +267,7 @@ public final class DebugLog {
                 keepPreviousSession(path, configDir.resolve(PREVIOUS_SESSION_FILE));
                 // Owner-only, like everything else in the config dir: this records the user's file paths,
                 // project names and error text. newBufferedWriter truncates and keeps the mode.
-                com.editora.config.ConfigWriter.createOwnerOnly(path);
+                ConfigWriter.createOwnerOnly(path);
                 PrintWriter out = new PrintWriter(Files.newBufferedWriter(path, StandardCharsets.UTF_8));
                 file = out;
                 fileWritten = 0;
@@ -415,7 +431,7 @@ public final class DebugLog {
 
     /** The writer: everything queued, in order, then one flush of what it wrote to, then the waiting markers. */
     private static void writeLoop() {
-        List<Pending> batch = new java.util.ArrayList<>();
+        List<Pending> batch = new ArrayList<>();
         while (true) {
             try {
                 batch.add(PENDING.take());
@@ -423,8 +439,8 @@ public final class DebugLog {
                 return;
             }
             PENDING.drainTo(batch);
-            com.editora.perf.BlockingSites.enter(WRITE_SITE);
-            java.util.Set<PrintWriter> written = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            BlockingSites.enter(WRITE_SITE);
+            Set<PrintWriter> written = Collections.newSetFromMap(new IdentityHashMap<>());
             boolean console = false;
             for (Pending p : batch) {
                 PrintWriter to = p.to();
@@ -446,7 +462,7 @@ public final class DebugLog {
                 System.err.flush();
             }
             for (Pending p : batch) {
-                java.util.concurrent.CountDownLatch flushed = p.flushed();
+                CountDownLatch flushed = p.flushed();
                 if (flushed != null) {
                     flushed.countDown();
                 }
@@ -466,10 +482,10 @@ public final class DebugLog {
                 return true;
             }
         }
-        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
         enqueue(new Pending(null, null, done));
         try {
-            return done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+            return done.await(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;

@@ -1,8 +1,13 @@
 package com.editora.editor;
 
+import java.util.Objects;
+import java.util.function.Consumer;
+
 import com.editora.editops.HtmlLinks;
 import com.editora.editor.EditorBuffer.DefinitionProbe;
+import com.editora.perf.OffFx;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,7 +29,7 @@ final class BufferDefinitionLinks {
     private DefinitionProbe definitionProbe;
     /** TEST SEAM — the primary view's Ctrl/Cmd-hover links. */
     DefinitionLinks definitionLinksForTest() {
-        return java.util.Objects.requireNonNull(b.definitionLinks);
+        return Objects.requireNonNull(b.definitionLinks);
     }
     /** Injects the definition probe behind Ctrl/Cmd-hover links ({@link DefinitionLinks}); null turns it off. */
     void setDefinitionProbe(@Nullable DefinitionProbe probe) {
@@ -36,8 +41,7 @@ final class BufferDefinitionLinks {
      * the page is parsed whole), then, with a live language server, the identifier there if the server knows its
      * definition. A Markdown link is styled as one already and is left alone.
      */
-    void probeDefinitionLink(
-            CodeArea a, int offset, java.util.function.Consumer<DefinitionLinks.@Nullable Span> answer) {
+    void probeDefinitionLink(CodeArea a, int offset, Consumer<DefinitionLinks.@Nullable Span> answer) {
         if (b.isMarkdown() || b.largeFile) {
             answer.accept(null);
             return;
@@ -45,32 +49,30 @@ final class BufferDefinitionLinks {
         if (HtmlLinks.isHtml(b.language)) {
             long version = b.docVersion;
             DocumentText text = DocumentText.of(a); // O(1); the page's text is built off the FX thread (E11)
-            com.editora.perf.OffFx.then(
-                    EditorBuffer.HTML_LINK_HOVER_SITE, () -> HtmlLinks.at(text.text(), offset), found -> {
-                        if (b.docVersion != version || b.isDisposed()) {
-                            answer.accept(null);
-                            return;
-                        }
-                        HtmlLinks.Link link = found.ok() ? found.value() : null;
-                        if (link != null && link.end() > link.start()) {
-                            answer.accept(new DefinitionLinks.Span(link.start(), link.end(), true));
-                        } else {
-                            probeSymbolLink(a, offset, answer);
-                        }
-                    });
+            OffFx.then(EditorBuffer.HTML_LINK_HOVER_SITE, () -> HtmlLinks.at(text.text(), offset), found -> {
+                if (b.docVersion != version || b.isDisposed()) {
+                    answer.accept(null);
+                    return;
+                }
+                HtmlLinks.Link link = found.ok() ? found.value() : null;
+                if (link != null && link.end() > link.start()) {
+                    answer.accept(new DefinitionLinks.Span(link.start(), link.end(), true));
+                } else {
+                    probeSymbolLink(a, offset, answer);
+                }
+            });
             return;
         }
         probeSymbolLink(a, offset, answer);
     }
 
-    private void probeSymbolLink(
-            CodeArea a, int offset, java.util.function.Consumer<DefinitionLinks.@Nullable Span> answer) {
+    private void probeSymbolLink(CodeArea a, int offset, Consumer<DefinitionLinks.@Nullable Span> answer) {
         DefinitionProbe probe = definitionProbe;
         if (probe == null || !b.isLspActive() || offset < 0 || offset >= a.getLength()) {
             answer.accept(null);
             return;
         }
-        var pos = a.offsetToPosition(offset, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
+        var pos = a.offsetToPosition(offset, TwoDimensional.Bias.Forward);
         int line = pos.getMajor();
         int column = pos.getMinor();
         int[] word = DefinitionLinks.wordAt(a.getParagraph(line).getText(), column, b.language);

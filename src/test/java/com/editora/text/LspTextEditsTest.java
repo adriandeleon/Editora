@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A whole-file format edit that changes nothing is told apart from one that changes something (Bash review B14). */
+/** A whole-file format edit that changes nothing is told apart from one that changes something. */
 class LspTextEditsTest {
 
     private static final String TEXT = "a\n  b\nc\n";

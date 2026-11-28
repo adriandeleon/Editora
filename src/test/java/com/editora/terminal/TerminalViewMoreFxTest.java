@@ -1,24 +1,34 @@
 package com.editora.terminal;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import javafx.application.Platform;
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.AccessibleAttribute;
+import javafx.scene.Cursor;
 import javafx.scene.Scene;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
+import com.editora.Os;
 import com.editora.testkit.Await;
+import com.jediterm.terminal.emulator.mouse.MouseMode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -78,7 +88,7 @@ class TerminalViewMoreFxTest {
         // Not scrollback chords: the view stays put and the keys go on.
         assertEquals(0, (int) press(KeyCode.PAGE_UP, true, true, false, false), "Ctrl+Shift+PageUp");
         assertEquals(0, (int) press(KeyCode.PAGE_UP, true, false, true, false), "Alt+Shift+PageUp");
-        if (!com.editora.Os.isMac()) {
+        if (!Os.isMac()) {
             assertEquals(0, (int) press(KeyCode.PAGE_UP, true, false, false, true), "Meta+Shift+PageUp");
         }
         assertEquals(0, (int) press(KeyCode.F5, true, false, false, false), "Shift+F5 is the program's");
@@ -153,7 +163,7 @@ class TerminalViewMoreFxTest {
 
     @Test
     void whileAltGrIsHeldCtrlAltComposesAndAfterItIsAChord() throws Exception {
-        Assumptions.assumeTrue(com.editora.Os.isLinux(), "Linux tells AltGr from Ctrl+Alt");
+        Assumptions.assumeTrue(Os.isLinux(), "Linux tells AltGr from Ctrl+Alt");
         open();
         fx(() -> {
             Event.fireEvent(
@@ -173,7 +183,7 @@ class TerminalViewMoreFxTest {
 
     @Test
     void aKeyWithoutAltClearsAnAltGrWhoseReleaseWasMissed() throws Exception {
-        Assumptions.assumeTrue(com.editora.Os.isLinux(), "Linux tells AltGr from Ctrl+Alt");
+        Assumptions.assumeTrue(Os.isLinux(), "Linux tells AltGr from Ctrl+Alt");
         open();
         fx(() -> {
             Event.fireEvent(
@@ -274,7 +284,7 @@ class TerminalViewMoreFxTest {
         open();
         connector.emit("needle\r\n");
         await(() -> screen().contains("needle"), "the output");
-        java.util.List<TerminalView.SearchResult> got = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<TerminalView.SearchResult> got = new CopyOnWriteArrayList<>();
         fx(() -> {
             assertEquals(TerminalView.SearchResult.NONE, view.findNext(true), "no search yet");
             view.findNextAsync(true, got::add);
@@ -283,7 +293,7 @@ class TerminalViewMoreFxTest {
             view.searchAsync("", false, got::add);
             return null;
         });
-        assertEquals(java.util.List.of(TerminalView.SearchResult.NONE, TerminalView.SearchResult.NONE), got);
+        assertEquals(List.of(TerminalView.SearchResult.NONE, TerminalView.SearchResult.NONE), got);
         assertEquals(new TerminalView.SearchResult(0, 0), fx(() -> view.search("absent", false)));
         assertEquals(new TerminalView.SearchResult(0, 0), fx(() -> view.findNext(false)), "no hits to step to");
     }
@@ -294,12 +304,12 @@ class TerminalViewMoreFxTest {
         connector.emit("needle one\r\n");
         await(() -> screen().contains("needle one"), "the output");
         assertEquals(new TerminalView.SearchResult(1, 1), fx(() -> view.search("needle", false)));
-        java.util.List<TerminalView.SearchResult> got = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<TerminalView.SearchResult> got = new CopyOnWriteArrayList<>();
         fx(() -> {
             view.findNextAsync(false, got::add);
             return null;
         });
-        assertEquals(java.util.List.of(new TerminalView.SearchResult(1, 1)), got, "nothing new: a step at once");
+        assertEquals(List.of(new TerminalView.SearchResult(1, 1)), got, "nothing new: a step at once");
 
         connector.emit("needle two\r\n");
         await(() -> screen().contains("needle two"), "more output");
@@ -354,7 +364,7 @@ class TerminalViewMoreFxTest {
 
         // Skipped on macOS, where this probe does not find the cursor's colour over a colour emoji (CI, 2026-11-23);
         // the shapes above are still checked there.
-        if (!com.editora.Os.isMac()) {
+        if (!Os.isMac()) {
             connector.emit("\r\n\ud83d\ude00\u001b[2D");
             awaitPixel(cw * 1.5, 1, fg, "a wide glyph's cursor covers both its cells", lh);
         }
@@ -368,21 +378,17 @@ class TerminalViewMoreFxTest {
         double cw = fx(view::cellWidth);
         double lh = fx(view::lineHeightForTest);
         fx(() -> {
-            Event.fireEvent(
-                    view, mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, cw * 7.5, lh / 2, MouseButton.PRIMARY, 2));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_PRESSED, cw * 7.5, lh / 2, MouseButton.PRIMARY, 2));
             return null;
         });
         await(() -> "brave".equals(call(view::selectedText)), "the word under the pointer");
         fx(() -> {
-            Event.fireEvent(
-                    view, mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, cw * 2.5, lh / 2, MouseButton.PRIMARY, 3));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_PRESSED, cw * 2.5, lh / 2, MouseButton.PRIMARY, 3));
             return null;
         });
         await(() -> String.valueOf(call(view::selectedText)).startsWith("hello brave world"), "the whole line");
         fx(() -> {
-            Event.fireEvent(
-                    view,
-                    mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, cw * 2.5, lh / 2, MouseButton.SECONDARY, 1));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_PRESSED, cw * 2.5, lh / 2, MouseButton.SECONDARY, 1));
             return null;
         });
         assertTrue(fx(view::selectedText).startsWith("hello brave world"), "a right press leaves the selection");
@@ -394,15 +400,12 @@ class TerminalViewMoreFxTest {
         connector.emit("\u001b[?1000h\u001b[?1006h");
         await(
                 () -> call(() -> view.getDisplay().getMouseMode()) != null
-                        && call(() -> view.getDisplay().getMouseMode())
-                                != com.jediterm.terminal.emulator.mouse.MouseMode.MOUSE_REPORTING_NONE,
+                        && call(() -> view.getDisplay().getMouseMode()) != MouseMode.MOUSE_REPORTING_NONE,
                 "mouse reporting on");
         double cw = fx(view::cellWidth);
         double lh = fx(view::lineHeightForTest);
         fx(() -> {
-            Event.fireEvent(
-                    view,
-                    mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, cw * 3.5, lh * 1.5, MouseButton.PRIMARY, 1));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_PRESSED, cw * 3.5, lh * 1.5, MouseButton.PRIMARY, 1));
             return null;
         });
         await(
@@ -413,7 +416,7 @@ class TerminalViewMoreFxTest {
     @Test
     void aLinkWhoseTextHidesItsAddressShowsTheAddressOnHover() throws Exception {
         open();
-        java.util.List<String> opened = links();
+        List<String> opened = links();
         connector.emit("go \u001b]8;;https://example.com/real\u0007click here\u001b]8;;\u0007 now\r\n"
                 + "plain https://example.org/shown\r\n");
         await(() -> screen().contains("click here"), "the output");
@@ -435,7 +438,7 @@ class TerminalViewMoreFxTest {
             Event.fireEvent(view, ctrlClick(cw * 7.5, lh / 2));
             return null;
         });
-        assertEquals(java.util.List.of("url https://example.com/real"), opened, "the address opens, not the text");
+        assertEquals(List.of("url https://example.com/real"), opened, "the address opens, not the text");
         fx(() -> {
             Event.fireEvent(view, ctrlClick(-5, lh / 2));
             Event.fireEvent(view, ctrlClick(cw * 2.5, lh * 30));
@@ -447,7 +450,7 @@ class TerminalViewMoreFxTest {
     @Test
     void aUrlWrappedOverTwoRowsIsOneLink() throws Exception {
         open();
-        java.util.List<String> opened = links();
+        List<String> opened = links();
         int columns = fx(() -> view.getSession().getTerminal().getSize().getColumns());
         String url = "https://example.com/" + "a".repeat(columns);
         connector.emit("x " + url + "\r\n");
@@ -458,15 +461,15 @@ class TerminalViewMoreFxTest {
             Event.fireEvent(view, ctrlClick(cw * 3.5, lh * 1.5));
             return null;
         });
-        assertEquals(java.util.List.of("url " + url), opened, "clicked on its second row");
+        assertEquals(List.of("url " + url), opened, "clicked on its second row");
     }
 
     @Test
-    void aPathLinkOpensOnceItIsFoundOnDisk(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        Assumptions.assumeFalse(com.editora.Os.isWindows(), "a POSIX shell's directory report");
+    void aPathLinkOpensOnceItIsFoundOnDisk(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Assumptions.assumeFalse(Os.isWindows(), "a POSIX shell's directory report");
         open();
-        java.util.List<String> opened = links();
-        java.nio.file.Files.writeString(dir.resolve("notes.txt"), "x");
+        List<String> opened = links();
+        Files.writeString(dir.resolve("notes.txt"), "x");
         connector.emit("\u001b]7;file://" + dir.toUri().getRawPath() + "\u0007missing.txt notes.txt:3:4\r\n");
         await(() -> screen().contains("notes.txt"), "the output");
         double cw = fx(view::cellWidth);
@@ -479,9 +482,9 @@ class TerminalViewMoreFxTest {
         await(() -> opened.size() == 1, "the click acted on once the disk answered");
         assertEquals(dir.resolve("notes.txt") + ":3:4", opened.getFirst());
         move(cw * 14.5, lh / 2, true);
-        await(() -> javafx.scene.Cursor.HAND.equals(call(view::getCursor)), "a hand over a file that is there");
+        await(() -> Cursor.HAND.equals(call(view::getCursor)), "a hand over a file that is there");
         move(cw * 2.5, lh / 2, true);
-        await(() -> javafx.scene.Cursor.DEFAULT.equals(call(view::getCursor)), "no hand over one that is not");
+        await(() -> Cursor.DEFAULT.equals(call(view::getCursor)), "no hand over one that is not");
     }
 
     // ---------------------------------------------------------------- helpers
@@ -529,13 +532,8 @@ class TerminalViewMoreFxTest {
                 && Math.abs(got.getBlue() - want.getBlue()) < 0.12;
     }
 
-    private static javafx.scene.input.MouseEvent mouse(
-            javafx.event.EventType<javafx.scene.input.MouseEvent> type,
-            double x,
-            double y,
-            MouseButton button,
-            int clicks) {
-        return new javafx.scene.input.MouseEvent(
+    private static MouseEvent mouse(EventType<MouseEvent> type, double x, double y, MouseButton button, int clicks) {
+        return new MouseEvent(
                 type,
                 x,
                 y,
@@ -556,8 +554,8 @@ class TerminalViewMoreFxTest {
                 null);
     }
 
-    private java.util.List<String> links() throws Exception {
-        java.util.List<String> opened = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private List<String> links() throws Exception {
+        List<String> opened = new CopyOnWriteArrayList<>();
         fx(() -> {
             view.setLinkActions(new LinkActions() {
                 @Override
@@ -566,7 +564,7 @@ class TerminalViewMoreFxTest {
                 }
 
                 @Override
-                public void openFile(java.nio.file.Path f, int line, int column) {
+                public void openFile(Path f, int line, int column) {
                     opened.add(f + ":" + line + ":" + column);
                 }
             });
@@ -577,12 +575,12 @@ class TerminalViewMoreFxTest {
 
     /** Moves the mouse to {@code x}, {@code y}, holding the link key ({@code ctrl}: Cmd on macOS, Ctrl elsewhere). */
     private void move(double x, double y, boolean ctrl) throws Exception {
-        boolean mac = com.editora.Os.isMac();
+        boolean mac = Os.isMac();
         fx(() -> {
             Event.fireEvent(
                     view,
-                    new javafx.scene.input.MouseEvent(
-                            javafx.scene.input.MouseEvent.MOUSE_MOVED,
+                    new MouseEvent(
+                            MouseEvent.MOUSE_MOVED,
                             x,
                             y,
                             x,
@@ -604,10 +602,10 @@ class TerminalViewMoreFxTest {
         });
     }
 
-    private static javafx.scene.input.MouseEvent ctrlClick(double x, double y) {
-        boolean mac = com.editora.Os.isMac();
-        return new javafx.scene.input.MouseEvent(
-                javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+    private static MouseEvent ctrlClick(double x, double y) {
+        boolean mac = Os.isMac();
+        return new MouseEvent(
+                MouseEvent.MOUSE_PRESSED,
                 x,
                 y,
                 x,
@@ -686,10 +684,10 @@ class TerminalViewMoreFxTest {
     }
 
     private static void await(BooleanSupplier condition, String what) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(10));
+        Await.until(condition, what, Duration.ofSeconds(10));
     }
 
     private static void awaitFx(Callable<Boolean> condition, String what) throws InterruptedException {
-        Await.until(() -> Boolean.TRUE.equals(call(condition)), what, java.time.Duration.ofSeconds(10));
+        Await.until(() -> Boolean.TRUE.equals(call(condition)), what, Duration.ofSeconds(10));
     }
 }

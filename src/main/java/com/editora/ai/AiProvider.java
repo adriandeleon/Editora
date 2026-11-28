@@ -1,5 +1,6 @@
 package com.editora.ai;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -39,7 +40,7 @@ public enum AiProvider {
     }
 
     public static List<String> ids() {
-        return java.util.Arrays.stream(values()).map(AiProvider::id).toList();
+        return Arrays.stream(values()).map(AiProvider::id).toList();
     }
 
     /** The stable persisted provider id. */

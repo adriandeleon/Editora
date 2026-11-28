@@ -4,6 +4,8 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 
+import com.editora.command.Command;
+import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
@@ -140,17 +142,17 @@ class EditCommandRevealsCaretFxTest {
         FxTestSupport.runOnFx(() -> area.moveTo(3, 0));
         FxTestSupport.runOnFx(() -> area.showParagraphAtTop(300));
         assertTrue(e.await(() -> area.firstVisibleParToAllParIndex() >= 250), "scrolled away first");
-        com.editora.command.CommandRegistry registry = FxTestSupport.field(e.fx.controller, "registry");
+        CommandRegistry registry = FxTestSupport.field(e.fx.controller, "registry");
         FxTestSupport.runOnFx(() -> {
             // Stands in for any command that reformats the buffer; an "edit." name must not matter.
-            registry.register(com.editora.command.Command.of("edit.testRewriteFile", "Rewrite", () -> {
+            registry.register(Command.of("edit.testRewriteFile", "Rewrite", () -> {
                 int caret = area.getCaretPosition();
                 area.replaceText(0, area.getLength(), area.getText().replace("   \n", "\n"));
                 area.moveTo(Math.min(caret, area.getLength()));
                 area.showParagraphAtTop(300); // as such commands do: replacing everything resets the viewport
             }));
             // And one that edits far from the caret (what a save that trims trailing whitespace does).
-            registry.register(com.editora.command.Command.of("edit.testEditElsewhere", "Elsewhere", () -> {
+            registry.register(Command.of("edit.testEditElsewhere", "Elsewhere", () -> {
                 int at = area.getAbsolutePosition(350, 0);
                 area.replaceText(at, at + 4, "LINE");
             }));

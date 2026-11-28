@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -19,10 +21,12 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.util.Duration;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.editor.ControlNames;
 import com.editora.logviewer.LogFilter;
 import com.editora.logviewer.LogLevel;
 import com.editora.logviewer.LogQuery;
+import com.editora.logviewer.LogTimes;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -38,7 +42,7 @@ import static com.editora.i18n.Messages.tr;
 public class LogControlBar extends HBox {
 
     /** The levels a floor can be set to; index 0 = no floor. One table for the bar and the palette picker. */
-    static final List<LogLevel> LEVELS = java.util.Arrays.asList(
+    static final List<LogLevel> LEVELS = Arrays.asList(
             null, LogLevel.TRACE, LogLevel.DEBUG, LogLevel.INFO, LogLevel.WARN, LogLevel.ERROR, LogLevel.FATAL);
 
     /** The labels of {@link #LEVELS}, in the same order. */
@@ -126,7 +130,7 @@ public class LogControlBar extends HBox {
     /** The shared wiring of the two pattern fields: keymap, Enter, Escape, live filtering, validity. */
     private void patternField(TextField field, Runnable onLeave) {
         // The configured keymap's caret/editing chords act on this field (the KeyDispatcher leaves them to it).
-        com.editora.command.TextInputKeymap.installShared(field);
+        TextInputKeymap.installShared(field);
         field.getStyleClass().add("log-filter-field");
         HBox.setHgrow(field, Priority.SOMETIMES);
         field.setOnAction(e -> fire()); // Enter applies now; the pending debounce must not apply it again
@@ -202,7 +206,7 @@ public class LogControlBar extends HBox {
      * whether a pattern was too slow on some lines (which were then taken as not matching it).
      */
     public void showState(boolean filtered, int visible, int total, boolean trimmed, boolean slow) {
-        java.util.List<String> parts = new java.util.ArrayList<>(4);
+        List<String> parts = new ArrayList<>(4);
         String range = rangeText(from, to);
         if (filtered && range != null) {
             parts.add(range);
@@ -240,18 +244,15 @@ public class LogControlBar extends HBox {
 
     /** A time range as the state note says it, or null for none. */
     static @Nullable String rangeText(@Nullable Long from, @Nullable Long to) {
-        com.editora.logviewer.LogTimes.Context context = com.editora.logviewer.LogTimes.Context.local();
+        LogTimes.Context context = LogTimes.Context.local();
         if (from != null && to != null) {
-            return tr(
-                    "log.state.between",
-                    com.editora.logviewer.LogTimes.format(from, context),
-                    com.editora.logviewer.LogTimes.format(to, context));
+            return tr("log.state.between", LogTimes.format(from, context), LogTimes.format(to, context));
         }
         if (from != null) {
-            return tr("log.state.from", com.editora.logviewer.LogTimes.format(from, context));
+            return tr("log.state.from", LogTimes.format(from, context));
         }
         if (to != null) {
-            return tr("log.state.to", com.editora.logviewer.LogTimes.format(to, context));
+            return tr("log.state.to", LogTimes.format(to, context));
         }
         return null;
     }

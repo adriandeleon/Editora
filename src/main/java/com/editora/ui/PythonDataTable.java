@@ -6,7 +6,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
+import com.editora.perf.OffFx;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -224,8 +226,8 @@ final class PythonDataTable {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** {@link #parse} off the FX thread (PERF-01, Pauta 6.2.0), then {@code then} with the page on the FX thread. */
-    static void parseLater(@Nullable String result, java.util.function.Consumer<Page> then) {
-        com.editora.perf.OffFx.then("debug-table-page", () -> parse(result), a -> {
+    static void parseLater(@Nullable String result, Consumer<Page> then) {
+        OffFx.then("debug-table-page", () -> parse(result), a -> {
             Page page = a.value();
             then.accept(page != null ? page : parse(null));
         });

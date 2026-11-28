@@ -1,6 +1,7 @@
 package com.editora.lsp;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
@@ -27,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  *       analysis object built here therefore carries {@code autoSearchPaths}.</li>
  *   <li>Pyright analyses with the interpreter in {@code python.pythonPath}; without one it runs whatever
  *       {@code python3} is first on PATH, so a project's virtual environment was never seen and every
- *       installed package was an unresolved import (review B1). The session's resolved interpreter is sent in
+ *       installed package was an unresolved import. The session's resolved interpreter is sent in
  *       both channels. A project's own {@code pyrightconfig.json} / {@code [tool.pyright] venv} still wins
  *       inside Pyright.</li>
  * </ul>
@@ -77,7 +78,7 @@ final class LspServerSettings {
     /**
      * As {@link #push(String, boolean, BashIdeConfig, String)}, with whether the Python server checks every file of
      * its project ({@code python.analysis.diagnosticMode = "workspace"}) rather than the open ones: Problems →
-     * Whole project (Python review 2, B105). It is a client setting; a {@code pyrightconfig.json} cannot set it.
+     * Whole project. It is a client setting; a {@code pyrightconfig.json} cannot set it.
      */
     static @Nullable Map<String, Object> push(
             String serverId,
@@ -101,7 +102,7 @@ final class LspServerSettings {
             return settings;
         }
         if (JsonServer.SERVER_ID.equals(serverId)) {
-            return JsonServer.settings(); // bundled package.json/tsconfig schemas, validation kept on (JS review A102)
+            return JsonServer.settings(); // bundled package.json/tsconfig schemas, validation kept on
         }
         return null;
     }
@@ -167,7 +168,7 @@ final class LspServerSettings {
             return s.equals("css") || s.equals("scss") || s.equals("less") ? new HashMap<String, Object>() : null;
         }
         if (HTML_SERVER_ID.equals(serverId)) {
-            // VS Code's defaults, not {}: the server has none of its own (HTML review B2). A session answers with its
+            // VS Code's defaults, not {}: the server has none of its own. A session answers with its
             // own settings and the document's facts; this is the answer with neither.
             return HtmlServerSettings.defaults().answer(s, null);
         }
@@ -211,7 +212,7 @@ final class LspServerSettings {
         Map<String, Object> signatureHelp = new HashMap<>();
         signatureHelp.put("enabled", true);
         // The Javadoc in the popup. jdtls reads `java.signatureHelp.description.enabled`; a bare
-        // `description: true` resolved to no key at all, so the description never came (Java review A2).
+        // `description: true` resolved to no key at all, so the description never came.
         signatureHelp.put("description", Map.of("enabled", true));
         // Same shape of gate for smart-semicolon detection (#746): jdtls advertises
         // java.edit.smartSemicolonDetection unconditionally, but its handler answers null until this
@@ -234,7 +235,7 @@ final class LspServerSettings {
         java.put("referencesCodeLens", Map.of("enabled", true));
         java.put("implementationCodeLens", "all");
         // The rest are preferences vscode-java sends from its own defaults, which jdtls's defaults assume a
-        // client provides (Java review A9, A10, A15, B3). Each was verified against a real jdtls by
+        // client provides. Each was verified against a real jdtls by
         // JdtlsClientSettingsProbeTest.
         //
         // jdtls holds a default type filter but installs it only when the client sends one: without it
@@ -274,13 +275,13 @@ final class LspServerSettings {
         // workspace/symbol answers types only unless asked for methods too.
         java.put("symbols", Map.of("includeSourceMethodDeclarations", true));
         // A pom.xml or build.gradle change reaches the classpath on its own. jdtls's default, "interactive",
-        // asks a question per change, and a pom edit never took effect until it was answered (Java review C1).
+        // asks a question per change, and a pom edit never took effect until it was answered.
         java.put("configuration", Map.of("updateBuildConfiguration", "automatic"));
         return java;
     }
 
     /** vscode-java's {@code java.completion.favoriteStaticMembers} default. */
-    static final java.util.List<String> FAVORITE_STATICS = java.util.List.of(
+    static final List<String> FAVORITE_STATICS = List.of(
             "org.junit.Assert.*",
             "org.junit.Assume.*",
             "org.junit.jupiter.api.Assertions.*",
@@ -292,19 +293,19 @@ final class LspServerSettings {
             "org.mockito.Answers.*");
 
     /** vscode-java's {@code java.compile.nullAnalysis} annotation lists. */
-    static final java.util.List<String> NONNULL = java.util.List.of(
+    static final List<String> NONNULL = List.of(
             "javax.annotation.Nonnull",
             "org.eclipse.jdt.annotation.NonNull",
             "org.springframework.lang.NonNull",
             "org.jspecify.annotations.NonNull");
 
-    static final java.util.List<String> NULLABLE = java.util.List.of(
+    static final List<String> NULLABLE = List.of(
             "javax.annotation.Nullable",
             "org.eclipse.jdt.annotation.Nullable",
             "org.springframework.lang.Nullable",
             "org.jspecify.annotations.Nullable");
 
-    static final java.util.List<String> NONNULL_BY_DEFAULT = java.util.List.of(
+    static final List<String> NONNULL_BY_DEFAULT = List.of(
             "javax.annotation.ParametersAreNonnullByDefault",
             "org.eclipse.jdt.annotation.NonNullByDefault",
             "org.springframework.lang.NonNullApi",
@@ -312,16 +313,16 @@ final class LspServerSettings {
 
     /**
      * The default {@code java.completion.filteredTypes}, types never offered or imported: vscode-java's
-     * (and jdtls's own) list, with {@code java.awt.*} for {@code List} (Java review A9). Settings edits it
+     * (and jdtls's own) list, with {@code java.awt.*} for {@code List}. Settings edits it
      * ({@code javaExcludedTypes}). {@code java.beans.*}, {@code Vector} and {@code Hashtable} were in it once
-     * without a decision, and their imports could then not be made at all (re-review DN1).
+     * without a decision, and their imports could then not be made at all.
      */
-    public static final java.util.List<String> FILTERED_TYPES =
-            java.util.List.of("java.awt.*", "com.sun.*", "sun.*", "jdk.*", "org.graalvm.*", "io.micrometer.shaded.*");
+    public static final List<String> FILTERED_TYPES =
+            List.of("java.awt.*", "com.sun.*", "sun.*", "jdk.*", "org.graalvm.*", "io.micrometer.shaded.*");
 
     /**
      * jdtls's {@code workspace/configuration} question for a document's indentation, asked before every code
-     * action so that quick fixes and generated members are formatted like the file (Java review B8, D9): the
+     * action so that quick fixes and generated members are formatted like the file: the
      * answer, or null when {@code section} is not one of those two keys or the document's indent is unknown.
      */
     static @Nullable Object javaFormatAnswer(String section, @Nullable FormattingIndent indent) {

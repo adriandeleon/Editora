@@ -1,18 +1,24 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.function.IntSupplier;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import javafx.animation.Animation;
@@ -22,13 +28,19 @@ import javafx.application.Platform;
 import javafx.util.Duration;
 
 import com.editora.build.BuildTool;
+import com.editora.build.GradleDebugInit;
+import com.editora.editor.EditorBuffer;
+import com.editora.maven.PomBuildConfig;
+import com.editora.process.ExecTargets;
 import com.editora.run.StackTraceLinks;
+import com.editora.search.DependencyDirs;
 import com.editora.search.GitignoreFilter;
 import com.editora.search.ProjectWalk;
 import com.editora.test.GradleTaskOutcomes;
 import com.editora.test.JavaTestScanner;
 import com.editora.test.JdwpAttachRetry;
 import com.editora.test.JvmReportDirs;
+import com.editora.test.NodeTestNames;
 import com.editora.test.ParsedSuite;
 import com.editora.test.TapParser;
 import com.editora.test.TestDebug;
@@ -42,6 +54,7 @@ import com.editora.test.TestRunRecognizer;
 import com.editora.test.TestSourceLocator;
 import com.editora.test.TestStatus;
 import com.editora.test.TestTreeBuilder;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -80,7 +93,7 @@ final class TestRunCoordinator implements TestRunHook {
         /** Whether "Debug Test" can work (Java debugging configured + adapter available). */
         boolean debugAvailable();
 
-        /** Why "Debug Test" cannot work — the missing piece, as Debug says it (review A7). */
+        /** Why "Debug Test" cannot work — the missing piece, as Debug says it. */
         default String debugUnavailableMessage() {
             return tr("status.debug.unavailable");
         }
@@ -136,7 +149,7 @@ final class TestRunCoordinator implements TestRunHook {
     private static final long REMOTE_POLL_MS = 2000;
 
     private static long poll(@Nullable Path root) {
-        return com.editora.vfs.Vfs.isRemote(root) ? REMOTE_POLL_MS : POLL_MS;
+        return Vfs.isRemote(root) ? REMOTE_POLL_MS : POLL_MS;
     }
     /** Bounded depth for the reactor/multi-project report-dir walk. */
     private static final int WALK_DEPTH = 5;
@@ -184,7 +197,7 @@ final class TestRunCoordinator implements TestRunHook {
     private @Nullable TestNode followTarget; // the newest result — kept scrolled into view while the run is live
     private @Nullable String awaitingAttachFor; // class whose suspended test JVM we should attach to (Debug Test)
     /** The JDWP ports of this run's JVMs already attached to (Debug Test). */
-    private final java.util.Set<Integer> attachedPorts = new java.util.HashSet<>();
+    private final Set<Integer> attachedPorts = new HashSet<>();
     /**
      * Debug Test on Maven: the loopback port Editora chose for the fork and polls until it listens (review
      * D1 — Surefire 3 withholds the JDWP banner until the suspended JVM has run); 0 when the banner is the way
@@ -199,10 +212,10 @@ final class TestRunCoordinator implements TestRunHook {
     private boolean everAttached;
     private long attachDeadline;
     /** Test seams: how the Maven debug port is chosen, and how long the first attach may take. */
-    java.util.function.IntSupplier debugPortPicker = () -> {
+    IntSupplier debugPortPicker = () -> {
         try {
             return JdwpAttachRetry.freeLoopbackPort();
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return -1;
         }
     };
@@ -224,10 +237,10 @@ final class TestRunCoordinator implements TestRunHook {
     /** Maven said a {@code -Dtest=} filter matched nothing (and failed the build for it, without Editora's flags). */
     private boolean sawNoTestsMatching;
 
-    /** The report folders of this run's module beyond the standard ones (a pom's {@code reportsDirectory}, review D17). */
+    /** The report folders of this run's module beyond the standard ones (a pom's {@code reportsDirectory}). */
     private volatile List<Path> configuredReportDirs = List.of();
 
-    private final Set<String> reusedGradleTasks = new java.util.HashSet<>();
+    private final Set<String> reusedGradleTasks = new HashSet<>();
 
     // npm TAP sniffing
     private boolean npm;
@@ -238,7 +251,7 @@ final class TestRunCoordinator implements TestRunHook {
     private String npmManager = "npm";
 
     TestRunCoordinator(CoordinatorHost host, Ops ops) {
-        com.editora.build.GradleDebugInit.prepare(List.of(TestDebug.GRADLE_TEST_TASK)); // a test debug's init script
+        GradleDebugInit.prepare(List.of(TestDebug.GRADLE_TEST_TASK)); // a test debug's init script
         this.host = host;
         this.ops = ops;
     }
@@ -378,8 +391,8 @@ final class TestRunCoordinator implements TestRunHook {
                         t,
                         dir,
                         t == BuildTool.MAVEN
-                                ? com.editora.maven.PomBuildConfig.read(dir)
-                                : com.editora.maven.PomBuildConfig.DEFAULTS); // only Maven's dirs read it
+                                ? PomBuildConfig.read(dir)
+                                : PomBuildConfig.DEFAULTS); // only Maven's dirs read it
                 baselineReports(t, dir);
             });
             startPolling(gen, t, dir);
@@ -392,9 +405,9 @@ final class TestRunCoordinator implements TestRunHook {
             }
         }
         if (debug != null && debug.args().equals(taskArgs)) {
-            // After the build has said it is running (that status would cover the waiting one, review D14), and with
+            // After the build has said it is running (that status would cover the waiting one), and with
             // this run's state reset: the test JVM prints its JDWP banner seconds later.
-            javafx.application.Platform.runLater(() -> {
+            Platform.runLater(() -> {
                 if (gen == runGeneration) {
                     armDebugger(debug.className(), debug.port());
                 }
@@ -440,7 +453,7 @@ final class TestRunCoordinator implements TestRunHook {
             }
             int port = l.jdwpPort();
             if (port > 0 && port != mavenDebugPort) {
-                // Kept for the whole run: every forked JVM prints its own banner and waits (review D11). A port
+                // Kept for the whole run: every forked JVM prints its own banner and waits. A port
                 // already attached is the same JVM's banner printed again.
                 if (attachedPorts.add(port)) {
                     ops.attachDebugger(awaitingAttachFor, "localhost", port);
@@ -449,7 +462,7 @@ final class TestRunCoordinator implements TestRunHook {
         }
         if (fileBased) {
             if (l.noTestsMatching()) {
-                sawNoTestsMatching = true; // a hand-typed -Dtest= without the reactor flags (review D9)
+                sawNoTestsMatching = true; // a hand-typed -Dtest= without the reactor flags
             }
             sawGradleTaskLines |= l.gradleTaskLine();
             String reused = l.reusedGradleTask();
@@ -469,7 +482,7 @@ final class TestRunCoordinator implements TestRunHook {
         finish(code);
     }
 
-    /** The run the user stopped ends as "Stopped" (Maven review B5), not as a failed run with SIGTERM's code. */
+    /** The run the user stopped ends as "Stopped", not as a failed run with SIGTERM's code. */
     @Override
     public void onTestStopped(int code) {
         stoppedByUser = true;
@@ -508,14 +521,14 @@ final class TestRunCoordinator implements TestRunHook {
         int gen = runGeneration;
         BuildTool tool = currentTool;
         if (fileBased && tool != null) { // a file-based run is always a build tool's
-            Path dir = java.util.Objects.requireNonNull(run.workingDir(), "a build tool's run has its folder");
+            Path dir = Objects.requireNonNull(run.workingDir(), "a build tool's run has its folder");
             // Which leftover reports may stand for this run if it rewrote nothing: those of the test tasks
             // Gradle itself reported as up to date. Sweeping every report under the project showed another
             // module's week-old failure for a successful `:app:test`. Under -q there are no task lines to go
             // by, and every report is taken as before.
             Set<String> reusedTasks = Set.copyOf(reusedGradleTasks);
             boolean sawTaskLines = sawGradleTaskLines;
-            java.util.function.Predicate<Path> leftovers =
+            Predicate<Path> leftovers =
                     sawTaskLines ? file -> GradleTaskOutcomes.reportBelongsTo(dir, file, reusedTasks) : file -> true;
             // The final sweep walks + DOM-parses the reports — file I/O, never on the FX thread. The
             // single-threaded poller serializes this after any in-flight tick; its mergeAll runLater is posted
@@ -769,7 +782,7 @@ final class TestRunCoordinator implements TestRunHook {
     }
 
     /** Directory names that never hold a module, so the report-dir walk does not enter them. */
-    private static final Set<String> NOT_A_MODULE = com.editora.search.DependencyDirs.NAMES;
+    private static final Set<String> NOT_A_MODULE = DependencyDirs.NAMES;
 
     /**
      * The {@code TEST-*.xml} files of every module's report directory under {@code root}.
@@ -881,13 +894,12 @@ final class TestRunCoordinator implements TestRunHook {
     }
 
     /** Editor action: debug one scanned JUnit class/method without requiring a previous test-results row. */
-    void debugSingleTest(
-            BuildTool tool, JavaTestScanner.TestTarget target, java.util.function.Consumer<List<String>> launch) {
+    void debugSingleTest(BuildTool tool, JavaTestScanner.TestTarget target, Consumer<List<String>> launch) {
         if (!ops.debugAvailable()) {
             host.setStatus(ops.debugUnavailableMessage());
             return;
         }
-        com.editora.editor.EditorBuffer active = host.activeBuffer();
+        EditorBuffer active = host.activeBuffer();
         gradleDebugInit(tool, active == null ? null : active.getPath(), init -> {
             int port = mavenDebugPort(tool);
             List<String> args = TestDebug.debugTaskArgs(tool, target.className(), target.methodName(), init, port);
@@ -935,7 +947,7 @@ final class TestRunCoordinator implements TestRunHook {
             ops.runTest(
                     tool,
                     currentRun.workingDir(),
-                    com.editora.test.NodeTestNames.npmTask(
+                    NodeTestNames.npmTask(
                             currentRun.taskArgs(), method == null ? List.of() : List.of(method), npmManager),
                     currentRun.toggleArgs());
             return;
@@ -945,7 +957,7 @@ final class TestRunCoordinator implements TestRunHook {
         }
         Path dir = currentRun.workingDir();
         List<String> toggles = currentRun.toggleArgs();
-        String className = java.util.Objects.requireNonNull(node.className()); // checked above
+        String className = Objects.requireNonNull(node.className()); // checked above
         if (!debug) {
             List<String> args = TestRunRecognizer.singleTestTask(tool, className, method);
             if (args.isEmpty()) {
@@ -971,15 +983,14 @@ final class TestRunCoordinator implements TestRunHook {
      * attached in turn), or null for {@code --debug-jvm}'s 5005: not Gradle, or a project whose build runs on
      * another machine, where a file written here does not exist.
      */
-    private static void gradleDebugInit(
-            @Nullable BuildTool tool, @Nullable Path where, java.util.function.Consumer<@Nullable Path> then) {
-        if (tool != BuildTool.GRADLE || where == null || !com.editora.process.ExecTargets.runsHere(where)) {
+    private static void gradleDebugInit(@Nullable BuildTool tool, @Nullable Path where, Consumer<@Nullable Path> then) {
+        if (tool != BuildTool.GRADLE || where == null || !ExecTargets.runsHere(where)) {
             then.accept(null);
             return;
         }
         // Written once, ahead of time off the FX thread (the coordinator's start). A press before that write has
         // landed waits for it off the FX thread; a write that failed is kept, and the run uses --debug-jvm (PERF-01).
-        com.editora.build.GradleDebugInit.whenPrepared(List.of(TestDebug.GRADLE_TEST_TASK), then);
+        GradleDebugInit.whenPrepared(List.of(TestDebug.GRADLE_TEST_TASK), then);
     }
 
     private void startDebugRun(
@@ -1005,7 +1016,7 @@ final class TestRunCoordinator implements TestRunHook {
         attachedPorts.clear();
         mavenDebugPort = port;
         // The waiting status is set after the launch too: the build's own "running …" status would overwrite
-        // it at once (review D14), and the Test Results header says it instead of the whole argv.
+        // it at once, and the Test Results header says it instead of the whole argv.
         host.setStatus(tr("status.testrunner.debugWaiting"));
         panel().setRunNote(port > 0 ? tr("testrunner.debugWaiting", port) : tr("testrunner.debugWaitingBanner"));
         ops.setPendingDebugAttach(this::stop); // Debug ▸ Stop while waiting ends the build, as it does a session's
@@ -1125,12 +1136,12 @@ final class TestRunCoordinator implements TestRunHook {
         if (currentRun.tool() == BuildTool.NPM && nodeTestRun()) {
             List<String> names = currentRun.root().failedLeaves().stream()
                     .map(TestNode::methodName)
-                    .filter(java.util.Objects::nonNull)
+                    .filter(Objects::nonNull)
                     .toList();
             ops.runTest(
                     currentRun.tool(),
                     currentRun.workingDir(),
-                    com.editora.test.NodeTestNames.npmTask(currentRun.taskArgs(), names, npmManager),
+                    NodeTestNames.npmTask(currentRun.taskArgs(), names, npmManager),
                     currentRun.toggleArgs());
             return;
         }

@@ -7,6 +7,8 @@ import java.util.function.Consumer;
 
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.OffFx;
+import com.editora.text.EncryptedNames;
 import com.editora.vfs.Vfs;
 import com.editora.web.Browsers;
 import com.editora.web.Browsers.Browser;
@@ -144,8 +146,7 @@ final class HtmlPreviewCoordinator {
     private static boolean sensitive(EditorBuffer buffer) {
         Path path = buffer.getPath();
         String name = path == null ? buffer.getDisplayName() : String.valueOf(path.getFileName());
-        return buffer.encryption().isEncrypted()
-                || name != null && com.editora.text.EncryptedNames.extensionOf(name) != null;
+        return buffer.encryption().isEncrypted() || name != null && EncryptedNames.extensionOf(name) != null;
     }
 
     /** Large-file mode, or text over {@link LivePreviewServer#MAX_LIVE_CHARS}: served from disk instead (E111). */
@@ -269,7 +270,7 @@ final class HtmlPreviewCoordinator {
         Path project = host.projectScope().root();
         // The folders up from the page, the home and temp folders and user-dirs.dirs are looked at off the FX thread
         // (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "html-site-root",
                 () -> {
                     Path root = SiteRoots.siteRoot(file, project);

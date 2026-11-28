@@ -1,14 +1,22 @@
 package com.editora.ui;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
 import com.editora.config.NoteScope;
 import com.editora.config.PersonalNote;
 import com.editora.config.TextAnchor;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -118,15 +126,15 @@ class NarrowingFxTest {
                     FxTestSupport.field(fx.controller, "fileWorkflows"), "save", new Class[] {EditorBuffer.class}, b);
         });
         String expected = "one\nXtwo\nthree\nfour\nfive";
-        com.editora.testkit.Await.holdsWithin(
+        Await.holdsWithin(
                 () -> {
                     try {
                         return expected.equals(Files.readString(file));
-                    } catch (java.io.IOException e) {
+                    } catch (IOException e) {
                         return false;
                     }
                 },
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         FxTestSupport.drainFx();
         assertEquals(
                 expected,
@@ -212,7 +220,7 @@ class NarrowingFxTest {
             area.layout();
             return area.lookupAll(".lineno").stream()
                     .filter(n -> n.getScene() != null)
-                    .map(n -> ((javafx.scene.control.Label) n).getText().trim())
+                    .map(n -> ((Label) n).getText().trim())
                     .filter(t -> !t.isEmpty())
                     .toList();
         });
@@ -224,8 +232,7 @@ class NarrowingFxTest {
      * {@code [2, 3]}), so one read can miss a row that the next pulse builds.
      */
     private List<String> settledGutterNumbers(EditorBuffer b, List<String> expected) throws Exception {
-        com.editora.testkit.Await.holdsWithin(
-                OnFx.checked(() -> gutterNumbers(b).equals(expected)), java.time.Duration.ofSeconds(5));
+        Await.holdsWithin(OnFx.checked(() -> gutterNumbers(b).equals(expected)), Duration.ofSeconds(5));
         return gutterNumbers(b);
     }
 
@@ -280,8 +287,7 @@ class NarrowingFxTest {
     void theStatusBarLnIsTheFileLineWhileNarrowed() throws Exception {
         EditorBuffer b = narrowed();
         FxTestSupport.runOnFx(() -> b.getArea().moveTo(1, 0)); // "three", line 3 of the file
-        javafx.scene.control.Label position =
-                FxTestSupport.field(FxTestSupport.field(fx.controller, "statusBar"), "position");
+        Label position = FxTestSupport.field(FxTestSupport.field(fx.controller, "statusBar"), "position");
         assertTrue(
                 FxTestSupport.callOnFx(position::getText).startsWith("Ln 3, Col 1"),
                 "Ln counts from the top of the file, not of the region: " + position.getText());
@@ -292,8 +298,8 @@ class NarrowingFxTest {
     /** The narrowing banner's text, or null while it is not shown. */
     private static String bannerText(EditorBuffer b) throws Exception {
         return FxTestSupport.callOnFx(() -> {
-            javafx.scene.Node label = b.getNode().lookup(".narrow-bar-text");
-            return label == null ? null : ((javafx.scene.control.Label) label).getText();
+            Node label = b.getNode().lookup(".narrow-bar-text");
+            return label == null ? null : ((Label) label).getText();
         });
     }
 
@@ -301,7 +307,7 @@ class NarrowingFxTest {
     void aBannerOverTheTextNamesTheRegionAndWidens() throws Exception {
         EditorBuffer b = narrowed();
         assertEquals("Narrowed to lines 2–3 of 5 — the rest of the file is out of reach", bannerText(b));
-        javafx.scene.Node bar = FxTestSupport.callOnFx(() -> b.getNode().lookup(".narrow-bar"));
+        Node bar = FxTestSupport.callOnFx(() -> b.getNode().lookup(".narrow-bar"));
         assertTrue(bar != null, "the banner is in the editor's top slot");
 
         FxTestSupport.runOnFx(() -> b.getArea().insertText(0, "\n"));
@@ -310,7 +316,7 @@ class NarrowingFxTest {
                 bannerText(b),
                 "a new line in the region moves the region's end and the file's length");
 
-        javafx.scene.control.Button widen = (javafx.scene.control.Button) bar.lookup(".narrow-bar-widen");
+        Button widen = (Button) bar.lookup(".narrow-bar-widen");
         FxTestSupport.runOnFx(widen::fire);
         assertFalse(FxTestSupport.callOnFx(b::isNarrowed), "the banner's Widen widens");
         assertTrue(FxTestSupport.callOnFx(() -> b.getNode().lookup(".narrow-bar")) == null, "and the banner is gone");
@@ -433,7 +439,7 @@ class NarrowingFxTest {
         FxTestSupport.drainFx(); // the notice is posted after the command's own status
         return FxTestSupport.callOnFx(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            javafx.scene.control.Label echo = FxTestSupport.field(bar, "echo");
+            Label echo = FxTestSupport.field(bar, "echo");
             return echo.getText();
         });
     }
@@ -446,21 +452,20 @@ class NarrowingFxTest {
             b.getArea().selectRange(at(DOC, 1, 0), at(DOC, 2, 5));
         });
         run("edit.narrowToRegion");
-        assertEquals(
-                StatusBar.echoLine(com.editora.i18n.Messages.tr("status.narrow.narrowedHistoryCleared")), status());
+        assertEquals(StatusBar.echoLine(Messages.tr("status.narrow.narrowedHistoryCleared")), status());
 
         FxTestSupport.runOnFx(() -> b.getArea().insertText(0, "Y"));
         run("edit.widen");
-        assertEquals(StatusBar.echoLine(com.editora.i18n.Messages.tr("status.narrow.widenedHistoryCleared")), status());
+        assertEquals(StatusBar.echoLine(Messages.tr("status.narrow.widenedHistoryCleared")), status());
         assertFalse(FxTestSupport.callOnFx(() -> b.getArea().isUndoAvailable()), "the pinned behaviour stands");
     }
 
     @Test
     void narrowingAFreshBufferSaysNothingAboutUndoHistory() throws Exception {
         EditorBuffer b = narrowed(); // nothing was edited before the boundary
-        assertEquals(StatusBar.echoLine(com.editora.i18n.Messages.tr("status.narrow.narrowed")), status());
+        assertEquals(StatusBar.echoLine(Messages.tr("status.narrow.narrowed")), status());
         run("edit.widen");
-        assertEquals(StatusBar.echoLine(com.editora.i18n.Messages.tr("status.narrow.widened")), status());
+        assertEquals(StatusBar.echoLine(Messages.tr("status.narrow.widened")), status());
         assertEquals(DOC, content(b));
     }
 
@@ -474,7 +479,7 @@ class NarrowingFxTest {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
             bar.setMessage("Replaced 1 occurrence"); // the writer's own status, set right after the edit
         });
-        assertEquals(StatusBar.echoLine(com.editora.i18n.Messages.tr("status.narrow.widenedHistoryCleared")), status());
+        assertEquals(StatusBar.echoLine(Messages.tr("status.narrow.widenedHistoryCleared")), status());
         assertEquals(DOC.replace("four", "FOUR"), content(b));
         FxTestSupport.runOnFx(() -> b.getArea().undo());
         assertEquals("one\nXtwo\nthree\nfour\nfive", content(b), "the replacement itself is still one undo step");

@@ -1,5 +1,12 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import javafx.application.Platform;
+
+import com.editora.http.HttpScriptLines;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,9 +28,9 @@ final class BufferHttpScripts {
      * null while they are being worked out: parsed off the FX thread once per document version (PERF-01, Pauta 6.2.0).
      * A caller treats null as "may be a script" (a breakpoint is allowed, a Debug Request row offered).
      */
-    com.editora.http.HttpScriptLines.@Nullable Map httpScriptMap() {
+    HttpScriptLines.@Nullable Map httpScriptMap() {
         long version = b.docVersion();
-        com.editora.http.HttpScriptLines.Map kept = b.httpScripts;
+        HttpScriptLines.Map kept = b.httpScripts;
         if (kept != null && httpScriptsVersion == version) {
             return kept;
         }
@@ -31,13 +38,13 @@ final class BufferHttpScripts {
             httpScriptsAsked = version;
             String text = b.documentTextSnapshot();
             Thread.ofVirtual().name("http-script-lines").start(() -> {
-                com.editora.perf.BlockingSites.enter("EditorBuffer.httpScriptMap");
-                com.editora.http.HttpScriptLines.Map map = com.editora.http.HttpScriptLines.mapOf(text);
-                javafx.application.Platform.runLater(() -> {
+                BlockingSites.enter("EditorBuffer.httpScriptMap");
+                HttpScriptLines.Map map = HttpScriptLines.mapOf(text);
+                Platform.runLater(() -> {
                     if (b.docVersion() == version) {
                         b.httpScripts = map;
                         httpScriptsVersion = version;
-                        java.util.List<Runnable> waiting = new java.util.ArrayList<>(httpScriptWaiters);
+                        List<Runnable> waiting = new ArrayList<>(httpScriptWaiters);
                         httpScriptWaiters.clear();
                         waiting.forEach(Runnable::run);
                     } else if (!httpScriptWaiters.isEmpty()) {
@@ -60,7 +67,7 @@ final class BufferHttpScripts {
         httpScriptWaiters.add(then);
     }
 
-    private final java.util.List<Runnable> httpScriptWaiters = new java.util.ArrayList<>();
+    private final List<Runnable> httpScriptWaiters = new ArrayList<>();
     private long httpScriptsVersion = -1;
     private long httpScriptsAsked = -1;
 }

@@ -1,6 +1,8 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.scene.Scene;
 import javafx.scene.control.TextField;
@@ -10,6 +12,8 @@ import com.editora.config.NoteScope;
 import com.editora.config.PersonalNote;
 import com.editora.config.TextAnchor;
 import com.editora.editor.EditorBuffer;
+import com.editora.text.LspTextEdit;
+import com.editora.text.SearchMatcher;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -78,7 +82,7 @@ class MarksSurviveReplaceFxTest {
             b.toggleBookmark(4); // a line with no match, inside the replaced span
             b.toggleBreakpoint(3);
             FindReplaceBar bar = new FindReplaceBar(() -> b, status -> {});
-            bar.searchOn(Runnable::run, Runnable::run, com.editora.text.SearchMatcher.DEFAULT_PAGE); // in place
+            bar.searchOn(Runnable::run, Runnable::run, SearchMatcher.DEFAULT_PAGE); // in place
             FxTestSupport.<TextField>field(bar, "findField").setText("foo");
             FxTestSupport.<TextField>field(bar, "replaceField").setText("bar");
             bar.replaceAllMatches();
@@ -147,11 +151,11 @@ class MarksSurviveReplaceFxTest {
             b.toggleBookmark(7); // keep1();
             b.toggleBreakpoint(8); // keep2();
             b.toggleBreakpoint(11); // after();
-            List<com.editora.text.LspTextEdit> edits = new java.util.ArrayList<>();
+            List<LspTextEdit> edits = new ArrayList<>();
             for (int line = 1; line <= 6; line++) {
-                edits.add(new com.editora.text.LspTextEdit(line, 0, line, 0, "        "));
+                edits.add(new LspTextEdit(line, 0, line, 0, "        "));
             }
-            edits.add(new com.editora.text.LspTextEdit(9, 14, 10, 8, " ")); // "wrapped(a, b);"
+            edits.add(new LspTextEdit(9, 14, 10, 8, " ")); // "wrapped(a, b);"
             b.applyLspEdits(edits);
         });
         assertEquals(
@@ -227,7 +231,7 @@ class MarksSurviveReplaceFxTest {
     @Test
     void editingAMarkedLineRefreshesItsStoredText() throws Exception {
         EditorBuffer b = buffer(DOC);
-        java.util.concurrent.atomic.AtomicInteger changes = new java.util.concurrent.atomic.AtomicInteger();
+        AtomicInteger changes = new AtomicInteger();
         String stored = FxTestSupport.callOnFx(() -> {
             b.toggleBreakpoint(2); // "foo two"
             b.setOnBreakpointsChanged(changes::incrementAndGet);

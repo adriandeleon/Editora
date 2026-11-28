@@ -4,12 +4,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javafx.event.Event;
+import javafx.event.EventType;
+import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
 import javafx.geometry.Point2D;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Label;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
@@ -140,8 +146,7 @@ class CodeLensRenderFxTest {
             });
             FxTestSupport.drainFx();
             Node label = FxTestSupport.callOnFx(() -> b.getArea().lookupAll(".code-lens").stream()
-                    .filter(n -> n instanceof javafx.scene.control.Label l
-                            && l.getText().startsWith("2 ref"))
+                    .filter(n -> n instanceof Label l && l.getText().startsWith("2 ref"))
                     .findFirst()
                     .orElse(null));
             assertNotNull(label, "the lens is a node in the paragraph");
@@ -185,7 +190,7 @@ class CodeLensRenderFxTest {
             // The gap before the label belongs to the code: a click there places the caret.
             clicked.clear();
             FxTestSupport.runOnFx(() -> {
-                ((javafx.scene.layout.Region) label).setPadding(new javafx.geometry.Insets(0, 0, 0, 20));
+                ((Region) label).setPadding(new Insets(0, 0, 0, 20));
                 b.getNode().applyCss();
                 b.getNode().layout();
             });
@@ -201,7 +206,7 @@ class CodeLensRenderFxTest {
                 var bounds = label.localToScene(label.getBoundsInLocal());
                 var before = b.getArea().getCursor();
                 Event.fireEvent(b.getArea(), mouse(b, MouseEvent.MOUSE_MOVED, bounds.getMaxX() - 4, bounds));
-                assertEquals(javafx.scene.Cursor.HAND, b.getArea().getCursor());
+                assertEquals(Cursor.HAND, b.getArea().getCursor());
                 assertTrue(label.getPseudoClassStates().stream()
                         .anyMatch(c -> c.getPseudoClassName().equals("lens-hover")));
                 Event.fireEvent(b.getArea(), mouse(b, MouseEvent.MOUSE_MOVED, bounds.getMaxX() + 200, bounds));
@@ -215,8 +220,7 @@ class CodeLensRenderFxTest {
     }
 
     /** A primary-button mouse event at scene x on the row of {@code row}, picked on the area as a real one is. */
-    private static MouseEvent mouse(
-            EditorBuffer b, javafx.event.EventType<MouseEvent> type, double sceneX, javafx.geometry.Bounds row) {
+    private static MouseEvent mouse(EditorBuffer b, EventType<MouseEvent> type, double sceneX, Bounds row) {
         Point2D inArea = b.getArea().sceneToLocal(sceneX, row.getCenterY());
         return new MouseEvent(
                 b.getArea(),

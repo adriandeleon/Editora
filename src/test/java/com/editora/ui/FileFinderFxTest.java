@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import javafx.collections.ObservableList;
 import javafx.scene.Scene;
@@ -20,6 +21,9 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.i18n.Messages;
+import com.editora.perf.OffFx;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,7 +46,7 @@ class FileFinderFxTest {
 
     /** The legend entry's words without its key (the key's spelling follows the active keymap). */
     private static String openProject() {
-        return com.editora.i18n.Messages.tr("pickerKeys.openProject", "").trim();
+        return Messages.tr("pickerKeys.openProject", "").trim();
     }
 
     @BeforeAll
@@ -189,8 +193,7 @@ class FileFinderFxTest {
     @Test
     void aStartFolderAlreadyEndingInASeparatorIsNotGivenASecondOne(@TempDir Path root) throws Exception {
         Path fsRoot = root.getRoot();
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                fsRoot != null && fsRoot.toString().endsWith(SEP));
+        Assumptions.assumeTrue(fsRoot != null && fsRoot.toString().endsWith(SEP));
         FxTestSupport.runOnFx(() -> {
             FileFinder finder = new FileFinder(() -> fsRoot, p -> {});
             finder.directoryReader = (dir, directoriesOnly) -> DirectoryListing.UNREADABLE; // never list the real root
@@ -287,7 +290,7 @@ class FileFinderFxTest {
                     s.async,
                     "the name selected without its extension",
                     () -> "alpha".equals(s.input.getSelectedText()));
-            String save = com.editora.i18n.Messages.tr("pickerKeys.save", "").trim();
+            String save = Messages.tr("pickerKeys.save", "").trim();
             assertTrue(s.hint().contains(save) && s.hint().contains("tab"), "Tab completes, Enter saves: " + s.hint());
         }
     }
@@ -393,8 +396,8 @@ class FileFinderFxTest {
     @Test
     void aLateLookChoosesNothingAndASecondEnterWaitsForTheFirst(@TempDir Path root) throws Exception {
         tree(root);
-        java.util.List<Runnable> held = new java.util.ArrayList<>();
-        com.editora.perf.OffFx.runnerForTest((name, task) -> {
+        List<Runnable> held = new ArrayList<>();
+        OffFx.runnerForTest((name, task) -> {
             if ("file-finder-look".equals(name)) {
                 held.add(task); // the Enter's look is what this holds
             } else {
@@ -464,7 +467,7 @@ class FileFinderFxTest {
     }
 
     /**
-     * Regression (r/JavaFX dry run, 2026-11-27): Tab-completing a folder then pressing Enter chose the child on row
+     * Regression: Tab-completing a folder then pressing Enter chose the child on row
      * one ({@code src/}) instead of the folder just completed to, so Open Folder as a Project opened {@code src}.
      */
     @Test
@@ -669,7 +672,7 @@ class FileFinderFxTest {
         Path b = Files.createDirectories(a.resolve("b"));
         Files.writeString(b.resolve("deep.txt"), "x");
         try (Shown s = new Shown(root, false, 1)) {
-            List<Path> read = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<Path> read = new CopyOnWriteArrayList<>();
             FxTestSupport.runOnFx(() -> {
                 s.finder.directoryReader = (dir, directoriesOnly) -> {
                     read.add(dir);

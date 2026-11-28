@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A DTD's declarations for its outline (XML review 2 C11). */
+/** A DTD's declarations for its outline. */
 class DtdDeclarationsTest {
 
     private static final String CATALOG = """

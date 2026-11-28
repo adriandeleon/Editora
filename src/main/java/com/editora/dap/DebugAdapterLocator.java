@@ -2,13 +2,20 @@ package com.editora.dap;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import javafx.application.Platform;
+
+import com.editora.Os;
 import com.editora.config.PathDisplay;
+import com.editora.perf.ProbeCache;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -116,7 +123,7 @@ public final class DebugAdapterLocator {
 
     private static boolean onFx() {
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
@@ -147,8 +154,8 @@ public final class DebugAdapterLocator {
      * lists the VS Code extension folders. The launch fills it off the FX thread ({@link #prepareLocate}); an
      * install {@linkplain #forgetLocated forgets} it.
      */
-    private static final com.editora.perf.ProbeCache<LocateKey, Optional<Path>> LOCATED =
-            new com.editora.perf.ProbeCache<>("java-debug-locate", key -> locateNow(key.configuredPath(), key.home()));
+    private static final ProbeCache<LocateKey, Optional<Path>> LOCATED =
+            new ProbeCache<>("java-debug-locate", key -> locateNow(key.configuredPath(), key.home()));
 
     /** {@link #locate}, from what is kept when it was looked up before in this run. */
     public static Optional<Path> locateKept(String configuredPath, Path home) {
@@ -190,7 +197,7 @@ public final class DebugAdapterLocator {
 
     /**
      * A path typed in Settings as a {@link Path}: stripped, and without the quotes a path copied from Windows'
-     * Explorer comes in ({@code "C:\Tools\x"}); null when it is no path on this system (review B3).
+     * Explorer comes in ({@code "C:\Tools\x"}); null when it is no path on this system.
      */
     static @Nullable Path configuredPath(String configured) {
         String p = configured.strip();
@@ -202,7 +209,7 @@ public final class DebugAdapterLocator {
         }
         try {
             return Path.of(p);
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return null;
         }
     }
@@ -255,7 +262,7 @@ public final class DebugAdapterLocator {
     static List<Path> candidateServerDirs(Path home) {
         List<Path> dirs = new ArrayList<>();
         // Where Install: Java Language Support puts the jar: this launch's config folder, which --config-dir or
-        // EDITORA_CONFIG_DIR moves away from ~/.editora (review A8).
+        // EDITORA_CONFIG_DIR moves away from ~/.editora.
         Path configDir = editoraConfigDir;
         if (configDir != null) {
             dirs.add(configDir.resolve("plugins").resolve("dap").resolve("java"));
@@ -313,7 +320,7 @@ public final class DebugAdapterLocator {
      * {@code codelldb} on the PATH. Blocking: it lists folders.
      */
     public static Optional<Path> locateCodelldb(@Nullable String configured, Path home) {
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         if (configured != null && !configured.isBlank()) {
             Path p = configuredPath(configured);
             if (p == null) {
@@ -424,7 +431,7 @@ public final class DebugAdapterLocator {
                 .resolve("packages")
                 .resolve("js-debug-adapter"));
         // Not VS Code's extension folders: its js-debug (built in, or the marketplace copy) ships extension.js
-        // and no dapDebugServer.js, so searching them never found anything (review D14).
+        // and no dapDebugServer.js, so searching them never found anything.
         return roots;
     }
 
@@ -492,8 +499,7 @@ public final class DebugAdapterLocator {
         if (path == null) {
             return "";
         }
-        java.util.regex.Matcher m =
-                java.util.regex.Pattern.compile("v?(\\d+\\.\\d+(?:\\.\\d+)?)").matcher(path);
+        Matcher m = Pattern.compile("v?(\\d+\\.\\d+(?:\\.\\d+)?)").matcher(path);
         return m.find() ? m.group(1) : "";
     }
 

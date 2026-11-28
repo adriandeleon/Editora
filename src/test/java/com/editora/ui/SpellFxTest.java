@@ -1,16 +1,21 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.stage.Stage;
 
@@ -18,7 +23,10 @@ import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.spell.BufferSpell;
+import com.editora.editor.spell.SpellCheckOverlay;
 import com.editora.editor.spell.SpellDictionaries;
+import com.editora.i18n.Messages;
+import com.editora.perf.BlockingSites;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -48,7 +56,7 @@ class SpellFxTest {
     void setUp() throws Exception {
         // A word's verdict is looked up off the FX thread and painted when it lands; these tests drive the
         // menus and commands right after an edit, so the lookup runs where the paint meets the word.
-        com.editora.editor.spell.SpellCheckOverlay.lookUpInPlace = true;
+        SpellCheckOverlay.lookUpInPlace = true;
         FxTestSupport.bootToolkit();
         fx = FxWindowFixture.create();
         Stage stage = FxTestSupport.field(fx.controller, "stage");
@@ -65,7 +73,7 @@ class SpellFxTest {
 
     @AfterAll
     void tearDown() throws Exception {
-        com.editora.editor.spell.SpellCheckOverlay.lookUpInPlace = false;
+        SpellCheckOverlay.lookUpInPlace = false;
         if (fx != null) {
             fx.dispose();
         }
@@ -73,12 +81,12 @@ class SpellFxTest {
 
     @Test
     void aWordsVerdictIsLookedUpOffTheFxThreadAndSquiggledWhenItLands() throws Exception {
-        java.util.List<String> onFx = java.util.Collections.synchronizedList(new ArrayList<>());
-        java.util.List<String> elsewhere = java.util.Collections.synchronizedList(new ArrayList<>());
-        com.editora.editor.spell.SpellCheckOverlay.lookUpInPlace = false;
-        com.editora.perf.BlockingSites.listenForTest((site, thread) -> {
+        List<String> onFx = Collections.synchronizedList(new ArrayList<>());
+        List<String> elsewhere = Collections.synchronizedList(new ArrayList<>());
+        SpellCheckOverlay.lookUpInPlace = false;
+        BlockingSites.listenForTest((site, thread) -> {
             if ("SpellCheckOverlay.lookup".equals(site)) {
-                (javafx.application.Platform.isFxApplicationThread() ? onFx : elsewhere).add(site);
+                (Platform.isFxApplicationThread() ? onFx : elsewhere).add(site);
             }
         });
         try {
@@ -90,8 +98,8 @@ class SpellFxTest {
             assertTrue(onFx.isEmpty(), "no dictionary lookup on the FX thread");
             assertFalse(elsewhere.isEmpty(), "looked up on the spell-lookup thread");
         } finally {
-            com.editora.perf.BlockingSites.listenForTest(null);
-            com.editora.editor.spell.SpellCheckOverlay.lookUpInPlace = true;
+            BlockingSites.listenForTest(null);
+            SpellCheckOverlay.lookUpInPlace = true;
         }
     }
 
@@ -106,7 +114,7 @@ class SpellFxTest {
     }
 
     /** As {@link #settle()}, for the buffer {@code which} answers on the FX thread. */
-    private static void settle(java.util.concurrent.Callable<EditorBuffer> which) throws Exception {
+    private static void settle(Callable<EditorBuffer> which) throws Exception {
         FxPulses.await(1);
         Await.until(
                 () -> {
@@ -205,7 +213,7 @@ class SpellFxTest {
      * and after the search has posted its rows to the FX thread, which the drain then lets through.
      */
     private static void awaitSuggestions() throws Exception {
-        java.lang.reflect.Field worker = BufferSpell.class.getDeclaredField("SUGGESTER");
+        Field worker = BufferSpell.class.getDeclaredField("SUGGESTER");
         worker.setAccessible(true);
         ((ExecutorService) worker.get(null)).submit(() -> {}).get(30, TimeUnit.SECONDS);
         FxTestSupport.drainFx();
@@ -222,7 +230,7 @@ class SpellFxTest {
     private String status() throws Exception {
         return FxTestSupport.callOnFx(() -> {
             StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-            javafx.scene.control.Label echo = FxTestSupport.field(bar, "echo");
+            Label echo = FxTestSupport.field(bar, "echo");
             return echo.getText();
         });
     }
@@ -426,9 +434,9 @@ class SpellFxTest {
         assertNotNull(receive, "the suggestion is in the menu");
         assertFalse(receive.isDisable());
         assertTrue(receive.getStyleClass().contains("spell-suggestion"));
-        assertNotNull(FxTestSupport.callOnFx(() -> item(menu, com.editora.i18n.Messages.tr("editmenu.ignore"))));
+        assertNotNull(FxTestSupport.callOnFx(() -> item(menu, Messages.tr("editmenu.ignore"))));
         assertNull(
-                FxTestSupport.callOnFx(() -> item(menu, com.editora.i18n.Messages.tr("editmenu.spell.searching"))),
+                FxTestSupport.callOnFx(() -> item(menu, Messages.tr("editmenu.spell.searching"))),
                 "the placeholder is gone once the suggestions are in");
 
         FxTestSupport.runOnFx(() -> menuAt(txt, "untill", menu));
@@ -462,9 +470,9 @@ class SpellFxTest {
         ObservableList<MenuItem> menu = FXCollections.observableArrayList();
         FxTestSupport.runOnFx(() -> {
             menuAt(txt, "zzq’abc", menu);
-            item(menu, com.editora.i18n.Messages.tr("editmenu.addToDictionary")).fire();
+            item(menu, Messages.tr("editmenu.addToDictionary")).fire();
             menuAt(txt, "Zzeditora’s", menu);
-            item(menu, com.editora.i18n.Messages.tr("editmenu.addToDictionary")).fire();
+            item(menu, Messages.tr("editmenu.addToDictionary")).fire();
         });
         settle();
         assertTrue(squiggled(txt).isEmpty(), "the squiggles are gone: " + squiggled(txt));
@@ -492,7 +500,7 @@ class SpellFxTest {
         ObservableList<MenuItem> menu = FXCollections.observableArrayList();
         FxTestSupport.runOnFx(() -> {
             menuAt(two, "zzignoredq", menu);
-            item(menu, com.editora.i18n.Messages.tr("editmenu.ignore")).fire();
+            item(menu, Messages.tr("editmenu.ignore")).fire();
         });
         settle();
         assertEquals(List.of("zzotherq"), squiggled(two));
@@ -541,7 +549,7 @@ class SpellFxTest {
         // Nothing at the caret: the command says so instead of doing nothing.
         FxTestSupport.runOnFx(() -> txt.getArea().moveTo(1));
         run("spell.addWord");
-        assertEquals(com.editora.i18n.Messages.tr("status.spell.noWordAtCaret"), status());
+        assertEquals(Messages.tr("status.spell.noWordAtCaret"), status());
 
         // Correct: the suggestions arrive off the FX thread; applying one replaces the word.
         EditorBuffer fix = open("fix.txt", "we recieve it\n");
@@ -559,7 +567,7 @@ class SpellFxTest {
 
         EditorBuffer clean = open("clean.txt", "nothing wrong here\n");
         run("spell.nextMisspelling");
-        assertEquals(com.editora.i18n.Messages.tr("status.spell.none"), status());
+        assertEquals(Messages.tr("status.spell.none"), status());
         assertNotNull(clean);
     }
 
@@ -570,7 +578,7 @@ class SpellFxTest {
         EditorBuffer txt = open("lang.txt", "hola mundo\n");
         EditorSettingsCoordinator es = FxTestSupport.field(fx.controller, "editorSettings");
         StatusBar bar = FxTestSupport.field(fx.controller, "statusBar");
-        javafx.scene.control.Label segment = FxTestSupport.field(bar, "spell");
+        Label segment = FxTestSupport.field(bar, "spell");
         assertEquals("en-US", FxTestSupport.callOnFx(segment::getText), "the status bar names the dictionary");
         assertTrue(FxTestSupport.callOnFx(segment::isVisible));
 

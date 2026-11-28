@@ -3,15 +3,21 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.structured.PomPreview;
+import com.editora.i18n.Messages;
 import com.editora.maven.PomSummary;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -225,11 +231,11 @@ class PomPreviewFxTest {
         return out;
     }
 
-    private static void collect(Node node, List<Node> out, java.util.function.Predicate<Node> test) {
+    private static void collect(Node node, List<Node> out, Predicate<Node> test) {
         if (test.test(node)) {
             out.add(node);
         }
-        if (node instanceof javafx.scene.control.ScrollPane sp && sp.getContent() != null) {
+        if (node instanceof ScrollPane sp && sp.getContent() != null) {
             collect(sp.getContent(), out, test); // no skin without a scene: the content is not a child yet
         }
         if (node instanceof Parent p) {
@@ -245,14 +251,14 @@ class PomPreviewFxTest {
         return found.isEmpty() ? null : found.get(0);
     }
 
-    private static javafx.scene.input.MouseEvent click() {
-        return new javafx.scene.input.MouseEvent(
-                javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+    private static MouseEvent click() {
+        return new MouseEvent(
+                MouseEvent.MOUSE_CLICKED,
                 0,
                 0,
                 0,
                 0,
-                javafx.scene.input.MouseButton.PRIMARY,
+                MouseButton.PRIMARY,
                 1,
                 false,
                 false,
@@ -272,8 +278,8 @@ class PomPreviewFxTest {
         List<String> texts =
                 FxTestSupport.callOnFx(() -> texts(PomPreview.content(PomSummary.parse(REACTOR_CHILD), 700)));
         String all = String.join("\n", texts);
-        assertTrue(texts.contains(com.editora.i18n.Messages.tr("pom.inherited")), all);
-        assertTrue(texts.contains(com.editora.i18n.Messages.tr("pom.unresolved")), all);
+        assertTrue(texts.contains(Messages.tr("pom.inherited")), all);
+        assertTrue(texts.contains(Messages.tr("pom.unresolved")), all);
         // A parentless pom with a BOM import names the BOM instead of claiming inheritance.
         String bom = POM.replace(
                         "<properties>",
@@ -283,10 +289,8 @@ class PomPreviewFxTest {
                 .replace("<version>${junit.version}</version>", "");
         List<String> bomTexts = FxTestSupport.callOnFx(() -> texts(PomPreview.content(PomSummary.parse(bom), 700)));
         String bomAll = String.join("\n", bomTexts);
-        assertFalse(bomTexts.contains(com.editora.i18n.Messages.tr("pom.inherited")), bomAll);
-        assertTrue(
-                bomTexts.contains(com.editora.i18n.Messages.tr("pom.probablyFrom", "junit-bom 5.11.0 (import)")),
-                bomAll);
+        assertFalse(bomTexts.contains(Messages.tr("pom.inherited")), bomAll);
+        assertTrue(bomTexts.contains(Messages.tr("pom.probablyFrom", "junit-bom 5.11.0 (import)")), bomAll);
     }
 
     @Test
@@ -306,7 +310,7 @@ class PomPreviewFxTest {
         assertEquals(List.of(9), navigated);
 
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.TextField filter = (javafx.scene.control.TextField) first(preview, "pom-filter");
+            TextField filter = (TextField) first(preview, "pom-filter");
             assertNotNull(filter, "the interactive preview has a filter field");
             filter.setText("surefire");
             List<Node> rows = new ArrayList<>();
@@ -334,7 +338,7 @@ class PomPreviewFxTest {
             List<Node> sections = new ArrayList<>();
             collect(preview, sections, n -> n.getStyleClass().contains("pom-section"));
             Label properties = (Label) sections.stream()
-                    .filter(n -> ((Label) n).getText().contains(com.editora.i18n.Messages.tr("pom.properties", 14)))
+                    .filter(n -> ((Label) n).getText().contains(Messages.tr("pom.properties", 14)))
                     .findFirst()
                     .orElseThrow();
             assertTrue(properties.getText().startsWith("▸"), properties.getText());
@@ -351,7 +355,7 @@ class PomPreviewFxTest {
             assertTrue(
                     order.indexOf(properties.getText())
                             > order.stream()
-                                    .filter(t -> t.contains(com.editora.i18n.Messages.tr("pom.dependencies", 1)))
+                                    .filter(t -> t.contains(Messages.tr("pom.dependencies", 1)))
                                     .map(order::indexOf)
                                     .findFirst()
                                     .orElseThrow(),

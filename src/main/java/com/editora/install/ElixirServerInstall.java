@@ -7,6 +7,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
+import com.editora.Os;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -37,7 +40,7 @@ public final class ElixirServerInstall {
      */
     public static String effectiveCommand(@Nullable String configured, @Nullable Path configDir) {
         Path home = home();
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         return effectiveCommand(configured, configDir, home, windows, ElixirServerInstall::onPath);
     }
 
@@ -49,8 +52,8 @@ public final class ElixirServerInstall {
             boolean windows,
             Predicate<String> onPath) {
         String raw = configured == null ? "" : configured;
-        String normalized = String.join(" ", com.editora.lsp.LspServerRegistry.tokenize(raw));
-        String fallback = com.editora.lsp.LspServerRegistry.defaultCommandFor(SERVER_ID);
+        String normalized = String.join(" ", LspServerRegistry.tokenize(raw));
+        String fallback = LspServerRegistry.defaultCommandFor(SERVER_ID);
         if (!raw.isBlank() && !normalized.equals(fallback)) {
             return raw;
         }
@@ -104,8 +107,7 @@ public final class ElixirServerInstall {
 
     /** Whether the augmented PATH has program {@code name}. */
     private static boolean onPath(String name) {
-        String resolved = com.editora.process.ProcessRunner.resolveExecutable(List.of(name))
-                .get(0);
+        String resolved = ProcessRunner.resolveExecutable(List.of(name)).get(0);
         return !resolved.equals(name);
     }
 }

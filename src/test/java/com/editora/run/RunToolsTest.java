@@ -1,7 +1,9 @@
 package com.editora.run;
 
+import java.time.Duration;
 import java.util.List;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -126,8 +128,7 @@ class RunToolsTest {
     @Test
     void aLongUnbrokenTokenDoesNotStallTheNodePattern() {
         String token = "QUJD".repeat(16_000); // 64,000 characters, the pump's line cap
-        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
-                java.time.Duration.ofSeconds(2), () -> assertNull(StackTraceLinks.parse(token)));
+        Assertions.assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertNull(StackTraceLinks.parse(token)));
         // The anchor must not cost the ordinary frames their links.
         assertEquals(
                 "/tmp/app/index.js",
@@ -159,7 +160,7 @@ class RunToolsTest {
                 ConsoleUrls.at(text, text.indexOf("http") + 3).url());
     }
 
-    // --- Node.js frames (review C7 / E11) ---------------------------------------------------------
+    // --- Node.js frames ---------------------------------------------------------
 
     private static StackTraceLinks.Link node(String line) {
         return StackTraceLinks.parse(line);

@@ -1,8 +1,10 @@
 package com.editora.ui;
 
+import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -137,10 +139,9 @@ class ButtonCommandsFxTest {
 
     @Test
     void theContentZoomZoomsAnImageAndLeavesTheTextZoomAlone(@TempDir Path dir) throws Exception {
-        java.awt.image.BufferedImage bi =
-                new java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        BufferedImage bi = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
         Path file = dir.resolve("dot.png");
-        javax.imageio.ImageIO.write(bi, "png", file.toFile());
+        ImageIO.write(bi, "png", file.toFile());
         Tab tab = FxTestSupport.callOnFx(() -> fx.controller.fileWorkflows.openImageTab(file, true));
         ImageViewerPane pane = FxTestSupport.callOnFx(() -> MainController.imagePaneOf(tab));
         assertNotNull(pane);

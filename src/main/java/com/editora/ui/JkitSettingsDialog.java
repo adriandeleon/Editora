@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import javafx.scene.Node;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -76,7 +77,7 @@ final class JkitSettingsDialog {
             Label name = new Label(s.key());
             String init = initial(s);
             boolean fromEnv = "env".equals(s.source());
-            javafx.scene.Node editor;
+            Node editor;
             Supplier<String> chosen;
             if (s.key().endsWith(".vendor")) {
                 ComboBox<String> combo = new ComboBox<>();

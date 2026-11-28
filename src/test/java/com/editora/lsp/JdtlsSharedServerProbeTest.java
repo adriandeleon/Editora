@@ -1,11 +1,18 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
+import javafx.application.Platform;
+
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -18,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Two windows on one project with a real jdtls (Java review C12): the second window's manager joins the
+ * Two windows on one project with a real jdtls: the second window's manager joins the
  * server the first one started, on the project's one workspace (no {@code -2}), the server outlives the first
  * window, answers the second, and stops with the last. Opt-in (run with
  * {@code -Dgroups=probe -Dlsp.probe=true -Dlsp.probe.jdtls=PATH}).
@@ -32,17 +39,16 @@ class JdtlsSharedServerProbeTest {
         FxToolkit.registerPrimaryStage();
     }
 
-    private static void await(java.util.function.BooleanSupplier condition, String what) throws Exception {
+    private static void await(BooleanSupplier condition, String what) throws Exception {
         assertTrue(
-                com.editora.testkit.Await.holdsWithin(
-                        () -> condition.getAsBoolean(), java.time.Duration.ofSeconds(120)),
+                Await.holdsWithin(() -> condition.getAsBoolean(), Duration.ofSeconds(120)),
                 "timed out waiting for " + what);
     }
 
     private static String readQuietly(Path file) {
         try {
             return Files.readString(file);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return "";
         }
     }
@@ -97,8 +103,8 @@ class JdtlsSharedServerProbeTest {
             }
             Files.writeString(workspace.resolve("stale-marker"), "x");
             second.setOnSharedServerEnded((id, r) -> second.openDocument(two, project, "java", readQuietly(two)));
-            var cleaned = new java.util.concurrent.CompletableFuture<Boolean>();
-            javafx.application.Platform.runLater(() -> first.cleanJavaWorkspace(one, cleaned::complete));
+            var cleaned = new CompletableFuture<Boolean>();
+            Platform.runLater(() -> first.cleanJavaWorkspace(one, cleaned::complete));
             assertTrue(
                     cleaned.get(60, TimeUnit.SECONDS), "CN1: the workspace was deleted, not kept for the other window");
             assertFalse(Files.exists(workspace.resolve("stale-marker")), "a fresh workspace");
@@ -110,7 +116,7 @@ class JdtlsSharedServerProbeTest {
 
             first.close();
             assertFalse(shared.isDisposed(), "the server outlives the first window");
-            var symbols = new java.util.concurrent.CompletableFuture<List<String>>();
+            var symbols = new CompletableFuture<List<String>>();
             second.documentSymbols(
                     two,
                     list -> symbols.complete(list.stream().map(SymbolNode::name).toList()));

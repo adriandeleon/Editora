@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -9,6 +10,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Point2D;
@@ -121,10 +123,10 @@ public final class PdfViewerPane implements TabContent {
         holder.getStyleClass().add("pdf-viewer-holder");
         holder.setPadding(new Insets(12));
         holder.minWidthProperty()
-                .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                .bind(Bindings.createDoubleBinding(
                         () -> scroll.getViewportBounds().getWidth(), scroll.viewportBoundsProperty()));
         holder.minHeightProperty()
-                .bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                .bind(Bindings.createDoubleBinding(
                         () -> scroll.getViewportBounds().getHeight(), scroll.viewportBoundsProperty()));
         scroll.setContent(holder);
         scroll.setPannable(true);
@@ -210,7 +212,7 @@ public final class PdfViewerPane implements TabContent {
                 if (previous != null) { // a reload: the document it replaces is done with
                     try {
                         previous.close();
-                    } catch (java.io.IOException ignored) {
+                    } catch (IOException ignored) {
                         // best-effort close
                     }
                 }
@@ -241,7 +243,7 @@ public final class PdfViewerPane implements TabContent {
     }
 
     /** Rasterizes {@code index} to a JavaFX image (on the exec thread; RGB → white page background). */
-    private Image renderToImage(int index) throws java.io.IOException {
+    private Image renderToImage(int index) throws IOException {
         PDFRenderer r = renderer;
         if (r == null) {
             throw new IllegalStateException("no PDF document loaded");
@@ -503,7 +505,7 @@ public final class PdfViewerPane implements TabContent {
                 if (document != null) {
                     document.close();
                 }
-            } catch (java.io.IOException ignored) {
+            } catch (IOException ignored) {
                 // best-effort close
             }
         });

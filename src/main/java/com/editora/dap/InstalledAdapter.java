@@ -2,12 +2,14 @@ package com.editora.dap;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import com.editora.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -141,12 +143,12 @@ public record InstalledAdapter(
      * else a VS Code extension's. Empty when none — the caller may still look on the PATH. Blocking: it lists folders.
      */
     public Optional<Path> locate(@Nullable String configured, Path home) {
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         if (configured != null && !configured.isBlank()) {
             Path p;
             try {
                 p = Path.of(configured.strip());
-            } catch (java.nio.file.InvalidPathException e) {
+            } catch (InvalidPathException e) {
                 return Optional.empty();
             }
             if (Files.isRegularFile(p)) {

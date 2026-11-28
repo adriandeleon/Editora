@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -29,7 +30,7 @@ public final class LauncherProcess extends RemoteProcess {
     /** {@link RemoteProcess#orphanRecord} for the program with {@code pid}, asked of its target. */
     @FunctionalInterface
     public interface Recorder {
-        java.util.List<String> record(long pid) throws IOException;
+        List<String> record(long pid) throws IOException;
     }
 
     private static final int MAX_NOISE = 64 * 1024;

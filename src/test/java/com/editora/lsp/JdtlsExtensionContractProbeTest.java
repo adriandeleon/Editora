@@ -1,9 +1,12 @@
 package com.editora.lsp;
 
 import java.nio.file.*;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 
+import com.editora.testkit.Await;
+import com.google.gson.Gson;
 import org.eclipse.lsp4j.*;
 import org.junit.jupiter.api.*;
 
@@ -79,10 +82,9 @@ class JdtlsExtensionContractProbeTest {
         try {
             assertTrue(s.start());
             s.didOpen(uri, "java", SOURCE);
-            com.editora.testkit.Await.holdsWithin(s::isInitialized, java.time.Duration.ofSeconds(70));
+            Await.holdsWithin(s::isInitialized, Duration.ofSeconds(70));
             assertTrue(s.isInitialized(), "real handshake");
-            com.editora.testkit.Await.holdsWithin(
-                    () -> s.capabilities().getSignatureHelpProvider() != null, java.time.Duration.ofSeconds(20));
+            Await.holdsWithin(() -> s.capabilities().getSignatureHelpProvider() != null, Duration.ofSeconds(20));
             assertNotNull(
                     s.capabilities().getSignatureHelpProvider(),
                     "jdtls dynamic signature-help registration must update effective capabilities");
@@ -99,7 +101,7 @@ class JdtlsExtensionContractProbeTest {
             record("definition", defs);
             var refs = get(s.references(uri, pos(SOURCE, "greet(String", 2)));
             record("references", refs.size());
-            // the fixture's one call to greet: Editora asks without the declaration (third review DT2)
+            // the fixture's one call to greet: Editora asks without the declaration
             assertTrue(refs.size() == 1, "references: " + refs);
             var library = get(s.definition(uri, pos(SOURCE, "ArrayList<String>", 2)));
             record("libraryDefinition", library);
@@ -164,7 +166,7 @@ class JdtlsExtensionContractProbeTest {
                     new TextDocumentIdentifier(uri),
                     new Range(pos(SOURCE, "count;", 2), pos(SOURCE, "count;", 2)),
                     new CodeActionContext(List.of()));
-            var gson = new com.google.gson.Gson();
+            var gson = new Gson();
             var actionJson = gson.toJsonTree(actionParams);
             Object organized = get(s.rawRequest("java/organizeImports", actionJson));
             record("organizeImports", organized);
@@ -200,11 +202,11 @@ class JdtlsExtensionContractProbeTest {
             assertFalse(items.isEmpty());
             record("firstResolvedCompletion", get(s.resolveCompletion(items.get(0))));
             s.didChange(uri, SOURCE.replace("private int count", "private MissingType count"));
-            com.editora.testkit.Await.holdsWithin(
+            Await.holdsWithin(
                     () -> diagnostics.stream()
                             .anyMatch(d -> d.getDiagnostics().stream()
                                     .anyMatch(x -> x.getMessage().toString().contains("MissingType"))),
-                    java.time.Duration.ofSeconds(30));
+                    Duration.ofSeconds(30));
             assertTrue(
                     diagnostics.stream()
                             .anyMatch(d -> d.getDiagnostics().stream()
@@ -220,7 +222,7 @@ class JdtlsExtensionContractProbeTest {
         }
     }
 
-    private static void assertUsableWorkspaceEdit(com.google.gson.Gson gson, Object raw, String operation) {
+    private static void assertUsableWorkspaceEdit(Gson gson, Object raw, String operation) {
         assertNotNull(raw, operation + " must return a workspace edit");
         WorkspaceEdit edit = gson.fromJson(gson.toJsonTree(raw), WorkspaceEdit.class);
         WorkspaceEditMapper.Mapped mapped = WorkspaceEditMapper.map(edit);
@@ -265,7 +267,7 @@ class JdtlsExtensionContractProbeTest {
             assertTrue(session.start());
             session.didOpen(api.toUri().toString(), "java", apiText);
             session.didOpen(app.toUri().toString(), "java", appText);
-            com.editora.testkit.Await.holdsWithin(session::isInitialized, java.time.Duration.ofSeconds(90));
+            Await.holdsWithin(session::isInitialized, Duration.ofSeconds(90));
             assertTrue(session.isInitialized(), "Gradle workspace handshake");
             assertFalse(get(session.documentSymbol(api.toUri().toString())).isEmpty());
             assertFalse(get(session.documentSymbol(app.toUri().toString())).isEmpty());

@@ -3,6 +3,7 @@ package com.editora.ui;
 import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
 import com.editora.update.ReleaseInfo;
 import org.junit.jupiter.api.AfterAll;
@@ -56,7 +57,7 @@ class UpdateNoticeFxTest {
     }
 
     private Settings settings() {
-        com.editora.config.ConfigManager config = FxTestSupport.field(fx.controller, "config");
+        ConfigManager config = FxTestSupport.field(fx.controller, "config");
         return config.getSettings();
     }
 

@@ -1,9 +1,12 @@
 package com.editora.lsp;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -11,6 +14,13 @@ import java.util.concurrent.TimeUnit;
 
 import com.editora.process.ExecTargets;
 import com.editora.process.MappedTestTarget;
+import com.editora.testkit.Await;
+import org.eclipse.lsp4j.DidChangeConfigurationParams;
+import org.eclipse.lsp4j.DidChangeTextDocumentParams;
+import org.eclipse.lsp4j.DidChangeWatchedFilesParams;
+import org.eclipse.lsp4j.DidCloseTextDocumentParams;
+import org.eclipse.lsp4j.DidOpenTextDocumentParams;
+import org.eclipse.lsp4j.DidSaveTextDocumentParams;
 import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
 import org.eclipse.lsp4j.ServerCapabilities;
@@ -54,7 +64,7 @@ class LspMappedTargetProcessTest {
             try {
                 Files.writeString(log, line + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             } catch (IOException e) {
-                throw new java.io.UncheckedIOException(e);
+                throw new UncheckedIOException(e);
             }
         }
 
@@ -76,24 +86,24 @@ class LspMappedTargetProcessTest {
         }
 
         @Override
-        public void didOpen(org.eclipse.lsp4j.DidOpenTextDocumentParams params) {
+        public void didOpen(DidOpenTextDocumentParams params) {
             record("open " + params.getTextDocument().getUri());
         }
 
         @Override
-        public void didChange(org.eclipse.lsp4j.DidChangeTextDocumentParams params) {}
+        public void didChange(DidChangeTextDocumentParams params) {}
 
         @Override
-        public void didClose(org.eclipse.lsp4j.DidCloseTextDocumentParams params) {}
+        public void didClose(DidCloseTextDocumentParams params) {}
 
         @Override
-        public void didSave(org.eclipse.lsp4j.DidSaveTextDocumentParams params) {}
+        public void didSave(DidSaveTextDocumentParams params) {}
 
         @Override
-        public void didChangeConfiguration(org.eclipse.lsp4j.DidChangeConfigurationParams params) {}
+        public void didChangeConfiguration(DidChangeConfigurationParams params) {}
 
         @Override
-        public void didChangeWatchedFiles(org.eclipse.lsp4j.DidChangeWatchedFilesParams params) {}
+        public void didChangeWatchedFiles(DidChangeWatchedFilesParams params) {}
 
         @Override
         public TextDocumentService getTextDocumentService() {
@@ -108,8 +118,8 @@ class LspMappedTargetProcessTest {
 
     private static List<String> lines(Path log, String prefix) throws Exception {
         // Another process writes the file: nothing in this JVM announces a line.
-        List<String> found = new java.util.ArrayList<>();
-        com.editora.testkit.Await.holdsWithin(
+        List<String> found = new ArrayList<>();
+        Await.holdsWithin(
                 () -> {
                     try {
                         if (Files.exists(log)) {
@@ -119,11 +129,11 @@ class LspMappedTargetProcessTest {
                                     .forEach(found::add);
                         }
                         return !found.isEmpty();
-                    } catch (java.io.IOException e) {
+                    } catch (IOException e) {
                         return false; // half-written: look again
                     }
                 },
-                java.time.Duration.ofSeconds(10));
+                Duration.ofSeconds(10));
         return List.copyOf(found);
     }
 
@@ -161,7 +171,7 @@ class LspMappedTargetProcessTest {
             assertEquals(List.of("open " + DocumentUris.of(alias.resolve("A.java"))), lines(log, "open "));
             assertFalse(target.started().isEmpty(), "started on the mapped target");
             // No pid to watch there, and lemminx ignores the end of its stdin: started long-lived, so on an SSH
-            // host the PosixShell watchdog ends it with the connection that started it (XML review A11).
+            // host the PosixShell watchdog ends it with the connection that started it.
             assertEquals(List.of(true), target.longLived(), "a server is started long-lived on another target");
             assertEquals(List.of(), target.leaks());
         } finally {

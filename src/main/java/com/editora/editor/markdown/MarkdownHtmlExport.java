@@ -2,13 +2,34 @@ package com.editora.editor.markdown;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import com.editora.editor.highlight.TextMateHighlighter;
+import com.editora.markdown.MarkdownExportTree;
 import com.editora.markdown.MarkdownMath;
+import com.editora.mermaid.Mermaid;
 import org.commonmark.ext.heading.anchor.HeadingAnchorExtension;
+import org.commonmark.ext.task.list.items.TaskListItemMarker;
+import org.commonmark.node.FencedCodeBlock;
+import org.commonmark.node.Image;
+import org.commonmark.node.ListBlock;
+import org.commonmark.node.ListItem;
+import org.commonmark.node.Node;
+import org.commonmark.renderer.NodeRenderer;
+import org.commonmark.renderer.html.AttributeProvider;
+import org.commonmark.renderer.html.DefaultUrlSanitizer;
 import org.commonmark.renderer.html.HtmlRenderer;
+import org.commonmark.renderer.html.HtmlWriter;
+import org.commonmark.renderer.html.UrlSanitizer;
+import org.eclipse.tm4e.core.grammar.IGrammar;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -69,9 +90,7 @@ public final class MarkdownHtmlExport {
     @FunctionalInterface
     public interface CodePainter {
         String toHtml(
-                String text,
-                org.fxmisc.richtext.model.@Nullable StyleSpans<java.util.Collection<String>> spans,
-                int tabSize);
+                String text, org.fxmisc.richtext.model.@Nullable StyleSpans<Collection<String>> spans, int tabSize);
 
         /** Extra page CSS the fragments need (token classes for the light and the dark scheme); "" for none. */
         default String css() {
@@ -80,12 +99,12 @@ public final class MarkdownHtmlExport {
     }
 
     /** A painter from its two halves: the fragment and the stylesheet that colours its classes. */
-    public static CodePainter painter(CodePainter fragment, java.util.function.Supplier<String> css) {
+    public static CodePainter painter(CodePainter fragment, Supplier<String> css) {
         return new CodePainter() {
             @Override
             public String toHtml(
                     String text,
-                    org.fxmisc.richtext.model.@Nullable StyleSpans<java.util.Collection<String>> spans,
+                    org.fxmisc.richtext.model.@Nullable StyleSpans<Collection<String>> spans,
                     int tabSize) {
                 return fragment.toHtml(text, spans, tabSize);
             }
@@ -108,7 +127,7 @@ public final class MarkdownHtmlExport {
         boolean images = options.embedImages() && (markdown.contains("![") || markdown.contains("<img"));
         boolean diagrams = options.mmdc() != null
                 && !options.mmdc().isEmpty()
-                && markdown.toLowerCase(java.util.Locale.ROOT).contains("mermaid");
+                && markdown.toLowerCase(Locale.ROOT).contains("mermaid");
         return images || diagrams;
     }
 
@@ -118,12 +137,12 @@ public final class MarkdownHtmlExport {
      * for a wiki target — relative, forward slashes, spaces escaped — or null when it does not resolve
      * ({@link WikiLinkTargets}, the resolver every surface asks).
      */
-    public static java.util.function.UnaryOperator<@Nullable String> wikiPaths(java.nio.file.@Nullable Path folder) {
+    public static UnaryOperator<@Nullable String> wikiPaths(java.nio.file.@Nullable Path folder) {
         return target -> {
             if (target == null) {
                 return null; // never asked for: the operator's type also lets a null in
             }
-            java.nio.file.Path file = WikiLinkTargets.resolve(folder, target);
+            Path file = WikiLinkTargets.resolve(folder, target);
 
             if (file == null || folder == null) {
                 return null;
@@ -141,8 +160,8 @@ public final class MarkdownHtmlExport {
         };
     }
 
-    private static void lowerWikiLinksOnly(org.commonmark.node.Node doc, java.nio.file.@Nullable Path folder) {
-        com.editora.markdown.MarkdownExportTree.wikiLinksToLinks(doc, wikiPaths(folder));
+    private static void lowerWikiLinksOnly(Node doc, java.nio.file.@Nullable Path folder) {
+        MarkdownExportTree.wikiLinksToLinks(doc, wikiPaths(folder));
     }
 
     /** Images bigger than this are linked, not embedded: a page is not the place for a 50 MB scan. */
@@ -156,7 +175,7 @@ public final class MarkdownHtmlExport {
      * Mermaid CLI: call it off the FX thread.
      */
     public static String toHtml(String markdown, String title, boolean mathEnabled, Options options) {
-        org.commonmark.node.Node doc = MarkdownRenderer.parseForRender(markdown, mathEnabled);
+        Node doc = MarkdownRenderer.parseForRender(markdown, mathEnabled);
         Options o = options == null ? Options.PLAIN : options;
         // Wiki links leave the page as ordinary links to the files they resolve to (not the raw note name).
         lowerWikiLinksOnly(doc, o.baseDir());
@@ -184,9 +203,9 @@ public final class MarkdownHtmlExport {
     }
 
     /** Rewrites every image the document can load into a {@code data:} URI; the others keep their address. */
-    private static void embedImages(org.commonmark.node.Node node, java.nio.file.@Nullable Path baseDir) {
-        for (org.commonmark.node.Node c = node.getFirstChild(); c != null; c = c.getNext()) {
-            if (c instanceof org.commonmark.node.Image image) {
+    private static void embedImages(Node node, java.nio.file.@Nullable Path baseDir) {
+        for (Node c = node.getFirstChild(); c != null; c = c.getNext()) {
+            if (c instanceof Image image) {
                 String dest = image.getDestination();
                 if (dest != null && !dest.startsWith("data:")) {
                     byte[] bytes = PreviewImageLoader.fetchForExport(dest, baseDir);
@@ -219,7 +238,7 @@ public final class MarkdownHtmlExport {
             return "image/bmp";
         }
         String head = new String(b, 0, Math.min(b.length, 512), StandardCharsets.UTF_8);
-        String lower = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
+        String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
         return head.contains("<svg") || lower.endsWith(".svg") ? "image/svg+xml" : "image/png";
     }
 
@@ -228,9 +247,8 @@ public final class MarkdownHtmlExport {
      * through whole — here a link never keeps one, and an image only a {@code data:image/…} one (what this
      * class writes when it embeds a picture; an {@code <img>} runs no script, whatever it is given).
      */
-    static final class EmbeddedImageUrls implements org.commonmark.renderer.html.UrlSanitizer {
-        private final org.commonmark.renderer.html.UrlSanitizer standard =
-                new org.commonmark.renderer.html.DefaultUrlSanitizer();
+    static final class EmbeddedImageUrls implements UrlSanitizer {
+        private final UrlSanitizer standard = new DefaultUrlSanitizer();
 
         @Override
         public String sanitizeLinkUrl(String url) {
@@ -254,23 +272,23 @@ public final class MarkdownHtmlExport {
      * Fenced code in the exported page: a {@code mermaid} block as its diagram when the CLI is there, any
      * other block coloured by its language when asked to, and otherwise exactly what commonmark writes.
      */
-    static final class CodeBlocks implements org.commonmark.renderer.NodeRenderer {
-        private final org.commonmark.renderer.html.HtmlWriter html;
+    static final class CodeBlocks implements NodeRenderer {
+        private final HtmlWriter html;
         private final Options options;
 
-        CodeBlocks(org.commonmark.renderer.html.HtmlWriter html, Options options) {
+        CodeBlocks(HtmlWriter html, Options options) {
             this.html = html;
             this.options = options;
         }
 
         @Override
-        public java.util.Set<Class<? extends org.commonmark.node.Node>> getNodeTypes() {
-            return java.util.Set.of(org.commonmark.node.FencedCodeBlock.class);
+        public Set<Class<? extends Node>> getNodeTypes() {
+            return Set.of(FencedCodeBlock.class);
         }
 
         @Override
-        public void render(org.commonmark.node.Node node) {
-            org.commonmark.node.FencedCodeBlock block = (org.commonmark.node.FencedCodeBlock) node;
+        public void render(Node node) {
+            FencedCodeBlock block = (FencedCodeBlock) node;
             String info = block.getInfo() == null ? "" : block.getInfo().strip();
             String code = block.getLiteral() == null ? "" : block.getLiteral();
             html.line();
@@ -285,9 +303,7 @@ public final class MarkdownHtmlExport {
             } else {
                 String language = info.isEmpty() ? "" : info.split("\\s+", 2)[0];
                 html.tag("pre");
-                html.tag(
-                        "code",
-                        language.isEmpty() ? java.util.Map.of() : java.util.Map.of("class", "language-" + language));
+                html.tag("code", language.isEmpty() ? Map.of() : Map.of("class", "language-" + language));
                 html.text(code);
                 html.tag("/code");
                 html.tag("/pre");
@@ -300,8 +316,7 @@ public final class MarkdownHtmlExport {
                 return null;
             }
             try {
-                com.editora.mermaid.Mermaid.Render r =
-                        com.editora.mermaid.Mermaid.renderPng(options.mmdc(), source, false);
+                Mermaid.Render r = Mermaid.renderPng(options.mmdc(), source, false);
                 if (!r.ok()) {
                     return null;
                 }
@@ -324,7 +339,7 @@ public final class MarkdownHtmlExport {
                 return null;
             }
             try {
-                org.eclipse.tm4e.core.grammar.IGrammar grammar = MarkdownRenderer.grammarForInfo(info);
+                IGrammar grammar = MarkdownRenderer.grammarForInfo(info);
                 if (grammar == null) {
                     return null;
                 }
@@ -344,10 +359,9 @@ public final class MarkdownHtmlExport {
      * bullet in front of a task-list checkbox ({@code contains-task-list} / {@code task-list-item}, GitHub's
      * names), and a table cell's alignment as CSS instead of the obsolete {@code align} attribute.
      */
-    static final class SemanticAttributes implements org.commonmark.renderer.html.AttributeProvider {
+    static final class SemanticAttributes implements AttributeProvider {
         @Override
-        public void setAttributes(
-                org.commonmark.node.Node node, String tagName, java.util.Map<String, String> attributes) {
+        public void setAttributes(Node node, String tagName, Map<String, String> attributes) {
             // sanitizeUrls also stamps rel="nofollow" on every link; an author's own document has no use
             // for that, so drop it again.
             attributes.remove("rel", "nofollow");
@@ -355,11 +369,11 @@ public final class MarkdownHtmlExport {
             if (align != null) {
                 attributes.merge("style", "text-align:" + align, (old, add) -> old + ";" + add);
             }
-            if (node instanceof org.commonmark.node.ListItem item && isTask(item)) {
+            if (node instanceof ListItem item && isTask(item)) {
                 attributes.merge("class", "task-list-item", (old, add) -> old + " " + add);
-            } else if (node instanceof org.commonmark.node.ListBlock) {
-                for (org.commonmark.node.Node c = node.getFirstChild(); c != null; c = c.getNext()) {
-                    if (c instanceof org.commonmark.node.ListItem item && isTask(item)) {
+            } else if (node instanceof ListBlock) {
+                for (Node c = node.getFirstChild(); c != null; c = c.getNext()) {
+                    if (c instanceof ListItem item && isTask(item)) {
                         attributes.merge("class", "contains-task-list", (old, add) -> old + " " + add);
                         break;
                     }
@@ -367,8 +381,8 @@ public final class MarkdownHtmlExport {
             }
         }
 
-        private static boolean isTask(org.commonmark.node.ListItem item) {
-            return item.getFirstChild() instanceof org.commonmark.ext.task.list.items.TaskListItemMarker;
+        private static boolean isTask(ListItem item) {
+            return item.getFirstChild() instanceof TaskListItemMarker;
         }
     }
 
@@ -395,20 +409,20 @@ public final class MarkdownHtmlExport {
      * a {@code $$} block over several lines is one formula — so this only draws it. Shared with the
      * clipboard fragment ({@link MarkdownClipboardHtml}).
      */
-    static final class MathImagesRenderer implements org.commonmark.renderer.NodeRenderer {
-        private final org.commonmark.renderer.html.HtmlWriter html;
+    static final class MathImagesRenderer implements NodeRenderer {
+        private final HtmlWriter html;
 
-        MathImagesRenderer(org.commonmark.renderer.html.HtmlWriter html) {
+        MathImagesRenderer(HtmlWriter html) {
             this.html = html;
         }
 
         @Override
-        public java.util.Set<Class<? extends org.commonmark.node.Node>> getNodeTypes() {
-            return java.util.Set.of(MarkdownMath.Inline.class, MarkdownMath.Block.class);
+        public Set<Class<? extends Node>> getNodeTypes() {
+            return Set.of(MarkdownMath.Inline.class, MarkdownMath.Block.class);
         }
 
         @Override
-        public void render(org.commonmark.node.Node node) {
+        public void render(Node node) {
             if (node instanceof MarkdownMath.Block block) {
                 html.line();
                 if (block.isClosed()) {

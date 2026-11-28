@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 
 import com.editora.run.AnsiText;
+import com.editora.run.ConsoleUrls;
 import org.fxmisc.richtext.model.StyleSpan;
 import org.fxmisc.richtext.model.StyleSpans;
 import org.junit.jupiter.api.Test;
@@ -77,13 +79,13 @@ class RunPanelCarriageTest {
     /** The spans as the old per-cut lookup computed them: the reference the one-pass walk must match. */
     private static List<StyleSpan<Collection<String>>> reference(String piece, List<AnsiText.Run> runs, String base) {
         List<StyleSpan<Collection<String>>> out = new ArrayList<>();
-        java.util.TreeSet<Integer> cuts = new java.util.TreeSet<>(List.of(0, piece.length()));
+        TreeSet<Integer> cuts = new TreeSet<>(List.of(0, piece.length()));
         int pos = 0;
         for (AnsiText.Run r : runs) {
             pos += r.length();
             cuts.add(Math.min(pos, piece.length()));
         }
-        var urls = com.editora.run.ConsoleUrls.find(piece);
+        var urls = ConsoleUrls.find(piece);
         for (var u : urls) {
             cuts.add(u.start());
             cuts.add(u.end());

@@ -1,16 +1,68 @@
 package com.editora.ui;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
+import javafx.application.Platform;
+import javafx.print.PageLayout;
+import javafx.print.PrinterJob;
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.IndexRange;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.image.Image;
+import javafx.stage.FileChooser;
+import javafx.stage.Window;
 
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.config.Settings;
+import com.editora.csv.CsvParser;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.MenuChords;
+import com.editora.editor.markdown.MarkdownHtmlExport;
+import com.editora.editor.markdown.PreviewImageLoader;
+import com.editora.i18n.Messages;
+import com.editora.io.StagedExport;
 import com.editora.markdown.CsvTableDocument;
+import com.editora.markwhen.MarkwhenJson;
+import com.editora.markwhen.MarkwhenParser;
+import com.editora.office.OfficeExportService;
+import com.editora.pdf.CodeHtml;
+import com.editora.pdf.ImagePdfWriter;
+import com.editora.pdf.PageImage;
+import com.editora.pdf.PdfDocMeta;
+import com.editora.pdf.PdfExportService;
+import com.editora.pdf.PdfPageSpec;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.print.PrintService;
+import com.editora.structured.StructuredParser;
+import com.editora.structured.XmlParser;
+import com.editora.typst.TypstRenderer;
+import com.editora.vfs.Vfs;
+import org.commonmark.node.Node;
+import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -27,35 +79,34 @@ final class ExportCoordinator {
     private final TypstCoordinator typst;
     private final Consumer<Path> openPath;
     /** Shows a Save dialog and returns its answer; a test of a whole window puts its own in place. */
-    java.util.function.Function<javafx.stage.FileChooser, java.io.File> chooseDestination;
+    Function<FileChooser, File> chooseDestination;
 
-    private final com.editora.pdf.PdfExportService pdfService = new com.editora.pdf.PdfExportService();
-    private final com.editora.office.OfficeExportService officeService = new com.editora.office.OfficeExportService();
-    private final com.editora.print.PrintService printService = new com.editora.print.PrintService();
+    private final PdfExportService pdfService = new PdfExportService();
+    private final OfficeExportService officeService = new OfficeExportService();
+    private final PrintService printService = new PrintService();
     /** Where this window last exported to: the Save dialog starts there for a document that has no folder. */
     private java.io.@Nullable File lastExportDirectory;
     /** Asks before an export replaces {@code file}, when the Save dialog did not ask (tests replace it). */
-    java.util.function.Predicate<java.io.File> confirmReplace = this::confirmReplace;
+    Predicate<File> confirmReplace = this::confirmReplace;
 
     /** A print preparation started by this window has not reached {@link #openPrintPreview} yet. */
     private boolean printPreparing;
     /** The Print Preview open for this window, or {@code null}. */
     private @Nullable PrintPreview openPreview;
     /** Creates the printer job behind a preview ({@code null}: no printer). Tests supply a fake — never a real job. */
-    java.util.function.Supplier<PrintPreview.Job> printJobs = () -> {
-        javafx.print.PrinterJob job = javafx.print.PrinterJob.createPrinterJob();
+    Supplier<PrintPreview.Job> printJobs = () -> {
+        PrinterJob job = PrinterJob.createPrinterJob();
         return job == null ? null : PrintPreview.Job.of(job);
     };
     /** Where a print result goes; tests replace it so a failure does not open a modal alert. */
-    Consumer<com.editora.print.PrintService.Result> printReporter = r -> reportPrint(r);
+    Consumer<PrintService.Result> printReporter = r -> reportPrint(r);
     /** Shows the "no printer" dialog and returns the button chosen; tests answer without showing it. */
-    java.util.function.Function<Alert, java.util.Optional<javafx.scene.control.ButtonType>> noPrinterPrompt =
-            Dialogs::showAndWait;
+    Function<Alert, Optional<ButtonType>> noPrinterPrompt = Dialogs::showAndWait;
     /** The size and zoom this window's Print Preview had last time (this session only). */
     private final PrintPreview.Memory previewMemory = new PrintPreview.Memory();
 
     /** Staged exports whose result has not arrived; {@link #shutdown} removes their staging directories. */
-    private final java.util.Set<com.editora.io.StagedExport> pendingStages = new java.util.LinkedHashSet<>();
+    private final Set<StagedExport> pendingStages = new LinkedHashSet<>();
     /** The window is closing: a late export result is dropped, not committed or reported. */
     private boolean shutDown;
     /** PDF exports started through {@link #stagedPdf} that have not reported yet (running + queued). */
@@ -77,9 +128,9 @@ final class ExportCoordinator {
      * The grid state of a CSV buffer whose grid is on screen — its visible rows in displayed order and its
      * header setting — or null when the buffer shows no grid. Set by the window ({@code CsvCoordinator}).
      */
-    java.util.function.Function<EditorBuffer, CsvGridPanel.@Nullable Shown> csvShown = b -> null;
+    Function<EditorBuffer, CsvGridPanel.@Nullable Shown> csvShown = b -> null;
     /** What the active tab holds when it is not an editor buffer (an image, PDF or hex viewer), or null. */
-    java.util.function.Supplier<Object> activeTabContent = () -> null;
+    Supplier<Object> activeTabContent = () -> null;
 
     ExportCoordinator(
             CoordinatorHost host,
@@ -97,7 +148,7 @@ final class ExportCoordinator {
             DiagramCoordinator diagram,
             TypstCoordinator typst,
             Consumer<Path> openPath,
-            java.util.function.@Nullable Function<javafx.stage.FileChooser, java.io.File> chooseDestination) {
+            java.util.function.@Nullable Function<FileChooser, File> chooseDestination) {
         this.chooseDestination =
                 chooseDestination != null ? chooseDestination : chooser -> chooser.showSaveDialog(dialogOwner());
         this.host = host;
@@ -111,7 +162,7 @@ final class ExportCoordinator {
      * Asked before an export or a print of {@code buffer} (the active one) writes or prints its text — for an
      * encrypted file's, unencrypted. The window sets it; true goes ahead.
      */
-    volatile java.util.function.Predicate<com.editora.editor.EditorBuffer> plaintextOut = buffer -> true;
+    volatile Predicate<EditorBuffer> plaintextOut = buffer -> true;
 
     void registerCommands(CommandRegistry registry) {
         registry.register(Command.of("editor.exportPdf", this::exportActivePdf));
@@ -140,7 +191,7 @@ final class ExportCoordinator {
         pdfService.shutdown();
         officeService.shutdown();
         printService.shutdown();
-        for (com.editora.io.StagedExport stage : java.util.List.copyOf(pendingStages)) {
+        for (StagedExport stage : List.copyOf(pendingStages)) {
             closeOffFx(stage);
         }
         endPdfExportTask();
@@ -155,7 +206,7 @@ final class ExportCoordinator {
      */
     void csvExportPdf(String csvText, @Nullable String baseName) {
         CsvGridPanel.Shown shown = csvRows(csvText);
-        org.commonmark.node.Node table = CsvTableDocument.fromRows(shown.header(), shown.rows());
+        Node table = CsvTableDocument.fromRows(shown.header(), shown.rows());
         if (table == null) {
             host.setStatus(tr("status.csv.empty"));
             return;
@@ -163,11 +214,11 @@ final class ExportCoordinator {
         choosePdfDestination(baseName, host.activeBuffer(), f -> {
             host.setStatus(tr("status.pdf.exporting"));
             String pageSize = host.settings().getPdfPageSize();
-            this.<com.editora.pdf.PdfExportService.Result>staged(
+            this.<PdfExportService.Result>staged(
                     f,
                     (out, report) -> pdfService.exportDocument(table, pdfPage(), pdfMeta(baseName), out, report),
-                    com.editora.pdf.PdfExportService.Result::ok,
-                    message -> new com.editora.pdf.PdfExportService.Result(false, message),
+                    PdfExportService.Result::ok,
+                    message -> new PdfExportService.Result(false, message),
                     r -> {
                         reportPdf(r, f);
                         // After the report, so a failure keeps its own message and dialog.
@@ -191,7 +242,7 @@ final class ExportCoordinator {
             return shown;
         }
         return CsvGridPanel.Shown.wholeFile(
-                csvText == null || csvText.isBlank() ? java.util.List.of() : com.editora.csv.CsvParser.parse(csvText));
+                csvText == null || csvText.isBlank() ? List.of() : CsvParser.parse(csvText));
     }
 
     /** {@code message} followed by "(n of N rows — the grid is filtered)" when a filter left rows out. */
@@ -206,20 +257,19 @@ final class ExportCoordinator {
      * orientation, margin preset, code font size, and the page footer on or off. The image and tree PDFs
      * take only the paper size — {@code ImagePdfWriter} turns each page to fit its picture.
      */
-    private com.editora.pdf.PdfPageSpec pdfPage() {
+    private PdfPageSpec pdfPage() {
         Settings s = host.settings();
-        return new com.editora.pdf.PdfPageSpec(
+        return new PdfPageSpec(
                 s.getPdfPageSize(),
                 "landscape".equals(s.getPdfOrientation()),
-                com.editora.pdf.PdfPageSpec.marginOf(s.getPdfMargins()),
+                PdfPageSpec.marginOf(s.getPdfMargins()),
                 s.getPdfCodeFontSize(),
                 s.isPdfPageFooter());
     }
 
     /** The document name (PDF title and footer) and the footer's localised page label. */
-    private static com.editora.pdf.PdfDocMeta pdfMeta(@Nullable String name) {
-        return new com.editora.pdf.PdfDocMeta(
-                name, com.editora.i18n.Messages.current(), (page, pages) -> tr("pdf.footer.page", page, pages));
+    private static PdfDocMeta pdfMeta(@Nullable String name) {
+        return new PdfDocMeta(name, Messages.current(), (page, pages) -> tr("pdf.footer.page", page, pages));
     }
 
     /**
@@ -234,46 +284,39 @@ final class ExportCoordinator {
      * @param report  receives the final result, as it did when the export wrote to {@code f} itself
      */
     <R> void staged(
-            java.io.File f,
-            java.util.function.BiConsumer<java.nio.file.Path, java.util.function.Consumer<R>> export,
-            java.util.function.Predicate<R> ok,
-            java.util.function.Function<String, R> failure,
-            java.util.function.Consumer<R> report) {
+            File f,
+            BiConsumer<Path, Consumer<R>> export,
+            Predicate<R> ok,
+            Function<String, R> failure,
+            Consumer<R> report) {
         // The staging folder is made, and the result moved into place, off the FX thread (PERF-01, Pauta 6.2.0).
-        com.editora.perf.OffFx.then(
-                "ExportCoordinator.staged", () -> com.editora.io.StagedExport.begin(f.toPath()), begun -> {
-                    com.editora.io.StagedExport stage = begun.value();
-                    if (stage == null) {
-                        Throwable e = begun.failure();
-                        report.accept(
-                                failure.apply(e == null ? "" : e.getMessage() == null ? e.toString() : e.getMessage()));
-                        return;
-                    }
-                    if (shutDown) { // the window closed while the folder was made
-                        closeOffFx(stage);
-                        return;
-                    }
-                    pendingStages.add(stage);
-                    try {
-                        export.accept(stage.path(), result -> finishStaged(f, stage, result, ok, failure, report));
-                    } catch (RuntimeException e) {
-                        pendingStages.remove(stage);
-                        closeOffFx(stage);
-                        throw e;
-                    }
-                });
+        OffFx.then("ExportCoordinator.staged", () -> StagedExport.begin(f.toPath()), begun -> {
+            StagedExport stage = begun.value();
+            if (stage == null) {
+                Throwable e = begun.failure();
+                report.accept(failure.apply(e == null ? "" : e.getMessage() == null ? e.toString() : e.getMessage()));
+                return;
+            }
+            if (shutDown) { // the window closed while the folder was made
+                closeOffFx(stage);
+                return;
+            }
+            pendingStages.add(stage);
+            try {
+                export.accept(stage.path(), result -> finishStaged(f, stage, result, ok, failure, report));
+            } catch (RuntimeException e) {
+                pendingStages.remove(stage);
+                closeOffFx(stage);
+                throw e;
+            }
+        });
     }
 
     /** What to say after a staged export's report, by its staging path (the commit lands after the result). */
-    private final java.util.Map<java.nio.file.Path, Runnable> afterReports = new java.util.HashMap<>();
+    private final Map<Path, Runnable> afterReports = new HashMap<>();
 
     private <R> void finishStaged(
-            java.io.File f,
-            com.editora.io.StagedExport stage,
-            R result,
-            java.util.function.Predicate<R> ok,
-            java.util.function.Function<String, R> failure,
-            java.util.function.Consumer<R> report) {
+            File f, StagedExport stage, R result, Predicate<R> ok, Function<String, R> failure, Consumer<R> report) {
         pendingStages.remove(stage);
         Runnable after = afterReports.remove(stage.path());
         if (shutDown) { // the window closed meanwhile: nothing is replaced and nobody is left to tell
@@ -282,10 +325,10 @@ final class ExportCoordinator {
         }
         if (!ok.test(result)) {
             // The staging folder goes before the failure is told, as when it was removed in place.
-            com.editora.perf.OffFx.run("ExportCoordinator.closeStage", stage::close, e -> report.accept(result));
+            OffFx.run("ExportCoordinator.closeStage", stage::close, e -> report.accept(result));
             return;
         }
-        com.editora.perf.OffFx.run("ExportCoordinator.commit", stage::commit, e -> {
+        OffFx.run("ExportCoordinator.commit", stage::commit, e -> {
             if (e != null) {
                 report.accept(failure.apply(e.getMessage() == null ? e.toString() : e.getMessage()));
                 return;
@@ -299,26 +342,22 @@ final class ExportCoordinator {
     }
 
     /** Drops a staging folder on a thread of its own. */
-    private static void closeOffFx(com.editora.io.StagedExport stage) {
+    private static void closeOffFx(StagedExport stage) {
         Thread.ofVirtual().name("export-stage-close").start(() -> {
-            com.editora.perf.BlockingSites.enter("ExportCoordinator.closeStage");
+            BlockingSites.enter("ExportCoordinator.closeStage");
             stage.close();
         });
     }
 
     /** {@link #staged} for the PDF service: reports through {@link #reportPdf}. */
-    private void stagedPdf(
-            java.io.File f,
-            java.util.function.BiConsumer<
-                            java.nio.file.Path, java.util.function.Consumer<com.editora.pdf.PdfExportService.Result>>
-                    export) {
+    private void stagedPdf(File f, BiConsumer<Path, Consumer<PdfExportService.Result>> export) {
         beginPdfExport();
         try {
-            this.<com.editora.pdf.PdfExportService.Result>staged(
+            this.<PdfExportService.Result>staged(
                     f,
                     export,
-                    com.editora.pdf.PdfExportService.Result::ok,
-                    message -> new com.editora.pdf.PdfExportService.Result(false, message),
+                    PdfExportService.Result::ok,
+                    message -> new PdfExportService.Result(false, message),
                     r -> {
                         endPdfExport();
                         reportPdf(r, f);
@@ -394,7 +433,7 @@ final class ExportCoordinator {
             return;
         }
         // still there? looked at off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then("export-look", () -> java.nio.file.Files.isRegularFile(file), there -> {
+        OffFx.then("export-look", () -> Files.isRegularFile(file), there -> {
             if (!there.or(false)) {
                 host.setStatus(tr("status.export.gone", file.toString()));
                 return;
@@ -404,7 +443,7 @@ final class ExportCoordinator {
     }
 
     private void openExported(Path file) {
-        String name = file.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         if (name.endsWith(".docx") || name.endsWith(".odt") || name.endsWith(".xlsx") || name.endsWith(".ods")) {
             // Not host.openExternalUrl: that is the choke point for links found in documents, which refuses
             // a file: URL outside the project — so it refused every document this window had just written.
@@ -419,17 +458,12 @@ final class ExportCoordinator {
     }
 
     /** {@link #staged} for the office service: reports through {@link #reportOffice}. */
-    private void stagedOffice(
-            java.io.File f,
-            java.util.function.BiConsumer<
-                            java.nio.file.Path,
-                            java.util.function.Consumer<com.editora.office.OfficeExportService.Result>>
-                    export) {
-        this.<com.editora.office.OfficeExportService.Result>staged(
+    private void stagedOffice(File f, BiConsumer<Path, Consumer<OfficeExportService.Result>> export) {
+        this.<OfficeExportService.Result>staged(
                 f,
                 export,
-                com.editora.office.OfficeExportService.Result::ok,
-                message -> new com.editora.office.OfficeExportService.Result(false, message),
+                OfficeExportService.Result::ok,
+                message -> new OfficeExportService.Result(false, message),
                 r -> reportOffice(r, f));
     }
 
@@ -439,7 +473,7 @@ final class ExportCoordinator {
             return;
         }
         CsvGridPanel.Shown shown = csvRows(csvText);
-        org.commonmark.node.Node table = CsvTableDocument.fromRows(shown.header(), shown.rows());
+        Node table = CsvTableDocument.fromRows(shown.header(), shown.rows());
         if (table == null) {
             host.setStatus(tr("status.csv.empty"));
             return;
@@ -475,7 +509,7 @@ final class ExportCoordinator {
             choosePdfDestination(baseName, null, file -> {
                 String pageSize = host.settings().getPdfPageSize();
                 boolean landscape = output.landscape();
-                double[] printable = com.editora.pdf.ImagePdfWriter.printableSize(pageSize, landscape);
+                double[] printable = ImagePdfWriter.printableSize(pageSize, landscape);
                 ProjectMapOutput.Rendered rendered = output.render(printable[0], printable[1]);
                 if (rendered == null) {
                     host.setStatus(tr("status.projectMap.outputEmpty"));
@@ -483,7 +517,7 @@ final class ExportCoordinator {
                 }
                 host.setStatus(tr("status.pdf.exporting"));
                 String note = projectMapOutputNote(rendered.plan());
-                this.<com.editora.pdf.PdfExportService.Result>staged(
+                this.<PdfExportService.Result>staged(
                         file,
                         (out, report) -> pdfService.exportFxPages(
                                 rendered.pages(),
@@ -493,8 +527,8 @@ final class ExportCoordinator {
                                 projectMapTexts(rendered),
                                 out,
                                 report),
-                        com.editora.pdf.PdfExportService.Result::ok,
-                        message -> new com.editora.pdf.PdfExportService.Result(false, message),
+                        PdfExportService.Result::ok,
+                        message -> new PdfExportService.Result(false, message),
                         result -> {
                             reportPdf(result, file);
                             if (result.ok() && note != null) {
@@ -525,7 +559,7 @@ final class ExportCoordinator {
         if (output.landscape()) {
             job.useLandscape();
         }
-        javafx.print.PageLayout first = job.layout();
+        PageLayout first = job.layout();
         ProjectMapOutput.Rendered preview = output.render(first.getPrintableWidth(), first.getPrintableHeight());
         if (preview == null) {
             job.cancel();
@@ -535,9 +569,7 @@ final class ExportCoordinator {
         String note = projectMapOutputNote(preview.plan());
         host.setStatus(note == null ? tr("status.print.preparing") : note);
         overMapWindow(output, () -> {
-            openPrintPreview(
-                    job,
-                    new com.editora.print.PrintService.Prepared(projectMapPaginator(output, first, preview), null));
+            openPrintPreview(job, new PrintService.Prepared(projectMapPaginator(output, first, preview), null));
             return null;
         });
     }
@@ -546,15 +578,15 @@ final class ExportCoordinator {
     private javafx.stage.@Nullable Window dialogOwnerOverride;
 
     /** Whose window a dialog belongs over: the Map window's during its Print/PDF, else this editor window. */
-    javafx.stage.Window dialogOwner() {
-        javafx.stage.Window override = dialogOwnerOverride;
+    Window dialogOwner() {
+        Window override = dialogOwnerOverride;
         return override != null ? override : host.window();
     }
 
     /** Runs {@code work} with the output's window (the Map's) as the owner of the dialogs it opens. */
-    private <T> @Nullable T overMapWindow(ProjectMapOutput output, java.util.function.Supplier<@Nullable T> work) {
-        javafx.stage.Window previous = dialogOwnerOverride;
-        javafx.stage.Window owner = output == null ? null : output.owner(); // tests hand in no map at all
+    private <T> @Nullable T overMapWindow(ProjectMapOutput output, Supplier<@Nullable T> work) {
+        Window previous = dialogOwnerOverride;
+        Window owner = output == null ? null : output.owner(); // tests hand in no map at all
         dialogOwnerOverride = owner != null && owner.isShowing() ? owner : previous;
         try {
             return work.get();
@@ -564,8 +596,8 @@ final class ExportCoordinator {
     }
 
     /** Reuses the render made for {@code first}; any other layout (chosen in the print dialog) renders again. */
-    private static com.editora.print.PrintService.Paginator projectMapPaginator(
-            ProjectMapOutput output, javafx.print.PageLayout first, ProjectMapOutput.Rendered preview) {
+    private static PrintService.Paginator projectMapPaginator(
+            ProjectMapOutput output, PageLayout first, ProjectMapOutput.Rendered preview) {
         return layout -> {
             ProjectMapOutput.Rendered rendered = layout.getPrintableWidth() == first.getPrintableWidth()
                             && layout.getPrintableHeight() == first.getPrintableHeight()
@@ -574,17 +606,16 @@ final class ExportCoordinator {
             if (rendered == null) {
                 rendered = preview;
             }
-            return com.editora.print.PrintService.pagedImages(rendered.pages(), rendered.pointsPerPixel(), layout);
+            return PrintService.pagedImages(rendered.pages(), rendered.pointsPerPixel(), layout);
         };
     }
 
     /** The map's names per page, for the PDF's invisible text layer: a viewer's Find reaches them (position 16). */
-    static java.util.List<java.util.List<com.editora.pdf.ImagePdfWriter.TextBox>> projectMapTexts(
-            ProjectMapOutput.Rendered rendered) {
-        java.util.List<java.util.List<com.editora.pdf.ImagePdfWriter.TextBox>> texts = new java.util.ArrayList<>();
-        for (java.util.List<ProjectMapOutput.Label> page : rendered.labels()) {
+    static List<List<ImagePdfWriter.TextBox>> projectMapTexts(ProjectMapOutput.Rendered rendered) {
+        List<List<ImagePdfWriter.TextBox>> texts = new ArrayList<>();
+        for (List<ProjectMapOutput.Label> page : rendered.labels()) {
             texts.add(page.stream()
-                    .map(label -> new com.editora.pdf.ImagePdfWriter.TextBox(
+                    .map(label -> new ImagePdfWriter.TextBox(
                             label.text(), label.x(), label.y(), label.width(), label.height()))
                     .toList());
         }
@@ -593,7 +624,7 @@ final class ExportCoordinator {
 
     /** What the user should know about how the map met the page, or null when it simply fitted. Pure. */
     static @Nullable String projectMapOutputNote(ProjectMapOutputPlan.Plan plan) {
-        if (plan.pageCapped()) { // the map needed more pages than one output makes (Map review 4 D1)
+        if (plan.pageCapped()) { // the map needed more pages than one output makes
             return tr("status.projectMap.outputCapped", plan.pages().size());
         }
         if (plan.detailReduced()) {
@@ -609,8 +640,7 @@ final class ExportCoordinator {
     }
 
     /** Exports parsed CSV rows to a spreadsheet — {@code xlsx} true → Excel {@code .xlsx}, else ODF {@code .ods}. */
-    void csvExportSpreadsheet(
-            java.util.List<java.util.List<String>> rows, boolean hasHeader, String baseName, boolean xlsx) {
+    void csvExportSpreadsheet(List<List<String>> rows, boolean hasHeader, String baseName, boolean xlsx) {
         if (rows == null || rows.isEmpty()) {
             host.setStatus(tr("status.csv.empty"));
             return;
@@ -636,7 +666,7 @@ final class ExportCoordinator {
      */
     void csvExportSpreadsheet(String csvText, String baseName, boolean xlsx) {
         CsvGridPanel.Shown shown = csvRows(csvText);
-        java.util.List<java.util.List<String>> rows = shown.withHeader();
+        List<List<String>> rows = shown.withHeader();
         if (rows.isEmpty()) {
             host.setStatus(tr("status.csv.empty"));
             return;
@@ -645,7 +675,7 @@ final class ExportCoordinator {
         chooseOfficeDestination(baseName, ext, xlsx ? "Excel" : "OpenDocument Spreadsheet", host.activeBuffer(), f -> {
             host.setStatus(tr("status.office.exporting"));
             boolean hasHeader = shown.header() != null;
-            this.<com.editora.office.OfficeExportService.Result>staged(
+            this.<OfficeExportService.Result>staged(
                     f,
                     (out, cb) -> {
                         if (xlsx) {
@@ -654,8 +684,8 @@ final class ExportCoordinator {
                             officeService.exportOds(rows, hasHeader, out, cb);
                         }
                     },
-                    com.editora.office.OfficeExportService.Result::ok,
-                    message -> new com.editora.office.OfficeExportService.Result(false, message),
+                    OfficeExportService.Result::ok,
+                    message -> new OfficeExportService.Result(false, message),
                     r -> {
                         reportOffice(r, f);
                         if (r.ok() && shown.filtered()) {
@@ -704,7 +734,7 @@ final class ExportCoordinator {
         if (printBusy()) {
             return;
         }
-        javafx.scene.image.Image image = pane.printableImage();
+        Image image = pane.printableImage();
         if (image == null) {
             host.setStatus(tr("status.print.imageNotLoaded"));
             return;
@@ -714,7 +744,7 @@ final class ExportCoordinator {
             noPrinter(() -> exportImagePdf(pane));
             return;
         }
-        java.util.List<com.editora.pdf.PageImage> pages = pageImage(image);
+        List<PageImage> pages = pageImage(image);
         if (pages == null) {
             host.setStatus(tr("status.print.imageNotLoaded"));
             return;
@@ -724,7 +754,7 @@ final class ExportCoordinator {
 
     /** Exports the picture of an image tab to a PDF page of the configured size. */
     void exportImagePdf(ImageViewerPane pane) {
-        javafx.scene.image.Image image = pane.printableImage();
+        Image image = pane.printableImage();
         if (image == null) {
             host.setStatus(tr("status.print.imageNotLoaded"));
             return;
@@ -736,7 +766,7 @@ final class ExportCoordinator {
                         : path.getFileName().toString(),
                 null,
                 f -> {
-                    java.util.List<com.editora.pdf.PageImage> pages = pageImage(image);
+                    List<PageImage> pages = pageImage(image);
                     if (pages == null) {
                         host.setStatus(tr("status.print.imageNotLoaded"));
                         return;
@@ -751,9 +781,9 @@ final class ExportCoordinator {
      * An image tab's picture as the one-pixel-per-point page image the raster print and PDF paths take, or
      * null when it cannot be encoded as a PNG.
      */
-    private static java.util.@Nullable List<com.editora.pdf.PageImage> pageImage(javafx.scene.image.Image image) {
-        byte[] png = com.editora.editor.markdown.PreviewImageLoader.imageToPng(image);
-        return png == null ? null : java.util.List.of(com.editora.pdf.PageImage.of(png));
+    private static java.util.@Nullable List<PageImage> pageImage(Image image) {
+        byte[] png = PreviewImageLoader.imageToPng(image);
+        return png == null ? null : List.of(PageImage.of(png));
     }
 
     // --- the selection only -------------------------------------------------------------------------------
@@ -774,8 +804,8 @@ final class ExportCoordinator {
             host.setStatus(tr(activeTabContent.get() == null ? "status.noFileOpen" : "status.print.noText"));
             return null;
         }
-        org.fxmisc.richtext.CodeArea area = b.getFocusedArea() == null ? b.getArea() : b.getFocusedArea();
-        javafx.scene.control.IndexRange selection = area.getSelection();
+        CodeArea area = b.getFocusedArea() == null ? b.getArea() : b.getFocusedArea();
+        IndexRange selection = area.getSelection();
         boolean partial = b.isLogFiltered();
         String text = partial ? area.getText() : b.getContent();
         int shift = partial ? 0 : b.narrowStart();
@@ -862,15 +892,13 @@ final class ExportCoordinator {
      * selected, their selection-only twins — followed by {@code others} (the items already contributed
      * there) after a separator.
      */
-    java.util.List<javafx.scene.control.MenuItem> editorMenuItems(
-            EditorBuffer buffer, java.util.List<javafx.scene.control.MenuItem> others) {
-        java.util.List<javafx.scene.control.MenuItem> items = new java.util.ArrayList<>();
+    List<MenuItem> editorMenuItems(EditorBuffer buffer, List<MenuItem> others) {
+        List<MenuItem> items = new ArrayList<>();
         items.add(MenuChords.tag(
                 LazyContextMenu.item(tr("menu.print"), Icons.print(), this::printActive), "editor.print"));
         items.add(MenuChords.tag(
                 LazyContextMenu.item(tr("menu.exportPdf"), Icons.saveAs(), this::exportActivePdf), "editor.exportPdf"));
-        org.fxmisc.richtext.CodeArea area =
-                buffer.getFocusedArea() == null ? buffer.getArea() : buffer.getFocusedArea();
+        CodeArea area = buffer.getFocusedArea() == null ? buffer.getArea() : buffer.getFocusedArea();
         if (area.getSelection().getLength() > 0) {
             items.add(MenuChords.tag(
                     LazyContextMenu.item(tr("menu.printSelection"), Icons.print(), this::printSelection),
@@ -880,7 +908,7 @@ final class ExportCoordinator {
                     "editor.exportSelectionPdf"));
         }
         if (others != null && !others.isEmpty()) {
-            items.add(new javafx.scene.control.SeparatorMenuItem());
+            items.add(new SeparatorMenuItem());
             items.addAll(others);
         }
         return items;
@@ -950,7 +978,7 @@ final class ExportCoordinator {
                         b.getContent(),
                         b.getPath(),
                         f.toPath(),
-                        r -> reportPdf(new com.editora.pdf.PdfExportService.Result(r.ok(), r.message()), f));
+                        r -> reportPdf(new PdfExportService.Result(r.ok(), r.message()), f));
                 return;
             }
             stagedPdf(f, (out, report) -> exportPreviewPdfTo(b, pageSize, out, report));
@@ -972,23 +1000,16 @@ final class ExportCoordinator {
         }
         String text = b.getArea().getText();
         if (b.isStructured()) {
-            return !com.editora.structured.StructuredParser.parse(text, b.structuredFormat())
-                    .ok();
+            return !StructuredParser.parse(text, b.structuredFormat()).ok();
         }
-        return !b.hasPomPreview()
-                && b.isXml()
-                && !com.editora.structured.XmlParser.parse(text).ok();
+        return !b.hasPomPreview() && b.isXml() && !XmlParser.parse(text).ok();
     }
 
     /** Renders {@code b}'s preview as a PDF at {@code out} (a staging path — see {@link #stagedPdf}). */
     private void exportPreviewPdfTo(
-            EditorBuffer b,
-            String pageSize,
-            java.nio.file.Path out,
-            java.util.function.Consumer<com.editora.pdf.PdfExportService.Result> report) {
+            EditorBuffer b, String pageSize, Path out, Consumer<PdfExportService.Result> report) {
         if (b.isMarkdown()) {
-            java.nio.file.Path baseDir =
-                    b.getPath() == null ? null : b.getPath().getParent();
+            Path baseDir = b.getPath() == null ? null : b.getPath().getParent();
             pdfService.exportMarkdown(
                     b.getContent(),
                     baseDir,
@@ -999,30 +1020,24 @@ final class ExportCoordinator {
                     report);
         } else if (b.isDiagram()) { // Mermaid (.mmd) — CLI render to PDF
             mermaid.exportDiagram(
-                    b.getContent(),
-                    out,
-                    r -> report.accept(new com.editora.pdf.PdfExportService.Result(r.ok(), r.message())));
+                    b.getContent(), out, r -> report.accept(new PdfExportService.Result(r.ok(), r.message())));
         } else if (b.isRenderedDiagram()) { // Graphviz DOT / PlantUML — CLI render to PDF
             diagram.exportToPath(
                     b.diagramKind(),
                     b.getContent(),
                     out,
-                    r -> report.accept(new com.editora.pdf.PdfExportService.Result(r.ok(), r.message())));
+                    r -> report.accept(new PdfExportService.Result(r.ok(), r.message())));
         } else if (b.isSvg()) { // rasterize the SVG source (on the export thread) and embed it as a PDF page
             pdfService.exportSvg(
-                    b.getContent().getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                    tr("status.pdf.noPreview"),
-                    pageSize,
-                    out,
-                    report);
+                    b.getContent().getBytes(StandardCharsets.UTF_8), tr("status.pdf.noPreview"), pageSize, out, report);
         } else { // Markwhen timeline / JSON-YAML-TOML tree / XML tree — snapshot the rendered preview (light)
             b.snapshotPreviewChunks(Themes.lightUserAgentStylesheet(), this::snapshotProgress, snap -> {
                 if (snap == null || snap.images().isEmpty()) {
-                    report.accept(new com.editora.pdf.PdfExportService.Result(false, tr("status.pdf.noPreview")));
+                    report.accept(new PdfExportService.Result(false, tr("status.pdf.noPreview")));
                     return;
                 }
                 host.setStatus(tr("status.pdf.exporting"));
-                pdfService.exportPageImages(com.editora.pdf.PageImage.of(snap), pageSize, out, r -> {
+                pdfService.exportPageImages(PageImage.of(snap), pageSize, out, r -> {
                     if (r.ok() && snap.truncated()) { // after the plain "exported": the PDF is not the whole tree
                         afterReports.put(
                                 out,
@@ -1083,20 +1098,18 @@ final class ExportCoordinator {
             String title = dot > 0 ? base.substring(0, dot) : base;
             String markdown = b.getContent();
             boolean math = host.settings().isMathSupport();
-            java.nio.file.Path source = b.getPath();
-            java.util.List<String> mmdc = mermaid == null ? null : mermaid.mmdcCommandOrNull();
-            var options = new com.editora.editor.markdown.MarkdownHtmlExport.Options(
+            Path source = b.getPath();
+            List<String> mmdc = mermaid == null ? null : mermaid.mmdcCommandOrNull();
+            var options = new MarkdownHtmlExport.Options(
                     host.settings().isHtmlExportHighlightCode(),
                     host.settings().isHtmlExportEmbedImages(),
-                    source != null && com.editora.vfs.Vfs.isLocal(source) ? source.getParent() : null,
+                    source != null && Vfs.isLocal(source) ? source.getParent() : null,
                     mmdc,
-                    com.editora.editor.markdown.MarkdownHtmlExport.painter(
-                            com.editora.pdf.CodeHtml::toClassHtml,
-                            () -> com.editora.pdf.CodeHtml.classCss(".markdown-body")));
-            java.util.function.Supplier<@Nullable Exception> write = () -> {
+                    MarkdownHtmlExport.painter(CodeHtml::toClassHtml, () -> CodeHtml.classCss(".markdown-body")));
+            Supplier<@Nullable Exception> write = () -> {
                 try {
-                    String html = com.editora.editor.markdown.MarkdownHtmlExport.toHtml(markdown, title, math, options);
-                    com.editora.io.StagedExport.writeString(f.toPath(), html);
+                    String html = MarkdownHtmlExport.toHtml(markdown, title, math, options);
+                    StagedExport.writeString(f.toPath(), html);
                     return null;
                 } catch (Exception ex) {
                     return ex;
@@ -1104,9 +1117,9 @@ final class ExportCoordinator {
             };
             // Whether it reads image files or runs Mermaid is a look through the whole source: made off the FX
             // thread too (PERF-01, Pauta 6.2.0), then the export goes on.
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     HTML_EXPORT_CHECK_SITE,
-                    () -> com.editora.editor.markdown.MarkdownHtmlExport.readsFilesOrRunsTools(markdown, options),
+                    () -> MarkdownHtmlExport.readsFilesOrRunsTools(markdown, options),
                     slow -> exportHtml(f, write, Boolean.TRUE.equals(slow.value()) || !slow.ok()));
         });
     }
@@ -1115,15 +1128,15 @@ final class ExportCoordinator {
     static final String HTML_EXPORT_CHECK_SITE = "html-export-check";
 
     /** Writes the HTML export: with a progress chip when it reads files or runs tools, else quietly. */
-    private void exportHtml(java.io.File f, java.util.function.Supplier<@Nullable Exception> write, boolean slow) {
+    private void exportHtml(File f, Supplier<@Nullable Exception> write, boolean slow) {
         if (!slow) {
             // text only: nothing to wait for, but still built and written off the FX thread (PERF-01, Pauta 6.2.0)
-            com.editora.perf.OffFx.then("html-export", write::get, done -> htmlExported(f, done.value(), true));
+            OffFx.then("html-export", write::get, done -> htmlExported(f, done.value(), true));
             return;
         }
         // Off the FX thread: embedding reads image files, and a Mermaid block runs the CLI.
         AutoCloseable task = host.startBackgroundTask(tr("dialog.htmlExport.title"));
-        htmlExport = java.util.concurrent.CompletableFuture.supplyAsync(
+        htmlExport = CompletableFuture.supplyAsync(
                         write,
                         runnable -> Thread.ofVirtual().name("html-export").start(runnable))
                 .thenAcceptAsync(
@@ -1135,10 +1148,10 @@ final class ExportCoordinator {
                             }
                             htmlExported(f, failure, false);
                         },
-                        javafx.application.Platform::runLater);
+                        Platform::runLater);
     }
 
-    private void htmlExported(java.io.File f, @Nullable Exception failure, boolean modal) {
+    private void htmlExported(File f, @Nullable Exception failure, boolean modal) {
         if (failure == null) {
             lastExported = f.toPath();
             host.setStatus(tr("status.html.exported", f.toString()));
@@ -1156,12 +1169,10 @@ final class ExportCoordinator {
     }
 
     /** The HTML export under way or last finished (tests wait on it). */
-    java.util.concurrent.CompletableFuture<Void> htmlExport =
-            java.util.concurrent.CompletableFuture.completedFuture(null);
+    CompletableFuture<Void> htmlExport = CompletableFuture.completedFuture(null);
 
     /** A Save dialog defaulting to {@code <base-without-ext>.html}. */
-    private void chooseHtmlDestination(
-            String base, EditorBuffer source, java.util.function.Consumer<java.io.File> then) {
+    private void chooseHtmlDestination(String base, EditorBuffer source, Consumer<File> then) {
         chooseExportDestination(tr("dialog.htmlExport.title"), base, "document", "html", "HTML", source, then);
     }
 
@@ -1188,8 +1199,7 @@ final class ExportCoordinator {
     }
 
     /** A Save dialog defaulting to {@code <base-without-ext>.pdf}. */
-    private void choosePdfDestination(
-            @Nullable String base, @Nullable EditorBuffer source, java.util.function.Consumer<java.io.File> then) {
+    private void choosePdfDestination(@Nullable String base, @Nullable EditorBuffer source, Consumer<File> then) {
         chooseExportDestination(tr("dialog.pdfExport.title"), base, "document", "pdf", "PDF", source, then);
     }
 
@@ -1211,15 +1221,15 @@ final class ExportCoordinator {
             String ext,
             String filterName,
             @Nullable EditorBuffer source,
-            java.util.function.Consumer<java.io.File> then) {
-        javafx.stage.FileChooser chooser = new javafx.stage.FileChooser();
+            Consumer<File> then) {
+        FileChooser chooser = new FileChooser();
         if (title != null) {
             chooser.setTitle(title);
         }
         int dot = base == null ? -1 : base.lastIndexOf('.');
         chooser.setInitialFileName((base == null ? fallbackBase : dot > 0 ? base.substring(0, dot) : base) + "." + ext);
-        chooser.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter(filterName, "*." + ext));
-        java.io.File directory = lastExportDirectory;
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(filterName, "*." + ext));
+        File directory = lastExportDirectory;
         if (source != null
                 && source.getPath() != null
                 && source.getPath().getParent() != null
@@ -1229,11 +1239,11 @@ final class ExportCoordinator {
         // No look at the folder first (PERF-01, Pauta 6.2.0): a folder that has since been deleted makes the native
         // dialog throw, and ChooserStart then shows it again without a start folder.
         ChooserStart.set(chooser, directory == null ? null : directory.toPath());
-        java.io.File chosen = ChooserStart.show(chooser, chooseDestination::apply);
+        File chosen = ChooserStart.show(chooser, chooseDestination::apply);
         if (chosen == null) {
             return;
         }
-        java.io.File target = withExtension(chosen, ext);
+        File target = withExtension(chosen, ext);
         if (target.getAbsoluteFile().getParentFile() != null) {
             lastExportDirectory = target.getAbsoluteFile().getParentFile();
         }
@@ -1244,9 +1254,9 @@ final class ExportCoordinator {
         // The Save dialog asked about replacing the name as typed. The name with the extension added is a
         // different file, which nobody has agreed to replace yet: whether it is there is looked at off the FX
         // thread (PERF-01, Pauta 6.2.0), then asked about, over the same window the dialog was.
-        javafx.stage.Window owner = dialogOwnerOverride;
-        com.editora.perf.OffFx.then("ExportCoordinator.chooseExportDestination", target::exists, there -> {
-            javafx.stage.Window previous = dialogOwnerOverride;
+        Window owner = dialogOwnerOverride;
+        OffFx.then("ExportCoordinator.chooseExportDestination", target::exists, there -> {
+            Window previous = dialogOwnerOverride;
             dialogOwnerOverride = owner;
             try {
                 if (!Boolean.TRUE.equals(there.value()) || confirmReplace.test(target)) {
@@ -1259,16 +1269,16 @@ final class ExportCoordinator {
     }
 
     /** {@code file}, with {@code .<ext>} appended unless its name already ends in it (in either case). */
-    static java.io.File withExtension(java.io.File file, String ext) {
+    static File withExtension(File file, String ext) {
         String suffix = "." + ext;
         String name = file.getName();
         boolean has = name.length() > suffix.length()
                 && name.regionMatches(true, name.length() - suffix.length(), suffix, 0, suffix.length());
-        return has ? file : new java.io.File(file.getParentFile(), name + suffix);
+        return has ? file : new File(file.getParentFile(), name + suffix);
     }
 
     /** Asks whether an export may replace {@code file}; the wording is Save As's. */
-    private boolean confirmReplace(java.io.File file) {
+    private boolean confirmReplace(File file) {
         return Confirm.ask(dialogOwner(), FileWorkflowCoordinator.overwriteQuestion(file.getName()));
     }
 
@@ -1285,11 +1295,9 @@ final class ExportCoordinator {
         chooseExportDestination(null, bufferBaseName(b), "timeline", "json", "JSON", b, f -> {
             String text = b.getContent();
             // parsed and written off the FX thread (PERF-01, Pauta 6.2.0)
-            com.editora.perf.OffFx.run(
+            OffFx.run(
                     "markwhen-export",
-                    () -> com.editora.io.StagedExport.writeString(
-                            f.toPath(),
-                            com.editora.markwhen.MarkwhenJson.toJson(com.editora.markwhen.MarkwhenParser.parse(text))),
+                    () -> StagedExport.writeString(f.toPath(), MarkwhenJson.toJson(MarkwhenParser.parse(text))),
                     failure -> host.setStatus(
                             failure == null
                                     ? tr("status.markwhen.jsonExported", f.getName())
@@ -1300,8 +1308,8 @@ final class ExportCoordinator {
     }
 
     /** Reports a PDF export result: status + (on failure) an error dialog. */
-    private void reportPdf(com.editora.pdf.PdfExportService.Result r, java.io.File f) {
-        if (com.editora.pdf.PdfExportService.cancelled(r)) {
+    private void reportPdf(PdfExportService.Result r, File f) {
+        if (PdfExportService.cancelled(r)) {
             host.setStatus(tr("status.pdf.cancelled")); // asked for: no error dialog
             return;
         }
@@ -1365,9 +1373,8 @@ final class ExportCoordinator {
         String filter = docx ? "Word" : "OpenDocument";
         chooseOfficeDestination(bufferBaseName(b), ext, filter, b, f -> {
             host.setStatus(tr("status.office.exporting"));
-            java.nio.file.Path baseDir =
-                    b.getPath() == null ? null : b.getPath().getParent();
-            java.util.List<String> mmdc = mermaid.mmdcCommandOrNull(); // ```mermaid blocks → diagram images
+            Path baseDir = b.getPath() == null ? null : b.getPath().getParent();
+            List<String> mmdc = mermaid.mmdcCommandOrNull(); // ```mermaid blocks → diagram images
             String markdown = b.getContent();
             stagedOffice(f, (out, cb) -> {
                 if (docx) {
@@ -1381,16 +1388,12 @@ final class ExportCoordinator {
 
     /** A Save dialog defaulting to {@code <base-without-ext>.<ext>}. */
     private void chooseOfficeDestination(
-            String base,
-            String ext,
-            String filterName,
-            @Nullable EditorBuffer source,
-            java.util.function.Consumer<java.io.File> then) {
+            String base, String ext, String filterName, @Nullable EditorBuffer source, Consumer<File> then) {
         chooseExportDestination(tr("dialog.officeExport.title"), base, "document", ext, filterName, source, then);
     }
 
     /** Reports an office export result: status + (on failure) an error dialog. */
-    private void reportOffice(com.editora.office.OfficeExportService.Result r, java.io.File f) {
+    private void reportOffice(OfficeExportService.Result r, File f) {
         if (r.ok()) {
             lastExported = f.toPath();
             host.setStatus(tr("status.office.exported", f.toString()));
@@ -1505,11 +1508,9 @@ final class ExportCoordinator {
 
     /** Starts the preparation for {@code b}'s kind of preview; every branch ends in {@link #openPrintPreview}. */
     private void preparePreviewPrint(EditorBuffer b, PrintPreview.Job job) {
-        java.util.function.Consumer<com.editora.print.PrintService.Prepared> open =
-                prepared -> openPrintPreview(job, prepared);
+        Consumer<PrintService.Prepared> open = prepared -> openPrintPreview(job, prepared);
         if (b.isMarkdown()) {
-            java.nio.file.Path baseDir =
-                    b.getPath() == null ? null : b.getPath().getParent();
+            Path baseDir = b.getPath() == null ? null : b.getPath().getParent();
             printService.prepareMarkdown(
                     b.getContent(), baseDir, bufferBaseName(b), host.settings().isPdfPageFooter(), open);
         } else if (b.isDiagram()) { // Mermaid — CLI render
@@ -1519,34 +1520,30 @@ final class ExportCoordinator {
             printDiagramViaImage(b, job);
         } else if (b.isSvg()) { // rasterize the SVG source (on the prepare thread), paginate as image pages
             printService.prepareSvg(
-                    b.getContent().getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                    tr("status.print.noPreview"),
-                    open);
+                    b.getContent().getBytes(StandardCharsets.UTF_8), tr("status.print.noPreview"), open);
         } else if (b.isTypst()) { // Typst — CLI render to page PNGs, paginate as image pages
             typst.renderPages(b.getContent(), b.getPath(), pages -> {
                 if (pages == null || pages.isEmpty()) {
-                    openPrintPreview(
-                            job, new com.editora.print.PrintService.Prepared(null, tr("status.print.noPreview")));
+                    openPrintPreview(job, new PrintService.Prepared(null, tr("status.print.noPreview")));
                     return;
                 }
                 // A page PNG is rendered at renderPpi: that many pixels per inch of paper, 72 points.
-                double density = com.editora.typst.TypstRenderer.renderPpi() / 72.0;
+                double density = TypstRenderer.renderPpi() / 72.0;
                 printService.preparePageImages(
                         pages.stream()
-                                .filter(java.util.Objects::nonNull)
-                                .map(png -> com.editora.pdf.PageImage.of(png, density))
+                                .filter(Objects::nonNull)
+                                .map(png -> PageImage.of(png, density))
                                 .toList(),
                         open);
             });
         } else { // Markwhen timeline / JSON-YAML-TOML tree / XML tree — snapshot the rendered preview (light)
             b.snapshotPreviewChunks(Themes.lightUserAgentStylesheet(), this::snapshotProgress, snap -> {
                 if (snap == null || snap.images().isEmpty()) {
-                    openPrintPreview(
-                            job, new com.editora.print.PrintService.Prepared(null, tr("status.print.noPreview")));
+                    openPrintPreview(job, new PrintService.Prepared(null, tr("status.print.noPreview")));
                     return;
                 }
                 host.setStatus(tr("status.print.preparing"));
-                printService.preparePageImages(com.editora.pdf.PageImage.of(snap), prepared -> {
+                printService.preparePageImages(PageImage.of(snap), prepared -> {
                     open.accept(prepared);
                     if (snap.truncated() && openPreview != null) { // the last page says so too
                         host.setStatus(tr("status.print.truncated", snap.shownRows(), snap.totalRows()));
@@ -1562,19 +1559,18 @@ final class ExportCoordinator {
         // The temporary file is made, and the rendered image read back, off the FX thread (PERF-01, Pauta 6.2.0).
         String text = b.getContent();
         com.editora.diagram.@Nullable DiagramKind kind = b.diagramKind();
-        com.editora.perf.OffFx.then(
-                "print-diagram-temp", () -> java.nio.file.Files.createTempFile("editora-diagram", ".png"), made -> {
-                    java.nio.file.Path tmp = made.value();
-                    if (tmp == null) {
-                        openPrintPreview(job, new com.editora.print.PrintService.Prepared(null, made.why()));
-                        return;
-                    }
-                    printDiagramVia(tmp, kind, text, job);
-                });
+        OffFx.then("print-diagram-temp", () -> Files.createTempFile("editora-diagram", ".png"), made -> {
+            Path tmp = made.value();
+            if (tmp == null) {
+                openPrintPreview(job, new PrintService.Prepared(null, made.why()));
+                return;
+            }
+            printDiagramVia(tmp, kind, text, job);
+        });
     }
 
     private void printDiagramVia(
-            java.nio.file.Path tmp, com.editora.diagram.@Nullable DiagramKind kind, String text, PrintPreview.Job job) {
+            Path tmp, com.editora.diagram.@Nullable DiagramKind kind, String text, PrintPreview.Job job) {
         try {
             diagram.exportToPath(
                     kind,
@@ -1582,20 +1578,15 @@ final class ExportCoordinator {
                     tmp,
                     false,
                     r -> // light: this is for paper
-                    com.editora.perf.OffFx.then(
-                            "print-diagram-read",
-                            () -> java.util.Optional.ofNullable(takeRenderedPng(tmp, r.ok())),
-                            read -> {
-                                byte[] png = read.or(java.util.Optional.<byte[]>empty())
-                                        .orElse(null);
-                                if (png == null) {
-                                    String error = read.ok() ? r.message() : read.why();
-                                    openPrintPreview(job, new com.editora.print.PrintService.Prepared(null, error));
-                                    return;
-                                }
-                                printService.prepareImages(
-                                        java.util.List.of(png), prepared -> openPrintPreview(job, prepared));
-                            }));
+                    OffFx.then("print-diagram-read", () -> Optional.ofNullable(takeRenderedPng(tmp, r.ok())), read -> {
+                        byte[] png = read.or(Optional.<byte[]>empty()).orElse(null);
+                        if (png == null) {
+                            String error = read.ok() ? r.message() : read.why();
+                            openPrintPreview(job, new PrintService.Prepared(null, error));
+                            return;
+                        }
+                        printService.prepareImages(List.of(png), prepared -> openPrintPreview(job, prepared));
+                    }));
         } catch (RuntimeException | Error e) {
             Thread.ofVirtual().name("print-diagram-temp").start(() -> deleteQuietly(tmp)); // its callback will not run
             throw e;
@@ -1606,18 +1597,18 @@ final class ExportCoordinator {
      * The PNG a diagram render left at {@code tmp} — {@code null} when it did not render — deleting the
      * temp file on every path: a failed render and a failed read leave nothing behind either.
      */
-    static byte @Nullable [] takeRenderedPng(java.nio.file.Path tmp, boolean rendered) throws java.io.IOException {
+    static byte @Nullable [] takeRenderedPng(Path tmp, boolean rendered) throws IOException {
         try {
-            return rendered ? java.nio.file.Files.readAllBytes(tmp) : null;
+            return rendered ? Files.readAllBytes(tmp) : null;
         } finally {
             deleteQuietly(tmp);
         }
     }
 
-    private static void deleteQuietly(java.nio.file.Path file) {
+    private static void deleteQuietly(Path file) {
         try {
-            java.nio.file.Files.deleteIfExists(file);
-        } catch (java.io.IOException | RuntimeException e) {
+            Files.deleteIfExists(file);
+        } catch (IOException | RuntimeException e) {
             // a temp file the system will clear; nothing the user can act on
         }
     }
@@ -1630,7 +1621,7 @@ final class ExportCoordinator {
     private void noPrinter(Runnable exportPdf) {
         host.setStatus(tr("status.print.noPrinter"));
         Alert alert = noPrinterAlert();
-        javafx.scene.control.ButtonType export = alert.getButtonTypes().get(0);
+        ButtonType export = alert.getButtonTypes().get(0);
         if (noPrinterPrompt.apply(alert).filter(export::equals).isPresent()) {
             exportPdf.run();
         }
@@ -1645,9 +1636,7 @@ final class ExportCoordinator {
         alert.setContentText(tr("dialog.print.noPrinter.content"));
         alert.getButtonTypes()
                 .setAll(
-                        new javafx.scene.control.ButtonType(
-                                tr("dialog.print.noPrinter.exportPdf"),
-                                javafx.scene.control.ButtonBar.ButtonData.OK_DONE),
+                        new ButtonType(tr("dialog.print.noPrinter.exportPdf"), ButtonBar.ButtonData.OK_DONE),
                         Dialogs.cancel());
         return alert;
     }
@@ -1659,7 +1648,7 @@ final class ExportCoordinator {
      * preview…" in the status bar with no dialog), and the preview's result and cancel callbacks. A job that
      * does not reach an open preview is cancelled here; one that does is the preview's to end or cancel.
      */
-    void openPrintPreview(PrintPreview.Job job, com.editora.print.PrintService.Prepared prepared) {
+    void openPrintPreview(PrintPreview.Job job, PrintService.Prepared prepared) {
         printPreparing = false;
         if (openPreview != null) { // a request that was already on its way when the first preview opened
             cancelQuietly(job);
@@ -1668,7 +1657,7 @@ final class ExportCoordinator {
         }
         if (!prepared.ok()) {
             cancelQuietly(job);
-            printReporter.accept(new com.editora.print.PrintService.Result(false, prepared.error()));
+            printReporter.accept(new PrintService.Result(false, prepared.error()));
             return;
         }
         try {
@@ -1691,8 +1680,8 @@ final class ExportCoordinator {
         } catch (Throwable t) {
             openPreview = null;
             cancelQuietly(job); // the preview never took the job over
-            printReporter.accept(new com.editora.print.PrintService.Result(
-                    false, t.getMessage() == null ? t.toString() : t.getMessage()));
+            printReporter.accept(
+                    new PrintService.Result(false, t.getMessage() == null ? t.toString() : t.getMessage()));
         }
     }
 
@@ -1706,7 +1695,7 @@ final class ExportCoordinator {
     }
 
     /** Reports a print result: status + (on failure) an error dialog. */
-    private void reportPrint(com.editora.print.PrintService.Result r) {
+    private void reportPrint(PrintService.Result r) {
         if (r.ok()) {
             host.setStatus(tr("status.print.done"));
         } else {
@@ -1720,9 +1709,9 @@ final class ExportCoordinator {
     void exportCsvTextToFile(String csv, String base) {
         chooseOfficeDestination(base, "csv", "CSV", host.activeBuffer(), f -> {
             // written off the FX thread (PERF-01, Pauta 6.2.0)
-            com.editora.perf.OffFx.run(
+            OffFx.run(
                     "csv-export",
-                    () -> com.editora.io.StagedExport.writeString(f.toPath(), csv),
+                    () -> StagedExport.writeString(f.toPath(), csv),
                     failure -> host.setStatus(
                             failure == null
                                     ? tr("status.csv.exported", f.getName())

@@ -5,6 +5,8 @@ import java.util.List;
 import com.editora.config.Breakpoint;
 import com.editora.dap.CodeLessLines;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.debug.BreakpointDescription;
+import com.editora.http.HttpScriptLines;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -58,7 +60,7 @@ final class CaretBreakpoints {
             return true;
         }
         if (b.isHttpFile()) {
-            com.editora.http.HttpScriptLines.Map scripts = b.httpScriptMap();
+            HttpScriptLines.Map scripts = b.httpScriptMap();
             if (scripts == null) {
                 b.whenHttpScriptMap(retry); // its script lines are parsed off FX: the command goes on when they land
                 return false;
@@ -161,7 +163,7 @@ final class CaretBreakpoints {
                 () -> choices,
                 e -> (!waitsFor.isEmpty() && waitsFor.equals(e.breakpoint().id()) ? "✓ " : "    ")
                         + BreakpointsPicker.label(e),
-                e -> String.join("  ·  ", com.editora.editor.debug.BreakpointDescription.lines(e.breakpoint())),
+                e -> String.join("  ·  ", BreakpointDescription.lines(e.breakpoint())),
                 e -> {
                     if (e != null) {
                         linkTriggered(b, line, e);

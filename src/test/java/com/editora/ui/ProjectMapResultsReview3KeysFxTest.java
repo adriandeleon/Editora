@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.PauseTransition;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -28,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
- * The usual find keys in the Project Map window under real keymaps (Project Map review 3 B17, B1): Find focuses
+ * The usual find keys in the Project Map window under real keymaps: Find focuses
  * "Search the map…" (Ctrl+F, Cmd+F, Emacs C-s), and F3 / Shift+F3 on the map step through a search's matches —
  * though the CUA keymap binds F3 to Find, and no tab opens.
  */
@@ -86,8 +87,7 @@ class ProjectMapResultsReview3KeysFxTest {
             panel.setRoot(project);
             panel.openMapWindow(true);
             field.setText("hit.txt");
-            FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
             FxTestSupport.invoke(panel, "searchMap");
         });
         waitFor(() -> view.searchResult().matches().size() == 3, keymap + ": three matches");

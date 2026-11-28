@@ -3,16 +3,22 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.AnimationTimer;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Tab;
 import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
@@ -107,7 +113,7 @@ final class WindowRig implements AutoCloseable {
     static <T> String row(QuickOpen<T> picker, T item) {
         ListCell<T> cell = cell(picker, item);
         StringBuilder title = new StringBuilder();
-        javafx.scene.text.TextFlow flow = FxTestSupport.field(cell, "title");
+        TextFlow flow = FxTestSupport.field(cell, "title");
         for (Node node : flow.getChildren()) {
             title.append(((Text) node).getText());
         }
@@ -145,15 +151,15 @@ final class WindowRig implements AutoCloseable {
      * {@code buttonText} is pressed as soon as the dialog is up. A modal dialog blocks its caller, so this
      * comes before the action that opens it; the returned latch says the dialog did appear.
      */
-    java.util.concurrent.CountDownLatch answer(String header, String buttonText) throws Exception {
-        java.util.concurrent.CountDownLatch pressed = new java.util.concurrent.CountDownLatch(1);
-        javafx.animation.AnimationTimer timer = new javafx.animation.AnimationTimer() {
+    CountDownLatch answer(String header, String buttonText) throws Exception {
+        CountDownLatch pressed = new CountDownLatch(1);
+        AnimationTimer timer = new AnimationTimer() {
             @Override
             public void handle(long now) {
-                for (javafx.stage.Window window : List.copyOf(javafx.stage.Window.getWindows())) {
+                for (Window window : List.copyOf(Window.getWindows())) {
                     if (pressed.getCount() == 0
                             || window.getScene() == null
-                            || !(window.getScene().getRoot() instanceof javafx.scene.control.DialogPane pane)
+                            || !(window.getScene().getRoot() instanceof DialogPane pane)
                             || !header.equals(pane.getHeaderText())) {
                         continue;
                     }
@@ -163,7 +169,7 @@ final class WindowRig implements AutoCloseable {
                             .ifPresent(type -> {
                                 pressed.countDown();
                                 stop();
-                                ((javafx.scene.control.Button) pane.lookupButton(type)).fire();
+                                ((Button) pane.lookupButton(type)).fire();
                             });
                 }
             }

@@ -17,6 +17,7 @@ import java.util.logging.Logger;
 
 import javafx.application.Platform;
 
+import com.editora.perf.AfterFirstPaint;
 import org.apache.lucene.analysis.hunspell.Dictionary;
 import org.apache.lucene.analysis.hunspell.Hunspell;
 import org.apache.lucene.store.ByteBuffersDirectory;
@@ -109,7 +110,7 @@ public final class SpellDictionaries {
         }
         // A 4 MB dictionary parse has no place beside the session restore: at startup the build waits for
         // the first painted frame (the callbacks above are kept, so every waiting buffer still redraws).
-        com.editora.perf.AfterFirstPaint.run(() -> BUILDER.execute(() -> {
+        AfterFirstPaint.run(() -> BUILDER.execute(() -> {
             try {
                 // The bundled technical terms the checker asks as it paints: read here too, off the FX thread
                 // (PERF-01, Pauta 6.2.0), before any word is flagged.

@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.List;
 
 import javafx.scene.control.TextArea;
+import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import com.editora.toolchain.JkitCli;
@@ -38,7 +39,7 @@ class JkitDialogsNamedFxTest {
             AccessibleNames seen = new AccessibleNames();
             for (Window window : List.copyOf(Window.getWindows())) {
                 if (window.isShowing()
-                        && window instanceof javafx.stage.Stage stage
+                        && window instanceof Stage stage
                         && tr("toolchain.settings.title").equals(stage.getTitle())) {
                     window.getScene().getRoot().applyCss();
                     seen.scene(window.getScene(), "jkit settings");

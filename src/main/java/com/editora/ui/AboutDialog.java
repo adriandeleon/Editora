@@ -1,23 +1,31 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.time.ZoneId;
 import java.util.function.Consumer;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
+import com.editora.AppInfo;
+import com.editora.Os;
+import com.editora.PautaConformance;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.update.UpdateStatus;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -46,7 +54,7 @@ final class AboutDialog {
             Updates updates) {
         Alert alert = Dialogs.styled(new Alert(Alert.AlertType.INFORMATION));
         alert.initOwner(owner);
-        alert.setTitle(tr("dialog.about.title", com.editora.AppInfo.NAME));
+        alert.setTitle(tr("dialog.about.title", AppInfo.NAME));
         // The whole dialog is the content: no Alert header band or graphic, so the icon, name, version and
         // tagline read as one block the way a native About panel does.
         alert.setHeaderText(null);
@@ -60,7 +68,7 @@ final class AboutDialog {
         String versionString = versionString();
 
         // --- header: icon beside name / version / tagline ------------------------------------------
-        Label name = new Label(com.editora.AppInfo.NAME);
+        Label name = new Label(AppInfo.NAME);
         name.getStyleClass().add("about-name");
         Label version = new Label(tr("about.version", versionString));
         version.getStyleClass().add("about-version");
@@ -89,20 +97,20 @@ final class AboutDialog {
         showUpdateStatus(updateStatus, updates, alert, openUrl, null);
 
         // --- copyright + links ----------------------------------------------------------------------
-        Label copyright = new Label(com.editora.AppInfo.COPYRIGHT);
+        Label copyright = new Label(AppInfo.COPYRIGHT);
         copyright.getStyleClass().add("about-copyright");
 
         VBox links = UiZoom.spacing(new VBox(), 2);
         // The pages the palette opens too (help.homepage, help.releases), run through their commands.
-        links.getChildren().add(aboutLink(com.editora.AppInfo.LICENSE, () -> runCommand.accept("help.homepage")));
+        links.getChildren().add(aboutLink(AppInfo.LICENSE, () -> runCommand.accept("help.homepage")));
         links.getChildren().add(aboutLink(tr("about.homepage"), () -> runCommand.accept("help.homepage")));
         links.getChildren().add(aboutLink(tr("about.releases"), () -> runCommand.accept("help.releases")));
         // The Pauta edition and the conformance (pauta-project.dev): the conformance comes from the helper,
         // never typed here, and at Partial the edition's link says "Working toward", not "Built to".
-        com.editora.PautaConformance.Conformance conformance = com.editora.PautaConformance.conformance();
+        PautaConformance.Conformance conformance = PautaConformance.conformance();
         links.getChildren()
                 .add(aboutLink(
-                        tr(editionKey(conformance), com.editora.AppInfo.PAUTA_EDITION),
+                        tr(editionKey(conformance), AppInfo.PAUTA_EDITION),
                         () -> runCommand.accept("help.pautaRules")));
         Hyperlink conformanceLink =
                 aboutLink(tr("about.pautaConformance", PautaWindow.conformanceName(conformance)), () -> {});
@@ -144,8 +152,7 @@ final class AboutDialog {
         content.getStyleClass().add("about-content");
         alert.getDialogPane().setContent(content);
         // A single Close button; "Copy details" lives in the content so pressing it keeps the panel open.
-        alert.getButtonTypes()
-                .setAll(new ButtonType(tr("dialog.close"), javafx.scene.control.ButtonBar.ButtonData.OK_DONE));
+        alert.getButtonTypes().setAll(new ButtonType(tr("dialog.close"), ButtonBar.ButtonData.OK_DONE));
         Dialogs.showAndWait(alert);
     }
 
@@ -153,15 +160,13 @@ final class AboutDialog {
      * The catalog key of the edition's link: "Built to Pauta 6.2.0", or at Partial "Working toward Pauta
      * 6.2.0", since the app does not meet that edition yet.
      */
-    static String editionKey(com.editora.PautaConformance.Conformance conformance) {
-        return conformance == com.editora.PautaConformance.Conformance.PARTIAL
-                ? "about.pautaWorkingToward"
-                : "about.pauta";
+    static String editionKey(PautaConformance.Conformance conformance) {
+        return conformance == PautaConformance.Conformance.PARTIAL ? "about.pautaWorkingToward" : "about.pauta";
     }
 
     /** The About panel's view of the update check: what the last check found, and a way to check again. */
     interface Updates {
-        com.editora.update.UpdateStatus status();
+        UpdateStatus status();
 
         /** Checks now; {@code done} runs on the FX thread with the failure reason, or null on an answer. */
         void checkNow(Consumer<@Nullable String> done);
@@ -176,10 +181,10 @@ final class AboutDialog {
     private static void showUpdateStatus(
             VBox box, Updates updates, Alert alert, Consumer<String> openUrl, @Nullable String failure) {
         box.getChildren().clear();
-        com.editora.update.UpdateStatus status = updates.status();
-        switch (status.verdict(com.editora.AppInfo.VERSION)) {
+        UpdateStatus status = updates.status();
+        switch (status.verdict(AppInfo.VERSION)) {
             case UPDATE_AVAILABLE -> {
-                String url = status.latestUrl().isBlank() ? com.editora.AppInfo.RELEASES_PAGE : status.latestUrl();
+                String url = status.latestUrl().isBlank() ? AppInfo.RELEASES_PAGE : status.latestUrl();
                 Hyperlink updateLink = aboutLink(tr("about.updateAvailable") + " " + status.latestVersion(), () -> {});
                 updateLink.getStyleClass().add("about-update");
                 updateLink.setOnAction(e -> {
@@ -210,9 +215,7 @@ final class AboutDialog {
                         ? tr(
                                 "about.lastChecked",
                                 HistoryRowText.fullText(
-                                        status.checkedAtMs(),
-                                        java.time.ZoneId.systemDefault(),
-                                        FileHistoryPanel.locale()))
+                                        status.checkedAtMs(), ZoneId.systemDefault(), FileHistoryPanel.locale()))
                         : tr("about.notChecked"));
         when.getStyleClass().add("about-checked");
         Hyperlink check = aboutLink(tr("about.checkNow"), () -> {});
@@ -243,16 +246,16 @@ final class AboutDialog {
 
     /** Help: Copy About Details — puts the About box's environment details on the clipboard. */
     static void copyDetails(String commit, Path settingsFile) {
-        javafx.scene.input.ClipboardContent cc = new javafx.scene.input.ClipboardContent();
+        ClipboardContent cc = new ClipboardContent();
         cc.putString(environmentDetails(versionString(), commit, settingsFile));
-        javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+        Clipboard.getSystemClipboard().setContent(cc);
     }
 
     /** The version, with the Git branch of a snapshot build made from a checkout. */
     private static String versionString() {
-        String versionString = com.editora.AppInfo.VERSION;
-        if (com.editora.AppInfo.isSnapshot()) {
-            String branch = com.editora.AppInfo.gitBranch();
+        String versionString = AppInfo.VERSION;
+        if (AppInfo.isSnapshot()) {
+            String branch = AppInfo.gitBranch();
             if (!branch.isBlank()) {
                 versionString += " (" + branch + ")";
             }
@@ -263,18 +266,18 @@ final class AboutDialog {
     /** The monospace environment block, also what "Copy details" puts on the clipboard. */
     static String environmentDetails(String versionString, String commit, Path settingsFile) {
         StringBuilder sb = new StringBuilder();
-        sb.append(com.editora.AppInfo.NAME)
+        sb.append(AppInfo.NAME)
                 .append(' ')
                 .append(versionString)
                 .append(" (")
-                .append(tr("about.built", com.editora.AppInfo.buildTime()))
+                .append(tr("about.built", AppInfo.buildTime()))
                 .append(")\n");
         if (commit != null && !commit.isBlank()) {
             sb.append(tr("about.commit", commit)).append('\n');
         }
         // Plain English like the rest of the block: it goes into bug reports.
-        sb.append("Pauta: ").append(com.editora.AppInfo.PAUTA_EDITION).append('\n');
-        sb.append(com.editora.PautaConformance.environmentLine(com.editora.PautaConformance.exceptions()))
+        sb.append("Pauta: ").append(AppInfo.PAUTA_EDITION).append('\n');
+        sb.append(PautaConformance.environmentLine(PautaConformance.exceptions()))
                 .append('\n');
         sb.append("Java: ")
                 .append(System.getProperty("java.version", "?"))
@@ -285,11 +288,11 @@ final class AboutDialog {
                 .append(System.getProperty("javafx.runtime.version", "?"))
                 .append('\n');
         sb.append("OS: ")
-                .append(com.editora.Os.name())
+                .append(Os.name())
                 .append(' ')
-                .append(com.editora.Os.version())
+                .append(Os.version())
                 .append(" (")
-                .append(com.editora.Os.arch())
+                .append(Os.arch())
                 .append(")\n");
         Path configDir = settingsFile == null ? null : settingsFile.getParent();
         if (configDir != null) {

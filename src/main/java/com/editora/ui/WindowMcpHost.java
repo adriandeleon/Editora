@@ -1,11 +1,15 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 
 import javafx.scene.control.Tab;
 
 import com.editora.command.CommandRegistry;
+import com.editora.diff.DiffModels;
 import com.editora.editor.EditorBuffer;
+import com.editora.history.HistoryService;
+import com.editora.lsp.LspManager;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -38,10 +42,7 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
 
     @Override
     public Runnable askToRun(
-            String id,
-            String title,
-            String agent,
-            java.util.concurrent.CompletableFuture<WindowMcpBridge.CommandAnswer> answered) {
+            String id, String title, String agent, CompletableFuture<WindowMcpBridge.CommandAnswer> answered) {
         return McpCommandPrompt.ask(mc.stage, id, title, agent, answered);
     }
 
@@ -56,10 +57,10 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
             EditorBuffer buffer,
             String before,
             String after,
-            com.editora.diff.DiffModels.DiffModel model,
+            DiffModels.DiffModel model,
             @Nullable String why,
             String agent,
-            java.util.concurrent.CompletableFuture<ProposalPane.Decision> decided) {
+            CompletableFuture<ProposalPane.Decision> decided) {
         ProposalPane pane =
                 ProposalTabs.build(buffer, before, after, model, why, agent, decided, mc.config.getSettings());
         Tab tab = mc.addContentTab(pane, true);
@@ -72,7 +73,7 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
-    public com.editora.history.HistoryService historyService() {
+    public HistoryService historyService() {
         return mc.config.shared().historyService();
     }
 
@@ -119,7 +120,7 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
-    public com.editora.lsp.LspManager lspManager() {
+    public LspManager lspManager() {
         return mc.lspManager;
     }
 

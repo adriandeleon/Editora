@@ -3,14 +3,20 @@ package com.editora;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import com.editora.config.ConfigManager;
 import com.editora.i18n.Messages;
+import com.editora.process.ProcessRegistry;
+import com.editora.testkit.Await;
+import com.editora.ui.DebugLog;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -31,8 +37,8 @@ class AppConfigPrefetchTest {
     void restoreEnglish() {
         Messages.init("en"); // the catalog is process-wide; leave it as the other tests expect
         // The prefetch also opened the session log and pointed the process ledger at the temporary folder.
-        com.editora.ui.DebugLog.detachFileForTest();
-        com.editora.process.ProcessRegistry.setLedgerFile(null);
+        DebugLog.detachFileForTest();
+        ProcessRegistry.setLedgerFile(null);
     }
 
     private static CompletableFuture<?> prefetch(Path dir, CountDownLatch gate) {
@@ -52,23 +58,21 @@ class AppConfigPrefetchTest {
     @Test
     void aStepOnItsOwnThreadFailsTheLoadWithWhatItThrew() {
         IllegalStateException thrown = new IllegalStateException("the keychain broke");
-        java.util.concurrent.FutureTask<Void> failing = new java.util.concurrent.FutureTask<>(() -> {
+        FutureTask<Void> failing = new FutureTask<>(() -> {
             throw thrown;
         });
         Thread.ofVirtual().start(failing);
-        RuntimeException caught = org.junit.jupiter.api.Assertions.assertThrows(
-                RuntimeException.class, () -> App.awaitRethrowing(failing));
-        org.junit.jupiter.api.Assertions.assertSame(thrown, caught);
+        RuntimeException caught = Assertions.assertThrows(RuntimeException.class, () -> App.awaitRethrowing(failing));
+        Assertions.assertSame(thrown, caught);
 
         StackOverflowError error = new StackOverflowError();
-        java.util.concurrent.FutureTask<Void> erring = new java.util.concurrent.FutureTask<>(() -> {
+        FutureTask<Void> erring = new FutureTask<>(() -> {
             throw error;
         });
         Thread.ofVirtual().start(erring);
-        org.junit.jupiter.api.Assertions.assertSame(
-                error, org.junit.jupiter.api.Assertions.assertThrows(Error.class, () -> App.awaitRethrowing(erring)));
+        Assertions.assertSame(error, Assertions.assertThrows(Error.class, () -> App.awaitRethrowing(erring)));
 
-        java.util.concurrent.FutureTask<Void> fine = new java.util.concurrent.FutureTask<>(() -> {}, null);
+        FutureTask<Void> fine = new FutureTask<>(() -> {}, null);
         Thread.ofVirtual().start(fine);
         App.awaitRethrowing(fine); // nothing thrown
     }
@@ -80,7 +84,7 @@ class AppConfigPrefetchTest {
     @Test
     void aFailingLoadWaitsForTheStepBesideItQuietly() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
-        java.util.concurrent.FutureTask<Void> slowFailing = new java.util.concurrent.FutureTask<>(() -> {
+        FutureTask<Void> slowFailing = new FutureTask<>(() -> {
             release.await();
             throw new IllegalStateException("the side step broke");
         });
@@ -132,10 +136,10 @@ class AppConfigPrefetchTest {
         CountDownLatch gate = new CountDownLatch(1);
         CompletableFuture<?> future = prefetch(dir, gate);
         // the warm-up has run: the prefetch thread now waits at the gate, and the load must still be waiting
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> Thread.getAllStackTraces().entrySet().stream()
                         .anyMatch(e -> e.getKey().getName().equals("config-prefetch")
-                                && java.util.Arrays.stream(e.getValue())
+                                && Arrays.stream(e.getValue())
                                         .anyMatch(f -> f.getClassName().endsWith("CountDownLatch")
                                                 && f.getMethodName().equals("await"))),
                 "the prefetch to reach the gate");

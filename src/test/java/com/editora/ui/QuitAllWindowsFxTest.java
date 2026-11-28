@@ -4,6 +4,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -11,6 +12,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import com.editora.config.ConfigManager;
 import com.editora.config.WorkspaceState;
 import com.editora.editor.EditorBuffer;
+import com.editora.plugin.Plugin;
+import com.editora.plugin.PluginContext;
+import com.editora.plugin.PluginManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -66,13 +70,13 @@ class QuitAllWindowsFxTest {
 
         // Stand in for a discovered plugin loader. Quit must close the shared manager after stopping every
         // window's plugin instances; Platform.exit() does not run the ordinary Stage close handlers.
-        com.editora.plugin.PluginManager plugins = FxTestSupport.field(wm, "pluginManager");
+        PluginManager plugins = FxTestSupport.field(wm, "pluginManager");
         Set<URLClassLoader> live = FxTestSupport.field(plugins, "live");
         live.add(new URLClassLoader("quit-test-plugin", new URL[0], getClass().getClassLoader()));
         AtomicInteger stopped = new AtomicInteger();
-        com.editora.plugin.Plugin spy = new com.editora.plugin.Plugin() {
+        Plugin spy = new Plugin() {
             @Override
-            public void start(com.editora.plugin.PluginContext context) {}
+            public void start(PluginContext context) {}
 
             @Override
             public void stop() {
@@ -88,7 +92,7 @@ class QuitAllWindowsFxTest {
         // lost, the save it lost to had also done the persisting this test is about. Here nothing can run
         // between the tab being added, the check, and the quit: what is persisted afterwards is the quit's work.
         boolean[] persistedBeforeQuit = new boolean[1];
-        List<String> persistedByQuit = new java.util.ArrayList<>();
+        List<String> persistedByQuit = new ArrayList<>();
         // Quit. (onQuit() itself opens a confirm dialog, which a headless test can't answer — this is the
         // step it performs once confirmed, and the step that was missing.)
         boolean ok = FxTestSupport.callOnFx(() -> {
@@ -113,9 +117,9 @@ class QuitAllWindowsFxTest {
         assertEquals(file.toAbsolutePath().toString(), persistedByQuit.get(0), "and it must be B's own file");
     }
 
-    private static void addStartedPlugin(MainController controller, com.editora.plugin.Plugin plugin) {
+    private static void addStartedPlugin(MainController controller, Plugin plugin) {
         PluginCoordinator coordinator = FxTestSupport.field(controller, "pluginCoordinator");
-        List<com.editora.plugin.Plugin> started = FxTestSupport.field(coordinator, "startedPlugins");
+        List<Plugin> started = FxTestSupport.field(coordinator, "startedPlugins");
         started.add(plugin);
     }
 }

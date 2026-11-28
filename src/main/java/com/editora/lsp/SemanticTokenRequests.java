@@ -3,11 +3,15 @@ package com.editora.lsp;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.text.SemanticToken;
+import org.eclipse.lsp4j.SemanticTokensLegend;
+import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -76,7 +80,7 @@ final class SemanticTokenRequests {
         }
         String uri = LspManager.uri(file);
         TokenMark mark = wholeDocumentTokens.get(uri);
-        return mark != null && mark.session() == s && java.util.Objects.equals(mark.version(), s.documentVersion(uri));
+        return mark != null && mark.session() == s && Objects.equals(mark.version(), s.documentVersion(uri));
     }
 
     /**
@@ -97,7 +101,7 @@ final class SemanticTokenRequests {
             int endLine,
             int lineCount,
             int lastLineLength,
-            Consumer<List<com.editora.text.SemanticToken>> cb) {
+            Consumer<List<SemanticToken>> cb) {
         LanguageServerSession s = m.sessionFor(file);
         var prov = s == null ? null : semanticTokensProvider(s.capabilities());
         if (s == null || prov == null) {
@@ -122,7 +126,7 @@ final class SemanticTokenRequests {
                         if (!currentSemanticRequest(file, s, uri, requestGeneration)) {
                             return;
                         }
-                        List<com.editora.text.SemanticToken> out = (error != null || tokens == null)
+                        List<SemanticToken> out = (error != null || tokens == null)
                                 ? List.of()
                                 : SemanticTokensDecoder.decode(
                                         tokens.getData(), legend.getTokenTypes(), legend.getTokenModifiers());
@@ -182,9 +186,9 @@ final class SemanticTokenRequests {
     private void requestSemanticTokensFull(
             LanguageServerSession s,
             Path file,
-            org.eclipse.lsp4j.SemanticTokensLegend legend,
+            SemanticTokensLegend legend,
             long requestGeneration,
-            Consumer<List<com.editora.text.SemanticToken>> cb) {
+            Consumer<List<SemanticToken>> cb) {
         String uri = LspManager.uri(file);
         Integer version = s.documentVersion(uri);
         m.latest.issue(
@@ -220,10 +224,10 @@ final class SemanticTokenRequests {
             String uri,
             long requestGeneration,
             int[] data,
-            org.eclipse.lsp4j.SemanticTokensLegend legend,
-            Consumer<List<com.editora.text.SemanticToken>> cb) {
+            SemanticTokensLegend legend,
+            Consumer<List<SemanticToken>> cb) {
         Thread.ofVirtual().name("lsp-semantic-decode").start(() -> {
-            List<com.editora.text.SemanticToken> out =
+            List<SemanticToken> out =
                     SemanticTokensDecoder.decode(data, legend.getTokenTypes(), legend.getTokenModifiers());
             if (currentSemanticRequest(file, s, uri, requestGeneration)) {
                 Platform.runLater(() -> cb.accept(out));
@@ -233,8 +237,7 @@ final class SemanticTokenRequests {
 
     private boolean currentSemanticRequest(
             Path file, @Nullable LanguageServerSession session, String uri, long requestGeneration) {
-        return m.sessionFor(file) == session
-                && java.util.Objects.equals(semanticRequestGeneration.get(uri), requestGeneration);
+        return m.sessionFor(file) == session && Objects.equals(semanticRequestGeneration.get(uri), requestGeneration);
     }
 
     private void rememberTokenState(LanguageServerSession session, String uri, @Nullable String resultId, int[] data) {
@@ -247,7 +250,7 @@ final class SemanticTokenRequests {
     }
 
     /** Pure: whether the provider's {@code full} form advertises delta support (null-safe). */
-    static boolean fullDeltaSupported(org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions prov) {
+    static boolean fullDeltaSupported(SemanticTokensWithRegistrationOptions prov) {
         var full = prov == null ? null : prov.getFull();
         return full != null
                 && full.isRight()

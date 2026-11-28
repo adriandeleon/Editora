@@ -1,15 +1,21 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import javafx.scene.control.ComboBox;
@@ -200,7 +206,7 @@ final class BreakpointGroups {
         chooser.setInitialFileName(fileName(group));
         Path root = ops.projectRoot();
         ChooserStart.set(chooser, root); // no look at the disk on the FX thread first (PERF-01, Pauta 6.2.0)
-        java.io.File chosen = ChooserStart.show(chooser, chooseSave);
+        File chosen = ChooserStart.show(chooser, chooseSave);
         if (chosen == null) {
             return;
         }
@@ -294,7 +300,7 @@ final class BreakpointGroups {
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(tr("debug.export.filter"), "*.json"));
         Path root = ops.projectRoot();
         ChooserStart.set(chooser, root); // no look at the disk on the FX thread first (PERF-01, Pauta 6.2.0)
-        java.io.File chosen = ChooserStart.show(chooser, chooseOpen);
+        File chosen = ChooserStart.show(chooser, chooseOpen);
         if (chosen == null) {
             return;
         }
@@ -307,7 +313,7 @@ final class BreakpointGroups {
                         throw new IOException(tr("debug.import.tooLarge", MAX_IMPORT_BYTES / (1024 * 1024)));
                     }
                     BreakpointExport.Document doc = BreakpointExport.read(Files.readString(chosen.toPath()));
-                    java.util.Set<Path> there = new java.util.HashSet<>();
+                    Set<Path> there = new HashSet<>();
                     for (BreakpointExport.FileBreakpoint fb : doc.breakpoints()) {
                         Path p = fileOf(fb.file(), root);
                         if (p != null && Files.isRegularFile(p)) {
@@ -323,7 +329,7 @@ final class BreakpointGroups {
                         return;
                     }
                     @SuppressWarnings("unchecked")
-                    java.util.Set<Path> there = (java.util.Set<Path>) read[1];
+                    Set<Path> there = (Set<Path>) read[1];
                     Imported done = apply((BreakpointExport.Document) read[0], root, there::contains);
                     host.setStatus(tr("status.debug.imported", done.added(), done.existing(), done.missing()));
                 });
@@ -335,7 +341,7 @@ final class BreakpointGroups {
     }
 
     /** As above, {@code exists} saying which files are there (read off the FX thread by an import). */
-    Imported apply(BreakpointExport.Document doc, @Nullable Path root, java.util.function.Predicate<Path> exists) {
+    Imported apply(BreakpointExport.Document doc, @Nullable Path root, Predicate<Path> exists) {
         Map<String, String> taken = new HashMap<>();
         for (BreakpointsPicker.Entry e : picker.get().entries()) {
             if (e.member() == null && !e.breakpoint().id().isEmpty()) {
@@ -352,7 +358,7 @@ final class BreakpointGroups {
         int missing = 0;
         for (BreakpointExport.FileBreakpoint fb : wanted) {
             Path p = fileOf(fb.file(), root);
-            if (p == null || (p.getFileSystem() == java.nio.file.FileSystems.getDefault() && !exists.test(p))) {
+            if (p == null || (p.getFileSystem() == FileSystems.getDefault() && !exists.test(p))) {
                 missing++;
                 continue;
             }
@@ -378,7 +384,7 @@ final class BreakpointGroups {
                         added++;
                     }
                 }
-                list.sort(java.util.Comparator.comparingInt(Breakpoint::line));
+                list.sort(Comparator.comparingInt(Breakpoint::line));
                 ops.breakpointMap().put(key, list);
                 closed.put(key, list);
             }

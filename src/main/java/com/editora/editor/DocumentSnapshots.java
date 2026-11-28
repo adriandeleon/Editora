@@ -4,6 +4,8 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
+import javafx.application.Platform;
+
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -17,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Taking a snapshot is O(1): it holds the document version (see {@link DocumentText#of(
  * org.fxmisc.richtext.GenericStyledArea)}), and the String is built the first time any consumer asks
  * {@link Snapshot#text()} — on its worker when it scans off the FX thread, so a typing pause no longer copies
- * the document on the FX thread (perf review 2026-11-23 E2). The cache itself is FX-thread confined; a
+ * the document on the FX thread. The cache itself is FX-thread confined; a
  * {@link Snapshot} may be read on any thread.
  */
 final class DocumentSnapshots {
@@ -111,7 +113,7 @@ final class DocumentSnapshots {
 
     private void built() {
         materializations.incrementAndGet();
-        if (javafx.application.Platform.isFxApplicationThread()) {
+        if (Platform.isFxApplicationThread()) {
             fxMaterializations.incrementAndGet();
         }
     }

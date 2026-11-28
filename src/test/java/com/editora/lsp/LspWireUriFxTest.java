@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -10,13 +11,18 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.testkit.Await;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticRegistrationOptions;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.TextEdit;
@@ -79,7 +85,7 @@ class LspWireUriFxTest {
         caps.setWorkspaceSymbolProvider(true);
         caps.setCallHierarchyProvider(true);
         caps.setTypeHierarchyProvider(true);
-        caps.setDiagnosticProvider(new org.eclipse.lsp4j.DiagnosticRegistrationOptions());
+        caps.setDiagnosticProvider(new DiagnosticRegistrationOptions());
         manager.setSessionStarterForTest(s -> {
             FakeLanguageServer fake = new FakeLanguageServer();
             fakes.add(fake);
@@ -120,7 +126,7 @@ class LspWireUriFxTest {
         return result.get();
     }
 
-    private final java.util.concurrent.atomic.AtomicInteger pending = new java.util.concurrent.atomic.AtomicInteger();
+    private final AtomicInteger pending = new AtomicInteger();
 
     /** A callback for a request whose answer is not looked at, only waited for. */
     private <T> Consumer<T> done() {
@@ -175,7 +181,7 @@ class LspWireUriFxTest {
         manager.reloadProjectConfiguration(file);
         manager.pullDiagnostics(file);
         manager.notifyWatchedFiles(List.of(new LspManager.WatchedFile(other, LspManager.WatchedKind.CHANGED)));
-        com.editora.testkit.Await.holdsWithin(() -> pending.get() <= 0, java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> pending.get() <= 0, Duration.ofSeconds(10));
         assertEquals(0, pending.get(), "a request never answered");
         manager.closeDocument(file);
         drainFx();
@@ -265,12 +271,11 @@ class LspWireUriFxTest {
 
     @Test
     void diagnosticsPublishedUnderTheServersUriReachTheDocument() throws Exception {
-        var params = new org.eclipse.lsp4j.PublishDiagnosticsParams(
-                wire(file),
-                List.of(new org.eclipse.lsp4j.Diagnostic(new Range(new Position(0, 0), new Position(0, 1)), "oops")));
+        var params = new PublishDiagnosticsParams(
+                wire(file), List.of(new Diagnostic(new Range(new Position(0, 0), new Position(0, 1)), "oops")));
 
         session.get().publishDiagnostics(params);
-        com.editora.testkit.Await.holdsWithin(() -> !diagnosed.isEmpty(), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> !diagnosed.isEmpty(), Duration.ofSeconds(10));
 
         assertEquals(List.of(file), diagnosed);
     }

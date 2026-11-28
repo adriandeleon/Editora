@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ import com.editora.lsp.LspTestHooks;
 import com.editora.run.JavaLaunchInfo;
 import com.editora.run.JavaMainClass;
 import com.editora.run.StackTraceLinks;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +60,7 @@ class RunConfigurationCommandsFxTest {
 
     /** How the shared file of {@code dir/proj} is named in messages: from the home folder, with this system's separator. */
     private static final String SHARED_FILE_SHOWN =
-            String.join(java.io.File.separator, "~", "proj", SharedRunConfigs.DIR, SharedRunConfigs.FILE);
+            String.join(File.separator, "~", "proj", SharedRunConfigs.DIR, SharedRunConfigs.FILE);
 
     @BeforeAll
     static void boot() throws Exception {
@@ -229,7 +231,7 @@ class RunConfigurationCommandsFxTest {
         }
 
         @Override
-        public void suggestMainClass(Path file, String text, java.util.function.Consumer<String> then) {
+        public void suggestMainClass(Path file, String text, Consumer<String> then) {
             then.accept(suggested); // the fake answers at once, in place of the off-FX look
         }
 
@@ -915,7 +917,7 @@ class RunConfigurationCommandsFxTest {
         }
         assertEquals(
                 List.of("Deploy"),
-                SharedRunConfigs.load(new com.fasterxml.jackson.databind.ObjectMapper(), projectRoot).stream()
+                SharedRunConfigs.load(new ObjectMapper(), projectRoot).stream()
                         .map(RunConfiguration::name)
                         .toList());
         assertEquals(List.of(tr("status.run.configsExported", 1, SHARED_FILE_SHOWN)), statuses);

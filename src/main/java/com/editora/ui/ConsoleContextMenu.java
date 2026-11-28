@@ -12,6 +12,8 @@ import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.stage.Window;
 
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 
@@ -64,16 +66,15 @@ final class ConsoleContextMenu {
             area.requestFocus();
         };
         mark(area, copy, selectAll);
-        MenuItem selectAllRow =
-                com.editora.editor.MenuChords.tag(new MenuItem(tr("editmenu.selectAll")), "edit.selectAll");
+        MenuItem selectAllRow = MenuChords.tag(new MenuItem(tr("editmenu.selectAll")), "edit.selectAll");
         selectAllRow.setGraphic(Icons.selectAll());
         selectAllRow.setOnAction(e -> selectAll.run());
 
-        MenuItem copyRow = com.editora.editor.MenuChords.tag(new MenuItem(tr("editmenu.copy")), "edit.copy");
+        MenuItem copyRow = MenuChords.tag(new MenuItem(tr("editmenu.copy")), "edit.copy");
         copyRow.setGraphic(Icons.copy());
         copyRow.setOnAction(e -> copy.run());
 
-        MenuItem findRow = com.editora.editor.MenuChords.tag(new MenuItem(tr("find.prompt")), findCommand);
+        MenuItem findRow = MenuChords.tag(new MenuItem(tr("find.prompt")), findCommand);
         findRow.setGraphic(Icons.find());
         findRow.setOnAction(e -> find.run());
 
@@ -120,8 +121,7 @@ final class ConsoleContextMenu {
 
     /** The Select All row of a read-only {@code area}, showing the chord of {@code edit.selectAll}. */
     static MenuItem selectAllRow(CodeArea area) {
-        MenuItem selectAll =
-                com.editora.editor.MenuChords.tag(new MenuItem(tr("editmenu.selectAll")), "edit.selectAll");
+        MenuItem selectAll = MenuChords.tag(new MenuItem(tr("editmenu.selectAll")), "edit.selectAll");
         selectAll.setGraphic(Icons.selectAll());
         selectAll.setOnAction(e -> selectAllIn(area));
         return selectAll;
@@ -129,7 +129,7 @@ final class ConsoleContextMenu {
 
     /** The Copy row of a read-only {@code area} (the selection, or all of it), showing the chord of {@code edit.copy}. */
     static MenuItem copyRow(CodeArea area) {
-        MenuItem copy = com.editora.editor.MenuChords.tag(new MenuItem(tr("editmenu.copy")), "edit.copy");
+        MenuItem copy = MenuChords.tag(new MenuItem(tr("editmenu.copy")), "edit.copy");
         copy.setGraphic(Icons.copy());
         copy.setOnAction(e -> copySelectionOrAll(area));
         return copy;
@@ -138,7 +138,7 @@ final class ConsoleContextMenu {
     /** Makes every row of {@code rows} unavailable while the view is {@code empty}, saying so; available otherwise. */
     private static void refresh(List<MenuItem> rows, boolean empty) {
         for (MenuItem row : rows) {
-            com.editora.editor.RowReasons.when(row, !empty, "row.unavailable.emptyView");
+            RowReasons.when(row, !empty, "row.unavailable.emptyView");
         }
     }
 

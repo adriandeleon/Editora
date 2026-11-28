@@ -7,12 +7,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import com.editora.perf.OffFx;
 import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Element;
 
@@ -70,8 +73,7 @@ public record ArchetypeDescriptor(List<RequiredProperty> requiredProperties) {
     }
 
     /** What {@link #warm} read, by archetype: the New Maven Project form asks the FX thread's question here. */
-    private static final java.util.Map<MavenArchetype, ArchetypeDescriptor> KNOWN =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<MavenArchetype, ArchetypeDescriptor> KNOWN = new ConcurrentHashMap<>();
 
     /**
      * The descriptor {@link #warm} read for {@code archetype}; {@link #NONE} (the defaults: what the form shows
@@ -93,7 +95,7 @@ public record ArchetypeDescriptor(List<RequiredProperty> requiredProperties) {
      */
     public static void warm(Path userHome, List<MavenArchetype> archetypes, Runnable then) {
         List<MavenArchetype> wanted = List.copyOf(archetypes);
-        com.editora.perf.OffFx.run(
+        OffFx.run(
                 "maven-archetype-descriptors",
                 () -> {
                     Path repo = MavenPluginGoals.localRepository(userHome);

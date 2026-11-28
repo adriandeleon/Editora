@@ -2,12 +2,14 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.i18n.Messages;
 import com.editora.lsp.LspManager;
 import com.editora.text.LspDiagnostic;
 import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.Position;
@@ -65,7 +67,7 @@ class LspCoordinatorTest {
         CodeAction action = new CodeAction(title);
         action.setKind("quickfix");
         if (severities.length > 0) {
-            List<Diagnostic> ds = new java.util.ArrayList<>();
+            List<Diagnostic> ds = new ArrayList<>();
             for (DiagnosticSeverity s : severities) {
                 Diagnostic d = new Diagnostic(new Range(new Position(0, 0), new Position(0, 1)), "x");
                 d.setSeverity(s);
@@ -94,8 +96,8 @@ class LspCoordinatorTest {
         assertEquals("fix", LspCoordinator.bulbKind(List.of(empty)), "an empty diagnostics list names none");
         assertEquals(
                 "fix",
-                LspCoordinator.bulbKind(List.of(new LspManager.CodeActionItem(
-                        "Run", "quickfix", false, new org.eclipse.lsp4j.Command("Run", "x")))),
+                LspCoordinator.bulbKind(
+                        List.of(new LspManager.CodeActionItem("Run", "quickfix", false, new Command("Run", "x")))),
                 "a bare command");
         assertNull(LspCoordinator.bulbKind(List.of(new LspManager.CodeActionItem(
                 "Add Javadoc comment", "quickassist", false, new CodeAction("Add Javadoc comment")))));

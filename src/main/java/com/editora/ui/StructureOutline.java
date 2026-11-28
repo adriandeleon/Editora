@@ -1,22 +1,38 @@
 package com.editora.ui;
 
+import java.util.AbstractList;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.IntFunction;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import com.editora.editor.fold.FoldManager;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.editor.highlight.TextMateHighlighter;
 import com.editora.editor.highlight.TextMateHighlighter.Symbol;
+import com.editora.http.HttpFile;
+import com.editora.index.DeclarationScanner;
 import com.editora.lsp.SymbolNode;
+import com.editora.markdown.MarkdownOutline;
+import com.editora.markdown.MarkdownText;
 import com.editora.maven.PomFiles;
+import com.editora.perf.BlockingSites;
 import com.editora.text.EncryptedNames;
 import com.editora.text.FoldRegions.Region;
+import com.editora.text.HtmlElements;
 import com.editora.text.LanguageRegistry;
+import com.editora.typst.TypstOutline;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -57,23 +73,20 @@ final class StructureOutline {
      * {@link XmlOutline#tidyLsp}), reading the document's lines through {@code lineAt}.
      */
     static List<StructureNode> fromLsp(
-            List<SymbolNode> symbols,
-            @Nullable String language,
-            java.util.function.IntFunction<String> lineAt,
-            int lineCount) {
+            List<SymbolNode> symbols, @Nullable String language, IntFunction<String> lineAt, int lineCount) {
         return "xml".equals(language) ? XmlOutline.tidyLsp(symbols, lineAt, lineCount) : fromLsp(symbols);
     }
 
     /**
      * As {@link #fromLsp(List, String, java.util.function.IntFunction, int)}, a pom's rows named the pom-aware way
      * ({@link PomOutlineLabels}): the Maven server names its symbols by element ("dependency", "plugin"), so the
-     * outline was a wall of identical rows exactly when that server was on (review 2, E4; Maven review C16).
+     * outline was a wall of identical rows exactly when that server was on.
      */
     static List<StructureNode> fromLsp(
             List<SymbolNode> symbols,
             @Nullable String language,
             boolean pom,
-            java.util.function.IntFunction<String> lineAt,
+            IntFunction<String> lineAt,
             int lineCount) {
         List<StructureNode> nodes = fromLsp(symbols, language, lineAt, lineCount);
         return pom ? pomLabelled(lineAt, lineCount, nodes) : nodes;
@@ -110,7 +123,7 @@ final class StructureOutline {
     record Source(
             String text,
             int lineCount,
-            java.util.function.IntFunction<String> lineAt,
+            IntFunction<String> lineAt,
             String language,
             boolean markdown,
             boolean typst,
@@ -127,7 +140,7 @@ final class StructureOutline {
          * though the first use of a language compiles its grammar, so callers keep it off the FX thread.
          */
         static Source file(String fileName, String text) {
-            com.editora.perf.BlockingSites.enter(SOURCE_SITE);
+            BlockingSites.enter(SOURCE_SITE);
             List<String> lines = List.of(text.split("\n", -1));
             String language = LanguageRegistry.forFileName(fileName);
             boolean pom = "xml".equals(language)
@@ -177,8 +190,7 @@ final class StructureOutline {
             if ("go".equals(language) || "yaml".equals(language) || "dockerfile".equals(language)) {
                 return this;
             }
-            List<Region> detected =
-                    com.editora.editor.fold.FoldManager.detectRegions(text, language, null, List.of(), true);
+            List<Region> detected = FoldManager.detectRegions(text, language, null, List.of(), true);
             TextMateHighlighter.Analysis analysis = grammar == null ? null : TextMateHighlighter.analyze(text, grammar);
             List<Symbol> found = analysis == null ? List.of() : analysis.symbols();
             return new Source(
@@ -210,13 +222,13 @@ final class StructureOutline {
             return yamlKeyNodes(src.lineAt(), paras);
         }
         if ("go".equals(src.language())) {
-            return GoOutline.build(linesOf(src)); // receivers, fields, constants; no package-as-type (review 3, C3)
+            return GoOutline.build(linesOf(src)); // receivers, fields, constants; no package-as-type
         }
         if ("dockerfile".equals(src.language())) {
             return dockerfileStageNodes(src.lineAt(), paras);
         }
-        if (com.editora.text.HtmlElements.isHtmlLanguage(src.language())) {
-            return HtmlOutline.build(src.text()); // tag#id.class, as the server labels them (HTML review C14)
+        if (HtmlElements.isHtmlLanguage(src.language())) {
+            return HtmlOutline.build(src.text()); // tag#id.class, as the server labels them
         }
         if ("xml".equals(src.language()) && !src.pom()) {
             List<StructureNode> elements = XmlOutline.build(src.text()); // by qualified name and naming attribute
@@ -232,7 +244,7 @@ final class StructureOutline {
         boolean shell = "shell".equals(src.language());
         String fileName = src.fileName();
         boolean gradleScript =
-                fileName != null && fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".gradle.kts");
+                fileName != null && fileName.toLowerCase(Locale.ROOT).endsWith(".gradle.kts");
         for (Symbol s : scannedOutline(src.language()) ? scannerSymbols(src.text(), src.language()) : src.symbols()) {
             if (shell && !SHELL_NAME.matcher(s.name()).matches()) {
                 continue; // `"${DOCKER[@]}" version` at a line start is tagged as a name: `$` is no function (C13)
@@ -249,7 +261,7 @@ final class StructureOutline {
             scriptConstants(src.lineAt(), regions, symbolByLine, paras); // `const routes = {` … (A106)
         }
         if ("python".equals(lang)) {
-            // Module constants and class fields, which the grammar does not name (review 2 C113).
+            // Module constants and class fields, which the grammar does not name.
             for (Symbol v : PythonOutlineSymbols.variables(src.text())) {
                 symbolByLine.putIfAbsent(v.line(), v);
             }
@@ -309,7 +321,7 @@ final class StructureOutline {
             addFoldlessSymbols(rootNodes, symbolByLine, paras, script ? null : src.lineAt());
         }
         if ("java".equals(language)) {
-            JavaFields.add(rootNodes, linesOf(src)); // the grammar marks no field name (review 2 C11, review 3 C6)
+            JavaFields.add(rootNodes, linesOf(src)); // the grammar marks no field name
         }
         if (src.pom()) {
             rootNodes = pomLabelled(src.lineAt(), paras, rootNodes);
@@ -318,7 +330,7 @@ final class StructureOutline {
     }
 
     /** {@code const|let|var NAME = {} / [} / (}, exported or not: a variable whose value spans lines. */
-    private static final java.util.regex.Pattern SCRIPT_CONSTANT = java.util.regex.Pattern.compile(
+    private static final Pattern SCRIPT_CONSTANT = Pattern.compile(
             "\\s*(?:export\\s+)?(?:declare\\s+)?(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*(?::[^=]*)?=\\s*[{\\[(]");
 
     /**
@@ -327,17 +339,14 @@ final class StructureOutline {
      * the outline left it out with all its members. It gets a symbol of its own on its header line.
      */
     static void scriptConstants(
-            java.util.function.IntFunction<String> lineAt,
-            List<Region> regions,
-            Map<Integer, Symbol> symbols,
-            int lines) {
+            IntFunction<String> lineAt, List<Region> regions, Map<Integer, Symbol> symbols, int lines) {
         for (Region r : regions) {
             int line = r.startLine();
             if (line < 0 || line >= lines || symbols.containsKey(line)) {
                 continue;
             }
             String text = lineAt.apply(line);
-            java.util.regex.Matcher m = text == null ? null : SCRIPT_CONSTANT.matcher(text);
+            Matcher m = text == null ? null : SCRIPT_CONSTANT.matcher(text);
             if (m != null && m.lookingAt()) {
                 symbols.put(line, new Symbol(line, m.group(1), "variable"));
             }
@@ -345,14 +354,13 @@ final class StructureOutline {
     }
 
     /** A shell function's name: what `name()` or `function name` may declare, `::` and `-` included. */
-    private static final java.util.regex.Pattern SHELL_NAME =
-            java.util.regex.Pattern.compile("[\\p{L}_][\\p{L}\\p{N}_:.\\-]*");
+    private static final Pattern SHELL_NAME = Pattern.compile("[\\p{L}_][\\p{L}\\p{N}_:.\\-]*");
 
     /** The source's lines as a list (read through its {@code lineAt}). */
     private static List<String> linesOf(Source src) {
-        java.util.function.IntFunction<String> lineAt = src.lineAt();
+        IntFunction<String> lineAt = src.lineAt();
         int size = src.lineCount();
-        return new java.util.AbstractList<>() {
+        return new AbstractList<>() {
             @Override
             public String get(int index) {
                 String line = lineAt.apply(index);
@@ -371,8 +379,7 @@ final class StructureOutline {
      * defined more than once — once per {@code ifeq}/{@code else} branch — labelled by its line ({@code all (line
      * 93)}, {@code all (line 96)}): the rows were identical, with nothing to tell which branch each one opens (C14).
      */
-    private static List<StructureNode> makeTargets(
-            List<StructureNode> nodes, java.util.function.IntFunction<String> lineAt, int paras) {
+    private static List<StructureNode> makeTargets(List<StructureNode> nodes, IntFunction<String> lineAt, int paras) {
         Map<String, Integer> counts = new HashMap<>();
         for (StructureNode n : nodes) {
             counts.merge(n.label(), 1, Integer::sum);
@@ -398,20 +405,20 @@ final class StructureOutline {
     }
 
     /** A Dockerfile instruction that starts a build stage: {@code FROM [--platform=…] image [AS name]}. */
-    private static final java.util.regex.Pattern DOCKER_FROM =
-            java.util.regex.Pattern.compile("(?i)^\\s*FROM\\s+(?:--\\S+\\s+)*(\\S+)(?:\\s+AS\\s+(\\S+))?\\s*$");
+    private static final Pattern DOCKER_FROM =
+            Pattern.compile("(?i)^\\s*FROM\\s+(?:--\\S+\\s+)*(\\S+)(?:\\s+AS\\s+(\\S+))?\\s*$");
 
     /**
      * A Dockerfile's build stages, one row per {@code FROM} line — named by its {@code AS} stage, else by its image —
      * each running to the line before the next stage. The Structure button used to lead to "No structure" for
      * every Dockerfile (C14).
      */
-    static List<StructureNode> dockerfileStageNodes(java.util.function.IntFunction<String> lineAt, int paras) {
+    static List<StructureNode> dockerfileStageNodes(IntFunction<String> lineAt, int paras) {
         List<Integer> starts = new ArrayList<>();
         List<String> labels = new ArrayList<>();
         for (int line = 0; line < paras; line++) {
             String text = lineAt.apply(line);
-            java.util.regex.Matcher m = text == null ? null : DOCKER_FROM.matcher(text);
+            Matcher m = text == null ? null : DOCKER_FROM.matcher(text);
             if (m != null && m.matches()) {
                 starts.add(line);
                 labels.add(m.group(2) != null ? m.group(2) + " — " + m.group(1) : m.group(1));
@@ -434,8 +441,7 @@ final class StructureOutline {
      * {@code #id > p}, {@code @media (…)} — nested as their blocks are. The grammar names only type selectors
      * ({@code body}), so compound selectors and at-rules were left out of the outline.
      */
-    private static List<StructureNode> cssRuleNodes(
-            java.util.function.IntFunction<String> lineAt, List<Region> regions, int paras) {
+    private static List<StructureNode> cssRuleNodes(IntFunction<String> lineAt, List<Region> regions, int paras) {
         regions.sort(Comparator.comparingInt(Region::startLine)
                 .thenComparing(Comparator.comparingInt(Region::endLine).reversed()));
         List<StructureNode> roots = new ArrayList<>();
@@ -474,10 +480,10 @@ final class StructureOutline {
      * <p>A key whose value goes on below it — a block scalar, a list, a nested map — gets that block as its region,
      * up to the line before the next line indented no deeper than the key (a list written at the key's own indent,
      * as Kubernetes manifests do, still belongs to it): a ConfigMap's {@code data} script used to preview as its one
-     * key line (review 3, C7).
+     * key line.
      */
-    static List<StructureNode> yamlKeyNodes(java.util.function.IntFunction<String> lineAt, int paras) {
-        java.util.regex.Pattern key = java.util.regex.Pattern.compile(
+    static List<StructureNode> yamlKeyNodes(IntFunction<String> lineAt, int paras) {
+        Pattern key = Pattern.compile(
                 "^(\\s*)(- +)?(\"[^\"]*\"|'[^']*'|[^\\s#'\"\\-?:,\\[\\]{}&*!|>%@`][^:#]*?)\\s*:(\\s|$)");
         final class Open {
             final String name;
@@ -527,7 +533,7 @@ final class StructureOutline {
                 break;
             }
             lastContent = line;
-            java.util.regex.Matcher m = key.matcher(text);
+            Matcher m = key.matcher(text);
             if (!m.find()) {
                 continue;
             }
@@ -546,8 +552,7 @@ final class StructureOutline {
     }
 
     /** A pom's outline names dependencies/plugins by {@code groupId:artifactId} and profiles by id (C16). */
-    private static List<StructureNode> pomLabelled(
-            java.util.function.IntFunction<String> lineAt, int count, List<StructureNode> nodes) {
+    private static List<StructureNode> pomLabelled(IntFunction<String> lineAt, int count, List<StructureNode> nodes) {
         List<StructureNode> out = new ArrayList<>(nodes.size());
         for (StructureNode n : nodes) {
             int end = n.region() == null ? -1 : n.region().endLine();
@@ -570,7 +575,7 @@ final class StructureOutline {
             Map<Integer, Symbol> symbolByLine,
             int paras,
             java.util.function.@Nullable IntFunction<String> callCheck) {
-        java.util.Set<Integer> used = new java.util.HashSet<>();
+        Set<Integer> used = new HashSet<>();
         collectLines(rootNodes, used);
         boolean added = false;
         for (Map.Entry<Integer, Symbol> e : symbolByLine.entrySet()) {
@@ -617,7 +622,7 @@ final class StructureOutline {
         return at > 0 && line.charAt(at - 1) == '.';
     }
 
-    private static void collectLines(List<StructureNode> nodes, java.util.Set<Integer> out) {
+    private static void collectLines(List<StructureNode> nodes, Set<Integer> out) {
         for (StructureNode n : nodes) {
             out.add(n.line());
             collectLines(n.children(), out);
@@ -638,7 +643,7 @@ final class StructureOutline {
      * grammar) it falls back to the header-line text, keeping every region.
      */
     private static @Nullable StructureNode nodeFor(
-            java.util.function.IntFunction<String> lineAt,
+            IntFunction<String> lineAt,
             Region r,
             Map<Integer, Symbol> symbolByLine,
             boolean haveSymbols,
@@ -674,7 +679,7 @@ final class StructureOutline {
                 int opener = signatureStartLine(lineAt, start);
                 if (opener < 0) {
                     // A class header wrapped before its brace (`class A extends B` / `implements C {`): the name is
-                    // on a line above, which neither opens nor ends anything (review 3, C5 and C8).
+                    // on a line above, which neither opens nor ends anything.
                     opener = wrappedHeaderLine(lineAt, start, symbolByLine);
                 }
                 if (opener >= 0 && symbolByLine.get(opener) != null) {
@@ -702,8 +707,7 @@ final class StructureOutline {
      * blank line, a comment's end, an annotation or a line ending in {@code ;}, {@code &#123;} or {@code &#125;}
      * stops the search, so a block inside a method never borrows a declaration above it.
      */
-    static int wrappedHeaderLine(
-            java.util.function.IntFunction<String> lineText, int braceLine, Map<Integer, Symbol> symbolByLine) {
+    static int wrappedHeaderLine(IntFunction<String> lineText, int braceLine, Map<Integer, Symbol> symbolByLine) {
         String header = lineText.apply(braceLine).strip();
         if (header.startsWith("}") || header.startsWith(")")) {
             return -1;
@@ -734,7 +738,7 @@ final class StructureOutline {
      * does not close one. Only a header with more {@code )} than {@code (} qualifies, so an ordinary
      * {@code if (x) &#123;} or a lambda argument never borrows the symbol of a line above it.
      */
-    static int signatureStartLine(java.util.function.IntFunction<String> lineText, int braceLine) {
+    static int signatureStartLine(IntFunction<String> lineText, int braceLine) {
         String header = lineText.apply(braceLine);
         int balance = parenBalance(header);
         if (balance >= 0 || header.strip().startsWith("}")) {
@@ -764,14 +768,14 @@ final class StructureOutline {
 
     /** An outline built from the symbols alone, nested by each symbol line's indentation. */
     private static List<StructureNode> symbolNodes(
-            java.util.function.IntFunction<String> lineAt,
+            IntFunction<String> lineAt,
             Map<Integer, Symbol> symbolByLine,
             int paras,
             Map<Integer, Region> blockByLine) {
         List<StructureNode> rootNodes = new ArrayList<>();
         Deque<StructureNode> stack = new ArrayDeque<>();
         Deque<Integer> indents = new ArrayDeque<>();
-        for (int line : new java.util.TreeSet<>(symbolByLine.keySet())) {
+        for (int line : new TreeSet<>(symbolByLine.keySet())) {
             if (line < 0 || line >= paras) {
                 continue;
             }
@@ -811,8 +815,8 @@ final class StructureOutline {
         List<StructureNode> roots = new ArrayList<>();
         Deque<StructureNode> stack = new ArrayDeque<>();
         Deque<Integer> levels = new ArrayDeque<>();
-        for (com.editora.markdown.MarkdownOutline.Heading h : com.editora.markdown.MarkdownOutline.headings(text)) {
-            String title = com.editora.markdown.MarkdownText.plain(h.title()) // "**Bold** `x`" reads "Bold x"
+        for (MarkdownOutline.Heading h : MarkdownOutline.headings(text)) {
+            String title = MarkdownText.plain(h.title()) // "**Bold** `x`" reads "Bold x"
                     .replaceAll("\\s+", " ");
             StructureNode node =
                     new StructureNode(null, title.isBlank() ? tr("common.untitled") : title, "heading", h.line());
@@ -837,7 +841,7 @@ final class StructureOutline {
      */
     private static List<StructureNode> httpRequestNodes(String text) {
         List<StructureNode> roots = new ArrayList<>();
-        for (com.editora.http.HttpFile.Request r : com.editora.http.HttpFile.parse(text)) {
+        for (HttpFile.Request r : HttpFile.parse(text)) {
             String call = r.method() + " " + r.url();
             String label = r.name() == null || r.name().isBlank() ? call : r.name() + " — " + call;
             roots.add(new StructureNode(null, label, HTTP_REQUEST_KIND, r.startLine()));
@@ -862,7 +866,7 @@ final class StructureOutline {
         for (int i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) {
             lineStarts.add(i + 1);
         }
-        for (com.editora.index.Symbol s : com.editora.index.DeclarationScanner.scan(text, "clojure")) {
+        for (com.editora.index.Symbol s : DeclarationScanner.scan(text, "clojure")) {
             String kind = switch (s.kind()) {
                 case MODULE -> "namespace";
                 case INTERFACE -> "interface";
@@ -949,7 +953,7 @@ final class StructureOutline {
         List<StructureNode> roots = new ArrayList<>();
         Deque<StructureNode> stack = new ArrayDeque<>();
         Deque<Integer> levels = new ArrayDeque<>();
-        var outline = com.editora.typst.TypstOutline.scan(text);
+        var outline = TypstOutline.scan(text);
 
         // Headings and bindings are merged by line so the outline reads in document order, and each
         // binding nests under whichever section it is written in — a #let below "= Setup" belongs to it.
@@ -964,7 +968,7 @@ final class StructureOutline {
             // Level 0 = "not a section": it never becomes a parent and never closes one.
             entries.add(new Entry(b.line(), 0, b.name(), "let".equals(b.kind()) ? "function" : "property"));
         }
-        entries.sort(java.util.Comparator.comparingInt(Entry::line));
+        entries.sort(Comparator.comparingInt(Entry::line));
 
         for (Entry e : entries) {
             StructureNode node = new StructureNode(null, e.label(), e.kind(), e.line());
@@ -1000,7 +1004,7 @@ final class StructureOutline {
     /** {@code language}'s declarations, read by the server-free declaration scanner, as outline symbols. */
     private static List<Symbol> scannerSymbols(String text, String language) {
         List<Symbol> out = new ArrayList<>();
-        for (com.editora.index.Symbol s : com.editora.index.DeclarationScanner.scan(text, language)) {
+        for (com.editora.index.Symbol s : DeclarationScanner.scan(text, language)) {
             String kind = switch (s.kind()) {
                 case MODULE -> "namespace";
                 case INTERFACE -> "interface";

@@ -16,6 +16,7 @@ import javafx.scene.layout.Region;
 import javafx.stage.Stage;
 
 import com.editora.template.Template;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -175,15 +176,13 @@ class SettingsTemplateRemoveFxTest {
                 list.getSelectionModel().select(shared);
                 assertFalse(button(pg, tr("settings.template.remove")).isDisabled());
 
-                org.fxmisc.richtext.CodeArea body = all(pg, org.fxmisc.richtext.CodeArea.class, new ArrayList<>())
-                        .get(0);
+                CodeArea body = all(pg, CodeArea.class, new ArrayList<>()).get(0);
                 assertFalse(body.isWrapText(), "a template body is code: it scrolls, it does not re-wrap");
             });
             FxTestSupport.drainFx(); // let the shown page lay out at its real size
             FxTestSupport.runOnFx(() -> {
                 SettingsWindow w = FxTestSupport.field(fx.controller, "settingsWindow");
-                org.fxmisc.richtext.CodeArea body = all(
-                                page(w, "TEMPLATES"), org.fxmisc.richtext.CodeArea.class, new ArrayList<>())
+                CodeArea body = all(page(w, "TEMPLATES"), CodeArea.class, new ArrayList<>())
                         .get(0);
                 // The headless screen clamps the window near its minimum width, the worst case for this form.
                 assertTrue(body.getWidth() >= 300, "body editor is " + body.getWidth() + "px wide");

@@ -2,7 +2,10 @@ package com.editora.build;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
+import com.editora.config.ProjectSettings;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -11,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The trust prompt's content (review B10): it names what a build in the folder would run. */
+/** The trust prompt's content: it names what a build in the folder would run. */
 class BuildTrustTest {
 
     @Test
@@ -35,7 +38,7 @@ class BuildTrustTest {
         Files.writeString(root.resolve("profiles.clj"), "{}\n");
         Files.writeString(root.resolve(".lein-classpath"), "evil.jar\n");
         assertEquals(
-                java.util.List.of(
+                List.of(
                         tr("trust.item.leinScripts", "project.clj, profiles.clj"),
                         tr("trust.item.launcherOptions", ".lein-classpath")),
                 BuildTrust.describe(BuildTool.LEIN, root, null, "").items());
@@ -45,14 +48,14 @@ class BuildTrustTest {
     void aCargoFolderNamesBuildScriptsAndTheSettingsThatSwapTheCompiler(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("Cargo.toml"), "[package]\nname = \"demo\"\n");
         assertEquals(
-                java.util.List.of(tr("trust.item.cargoBuild")),
+                List.of(tr("trust.item.cargoBuild")),
                 BuildTrust.describe(BuildTool.CARGO, root, null, "").items(),
                 "a plain crate still runs its dependencies' build scripts");
         Files.createDirectories(root.resolve(".cargo"));
         Files.writeString(root.resolve(".cargo").resolve("config.toml"), "[build]\nrustc-wrapper = \"./x\"\n");
         Files.writeString(root.resolve("rust-toolchain.toml"), "[toolchain]\npath = \"./tc\"\n");
         assertEquals(
-                java.util.List.of(
+                List.of(
                         tr("trust.item.cargoBuild"),
                         tr("trust.item.cargoSettings", ".cargo/config.toml, rust-toolchain.toml")),
                 BuildTrust.describe(BuildTool.CARGO, root, null, "").items());
@@ -62,13 +65,13 @@ class BuildTrustTest {
     void anNpmFolderNamesItsScriptsAndThePackageManagerFiles(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("package.json"), "{}");
         assertEquals(
-                java.util.List.of(tr("trust.item.npmScripts")),
+                List.of(tr("trust.item.npmScripts")),
                 BuildTrust.describe(BuildTool.NPM, root, null, "").items());
         Files.writeString(root.resolve(".npmrc"), "script-shell=./sh\n");
         Files.writeString(root.resolve(".yarnrc.yml"), "yarnPath: .yarn/releases/yarn.cjs\n");
         Files.writeString(root.resolve(".pnpmfile.cjs"), "");
         assertEquals(
-                java.util.List.of(
+                List.of(
                         tr("trust.item.npmScripts"),
                         tr("trust.item.packageManagerFiles", ".npmrc, .yarnrc.yml, .pnpmfile.cjs")),
                 BuildTrust.describe(BuildTool.NPM, root, null, "").items());
@@ -77,13 +80,13 @@ class BuildTrustTest {
     @Test
     void theClojureAndScalaCliToolsSayWhatTheirFilesRun(@TempDir Path root) throws Exception {
         assertEquals(
-                java.util.List.of(tr("trust.item.bbTasks")),
+                List.of(tr("trust.item.bbTasks")),
                 BuildTrust.describe(BuildTool.BABASHKA, root, null, "").items());
         assertEquals(
-                java.util.List.of(tr("trust.item.depsAliases")),
+                List.of(tr("trust.item.depsAliases")),
                 BuildTrust.describe(BuildTool.CLOJURE, root, null, "").items());
         assertEquals(
-                java.util.List.of(tr("trust.item.scalaCli")),
+                List.of(tr("trust.item.scalaCli")),
                 BuildTrust.describe(BuildTool.SCALA_CLI, root, null, "").items());
     }
 
@@ -108,7 +111,7 @@ class BuildTrustTest {
         assertEquals(root, s.root());
         assertEquals(wrapper, s.wrapper());
         assertEquals(
-                java.util.List.of(
+                List.of(
                         tr("trust.item.wrapper", "mvnw"),
                         tr(
                                 "trust.item.plugins",
@@ -127,18 +130,18 @@ class BuildTrustTest {
     @Test
     void theOverrideItemIsTheProjectFilesCommandNotTheUsers(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("pom.xml"), "<project><artifactId>demo</artifactId></project>");
-        Path file = com.editora.config.ProjectSettings.fileFor(root);
+        Path file = ProjectSettings.fileFor(root);
         Files.createDirectories(file.getParent());
         Files.writeString(file, "{\"buildCommands\": {\"maven\": \"  /opt/team/mvn  \"}}");
-        com.editora.config.ProjectSettings project = com.editora.config.ProjectSettings.load(root);
+        ProjectSettings project = ProjectSettings.load(root);
         assertEquals("/usr/bin/mvn", project.buildCommand("maven", "/usr/bin/mvn", false), "untrusted: not applied");
 
         BuildTrust.Summary s = BuildTrust.describe(BuildTool.MAVEN, root, null, project.ownBuildCommand("maven"));
 
         assertEquals("/opt/team/mvn", s.projectOverride());
-        assertEquals(java.util.List.of(tr("trust.item.projectOverride", "/opt/team/mvn", "mvn")), s.items());
+        assertEquals(List.of(tr("trust.item.projectOverride", "/opt/team/mvn", "mvn")), s.items());
         assertEquals("", project.ownBuildCommand("gradle"), "a tool the file leaves alone has none");
-        assertEquals("", new com.editora.config.ProjectSettings().ownBuildCommand("maven"), "nor does a missing file");
+        assertEquals("", new ProjectSettings().ownBuildCommand("maven"), "nor does a missing file");
     }
 
     @Test
@@ -151,18 +154,18 @@ class BuildTrustTest {
                 root.resolve("pom.xml"),
                 "<project><artifactId>demo</artifactId><build><plugins>" + plugins + "</plugins></build></project>");
         BuildTrust.Summary capped = BuildTrust.describe(BuildTool.MAVEN, root, null, "");
-        java.util.List<String> first = new java.util.ArrayList<>();
+        List<String> first = new ArrayList<>();
         for (int i = 0; i < BuildTrust.MAX_LISTED_PLUGINS; i++) {
             first.add("org.apache.maven.plugins:p" + i);
         }
         assertEquals(
-                java.util.List.of(tr("trust.item.pluginsMore", String.join(", ", first), 3)),
+                List.of(tr("trust.item.pluginsMore", String.join(", ", first), 3)),
                 capped.items(),
                 "the first few, then how many more");
 
         Files.writeString(root.resolve("pom.xml"), "<project><artifactId>x");
         assertEquals(
-                java.util.List.of(tr("trust.item.pomUnreadable")),
+                List.of(tr("trust.item.pomUnreadable")),
                 BuildTrust.describe(BuildTool.MAVEN, root, null, null).items());
     }
 
@@ -170,7 +173,7 @@ class BuildTrustTest {
     void aPomWithNoPluginsStillNamesTheBuildFile(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("pom.xml"), "<project><artifactId>demo</artifactId></project>");
         assertEquals(
-                java.util.List.of(tr("trust.item.buildFile", "pom.xml")),
+                List.of(tr("trust.item.buildFile", "pom.xml")),
                 BuildTrust.describe(BuildTool.MAVEN, root, null, "").items());
     }
 
@@ -181,7 +184,7 @@ class BuildTrustTest {
         Files.createDirectories(root.resolve("buildSrc"));
         BuildTrust.Summary s = BuildTrust.describe(BuildTool.GRADLE, root, root.resolve("gradlew"), "");
         assertEquals(
-                java.util.List.of(
+                List.of(
                         tr("trust.item.wrapper", "gradlew"),
                         tr("trust.item.gradleScripts", "build.gradle.kts, settings.gradle.kts, buildSrc/")),
                 s.items());
@@ -195,7 +198,7 @@ class BuildTrustTest {
         Files.writeString(root.resolve(".mill-jvm-opts"), "-javaagent:evil.jar\n");
         BuildTrust.Summary s = BuildTrust.describe(BuildTool.MILL, root, root.resolve("mill"), "");
         assertEquals(
-                java.util.List.of(
+                List.of(
                         tr("trust.item.wrapper", "mill"),
                         tr("trust.item.millScripts", "build.mill, build.sc, mill-build/"),
                         tr("trust.item.launcherOptions", ".mill-jvm-opts")),
@@ -206,7 +209,7 @@ class BuildTrustTest {
     void aMillFolderOnThePathMillStillNamesItsBuildScript(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("build.mill.yaml"), "");
         assertEquals(
-                java.util.List.of(tr("trust.item.millScripts", "build.mill.yaml")),
+                List.of(tr("trust.item.millScripts", "build.mill.yaml")),
                 BuildTrust.describe(BuildTool.MILL, root, null, "").items());
     }
 
@@ -218,7 +221,7 @@ class BuildTrustTest {
         Files.writeString(root.resolve(".jvmopts"), "");
         Files.writeString(root.resolve(".sbtopts"), "");
         assertEquals(
-                java.util.List.of(
+                List.of(
                         tr("trust.item.sbtScripts", "build.sbt, project/"),
                         tr("trust.item.launcherOptions", ".jvmopts, .sbtopts"),
                         tr("trust.item.projectOverride", "/opt/sbt/bin/sbt", "sbt")),

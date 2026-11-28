@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import javafx.event.Event;
@@ -73,7 +74,7 @@ class NodePerItemCapsFxTest {
                         new DapModels.StackFrameInfo(++ids[0], "t" + t + "f" + f, app, f, 0, null, "", null, null));
             }
             List<DapModels.StackFrameInfo> topFirst = new ArrayList<>(outermostFirst);
-            java.util.Collections.reverse(topFirst);
+            Collections.reverse(topFirst);
             threads.add(new DapModels.ThreadStack(
                     new DapModels.ThreadStatus(t + 1, "thread-" + t, true, "", t == 0), topFirst));
         }

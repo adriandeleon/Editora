@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Why a format request delivered no edits although it was sent: the server did not answer in time, it went away
  * (a restart or a crash took the request with it), or it answered with an error. Before, each of these read as
- * "Already formatted" (HTML review A5).
+ * "Already formatted".
  */
 public record FormatFailure(Kind kind, @Nullable String detail) {
 

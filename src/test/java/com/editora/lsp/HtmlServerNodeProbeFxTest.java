@@ -2,6 +2,7 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -10,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import javafx.application.Platform;
 
 import com.editora.editops.HtmlLinks;
+import com.editora.testkit.Await;
 import com.editora.text.ColorSwatch;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.BeforeAll;
@@ -23,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Opt-in probe against the real vscode-html-language-server (HTML review B6, D5, D9): the markup check joins the
+ * Opt-in probe against the real vscode-html-language-server: the markup check joins the
  * server's pulled diagnostics, the server's document link for {@code about.html#team} comes back split into the
  * file and its fragment (the server sends {@code about.html%23team}), and its colour provider answers with the
  * swatch for {@code red}.
@@ -74,8 +76,7 @@ class HtmlServerNodeProbeFxTest {
         try {
             manager.configure(true, Map.of());
             Platform.runLater(() -> manager.openDocument(file, root, "html", text));
-            com.editora.testkit.Await.holdsWithin(
-                    () -> manager.supportsDocumentColor(file), java.time.Duration.ofSeconds(60));
+            Await.holdsWithin(() -> manager.supportsDocumentColor(file), Duration.ofSeconds(60));
             assertTrue(manager.supportsDocumentColor(file), "the HTML server did not get ready:\n" + status);
 
             manager.pullDiagnostics(file);

@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -16,10 +17,12 @@ import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.stage.Window;
 
+import com.editora.Os;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
 import com.editora.editor.EditorBuffer;
 import com.editora.io.AtomicFileWrite;
+import com.editora.process.ElevatedSave;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -224,8 +227,7 @@ class SaveGuardsFxTest {
     @Test
     void theElevatedSaveChecksForAnExternalChangeFirst(@TempDir Path dir) throws Exception {
         Assumptions.assumeTrue(
-                com.editora.process.ElevatedSave.supportedOnOs(com.editora.Os.current()),
-                "elevated save is not offered on this platform");
+                ElevatedSave.supportedOnOs(Os.current()), "elevated save is not offered on this platform");
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             Path file = Files.writeString(dir.resolve("hosts"), "A");
@@ -296,7 +298,7 @@ class SaveGuardsFxTest {
             addBuffer(fx, buffer);
             return buffer;
         });
-        java.util.Set<EditorBuffer> pending = FxTestSupport.field(workflows(fx), "verifyingExternalChange");
+        Set<EditorBuffer> pending = FxTestSupport.field(workflows(fx), "verifyingExternalChange");
         awaitOnFx(async, "the tab-switch check to settle", pending::isEmpty);
         return opened;
     }

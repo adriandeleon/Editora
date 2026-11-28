@@ -1,5 +1,7 @@
 package com.editora.terminal;
 
+import java.io.Closeable;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -95,11 +97,11 @@ public final class LocalPtyConnector extends ProcessTtyConnector implements Term
      * after the grace period is killed.
      */
     private void hangUp() {
-        for (java.io.Closeable stream : List.<java.io.Closeable>of(
-                process.getOutputStream(), process.getInputStream(), process.getErrorStream())) {
+        for (Closeable stream :
+                List.<Closeable>of(process.getOutputStream(), process.getInputStream(), process.getErrorStream())) {
             try {
                 stream.close();
-            } catch (java.io.IOException | RuntimeException alreadyClosed) {
+            } catch (IOException | RuntimeException alreadyClosed) {
                 // nothing left to hang up
             }
         }

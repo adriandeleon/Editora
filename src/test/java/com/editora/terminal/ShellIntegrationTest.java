@@ -1,14 +1,18 @@
 package com.editora.terminal;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import com.editora.process.TargetCache;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -100,17 +104,17 @@ class ShellIntegrationTest {
     @Test
     void aLocalTabTakesFolderReportsOnlyFromThisMachine() {
         assertEquals("box", ShellIntegration.parseCwdUrl("file://box/home").host());
-        org.junit.jupiter.api.Assertions.assertTrue(ShellIntegration.isThisMachine(""));
-        org.junit.jupiter.api.Assertions.assertTrue(ShellIntegration.isThisMachine("localhost"));
-        org.junit.jupiter.api.Assertions.assertFalse(ShellIntegration.isThisMachine("some-other-host.example"));
+        Assertions.assertTrue(ShellIntegration.isThisMachine(""));
+        Assertions.assertTrue(ShellIntegration.isThisMachine("localhost"));
+        Assertions.assertFalse(ShellIntegration.isThisMachine("some-other-host.example"));
     }
 
     @Test
     void aCwdReportWithoutAPathIsNotOne() {
-        org.junit.jupiter.api.Assertions.assertNull(ShellIntegration.parseCwdUrl("file://hostonly"));
-        org.junit.jupiter.api.Assertions.assertNull(ShellIntegration.parseCwdUrl("file:relative/dir"));
-        org.junit.jupiter.api.Assertions.assertNull(ShellIntegration.parseCwdUrl("  "));
-        org.junit.jupiter.api.Assertions.assertNull(ShellIntegration.parseCwdUrl("http://box/home"));
+        Assertions.assertNull(ShellIntegration.parseCwdUrl("file://hostonly"));
+        Assertions.assertNull(ShellIntegration.parseCwdUrl("file:relative/dir"));
+        Assertions.assertNull(ShellIntegration.parseCwdUrl("  "));
+        Assertions.assertNull(ShellIntegration.parseCwdUrl("http://box/home"));
         assertEquals(new ShellIntegration.CwdReport("", "/tmp"), ShellIntegration.parseCwdUrl("file:/tmp"));
         assertEquals("/srv", ShellIntegration.pathOfCwdUrl("  /srv  "));
     }
@@ -127,17 +131,16 @@ class ShellIntegrationTest {
 
     @Test
     void thisMachinesOwnNameLongOrShortIsThisMachine() throws Exception {
-        org.junit.jupiter.api.Assertions.assertTrue(ShellIntegration.isThisMachine(null));
+        Assertions.assertTrue(ShellIntegration.isThisMachine(null));
         String env = System.getenv("HOSTNAME");
         String own = env != null && !env.isBlank()
                 ? env.strip()
-                : java.net.InetAddress.getLocalHost().getHostName();
-        org.junit.jupiter.api.Assumptions.assumeFalse(own.isEmpty(), "this machine has no name");
+                : InetAddress.getLocalHost().getHostName();
+        Assumptions.assumeFalse(own.isEmpty(), "this machine has no name");
         String shortOwn = own.contains(".") ? own.substring(0, own.indexOf('.')) : own;
-        org.junit.jupiter.api.Assertions.assertTrue(ShellIntegration.isThisMachine(own));
-        org.junit.jupiter.api.Assertions.assertTrue(
-                ShellIntegration.isThisMachine(own.toUpperCase(java.util.Locale.ROOT)));
-        org.junit.jupiter.api.Assertions.assertTrue(ShellIntegration.isThisMachine(shortOwn + ".elsewhere.example"));
-        org.junit.jupiter.api.Assertions.assertFalse(ShellIntegration.isThisMachine("not-" + shortOwn));
+        Assertions.assertTrue(ShellIntegration.isThisMachine(own));
+        Assertions.assertTrue(ShellIntegration.isThisMachine(own.toUpperCase(Locale.ROOT)));
+        Assertions.assertTrue(ShellIntegration.isThisMachine(shortOwn + ".elsewhere.example"));
+        Assertions.assertFalse(ShellIntegration.isThisMachine("not-" + shortOwn));
     }
 }

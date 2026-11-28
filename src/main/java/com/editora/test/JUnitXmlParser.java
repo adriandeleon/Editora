@@ -5,7 +5,9 @@ import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -65,7 +67,7 @@ public final class JUnitXmlParser implements TestResultParser {
      * own): a suite per test class (PHPUnit) or file (Deno), each test with the {@code file} and {@code line} the
      * runner gives. {@code dir} is where it ran, for a relative file. Empty when {@code xml} is no report.
      */
-    public static List<ParsedSuite> parseAll(String xml, java.nio.file.Path dir) {
+    public static List<ParsedSuite> parseAll(String xml, Path dir) {
         Element root;
         try {
             root = document(xml);
@@ -75,18 +77,14 @@ public final class JUnitXmlParser implements TestResultParser {
         if (root == null || !("testsuites".equals(root.getNodeName()) || "testsuite".equals(root.getNodeName()))) {
             return List.of();
         }
-        java.util.Map<String, List<ParsedTest>> byClass = new java.util.LinkedHashMap<>();
+        Map<String, List<ParsedTest>> byClass = new LinkedHashMap<>();
         collect(root, null, dir, byClass);
         List<ParsedSuite> out = new ArrayList<>();
         byClass.forEach((name, tests) -> out.add(new ParsedSuite(name, tests)));
         return out;
     }
 
-    private static void collect(
-            Element suite,
-            @Nullable String file,
-            java.nio.file.Path dir,
-            java.util.Map<String, List<ParsedTest>> byClass) {
+    private static void collect(Element suite, @Nullable String file, Path dir, Map<String, List<ParsedTest>> byClass) {
         String suiteFile = attr(suite, "file", file);
         for (Node n = suite.getFirstChild(); n != null; n = n.getNextSibling()) {
             if (n.getNodeType() != Node.ELEMENT_NODE) {
@@ -104,8 +102,7 @@ public final class JUnitXmlParser implements TestResultParser {
     }
 
     /** A runner's {@code <testcase>}: its status and failure, and where it is from its own attributes. */
-    private static ParsedTest runnerCase(
-            Element tc, String className, @Nullable String suiteFile, java.nio.file.Path dir) {
+    private static ParsedTest runnerCase(Element tc, String className, @Nullable String suiteFile, Path dir) {
         TestStatus status = TestStatus.PASSED;
         String type = null;
         String message = null;
@@ -187,7 +184,7 @@ public final class JUnitXmlParser implements TestResultParser {
         }
         // Surefire's reruns (rerunFailingTestsCount): a <flakyFailure>/<flakyError> per failed try before the
         // pass, a <rerunFailure>/<rerunError> per failed retry after the first failure. The leaf keeps the
-        // count and the traces of every try (review D16).
+        // count and the traces of every try.
         List<Element> reruns = new ArrayList<>();
         for (String tag : RERUN_TAGS) {
             reruns.addAll(childElements(tc, tag));

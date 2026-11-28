@@ -1,7 +1,9 @@
 package com.editora.run;
 
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -15,8 +17,8 @@ class DenoRunTest {
 
     private static final Path P = Path.of("/p").toAbsolutePath();
 
-    private static java.util.Optional<Path> root(String file, Path project, String... files) {
-        Set<Path> there = new java.util.HashSet<>();
+    private static Optional<Path> root(String file, Path project, String... files) {
+        Set<Path> there = new HashSet<>();
         for (String f : files) {
             there.add(P.resolve(f));
         }

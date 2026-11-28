@@ -3,13 +3,23 @@ package com.editora.editor.markdown;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.Callable;
+import javax.imageio.ImageIO;
 
+import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
@@ -83,9 +93,9 @@ class PreviewReadingOptionsFxTest {
     }
 
     /** A still click (pressed and released in place) of {@code button}. */
-    private static javafx.scene.input.MouseEvent click(MouseButton button) {
-        return new javafx.scene.input.MouseEvent(
-                javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+    private static MouseEvent click(MouseButton button) {
+        return new MouseEvent(
+                MouseEvent.MOUSE_CLICKED,
                 5,
                 5,
                 5,
@@ -106,8 +116,8 @@ class PreviewReadingOptionsFxTest {
     }
 
     /** Waits (off the FX thread) until {@code done}, checked on it, holds. */
-    private static void poll(java.util.concurrent.Callable<Boolean> done) throws Exception {
-        Await.until(EditorFx.checkOnFx(done), "the awaited state was never reached", java.time.Duration.ofSeconds(15));
+    private static void poll(Callable<Boolean> done) throws Exception {
+        Await.until(EditorFx.checkOnFx(done), "the awaited state was never reached", Duration.ofSeconds(15));
         EditorFx.drain();
     }
 
@@ -122,15 +132,10 @@ class PreviewReadingOptionsFxTest {
             GridPane table = (GridPane) EditorFx.styled(pane.node(), "md-frontmatter");
             assertNotNull(table, "front matter is shown as a table");
             assertEquals(4, table.getChildren().size(), "two rows of key and value");
-            assertEquals(
-                    "title", ((javafx.scene.control.Label) table.getChildren().get(0)).getText());
-            assertEquals(
-                    "Notes", ((javafx.scene.control.Label) table.getChildren().get(1)).getText());
-            assertEquals(
-                    "tags", ((javafx.scene.control.Label) table.getChildren().get(2)).getText());
-            assertEquals(
-                    "one\ntwo",
-                    ((javafx.scene.control.Label) table.getChildren().get(3)).getText());
+            assertEquals("title", ((Label) table.getChildren().get(0)).getText());
+            assertEquals("Notes", ((Label) table.getChildren().get(1)).getText());
+            assertEquals("tags", ((Label) table.getChildren().get(2)).getText());
+            assertEquals("one\ntwo", ((Label) table.getChildren().get(3)).getText());
             assertEquals(0, GridPane.getColumnIndex(table.getChildren().get(2)));
             assertEquals(1, GridPane.getRowIndex(table.getChildren().get(3)));
             PreviewPrefs.set(0, 0, true);
@@ -156,10 +161,10 @@ class PreviewReadingOptionsFxTest {
                         + "```js title=\"a.js\"\nlet a;\n```\n",
                 null);
         EditorFx.onFx(() -> {
-            java.util.List<String> labels = pane.preview().column().lookupAll(".md-code-lang").stream()
-                    .map(n -> ((javafx.scene.control.Label) n).getText())
+            List<String> labels = pane.preview().column().lookupAll(".md-code-lang").stream()
+                    .map(n -> ((Label) n).getText())
                     .toList();
-            assertEquals(java.util.List.of("java", "python", "js"), labels);
+            assertEquals(List.of("java", "python", "js"), labels);
             Node wrap = EditorFx.styled(pane.node(), "md-code-wrap");
             assertEquals("java", wrap.getProperties().get(MarkdownRenderer.LANGUAGE_KEY));
             assertEquals(
@@ -176,26 +181,21 @@ class PreviewReadingOptionsFxTest {
     void everyCodeBlockHasACopyButtonThatShowsOnHover() throws Exception {
         open("```java\nint x = 1;\n```\n\n```\nno language\n```\n\n    indented\n", null);
         EditorFx.onFx(() -> {
-            java.util.List<javafx.scene.control.Button> buttons =
-                    pane.preview().column().lookupAll("." + CodeCopyButton.STYLE).stream()
-                            .map(javafx.scene.control.Button.class::cast)
-                            .toList();
+            List<Button> buttons = pane.preview().column().lookupAll("." + CodeCopyButton.STYLE).stream()
+                    .map(Button.class::cast)
+                    .toList();
             assertEquals(3, buttons.size(), "fenced with and without a language, and indented");
-            javafx.scene.control.Button button = buttons.get(0);
+            Button button = buttons.get(0);
             assertFalse(button.isVisible(), "hidden until the pointer is over the block");
             assertFalse(button.isManaged(), "and takes no room beside the language then");
             assertFalse(button.isFocusTraversable());
             assertNotNull(button.getAccessibleText(), "named for a screen reader");
 
             button.fire();
-            assertEquals(
-                    "int x = 1;",
-                    javafx.scene.input.Clipboard.getSystemClipboard().getString());
+            assertEquals("int x = 1;", Clipboard.getSystemClipboard().getString());
             assertTrue(button.getStyleClass().contains(CodeCopyButton.COPIED), "a check mark says it worked");
             buttons.get(2).fire();
-            assertEquals(
-                    "indented",
-                    javafx.scene.input.Clipboard.getSystemClipboard().getString());
+            assertEquals("indented", Clipboard.getSystemClipboard().getString());
         });
         close();
     }
@@ -225,7 +225,7 @@ class PreviewReadingOptionsFxTest {
     void theInTabPreviewTakesTheFontSizeToo() throws Exception {
         Stage[] ref = new Stage[1];
         EditorBuffer[] b = new EditorBuffer[1];
-        javafx.scene.control.ScrollPane[] preview = new javafx.scene.control.ScrollPane[1];
+        ScrollPane[] preview = new ScrollPane[1];
         EditorFx.onFx(() -> {
             b[0] = new EditorBuffer();
             b[0].setLanguageOverride("markdown");
@@ -255,7 +255,7 @@ class PreviewReadingOptionsFxTest {
     @Test
     void aClickOnAPictureOpensItEnlargedAndEscClosesIt(@TempDir Path dir) throws Exception {
         BufferedImage img = new BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB);
-        javax.imageio.ImageIO.write(img, "png", dir.resolve("pic.png").toFile());
+        ImageIO.write(img, "png", dir.resolve("pic.png").toFile());
         Path file = dir.resolve("doc.md");
         Files.writeString(file, "x");
         open("Text.\n\n![a picture](pic.png)\n\n[![linked](pic.png)](https://example.com)\n", file);
@@ -263,8 +263,7 @@ class PreviewReadingOptionsFxTest {
                 && pane.preview().column().lookupAll(".md-image").stream()
                         .allMatch(n -> ((ImageView) n).getImage() != null));
         EditorFx.onFx(() -> {
-            java.util.List<Node> slots =
-                    java.util.List.copyOf(pane.preview().column().lookupAll(".md-image-slot"));
+            List<Node> slots = List.copyOf(pane.preview().column().lookupAll(".md-image-slot"));
             assertEquals(2, slots.size());
             Node plain = slots.get(0);
             assertTrue(plain.getProperties().containsKey(MarkdownRenderer.ENLARGE_KEY));
@@ -277,7 +276,7 @@ class PreviewReadingOptionsFxTest {
             assertEquals(40 * PreviewLightbox.MAX_MAGNIFICATION, box.view().getFitWidth(), 1e-6);
             assertTrue(box.popup().isShowing());
             Node backdrop = box.popup().getContent().get(0);
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     backdrop, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
             assertFalse(box.isShowing(), "Esc closes it");
             assertNull(pane.preview().lightbox());
@@ -287,15 +286,15 @@ class PreviewReadingOptionsFxTest {
             assertTrue(plain.getStyleClass().contains("md-enlargeable"));
             for (KeyCode opens : new KeyCode[] {KeyCode.ENTER, KeyCode.SPACE}) {
                 KeyEvent press = new KeyEvent(KeyEvent.KEY_PRESSED, "", "", opens, false, false, false, false);
-                javafx.event.Event.fireEvent(plain, press);
+                Event.fireEvent(plain, press);
                 PreviewLightbox byKey = pane.preview().lightbox();
                 assertNotNull(byKey, opens + " opens the picture enlarged");
-                javafx.event.Event.fireEvent(
+                Event.fireEvent(
                         byKey.popup().getContent().get(0),
                         new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false));
                 assertNull(pane.preview().lightbox());
             }
-            javafx.event.Event.fireEvent(
+            Event.fireEvent(
                     slots.get(1),
                     new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
             assertNull(pane.preview().lightbox(), "Enter on a linked picture is the link's");

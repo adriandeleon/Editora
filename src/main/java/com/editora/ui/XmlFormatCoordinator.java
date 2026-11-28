@@ -1,32 +1,38 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.function.BiPredicate;
 
 import javafx.application.Platform;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.format.HtmlFormatter;
+import com.editora.format.PythonFormatter;
 import com.editora.format.XmlFormatter;
+import com.editora.text.HtmlElements;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
 /**
  * Format Document on an XML file no language server formats — the XML server off, not installed, or LSP support
- * off altogether (XML review C8): Editora's own {@link XmlFormatter}, indenting with the buffer's indent unit,
+ * off altogether: Editora's own {@link XmlFormatter}, indenting with the buffer's indent unit,
  * applied as one undoable edit. A running server that formats keeps the job. An HTML file gets the same treatment
- * with {@link HtmlFormatter} (HTML review C17), unless it uses template syntax (HTML review 2 C108).
+ * with {@link HtmlFormatter}, unless it uses template syntax.
  *
  * <p>The formatting itself runs on a virtual thread: a 6 MB file took over a second, all of it on the FX thread
- * (XML review 2 C10). The result is applied on the FX thread only when the tab is still the active one and its
+ *. The result is applied on the FX thread only when the tab is still the active one and its
  * text has not changed meanwhile, and the caret goes back to the same character it was on rather than to the end
  * of the reformatted text (C4).
  *
- * <p>One format at a time (XML/pom review 3, C29): a second Format Document while one runs says so, where it used to
+ * <p>One format at a time: a second Format Document while one runs says so, where it used to
  * start another that then reported the first one's edit as "the file changed". And in large-file mode, which has no
  * undo and redraws slowly, a format that more than doubles the line count (60,000 lines into 480,000) asks first.
  *
- * <p>One format at a time <em>per file</em> (XML/pom review 4, C35): switching tabs mid-format no longer discards it
+ * <p>One format at a time <em>per file</em>: switching tabs mid-format no longer discards it
  * as "the file changed" — the result goes into its own tab when that text is unchanged, and Format Document in
  * another tab runs at once instead of "Already formatting".
  */
@@ -35,17 +41,16 @@ final class XmlFormatCoordinator {
     private final PythonFormatCoordinator.Host host;
 
     /** The buffers being formatted off the FX thread (FX thread only). */
-    private final java.util.Set<EditorBuffer> running =
-            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final Set<EditorBuffer> running = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** Asks whether to format a large-file buffer from {@code lines[0]} lines into {@code lines[1]}; a test seam. */
-    private java.util.function.BiPredicate<EditorBuffer, long[]> askGrowth = XmlFormatCoordinator::askGrowth;
+    private BiPredicate<EditorBuffer, long[]> askGrowth = XmlFormatCoordinator::askGrowth;
 
     XmlFormatCoordinator(PythonFormatCoordinator.Host host) {
         this.host = host;
     }
 
-    void setAskGrowthForTest(java.util.function.BiPredicate<EditorBuffer, long[]> ask) {
+    void setAskGrowthForTest(BiPredicate<EditorBuffer, long[]> ask) {
         this.askGrowth = ask;
     }
 
@@ -56,11 +61,9 @@ final class XmlFormatCoordinator {
             return false;
         }
         boolean html = "html".equals(buffer.getLanguage());
-        if (html
-                && com.editora.text.HtmlElements.hasTemplateSyntax(
-                        buffer.getArea().getText())) {
+        if (html && HtmlElements.hasTemplateSyntax(buffer.getArea().getText())) {
             // A Django, Jinja or Hugo page: reflowing would split {# #} comments and nest {% if %} branches (C108).
-            // The HTML server's js-beautify does the same, so it is not asked either (HTML review 3 C206).
+            // The HTML server's js-beautify does the same, so it is not asked either.
             host.setError(tr("status.html.formatTemplate"));
             return true;
         }
@@ -112,7 +115,7 @@ final class XmlFormatCoordinator {
             host.setError(tr(html ? "status.html.formatOpenConstruct" : "status.xml.formatNotWellFormed"));
             return;
         }
-        int[] span = com.editora.format.PythonFormatter.changedSpan(before, after);
+        int[] span = PythonFormatter.changedSpan(before, after);
         if (span == null) {
             host.setStatus(tr("status.lsp.formatNoChange"));
             return;

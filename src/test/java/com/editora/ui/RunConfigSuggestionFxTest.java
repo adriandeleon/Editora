@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import com.editora.config.RunConfiguration;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -53,13 +54,12 @@ class RunConfigSuggestionFxTest {
     /** The suggestion for the active file, once the look the first ask started has landed (off FX, PERF-01). */
     private String suggestion() throws Exception {
         FxTestSupport.runOnFx(() -> FxTestSupport.call(fx.controller, "suggestedMainClass", new Class[] {}));
-        java.nio.file.Path active = FxTestSupport.callOnFx(() -> {
+        Path active = FxTestSupport.callOnFx(() -> {
             EditorBuffer b = fx.controller.activeBuffer();
             return b == null ? null : b.getPath();
         });
         if (active != null && active.toString().endsWith(".java")) {
-            com.editora.ui.SettingsRig.awaitFx(
-                    "the suggestion", () -> fx.controller.mainClassSuggestions.knows(active));
+            SettingsRig.awaitFx("the suggestion", () -> fx.controller.mainClassSuggestions.knows(active));
         }
         return FxTestSupport.callOnFx(
                 () -> (String) FxTestSupport.call(fx.controller, "suggestedMainClass", new Class[] {}));
@@ -95,14 +95,14 @@ class RunConfigSuggestionFxTest {
         assertNull(suggestion());
     }
 
-    private com.editora.config.RunConfiguration blank() throws Exception {
-        return FxTestSupport.callOnFx(() -> (com.editora.config.RunConfiguration)
-                FxTestSupport.call(fx.controller, "suggestedBlankConfiguration", new Class[] {}));
+    private RunConfiguration blank() throws Exception {
+        return FxTestSupport.callOnFx(() ->
+                (RunConfiguration) FxTestSupport.call(fx.controller, "suggestedBlankConfiguration", new Class[] {}));
     }
 
-    private com.editora.config.RunConfiguration script() throws Exception {
-        return FxTestSupport.callOnFx(() -> (com.editora.config.RunConfiguration)
-                FxTestSupport.call(fx.controller, "suggestedScriptConfiguration", new Class[] {}));
+    private RunConfiguration script() throws Exception {
+        return FxTestSupport.callOnFx(() ->
+                (RunConfiguration) FxTestSupport.call(fx.controller, "suggestedScriptConfiguration", new Class[] {}));
     }
 
     /** Add's Type follows the active file even when the file is not the thing to launch: a makefile is make's. */

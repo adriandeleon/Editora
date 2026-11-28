@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
-/** What the editor's problem counter counts (Python review 2, C104). */
+/** What the editor's problem counter counts. */
 class ProblemCounterTallyTest {
 
     private static LspDiagnostic diag(Severity severity, boolean unnecessary, boolean deprecated) {

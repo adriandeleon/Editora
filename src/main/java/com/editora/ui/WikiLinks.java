@@ -1,10 +1,19 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+import javafx.application.Platform;
 
 import com.editora.markdown.WikiTargets;
+import com.editora.perf.BlockingSites;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -105,8 +114,8 @@ final class WikiLinks {
     /** A folder's files as last listed, and when (System.nanoTime). */
     private record Listed(List<Path> files, long at) {}
 
-    private static final java.util.Map<Path, Listed> LISTED = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Set<Path> LISTING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Map<Path, Listed> LISTED = new ConcurrentHashMap<>();
+    private static final Set<Path> LISTING = ConcurrentHashMap.newKeySet();
     private static final long LISTED_FRESH_NANOS = 3_000_000_000L;
 
     /**
@@ -117,7 +126,7 @@ final class WikiLinks {
     private static @Nullable List<Path> filesIn(Path folder) {
         boolean fx;
         try {
-            fx = javafx.application.Platform.isFxApplicationThread();
+            fx = Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             fx = false;
         }
@@ -138,11 +147,11 @@ final class WikiLinks {
     }
 
     private static @Nullable List<Path> listNow(Path folder) {
-        com.editora.perf.BlockingSites.enter("WikiLinks.inFolder");
+        BlockingSites.enter("WikiLinks.inFolder");
         // Names compare without case, so the folder is listed rather than probed — a bounded look, and only
         // until the project's index answers instead.
-        List<Path> here = new java.util.ArrayList<>();
-        try (java.nio.file.DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
+        List<Path> here = new ArrayList<>();
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
             int seen = 0;
             for (Path entry : entries) {
                 if (++seen > MAX_FOLDER_ENTRIES) {
@@ -152,7 +161,7 @@ final class WikiLinks {
                     here.add(entry);
                 }
             }
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         }
         if (LISTED.size() >= 256) {

@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * Where common standard-library names come from, for "Import Path from pathlib" on a name Pyright reports as not
  * defined. Pyright offers an import only from modules already in the file's import graph (it has no index of the
  * standard library, which is Pylance's), so its completion had nothing for {@code Path} in a file that never imported
- * {@code pathlib} (Python review 2 E102). The list is short on purpose: names a Python programmer types every day,
+ * {@code pathlib}. The list is short on purpose: names a Python programmer types every day,
  * each with the one module it is usually imported from.
  */
 final class PythonStdlibNames {

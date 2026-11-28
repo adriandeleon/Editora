@@ -1,6 +1,7 @@
 package com.editora.http;
 
 import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,7 +15,9 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
@@ -50,8 +53,7 @@ public final class Multipart {
 
     /** True for a multipart content type (so the executor builds the body via {@link #build}). */
     public static boolean isMultipart(String contentType) {
-        return contentType != null
-                && contentType.toLowerCase(java.util.Locale.ROOT).contains("multipart/");
+        return contentType != null && contentType.toLowerCase(Locale.ROOT).contains("multipart/");
     }
 
     /** Extracts the {@code boundary=…} token from a multipart Content-Type, or {@code ""} if absent. */
@@ -59,7 +61,7 @@ public final class Multipart {
         if (contentType == null) {
             return "";
         }
-        int b = contentType.toLowerCase(java.util.Locale.ROOT).indexOf("boundary=");
+        int b = contentType.toLowerCase(Locale.ROOT).indexOf("boundary=");
         if (b < 0) {
             return "";
         }
@@ -155,9 +157,9 @@ public final class Multipart {
      * part as the file itself, read only while the body is sent. A large upload is therefore never held in
      * memory, and {@link #length()} — the sum of the pieces — keeps the request's {@code Content-Length} known.
      */
-    public static final class Body implements java.io.Closeable {
+    public static final class Body implements Closeable {
         private final List<Object> pieces; // byte[] or Path, in wire order
-        private final List<FileBodyPublisher> filePublishers = new java.util.concurrent.CopyOnWriteArrayList<>();
+        private final List<FileBodyPublisher> filePublishers = new CopyOnWriteArrayList<>();
         private final long length;
         private final List<Resolved> parts;
 

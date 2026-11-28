@@ -2,6 +2,8 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -15,6 +17,7 @@ import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
 import com.editora.process.ExecTargets;
+import com.editora.testkit.Await;
 import com.editora.vfs.EmbeddedSftpFixture;
 import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.junit.jupiter.api.AfterEach;
@@ -54,7 +57,7 @@ class RemoteJavaDebugFxTest {
     private List<FakeLanguageServer> fakes;
     private final List<String> errors = new CopyOnWriteArrayList<>();
     private final List<List<DapModels.StackFrameInfo>> stops = new CopyOnWriteArrayList<>();
-    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new java.util.HashMap<>();
+    private final Map<String, Function<ExecuteCommandParams, Object>> replies = new HashMap<>();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -159,7 +162,7 @@ class RemoteJavaDebugFxTest {
         session.framePath = hostFile;
         session.frameLine = 4;
         session.stop(1, "breakpoint");
-        com.editora.testkit.Await.holdsWithin(() -> !stops.isEmpty(), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> !stops.isEmpty(), Duration.ofSeconds(10));
         assertEquals(file, stops.get(0).get(0).file(), "the frame is the remote file");
     }
 
@@ -200,7 +203,7 @@ class RemoteJavaDebugFxTest {
 
     /**
      * A saved configuration on a remote host runs on the host's configured JDK, as Run runs it — Debug used
-     * whatever jdtls resolved there (review D9).
+     * whatever jdtls resolved there.
      */
     @Test
     void aConfigurationOnAHostRunsOnTheHostsConfiguredJdk() throws Exception {

@@ -1,10 +1,12 @@
 package com.editora.editor.lsp;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 import javafx.geometry.Bounds;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -17,6 +19,7 @@ import javafx.stage.Popup;
 import javafx.stage.Window;
 
 import com.editora.editor.UiZoom;
+import com.editora.editor.completion.CaretPopupPlacement;
 import com.editora.editor.completion.CompletionPopup;
 
 /**
@@ -45,7 +48,7 @@ public final class CodeActionPopup {
 
     private final Popup popup = new Popup();
     private final ListView<CodeAction> list = new ListView<>();
-    /** What was typed while the list is open; it narrows the list to titles containing it (Java review E6). */
+    /** What was typed while the list is open; it narrows the list to titles containing it. */
     private final Label filterLabel = new Label();
 
     private Consumer<CodeAction> onAccept = a -> {};
@@ -86,9 +89,7 @@ public final class CodeActionPopup {
 
     /** Whether a click's target lies inside a non-empty action row. */
     public static boolean onRow(Object target) {
-        for (javafx.scene.Node n = target instanceof javafx.scene.Node node ? node : null;
-                n != null;
-                n = n.getParent()) {
+        for (Node n = target instanceof Node node ? node : null; n != null; n = n.getParent()) {
             if (n instanceof ListCell<?> cell) {
                 return !cell.isEmpty();
             }
@@ -172,10 +173,10 @@ public final class CodeActionPopup {
         if (filter == null || filter.isEmpty()) {
             return actions;
         }
-        String f = filter.toLowerCase(java.util.Locale.ROOT);
+        String f = filter.toLowerCase(Locale.ROOT);
         return actions.stream()
-                .filter(a -> a.title() != null
-                        && a.title().toLowerCase(java.util.Locale.ROOT).contains(f))
+                .filter(a ->
+                        a.title() != null && a.title().toLowerCase(Locale.ROOT).contains(f))
                 .toList();
     }
 
@@ -226,9 +227,9 @@ public final class CodeActionPopup {
         list.setMaxWidth(w);
 
         double x = caretScreen.getMinX();
-        // Above the caret line when the list doesn't fit below it (Java review A8).
-        double y = com.editora.editor.completion.CaretPopupPlacement.top(
-                caretScreen, ((VBox) popup.getContent().get(0)).prefHeight(-1));
+        // Above the caret line when the list doesn't fit below it.
+        double y =
+                CaretPopupPlacement.top(caretScreen, ((VBox) popup.getContent().get(0)).prefHeight(-1));
         if (popup.isShowing()) {
             popup.setAnchorX(x);
             popup.setAnchorY(y);

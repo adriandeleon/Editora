@@ -1,7 +1,9 @@
 package com.editora.structured;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -79,7 +81,7 @@ public final class OpenApiParser {
                 String method = oe.getKey();
                 JsonNode op = oe.getValue();
                 if (METHODS.contains(StructuredParser.lower(method)) && op.isObject()) {
-                    ops.add(operation(method.toUpperCase(java.util.Locale.ROOT), op));
+                    ops.add(operation(method.toUpperCase(Locale.ROOT), op));
                 }
             });
             out.add(new OpenApiModel.PathItem(pe.getKey(), ops));
@@ -151,7 +153,7 @@ public final class OpenApiParser {
         if (required == null || !required.isArray()) {
             return Set.of();
         }
-        java.util.HashSet<String> set = new java.util.HashSet<>();
+        HashSet<String> set = new HashSet<>();
         for (JsonNode r : required) {
             set.add(r.asText());
         }

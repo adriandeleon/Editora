@@ -2,14 +2,20 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import org.eclipse.lsp4j.ExecuteCommandOptions;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.junit.jupiter.api.AfterEach;
@@ -72,7 +78,7 @@ class LspPasteEventFxTest {
         return fakes.get(0);
     }
 
-    private boolean paste(java.util.function.BooleanSupplier stillValid) throws Exception {
+    private boolean paste(BooleanSupplier stillValid) throws Exception {
         var result = new AtomicReference<Boolean>();
         var latch = new CountDownLatch(1);
         manager.handlePasteEvent(file, 4, 0, 5, 0, "List<String> xs;\n", 4, true, stillValid, applied -> {
@@ -84,7 +90,7 @@ class LspPasteEventFxTest {
     }
 
     /** The captured live-jdtls answer shape: {@code {insertText, additionalEdit}}. */
-    private static com.google.gson.JsonElement pasteAnswer(String uri) {
+    private static JsonElement pasteAnswer(String uri) {
         return JsonParser.parseString("{\"insertText\":\"List<String> xs;\\n\",\"additionalEdit\":{\"changes\":{\""
                 + uri
                 + "\":[{\"range\":{\"start\":{\"line\":0,\"character\":13},\"end\":{\"line\":2,\"character\":0}},"
@@ -105,7 +111,7 @@ class LspPasteEventFxTest {
         assertEquals(1, sent.getArguments().size(), "exactly one argument");
         Object arg = sent.getArguments().get(0);
         // THE point: a JSON *string*, not an object — an object deserializes to null server-side.
-        String json = arg instanceof com.google.gson.JsonPrimitive p ? p.getAsString() : (String) arg;
+        String json = arg instanceof JsonPrimitive p ? p.getAsString() : (String) arg;
         var parsed = JsonParser.parseString(json).getAsJsonObject();
         assertEquals(
                 file.toUri().toString(),
@@ -168,13 +174,13 @@ class LspPasteEventFxTest {
 
     /**
      * jdtls answers null when asked a few milliseconds after the paste's change: asked once more after it settles,
-     * it answers (eleventh review AM2).
+     * it answers.
      */
     @Test
     void aNullAnswerIsAskedOnceMore() throws Exception {
         FakeLanguageServer fake = open();
-        var answers = new java.util.ArrayDeque<Object>(java.util.Arrays.asList(
-                com.google.gson.JsonNull.INSTANCE, pasteAnswer(file.toUri().toString())));
+        var answers = new ArrayDeque<Object>(
+                Arrays.asList(JsonNull.INSTANCE, pasteAnswer(file.toUri().toString())));
         fake.executeCommandHandler = params -> answers.isEmpty() ? null : answers.poll();
         manager.setApplyEditHandler((edits, done) -> done.accept(true));
 

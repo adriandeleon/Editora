@@ -6,6 +6,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -15,6 +17,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Menu;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.layout.StackPane;
@@ -22,6 +25,7 @@ import javafx.stage.Stage;
 
 import com.editora.git.GitChanges;
 import com.editora.git.GitService;
+import com.editora.git.GitServiceRecentChangesTest;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -209,7 +213,7 @@ class MapBranchReviewFxTest {
             FxTestSupport.runOnFx(() -> {
                 ProjectMapChangesCard card = view.changesCard();
                 Map<Integer, int[][]> words = card.words();
-                assertEquals(java.util.Set.of(2, 3), words.keySet(), "the removed line and the added one it became");
+                assertEquals(Set.of(2, 3), words.keySet(), "the removed line and the added one it became");
                 ListView<GitChanges.Line> diff = FxTestSupport.field(card, "diff");
                 diff.applyCss();
                 diff.layout();
@@ -306,9 +310,9 @@ class MapBranchReviewFxTest {
     @Test
     void gitAnswersOffTheFxThreadAndAStoppedServiceAnswersNothing() throws Exception {
         Path repo = Files.createDirectories(temp.resolve("repo"));
-        com.editora.git.GitServiceRecentChangesTest.git(repo, null, "init", "-q", "-b", "main");
+        GitServiceRecentChangesTest.git(repo, null, "init", "-q", "-b", "main");
         Files.writeString(repo.resolve("A.txt"), "a\n");
-        com.editora.git.GitServiceRecentChangesTest.commit(repo, 1, "Ada", "start");
+        GitServiceRecentChangesTest.commit(repo, 1, "Ada", "start");
         Files.writeString(repo.resolve("A.txt"), "a\nb\n");
         GitService service = new GitService();
         try {
@@ -329,15 +333,13 @@ class MapBranchReviewFxTest {
 
     private static GitChanges.Result changes(GitService service, Path folder, GitService.ChangesBase base)
             throws Exception {
-        java.util.concurrent.CompletableFuture<GitChanges.Result> answer =
-                new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<GitChanges.Result> answer = new CompletableFuture<>();
         service.workingChanges(folder, base, answer::complete);
         return answer.get(30, TimeUnit.SECONDS);
     }
 
     private static GitService.ReviewRefs refs(GitService service, Path folder) throws Exception {
-        java.util.concurrent.CompletableFuture<GitService.ReviewRefs> answer =
-                new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<GitService.ReviewRefs> answer = new CompletableFuture<>();
         service.reviewRefs(folder, answer::complete);
         return answer.get(30, TimeUnit.SECONDS);
     }
@@ -355,7 +357,7 @@ class MapBranchReviewFxTest {
                 new GitChanges.Line(GitChanges.Kind.REMOVED, 6, 0, "z".repeat(ProjectMapChangesCard.MAX_WORD_LINE + 1)),
                 new GitChanges.Line(GitChanges.Kind.ADDED, 0, 4, "w"));
         Map<Integer, int[][]> words = ProjectMapChangesCard.wordSpans(lines);
-        assertEquals(java.util.Set.of(1, 3), words.keySet(), "a with a; b, gone and the long line have no partner");
+        assertEquals(Set.of(1, 3), words.keySet(), "a with a; b, gone and the long line have no partner");
         assertArrayEquals(new int[] {8, 9}, words.get(1)[0]);
         assertArrayEquals(new int[] {8, 10}, words.get(3)[0]);
 
@@ -392,7 +394,7 @@ class MapBranchReviewFxTest {
     }
 
     private static String againstText(ProjectMapChangesCard card) {
-        javafx.scene.control.MenuButton against = FxTestSupport.field(card, "against");
+        MenuButton against = FxTestSupport.field(card, "against");
         return against.getText();
     }
 

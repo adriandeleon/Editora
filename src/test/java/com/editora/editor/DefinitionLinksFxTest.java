@@ -19,6 +19,8 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 
+import com.editora.testkit.Await;
+import com.editora.ui.OffFxInPlace;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -38,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * answer that comes back after the mouse moved on is dropped.
  */
 @Tag("fx")
-@org.junit.jupiter.api.extension.ExtendWith(com.editora.ui.OffFxInPlace.class)
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class)
 class DefinitionLinksFxTest {
 
     private static final boolean MAC =
@@ -219,7 +221,7 @@ class DefinitionLinksFxTest {
 
     /** Waits, off the FX thread, until {@code condition} read on the FX thread holds. */
     private static void await(BooleanSupplier condition) throws InterruptedException {
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> {
                     boolean[] met = {false};
                     try {

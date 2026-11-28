@@ -21,6 +21,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Circle;
 
+import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
@@ -247,7 +248,7 @@ final class DebugDisassemblyView extends VBox {
 
     /** {@code 0x…} or decimal as a number; null when it is neither. Pure. */
     static @Nullable Long parseAddress(@Nullable String address) {
-        return com.editora.dap.DapManager.parseAddress(address);
+        return DapManager.parseAddress(address);
     }
 
     /**

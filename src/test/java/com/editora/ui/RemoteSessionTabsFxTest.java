@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 
 import javafx.scene.control.Tab;
 
@@ -56,7 +57,7 @@ class RemoteSessionTabsFxTest {
                     "class A {}\n",
                     FxTestSupport.callOnFx(() -> buffer.getArea().getText()));
             assertEquals(6, (int) FxTestSupport.callOnFx(() -> buffer.getArea().getCaretPosition()), "its caret");
-            java.util.Set<Tab> pinned = FxTestSupport.field(fx.controller, "pinned");
+            Set<Tab> pinned = FxTestSupport.field(fx.controller, "pinned");
             assertTrue(FxTestSupport.callOnFx(() -> pinned.contains(tab)), "and its pin");
             PulseChecks.holdsOnFxWithin(waiting::isEmpty, Duration.ofSeconds(5));
             assertEquals(

@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.util.List;
 import java.util.Locale;
 
+import javafx.scene.paint.Color;
+
 /**
  * The whole Project Map as an SVG document (Map explore, position 16): the column cards, every row with its
  * name as real {@code <text>} (searchable, selectable and scalable, unlike the PNG and the printed pages), and
@@ -241,7 +243,7 @@ final class ProjectMapSvg {
     }
 
     /** {@code #rrggbb} for a colour (its alpha left out). */
-    static String hex(javafx.scene.paint.Color color) {
+    static String hex(Color color) {
         return String.format(
                 Locale.ROOT,
                 "#%02x%02x%02x",

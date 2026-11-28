@@ -4,17 +4,26 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 
+import javafx.application.Platform;
+
+import com.editora.Os;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.Looked;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -286,10 +295,7 @@ public final class ProcessRunner {
      * flagged {@link Result#outTruncated()}.
      */
     public static Result runLines(
-            @Nullable Path workingDir,
-            Duration timeout,
-            List<String> command,
-            java.util.function.Predicate<String> stopAfter) {
+            @Nullable Path workingDir, Duration timeout, List<String> command, Predicate<String> stopAfter) {
         return decoded(runRaw(workingDir, timeout, command, Map.of(), null, false, false, stopAfter));
     }
 
@@ -299,7 +305,7 @@ public final class ProcessRunner {
             Duration timeout,
             List<String> command,
             Map<String, String> extraEnv,
-            java.util.function.Predicate<String> stopAfter) {
+            Predicate<String> stopAfter) {
         return decoded(runRaw(workingDir, timeout, command, extraEnv, null, false, false, stopAfter));
     }
 
@@ -391,7 +397,7 @@ public final class ProcessRunner {
         if (stdin != null) {
             Thread stdinWriter = new Thread(
                     () -> {
-                        try (java.io.OutputStream os = process.getOutputStream()) {
+                        try (OutputStream os = process.getOutputStream()) {
                             os.write(stdin);
                         } catch (IOException ignored) {
                             // child closed stdin early / exited — nothing to do
@@ -431,7 +437,7 @@ public final class ProcessRunner {
         outReader.start();
 
         try {
-            com.editora.perf.BlockingSites.enter("process wait");
+            BlockingSites.enter("process wait");
             if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
                 ProcessRegistry.killTree(process); // children first — a wrapper script's real work is a child
                 return new BytesResult(-1, outBuf.toByteArray(), TIMED_OUT, outTruncated.get(), errTruncated.get());
@@ -582,12 +588,12 @@ public final class ProcessRunner {
             warmAugmentedPathAsync();
             return provisionalPath();
         }
-        com.editora.perf.BlockingSites.enter("ProcessRunner.augmentedPath");
+        BlockingSites.enter("ProcessRunner.augmentedPath");
         LinkedHashSet<String> dirs = new LinkedHashSet<>();
         // An environment Editora was started from (`source .venv/bin/activate && editora`) leads: the login
         // shell rebuilds PATH from the profile and loses the activation, and putting that first sent every
-        // python3 lookup (Pyright's, Run's) to the system Python (review B2).
-        dirs.addAll(activatedEnvironmentBins(System.getenv(), com.editora.Os.isWindows()));
+        // python3 lookup (Pyright's, Run's) to the system Python.
+        dirs.addAll(activatedEnvironmentBins(System.getenv(), Os.isWindows()));
         addPathEntries(dirs, loginShellPath());
         addPathEntries(dirs, System.getenv("PATH"));
         for (String d : EXTRA_PATH_DIRS) {
@@ -606,8 +612,7 @@ public final class ProcessRunner {
      * FX caller gets while the real one is still being built.
      */
     static String provisionalPath() {
-        LinkedHashSet<String> dirs =
-                new LinkedHashSet<>(activatedEnvironmentBins(System.getenv(), com.editora.Os.isWindows()));
+        LinkedHashSet<String> dirs = new LinkedHashSet<>(activatedEnvironmentBins(System.getenv(), Os.isWindows()));
         addPathEntries(dirs, System.getenv("PATH"));
         dirs.addAll(EXTRA_PATH_DIRS);
         return String.join(File.pathSeparator, dirs);
@@ -622,7 +627,7 @@ public final class ProcessRunner {
             return false; // asking JavaFX would load its toolkit and native library, for nothing
         }
         try {
-            return javafx.application.Platform.isFxApplicationThread();
+            return Platform.isFxApplicationThread();
         } catch (RuntimeException | LinkageError e) {
             return false;
         }
@@ -638,8 +643,8 @@ public final class ProcessRunner {
      * The executable folders of an activated Python environment in {@code env}: {@code $VIRTUAL_ENV} then
      * {@code $CONDA_PREFIX} ({@code bin}, or on Windows {@code Scripts} plus a conda root's own folder). Pure.
      */
-    static List<String> activatedEnvironmentBins(java.util.Map<String, String> env, boolean windows) {
-        List<String> out = new java.util.ArrayList<>();
+    static List<String> activatedEnvironmentBins(Map<String, String> env, boolean windows) {
+        List<String> out = new ArrayList<>();
         for (String var : List.of("VIRTUAL_ENV", "CONDA_PREFIX")) {
             String dir = env == null ? null : env.get(var);
             if (dir == null || dir.isBlank()) {
@@ -719,7 +724,7 @@ public final class ProcessRunner {
     private static final String PATH_MARK_END = "__EDITORA_PATH_END__";
 
     private static @Nullable String queryLoginShellPath() {
-        if (com.editora.Os.isWindows()) {
+        if (Os.isWindows()) {
             return null; // Windows has no POSIX login-shell PATH convention
         }
         String shell = System.getenv("SHELL");
@@ -812,9 +817,9 @@ public final class ProcessRunner {
      * A bare name's path on the augmented PATH (the name itself when it is not there). Looked up off the FX thread by
      * a launch's plan, answered from memory on it (PERF-01, Pauta 6.2.0).
      */
-    private static final com.editora.perf.Looked<String, String> ON_PATH = new com.editora.perf.Looked<>(
+    private static final Looked<String, String> ON_PATH = new Looked<>(
             "PATH lookup",
-            exe -> resolveExecutable(List.of(exe), augmentedPath(), com.editora.Os.isWindows())
+            exe -> resolveExecutable(List.of(exe), augmentedPath(), Os.isWindows())
                     .get(0),
             null);
 
@@ -835,7 +840,7 @@ public final class ProcessRunner {
         if (exe.isEmpty() || exe.indexOf('/') >= 0 || exe.indexOf('\\') >= 0) {
             return command;
         }
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         return resolveExecutable(command, dir.toString(), windows);
     }
 
@@ -852,7 +857,7 @@ public final class ProcessRunner {
      */
     static List<String> resolveExecutable(List<String> command, String path, boolean windows) {
         String exe = command.get(0);
-        String lower = exe.toLowerCase(java.util.Locale.ROOT);
+        String lower = exe.toLowerCase(Locale.ROOT);
         boolean hasWindowsExtension = WINDOWS_EXECUTABLE_EXTENSIONS.stream().anyMatch(lower::endsWith);
         // A POSIX shell on Windows is Git Bash, never the WSL launcher in System32 (see WindowsShells).
         boolean windowsShell = windows && WindowsShells.isPosixShell(exe);
@@ -890,7 +895,7 @@ public final class ProcessRunner {
     private static boolean isRegularFile(String path) {
         try {
             return Files.isRegularFile(Path.of(path));
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return false;
         }
     }
@@ -947,8 +952,7 @@ public final class ProcessRunner {
      * The streaming counterpart of {@link #drain}: delivers stdout line by line and kills the process tree as
      * soon as {@code stopAfter} has what it wants, or the output passes the capture limit.
      */
-    private static void drainLines(
-            Process process, java.util.function.Predicate<String> stopAfter, AtomicBoolean truncated) {
+    private static void drainLines(Process process, Predicate<String> stopAfter, AtomicBoolean truncated) {
         byte[] buf = new byte[8192];
         ByteArrayOutputStream line = new ByteArrayOutputStream();
         long total = 0;

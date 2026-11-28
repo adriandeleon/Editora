@@ -13,6 +13,9 @@ import javafx.scene.input.ClipboardContent;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TabContent;
+import com.editora.perf.OffFx;
+import com.editora.process.DesktopActions;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -46,8 +49,7 @@ final class WindowTabActions {
      */
     void activateAndFocusTab(Tab tab) {
         mc.editorArea.select(tab);
-        Platform.runLater(
-                () -> TabFocus.focusTab(tab, MainController::bufferOf)); // a page tab: its page (twelfth review AL1)
+        Platform.runLater(() -> TabFocus.focusTab(tab, MainController::bufferOf)); // a page tab: its page
     }
 
     void toggleSplit(EditorBuffer.Split orientation) {
@@ -92,7 +94,7 @@ final class WindowTabActions {
         if (!mc.editorArea.focusNextGroup()) {
             mc.setStatus(tr("status.editorGroupNotSplit"));
         } else {
-            TabFocus.focus(mc.activeBuffer()); // its editor, not the tab's container (tenth review AO1)
+            TabFocus.focus(mc.activeBuffer()); // its editor, not the tab's container
         }
     }
 
@@ -133,9 +135,9 @@ final class WindowTabActions {
     /** {@code buffer.reopenClosed}: opens the file whose tab was closed last, its caret where it was. */
     void reopenClosedTab() {
         ClosedTabs.Entry entry = mc.closedTabs.pop();
-        if (entry != null && com.editora.vfs.Vfs.isLocal(entry.path())) {
+        if (entry != null && Vfs.isLocal(entry.path())) {
             // deleted since? looked at off the FX thread (PERF-01, Pauta 6.2.0); then the next one back
-            com.editora.perf.OffFx.then("reopen-look", () -> Files.exists(entry.path()), there -> {
+            OffFx.then("reopen-look", () -> Files.exists(entry.path()), there -> {
                 if (there.or(false)) {
                     reopenClosedTab(entry);
                 } else {
@@ -333,7 +335,7 @@ final class WindowTabActions {
             mc.setStatus(tr("status.reveal.remote"));
             return;
         }
-        com.editora.process.DesktopActions.reveal(
+        DesktopActions.reveal(
                 path.toAbsolutePath(),
                 isDir,
                 msg -> Platform.runLater(() -> mc.setStatus(tr("status.reveal.failed", msg))));
@@ -360,7 +362,7 @@ final class WindowTabActions {
             mc.terminalCoordinator.openAt(isDir ? abs : abs.getParent());
             return;
         }
-        com.editora.process.DesktopActions.openTerminal(
+        DesktopActions.openTerminal(
                 path.toAbsolutePath(),
                 isDir,
                 msg -> Platform.runLater(() -> mc.setStatus(tr("status.terminal.failed", msg))));
@@ -427,7 +429,7 @@ final class WindowTabActions {
         }
         mc.fileWorkflows.invalidatePendingWrite(old);
         // The name is checked and the file moved off the FX thread (PERF-01, Pauta 6.2.0); then every window follows.
-        com.editora.perf.OffFx.then("rename-file", () -> RenamedFileState.move(old, target), moved -> {
+        OffFx.then("rename-file", () -> RenamedFileState.move(old, target), moved -> {
             if (!moved.ok()) {
                 mc.setStatus(tr("status.renameFailed", moved.why()));
             } else if (!moved.or(false)) {
@@ -458,7 +460,7 @@ final class WindowTabActions {
     }
 
     private void stepBuffer(int step) {
-        int count = mc.editorArea.focusedSize(); // within the split group, as IntelliJ's (thirteenth review AK3)
+        int count = mc.editorArea.focusedSize(); // within the split group, as IntelliJ's
         if (count > 1) {
             int idx = Math.floorMod(mc.editorArea.selectedIndex() + step, count);
             mc.editorArea.select(idx);

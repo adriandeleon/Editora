@@ -3,26 +3,37 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 
+import javafx.geometry.Point2D;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
 
+import com.editora.config.ProjectMapState;
+import com.editora.i18n.Messages;
 import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
 import org.eclipse.lsp4j.CallHierarchyIncomingCall;
 import org.eclipse.lsp4j.CallHierarchyItem;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticSeverity;
+import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.Location;
+import org.eclipse.lsp4j.MarkupContent;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.SymbolKind;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
+import org.fxmisc.richtext.event.MouseOverTextEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,7 +93,7 @@ class ProjectMapLinksFxTest {
     @BeforeAll
     static void startToolkit() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.i18n.Messages.init("en");
+        Messages.init("en");
     }
 
     @BeforeEach
@@ -113,8 +124,7 @@ class ProjectMapLinksFxTest {
         manager.setOpenDocumentDiagnosticsOnly(true);
         manager.openDocument(open, root, "java", "class Open {}\n"); // an editor tab: the server runs
         FakeLanguageServer fake = fakes.getFirst();
-        fake.hoverResponse = new org.eclipse.lsp4j.Hover(
-                new org.eclipse.lsp4j.MarkupContent("markdown", "**add** — adds two numbers"));
+        fake.hoverResponse = new Hover(new MarkupContent("markdown", "**add** — adds two numbers"));
         fake.callHierarchyResponse = List.of(item("add", app, 3, 8));
         fake.incomingCallsResponse = List.of(
                 new CallHierarchyIncomingCall(item("total", caller, 3, 8), List.of(range(4, 19), range(4, 34))),
@@ -186,19 +196,17 @@ class ProjectMapLinksFxTest {
         // Gap 8: the card's problems come from the server it keeps its file lent to, and the mouse resting on a name
         // shows its documentation.
         waitFor(source::watchesProblems, "the card watches its file's problems");
-        org.eclipse.lsp4j.Diagnostic unused = new org.eclipse.lsp4j.Diagnostic(range(3, 8), "add is never used");
-        unused.setSeverity(org.eclipse.lsp4j.DiagnosticSeverity.Warning);
+        Diagnostic unused = new Diagnostic(range(3, 8), "add is never used");
+        unused.setSeverity(DiagnosticSeverity.Warning);
         LspTestHooks.publishDiagnostics(
-                manager, open, new org.eclipse.lsp4j.PublishDiagnosticsParams(LspTestHooks.uri(app), List.of(unused)));
+                manager, open, new PublishDiagnosticsParams(LspTestHooks.uri(app), List.of(unused)));
         waitFor(() -> source.cardProblems().size() == 1, "the warning marked on the card");
         int onAdd = APP.indexOf("add(");
         FxTestSupport.runOnFx(() -> {
             source.editor().moveTo(0);
             assertTrue(source.runMarkerCommand(ProjectMapPreview.NEXT_PROBLEM_COMMAND));
             assertEquals(3, source.editor().getCurrentParagraph(), "Next Problem: on add");
-            source.editor()
-                    .fireEvent(org.fxmisc.richtext.event.MouseOverTextEvent.beginAt(
-                            new javafx.geometry.Point2D(50, 50), onAdd));
+            source.editor().fireEvent(MouseOverTextEvent.beginAt(new Point2D(50, 50), onAdd));
         });
         waitFor(() -> !fake.hovers.isEmpty(), "the server asked for the name's documentation");
         assertEquals(3, fake.hovers.getFirst().getPosition().getLine());
@@ -308,14 +316,14 @@ class ProjectMapLinksFxTest {
             before[2] = set.hits.size();
             chipBefore[0] = set.chip.getText();
             source.editor().moveTo(3, 9);
-            com.editora.config.ProjectMapState state = view.bearingsState();
-            com.editora.config.ProjectMapState.Card kept = state.getCards().stream()
+            ProjectMapState state = view.bearingsState();
+            ProjectMapState.Card kept = state.getCards().stream()
                     .filter(card -> card.getPath().equals("src/App.java"))
                     .findFirst()
                     .orElseThrow();
             assertEquals(3, kept.getCaretLine());
             assertEquals(9, kept.getCaretColumn());
-            com.editora.config.ProjectMapState.Answer answer = kept.getAnswers().getFirst();
+            ProjectMapState.Answer answer = kept.getAnswers().getFirst();
             assertEquals("CALLERS", answer.getKind());
             assertEquals("NAME", answer.getVia());
             assertEquals("add", answer.getName());
@@ -323,11 +331,11 @@ class ProjectMapLinksFxTest {
             assertEquals(
                     before[0],
                     answer.getGroups().stream()
-                            .filter(com.editora.config.ProjectMapState.Group::isEdge)
+                            .filter(ProjectMapState.Group::isEdge)
                             .count());
             assertTrue(answer.getGroups().stream()
-                    .filter(com.editora.config.ProjectMapState.Group::isEdge)
-                    .allMatch(com.editora.config.ProjectMapState.Group::isOwned));
+                    .filter(ProjectMapState.Group::isEdge)
+                    .allMatch(ProjectMapState.Group::isOwned));
             assertEquals(before[2], answer.getPlaces().size());
             assertTrue(answer.getGroups().getFirst().getPath().startsWith("src/use/Use"));
             assertTrue(view.workingSets.save("Callers of add"));
@@ -365,35 +373,31 @@ class ProjectMapLinksFxTest {
         // The card asked from opening first (a restart's order can be any): its edges join the cards as they come.
         // An answer of a kind this build does not know, and a place outside the folder, are passed over.
         FxTestSupport.runOnFx(() -> {
-            com.editora.config.ProjectMapState saved =
-                    view.workingSets.forRoot().getFirst().getState();
-            com.editora.config.ProjectMapState reordered = new com.editora.config.ProjectMapState();
+            ProjectMapState saved = view.workingSets.forRoot().getFirst().getState();
+            ProjectMapState reordered = new ProjectMapState();
             reordered.setRoot(saved.getRoot());
             reordered.setExpanded(saved.getExpanded());
-            List<com.editora.config.ProjectMapState.Card> order = new java.util.ArrayList<>();
-            for (com.editora.config.ProjectMapState.Card card : saved.getCards()) {
-                com.editora.config.ProjectMapState.Card copy = card.copy();
+            List<ProjectMapState.Card> order = new ArrayList<>();
+            for (ProjectMapState.Card card : saved.getCards()) {
+                ProjectMapState.Card copy = card.copy();
                 if (copy.getPath().equals("src/App.java")) {
-                    com.editora.config.ProjectMapState.Answer unknown = new com.editora.config.ProjectMapState.Answer();
+                    ProjectMapState.Answer unknown = new ProjectMapState.Answer();
                     unknown.setKind("NOT_A_KIND");
                     unknown.setVia("SERVER");
-                    com.editora.config.ProjectMapState.Answer answer =
-                            copy.getAnswers().getFirst();
-                    com.editora.config.ProjectMapState.Group outside = new com.editora.config.ProjectMapState.Group();
+                    ProjectMapState.Answer answer = copy.getAnswers().getFirst();
+                    ProjectMapState.Group outside = new ProjectMapState.Group();
                     outside.setPath("../elsewhere/X.java");
                     outside.setFile("../elsewhere/X.java");
-                    com.editora.config.ProjectMapState.Place away = new com.editora.config.ProjectMapState.Place();
+                    ProjectMapState.Place away = new ProjectMapState.Place();
                     away.setFile("../elsewhere/X.java");
-                    com.editora.config.ProjectMapState.Answer widened = new com.editora.config.ProjectMapState.Answer();
+                    ProjectMapState.Answer widened = new ProjectMapState.Answer();
                     widened.setKind(answer.getKind());
                     widened.setVia(answer.getVia());
                     widened.setName(answer.getName());
-                    List<com.editora.config.ProjectMapState.Group> groups =
-                            new java.util.ArrayList<>(answer.getGroups());
+                    List<ProjectMapState.Group> groups = new ArrayList<>(answer.getGroups());
                     groups.add(outside);
                     widened.setGroups(groups);
-                    List<com.editora.config.ProjectMapState.Place> places =
-                            new java.util.ArrayList<>(answer.getPlaces());
+                    List<ProjectMapState.Place> places = new ArrayList<>(answer.getPlaces());
                     places.add(away);
                     widened.setPlaces(places);
                     copy.setAnswers(List.of(unknown, widened));
@@ -454,7 +458,7 @@ class ProjectMapLinksFxTest {
                 .filter(entry -> ProjectMapStructure.isSymbolPath(entry.getKey())
                         && entry.getKey().startsWith(under))
                 .map(Map.Entry::getValue)
-                .sorted(java.util.Comparator.comparing(card -> String.valueOf(card.path()) + card.range()))
+                .sorted(Comparator.comparing(card -> String.valueOf(card.path()) + card.range()))
                 .toList();
     }
 

@@ -8,7 +8,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 
 /**
- * Attaching to a test JVM that Maven forks suspended on a port Editora chose (review D1). Surefire 3 reads the
+ * Attaching to a test JVM that Maven forks suspended on a port Editora chose. Surefire 3 reads the
  * fork's stdout as its event channel and only surfaces the JDWP "Listening for transport…" banner after the
  * suspended JVM has run — never, with {@code suspend=y} — so the banner cannot tell Editora when (or where) to
  * attach. Instead the port is picked up front ({@link #freeLoopbackPort}) and polled ({@link #probe}) every

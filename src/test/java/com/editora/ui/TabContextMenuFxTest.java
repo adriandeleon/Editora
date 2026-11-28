@@ -1,17 +1,27 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 
+import javafx.event.Event;
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Tab;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.Region;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.RowReasons;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -55,7 +65,7 @@ class TabContextMenuFxTest {
                 c -> {});
         try {
             List<String> suggested = new ArrayList<>();
-            List<java.io.File> startedIn = new ArrayList<>();
+            List<File> startedIn = new ArrayList<>();
             FxTestSupport.runOnFx(() -> {
                 MainController c = fx.controller;
                 c.exports.chooseDestination = chooser -> {
@@ -120,7 +130,7 @@ class TabContextMenuFxTest {
                 c -> {});
         try (AsyncTestScope async = new AsyncTestScope()) {
             String[] names = new String[2]; // the right-clicked tab's file, the active one's
-            javafx.scene.Scene[] scene = new javafx.scene.Scene[1];
+            Scene[] scene = new Scene[1];
             FxTestSupport.runOnFx(() -> {
                 MainController c = fx.controller;
                 EditorBuffer active = (EditorBuffer) FxTestSupport.call(c, "activeBuffer", new Class<?>[] {});
@@ -154,19 +164,10 @@ class TabContextMenuFxTest {
             // The file picker is up: name the other file in it and accept.
             SaveGuardsFxTest.awaitOnFx(async, "the Compare With picker", () -> pickerField(scene[0]) != null);
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.TextField field = pickerField(scene[0]);
+                TextField field = pickerField(scene[0]);
                 field.setText(other.toString());
-                javafx.event.Event.fireEvent(
-                        field,
-                        new javafx.scene.input.KeyEvent(
-                                javafx.scene.input.KeyEvent.KEY_PRESSED,
-                                "",
-                                "",
-                                javafx.scene.input.KeyCode.ENTER,
-                                false,
-                                false,
-                                false,
-                                false));
+                Event.fireEvent(
+                        field, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
             });
             EditorArea area = FxTestSupport.field(fx.controller, "editorArea");
             SaveGuardsFxTest.awaitOnFx(async, "the diff tab", () -> diffTitle(area) != null);
@@ -182,9 +183,9 @@ class TabContextMenuFxTest {
     }
 
     /** The path field of the file picker shown over the window, or null while there is none. */
-    private static javafx.scene.control.TextField pickerField(javafx.scene.Scene scene) {
-        javafx.scene.Node card = scene.getRoot().lookup(".command-palette");
-        return card == null ? null : (javafx.scene.control.TextField) card.lookup(".text-field");
+    private static TextField pickerField(Scene scene) {
+        Node card = scene.getRoot().lookup(".command-palette");
+        return card == null ? null : (TextField) card.lookup(".text-field");
     }
 
     /** The title of the window's diff tab, or null while there is none. */
@@ -233,12 +234,10 @@ class TabContextMenuFxTest {
                     () -> onFx(() -> {
                         ProjectPanel panel = fx.controller.projectPanel();
                         ProjectMapView map = FxTestSupport.field(panel, "mapView");
-                        javafx.scene.layout.Region surface = FxTestSupport.field(map, "surface");
+                        Region surface = FxTestSupport.field(map, "surface");
                         Object selected = FxTestSupport.call(surface, "selectedPath", new Class<?>[0]);
                         // Same file, not same spelling: macOS's temp folder is /var, a link to /private/var.
-                        return panel.isMapShowing()
-                                && selected instanceof Path at
-                                && java.nio.file.Files.isSameFile(at, file);
+                        return panel.isMapShowing() && selected instanceof Path at && Files.isSameFile(at, file);
                     }),
                     Duration.ofSeconds(20));
             assertTrue(shown, "the Map window opened with the tab's file selected");
@@ -382,7 +381,7 @@ class TabContextMenuFxTest {
                 .filter(item -> tr(key).equals(item.getText()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no " + key));
-        String reason = com.editora.editor.RowReasons.reasonOf(row);
+        String reason = RowReasons.reasonOf(row);
         assertEquals(reason != null, row.isDisable(), key + " is grayed exactly when it says why");
         return reason;
     }
@@ -396,7 +395,7 @@ class TabContextMenuFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

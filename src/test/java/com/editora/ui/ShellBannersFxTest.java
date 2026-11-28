@@ -14,6 +14,7 @@ import com.editora.install.VersionFloor;
 import com.editora.process.ProcessRunner;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import static com.editora.i18n.Messages.tr;
@@ -23,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * The banners on a shell script in a real window (Bash review C8/A4/A13/A5): with language servers off the first
+ * The banners on a shell script in a real window: with language servers off the first
  * script offers to turn them on; with the server missing the banner says what Install brings (the pinned server,
  * which needs Node.js 20, and ShellCheck and shfmt); with the server there but its tools missing, a banner whose
  * Install fetches them replaces the echo line that the server's start-up status overwrote; and a missing command the
@@ -151,7 +152,7 @@ class ShellBannersFxTest {
     }
 
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS) // a sh "shellcheck"
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS) // a sh "shellcheck"
     void aServerWithoutItsToolsGetsABannerThatInstallsThem() throws Exception {
         FxTestSupport.bootToolkit();
         Path deploy = script("deploy.sh");

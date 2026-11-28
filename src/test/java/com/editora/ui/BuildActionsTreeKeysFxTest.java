@@ -18,6 +18,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.Pane;
 import javafx.stage.Stage;
 
 import com.editora.build.BuildAction;
@@ -327,7 +328,7 @@ class BuildActionsTreeKeysFxTest {
         TreeItem<Object> root = FxTestSupport.callOnFx(() -> tree().getRoot());
         assertTrue(root == null || root.getChildren().isEmpty());
 
-        javafx.scene.layout.Pane toolbar = FxTestSupport.field(panel, "toolbar");
+        Pane toolbar = FxTestSupport.field(panel, "toolbar");
         Button secondary = FxTestSupport.field(panel, "secondaryButton");
         assertEquals(
                 1,

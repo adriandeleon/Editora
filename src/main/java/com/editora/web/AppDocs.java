@@ -10,6 +10,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -53,7 +54,7 @@ public final class AppDocs {
     private static final Pattern VERSION = Pattern.compile("\"version\"\\s*:\\s*\"([^\"]+)\"");
 
     /** Opens one file of the bundled site by its path under {@link #ROOT}; replaced by tests. */
-    static volatile java.util.function.Function<String, @Nullable InputStream> files =
+    static volatile Function<String, @Nullable InputStream> files =
             path -> AppDocs.class.getResourceAsStream(ROOT + path);
 
     private static final Object LOCK = new Object();

@@ -12,11 +12,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.DialogPane;
 import javafx.stage.Window;
+import javafx.util.Duration;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.HistoryRevision;
@@ -380,8 +382,7 @@ class ProjectDeleteProtectionFxTest {
             }
         }
         if (triesLeft > 0) {
-            javafx.animation.PauseTransition later =
-                    new javafx.animation.PauseTransition(javafx.util.Duration.millis(25));
+            PauseTransition later = new PauseTransition(Duration.millis(25));
             later.setOnFinished(e -> dismissOkAlert(seen, triesLeft - 1));
             later.play();
         }

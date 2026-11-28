@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.perf.Looked;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -128,7 +129,7 @@ public final class DoctorProbes {
      * Whether a configured path is an executable file: looked at off the FX thread where a status row's check asks
      * ({@link #lookAt}), answered from memory on it (PERF-01, Pauta 6.2.0).
      */
-    private static final com.editora.perf.Looked<String, Boolean> EXECUTABLE = new com.editora.perf.Looked<>(
+    private static final Looked<String, Boolean> EXECUTABLE = new Looked<>(
             "DoctorProbes.resolvedPath",
             exe -> {
                 try {

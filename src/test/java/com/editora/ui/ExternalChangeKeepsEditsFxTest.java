@@ -4,16 +4,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
+import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -138,7 +141,7 @@ class ExternalChangeKeepsEditsFxTest {
             assertEquals(words.header(), asked.header());
             assertEquals(words.message(), asked.content());
             assertEquals(
-                    java.util.List.of(
+                    List.of(
                             new Dialogs.Answer(words.answer(0), ButtonBar.ButtonData.OTHER, false, true),
                             new Dialogs.Answer(words.cancel(), ButtonBar.ButtonData.CANCEL_CLOSE, true, false)),
                     asked.answers(),
@@ -170,7 +173,7 @@ class ExternalChangeKeepsEditsFxTest {
             Confirm.Choice clean = ExternalChangePrompt.question("hooked.txt", false);
             assertEquals(clean.message(), answers.only().content());
             assertEquals(
-                    java.util.List.of(
+                    List.of(
                             new Dialogs.Answer(clean.answer(0), ButtonBar.ButtonData.OTHER, true, false),
                             new Dialogs.Answer(clean.cancel(), ButtonBar.ButtonData.CANCEL_CLOSE, false, false)),
                     answers.only().answers());
@@ -328,7 +331,7 @@ class ExternalChangeKeepsEditsFxTest {
         return pressed;
     }
 
-    private static KeyEvent key(javafx.event.EventType<KeyEvent> type) {
+    private static KeyEvent key(EventType<KeyEvent> type) {
         return new KeyEvent(type, "", "", KeyCode.ENTER, false, false, false, false);
     }
 
@@ -340,7 +343,7 @@ class ExternalChangeKeepsEditsFxTest {
     }
 
     private static boolean settled(FileWorkflowCoordinator workflows) {
-        java.util.Set<EditorBuffer> pending = FxTestSupport.field(workflows, "verifyingExternalChange");
+        Set<EditorBuffer> pending = FxTestSupport.field(workflows, "verifyingExternalChange");
         return pending.isEmpty();
     }
 
@@ -358,7 +361,7 @@ class ExternalChangeKeepsEditsFxTest {
 
     private static String echo(FxWindowFixture fx) {
         StatusBar status = FxTestSupport.field(fx.controller, "statusBar");
-        return FxTestSupport.<javafx.scene.control.Label>field(status, "echo").getText();
+        return FxTestSupport.<Label>field(status, "echo").getText();
     }
 
     private static Tab tabOf(FxWindowFixture fx, EditorBuffer buffer) {

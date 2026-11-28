@@ -2,6 +2,7 @@ package com.editora.http;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,7 +46,7 @@ class HttpResultShapeTest {
             })
     void aMediaTypeThatIsNeverTextIsBinaryWithoutANulByte(String type) {
         assertTrue(HttpResult.looksBinary(TEXT, type), type);
-        assertTrue(HttpResult.looksBinary(TEXT, type.toUpperCase(java.util.Locale.ROOT)), "case-blind: " + type);
+        assertTrue(HttpResult.looksBinary(TEXT, type.toUpperCase(Locale.ROOT)), "case-blind: " + type);
     }
 
     @ParameterizedTest

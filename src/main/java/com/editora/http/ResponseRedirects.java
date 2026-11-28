@@ -3,6 +3,7 @@ package com.editora.http;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
+import com.editora.io.AtomicFileWrite;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -264,11 +266,11 @@ public final class ResponseRedirects {
      * a symbolic link swapped in since the containment check is replaced, never followed.
      */
     private static boolean replace(Path target, byte @Nullable [] expected, byte[] body) throws IOException {
-        if (target.getFileSystem() != java.nio.file.FileSystems.getDefault()) {
+        if (target.getFileSystem() != FileSystems.getDefault()) {
             // A remote (SFTP) folder: the shared writer knows that provider's staging and rename rules.
             return expected == null
-                    ? com.editora.io.AtomicFileWrite.writeIf(target, body, () -> true)
-                    : com.editora.io.AtomicFileWrite.replaceIfUnchanged(target, expected, body, () -> true);
+                    ? AtomicFileWrite.writeIf(target, body, () -> true)
+                    : AtomicFileWrite.replaceIfUnchanged(target, expected, body, () -> true);
         }
         Path dir = target.toAbsolutePath().getParent();
         if (dir == null) {

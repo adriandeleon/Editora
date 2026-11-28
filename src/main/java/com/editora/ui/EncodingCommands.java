@@ -14,8 +14,10 @@ import javafx.scene.control.Tab;
 
 import com.editora.config.HistoryRevision;
 import com.editora.editor.EditorBuffer;
+import com.editora.editorconfig.EditorConfig;
 import com.editora.editorconfig.EditorConfigCharset;
 import com.editora.io.TextEncodings;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -226,8 +228,8 @@ final class EncodingCommands {
     }
 
     private @Nullable String editorConfigCharsetFor(Path file) {
-        if (host.editorSettings().editorConfigEnabled() && com.editora.vfs.Vfs.isLocal(file)) {
-            return com.editora.editorconfig.EditorConfig.resolveFor(file).charset();
+        if (host.editorSettings().editorConfigEnabled() && Vfs.isLocal(file)) {
+            return EditorConfig.resolveFor(file).charset();
         }
         return null;
     }

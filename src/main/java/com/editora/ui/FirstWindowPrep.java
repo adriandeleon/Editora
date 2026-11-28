@@ -2,12 +2,25 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import com.editora.command.KeymapManager;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
+import com.editora.dap.DapManager;
+import com.editora.editor.UiZoom;
+import com.editora.editor.spell.TechnicalDictionary;
+import com.editora.install.InstallCatalog;
+import com.editora.lsp.LspManager;
+import com.editora.lsp.XmlBundledSchemas;
+import com.editora.markdown.MarkdownEmoji;
+import com.editora.mermaid.MermaidService;
+import com.editora.process.ConfiguredCommand;
+import com.editora.search.Ripgrep;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * The disk work a window's set-up would otherwise do on the FX thread, done ahead by the launch on its
@@ -50,13 +63,13 @@ public final class FirstWindowPrep {
     public static void prepareApart(Path configDir) {
         // The user's themes, before any sheet is named: a user theme saved as the active one resolves on launch.
         step("user themes", () -> Themes.loadUserThemes(configDir));
-        step("keymaps", com.editora.command.KeymapManager::parseAllBundled); // every bundled keymap, for later asks
-        step("emoji table", com.editora.markdown.MarkdownEmoji::warm);
-        step("technical dictionary", com.editora.editor.spell.TechnicalDictionary::words);
-        step("xml schemas", () -> com.editora.lsp.XmlBundledSchemas.ensure(configDir));
+        step("keymaps", KeymapManager::parseAllBundled); // every bundled keymap, for later asks
+        step("emoji table", MarkdownEmoji::warm);
+        step("technical dictionary", TechnicalDictionary::words);
+        step("xml schemas", () -> XmlBundledSchemas.ensure(configDir));
         step(
                 "loose-files root",
-                () -> com.editora.lsp.LspManager.makeLooseRoot(configDir
+                () -> LspManager.makeLooseRoot(configDir
                         .resolve(LspCoordinator.LOOSE_ROOT)
                         .toAbsolutePath()
                         .normalize()));
@@ -73,31 +86,30 @@ public final class FirstWindowPrep {
             if (theme != null) {
                 sheets.add(theme);
             }
-            com.editora.editor.UiZoom.prepare(sheets, settings.getUiZoom());
+            UiZoom.prepare(sheets, settings.getUiZoom());
         });
         // The shared lists every window shows: read once, here, rather than when the window manager is made.
         step("recent files", shared::recentFiles);
         step("search history", shared::searchHistory);
         // What the language servers, the debugger and the configured tools find on disk (their caches).
         step("server copies", () -> LspServerCommands.prepareOwnCopies(settings, configDir));
-        step("installed tools", () -> com.editora.install.InstallCatalog.lookAtInstalledTools(configDir));
-        step("java-debug", () -> com.editora.dap.DapManager.prepareLocate(settings.getJavaDebugPluginPath()));
+        step("installed tools", () -> InstallCatalog.lookAtInstalledTools(configDir));
+        step("java-debug", () -> DapManager.prepareLocate(settings.getJavaDebugPluginPath()));
         step(
                 "tool paths",
-                () -> com.editora.process.ConfiguredCommand.prepare(java.util.Arrays.asList(
+                () -> ConfiguredCommand.prepare(Arrays.asList(
                         settings.getGitPath(),
                         settings.getGhPath(),
-                        blankOr(settings.getMmdcPath(), com.editora.mermaid.MermaidService.DEFAULT_MMDC),
-                        blankOr(settings.getMaidPath(), com.editora.mermaid.MermaidService.DEFAULT_MAID),
+                        blankOr(settings.getMmdcPath(), MermaidService.DEFAULT_MMDC),
+                        blankOr(settings.getMaidPath(), MermaidService.DEFAULT_MAID),
                         settings.getDotPath(),
                         settings.getPlantumlPath(),
                         settings.getTypstPath(),
-                        blankOr(settings.getRipgrepCommand(), com.editora.search.Ripgrep.DEFAULT_COMMAND),
+                        blankOr(settings.getRipgrepCommand(), Ripgrep.DEFAULT_COMMAND),
                         settings.getContainerEngine())));
         step(
                 "command paths", // every other configured command line with a space (server and tool commands)
-                () -> com.editora.process.ConfiguredCommand.prepareAllIn(
-                        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(settings)));
+                () -> ConfiguredCommand.prepareAllIn(new ObjectMapper().valueToTree(settings)));
     }
 
     private static String blankOr(String value, String fallback) {

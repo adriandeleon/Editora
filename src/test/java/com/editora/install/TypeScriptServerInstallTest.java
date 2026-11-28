@@ -2,6 +2,7 @@ package com.editora.install;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -12,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Editora's own TypeScript server copy (JS review B101/B104): where it is, when the command uses it, and which
+ * Editora's own TypeScript server copy: where it is, when the command uses it, and which
  * TypeScript versions the server may be left on.
  */
 class TypeScriptServerInstallTest {
@@ -72,7 +73,6 @@ class TypeScriptServerInstallTest {
     @Test
     void theInstallIsPinnedAndNeverGlobal() {
         assertEquals(
-                java.util.List.of("typescript-language-server@5.3.0", "typescript@5.9.3"),
-                TypeScriptServerInstall.packages());
+                List.of("typescript-language-server@5.3.0", "typescript@5.9.3"), TypeScriptServerInstall.packages());
     }
 }

@@ -3,9 +3,12 @@ package com.editora.ui;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.editora.config.HistoryPurgeHold;
 import com.editora.config.HistoryRevision;
@@ -53,7 +56,7 @@ class HistoryCoordinatorPureTest {
     @Test
     void thePurgeStatusNamesTheRealReason() {
         assertEquals("status.history.purged", HistoryCoordinator.purgedStatusKey(HistoryPurgeHold.NONE));
-        java.util.Set<String> said = new java.util.HashSet<>();
+        Set<String> said = new HashSet<>();
         for (HistoryPurgeHold hold : HistoryPurgeHold.values()) {
             String key = HistoryCoordinator.purgedStatusKey(hold);
             String text = tr(key, 3);
@@ -79,12 +82,11 @@ class HistoryCoordinatorPureTest {
     void aRestoreKeepsTheFilesByteOrderMarkOrItsAbsence() {
         byte[] bare = "now\n".getBytes(StandardCharsets.UTF_16LE);
         assertEquals(
-                java.util.Arrays.toString("then\n".getBytes(StandardCharsets.UTF_16LE)),
-                java.util.Arrays.toString(HistoryCoordinator.restoredBytes("then\n", bare, "utf-16le")));
+                Arrays.toString("then\n".getBytes(StandardCharsets.UTF_16LE)),
+                Arrays.toString(HistoryCoordinator.restoredBytes("then\n", bare, "utf-16le")));
         byte[] marked = {(byte) 0xFF, (byte) 0xFE, 'n', 0, '\n', 0};
         byte[] restored = HistoryCoordinator.restoredBytes("t\n", marked, null);
         assertEquals(
-                java.util.Arrays.toString(new byte[] {(byte) 0xFF, (byte) 0xFE, 't', 0, '\n', 0}),
-                java.util.Arrays.toString(restored));
+                Arrays.toString(new byte[] {(byte) 0xFF, (byte) 0xFE, 't', 0, '\n', 0}), Arrays.toString(restored));
     }
 }

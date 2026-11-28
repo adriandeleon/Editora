@@ -1,6 +1,8 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import javafx.scene.control.Label;
 
@@ -109,7 +111,7 @@ class StatusWordCountFxTest {
     void theDocumentIsCountedOffTheFxThreadAndOnlyForTheVersionItWasTakenFrom() throws Exception {
         Settings settings = new Settings();
         EditorBuffer md = buffer("small.md", "one two three\n");
-        java.util.List<Runnable> held = new java.util.ArrayList<>();
+        List<Runnable> held = new ArrayList<>();
         // One FX turn for all three steps. The constructor starts a count of its own on a background thread;
         // had its result been delivered between two turns, the label would already be showing here.
         StatusBar bar = FxTestSupport.callOnFx(() -> {

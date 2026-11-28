@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 
 import com.editora.config.PathDisplay;
 import org.jspecify.annotations.Nullable;
@@ -91,7 +93,7 @@ public final class TodoGrouping {
      * with the empty-key catch-all bucket last) and rows within a group by file name then line.
      */
     private static List<Group> byKey(
-            List<Entry> entries, java.util.function.Function<Entry, String> keyOf, @Nullable Comparator<String> rank) {
+            List<Entry> entries, Function<Entry, String> keyOf, @Nullable Comparator<String> rank) {
         Map<String, List<Entry>> byKey = new LinkedHashMap<>();
         for (Entry e : entries) {
             byKey.computeIfAbsent(keyOf.apply(e), k -> new ArrayList<>()).add(e);
@@ -99,7 +101,7 @@ public final class TodoGrouping {
         Comparator<String> order = rank != null
                 ? rank
                 : Comparator.comparingInt((String k) -> k.isEmpty() ? 1 : 0)
-                        .thenComparing(k -> k.toLowerCase(java.util.Locale.ROOT));
+                        .thenComparing(k -> k.toLowerCase(Locale.ROOT));
         List<Map.Entry<String, List<Entry>>> keyed = new ArrayList<>(byKey.entrySet());
         keyed.sort(Map.Entry.comparingByKey(order));
         List<Group> groups = new ArrayList<>();
@@ -147,6 +149,6 @@ public final class TodoGrouping {
                     int i = KEYWORD_ORDER.indexOf(k);
                     return i < 0 ? KEYWORD_ORDER.size() : i;
                 })
-                .thenComparing(k -> k.toLowerCase(java.util.Locale.ROOT));
+                .thenComparing(k -> k.toLowerCase(Locale.ROOT));
     }
 }

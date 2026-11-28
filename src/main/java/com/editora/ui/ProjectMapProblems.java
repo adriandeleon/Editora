@@ -12,7 +12,7 @@ import com.editora.text.LspDiagnostic;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The problems the Project Map marks (Map code browser round 2): the errors and warnings the editor's Problems window
+ * The problems the Project Map marks: the errors and warnings the editor's Problems window
  * holds, counted per file and added up into every folder above it, below the Map's folder; and the problems one after
  * another, file by file and line by line, for Next and Previous Problem on the Map. Pure and immutable.
  */

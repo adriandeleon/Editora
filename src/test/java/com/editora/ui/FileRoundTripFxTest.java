@@ -1,17 +1,21 @@
 package com.editora.ui;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HexFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.stream.Stream;
+import java.util.zip.GZIPOutputStream;
 
 import javafx.scene.control.Label;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.editorconfig.EditorConfig;
 import com.editora.logviewer.LogLevel;
+import com.editora.logviewer.LogQuery;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -254,7 +258,7 @@ class FileRoundTripFxTest {
             EditorBuffer buffer = load(fx, file);
 
             boolean editableBefore = FxTestSupport.callOnFx(buffer::isEditable);
-            FxTestSupport.runOnFx(() -> buffer.applyLogFilter(LogLevel.ERROR, com.editora.logviewer.LogQuery.NONE));
+            FxTestSupport.runOnFx(() -> buffer.applyLogFilter(LogLevel.ERROR, LogQuery.NONE));
             assertEquals(
                     "2026-01-01 ERROR failed",
                     FxTestSupport.callOnFx(buffer::getVisibleContent).strip());
@@ -269,7 +273,7 @@ class FileRoundTripFxTest {
             assertFalse(FxTestSupport.callOnFx(buffer::isDirty), "followed text comes from the file itself");
             assertEquals(log + "2026-01-01 DEBUG ignored\n", FxTestSupport.callOnFx(buffer::getContent));
 
-            FxTestSupport.runOnFx(() -> buffer.applyLogFilter(null, com.editora.logviewer.LogQuery.NONE));
+            FxTestSupport.runOnFx(() -> buffer.applyLogFilter(null, LogQuery.NONE));
             assertEquals(log + "2026-01-01 DEBUG ignored\n", FxTestSupport.callOnFx(buffer::getVisibleContent));
             assertFalse(FxTestSupport.callOnFx(buffer::isDirty), "clearing the filter is not an edit either");
             assertEquals(editableBefore, FxTestSupport.callOnFx(buffer::isEditable));
@@ -283,7 +287,7 @@ class FileRoundTripFxTest {
             Path file = Files.writeString(dir.resolve("reload.log"), "INFO old\nERROR old\n");
             EditorBuffer buffer = load(fx, file);
             FileWorkflowCoordinator workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
-            FxTestSupport.runOnFx(() -> buffer.applyLogFilter(LogLevel.ERROR, com.editora.logviewer.LogQuery.NONE));
+            FxTestSupport.runOnFx(() -> buffer.applyLogFilter(LogLevel.ERROR, LogQuery.NONE));
 
             Files.writeString(file, "INFO new\nERROR new\nERROR newer\n");
             FxTestSupport.callOnFx(() -> workflows.loadInto(buffer, file));
@@ -327,9 +331,9 @@ class FileRoundTripFxTest {
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             String log = "2026-01-01 INFO started\n2026-01-01 ERROR failed\n";
-            var bytes = new java.io.ByteArrayOutputStream();
-            try (var out = new java.util.zip.GZIPOutputStream(bytes)) {
-                out.write(log.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            var bytes = new ByteArrayOutputStream();
+            try (var out = new GZIPOutputStream(bytes)) {
+                out.write(log.getBytes(StandardCharsets.UTF_8));
             }
             byte[] gz = bytes.toByteArray();
             Path file = Files.write(dir.resolve("app.log.2.gz"), gz);
@@ -338,7 +342,7 @@ class FileRoundTripFxTest {
             assertEquals(log, FxTestSupport.callOnFx(buffer::getContent), "the text, not the compressed bytes");
             assertTrue(FxTestSupport.callOnFx(buffer::isLog), "a rotated log's compressed copy is a log");
             assertTrue(FxTestSupport.callOnFx(buffer::isReadOnly));
-            FxTestSupport.runOnFx(() -> buffer.applyLogFilter(LogLevel.ERROR, com.editora.logviewer.LogQuery.NONE));
+            FxTestSupport.runOnFx(() -> buffer.applyLogFilter(LogLevel.ERROR, LogQuery.NONE));
             assertEquals(
                     "2026-01-01 ERROR failed",
                     FxTestSupport.callOnFx(buffer::getVisibleContent).strip());
@@ -352,7 +356,7 @@ class FileRoundTripFxTest {
         FileWorkflowCoordinator workflows = FxTestSupport.field(fx.controller, "fileWorkflows");
         // A real open resolves the .editorconfig on its load thread; this in-place load on FX answers from
         // what a look off the thread found, so look first, as the open does.
-        com.editora.editorconfig.EditorConfig.warm(file);
+        EditorConfig.warm(file);
         return FxTestSupport.callOnFx(() -> {
             EditorBuffer buffer = new EditorBuffer();
             buffer.setPath(file);

@@ -8,6 +8,8 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Predicate;
 
+import com.editora.Os;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -108,12 +110,11 @@ public final class DenoRun {
      * then said when it fails to start). Not on the FX thread.
      */
     public static String executable() {
-        String onPath = com.editora.process.ProcessRunner.resolveExecutable(List.of("deno"))
-                .getFirst();
+        String onPath = ProcessRunner.resolveExecutable(List.of("deno")).getFirst();
         if (Path.of(onPath).isAbsolute()) {
             return onPath;
         }
-        String exe = com.editora.Os.isWindows() ? "deno.exe" : "deno";
+        String exe = Os.isWindows() ? "deno.exe" : "deno";
         List<Path> homes = new ArrayList<>();
         String install = System.getenv("DENO_INSTALL");
         if (install != null && !install.isBlank()) {

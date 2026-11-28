@@ -1,5 +1,7 @@
 package com.editora.terminal;
 
+import java.io.IOException;
+
 import com.jediterm.terminal.TtyConnector;
 
 /**
@@ -36,7 +38,7 @@ public interface TerminalConnector extends TtyConnector {
      */
     @FunctionalInterface
     interface Factory {
-        TerminalConnector open(int columns, int rows) throws java.io.IOException;
+        TerminalConnector open(int columns, int rows) throws IOException;
 
         /** Whether opening waits on another machine, so it is done off the FX thread (see {@code startAsync}). */
         default boolean opensSlowly() {
@@ -55,7 +57,7 @@ public interface TerminalConnector extends TtyConnector {
         static Factory background(Factory factory) {
             return new Factory() {
                 @Override
-                public TerminalConnector open(int columns, int rows) throws java.io.IOException {
+                public TerminalConnector open(int columns, int rows) throws IOException {
                     return factory.open(columns, rows);
                 }
 
@@ -75,7 +77,7 @@ public interface TerminalConnector extends TtyConnector {
         static Factory slow(Factory factory) {
             return new Factory() {
                 @Override
-                public TerminalConnector open(int columns, int rows) throws java.io.IOException {
+                public TerminalConnector open(int columns, int rows) throws IOException {
                     return factory.open(columns, rows);
                 }
 

@@ -1,5 +1,6 @@
 package com.editora.jstools;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -9,6 +10,8 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import com.editora.Os;
+import com.editora.run.NodeRuntimes;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -127,7 +130,7 @@ public final class JsTools {
         /** This machine's file system. Blocking: off the FX thread. */
         public static Lookup local(@Nullable Path projectRoot) {
             String home = System.getProperty("user.home");
-            boolean windows = com.editora.Os.isWindows();
+            boolean windows = Os.isWindows();
             return new Lookup(
                     projectRoot,
                     home == null ? null : Path.of(home),
@@ -155,7 +158,7 @@ public final class JsTools {
      */
     static List<Path> folders(Path file, Lookup in) {
         Path abs = file.toAbsolutePath().normalize();
-        Path start = com.editora.run.NodeRuntimes.outsideNodeModules(abs);
+        Path start = NodeRuntimes.outsideNodeModules(abs);
         Path dir = start.equals(abs) ? start.getParent() : start;
         Path project = in.projectRoot() == null
                 ? null
@@ -399,7 +402,7 @@ public final class JsTools {
             String s = text.get();
             JsonNode root = MAPPER.readTree(s.startsWith("﻿") ? s.substring(1) : s);
             return root != null && root.isObject() ? Optional.of(root) : Optional.empty();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return Optional.empty(); // a broken package.json says nothing about the tools
         }
     }
@@ -408,7 +411,7 @@ public final class JsTools {
     private static Optional<String> readSmall(Path p) {
         try {
             return Files.size(p) > 1_048_576 ? Optional.empty() : Optional.of(Files.readString(p));
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return Optional.empty();
         }
     }

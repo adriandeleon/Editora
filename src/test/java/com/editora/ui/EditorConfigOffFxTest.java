@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
@@ -56,7 +57,7 @@ class EditorConfigOffFxTest {
         EditorConfig.clearCache();
     }
 
-    private void waitUntil(java.util.concurrent.Callable<Boolean> condition, String what) throws Exception {
+    private void waitUntil(Callable<Boolean> condition, String what) throws Exception {
         EventuallyFx.until("timed out: " + what, Duration.ofSeconds(5), condition::call);
     }
 

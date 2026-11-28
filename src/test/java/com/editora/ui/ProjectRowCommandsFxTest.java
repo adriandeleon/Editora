@@ -1,19 +1,31 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 
 import com.editora.editor.MenuChords;
+import com.editora.git.GitFileStatus;
+import com.editora.template.NewFileCatalog;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -41,7 +53,7 @@ class ProjectRowCommandsFxTest {
     private record Harness(ProjectPanel panel, TreeView<Path> tree, TreeItem<Path> dirItem, TreeItem<Path> fileItem) {}
 
     private static Harness harness(Path dir, Path file, Map<String, Path> calls) throws Exception {
-        ProjectPanel.FileActions actions = (ProjectPanel.FileActions) java.lang.reflect.Proxy.newProxyInstance(
+        ProjectPanel.FileActions actions = (ProjectPanel.FileActions) Proxy.newProxyInstance(
                 ProjectRowCommandsFxTest.class.getClassLoader(),
                 new Class<?>[] {ProjectPanel.FileActions.class},
                 (proxy, method, args) -> switch (method.getName()) {
@@ -96,7 +108,7 @@ class ProjectRowCommandsFxTest {
                     collectUntied(sub.getItems(), untied);
                 } else {
                     for (MenuItem row : sub.getItems()) {
-                        if (row instanceof Menu || row instanceof javafx.scene.control.SeparatorMenuItem) {
+                        if (row instanceof Menu || row instanceof SeparatorMenuItem) {
                             continue;
                         }
                         boolean fileType = MenuChords.commandOf(row) == null;
@@ -105,8 +117,7 @@ class ProjectRowCommandsFxTest {
                                 "New ▸ row " + row.getText());
                     }
                 }
-            } else if (!(item instanceof javafx.scene.control.SeparatorMenuItem)
-                    && MenuChords.commandOf(item) == null) {
+            } else if (!(item instanceof SeparatorMenuItem) && MenuChords.commandOf(item) == null) {
                 untied.add(item.getText());
             }
         }
@@ -171,18 +182,16 @@ class ProjectRowCommandsFxTest {
         final Path untracked;
         final Path clean;
         final Path encrypted;
-        final List<String> calls = new java.util.concurrent.CopyOnWriteArrayList<>();
-        final java.util.concurrent.atomic.AtomicReference<GitPathScope> scope =
-                new java.util.concurrent.atomic.AtomicReference<>(GitPathScope.ACTIVE);
-        final java.util.concurrent.atomic.AtomicBoolean localHistory =
-                new java.util.concurrent.atomic.AtomicBoolean(true);
-        final java.util.concurrent.atomic.AtomicBoolean notes = new java.util.concurrent.atomic.AtomicBoolean(true);
-        final java.util.concurrent.atomic.AtomicBoolean simple = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final List<String> calls = new CopyOnWriteArrayList<>();
+        final AtomicReference<GitPathScope> scope = new AtomicReference<>(GitPathScope.ACTIVE);
+        final AtomicBoolean localHistory = new AtomicBoolean(true);
+        final AtomicBoolean notes = new AtomicBoolean(true);
+        final AtomicBoolean simple = new AtomicBoolean(false);
         ProjectPanel panel;
         TreeView<Path> tree;
         TreeItem<Path> rootItem;
         TreeItem<Path> subItem;
-        final Map<Path, TreeItem<Path>> items = new java.util.HashMap<>();
+        final Map<Path, TreeItem<Path>> items = new HashMap<>();
 
         Rig(Path root) throws Exception {
             this.root = root;
@@ -199,7 +208,7 @@ class ProjectRowCommandsFxTest {
                 panel = DisposedPanels.track(new ProjectPanel(p -> {}, (a, b) -> {}, p -> {}, p -> false));
                 tree = FxTestSupport.field(panel, "tree");
                 try {
-                    java.lang.reflect.Field rootField = ProjectPanel.class.getDeclaredField("root");
+                    Field rootField = ProjectPanel.class.getDeclaredField("root");
                     rootField.setAccessible(true);
                     rootField.set(panel, root);
                 } catch (ReflectiveOperationException e) {
@@ -235,23 +244,23 @@ class ProjectRowCommandsFxTest {
                 panel.setOnNewFile((d, type) -> calls.add("newFile " + d + " " + type.suggestedFileName()));
                 panel.setNewFileTypePicker(chosen -> {
                     calls.add("picker");
-                    chosen.accept(com.editora.template.NewFileCatalog.topLevel().get(0));
+                    chosen.accept(NewFileCatalog.topLevel().get(0));
                 });
                 panel.setOnNewFromTemplate(d -> calls.add("template " + d));
                 panel.setOnNewMavenProject(d -> calls.add("maven " + d));
                 panel.setPrompt((title, label, initial, onAccept) -> calls.add("prompt " + title + " " + initial));
                 panel.setSimpleMode(simple::get);
                 panel.setGitStatus(Map.of(
-                        modified, com.editora.git.GitFileStatus.MODIFIED,
-                        untracked, com.editora.git.GitFileStatus.UNTRACKED));
+                        modified, GitFileStatus.MODIFIED,
+                        untracked, GitFileStatus.UNTRACKED));
             });
             return this;
         }
 
         /** A proxy of {@code type} that records each call with a path argument as "method path". */
         @SuppressWarnings("unchecked")
-        <T> T recording(Class<T> type, java.util.function.BiFunction<String, Object[], Object> answers) {
-            return (T) java.lang.reflect.Proxy.newProxyInstance(
+        <T> T recording(Class<T> type, BiFunction<String, Object[], Object> answers) {
+            return (T) Proxy.newProxyInstance(
                     ProjectRowCommandsFxTest.class.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
                         Object answer = answers.apply(method.getName(), args);
                         if (answer != null) {
@@ -305,7 +314,7 @@ class ProjectRowCommandsFxTest {
     void eachFileRowRunsWhatItsMenuRowRunsOnTheSelectedFile(@TempDir Path dir) throws Exception {
         Rig rig = new Rig(dir).build(true);
         Path f = rig.modified;
-        List<String> questions = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> questions = new CopyOnWriteArrayList<>();
         Confirm.answerWith(q -> {
             questions.add(q.title());
             return false; // Cancel: nothing is deleted
@@ -333,8 +342,7 @@ class ProjectRowCommandsFxTest {
             }
             assertNull(rig.run(rig.untracked, ProjectRowCommands.Row.GIT_IGNORE), "an untracked file can be ignored");
             // Delete looks at the files off the FX thread first (PERF-01), then asks.
-            com.editora.testkit.Await.until(
-                    () -> !questions.isEmpty(), "Delete's question", java.time.Duration.ofSeconds(30));
+            Await.until(() -> !questions.isEmpty(), "Delete's question", Duration.ofSeconds(30));
         } finally {
             Confirm.answerWith(null);
         }
@@ -380,7 +388,7 @@ class ProjectRowCommandsFxTest {
                 ProjectRowCommands.Row.GIT_HISTORY)) {
             assertNull(rig.run(d, row), row + " ran");
         }
-        String firstType = com.editora.template.NewFileCatalog.topLevel().get(0).suggestedFileName();
+        String firstType = NewFileCatalog.topLevel().get(0).suggestedFileName();
         assertEquals(
                 List.of(
                         "picker",
@@ -400,9 +408,7 @@ class ProjectRowCommandsFxTest {
         // In Simple mode the folder menu's New ▸ has File… alone: the command creates a plain file, with no picker.
         rig.simple.set(true);
         assertNull(rig.run(d, ProjectRowCommands.Row.NEW_FILE));
-        assertEquals(
-                List.of("newFile " + d + " " + com.editora.template.NewFileCatalog.PLAIN.suggestedFileName()),
-                rig.take());
+        assertEquals(List.of("newFile " + d + " " + NewFileCatalog.PLAIN.suggestedFileName()), rig.take());
     }
 
     @Test
@@ -500,8 +506,6 @@ class ProjectRowCommandsFxTest {
         FxTestSupport.runOnFx(() ->
                 rig.panel.setOnNewFile((d, type) -> rig.calls.add("newFile " + d + " " + type.suggestedFileName())));
         assertNull(rig.run(rig.sub, ProjectRowCommands.Row.NEW_FILE));
-        assertEquals(
-                List.of("newFile " + rig.sub + " " + com.editora.template.NewFileCatalog.PLAIN.suggestedFileName()),
-                rig.take());
+        assertEquals(List.of("newFile " + rig.sub + " " + NewFileCatalog.PLAIN.suggestedFileName()), rig.take());
     }
 }

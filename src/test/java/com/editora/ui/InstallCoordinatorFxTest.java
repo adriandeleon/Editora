@@ -3,9 +3,13 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 
@@ -14,10 +18,13 @@ import javafx.scene.control.Alert;
 import com.editora.config.Settings;
 import com.editora.install.InstallCatalog;
 import com.editora.install.InstallCatalog.Lang;
+import com.editora.install.InstallReceipt;
 import com.editora.install.InstallService;
 import com.editora.install.InstallTestAccess;
+import com.editora.install.WebServerInstall;
 import com.editora.io.LoopbackDownloads;
 import com.editora.io.TestArchives;
+import com.editora.lsp.LspServerRegistry;
 import com.editora.process.ProcessRunner;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -300,10 +307,10 @@ class InstallCoordinatorFxTest {
             rig.web.serve(asset.url(), program);
             InstallTestAccess.pinnedTools(
                     rig.service,
-                    id -> java.util.Optional.of(new InstallCatalog.PinnedTool(
+                    id -> Optional.of(new InstallCatalog.PinnedTool(
                             id,
                             real.version(),
-                            java.util.Map.of(
+                            Map.of(
                                     here,
                                     new InstallCatalog.PinnedAsset(
                                             asset.url(), InstallCatalog.sha256Hex(program), asset.packing())),
@@ -342,7 +349,7 @@ class InstallCoordinatorFxTest {
     void theBashServerIsNotInstalledOnTooOldANodeJs() throws Exception {
         try (AsyncTestScope scope = new AsyncTestScope()) {
             Rig rig = new Rig(scope, "bash-old-node");
-            List<List<String>> ran = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<List<String>> ran = new CopyOnWriteArrayList<>();
             InstallTestAccess.packageManagers(
                     rig.service, Set.of(InstallCatalog.Prereq.NPM), () -> "v18.19.0", argv -> {
                         ran.add(argv);
@@ -368,7 +375,7 @@ class InstallCoordinatorFxTest {
     void theBashServerInstallsPinnedAndBringsTheMissingTool() throws Exception {
         try (AsyncTestScope scope = new AsyncTestScope()) {
             Rig rig = new Rig(scope, "bash-tools");
-            List<List<String>> ran = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<List<String>> ran = new CopyOnWriteArrayList<>();
             InstallTestAccess.packageManagers(
                     rig.service, Set.of(InstallCatalog.Prereq.NPM), () -> "v24.18.1", argv -> {
                         ran.add(argv);
@@ -381,10 +388,10 @@ class InstallCoordinatorFxTest {
             rig.web.serve(asset.url(), program);
             InstallTestAccess.pinnedTools(
                     rig.service,
-                    id -> java.util.Optional.of(new InstallCatalog.PinnedTool(
+                    id -> Optional.of(new InstallCatalog.PinnedTool(
                             id,
                             real.version(),
-                            java.util.Map.of(
+                            Map.of(
                                     here,
                                     new InstallCatalog.PinnedAsset(
                                             asset.url(), InstallCatalog.sha256Hex(program), asset.packing())),
@@ -416,7 +423,7 @@ class InstallCoordinatorFxTest {
         try (AsyncTestScope scope = new AsyncTestScope()) {
             Rig rig = new Rig(scope, "html-prefix");
             rig.window.lsp.add("html"); // a global vscode-langservers-extracted is on PATH, without the libraries
-            List<List<String>> ran = new java.util.concurrent.CopyOnWriteArrayList<>();
+            List<List<String>> ran = new CopyOnWriteArrayList<>();
             InstallTestAccess.packageManagers(
                     rig.service, Set.of(InstallCatalog.Prereq.NPM), () -> "v24.18.1", argv -> {
                         ran.add(argv);
@@ -432,17 +439,17 @@ class InstallCoordinatorFxTest {
             settleUntilReported(rig);
 
             assertEquals(List.of(true), rig.outcomes, String.valueOf(rig.alerts));
-            Path prefix = rig.dir(com.editora.install.WebServerInstall.DEST);
+            Path prefix = rig.dir(WebServerInstall.DEST);
             assertEquals(
                     List.of(InstallCatalog.npmInstallPrefixArgv(
                             prefix, List.of("vscode-langservers-extracted@" + InstallCatalog.WEB_LS_VERSION))),
                     ran,
                     "no -g: the user's global npm folder is not touched");
-            Path launcher = com.editora.install.WebServerInstall.ownLauncher(rig.window.configDir, "html");
+            Path launcher = WebServerInstall.ownLauncher(rig.window.configDir, "html");
             assertTrue(launcher != null, "the launcher a blank command now runs");
-            assertFalse(com.editora.install.WebServerInstall.typeScriptLibsMissing(
+            assertFalse(WebServerInstall.typeScriptLibsMissing(
                     prefix.resolve("node_modules/vscode-langservers-extracted/bin/vscode-html-language-server")));
-            var receipt = com.editora.install.InstallReceipt.read(prefix);
+            var receipt = InstallReceipt.read(prefix);
             assertEquals(InstallCatalog.WEB_LS_VERSION, receipt == null ? null : receipt.version());
         }
     }
@@ -458,10 +465,10 @@ class InstallCoordinatorFxTest {
                         try {
                             Path prefix = Path.of(argv.get(3));
                             InstallTestAccess.webServersLayout(prefix, true);
-                            try (var files = java.nio.file.Files.walk(prefix.resolve("node_modules/typescript"))) {
-                                for (Path f : files.sorted(java.util.Comparator.reverseOrder())
-                                        .toList()) {
-                                    java.nio.file.Files.delete(f);
+                            try (var files = Files.walk(prefix.resolve("node_modules/typescript"))) {
+                                for (Path f :
+                                        files.sorted(Comparator.reverseOrder()).toList()) {
+                                    Files.delete(f);
                                 }
                             }
                         } catch (Exception e) {
@@ -500,7 +507,7 @@ class InstallCoordinatorFxTest {
     private static void installedMavenServer(Rig rig, String version) throws Exception {
         Path dest = Files.createDirectories(rig.dir("plugins/lsp/maven"));
         Files.writeString(dest.resolve("lemminx.jar"), "old");
-        new com.editora.install.InstallReceipt("lemminx-maven", version, null).write(dest);
+        new InstallReceipt("lemminx-maven", version, null).write(dest);
         rig.window.lsp.add("maven-pom");
     }
 
@@ -524,7 +531,7 @@ class InstallCoordinatorFxTest {
             assertEquals("2", Files.readString(dest.resolve("lemminx.jar")));
             assertEquals(
                     InstallCatalog.LEMMINX_MAVEN_VERSION,
-                    com.editora.install.InstallReceipt.read(dest).version());
+                    InstallReceipt.read(dest).version());
             assertEquals(List.of("maven-pom"), rig.window.stopped);
             assertEquals(1, rig.window.redetected, "the re-applied support starts it again on the new copy");
         }
@@ -641,8 +648,7 @@ class InstallCoordinatorFxTest {
             assertTrue(Files.isExecutable(launcher));
             assertEquals(
                     List.of(launcher.toString()),
-                    com.editora.lsp.LspServerRegistry.commandFor(
-                            "java", java.util.Map.of("java", rig.host.settings.getJavaLspCommand())),
+                    LspServerRegistry.commandFor("java", Map.of("java", rig.host.settings.getJavaLspCommand())),
                     "the saved command is the extracted launcher — one argument, though the folder has a space");
             assertEquals(1, rig.window.redetected);
             String java = tr("install.lang.java");

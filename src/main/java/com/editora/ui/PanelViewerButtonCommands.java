@@ -4,6 +4,7 @@ import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
 import com.editora.command.Command;
+import com.editora.config.Project;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -24,12 +25,12 @@ final class PanelViewerButtonCommands {
                 mc.setStatus(tr("palette.disabled.featureOff", tr("command.view.toggleProjects")));
                 return;
             }
-            QuickOpen<com.editora.config.Project> picker = new QuickOpen<>(
+            QuickOpen<Project> picker = new QuickOpen<>(
                     tr("project.deletePicker.title"),
                     tr("project.picker.prompt"),
                     () -> mc.projects.list(),
-                    com.editora.config.Project::name,
-                    com.editora.config.Project::root,
+                    Project::name,
+                    Project::root,
                     mc::deleteProject);
             picker.setOverlayHost(mc.overlayHost);
             picker.show(mc.stage);

@@ -9,6 +9,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.command.KeymapManager;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -160,7 +161,7 @@ class PickerKeymapFxTest {
                 assertFalse(opener.isEmpty(), "the GUI keymaps bind palette.show");
                 assertFalse(opener.matches(".*\\b(C|M|S|Cmd)-.*"), "no raw Emacs tokens in a GUI keymap: " + opener);
                 assertFalse(hint.getText().contains("C-n"), hint.getText());
-                if (!com.editora.command.KeymapManager.isMac()) {
+                if (!KeymapManager.isMac()) {
                     // C-h is Replace in the Win/Linux CUA map, so the docs key moves to one the keymap leaves free.
                     assertFalse(hint.getText().contains("Ctrl+H"), hint.getText());
                     assertTrue(hint.getText().contains("F1"), hint.getText());

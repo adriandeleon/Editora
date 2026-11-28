@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -10,10 +12,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
 import com.editora.search.FuzzyMatch;
+import com.editora.text.FoldRegions;
 import com.editora.text.LanguageRegistry;
 import com.editora.ui.ListingService.Item;
 import com.editora.ui.ListingService.Listed;
@@ -47,7 +52,7 @@ final class ProjectMapModel {
     static final int NEAR_VIEWPORT_ROWS = DIRECTORY_CHUNK;
 
     /**
-     * The most rows whole folders list free of {@link #MAX_VISIBLE_ITEMS}, across all of them (Map review 4 D3): one
+     * The most rows whole folders list free of {@link #MAX_VISIBLE_ITEMS}, across all of them: one
      * 50,000-entry folder fits, but opening a second long one does not add up without bound. Past it a folder's rows
      * are charged again, and once the overall limit is spent it ends in "+N more", as a remote root's folder does.
      */
@@ -198,7 +203,7 @@ final class ProjectMapModel {
             int line,
             int startLine,
             int endLine,
-            com.editora.text.FoldRegions.@Nullable Region block,
+            FoldRegions.@Nullable Region block,
             boolean branches) {}
 
     record Filters(
@@ -215,7 +220,7 @@ final class ProjectMapModel {
             type = type == null ? TypeFilter.ALL : type;
         }
 
-        /** Without the Problems chip (Map code browser round 2). */
+        /** Without the Problems chip. */
         Filters(
                 String query,
                 boolean open,
@@ -745,7 +750,7 @@ final class ProjectMapModel {
                     }
                     // A folder listed whole pays for the rows that can be near the viewport, then lists the rest
                     // free (position 15). One the budget cut short before that stays cut: no gap in its rows. The
-                    // free rows of all whole folders together stop at MAX_FREE_ROWS (Map review 4 D3).
+                    // free rows of all whole folders together stop at MAX_FREE_ROWS.
                     boolean free = request.wholeFolders() && charged >= NEAR_VIEWPORT_ROWS && freeLeft > 0;
                     if (free) {
                         freeLeft--;
@@ -834,7 +839,7 @@ final class ProjectMapModel {
         if (expanded != null) {
             expanded.stream()
                     .map(ProjectMapModel::normalize)
-                    .filter(java.util.Objects::nonNull)
+                    .filter(Objects::nonNull)
                     .forEach(result::add);
         }
         if (result.contains(normalizedDirectory)) {
@@ -932,7 +937,7 @@ final class ProjectMapModel {
     }
 
     /**
-     * The columns as Print, PDF and SVG lay them out (Map review 4 D1): a folder column longer than
+     * The columns as Print, PDF and SVG lay them out: a folder column longer than
      * {@link #DIRECTORY_CHUNK} rows (a whole folder of a local root) is cut to its first chunk and a "+N more" row, as
      * a remote root shows it, so a 50,000-file folder does not become hundreds of pages. A row another column hangs
      * from stays, so open columns keep their place; structure columns stay whole. The total stays the folder's own.
@@ -1026,9 +1031,8 @@ final class ProjectMapModel {
         return List.copyOf(result);
     }
 
-    /** Whole-map column passes ({@link #columnsByIdUncompacted}) since start-up: a test seam (perf review S1). */
-    static final java.util.concurrent.atomic.AtomicLong columnPassesForTest =
-            new java.util.concurrent.atomic.AtomicLong();
+    /** Whole-map column passes ({@link #columnsByIdUncompacted}) since start-up: a test seam. */
+    static final AtomicLong columnPassesForTest = new AtomicLong();
 
     /**
      * One column's rows in the order the map shows them. The placeholder row ("+N more", "Empty folder") always
@@ -1036,7 +1040,7 @@ final class ProjectMapModel {
      */
     private static List<Entry> inColumnOrder(List<Entry> rows) {
         boolean structure = rows.stream().anyMatch(Entry::isSymbol);
-        java.util.Comparator<Entry> order = java.util.Comparator.comparing(Entry::isPlaceholder);
+        Comparator<Entry> order = Comparator.comparing(Entry::isPlaceholder);
         return rows.stream()
                 .sorted(
                         structure
@@ -1053,7 +1057,7 @@ final class ProjectMapModel {
     /**
      * The rows of the column {@code id}, filters aside, in the order the map shows them: the column
      * {@code columnsById(entries, Map.of(), Map.of(), null)} gives, found with one pass over {@code entries} and a
-     * sort of that column alone rather than grouping and sorting every column of the map (perf review S1). Empty
+     * sort of that column alone rather than grouping and sorting every column of the map. Empty
      * when the column is not on the map: no row of it, or a folder above it that is not listed.
      */
     static List<Entry> columnInOrder(List<Entry> entries, ColumnId id) {
@@ -1158,7 +1162,7 @@ final class ProjectMapModel {
         return matches(entry, filters, open, modified, gitChanged, bookmarked, personalNotes, false);
     }
 
-    /** As above, with whether the entry has errors or warnings (the Problems chip, Map code browser round 2). */
+    /** As above, with whether the entry has errors or warnings (the Problems chip). */
     static boolean matches(
             Entry entry,
             Filters filters,
@@ -1233,7 +1237,7 @@ final class ProjectMapModel {
      * The directories between {@code root} (inclusive) and each of {@code paths}: the folders that contain
      * them. Paths outside the root are ignored.
      */
-    static Set<Path> ancestorsWithin(Path root, java.util.Collection<Path> paths) {
+    static Set<Path> ancestorsWithin(Path root, Collection<Path> paths) {
         Path normalizedRoot = normalize(root);
         Set<Path> result = new HashSet<>();
         if (normalizedRoot == null || paths == null) {
@@ -1290,7 +1294,7 @@ final class ProjectMapModel {
         // connection must not cost the user every branch they had open.
         Set<Path> unknown = new HashSet<>();
         List<Path> byDepth = new ArrayList<>(expanded);
-        byDepth.sort(java.util.Comparator.comparingInt(Path::getNameCount));
+        byDepth.sort(Comparator.comparingInt(Path::getNameCount));
         for (Path path : byDepth) {
             Path parent = path.getParent();
             if (path.equals(normalizedRoot)) {

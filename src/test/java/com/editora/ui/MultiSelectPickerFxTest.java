@@ -3,16 +3,19 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Hyperlink;
+import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import com.editora.i18n.Messages;
 import com.editora.ui.MultiSelectPicker.Item;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -49,8 +52,7 @@ class MultiSelectPickerFxTest {
         /** Fires a key press at the card; true when the card's own filter consumed it. */
         boolean press(KeyCode code) {
             reached[0] = false;
-            javafx.event.Event.fireEvent(
-                    card, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+            Event.fireEvent(card, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
             return !reached[0];
         }
 
@@ -186,8 +188,7 @@ class MultiSelectPickerFxTest {
             assertTrue(s.host().isShowing(), "closing silently read as done (Java review B9)");
             assertTrue(
                     s.card().lookupAll(".label").stream()
-                            .anyMatch(n -> com.editora.i18n.Messages.tr("picker.nothingSelected")
-                                    .equals(((javafx.scene.control.Label) n).getText())),
+                            .anyMatch(n -> Messages.tr("picker.nothingSelected").equals(((Label) n).getText())),
                     "the hint says why nothing happened");
             s.press(KeyCode.ESCAPE);
             assertFalse(s.host().isShowing(), "Esc still cancels");
@@ -232,7 +233,7 @@ class MultiSelectPickerFxTest {
         });
     }
 
-    /** A long title wraps; Select all / Select none keep their whole text (Bash review C17). */
+    /** A long title wraps; Select all / Select none keep their whole text. */
     @Test
     void aLongTitleNeverSqueezesTheLinks() throws Exception {
         FxTestSupport.runOnFx(() -> {

@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Node.js's own frames fold into one row of the call stack (review D105). */
+/** Node.js's own frames fold into one row of the call stack. */
 class StackFoldingTest {
 
     private static DapModels.StackFrameInfo user(int id) {

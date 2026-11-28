@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -12,6 +13,7 @@ import com.editora.vfs.Vfs;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.testfx.api.FxToolkit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -30,7 +32,7 @@ class RemoteProjectTwoWindowsFxTest {
 
     @org.junit.jupiter.api.BeforeAll
     static void bootToolkit() throws Exception {
-        org.testfx.api.FxToolkit.registerPrimaryStage();
+        FxToolkit.registerPrimaryStage();
     }
 
     @Test
@@ -101,7 +103,7 @@ class RemoteProjectTwoWindowsFxTest {
 
     private static void setEngine(RemoteCoordinator coordinator, RemoteFileSystems engine) {
         try {
-            java.lang.reflect.Field field = RemoteCoordinator.class.getDeclaredField("remoteFs");
+            Field field = RemoteCoordinator.class.getDeclaredField("remoteFs");
             field.setAccessible(true);
             field.set(coordinator, engine);
         } catch (ReflectiveOperationException e) {

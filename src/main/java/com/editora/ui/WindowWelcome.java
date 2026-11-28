@@ -13,11 +13,15 @@ import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Tab;
+import javafx.scene.input.MouseEvent;
 
+import com.editora.AppInfo;
+import com.editora.command.KeymapManager;
 import com.editora.config.RecentFiles;
 import com.editora.editor.ControlNames;
 import com.editora.editor.LazyTooltip;
 import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -57,15 +61,14 @@ final class WindowWelcome {
                 mc.git::isEnabled,
                 mc.config::getConnections, // saved SFTP sites (most-recent first); empty hides the section
                 mc.remoteCoordinator::connect, // pick a site → prefilled connect form
-                mc.config.isDev() ? com.editora.AppInfo.gitCommitAsync() : null); // commit: --dev only, off-thread
+                mc.config.isDev() ? AppInfo.gitCommitAsync() : null); // commit: --dev only, off-thread
         pane.setProjectOpener(mc::switchToProject);
         pane.setRecentRemover(path -> Platform.runLater(() -> {
             confirmRemoveRecent(path);
             pane.refresh();
         }));
         pane.setCustomizeSource(
-                () -> com.editora.command.KeymapManager.displayName(
-                        mc.config.getSettings().getKeymap()),
+                () -> KeymapManager.displayName(mc.config.getSettings().getKeymap()),
                 () -> Themes.label(mc.config.getSettings().getTheme()));
         pane.setKeymapChoice(
                 () -> !mc.config.getSettings().isKeymapChosen(),
@@ -97,8 +100,7 @@ final class WindowWelcome {
         welcomePane.refresh();
         welcomePane.setFontScale(mc.config.getSettings().getFontZoom()); // match the current text zoom (#540)
         if (mc.welcomeTab != null && mc.editorArea.contains(mc.welcomeTab)) {
-            TabFocus.select(
-                    mc.editorArea, mc.welcomeTab); // its page, not the toolbar's New button (thirteenth review AK1)
+            TabFocus.select(mc.editorArea, mc.welcomeTab); // its page, not the toolbar's New button
             return;
         }
         Tab tab = mc.addContentTab(welcomePane, true);
@@ -119,7 +121,7 @@ final class WindowWelcome {
      */
     void showDoctor() {
         if (mc.doctorTab != null && mc.editorArea.contains(mc.doctorTab)) {
-            TabFocus.select(mc.editorArea, mc.doctorTab); // (thirteenth review AK1)
+            TabFocus.select(mc.editorArea, mc.doctorTab); //
             mc.doctorCoordinator.runChecks();
             return;
         }
@@ -186,7 +188,7 @@ final class WindowWelcome {
         mc.recentButton.getItems().clear();
         List<Path> shown = showableRecentFiles();
         if (shown.isEmpty()) {
-            MenuItem empty = com.editora.editor.RowReasons.placeholder(new MenuItem(tr("menu.noRecentFiles")));
+            MenuItem empty = RowReasons.placeholder(new MenuItem(tr("menu.noRecentFiles")));
             mc.recentButton.getItems().add(empty);
             return;
         }
@@ -224,7 +226,7 @@ final class WindowWelcome {
         // Remove just this entry, after a confirmation, without opening it. The dropdown closes first: a
         // modal dialog over an open popup would leave the popup stacked above it. Deferred so the dialog's
         // nested event loop doesn't run inside this mouse press.
-        removeBtn.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> {
+        removeBtn.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
             e.consume();
             mc.recentButton.hide();
             Platform.runLater(() -> confirmRemoveRecent(path));

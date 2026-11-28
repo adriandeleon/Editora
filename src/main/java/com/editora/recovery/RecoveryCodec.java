@@ -6,6 +6,7 @@ import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.zip.CRC32C;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -95,7 +96,7 @@ public final class RecoveryCodec {
      */
     public static RecoveryRecord decode(byte[] bytes, boolean withText) throws IOException {
         byte[] magic = MAGIC.getBytes(StandardCharsets.US_ASCII);
-        if (bytes.length < magic.length || !java.util.Arrays.equals(bytes, 0, magic.length, magic, 0, magic.length)) {
+        if (bytes.length < magic.length || !Arrays.equals(bytes, 0, magic.length, magic, 0, magic.length)) {
             throw new IOException("not a recovery record");
         }
         int headerEnd = -1;

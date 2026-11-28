@@ -1,11 +1,20 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.ToLongFunction;
+import java.util.stream.Collectors;
 
+import com.editora.config.PathKeys;
+import org.eclipse.lsp4j.WorkspaceEdit;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -50,12 +59,12 @@ final class WorkspaceEditDrafts {
 
     /** Request-time text for every open document in a session, keyed by local path. */
     static Map<Path, String> expectedDocuments(LanguageServerSession session) {
-        Map<Path, String> out = new java.util.LinkedHashMap<>();
+        Map<Path, String> out = new LinkedHashMap<>();
         session.documentSnapshots().forEach((uri, text) -> {
             Path path = DocumentUris.toPath(uri);
             if (path != null) {
                 out.put(path, text);
-                out.put(com.editora.config.PathKeys.canonical(path), text);
+                out.put(PathKeys.canonical(path), text);
             }
         });
         return Map.copyOf(out);
@@ -72,27 +81,27 @@ final class WorkspaceEditDrafts {
      * Maps {@code edit} and attaches each target's request-time text. A file the same edit creates starts empty,
      * and a version the server gives it is dropped: the session never opened it, so no version was ever sent
      * for it to name. lemminx's "Generate … and bind" fixes address their new grammar file with version 0, and
-     * comparing that against a version that cannot exist refused every one of them (XML review C1).
+     * comparing that against a version that cannot exist refused every one of them.
      */
-    static @Nullable EditDraft draftWorkspaceEdit(org.eclipse.lsp4j.WorkspaceEdit edit, EditBasis basis) {
+    static @Nullable EditDraft draftWorkspaceEdit(WorkspaceEdit edit, EditBasis basis) {
         WorkspaceEditMapper.Mapped mapped = WorkspaceEditMapper.map(edit, basis.uris()::toPath);
         if (mapped == null) {
             return null;
         }
         Map<Path, String> documents = basis == null ? Map.of() : basis.documents();
-        java.util.Set<String> created = mapped.creates().stream()
-                .map(create -> com.editora.config.PathKeys.key(create.file()))
-                .collect(java.util.stream.Collectors.toSet());
+        Set<String> created = mapped.creates().stream()
+                .map(create -> PathKeys.key(create.file()))
+                .collect(Collectors.toSet());
         List<WorkspaceEditMapper.FileEdit> edits =
                 new ArrayList<>(mapped.edits().size());
         List<Path> closedTargets = new ArrayList<>();
         for (WorkspaceEditMapper.FileEdit fileEdit : mapped.edits()) {
             String expected = documents.get(fileEdit.file());
             if (expected == null) {
-                expected = documents.get(com.editora.config.PathKeys.canonical(fileEdit.file()));
+                expected = documents.get(PathKeys.canonical(fileEdit.file()));
             }
             Integer version = fileEdit.version();
-            if (expected == null && created.contains(com.editora.config.PathKeys.key(fileEdit.file()))) {
+            if (expected == null && created.contains(PathKeys.key(fileEdit.file()))) {
                 expected = "";
                 version = null;
             }
@@ -101,7 +110,7 @@ final class WorkspaceEditDrafts {
                 // this file's edit from the disk, not from the text it was sent. lemminx-maven's "Extract as new
                 // property in parent" addresses the parent pom so even while it is open — every such edit was
                 // refused, and applied to unsaved text it would land at the wrong lines. It is planned as a closed
-                // file's edit: applied when the file is saved and unchanged on disk since the request (review 2, E5).
+                // file's edit: applied when the file is saved and unchanged on disk since the request.
                 edits.add(new WorkspaceEditMapper.FileEdit(fileEdit.file(), fileEdit.edits(), null, null, null));
                 closedTargets.add(fileEdit.file());
                 continue;
@@ -137,12 +146,12 @@ final class WorkspaceEditDrafts {
             WorkspaceEditMapper.Mapped mapped,
             List<Path> closedTargets,
             EditBasis basis,
-            java.util.function.ToLongFunction<Path> lastModified) {
+            ToLongFunction<Path> lastModified) {
         if (closedTargets.isEmpty()) {
             return new EditPlan(mapped, List.of());
         }
         long sentAt = basis == null ? 0 : basis.sentAtMillis();
-        java.util.Set<Path> closed = new java.util.HashSet<>(closedTargets);
+        Set<Path> closed = new HashSet<>(closedTargets);
         List<Path> blocked = new ArrayList<>();
         List<WorkspaceEditMapper.FileEdit> edits =
                 new ArrayList<>(mapped.edits().size());
@@ -169,13 +178,13 @@ final class WorkspaceEditDrafts {
     static long lastModifiedMillis(Path file) {
         try {
             return Files.getLastModifiedTime(file).toMillis();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return -1;
         }
     }
 
     /** Maps and validates a returned edit in one step. Stats closed targets: call it off the FX thread. */
-    static EditPlan planWorkspaceEdit(org.eclipse.lsp4j.WorkspaceEdit edit, EditBasis basis) {
+    static EditPlan planWorkspaceEdit(WorkspaceEdit edit, EditBasis basis) {
         EditDraft draft = draftWorkspaceEdit(edit, basis);
         return draft == null
                 ? EditPlan.REFUSED
@@ -191,7 +200,7 @@ final class WorkspaceEditDrafts {
      * get that text as their preimage (and keep the applier's version check); every other target stays
      * unknown and is refused as before.
      */
-    static EditBasis versionedBasis(LanguageServerSession session, org.eclipse.lsp4j.WorkspaceEdit edit) {
+    static EditBasis versionedBasis(LanguageServerSession session, WorkspaceEdit edit) {
         if (session == null) {
             return EditBasis.UNKNOWN;
         }
@@ -200,7 +209,7 @@ final class WorkspaceEditDrafts {
             return EditBasis.unknown(uris);
         }
         Map<String, String> snapshots = null;
-        Map<Path, String> documents = new java.util.LinkedHashMap<>();
+        Map<Path, String> documents = new LinkedHashMap<>();
         for (var change : edit.getDocumentChanges()) {
             var id = change != null && change.isLeft() && change.getLeft() != null
                     ? change.getLeft().getTextDocument()
@@ -219,7 +228,7 @@ final class WorkspaceEditDrafts {
             String text = snapshots.get(key);
             if (text != null) {
                 documents.put(path, text);
-                documents.put(com.editora.config.PathKeys.canonical(path), text);
+                documents.put(PathKeys.canonical(path), text);
             }
         }
         return documents.isEmpty() ? EditBasis.unknown(uris) : new EditBasis(Map.copyOf(documents), 0, uris);
@@ -227,9 +236,9 @@ final class WorkspaceEditDrafts {
 
     /** {@code basis} with {@code file}'s text as {@code now}: an edit in text that has not changed since. */
     static EditBasis rebased(EditBasis basis, Path file, String now) {
-        Map<Path, String> documents = new java.util.HashMap<>(basis.documents());
+        Map<Path, String> documents = new HashMap<>(basis.documents());
         documents.put(file, now);
-        documents.put(com.editora.config.PathKeys.canonical(file), now);
+        documents.put(PathKeys.canonical(file), now);
         return new EditBasis(Map.copyOf(documents), basis.sentAtMillis(), basis.uris());
     }
 }

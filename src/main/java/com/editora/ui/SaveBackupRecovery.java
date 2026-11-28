@@ -7,6 +7,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
@@ -89,7 +90,7 @@ public final class SaveBackupRecovery {
 
     /** The backups worth showing; redundant, settled ones are deleted on the way. */
     static List<Offer> pending(Path dir, Instant now) {
-        List<Offer> offers = new java.util.ArrayList<>();
+        List<Offer> offers = new ArrayList<>();
         for (SaveBackups.Leftover leftover : SaveBackups.scan(dir)) {
             SaveBackups.State state = SaveBackups.state(leftover);
             switch (actionFor(state, SaveBackups.settled(leftover, now))) {

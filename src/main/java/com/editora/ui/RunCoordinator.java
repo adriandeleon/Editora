@@ -1,27 +1,105 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
+import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
+import javafx.scene.control.MenuItem;
+
+import com.editora.Os;
+import com.editora.build.BuildExecutable;
+import com.editora.build.BuildTool;
+import com.editora.build.GradleHostClasspath;
+import com.editora.build.NpmPackageManager;
+import com.editora.config.PathKeys;
 import com.editora.config.RunConfiguration;
+import com.editora.config.Settings;
+import com.editora.dap.DapServerRegistry;
+import com.editora.dap.DartTests;
+import com.editora.dap.DotnetLaunch;
+import com.editora.dap.DotnetTests;
+import com.editora.dap.GoLaunch;
+import com.editora.dap.JsLaunch;
+import com.editora.dap.NativeBuild;
+import com.editora.dap.PowerShellLaunch;
+import com.editora.dap.RustLaunch;
+import com.editora.deploy.DeployPaths;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.MenuChords;
+import com.editora.maven.MavenClasspath;
+import com.editora.maven.MavenClasspathResolver;
+import com.editora.maven.MavenReactor;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.Looked;
+import com.editora.perf.OffFx;
+import com.editora.process.ExecTargets;
+import com.editora.process.PortForward;
+import com.editora.process.ProcessRunner;
 import com.editora.run.BuildBeforeLaunch;
+import com.editora.run.ClojureRun;
+import com.editora.run.CompiledRunLine;
+import com.editora.run.DartRun;
+import com.editora.run.DenoRun;
+import com.editora.run.ElectronApps;
+import com.editora.run.ElixirRun;
+import com.editora.run.EnvVars;
 import com.editora.run.JavaLaunchInfo;
+import com.editora.run.JavaLaunchPlan;
 import com.editora.run.JavaMainClass;
 import com.editora.run.JavaRunCommand;
 import com.editora.run.JdkToolchain;
+import com.editora.run.JsTestRunner;
+import com.editora.run.JvmScriptRun;
+import com.editora.run.JvmTools;
+import com.editora.run.KotlinBuild;
+import com.editora.run.KotlinRun;
+import com.editora.run.MainMethodScanner;
+import com.editora.run.NodeRunPlan;
+import com.editora.run.PhpApps;
+import com.editora.run.PhpUnitTests;
 import com.editora.run.ProgramArgs;
+import com.editora.run.PythonLaunch;
+import com.editora.run.PythonRunPlan;
+import com.editora.run.PythonWebApps;
 import com.editora.run.ReadPromptShim;
+import com.editora.run.RubyApps;
+import com.editora.run.RubyTests;
 import com.editora.run.RunConfigRouting;
 import com.editora.run.RunConfigWorkingDirectory;
 import com.editora.run.RunService;
 import com.editora.run.RunTrust;
+import com.editora.run.RuntimeProbe;
+import com.editora.run.ScalaRun;
 import com.editora.run.ScriptRunCommand;
 import com.editora.run.ShellCommand;
 import com.editora.run.StackTraceLinks;
+import com.editora.run.TsRunRoute;
+import com.editora.terminal.ProgramRun;
+import com.editora.test.CppTests;
+import com.editora.test.JavaTestScanner;
+import com.editora.test.TestDebug;
+import com.editora.test.ToolTestKind;
+import com.editora.toolchain.JkitInstalls;
+import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -43,14 +121,14 @@ final class RunCoordinator {
          * Runs {@code command} in a Terminal tab titled {@code title} instead of the Run console (a configuration's
          * Run in a Terminal tab); {@code onExit} gets its exit code, -1 when there was none.
          */
-        default com.editora.terminal.ProgramRun runInTerminal(
+        default ProgramRun runInTerminal(
                 @Nullable String title,
                 @Nullable Path dir,
                 List<String> command,
-                java.util.Map<String, String> env,
-                java.util.function.IntConsumer onExit)
-                throws java.io.IOException {
-            throw new java.io.IOException("no terminal");
+                Map<String, String> env,
+                IntConsumer onExit)
+                throws IOException {
+            throw new IOException("no terminal");
         }
 
         /**
@@ -154,13 +232,13 @@ final class RunCoordinator {
         boolean gradleProjectAt(Path root);
 
         /** Looks, on this (a plan's) thread, at what {@link #buildExecutable} asks of the disk for {@code root}. */
-        default void warmBuildExecutable(com.editora.build.BuildTool tool, Path root) {}
+        default void warmBuildExecutable(BuildTool tool, Path root) {}
 
         /**
          * What {@link #buildExecutable} asks of the disk for {@code tool} at {@code root}, asked and nothing else:
          * looked at off the FX thread, checked inside {@code Looked.allKnown} on it.
          */
-        default void buildExecutableFacts(com.editora.build.BuildTool tool, Path root) {}
+        default void buildExecutableFacts(BuildTool tool, Path root) {}
 
         /** Resolves the Maven module's launch classpath off-thread ({@code mvn compile
          *  dependency:build-classpath} + {@code target/classes}); delivers null/empty on failure. FX thread. */
@@ -180,7 +258,7 @@ final class RunCoordinator {
                 Path root,
                 String jdkHome,
                 List<String> executable,
-                com.editora.maven.MavenClasspath.Scope scope,
+                MavenClasspath.Scope scope,
                 Consumer<List<String>> cb) {
             resolveMavenClasspath(root, jdkHome, cb);
         }
@@ -188,7 +266,7 @@ final class RunCoordinator {
         /**
          * The Maven tasks tree's active toggle args (profiles, offline, the reactor switch) for its detected
          * root, as it would add them to a task; empty with no tree. A launch's Maven commands carry the
-         * profiles and flags among them (review D13).
+         * profiles and flags among them.
          */
         default List<String> mavenToggleArgs() {
             return List.of();
@@ -202,7 +280,7 @@ final class RunCoordinator {
          * Clojure file in a Leiningen project, a Scala CLI project, an npm script) asks it the same way
          * ({@link RunTrust}).
          */
-        default @Nullable List<String> buildExecutable(com.editora.build.BuildTool tool, @Nullable Path root) {
+        default @Nullable List<String> buildExecutable(BuildTool tool, @Nullable Path root) {
             return List.of(tool.commandExample());
         }
 
@@ -224,7 +302,7 @@ final class RunCoordinator {
          * Runs {@code taskArgs} with build tool {@code tool} in {@code root} through its tool window (its
          * console, its workspace-trust check for a repository's own launcher). False when that tool is off.
          */
-        default boolean runBuildTask(com.editora.build.BuildTool tool, @Nullable Path root, List<String> taskArgs) {
+        default boolean runBuildTask(BuildTool tool, @Nullable Path root, List<String> taskArgs) {
             return false;
         }
 
@@ -276,7 +354,7 @@ final class RunCoordinator {
     /** Where the console's current output came from — a run or a before-launch step — for its file links. */
     private @Nullable Path consoleDir;
 
-    private java.util.Map<String, String> lastRunEnv = java.util.Map.of();
+    private Map<String, String> lastRunEnv = Map.of();
     private @Nullable String lastRunLabel;
     private @Nullable List<String> lastRunCommand;
     /** The script the last run ran (a file, or a script configuration's target); null for a Java launch. */
@@ -342,11 +420,10 @@ final class RunCoordinator {
     }
 
     /** Follows the panel's run state once the panel exists (built on the first run, or the window's first open). */
-    private final javafx.beans.property.ReadOnlyBooleanWrapper running =
-            new javafx.beans.property.ReadOnlyBooleanWrapper(this, "running");
+    private final ReadOnlyBooleanWrapper running = new ReadOnlyBooleanWrapper(this, "running");
 
     /** True while the Run console shows a live program or before-launch step — the tool window's busy badge. */
-    javafx.beans.property.ReadOnlyBooleanProperty runningProperty() {
+    ReadOnlyBooleanProperty runningProperty() {
         return running.getReadOnlyProperty();
     }
 
@@ -366,7 +443,7 @@ final class RunCoordinator {
         return panel;
     }
 
-    /** Re-reads the UI and editor themes for the console's colours (each settings apply; review 3, C205). */
+    /** Re-reads the UI and editor themes for the console's colours (each settings apply). */
     void refreshConsoleColours() {
         if (panel != null) {
             panel.setUiColours(ConsoleColours.needed(host.settings()));
@@ -453,9 +530,9 @@ final class RunCoordinator {
         }
         RunTrust.Gate gate = lastRunGate;
         @Nullable String label = lastRunLabel;
-        Path dir = java.util.Objects.requireNonNull(lastRunDir); // checked above
-        List<String> command = java.util.Objects.requireNonNull(lastRunCommand);
-        java.util.Map<String, String> env = lastRunEnv;
+        Path dir = Objects.requireNonNull(lastRunDir); // checked above
+        List<String> command = Objects.requireNonNull(lastRunCommand);
+        Map<String, String> env = lastRunEnv;
         @Nullable Path script = lastRunScript;
         whenTrusted(
                 gate,
@@ -491,7 +568,7 @@ final class RunCoordinator {
      * lands. A command never guesses a build fact and never looks at one on the FX thread (PERF-01, Pauta 6.2.0).
      */
     private boolean factsKnown(String name, Runnable asks, Runnable again) {
-        if (com.editora.perf.Looked.allKnown(asks)) {
+        if (Looked.allKnown(asks)) {
             return true;
         }
         offFx(
@@ -514,7 +591,7 @@ final class RunCoordinator {
     }
 
     /** What {@code ops.buildExecutable(tool, root)} asks of the disk. */
-    private Runnable executableFacts(com.editora.build.BuildTool tool, @Nullable Path root) {
+    private Runnable executableFacts(BuildTool tool, @Nullable Path root) {
         return () -> {
             if (root != null) {
                 ops.buildExecutableFacts(tool, root);
@@ -523,7 +600,7 @@ final class RunCoordinator {
     }
 
     /** {@code then} with {@code ops.buildExecutable(tool, root)} once what it asks of the disk is known. */
-    private void withExecutable(com.editora.build.BuildTool tool, Path root, Consumer<@Nullable List<String>> then) {
+    private void withExecutable(BuildTool tool, Path root, Consumer<@Nullable List<String>> then) {
         if (factsKnown("run-executable-look", executableFacts(tool, root), () -> withExecutable(tool, root, then))) {
             then.accept(ops.buildExecutable(tool, root));
         }
@@ -546,7 +623,7 @@ final class RunCoordinator {
             @Nullable String label,
             @Nullable Path dir,
             List<String> argv,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             @Nullable Path script,
             TestStream hooks,
             Runnable rerun,
@@ -590,7 +667,7 @@ final class RunCoordinator {
      * @return null when no Java file is open anywhere, the one case neither can resolve
      */
     static @Nullable Path routingFor(CoordinatorHost host, RunConfiguration cfg) {
-        List<Path> open = new java.util.ArrayList<>();
+        List<Path> open = new ArrayList<>();
         host.forEachBuffer(b -> {
             if (b.getPath() != null && RemoteExec.runsFor(b.getPath()) && "java".equals(b.getLanguage())) {
                 open.add(b.getPath());
@@ -635,8 +712,8 @@ final class RunCoordinator {
         // Two questions: whether reading the folder is a network round trip (an SFTP folder), and whether the
         // program runs elsewhere (a remote host, a container, WSL) — where this machine's environment and
         // executables mean nothing.
-        boolean remote = com.editora.vfs.Vfs.isRemote(cwd);
-        boolean elsewhere = !com.editora.process.ExecTargets.runsHere(cwd);
+        boolean remote = Vfs.isRemote(cwd);
+        boolean elsewhere = !ExecTargets.runsHere(cwd);
         Path root = configRoot();
         Path projectRoot = ops.projectRoot();
         // What the configuration names on the disk is looked at off the FX thread (PERF-01, Pauta 6.2.0): the
@@ -679,13 +756,13 @@ final class RunCoordinator {
             ops.editConfiguration(cfg.name());
             return;
         }
-        if (plan.envError() instanceof com.editora.run.EnvVars.EnvFileException e) {
+        if (plan.envError() instanceof EnvVars.EnvFileException e) {
             host.setStatus(
                     tr("status.run.envFileUnreadable", cfg.name(), e.file().toString()));
             ops.editConfiguration(cfg.name());
             return;
         }
-        java.util.Map<String, String> env = plan.env();
+        Map<String, String> env = plan.env();
         if (ScriptRunCommand.isPython(cfg.type())) {
             runPythonConfig(cfg, cwd, script, args, env, remote, plan.firstLine());
             return;
@@ -706,7 +783,7 @@ final class RunCoordinator {
             String missing = plan.missingInterpreter();
             if (missing != null) {
                 // The configuration's own Interpreter names a file that is not there: say so and open the form,
-                // rather than "Node.js was not found (node) — set it in Settings" (review C104).
+                // rather than "Node.js was not found (node) — set it in Settings".
                 host.setStatus(tr("status.run.configInterpreterMissing", cfg.name(), missing));
                 ops.editConfiguration(cfg.name());
                 return;
@@ -736,18 +813,18 @@ final class RunCoordinator {
         if (ScriptRunCommand.NPM.equals(cfg.type())) {
             // The project's own package manager (pnpm-lock.yaml → pnpm …), as the npm tool window runs it, and the
             // npm command setting when it is for that manager.
-            com.editora.build.NpmPackageManager.Detection detected = plan.npm();
+            NpmPackageManager.Detection detected = plan.npm();
             if (detected == null) {
                 return; // not reached: an npm configuration's plan detects its manager
             }
             String override = host.settings().getNpmCommand();
-            List<String> manager = com.editora.build.BuildExecutable.resolve(
+            List<String> manager = BuildExecutable.resolve(
                     List.of(),
-                    com.editora.build.NpmPackageManager.overrideApplies(override, detected.manager()) ? override : "",
+                    NpmPackageManager.overrideApplies(override, detected.manager()) ? override : "",
                     detected.manager());
             // A package script runs its pre/post hooks under the project's own package manager: npm's trust gate.
             RunTrust.Gate gate = RunTrust.npm(cwd);
-            // On the Node.js Run File would pick here, as the Package Scripts window runs it (review C101).
+            // On the Node.js Run File would pick here, as the Package Scripts window runs it.
             whenTrusted(
                     gate,
                     () -> NpmRunSupport.prepare(
@@ -756,7 +833,7 @@ final class RunCoordinator {
                             host.settings().getNodePath(),
                             ScriptRunCommand.npm(manager, cfg.target(), args),
                             npm -> {
-                                java.util.Map<String, String> npmEnv = new java.util.LinkedHashMap<>(npm.env());
+                                Map<String, String> npmEnv = new LinkedHashMap<>(npm.env());
                                 if (env.containsKey("NO_COLOR")) {
                                     npmEnv.remove("FORCE_COLOR"); // the configuration asks for no colour
                                 }
@@ -804,8 +881,7 @@ final class RunCoordinator {
                                                     .normalize()
                                                     .equals(script)
                                     ? cfg.target()
-                                    : com.editora.process.ExecTargets.forPath(script)
-                                            .toTargetPath(script),
+                                    : ExecTargets.forPath(script).toTargetPath(script),
                             args,
                             shell),
                     shellEnvironment(shell, env, elsewhere), // this machine's variables only when it runs here
@@ -822,7 +898,7 @@ final class RunCoordinator {
             Path cwd,
             @Nullable Path script,
             List<String> args,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             boolean remote,
             @Nullable String firstLine) {
         List<String> options;
@@ -834,10 +910,9 @@ final class RunCoordinator {
             return;
         }
         boolean module = ScriptRunCommand.PYTHON_MODULE.equals(cfg.type());
-        String target = module
-                ? cfg.target().strip()
-                : com.editora.process.ExecTargets.forPath(script).toTargetPath(script);
-        com.editora.run.PythonRunPlan.Request request = new com.editora.run.PythonRunPlan.Request(
+        String target =
+                module ? cfg.target().strip() : ExecTargets.forPath(script).toTargetPath(script);
+        PythonRunPlan.Request request = new PythonRunPlan.Request(
                 module ? null : script,
                 configRoot(),
                 target,
@@ -856,12 +931,12 @@ final class RunCoordinator {
      * Runs the development server of the Flask or FastAPI app {@code file} makes ({@code python -m flask},
      * {@code uvicorn}) in the folder its module is named from, under the interpreter Run File picks for the file.
      */
-    private void runPythonServer(Path file, com.editora.run.PythonWebApps.Server web) {
+    private void runPythonServer(Path file, PythonWebApps.Server web) {
         Path dir = web.folder();
-        com.editora.run.PythonRunPlan.Request request = new com.editora.run.PythonRunPlan.Request(
+        PythonRunPlan.Request request = new PythonRunPlan.Request(
                 file,
                 ops.projectRoot(),
-                java.util.Objects.requireNonNull(web.module()),
+                Objects.requireNonNull(web.module()),
                 true,
                 web.args(),
                 null,
@@ -869,7 +944,7 @@ final class RunCoordinator {
                 List.of(),
                 ops.pythonInterpreterChoice(),
                 PythonRunLauncher.setting(file, host.settings()),
-                java.util.Map.of());
+                Map.of());
         PythonRunLauncher.plan(
                 request, dir, python -> streamPython(file.getFileName().toString(), dir, python, file));
     }
@@ -879,18 +954,18 @@ final class RunCoordinator {
         if (script == null) {
             return null;
         }
-        try (java.io.InputStream in = java.nio.file.Files.newInputStream(script)) {
-            String head = new String(in.readNBytes(512), java.nio.charset.StandardCharsets.UTF_8);
+        try (InputStream in = Files.newInputStream(script)) {
+            String head = new String(in.readNBytes(512), StandardCharsets.UTF_8);
             int nl = head.indexOf('\n');
             return nl >= 0 ? head.substring(0, nl) : head;
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }
 
     /** For a run on this machine, whether an absolute interpreter path exists; null (as written) on a host. */
     private static java.util.function.@Nullable Predicate<String> existsHere(boolean remote) {
-        return remote ? null : p -> java.nio.file.Files.isExecutable(Path.of(p));
+        return remote ? null : p -> Files.isExecutable(Path.of(p));
     }
 
     /**
@@ -906,7 +981,7 @@ final class RunCoordinator {
             Path cwd,
             @Nullable Path script,
             List<String> args,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             boolean elsewhere) {
         String language = cfg.type();
         String jdkHome = !cfg.jdkHome().isBlank()
@@ -917,30 +992,28 @@ final class RunCoordinator {
         offFx(
                 "run-jvm-script-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("JvmScriptRun.plan");
+                    BlockingSites.enter("JvmScriptRun.plan");
                     // Leiningen, the Clojure CLI and Babashka load the project in the folder they run in: asked
                     // first, before anything runs, so "no" runs nothing at all.
-                    RunTrust.Gate gate = com.editora.run.JvmScriptRun.trustGate(
+                    RunTrust.Gate gate = JvmScriptRun.trustGate(
                             language, script, cfg.workingDir().isBlank() && script != null ? null : cwd);
                     warmGate(gate);
-                    String toolName = script == null
-                            ? com.editora.run.JvmScriptRun.tool(language)
-                            : com.editora.run.JvmScriptRun.tool(language, script);
-                    String tool = elsewhere || toolName == null ? toolName : com.editora.run.JvmTools.locate(toolName);
-                    java.util.Map<String, String> launch = new java.util.LinkedHashMap<>(
+                    String toolName =
+                            script == null ? JvmScriptRun.tool(language) : JvmScriptRun.tool(language, script);
+                    String tool = elsewhere || toolName == null ? toolName : JvmTools.locate(toolName);
+                    Map<String, String> launch = new LinkedHashMap<>(
                             elsewhere
                                     ? remoteJdkEnvironment(jdkHome)
                                     : JdkToolchain.environment(jdkHome, processPath()));
                     launch.putAll(env);
                     String target = script != null
-                            ? com.editora.process.ExecTargets.forPath(script).toTargetPath(script)
+                            ? ExecTargets.forPath(script).toTargetPath(script)
                             : cfg.target().strip();
-                    boolean kotlinProgram =
-                            com.editora.run.KotlinRun.shape(target) == com.editora.run.KotlinRun.Shape.PROGRAM
-                                    && ScriptRunCommand.KOTLIN.equals(language);
-                    com.editora.run.JvmScriptRun.Launch how = tool == null || kotlinProgram
+                    boolean kotlinProgram = KotlinRun.shape(target) == KotlinRun.Shape.PROGRAM
+                            && ScriptRunCommand.KOTLIN.equals(language);
+                    JvmScriptRun.Launch how = tool == null || kotlinProgram
                             ? null
-                            : com.editora.run.JvmScriptRun.launch(
+                            : JvmScriptRun.launch(
                                     language,
                                     toolName,
                                     tool,
@@ -950,13 +1023,13 @@ final class RunCoordinator {
                                     cfg.vmArgs(),
                                     false,
                                     launch,
-                                    elsewhere ? java.util.Map.of() : System.getenv());
+                                    elsewhere ? Map.of() : System.getenv());
                     return new JvmScriptPlan(gate, toolName, tool, kotlinProgram, how, launch);
                 },
                 plan -> whenTrusted(plan.gate(), () -> {
                     String tool = plan.tool();
                     if (tool == null) {
-                        host.setStatus(tr(com.editora.run.JvmScriptRun.missingToolKeyFor(plan.toolName())));
+                        host.setStatus(tr(JvmScriptRun.missingToolKeyFor(plan.toolName())));
                         return;
                     }
                     if (plan.kotlinProgram()) {
@@ -964,7 +1037,7 @@ final class RunCoordinator {
                             host.setStatus(tr("status.run.kotlinProgramRemote"));
                             return;
                         }
-                        java.util.Map<String, String> programEnv = plan.env(); // the JDK's, then the config's
+                        Map<String, String> programEnv = plan.env(); // the JDK's, then the config's
                         String java = JdkToolchain.javaExecutable(jdkHome);
                         runKotlinProgram(
                                 cfg.name(),
@@ -977,7 +1050,7 @@ final class RunCoordinator {
                                 tool);
                         return;
                     }
-                    com.editora.run.JvmScriptRun.Launch how = plan.how();
+                    JvmScriptRun.Launch how = plan.how();
                     if (how == null) {
                         return; // not reached: a tool that is there has its launch
                     }
@@ -993,8 +1066,8 @@ final class RunCoordinator {
             @Nullable String toolName,
             @Nullable String tool,
             boolean kotlinProgram,
-            com.editora.run.JvmScriptRun.@Nullable Launch how,
-            java.util.Map<String, String> env) {}
+            JvmScriptRun.@Nullable Launch how,
+            Map<String, String> env) {}
 
     /**
      * Runs Kotlin program {@code source}: compiled by {@code kotlinc} into a jar cached by its content (in the Run
@@ -1009,15 +1082,15 @@ final class RunCoordinator {
             String javaExecutable,
             List<String> jvmOptions,
             List<String> args,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             String kotlinc) {
         // The source is read and hashed, and the jar cache looked at, off the FX thread (PERF-01, Pauta 6.2.0).
         Path configDir = host.configDir();
         offFx(
                 "kotlin-run-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("KotlinBuild.plan");
-                    return com.editora.run.KotlinBuild.plan(source, kotlinc, configDir);
+                    BlockingSites.enter("KotlinBuild.plan");
+                    return KotlinBuild.plan(source, kotlinc, configDir);
                 },
                 plan -> runKotlinPlan(label, source, cwd, javaExecutable, jvmOptions, args, env, kotlinc, plan));
     }
@@ -1030,11 +1103,11 @@ final class RunCoordinator {
             String javaExecutable,
             List<String> jvmOptions,
             List<String> args,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             String kotlinc,
-            com.editora.run.KotlinBuild.Plan plan) {
-        List<String> command = com.editora.run.KotlinRun.programArgv(
-                javaExecutable, jvmOptions, plan.jar().toString(), args);
+            KotlinBuild.Plan plan) {
+        List<String> command =
+                KotlinRun.programArgv(javaExecutable, jvmOptions, plan.jar().toString(), args);
         Runnable launch = () -> {
             runtimeCommand = List.of(kotlinc);
             // Rerun compiles an edited file again rather than replaying the old jar.
@@ -1055,8 +1128,8 @@ final class RunCoordinator {
                 () -> offFx(
                         "kotlin-run-finish",
                         () -> {
-                            com.editora.perf.BlockingSites.enter("KotlinBuild.finish");
-                            com.editora.run.KotlinBuild.finish(plan);
+                            BlockingSites.enter("KotlinBuild.finish");
+                            KotlinBuild.finish(plan);
                             return plan;
                         },
                         done -> launch.run()));
@@ -1069,13 +1142,13 @@ final class RunCoordinator {
      * running (a second Run is refused, Stop drops the answer); a failure is said in the status line, as a failed
      * plan was.
      */
-    private <T> void offFx(String thread, java.util.concurrent.Callable<T> work, Consumer<T> then) {
+    private <T> void offFx(String thread, Callable<T> work, Consumer<T> then) {
         locatingProgram = true;
         long generation = ++locateGeneration;
         ops.onRunStateChanged();
         planner.accept(thread, () -> {
             Object[] result = new Object[2];
-            com.editora.perf.Looked.asOffFxWork(() -> {
+            Looked.asOffFxWork(() -> {
                 try {
                     result[0] = work.call();
                 } catch (Exception e) {
@@ -1103,10 +1176,10 @@ final class RunCoordinator {
 
     /** {@code action} now on the FX thread (a plan made in place, a test's planner), else later on it. */
     private static void onFxThread(Runnable action) {
-        if (javafx.application.Platform.isFxApplicationThread()) {
+        if (Platform.isFxApplicationThread()) {
             action.run();
         } else {
-            javafx.application.Platform.runLater(action);
+            Platform.runLater(action);
         }
     }
 
@@ -1114,7 +1187,7 @@ final class RunCoordinator {
      * Where a Run's plan is read: a virtual thread named for it. TEST SEAM — a test that drives the coordinator
      * directly may plan in place ({@code (name, task) -> task.run()}), and then the plan lands at once.
      */
-    java.util.function.BiConsumer<String, Runnable> planner =
+    BiConsumer<String, Runnable> planner =
             (name, task) -> Thread.ofVirtual().name(name).start(task);
 
     /**
@@ -1170,7 +1243,7 @@ final class RunCoordinator {
             String label,
             Path source,
             List<String> args,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             @Nullable Path dir,
             Runnable again,
             boolean configured,
@@ -1199,7 +1272,7 @@ final class RunCoordinator {
             Path cwd,
             @Nullable Path source,
             List<String> args,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             boolean elsewhere) {
         if (source == null) {
             reportIncomplete(cfg, "status.run.configNeedsTarget"); // a target that is no valid path
@@ -1249,7 +1322,7 @@ final class RunCoordinator {
      * line, not the test's arguments, is what Rerun keeps: it reads the file again and runs the same test.
      */
     private void launchCompiledFile(String language, Path path, List<String> args, int testLine) {
-        if (!com.editora.process.ExecTargets.runsHere(path)) {
+        if (!ExecTargets.runsHere(path)) {
             host.setStatus(tr("status.run.compiledFileRemote", path.getFileName()));
             return;
         }
@@ -1258,7 +1331,7 @@ final class RunCoordinator {
                 String.valueOf(source.getFileName()),
                 source,
                 args,
-                java.util.Map.of(),
+                Map.of(),
                 null,
                 () -> {
                     List<String> again = programArgs(ops.programArgs(source), null);
@@ -1287,10 +1360,7 @@ final class RunCoordinator {
      */
     private void runDart(CompiledRun run) {
         Path source = run.source();
-        if (!run.configured()
-                && run.args().isEmpty()
-                && com.editora.dap.DartTests.isTestFile(source)
-                && com.editora.process.ExecTargets.runsHere(source)) {
+        if (!run.configured() && run.args().isEmpty() && DartTests.isTestFile(source) && ExecTargets.runsHere(source)) {
             runDartTestAtCaret(source, null, run.label()); // its tests under dart test, as Run Test at Caret runs them
             return;
         }
@@ -1298,13 +1368,13 @@ final class RunCoordinator {
         offFx(
                 "run-dart-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("DartRun.plan");
-                    Path root = com.editora.run.DartRun.packageRoot(source, java.nio.file.Files::isRegularFile);
+                    BlockingSites.enter("DartRun.plan");
+                    Path root = DartRun.packageRoot(source, Files::isRegularFile);
                     String pubspec = null;
                     if (root != null) {
                         try {
-                            pubspec = java.nio.file.Files.readString(root.resolve(com.editora.run.DartRun.PUBSPEC));
-                        } catch (java.io.IOException e) {
+                            pubspec = Files.readString(root.resolve(DartRun.PUBSPEC));
+                        } catch (IOException e) {
                             pubspec = null; // unreadable: dart says so
                         }
                     }
@@ -1315,19 +1385,18 @@ final class RunCoordinator {
 
     private void runDartPlanned(CompiledRun run, Path source, DartRead read) {
         Path root = read.root();
-        if (root != null
-                && !ops.trustBuild(root, List.of(tr("dialog.trust.item.pubspec", com.editora.run.DartRun.PUBSPEC)))) {
+        if (root != null && !ops.trustBuild(root, List.of(tr("dialog.trust.item.pubspec", DartRun.PUBSPEC)))) {
             return; // not trusted: nothing runs
         }
         var s = host.settings();
-        com.editora.run.DartRun.Plan plan = com.editora.run.DartRun.plan(
+        DartRun.Plan plan = DartRun.plan(
                 source,
                 root,
                 read.pubspec(),
                 run.args(),
                 s.getDartDebugPath().isBlank() ? "dart" : s.getDartDebugPath(),
                 s.getFlutterDebugPath().isBlank() ? "flutter" : s.getFlutterDebugPath(),
-                com.editora.run.DartRun.device(s.getFlutterDevice()));
+                DartRun.device(s.getFlutterDevice()));
         // Saved off the FX thread first: dart reads the package's files from disk (PERF-01).
         saveBuffersUnderThen(plan.cwd(), List.of("dart"), () -> {
             pendingRerun = run.again(); // Rerun reads the package again (a pubspec edited meanwhile)
@@ -1343,8 +1412,7 @@ final class RunCoordinator {
     }
 
     /** What a native Run read off the FX thread: the build's plan, and the test framework the file uses. */
-    private record NativeRead(
-            com.editora.dap.NativeBuild.@Nullable Plan plan, com.editora.test.@Nullable ToolTestKind tests) {}
+    private record NativeRead(NativeBuild.@Nullable Plan plan, com.editora.test.@Nullable ToolTestKind tests) {}
 
     /**
      * As above; a test file's program ({@link com.editora.test.CppTests}: GoogleTest, Catch2, doctest) runs into Test
@@ -1357,14 +1425,14 @@ final class RunCoordinator {
         offFx(
                 "run-native-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("NativeBuild.plan");
-                    Path cmake = com.editora.dap.NativeBuild.cmakeRoot(source);
-                    Path make = cmake == null ? com.editora.dap.NativeBuild.makeRoot(source) : null;
-                    com.editora.test.ToolTestKind kind = tests;
-                    if (kind == null && java.nio.file.Files.size(source) <= 1 << 20) {
-                        kind = com.editora.test.CppTests.framework(java.nio.file.Files.readString(source));
+                    BlockingSites.enter("NativeBuild.plan");
+                    Path cmake = NativeBuild.cmakeRoot(source);
+                    Path make = cmake == null ? NativeBuild.makeRoot(source) : null;
+                    ToolTestKind kind = tests;
+                    if (kind == null && Files.size(source) <= 1 << 20) {
+                        kind = CppTests.framework(Files.readString(source));
                     }
-                    return new NativeRead(com.editora.dap.NativeBuild.plan(source, cpp, cmake, make, programs), kind);
+                    return new NativeRead(NativeBuild.plan(source, cpp, cmake, make, programs), kind);
                 },
                 read -> runNativePlanned(run, source, read.plan(), read.tests()));
     }
@@ -1372,15 +1440,15 @@ final class RunCoordinator {
     private void runNativePlanned(
             CompiledRun run,
             Path source,
-            com.editora.dap.NativeBuild.@Nullable Plan plan,
+            NativeBuild.@Nullable Plan plan,
             com.editora.test.@Nullable ToolTestKind tests) {
         if (plan == null) {
             host.setStatus(tr("status.run.compiledHeaderAlone", source.getFileName()));
             return;
         }
-        if (plan.tool() != com.editora.dap.NativeBuild.Tool.COMPILER) {
+        if (plan.tool() != NativeBuild.Tool.COMPILER) {
             // A CMake or Make project's build files are code: asked first, as Debug asks, so "no" builds nothing.
-            boolean isCmake = plan.tool() == com.editora.dap.NativeBuild.Tool.CMAKE;
+            boolean isCmake = plan.tool() == NativeBuild.Tool.CMAKE;
             String item = tr(
                     isCmake ? "dialog.trust.item.cmake" : "dialog.trust.item.make",
                     isCmake ? "CMakeLists.txt" : "Makefile");
@@ -1394,12 +1462,12 @@ final class RunCoordinator {
             offFx(
                     "run-native-prepare",
                     () -> {
-                        com.editora.perf.BlockingSites.enter("NativeBuild.requestCodemodel");
+                        BlockingSites.enter("NativeBuild.requestCodemodel");
                         if (plan.buildDir() != null) {
-                            com.editora.dap.NativeBuild.requestCodemodel(plan.buildDir());
+                            NativeBuild.requestCodemodel(plan.buildDir());
                         }
                         if (plan.output() != null && plan.output().getParent() != null) {
-                            java.nio.file.Files.createDirectories(plan.output().getParent());
+                            Files.createDirectories(plan.output().getParent());
                         }
                         return plan;
                     },
@@ -1408,7 +1476,7 @@ final class RunCoordinator {
                             plan.root(),
                             plan.steps(),
                             "status.run.compiledBuild",
-                            () -> Built.of(com.editora.dap.NativeBuild.executable(plan, source), missing),
+                            () -> Built.of(NativeBuild.executable(plan, source), missing),
                             plan.root(),
                             tests));
         });
@@ -1430,13 +1498,13 @@ final class RunCoordinator {
         offFx(
                 "run-go-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("GoLaunch.plan");
+                    BlockingSites.enter("GoLaunch.plan");
                     String declared = null;
-                    if (!com.editora.dap.GoLaunch.isTestFile(source)) {
+                    if (!GoLaunch.isTestFile(source)) {
                         try {
                             // (On disk it is what is on screen: the launch saved the file's own tab first.)
-                            declared = com.editora.dap.GoLaunch.packageName(java.nio.file.Files.readString(source));
-                        } catch (java.io.IOException e) {
+                            declared = GoLaunch.packageName(Files.readString(source));
+                        } catch (IOException e) {
                             declared = null; // unreadable: go says so
                         }
                     }
@@ -1444,15 +1512,15 @@ final class RunCoordinator {
                     if (run.testLine() >= 0) { // Run Test at Caret (or its Rerun): the test at that line, read again
                         String text;
                         try {
-                            text = java.nio.file.Files.readString(source);
-                        } catch (java.io.IOException e) {
+                            text = Files.readString(source);
+                        } catch (IOException e) {
                             text = ""; // unreadable: go says so
                         }
-                        testArgs = com.editora.dap.GoLaunch.testAtCaretArgs(text, run.testLine());
+                        testArgs = GoLaunch.testAtCaretArgs(text, run.testLine());
                     }
-                    Path module = com.editora.dap.GoLaunch.moduleRoot(source);
+                    Path module = GoLaunch.moduleRoot(source);
                     if (module != null) {
-                        ops.buildExecutableFacts(com.editora.build.BuildTool.GO, module);
+                        ops.buildExecutableFacts(BuildTool.GO, module);
                     }
                     return new GoPlan(declared, module, testArgs);
                 },
@@ -1479,38 +1547,37 @@ final class RunCoordinator {
         if (module != null
                 && !factsKnown(
                         "run-go-trust-look",
-                        executableFacts(com.editora.build.BuildTool.GO, module),
+                        executableFacts(BuildTool.GO, module),
                         () -> runGoPlanned(run, source, folder, planned))) {
             return;
         }
         List<String> go = module != null
-                ? ops.buildExecutable(com.editora.build.BuildTool.GO, module)
-                : com.editora.build.BuildExecutable.resolve(
-                        List.of(), host.settings().getGoCommand(), "go");
+                ? ops.buildExecutable(BuildTool.GO, module)
+                : BuildExecutable.resolve(List.of(), host.settings().getGoCommand(), "go");
         if (go == null) {
             return; // the module was not trusted: nothing is built
         }
         // Saved off the FX thread first; the build goes on once every write has landed (PERF-01).
         saveBuffersUnderThen(module != null ? module : folder, List.of("go"), () -> {
             Path programs = builtProgramsDir();
-            Path output = com.editora.dap.NativeBuild.outputFor(source, programs);
+            Path output = NativeBuild.outputFor(source, programs);
             String missing = tr("status.run.compiledNoProgram", source.getFileName());
             offFx(
                     "run-go-prepare",
                     () -> {
-                        com.editora.perf.BlockingSites.enter("GoLaunch.prepare");
-                        java.nio.file.Files.createDirectories(programs);
-                        java.nio.file.Files.deleteIfExists(output); // the last build's program is not this one's
+                        BlockingSites.enter("GoLaunch.prepare");
+                        Files.createDirectories(programs);
+                        Files.deleteIfExists(output); // the last build's program is not this one's
                         return output;
                     },
                     ready -> buildThenRun(
                             run,
                             folder,
-                            List.of(com.editora.dap.GoLaunch.buildArgv(go, source, module != null, output)),
+                            List.of(GoLaunch.buildArgv(go, source, module != null, output)),
                             "status.run.compiledBuild",
                             // A program, not a package's archive (what go writes for a package whose clause was not
                             // read).
-                            () -> java.nio.file.Files.isRegularFile(output) && java.nio.file.Files.isExecutable(output)
+                            () -> Files.isRegularFile(output) && Files.isExecutable(output)
                                     ? new Built(output, planned.testArgs(), null)
                                     : Built.of(null, missing),
                             folder));
@@ -1528,12 +1595,12 @@ final class RunCoordinator {
         offFx(
                 "run-rust-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("RustLaunch.packageRoot");
-                    Path found = com.editora.dap.RustLaunch.packageRoot(source);
+                    BlockingSites.enter("RustLaunch.packageRoot");
+                    Path found = RustLaunch.packageRoot(source);
                     if (found != null) {
-                        ops.buildExecutableFacts(com.editora.build.BuildTool.CARGO, found);
+                        ops.buildExecutableFacts(BuildTool.CARGO, found);
                     }
-                    return java.util.Optional.ofNullable(found);
+                    return Optional.ofNullable(found);
                 },
                 found -> {
                     Path root = found.orElse(null);
@@ -1541,7 +1608,7 @@ final class RunCoordinator {
                         host.setStatus(tr("status.run.rustNoPackage", source.getFileName()));
                         return;
                     }
-                    withExecutable(com.editora.build.BuildTool.CARGO, root, cargo -> {
+                    withExecutable(BuildTool.CARGO, root, cargo -> {
                         if (cargo != null) { // else the package was not trusted: nothing is built
                             runRustTrusted(run, source, root, cargo);
                         }
@@ -1556,27 +1623,25 @@ final class RunCoordinator {
                 offFx(
                         "run-rust-plan",
                         () -> {
-                            com.editora.perf.BlockingSites.enter("RustLaunch.plan");
+                            BlockingSites.enter("RustLaunch.plan");
                             String text;
                             try {
-                                text = java.nio.file.Files.readString(source);
-                            } catch (java.io.IOException e) {
+                                text = Files.readString(source);
+                            } catch (IOException e) {
                                 text = ""; // unreadable: Cargo says so
                             }
-                            boolean hasProgram = java.nio.file.Files.isRegularFile(
+                            boolean hasProgram = Files.isRegularFile(
                                             root.resolve("src").resolve("main.rs"))
-                                    || java.nio.file.Files.isDirectory(
-                                            root.resolve("src").resolve("bin"));
+                                    || Files.isDirectory(root.resolve("src").resolve("bin"));
                             // Run File runs a test file's tests; Run Test at Caret the one at its line.
-                            return com.editora.dap.RustLaunch.plan(root, source, text, run.testLine(), hasProgram);
+                            return RustLaunch.plan(root, source, text, run.testLine(), hasProgram);
                         },
                         plan -> runRustPlanned(run, source, root, cargo, plan));
             });
         }
     }
 
-    private void runRustPlanned(
-            CompiledRun run, Path source, Path root, List<String> cargo, com.editora.dap.RustLaunch.Plan plan) {
+    private void runRustPlanned(CompiledRun run, Path source, Path root, List<String> cargo, RustLaunch.Plan plan) {
         List<String> build = new ArrayList<>(cargo);
         build.addAll(plan.buildArgs());
         List<String> json = new ArrayList<>(cargo);
@@ -1589,7 +1654,7 @@ final class RunCoordinator {
                 "status.run.cargoBuild",
                 () -> {
                     // Nothing is left to build: Cargo only says where each executable went.
-                    var listed = com.editora.dap.RustLaunch.listArtifacts(root, json, java.time.Duration.ofMinutes(2));
+                    var listed = RustLaunch.listArtifacts(root, json, Duration.ofMinutes(2));
                     if (!listed.ok()) {
                         String why = listed.err().strip();
                         return new Built(
@@ -1603,8 +1668,8 @@ final class RunCoordinator {
                                                         .reduce((a, z) -> z)
                                                         .orElse(why)));
                     }
-                    com.editora.dap.RustLaunch.Artifact artifact = com.editora.dap.RustLaunch.pick(
-                            com.editora.dap.RustLaunch.artifacts(listed.out()), source, plan.mode());
+                    RustLaunch.Artifact artifact =
+                            RustLaunch.pick(RustLaunch.artifacts(listed.out()), source, plan.mode());
                     return artifact == null
                             ? new Built(null, List.of(), missing)
                             : new Built(artifact.executable(), plan.testArgs(), null);
@@ -1684,7 +1749,7 @@ final class RunCoordinator {
             Path root,
             List<List<String>> steps,
             String statusKey,
-            java.util.function.Supplier<Built> find,
+            Supplier<Built> find,
             Path defaultDir) {
         buildThenRun(run, root, steps, statusKey, find, defaultDir, null);
     }
@@ -1698,7 +1763,7 @@ final class RunCoordinator {
             Path root,
             List<List<String>> steps,
             String statusKey,
-            java.util.function.Supplier<Built> find,
+            Supplier<Built> find,
             Path defaultDir,
             com.editora.test.@Nullable ToolTestKind tests) {
         runBuildSteps(run, root, steps, 0, statusKey, () -> {
@@ -1713,7 +1778,7 @@ final class RunCoordinator {
                     found = new Built(null, List.of(), tr("status.run.failed", String.valueOf(e.getMessage())));
                 }
                 Built built = found;
-                javafx.application.Platform.runLater(() -> {
+                Platform.runLater(() -> {
                     if (generation != locateGeneration || !locatingProgram) {
                         return; // stopped meanwhile
                     }
@@ -1758,7 +1823,7 @@ final class RunCoordinator {
                 host,
                 new BeforeLaunchStep.Command(String.valueOf(run.source().getFileName()), steps.get(index), statusKey),
                 root,
-                java.util.Map.of(),
+                Map.of(),
                 compileConsole(root, index == 0),
                 () -> runBuildSteps(run, root, steps, index + 1, statusKey, then));
         ops.onRunStateChanged(); // the build is running now: the toolbar's Stop button applies to it
@@ -1769,8 +1834,8 @@ final class RunCoordinator {
      * PATH a run actually gets (the augmented one). A remote host's environment is not known here, so there a
      * reference is left as written.
      */
-    static java.util.function.Function<String, String> inheritedVariables(boolean remote) {
-        return com.editora.run.JavaLaunchPlan.inherited(remote);
+    static Function<String, String> inheritedVariables(boolean remote) {
+        return JavaLaunchPlan.inherited(remote);
     }
 
     /**
@@ -1826,7 +1891,7 @@ final class RunCoordinator {
     private boolean terminalStopRequested;
 
     private boolean terminalProgramRunning() {
-        com.editora.terminal.ProgramRun program = terminalProgram;
+        ProgramRun program = terminalProgram;
         return program != null && program.isRunning();
     }
 
@@ -1881,7 +1946,7 @@ final class RunCoordinator {
         Path root = configRoot();
         offFx(
                 "run-config-script",
-                () -> java.util.Optional.ofNullable(configScript(cfg, root)),
+                () -> Optional.ofNullable(configScript(cfg, root)),
                 found -> runConfigSaved(cfg, found.orElse(null)));
     }
 
@@ -1904,7 +1969,7 @@ final class RunCoordinator {
 
     /** A script configuration's script file, resolved as its run will resolve it; null when it has none. */
     private static @Nullable Path configScript(RunConfiguration cfg, @Nullable Path root) {
-        com.editora.perf.BlockingSites.enter("RunCoordinator.configScript");
+        BlockingSites.enter("RunCoordinator.configScript");
         Path cwd = RunConfigWorkingDirectory.resolve(cfg, root);
         return cwd == null ? null : RunConfigWorkingDirectory.script(cfg, root, cwd);
     }
@@ -1934,7 +1999,7 @@ final class RunCoordinator {
     }
 
     private void deploySaved(RunConfiguration given, boolean debug, Path localRoot) {
-        com.editora.deploy.DeployPaths mapping = new com.editora.deploy.DeployPaths(localRoot, localRoot);
+        DeployPaths mapping = new DeployPaths(localRoot, localRoot);
         RunConfiguration cfg = new RunConfiguration(
                 given.name(),
                 given.type(),
@@ -1978,11 +2043,9 @@ final class RunCoordinator {
 
     /** Every open, edited file of the project at {@code root}. */
     private List<EditorBuffer> projectBuffers(Path root) {
-        List<EditorBuffer> dirty = new java.util.ArrayList<>();
+        List<EditorBuffer> dirty = new ArrayList<>();
         host.forEachBuffer(b -> {
-            if (b.isDirty()
-                    && b.getPath() != null
-                    && com.editora.deploy.DeployPaths.relative(root, b.getPath()) != null) {
+            if (b.isDirty() && b.getPath() != null && DeployPaths.relative(root, b.getPath()) != null) {
                 dirty.add(b);
             }
         });
@@ -2050,7 +2113,7 @@ final class RunCoordinator {
                 "deploy-java-plan",
                 () -> {
                     Path module = routing == null ? null : ops.javaProjectRoot(routing);
-                    if (module == null || com.editora.deploy.DeployPaths.relative(localRoot, module) == null) {
+                    if (module == null || DeployPaths.relative(localRoot, module) == null) {
                         module = localRoot;
                     }
                     boolean isMaven = ops.mavenProjectAt(module);
@@ -2058,8 +2121,7 @@ final class RunCoordinator {
                     Path onHost = hostPath(d, module);
                     var result = !isMaven && !isGradle
                             ? null
-                            : com.editora.run.JavaLaunchPlan.forConfiguration(
-                                    cfg, com.editora.run.JavaLaunchPlan.Inputs.of(onHost, "", isMaven));
+                            : JavaLaunchPlan.forConfiguration(cfg, JavaLaunchPlan.Inputs.of(onHost, "", isMaven));
                     Path gradleAt = isGradle ? hostPath(d, gradleBuildRoot(localRoot, module)) : null;
                     return new DeployedPlan(module, isMaven, isGradle, onHost, result, gradleAt);
                 },
@@ -2072,7 +2134,7 @@ final class RunCoordinator {
             boolean maven,
             boolean gradle,
             Path hostModule,
-            com.editora.run.JavaLaunchPlan.@Nullable Result planned,
+            JavaLaunchPlan.@Nullable Result planned,
             @Nullable Path gradleRoot) {}
 
     /** {@code local} where the deployment {@code d} put it on its host: {@link #onLaunchHost}, for another thread. */
@@ -2095,13 +2157,13 @@ final class RunCoordinator {
             return;
         }
         Path hostModule = p.hostModule();
-        com.editora.run.JavaLaunchPlan.Result planned = java.util.Objects.requireNonNull(p.planned());
-        com.editora.run.JavaLaunchPlan plan = planned.plan();
+        JavaLaunchPlan.Result planned = Objects.requireNonNull(p.planned());
+        JavaLaunchPlan plan = planned.plan();
         if (plan == null) {
             reportPlanProblem(cfg, planned.problem());
             return;
         }
-        List<String> vm = new java.util.ArrayList<>(plan.vmArgs());
+        List<String> vm = new ArrayList<>(plan.vmArgs());
         if (debug) {
             vm.add(0, "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:0");
         }
@@ -2122,14 +2184,10 @@ final class RunCoordinator {
         };
         host.setStatus(tr("status.deploy.building", d.deployment().name()));
         if (maven) {
-            // The host's Maven build streams into the Run console like a local one (review D10); the scope
+            // The host's Maven build streams into the Run console like a local one; the scope
             // is the local copy's (the routing file's tree), the module the host's.
             resolveMavenClasspath(
-                    hostModule,
-                    com.editora.maven.MavenClasspath.Scope.forSource(routing, localModule),
-                    plan.jdkHome(),
-                    label,
-                    launch);
+                    hostModule, MavenClasspath.Scope.forSource(routing, localModule), plan.jdkHome(), label, launch);
             return;
         }
         Path gradleRoot = p.gradleRoot();
@@ -2138,9 +2196,8 @@ final class RunCoordinator {
         }
         Thread.ofVirtual().name("deploy-gradle-cp").start(() -> {
             String[] error = new String[1];
-            List<String> cp =
-                    com.editora.build.GradleHostClasspath.resolve(gradleRoot, hostModule, plan.jdkHome(), error);
-            javafx.application.Platform.runLater(() -> {
+            List<String> cp = GradleHostClasspath.resolve(gradleRoot, hostModule, plan.jdkHome(), error);
+            Platform.runLater(() -> {
                 if (cp == null || cp.isEmpty()) {
                     host.setStatus(tr(
                             "status.deploy.gradleFailed",
@@ -2156,8 +2213,8 @@ final class RunCoordinator {
     static Path gradleBuildRoot(Path root, Path module) {
         Path found = module;
         for (Path dir = module; dir != null && dir.startsWith(root); dir = dir.getParent()) {
-            if (java.nio.file.Files.isRegularFile(dir.resolve("settings.gradle"))
-                    || java.nio.file.Files.isRegularFile(dir.resolve("settings.gradle.kts"))) {
+            if (Files.isRegularFile(dir.resolve("settings.gradle"))
+                    || Files.isRegularFile(dir.resolve("settings.gradle.kts"))) {
                 found = dir;
             }
         }
@@ -2168,25 +2225,24 @@ final class RunCoordinator {
      * Watches a deployed program's output for the JDWP agent's "Listening" line, tunnels that port of the host
      * to this machine, and attaches the debugger to it through {@code anchor}.
      */
-    private java.util.function.BiConsumer<String, Boolean> debugAttacher(@Nullable Path anchor, @Nullable Path onHost) {
+    private BiConsumer<String, Boolean> debugAttacher(@Nullable Path anchor, @Nullable Path onHost) {
         boolean[] attached = {false};
         return (line, stderr) -> {
-            int port = com.editora.test.TestDebug.jdwpPort(line);
+            int port = TestDebug.jdwpPort(line);
             if (port <= 0 || attached[0]) {
                 return;
             }
             attached[0] = true;
             Thread.ofVirtual().name("deploy-debug-tunnel").start(() -> {
                 try {
-                    com.editora.process.PortForward tunnel =
-                            com.editora.process.ExecTargets.forPath(onHost).forwardLocal("127.0.0.1", port);
-                    javafx.application.Platform.runLater(() -> {
+                    PortForward tunnel = ExecTargets.forPath(onHost).forwardLocal("127.0.0.1", port);
+                    Platform.runLater(() -> {
                         closeDebugTunnel();
                         debugTunnel = tunnel;
                         ops.attachJavaDebugger(anchor, tunnel.localPort(), this::stopRun);
                     });
-                } catch (java.io.IOException | RuntimeException e) {
-                    javafx.application.Platform.runLater(
+                } catch (IOException | RuntimeException e) {
+                    Platform.runLater(
                             () -> host.setStatus(tr("status.deploy.tunnelFailed", String.valueOf(e.getMessage()))));
                 }
             });
@@ -2208,10 +2264,7 @@ final class RunCoordinator {
         List<EditorBuffer> out = new ArrayList<>();
         if (script != null) {
             host.forEachBuffer(b -> {
-                if (out.isEmpty()
-                        && b.getPath() != null
-                        && com.editora.config.PathKeys.samePath(b.getPath(), script)
-                        && b.isDirty()) {
+                if (out.isEmpty() && b.getPath() != null && PathKeys.samePath(b.getPath(), script) && b.isDirty()) {
                     out.add(b);
                 }
             });
@@ -2230,12 +2283,12 @@ final class RunCoordinator {
      * {@code dumb}), the {@code read -p} prompt shim for a local bash, and the trace prompt when the
      * interpreter traces.
      */
-    private static java.util.Map<String, String> shellEnvironment(
-            ShellCommand.Launch shell, java.util.Map<String, String> own, boolean remote) {
+    private static Map<String, String> shellEnvironment(
+            ShellCommand.Launch shell, Map<String, String> own, boolean remote) {
         // A null value unsets the variable (the shebang's `env -u NAME`), so "absent" is containsKey, not get.
-        java.util.Map<String, String> all = new java.util.LinkedHashMap<>(shell.env());
+        Map<String, String> all = new LinkedHashMap<>(shell.env());
         all.putAll(own);
-        java.util.function.BiConsumer<String, String> byDefault = (k, v) -> {
+        BiConsumer<String, String> byDefault = (k, v) -> {
             if (!all.containsKey(k)) {
                 all.put(k, v);
             }
@@ -2264,7 +2317,7 @@ final class RunCoordinator {
             return cwd; // no folder to resolve against: every caller passes one
         }
         Path dir = cwd.resolve(chdir).normalize();
-        if (!remote && !java.nio.file.Files.isDirectory(dir)) {
+        if (!remote && !Files.isDirectory(dir)) {
             host.setStatus(tr("status.run.shebangDirMissing", dir.toString()));
             return null;
         }
@@ -2354,7 +2407,7 @@ final class RunCoordinator {
     }
 
     /**
-     * The build before a jdtls launch (review D2): in a Maven or Gradle project on this machine, with "Build
+     * The build before a jdtls launch: in a Maven or Gradle project on this machine, with "Build
      * before Run and Debug" on and no before-launch step of the configuration's own ({@code configuredStep}),
      * compiles with the build tool — Maven {@code compile}, or {@code test-compile} for a class declared under
      * {@code src/test}; Gradle {@code compileJava} / {@code compileTestJava} — in the Run console, on the
@@ -2371,12 +2424,12 @@ final class RunCoordinator {
         offFx(
                 "run-build-before-launch-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("BuildBeforeLaunch.plan");
-                    com.editora.build.BuildTool tool = null;
-                    if (com.editora.process.ExecTargets.runsHere(root)) {
+                    BlockingSites.enter("BuildBeforeLaunch.plan");
+                    BuildTool tool = null;
+                    if (ExecTargets.runsHere(root)) {
                         tool = ops.mavenProjectAt(root)
-                                ? com.editora.build.BuildTool.MAVEN
-                                : ops.gradleProjectAt(root) ? com.editora.build.BuildTool.GRADLE : null;
+                                ? BuildTool.MAVEN
+                                : ops.gradleProjectAt(root) ? BuildTool.GRADLE : null;
                     }
                     if (tool == null || !BuildBeforeLaunch.wanted(buildBeforeRun, configuredStep, tool)) {
                         return new BuildFirstPlan(null, null, false);
@@ -2384,9 +2437,7 @@ final class RunCoordinator {
                     ops.buildExecutableFacts(tool, root); // its wrapper and trust, for the FX thread next
                     return new BuildFirstPlan(
                             tool,
-                            tool == com.editora.build.BuildTool.MAVEN
-                                    ? com.editora.maven.MavenReactor.describeOnDisk(root, project)
-                                    : null,
+                            tool == BuildTool.MAVEN ? MavenReactor.describeOnDisk(root, project) : null,
                             BuildBeforeLaunch.isTestSource(source, root));
                 },
                 plan -> buildBeforeLaunchPlanned(root, label, jdkHome, then, plan));
@@ -2396,7 +2447,7 @@ final class RunCoordinator {
     private void buildBeforeLaunchPlanned(
             Path root, String label, String jdkHome, Consumer<Boolean> then, BuildFirstPlan plan) {
         {
-            com.editora.build.BuildTool tool = plan.tool();
+            BuildTool tool = plan.tool();
             if (tool == null) {
                 then.accept(false);
                 return;
@@ -2413,7 +2464,7 @@ final class RunCoordinator {
             }
             // Maven: from the module's reactor when one lists it (its uninstalled siblings compile first),
             // with the tasks tree's profiles and flags (reviews D5, D13).
-            List<String> extra = tool == com.editora.build.BuildTool.MAVEN
+            List<String> extra = tool == BuildTool.MAVEN
                     ? BuildBeforeLaunch.mavenExtraArgs(plan.reactor(), null, ops.mavenToggleArgs())
                     : List.of();
             List<String> argv = BuildBeforeLaunch.compileArgv(tool, executable, plan.test(), extra);
@@ -2430,27 +2481,23 @@ final class RunCoordinator {
 
     /** What the build before a launch read off the FX thread: the tool (null: no build), the reactor, a test. */
     private record BuildFirstPlan(
-            com.editora.build.@Nullable BuildTool tool,
-            com.editora.maven.MavenReactor.@Nullable Reactor reactor,
-            boolean test) {}
+            com.editora.build.@Nullable BuildTool tool, MavenReactor.@Nullable Reactor reactor, boolean test) {}
 
     /**
      * Resolves the Maven classpath of {@code root} for a launch of the class declared in {@code source}, then
      * {@code then} with it. The resolution runs in the Run console as a before-launch step — its output
      * streams, Stop ends it, a second Run is refused while it runs, the window's close kills it (reviews D4,
-     * D8) — with the executable the tasks tree uses (review D3) and its profiles (review D13), and a failure's
+     * D8) — with the executable the tasks tree uses and its profiles, and a failure's
      * status quotes Maven's first {@code [ERROR]} line. A module its reactor lists builds from the reactor
      * root; when Maven then answers that its reactor does not hold the module, the module is built alone
-     * instead, and the console says which it was (review D5). A project on a host resolves the same way,
-     * with Maven on the host and its build streamed here (review D10).
+     * instead, and the console says which it was. A project on a host resolves the same way,
+     * with Maven on the host and its build streamed here.
      */
     private void resolveMavenClasspath(
             Path root, @Nullable Path source, String jdkHome, String label, Consumer<List<String>> then) {
         resolveMavenClasspath(
                 root,
-                source == null
-                        ? com.editora.maven.MavenClasspath.Scope.RUNTIME
-                        : com.editora.maven.MavenClasspath.Scope.forSource(source, root),
+                source == null ? MavenClasspath.Scope.RUNTIME : MavenClasspath.Scope.forSource(source, root),
                 jdkHome,
                 label,
                 then);
@@ -2458,18 +2505,14 @@ final class RunCoordinator {
 
     /** As {@link #resolveMavenClasspath(Path, Path, String, String, Consumer)} for a known {@code scope}. */
     private void resolveMavenClasspath(
-            Path root,
-            com.editora.maven.MavenClasspath.Scope scope,
-            String jdkHome,
-            String label,
-            Consumer<List<String>> then) {
+            Path root, MavenClasspath.Scope scope, String jdkHome, String label, Consumer<List<String>> then) {
         if (!factsKnown(
                 "run-maven-classpath-look",
-                executableFacts(com.editora.build.BuildTool.MAVEN, root),
+                executableFacts(BuildTool.MAVEN, root),
                 () -> resolveMavenClasspath(root, scope, jdkHome, label, then))) {
             return;
         }
-        List<String> executable = ops.buildExecutable(com.editora.build.BuildTool.MAVEN, root);
+        List<String> executable = ops.buildExecutable(BuildTool.MAVEN, root);
         if (executable == null) {
             return; // the trust gate said why
         }
@@ -2481,15 +2524,15 @@ final class RunCoordinator {
         Path boundary = ops.projectRoot();
         // Planning reads the reactor's poms and makes the classpath file (on a host it asks whether its temp folder
         // is in view): off the FX thread, here as there (PERF-01, Pauta 6.2.0).
-        if (!com.editora.process.ExecTargets.runsHere(root)) {
+        if (!ExecTargets.runsHere(root)) {
             host.setStatus(tr("status.run.resolveClasspath", label)); // a host can take a while to answer
         }
         planner.accept("editora-maven-plan", () -> {
-            com.editora.perf.BlockingSites.enter("MavenClasspathResolver.plan");
-            com.editora.maven.MavenClasspathResolver.Plan plan;
+            BlockingSites.enter("MavenClasspathResolver.plan");
+            MavenClasspathResolver.Plan plan;
             try {
-                plan = com.editora.maven.MavenClasspathResolver.plan(root, boundary, executable, toggles, scope);
-            } catch (java.io.IOException | RuntimeException e) {
+                plan = MavenClasspathResolver.plan(root, boundary, executable, toggles, scope);
+            } catch (IOException | RuntimeException e) {
                 onFxThread(() ->
                         host.setStatus(tr("status.run.resolveClasspathFailed", label, String.valueOf(e.getMessage()))));
                 return;
@@ -2499,10 +2542,10 @@ final class RunCoordinator {
     }
 
     /** Deletes what {@code plan} made, off the FX thread. */
-    private static void discardLater(com.editora.maven.MavenClasspathResolver.Plan plan) {
+    private static void discardLater(MavenClasspathResolver.Plan plan) {
         Thread.ofVirtual().name("editora-maven-discard").start(() -> {
-            com.editora.perf.BlockingSites.enter("MavenClasspathResolver.discard");
-            com.editora.maven.MavenClasspathResolver.discard(plan);
+            BlockingSites.enter("MavenClasspathResolver.discard");
+            MavenClasspathResolver.discard(plan);
         });
     }
 
@@ -2511,7 +2554,7 @@ final class RunCoordinator {
      * {@code retried}: this is the single-module retry after Maven refused the reactor selection.
      */
     private void runResolution(
-            com.editora.maven.MavenClasspathResolver.Plan plan,
+            MavenClasspathResolver.Plan plan,
             @Nullable Path root,
             String jdkHome,
             String label,
@@ -2536,7 +2579,7 @@ final class RunCoordinator {
                         if (retried && root != null) { // a reactor retry has a root
                             panel().appendNotice(tr("run.console.mavenReactorRetry", selectorOf(root)));
                         }
-                        com.editora.maven.MavenReactor.Reactor reactor = plan.reactor(); // null: not multi-module
+                        MavenReactor.Reactor reactor = plan.reactor(); // null: not multi-module
                         panel().appendNotice(
                                         reactor != null
                                                 ? tr(
@@ -2549,7 +2592,7 @@ final class RunCoordinator {
                     @Override
                     public void output(String line, boolean stderr) {
                         console.output(line, stderr);
-                        if (plan.multiModule() && com.editora.maven.MavenReactor.isNotInReactor(line)) {
+                        if (plan.multiModule() && MavenReactor.isNotInReactor(line)) {
                             notInReactor[0] = true;
                         }
                     }
@@ -2562,7 +2605,7 @@ final class RunCoordinator {
                         }
                         if (notInReactor[0] && launchError == null && !beforeLaunch.wasStopped()) {
                             // Maven's reactor is the authority: the module it does not hold builds alone.
-                            javafx.application.Platform.runLater(
+                            Platform.runLater(
                                     () -> runResolution(plan.singleModule(), root, jdkHome, label, then, true));
                             return;
                         }
@@ -2572,8 +2615,8 @@ final class RunCoordinator {
                 () -> offFx(
                         "editora-maven-classpath",
                         () -> {
-                            com.editora.perf.BlockingSites.enter("MavenClasspathResolver.finish");
-                            List<String> cp = com.editora.maven.MavenClasspathResolver.finish(plan);
+                            BlockingSites.enter("MavenClasspathResolver.finish");
+                            List<String> cp = MavenClasspathResolver.finish(plan);
                             return cp == null ? List.<String>of() : cp;
                         },
                         cp -> {
@@ -2597,9 +2640,9 @@ final class RunCoordinator {
 
     /**
      * Watches a program's first lines for the JVM not finding its main class and appends the hint to build
-     * (review D15) — for a launch that ran without the build before it ("Build before Run and Debug" off).
+     * — for a launch that ran without the build before it ("Build before Run and Debug" off).
      */
-    private java.util.function.BiConsumer<String, Boolean> missingClassHint(@Nullable String mainClass) {
+    private BiConsumer<String, Boolean> missingClassHint(@Nullable String mainClass) {
         int[] seen = {0};
         boolean[] said = {false};
         return (line, stderr) -> {
@@ -2637,7 +2680,7 @@ final class RunCoordinator {
             return configRoot(); // the script runs in its own folder; a build/setup step stays at the root
         }
         // A Java configuration's step is a build (mvn compile, gradle classes): it belongs in the project root
-        // whatever folder the program runs in — in a working directory of "sub" Maven found no pom (review A12).
+        // whatever folder the program runs in — in a working directory of "sub" Maven found no pom.
         if (cfg.isJava()) {
             Path project = routing == null ? null : ops.javaProjectRoot(routing);
             if (project == null) {
@@ -2690,20 +2733,20 @@ final class RunCoordinator {
         }
         justSaved = null;
         // The project, its build files, an env @file and the Maven module are read off the FX thread (PERF-01,
-        // Pauta 6.2.0): one plan for Run and Debug (review D9), working directory, JDK, environment and arguments.
+        // Pauta 6.2.0): one plan for Run and Debug, working directory, JDK, environment and arguments.
         String settingsJdk = host.projectScope().jdkHome(host.settings());
         Path project = ops.projectRoot();
         offFx(
                 "run-java-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("JavaLaunchPlan.plan");
+                    BlockingSites.enter("JavaLaunchPlan.plan");
                     Path root = ops.javaProjectRoot(routing);
                     if (root == null) {
                         return new JavaConfigPlan(null, false, null, null, "");
                     }
                     boolean maven = ops.mavenProjectAt(root);
-                    var planned = com.editora.run.JavaLaunchPlan.forConfiguration(
-                            cfg, com.editora.run.JavaLaunchPlan.Inputs.of(root, settingsJdk, maven));
+                    var planned =
+                            JavaLaunchPlan.forConfiguration(cfg, JavaLaunchPlan.Inputs.of(root, settingsJdk, maven));
                     Path module = maven ? mavenModuleOf(root, project, cfg) : null;
                     String inherited = maven ? JdkToolchain.inheritedJavaExecutable(System.getenv()) : "";
                     return new JavaConfigPlan(root, maven, planned, module, inherited);
@@ -2715,18 +2758,18 @@ final class RunCoordinator {
     private record JavaConfigPlan(
             @Nullable Path root,
             boolean maven,
-            com.editora.run.JavaLaunchPlan.@Nullable Result planned,
+            JavaLaunchPlan.@Nullable Result planned,
             @Nullable Path module,
             String inheritedJava) {}
 
     private void runJavaConfigPlanned(RunConfiguration cfg, Path routing, JavaConfigPlan ready) {
         Path root = ready.root();
-        com.editora.run.JavaLaunchPlan.Result planned = ready.planned();
+        JavaLaunchPlan.Result planned = ready.planned();
         if (root == null || planned == null) {
             host.setStatus(tr("status.run.noProject"));
             return;
         }
-        com.editora.run.JavaLaunchPlan plan = planned.plan();
+        JavaLaunchPlan plan = planned.plan();
         if (plan == null) {
             reportPlanProblem(cfg, planned.problem());
             return;
@@ -2735,8 +2778,8 @@ final class RunCoordinator {
         List<String> vm = plan.vmArgs();
         List<String> args = plan.args();
         String jdkHome = plan.jdkHome();
-        java.util.Map<String, String> launchEnv = plan.environment();
-        boolean onHost = !com.editora.process.ExecTargets.runsHere(root);
+        Map<String, String> launchEnv = plan.environment();
+        boolean onHost = !ExecTargets.runsHere(root);
         String javaOverride = plan.javaExecutable();
         String label = shortName(cfg.mainClass());
         if (ops.javaLaunchAvailable()) {
@@ -2757,7 +2800,7 @@ final class RunCoordinator {
                         .filter(o -> cfg.mainClass().equals(o.className()))
                         .findFirst()
                         .orElseGet(() -> new JavaMainClass(cfg.mainClass(), cfg.projectName(), routing.toString()));
-                // The build first (review D2): the classpath jdtls resolves is right, the class files in it
+                // The build first: the classpath jdtls resolves is right, the class files in it
                 // are whatever the last build left — nothing, or the previous code.
                 buildBeforeLaunch(root, sourceOf(mc, routing), cfg.beforeLaunch(), label, jdkHome, built -> {
                     ops.resolveJavaLaunch(routing, mc, info -> {
@@ -2773,7 +2816,7 @@ final class RunCoordinator {
                                 cwd,
                                 JavaRunCommand.build(
                                         javaOverride.isBlank()
-                                                ? java.util.Objects.requireNonNullElse(info.javaExec(), "")
+                                                ? Objects.requireNonNullElse(info.javaExec(), "")
                                                 : javaOverride,
                                         info.modulePaths(),
                                         info.classPaths(),
@@ -2785,8 +2828,8 @@ final class RunCoordinator {
                 });
             });
         } else if (ready.maven() && ready.module() != null) {
-            // The configuration's module, not the routing file's (review D12); with no JDK selected, the java
-            // of the JAVA_HOME Maven compiled with (review D18).
+            // The configuration's module, not the routing file's; with no JDK selected, the java
+            // of the JAVA_HOME Maven compiled with.
             Path module = ready.module();
             String java = !javaOverride.isBlank() ? javaOverride : onHost ? "java" : ready.inheritedJava();
             resolveMavenClasspath(
@@ -2805,40 +2848,38 @@ final class RunCoordinator {
     }
 
     /**
-     * The Maven module a saved configuration's class lives in (review D12): the configuration's
+     * The Maven module a saved configuration's class lives in: the configuration's
      * {@code projectName} (jdtls's name for a module = its artifactId) or its main class's source file, looked
      * for among the modules of the reactor around {@code root} (the open project when it is a Maven root,
      * else the reactor {@code root} belongs to, else {@code root} alone); {@code root} — the routing file's
      * module — when nothing matches.
      */
     private Path mavenModuleOf(Path root, @Nullable Path project, RunConfiguration cfg) {
-        if (!com.editora.process.ExecTargets.runsHere(root)) {
+        if (!ExecTargets.runsHere(root)) {
             return root;
         }
         Path start = project != null && ops.mavenProjectAt(project) && root.startsWith(project) ? project : null;
         if (start == null) {
-            com.editora.maven.MavenReactor.Reactor reactor =
-                    com.editora.maven.MavenReactor.describeOnDisk(root, project);
+            MavenReactor.Reactor reactor = MavenReactor.describeOnDisk(root, project);
             start = reactor != null ? reactor.root() : root;
         }
-        Path module = com.editora.maven.MavenReactor.locateModuleOnDisk(start, cfg.projectName(), cfg.mainClass());
+        Path module = MavenReactor.locateModuleOnDisk(start, cfg.projectName(), cfg.mainClass());
         return module != null && ops.mavenProjectAt(module) ? module : root;
     }
 
     /** What a {@link com.editora.run.JavaLaunchPlan} of a configuration in {@code root}'s project needs to know. */
-    com.editora.run.JavaLaunchPlan.Inputs javaLaunchInputs(Path root) {
-        return com.editora.run.JavaLaunchPlan.Inputs.of(
-                root, host.projectScope().jdkHome(host.settings()), ops.mavenProjectAt(root));
+    JavaLaunchPlan.Inputs javaLaunchInputs(Path root) {
+        return JavaLaunchPlan.Inputs.of(root, host.projectScope().jdkHome(host.settings()), ops.mavenProjectAt(root));
     }
 
     /** Says which field of {@code cfg} a plan could not read, and opens its form there. */
-    void reportPlanProblem(RunConfiguration cfg, com.editora.run.JavaLaunchPlan.@Nullable Problem problem) {
+    void reportPlanProblem(RunConfiguration cfg, JavaLaunchPlan.@Nullable Problem problem) {
         if (problem != null) { // a plan that failed always names its problem
             String quote = String.valueOf(problem.quote());
             host.setStatus(
                     !problem.envFile().isEmpty()
                             ? tr("status.run.envFileUnreadable", cfg.name(), problem.envFile())
-                            : problem.field() == com.editora.run.JavaLaunchPlan.Field.ENV
+                            : problem.field() == JavaLaunchPlan.Field.ENV
                                     ? tr("status.run.envUnclosedQuote", cfg.name(), quote)
                                     : tr("status.run.argsUnclosedQuote", quote));
         }
@@ -2862,13 +2903,13 @@ final class RunCoordinator {
         offFx(
                 "run-main-class-plan",
                 () -> {
-                    com.editora.perf.BlockingSites.enter("JavaProjectRoot.find");
+                    BlockingSites.enter("JavaProjectRoot.find");
                     Path found = ops.javaProjectRoot(routing);
                     if (found != null) {
                         ops.mavenProjectAt(found); // looked at here: the FX thread then answers from it
                         ops.gradleProjectAt(found);
                     }
-                    return java.util.Optional.ofNullable(found);
+                    return Optional.ofNullable(found);
                 },
                 found -> startMainClassRunPlanned(b, routing, found.orElse(null), targetFqn));
     }
@@ -2983,9 +3024,8 @@ final class RunCoordinator {
      * buffer, not any project class.
      */
     private void runViaMaven(EditorBuffer b, Path root, @Nullable String targetFqn) {
-        List<com.editora.run.MainMethodScanner.MainMethod> mains =
-                com.editora.run.MainMethodScanner.scan(b.getContent());
-        com.editora.run.MainMethodScanner.MainMethod chosen = null;
+        List<MainMethodScanner.MainMethod> mains = MainMethodScanner.scan(b.getContent());
+        MainMethodScanner.MainMethod chosen = null;
         if (targetFqn != null) {
             chosen = mains.stream()
                     .filter(m -> targetFqn.equals(m.fqn()))
@@ -3004,15 +3044,15 @@ final class RunCoordinator {
         resolveMavenAndRun(b, root, chosen);
     }
 
-    private void resolveMavenAndRun(EditorBuffer b, Path root, com.editora.run.MainMethodScanner.MainMethod m) {
+    private void resolveMavenAndRun(EditorBuffer b, Path root, MainMethodScanner.MainMethod m) {
         String jdkHome = jdkHomeFor(root, null);
         resolveMavenClasspath(root, b.getPath(), jdkHome, shortName(m.fqn()), cp -> {
             List<String> args = programArgs(ops.programArgs(b.getPath()), null);
             if (args == null) {
                 return;
             }
-            // With no JDK selected, the java of the JAVA_HOME Maven just compiled with (review D18).
-            String java = !com.editora.process.ExecTargets.runsHere(root)
+            // With no JDK selected, the java of the JAVA_HOME Maven just compiled with.
+            String java = !ExecTargets.runsHere(root)
                     ? hostJava(jdkHome, null)
                     : JdkToolchain.javaExecutableOrInherited(jdkHome);
             List<String> command = JavaRunCommand.build(java, List.of(), cp, m.fqn(), List.of(), args);
@@ -3021,13 +3061,12 @@ final class RunCoordinator {
     }
 
     private void pickMainMethod(
-            List<com.editora.run.MainMethodScanner.MainMethod> options,
-            Consumer<com.editora.run.MainMethodScanner.MainMethod> chosen) {
-        QuickOpen<com.editora.run.MainMethodScanner.MainMethod> picker = new QuickOpen<>(
+            List<MainMethodScanner.MainMethod> options, Consumer<MainMethodScanner.MainMethod> chosen) {
+        QuickOpen<MainMethodScanner.MainMethod> picker = new QuickOpen<>(
                 tr("run.pickMainTitle"),
                 tr("run.pickMainPrompt"),
                 () -> options,
-                com.editora.run.MainMethodScanner.MainMethod::fqn,
+                MainMethodScanner.MainMethod::fqn,
                 m -> "",
                 chosen);
         picker.setOverlayHost(host.overlayHost());
@@ -3057,7 +3096,7 @@ final class RunCoordinator {
                         return;
                     }
                     List<String> command = JavaRunCommand.build(
-                            java.util.Objects.requireNonNullElse(javaExecutableFor(root, info.javaExec()), ""),
+                            Objects.requireNonNullElse(javaExecutableFor(root, info.javaExec()), ""),
                             info.modulePaths(),
                             info.classPaths(),
                             mc.fqn(),
@@ -3080,7 +3119,7 @@ final class RunCoordinator {
     }
 
     private @Nullable String javaExecutableFor(Path root, @Nullable String resolved) {
-        if (!com.editora.process.ExecTargets.runsHere(root)) {
+        if (!ExecTargets.runsHere(root)) {
             return hostJava(remoteJdkHome(root), resolved);
         }
         String configured = JdkToolchain.javaExecutable(effectiveMavenJdk(root, null));
@@ -3092,20 +3131,20 @@ final class RunCoordinator {
      * in its tools, or blank for its own java), never this machine's setting, which names a folder here.
      */
     private String jdkHomeFor(Path root, @Nullable RunConfiguration cfg) {
-        return !com.editora.process.ExecTargets.runsHere(root) ? remoteJdkHome(root) : effectiveMavenJdk(root, cfg);
+        return !ExecTargets.runsHere(root) ? remoteJdkHome(root) : effectiveMavenJdk(root, cfg);
     }
 
     /** The environment for a Java program or build of {@code root}: on a host, its JDK only — not this PATH. */
-    private static java.util.Map<String, String> javaEnvironment(
+    private static Map<String, String> javaEnvironment(
             @Nullable Path root, String jdkHome, java.util.@Nullable Map<String, String> configured) {
-        if (com.editora.process.ExecTargets.runsHere(root)) {
+        if (ExecTargets.runsHere(root)) {
             return launchEnvironment(jdkHome, configured);
         }
-        java.util.LinkedHashMap<String, String> env = new java.util.LinkedHashMap<>(remoteJdkEnvironment(jdkHome));
+        LinkedHashMap<String, String> env = new LinkedHashMap<>(remoteJdkEnvironment(jdkHome));
         if (configured != null) {
             env.putAll(configured);
         }
-        return java.util.Map.copyOf(env);
+        return Map.copyOf(env);
     }
 
     /** {@code java} on a host: under its configured JDK, else what jdtls resolved there, else its PATH's. */
@@ -3116,18 +3155,17 @@ final class RunCoordinator {
         return resolved == null || resolved.isBlank() ? "java" : resolved;
     }
 
-    private static java.util.Map<String, String> launchEnvironment(
+    private static Map<String, String> launchEnvironment(
             String jdkHome, java.util.@Nullable Map<String, String> configured) {
-        java.util.LinkedHashMap<String, String> env =
-                new java.util.LinkedHashMap<>(JdkToolchain.environment(jdkHome, processPath()));
+        LinkedHashMap<String, String> env = new LinkedHashMap<>(JdkToolchain.environment(jdkHome, processPath()));
         if (configured != null) {
             env.putAll(configured);
         }
-        return java.util.Map.copyOf(env);
+        return Map.copyOf(env);
     }
 
     private static String processPath() {
-        return com.editora.process.ProcessRunner.augmentedPath();
+        return ProcessRunner.augmentedPath();
     }
 
     private void pickMainClass(List<JavaMainClass> options, Consumer<JavaMainClass> chosen) {
@@ -3150,8 +3188,8 @@ final class RunCoordinator {
         try {
             // jdtls names the file as its machine does: on a remote project, a path on the host.
             Path project = ops.projectRoot();
-            Path file = project != null && !com.editora.process.ExecTargets.runsHere(project)
-                    ? com.editora.process.ExecTargets.forPath(project).toPath(mc.filePath())
+            Path file = project != null && !ExecTargets.runsHere(project)
+                    ? ExecTargets.forPath(project).toPath(mc.filePath())
                     : Path.of(mc.filePath());
             return ops.programArgs(file);
         } catch (RuntimeException e) {
@@ -3243,7 +3281,7 @@ final class RunCoordinator {
         if (buffer.isShell()) {
             // Windows line endings or a byte-order mark break a script in ways bash reports confusingly
             // ("$'\r': command not found", "unexpected end of file"), so say so before running it.
-            java.util.Set<ShellRunWarning.Hazard> hazards =
+            Set<ShellRunWarning.Hazard> hazards =
                     ShellRunWarning.hazards(buffer.getLineEnding(), buffer.getEffectiveCharset());
             if (!hazards.isEmpty()) {
                 ShellRunWarning.ask(host.window(), buffer, hazards, () -> startFileRun(buffer, promptArgs, trace));
@@ -3254,11 +3292,11 @@ final class RunCoordinator {
     }
 
     /** The editor right-click items Run adds for {@code buffer}: Run with Trace on a runnable shell script. */
-    List<javafx.scene.control.MenuItem> editorMenuItems(EditorBuffer buffer) {
+    List<MenuItem> editorMenuItems(EditorBuffer buffer) {
         if (buffer == null || !buffer.isShell() || !buffer.isRunnable()) {
             return List.of();
         }
-        javafx.scene.control.MenuItem trace = new javafx.scene.control.MenuItem(tr("editmenu.runWithTrace"));
+        MenuItem trace = new MenuItem(tr("editmenu.runWithTrace"));
         trace.setOnAction(e -> runActiveFileWithTrace());
         MenuChords.tag(trace, "run.trace");
         return List.of(trace);
@@ -3282,13 +3320,13 @@ final class RunCoordinator {
     /** Runs {@code buffer} (already known to be runnable): save, pick the launcher, maybe ask for arguments. */
     private void startFileRun(EditorBuffer buffer, boolean promptArgs, boolean trace) {
         Path early = buffer.getPath();
-        if ("scala".equals(buffer.getLanguage()) && early != null && com.editora.process.ExecTargets.runsHere(early)) {
+        if ("scala".equals(buffer.getLanguage()) && early != null && ExecTargets.runsHere(early)) {
             // Which build owns the file is a folder walk: off the FX thread (PERF-01, Pauta 6.2.0).
             Path project = ops.projectRoot();
             planner.accept("run-file-scala-owner", () -> {
-                com.editora.perf.BlockingSites.enter("ScalaRun.ownerOf");
+                BlockingSites.enter("ScalaRun.ownerOf");
                 boolean[] owned = {false};
-                com.editora.perf.Looked.asOffFxWork(() -> owned[0] = scalaBuildOwner(early, project));
+                Looked.asOffFxWork(() -> owned[0] = scalaBuildOwner(early, project));
                 boolean built = owned[0];
                 onFxThread(() -> {
                     if (!built) {
@@ -3317,11 +3355,11 @@ final class RunCoordinator {
             @Nullable Path missingShellDir,
             @Nullable List<String> scalaInputs,
             @Nullable String jvmToolName,
-            com.editora.run.ClojureRun.@Nullable Plan clojure,
-            com.editora.run.PythonWebApps.@Nullable Server web,
-            com.editora.run.PhpApps.@Nullable Plan php,
-            com.editora.run.RubyApps.@Nullable Plan ruby,
-            com.editora.run.ElixirRun.@Nullable Plan elixir,
+            ClojureRun.@Nullable Plan clojure,
+            PythonWebApps.@Nullable Server web,
+            PhpApps.@Nullable Plan php,
+            RubyApps.@Nullable Plan ruby,
+            ElixirRun.@Nullable Plan elixir,
             String fallbackJdk) {}
 
     private FilePlan planFile(
@@ -3332,17 +3370,17 @@ final class RunCoordinator {
             boolean shellFile,
             boolean trace,
             @Nullable Path project) {
-        com.editora.perf.BlockingSites.enter("RunCoordinator.planFile");
-        RunTrust.Gate gate = "scala".equals(language) && !com.editora.process.ExecTargets.runsHere(path)
+        BlockingSites.enter("RunCoordinator.planFile");
+        RunTrust.Gate gate = "scala".equals(language) && !ExecTargets.runsHere(path)
                 ? null // Scala CLI is given a remote file alone (scalaCliInputs)
-                : RunTrust.forFile(language, path, content, project, java.nio.file.Files::isRegularFile);
+                : RunTrust.forFile(language, path, content, project, Files::isRegularFile);
         warmGate(gate); // the trust question's wrapper and summary, for the FX thread next
         String tool = jvmTool(language, path);
         ShellCommand.Launch shell = null;
         Path dir = path.getParent();
         Path missing = null;
         if (shellFile) {
-            boolean remote = !com.editora.process.ExecTargets.runsHere(path);
+            boolean remote = !ExecTargets.runsHere(path);
             // The shebang decides the interpreter and its flags, as running ./script would.
             shell = ShellCommand.launch(firstLine, path.getFileName().toString(), "", "", existsHere(remote));
             if (trace) {
@@ -3351,7 +3389,7 @@ final class RunCoordinator {
             String chdir = shell.chdir();
             if (chdir != null && !chdir.isBlank() && dir != null) {
                 Path to = dir.resolve(chdir).normalize();
-                if (!com.editora.vfs.Vfs.isRemote(path) && !java.nio.file.Files.isDirectory(to)) {
+                if (!Vfs.isRemote(path) && !Files.isDirectory(to)) {
                     dir = null;
                     missing = to;
                 } else {
@@ -3360,11 +3398,10 @@ final class RunCoordinator {
             }
         }
         List<String> scala = "scala".equals(language)
-                ? scalaCliInputs(
-                        path, com.editora.process.ExecTargets.forPath(path).toTargetPath(path), content, project)
+                ? scalaCliInputs(path, ExecTargets.forPath(path).toTargetPath(path), content, project)
                 : null;
-        String toolName = com.editora.run.JvmScriptRun.supports(language)
-                ? com.editora.run.JvmScriptRun.tool(language, path) // a Clojure file's head: read here
+        String toolName = JvmScriptRun.supports(language)
+                ? JvmScriptRun.tool(language, path) // a Clojure file's head: read here
                 : null;
         return new FilePlan(
                 gate,
@@ -3374,28 +3411,18 @@ final class RunCoordinator {
                 missing,
                 scala,
                 toolName,
-                com.editora.run.JvmScriptRun.clojurePlan(language, path),
+                JvmScriptRun.clojurePlan(language, path),
                 "python".equals(language) // a web app's file: its development server (manage.py runserver, flask)
-                        ? com.editora.run.PythonWebApps.serve(
-                                path,
-                                content,
-                                List.of(),
-                                d -> java.nio.file.Files.isRegularFile(d.resolve("__init__.py")))
+                        ? PythonWebApps.serve(
+                                path, content, List.of(), d -> Files.isRegularFile(d.resolve("__init__.py")))
                         : null,
                 "php".equals(language) ? phpPlan(path, content, project) : null,
-                "ruby".equals(language) && com.editora.process.ExecTargets.runsHere(path)
-                        ? com.editora.run.RubyApps.plan(
-                                path, content, List.of(), -1, null, project, RubyDebugLaunch.lookups())
+                "ruby".equals(language) && ExecTargets.runsHere(path)
+                        ? RubyApps.plan(path, content, List.of(), -1, null, project, RubyDebugLaunch.lookups())
                         : null,
-                "elixir".equals(language) && com.editora.process.ExecTargets.runsHere(path)
-                        ? com.editora.run.ElixirRun.plan(
-                                path,
-                                content,
-                                List.of(),
-                                -1,
-                                project,
-                                java.nio.file.Files::isRegularFile,
-                                ElixirDebugLaunch::read)
+                "elixir".equals(language) && ExecTargets.runsHere(path)
+                        ? ElixirRun.plan(
+                                path, content, List.of(), -1, project, Files::isRegularFile, ElixirDebugLaunch::read)
                         : null,
                 fallbackJdk(language, path));
     }
@@ -3406,8 +3433,8 @@ final class RunCoordinator {
      * host. Reads the disk: with the plan, off the FX thread.
      */
     private static String fallbackJdk(String language, Path path) {
-        boolean jvm = "java".equals(language) || com.editora.run.JvmScriptRun.supports(language);
-        if (!jvm || !com.editora.process.ExecTargets.runsHere(path)) {
+        boolean jvm = "java".equals(language) || JvmScriptRun.supports(language);
+        if (!jvm || !ExecTargets.runsHere(path)) {
             return "";
         }
         boolean onPath = JdkToolchain.javaOnPath(processPathForFallback.get());
@@ -3415,24 +3442,22 @@ final class RunCoordinator {
     }
 
     /** This process's PATH, as {@link #fallbackJdk} reads it (a seam: a test stands in a PATH without java). */
-    static java.util.function.Supplier<@Nullable String> processPathForFallback = () -> System.getenv("PATH");
+    static Supplier<@Nullable String> processPathForFallback = () -> System.getenv("PATH");
 
     /** jkit's default JDK ({@code jkit use --global}), or null (a seam: a test stands in for jkit's folder). */
-    static java.util.function.Supplier<@Nullable Path> jkitDefaultJdk =
-            () -> com.editora.toolchain.JkitInstalls.global(com.editora.toolchain.JkitInstalls.home(), "jdk");
+    static Supplier<@Nullable Path> jkitDefaultJdk = () -> JkitInstalls.global(JkitInstalls.home(), "jdk");
 
     /**
      * A PHP file's run ({@link com.editora.run.PhpApps}): a script, a web app's server, its PHPUnit tests. A file on
      * a host runs as a script there, by the host's {@code php}.
      */
-    private static com.editora.run.PhpApps.Plan phpPlan(Path path, String content, @Nullable Path project) {
-        if (!com.editora.process.ExecTargets.runsHere(path)) {
-            String target = com.editora.process.ExecTargets.forPath(path).toTargetPath(path);
+    private static PhpApps.Plan phpPlan(Path path, String content, @Nullable Path project) {
+        if (!ExecTargets.runsHere(path)) {
+            String target = ExecTargets.forPath(path).toTargetPath(path);
             Path dir = path.getParent() == null ? path : path.getParent();
-            return new com.editora.run.PhpApps.Plan(
-                    com.editora.run.PhpApps.Kind.SCRIPT, List.of("php", target), true, dir, null, null);
+            return new PhpApps.Plan(PhpApps.Kind.SCRIPT, List.of("php", target), true, dir, null, null);
         }
-        return com.editora.run.PhpApps.plan(path, content, List.of(), null, project, "php", PhpDebugLaunch.lookups());
+        return PhpApps.plan(path, content, List.of(), null, project, "php", PhpDebugLaunch.lookups());
     }
 
     private void startFileRunNow(EditorBuffer buffer, boolean promptArgs, boolean trace) {
@@ -3475,32 +3500,32 @@ final class RunCoordinator {
             return;
         }
         // A Groovy (and later Kotlin, Scala, Clojure) file runs through its own tool, on the same JDK as Java.
-        boolean jvmScript = com.editora.run.JvmScriptRun.supports(buffer.getLanguage());
+        boolean jvmScript = JvmScriptRun.supports(buffer.getLanguage());
         boolean javaSource = !buffer.isPython()
                 && !buffer.isShell()
                 && !"php".equals(buffer.getLanguage())
                 && !"ruby".equals(buffer.getLanguage())
                 && !"elixir".equals(buffer.getLanguage())
-                && !com.editora.run.NodeRunPlan.isNodeLanguage(buffer.getLanguage())
-                && !com.editora.run.CompiledRunLine.supports(buffer.getLanguage())
+                && !NodeRunPlan.isNodeLanguage(buffer.getLanguage())
+                && !CompiledRunLine.supports(buffer.getLanguage())
                 && !jvmScript;
         boolean onJdk = javaSource || jvmScript;
         // On a remote host the program runs with the host's own java and environment: this machine's JDK
         // setting is a path here, and its PATH means nothing there. A host can name its JDK (jdk.home).
-        boolean remote = !com.editora.process.ExecTargets.runsHere(path);
+        boolean remote = !ExecTargets.runsHere(path);
         String chosenJdk =
                 !onJdk ? "" : remote ? remoteJdkHome(path) : host.projectScope().jdkHome(host.settings());
         // Nothing chosen and no java on PATH (Windows has no system Java): jkit's default, found with the plan.
         String jdkHome = onJdk && !remote && chosenJdk.isBlank() ? plan.fallbackJdk() : chosenJdk;
         String selectedJava = JdkToolchain.javaExecutable(jdkHome);
         String javaExecutable = selectedJava.isBlank() ? "java" : selectedJava;
-        java.util.Map<String, String> launchEnv = !onJdk
-                ? java.util.Map.of()
+        Map<String, String> launchEnv = !onJdk
+                ? Map.of()
                 : remote ? remoteJdkEnvironment(jdkHome) : JdkToolchain.environment(jdkHome, processPath());
         if (jvmScript && !remote && plan.jvmTool() == null) {
             // Said here, not as the shell's "groovy: command not found" in the Run console.
             // The tool's name was worked out with the plan, off the FX thread (PERF-01, Pauta 6.2.0).
-            host.setStatus(tr(com.editora.run.JvmScriptRun.missingToolKeyFor(plan.jvmToolName())));
+            host.setStatus(tr(JvmScriptRun.missingToolKeyFor(plan.jvmToolName())));
             return;
         }
         Runnable proceed = () -> {
@@ -3555,7 +3580,7 @@ final class RunCoordinator {
             EditorBuffer buffer,
             Path path,
             String javaExecutable,
-            java.util.Map<String, String> launchEnv,
+            Map<String, String> launchEnv,
             boolean trace,
             FilePlan plan) {
         List<String> args = programArgs(ops.programArgs(path), null);
@@ -3565,7 +3590,7 @@ final class RunCoordinator {
         if (buffer.isPython() && ops.runPythonTestFile(path, buffer.getContent())) {
             return; // test_*.py: pytest runs its tests (a plain `python test_x.py` ran none and exited 0)
         }
-        if (com.editora.run.NodeRunPlan.isNodeLanguage(buffer.getLanguage())) {
+        if (NodeRunPlan.isNodeLanguage(buffer.getLanguage())) {
             launchNode(path, args);
             return;
         }
@@ -3575,16 +3600,16 @@ final class RunCoordinator {
         }
         if ("powershell"
                 .equals(buffer.getLanguage())) { // a .ps1 on pwsh (Windows PowerShell without it), in its folder
-            String pwsh = com.editora.dap.PowerShellLaunch.executable(
-                    name -> Path.of(com.editora.process.ProcessRunner.resolveExecutable(List.of(name))
+            String pwsh = PowerShellLaunch.executable(
+                    name -> Path.of(ProcessRunner.resolveExecutable(List.of(name))
                                     .getFirst())
                             .isAbsolute(),
-                    com.editora.Os.isWindows());
+                    Os.isWindows());
             streamRun(
                     path.getFileName().toString(),
                     path.toAbsolutePath().getParent(),
-                    com.editora.dap.PowerShellLaunch.runCommand(pwsh, path, args),
-                    java.util.Map.of(),
+                    PowerShellLaunch.runCommand(pwsh, path, args),
+                    Map.of(),
                     path);
             return;
         }
@@ -3600,7 +3625,7 @@ final class RunCoordinator {
                     path.getFileName().toString(),
                     plan.elixir().cwd(),
                     argv,
-                    java.util.Map.of(),
+                    Map.of(),
                     path);
             return;
         }
@@ -3612,27 +3637,27 @@ final class RunCoordinator {
                     path.getFileName().toString(),
                     plan.ruby().cwd(),
                     argv,
-                    java.util.Map.of(),
+                    Map.of(),
                     path);
             if (plan.ruby().url() != null) {
                 host.setStatus(tr("status.run.rubyServing", plan.ruby().url()));
             }
             return;
         }
-        if (com.editora.run.CompiledRunLine.supports(buffer.getLanguage())) {
+        if (CompiledRunLine.supports(buffer.getLanguage())) {
             launchCompiledFile(buffer.getLanguage(), path, args);
             return;
         }
         if (buffer.isPython()) {
-            com.editora.run.PythonWebApps.Server web = com.editora.run.PythonWebApps.withArgs(plan.web(), args);
+            PythonWebApps.Server web = PythonWebApps.withArgs(plan.web(), args);
             if (web != null && web.module() != null) {
                 runPythonServer(path, web);
                 return;
             }
             Path dir = path.getParent();
-            String target = com.editora.process.ExecTargets.forPath(path).toTargetPath(path);
+            String target = ExecTargets.forPath(path).toTargetPath(path);
             PythonRunLauncher.plan(
-                    com.editora.run.PythonRunPlan.Request.file(
+                    PythonRunPlan.Request.file(
                             path,
                             ops.projectRoot(),
                             target,
@@ -3644,16 +3669,13 @@ final class RunCoordinator {
                     python -> streamPython(path.getFileName().toString(), dir, python, path));
             return;
         }
-        java.util.Map<String, String> env = launchEnv;
+        Map<String, String> env = launchEnv;
         if ("kotlin".equals(buffer.getLanguage())
-                && com.editora.run.KotlinRun.shape(path.getFileName().toString())
-                        == com.editora.run.KotlinRun.Shape.PROGRAM) {
+                && KotlinRun.shape(path.getFileName().toString()) == KotlinRun.Shape.PROGRAM) {
             String kotlinc = plan.jvmTool();
-            if (!com.editora.process.ExecTargets.runsHere(path) || kotlinc == null) {
-                host.setStatus(tr(
-                        kotlinc == null
-                                ? com.editora.run.JvmScriptRun.missingToolKey("kotlin")
-                                : "status.run.kotlinProgramRemote"));
+            if (!ExecTargets.runsHere(path) || kotlinc == null) {
+                host.setStatus(
+                        tr(kotlinc == null ? JvmScriptRun.missingToolKey("kotlin") : "status.run.kotlinProgramRemote"));
                 return;
             }
             runKotlinProgram(
@@ -3669,16 +3691,16 @@ final class RunCoordinator {
         }
         ShellCommand.Launch shell = null;
         if (buffer.isShell() && plan.shell() != null) {
-            boolean remote = !com.editora.process.ExecTargets.runsHere(path);
+            boolean remote = !ExecTargets.runsHere(path);
             shell = plan.shell(); // the shebang's, read with the plan
-            env = shellEnvironment(shell, java.util.Map.of(), remote);
+            env = shellEnvironment(shell, Map.of(), remote);
         }
         if ("scala".equals(buffer.getLanguage())) {
             // Scala CLI runs the file, or its project folder with the file's main class.
             String tool = plan.jvmTool();
             List<String> inputs = plan.scalaInputs();
-            List<String> argv = com.editora.run.JvmScriptRun.scalaCli(
-                    tool == null ? com.editora.run.JvmScriptRun.tool("scala") : tool,
+            List<String> argv = JvmScriptRun.scalaCli(
+                    tool == null ? JvmScriptRun.tool("scala") : tool,
                     inputs == null ? List.of() : inputs,
                     List.of(),
                     args);
@@ -3686,7 +3708,7 @@ final class RunCoordinator {
             streamRun(path.getFileName().toString(), path.getParent(), argv, env, path);
             return;
         }
-        if (com.editora.run.JvmScriptRun.supports(buffer.getLanguage())) {
+        if (JvmScriptRun.supports(buffer.getLanguage())) {
             // The tool decides the folder too: a Clojure file runs in its project's, where deps.edn is read.
             String toolName = plan.jvmToolName(); // read with the plan, off the FX thread (PERF-01)
             String tool = plan.jvmTool();
@@ -3694,17 +3716,17 @@ final class RunCoordinator {
             if (executable == null) {
                 return; // not reached: every language JvmScriptRun supports names its tool
             }
-            com.editora.run.JvmScriptRun.Launch how = com.editora.run.JvmScriptRun.launch(
+            JvmScriptRun.Launch how = JvmScriptRun.launch(
                     buffer.getLanguage(),
                     toolName,
                     executable,
                     path,
-                    com.editora.process.ExecTargets.forPath(path).toTargetPath(path),
+                    ExecTargets.forPath(path).toTargetPath(path),
                     args,
                     "",
                     false,
                     env,
-                    com.editora.process.ExecTargets.runsHere(path) ? System.getenv() : java.util.Map.of(),
+                    ExecTargets.runsHere(path) ? System.getenv() : Map.of(),
                     plan.clojure());
             Path where = how.directory() != null ? how.directory() : path.getParent();
             pendingTrustGate = plan.gate();
@@ -3727,7 +3749,7 @@ final class RunCoordinator {
     }
 
     /** Run File on a PHP file as {@link com.editora.run.PhpApps} planned it: a script, a web app's server, PHPUnit. */
-    private void launchPhp(Path path, com.editora.run.PhpApps.Plan plan, List<String> args) {
+    private void launchPhp(Path path, PhpApps.Plan plan, List<String> args) {
         String missing = PhpDebugLaunch.missingMessage(plan);
         if (missing != null) {
             host.setStatus(missing);
@@ -3735,7 +3757,7 @@ final class RunCoordinator {
         }
         List<String> argv = new ArrayList<>(plan.command());
         argv.addAll(args);
-        streamTests(phpTests(plan), path.getFileName().toString(), plan.cwd(), argv, java.util.Map.of(), path);
+        streamTests(phpTests(plan), path.getFileName().toString(), plan.cwd(), argv, Map.of(), path);
         if (plan.url() != null) {
             host.setStatus(tr("status.run.phpServing", plan.url()));
         }
@@ -3747,14 +3769,14 @@ final class RunCoordinator {
      */
     private void launchNode(Path path, List<String> args) {
         Path root = ops.projectRoot();
-        boolean test = com.editora.run.NodeRunPlan.isTestFile(path, root);
-        if (test && com.editora.process.ExecTargets.runsHere(path)) {
+        boolean test = NodeRunPlan.isTestFile(path, root);
+        if (test && ExecTargets.runsHere(path)) {
             // A Deno project's test file runs under deno test, a Jest or Vitest package's under its runner, not
             // node --test: looked at off the FX thread first.
-            com.editora.perf.OffFx.then(
+            OffFx.then(
                     "run-js-test",
-                    () -> com.editora.run.DenoRun.root(path, root).isPresent()
-                            || com.editora.run.JsTestRunner.find(path, root).isPresent(),
+                    () -> DenoRun.root(path, root).isPresent()
+                            || JsTestRunner.find(path, root).isPresent(),
                     a -> {
                         if (Boolean.TRUE.equals(a.value()) || !ops.runNodeTestFile(path)) {
                             planNode(path, root, args);
@@ -3779,16 +3801,16 @@ final class RunCoordinator {
 
     /** As above, with {@code nodeArgs} for Node (a test's {@code --test-name-pattern}, Jest's names, Deno's filter). */
     private void planNode(Path path, @Nullable Path root, List<String> args, List<String> nodeArgs) {
-        com.editora.perf.OffFx.then("run-electron-plan", () -> ElectronDebugLaunch.appOf(path), a -> {
-            java.util.Optional<com.editora.run.ElectronApps.App> app = a.value();
+        OffFx.then("run-electron-plan", () -> ElectronDebugLaunch.appOf(path), a -> {
+            Optional<ElectronApps.App> app = a.value();
             String missing = app == null || app.isEmpty() ? null : ElectronDebugLaunch.notDownloaded(app.get());
             if (missing != null) {
                 host.setStatus(missing);
             } else if (app != null && app.isPresent()) {
                 List<String> argv =
                         new ArrayList<>(List.of(String.valueOf(app.get().electron())));
-                argv.addAll(com.editora.run.ElectronApps.args(0, args));
-                streamRun(path.getFileName().toString(), app.get().root(), argv, java.util.Map.of(), path);
+                argv.addAll(ElectronApps.args(0, args));
+                streamRun(path.getFileName().toString(), app.get().root(), argv, Map.of(), path);
             } else {
                 planNodeFile(path, root, args, nodeArgs);
             }
@@ -3798,13 +3820,13 @@ final class RunCoordinator {
     private void planNodeFile(Path path, @Nullable Path root, List<String> args, List<String> nodeArgs) {
         NodeRunLauncher.plan(
                 new NodeRunLauncher.Spec(
-                        path, root, "", host.settings().getNodePath(), args, nodeArgs, false, java.util.Map.of(), null),
+                        path, root, "", host.settings().getNodePath(), args, nodeArgs, false, Map.of(), null),
                 ready -> streamNode(path.getFileName().toString(), ready, path));
     }
 
     /** Streams a planned Node launch, or says why it cannot run. */
     void streamNode(String label, NodeRunLauncher.Ready ready, @Nullable Path script) {
-        com.editora.run.NodeRunPlan plan = ready.plan();
+        NodeRunPlan plan = ready.plan();
         if (plan.error() != null) {
             host.setStatus(tr(plan.error()));
             panel().failed(tr(plan.error()));
@@ -3812,10 +3834,10 @@ final class RunCoordinator {
         }
         String chdir = plan.chdir();
         Path cwd = ready.dir();
-        if (chdir != null && !chdir.isBlank() && cwd != null && !com.editora.vfs.Vfs.isRemote(cwd)) {
+        if (chdir != null && !chdir.isBlank() && cwd != null && !Vfs.isRemote(cwd)) {
             // The shebang's env -C folder is looked for off the FX thread (PERF-01, Pauta 6.2.0).
             Path wanted = cwd.resolve(chdir).normalize();
-            com.editora.perf.OffFx.then("run-node-chdir", () -> java.nio.file.Files.isDirectory(wanted), a -> {
+            OffFx.then("run-node-chdir", () -> Files.isDirectory(wanted), a -> {
                 if (!Boolean.TRUE.equals(a.value())) {
                     host.setStatus(tr("status.run.shebangDirMissing", wanted.toString()));
                     return;
@@ -3824,24 +3846,22 @@ final class RunCoordinator {
             });
             return;
         }
-        Path dir = chdir(chdir, cwd, cwd != null && com.editora.vfs.Vfs.isRemote(cwd));
+        Path dir = chdir(chdir, cwd, cwd != null && Vfs.isRemote(cwd));
         if (dir != null) {
             streamNodeIn(label, ready, script, dir);
         }
     }
 
     private void streamNodeIn(String label, NodeRunLauncher.Ready ready, @Nullable Path script, Path dir) {
-        com.editora.run.NodeRunPlan plan = ready.plan();
+        NodeRunPlan plan = ready.plan();
         addConsoleNotice(ready.notice()); // "Running the compiled dist/index.js (built from src/index.ts)"
         pendingRuntimeSource = ready.source(); // the chip's tooltip says why this Node.js
-        if (ready.route() == com.editora.run.TsRunRoute.Kind.PLAIN
-                && com.editora.run.NodeRunPlan.isTypeScript(ready.target())) {
+        if (ready.route() == TsRunRoute.Kind.PLAIN && NodeRunPlan.isTypeScript(ready.target())) {
             pendingOutputWatcher = tsImportHint();
         }
         if (script != null) {
             // Jest, Vitest, deno test: into Test Results as well
-            streamTests(
-                    com.editora.test.ToolTestKind.ofNodeArgv(plan.argv()), label, dir, plan.argv(), plan.env(), script);
+            streamTests(ToolTestKind.ofNodeArgv(plan.argv()), label, dir, plan.argv(), plan.env(), script);
             return;
         }
         streamRun(label, dir, plan.argv(), plan.env(), script);
@@ -3849,15 +3869,14 @@ final class RunCoordinator {
 
     /**
      * Watches a TypeScript file run on plain Node for the {@code ERR_MODULE_NOT_FOUND} of a {@code ./x.js} import
-     * that means {@code x.ts} — Node cannot map it — and says once how to run such a project (review C102).
+     * that means {@code x.ts} — Node cannot map it — and says once how to run such a project.
      */
-    private java.util.function.BiConsumer<String, Boolean> tsImportHint() {
+    private BiConsumer<String, Boolean> tsImportHint() {
         boolean[] said = {false};
         return (line, stderr) -> {
             if (!said[0]
                     && stderr
-                    && com.editora.run.TsRunRoute.missingJsImport(line, java.nio.file.Files::isRegularFile)
-                            .isPresent()) {
+                    && TsRunRoute.missingJsImport(line, Files::isRegularFile).isPresent()) {
                 said[0] = true;
                 panel().appendNotice(tr("run.console.tsJsImportHint"));
                 host.setStatus(tr("run.console.tsJsImportHint"));
@@ -3878,16 +3897,14 @@ final class RunCoordinator {
      * the bare name (the host's PATH) for a remote one; null when it is not installed here.
      */
     private static @Nullable String jvmTool(String language, @Nullable Path path) {
-        String tool = path == null
-                ? com.editora.run.JvmScriptRun.tool(language)
-                : com.editora.run.JvmScriptRun.tool(language, path);
+        String tool = path == null ? JvmScriptRun.tool(language) : JvmScriptRun.tool(language, path);
         if (tool == null) {
             return null;
         }
-        if (path != null && !com.editora.process.ExecTargets.runsHere(path)) {
+        if (path != null && !ExecTargets.runsHere(path)) {
             return tool;
         }
-        return com.editora.run.JvmTools.locate(tool);
+        return JvmTools.locate(tool);
     }
 
     /**
@@ -3895,28 +3912,23 @@ final class RunCoordinator {
      * project's folder with the file's main class.
      */
     private static List<String> scalaCliInputs(Path path, String target, String text, @Nullable Path project) {
-        if (!com.editora.process.ExecTargets.runsHere(path)) {
+        if (!ExecTargets.runsHere(path)) {
             return List.of(target); // a remote file: no folder walk over the connection
         }
-        com.editora.run.ScalaRun.Owner owner =
-                com.editora.run.ScalaRun.ownerOf(path, project, java.nio.file.Files::isRegularFile);
-        String folder = owner.root() == null
-                ? null
-                : com.editora.process.ExecTargets.forPath(owner.root()).toTargetPath(owner.root());
-        return com.editora.run.ScalaRun.cliInputs(target, owner, folder, com.editora.run.ScalaRun.mainClass(text));
+        ScalaRun.Owner owner = ScalaRun.ownerOf(path, project, Files::isRegularFile);
+        String folder =
+                owner.root() == null ? null : ExecTargets.forPath(owner.root()).toTargetPath(owner.root());
+        return ScalaRun.cliInputs(target, owner, folder, ScalaRun.mainClass(text));
     }
 
     /** Whether {@code path} belongs to an sbt, Mill, Gradle or Maven build, which runs it (not Scala CLI). */
     static boolean scalaBuildOwner(Path path, @Nullable Path project) {
-        if (!com.editora.process.ExecTargets.runsHere(path)) {
+        if (!ExecTargets.runsHere(path)) {
             return false; // a remote file runs through Scala CLI on its host
         }
-        com.editora.run.ScalaRun.Build build = com.editora.run.ScalaRun.ownerOf(
-                        path, project, java.nio.file.Files::isRegularFile)
-                .build();
-        return build == com.editora.run.ScalaRun.Build.SBT
-                || build == com.editora.run.ScalaRun.Build.MILL
-                || build == com.editora.run.ScalaRun.Build.OTHER;
+        ScalaRun.Build build =
+                ScalaRun.ownerOf(path, project, Files::isRegularFile).build();
+        return build == ScalaRun.Build.SBT || build == ScalaRun.Build.MILL || build == ScalaRun.Build.OTHER;
     }
 
     /**
@@ -3925,28 +3937,26 @@ final class RunCoordinator {
      * where to run a file of a Gradle or Maven build instead.
      */
     private void runScalaThroughBuild(EditorBuffer buffer, Path path, boolean promptArgs) {
-        com.editora.run.ScalaRun.Owner owner =
-                com.editora.run.ScalaRun.ownerOf(path, ops.projectRoot(), java.nio.file.Files::isRegularFile);
-        com.editora.build.BuildTool tool = switch (owner.build()) {
-            case SBT -> com.editora.build.BuildTool.SBT;
-            case MILL -> com.editora.build.BuildTool.MILL;
+        ScalaRun.Owner owner = ScalaRun.ownerOf(path, ops.projectRoot(), Files::isRegularFile);
+        BuildTool tool = switch (owner.build()) {
+            case SBT -> BuildTool.SBT;
+            case MILL -> BuildTool.MILL;
             default -> null;
         };
         if (tool == null) {
             host.setStatus(tr("status.run.scalaOtherBuild", path.getFileName().toString()));
             return;
         }
-        String mainClass = com.editora.run.ScalaRun.mainClass(buffer.getContent());
+        String mainClass = ScalaRun.mainClass(buffer.getContent());
         Path root = owner.root();
-        java.util.function.Consumer<String> run = argText -> {
+        Consumer<String> run = argText -> {
             List<String> args = programArgs(argText, null);
             if (args == null) {
                 return;
             }
-            List<String> task = tool == com.editora.build.BuildTool.SBT
-                    ? com.editora.run.ScalaRun.sbtRunTask(mainClass, args)
-                    : com.editora.run.ScalaRun.millRunTask(
-                            com.editora.run.ScalaRun.millModule(root, path), mainClass, args);
+            List<String> task = tool == BuildTool.SBT
+                    ? ScalaRun.sbtRunTask(mainClass, args)
+                    : ScalaRun.millRunTask(ScalaRun.millModule(root, path), mainClass, args);
             if (!ops.runBuildTask(tool, root, task)) {
                 host.setStatus(tr("status.build.disabled", tool.displayName()));
             }
@@ -3970,8 +3980,7 @@ final class RunCoordinator {
             List<String> args,
             ShellCommand.@Nullable Launch shell) {
         if (shell != null) {
-            return ShellCommand.argv(
-                    shell, com.editora.process.ExecTargets.forPath(path).toTargetPath(path), args);
+            return ShellCommand.argv(shell, ExecTargets.forPath(path).toTargetPath(path), args);
         }
         List<String> command = new ArrayList<>();
         command.add(javaExecutable); // (Python is planned by PythonRunLauncher)
@@ -3982,45 +3991,44 @@ final class RunCoordinator {
             command.add("--source");
             command.add(String.valueOf(javaSource));
         }
-        command.add(com.editora.process.ExecTargets.forPath(path).toTargetPath(path)); // its name where it runs
+        command.add(ExecTargets.forPath(path).toTargetPath(path)); // its name where it runs
         command.addAll(args);
         return command;
     }
 
     /** The JDK configured for {@code path}'s host ({@code jdk.home} in its tools), or "" for its own java. */
     private static String remoteJdkHome(Path path) {
-        String home = com.editora.process.ExecTargets.remoteTool(path, "jdk.home");
+        String home = ExecTargets.remoteTool(path, "jdk.home");
         return home == null ? "" : home;
     }
 
     /** {@code JAVA_HOME} for a host's configured JDK; nothing else, and nothing at all for its own java. */
-    static java.util.Map<String, String> remoteJdkEnvironment(@Nullable String jdkHome) {
-        return jdkHome == null || jdkHome.isBlank() ? java.util.Map.of() : java.util.Map.of("JAVA_HOME", jdkHome);
+    static Map<String, String> remoteJdkEnvironment(@Nullable String jdkHome) {
+        return jdkHome == null || jdkHome.isBlank() ? Map.of() : Map.of("JAVA_HOME", jdkHome);
     }
 
     /**
      * Streams a planned Python launch; says so when the file's shebang asked for an interpreter that is not
      * installed here and the project's ran instead.
      */
-    private void streamPython(
-            String label, @Nullable Path dir, com.editora.run.PythonRunPlan plan, @Nullable Path script) {
+    private void streamPython(String label, @Nullable Path dir, PythonRunPlan plan, @Nullable Path script) {
         streamRun(label, dir, plan.argv(), plan.env(), script);
         if (plan.missingShebang() != null) {
             String note = tr(
                     "status.run.pythonShebangMissing",
                     plan.missingShebang(),
-                    com.editora.run.PythonLaunch.shortName(plan.interpreter().executable()));
+                    PythonLaunch.shortName(plan.interpreter().executable()));
             host.setStatus(note);
             panel().showCommandLine(note); // under the command line: the status line is gone once the run ends
         }
     }
 
-    private void launchRun(Path path, List<String> command, java.util.Map<String, String> env) {
+    private void launchRun(Path path, List<String> command, Map<String, String> env) {
         streamRun(path.getFileName().toString(), path.getParent(), command, env, path);
     }
 
     private void launchRun(Path path, List<String> command) {
-        launchRun(path, command, java.util.Map.of());
+        launchRun(path, command, Map.of());
     }
 
     /**
@@ -4047,12 +4055,11 @@ final class RunCoordinator {
     /** Runs {@code command} in {@code workingDir} (the project root for a main class, else a file's folder),
      *  streaming into the Run console and remembering it for {@code run.rerun}. */
     private void streamRun(String label, Path workingDir, List<String> command) {
-        streamRun(label, workingDir, command, java.util.Map.of());
+        streamRun(label, workingDir, command, Map.of());
     }
 
     /** As above, plus {@code env} — a saved run configuration's environment variables. */
-    private void streamRun(
-            String label, @Nullable Path workingDir, List<String> command, java.util.Map<String, String> env) {
+    private void streamRun(String label, @Nullable Path workingDir, List<String> command, Map<String, String> env) {
         streamRun(label, workingDir, command, env, null);
     }
 
@@ -4092,7 +4099,7 @@ final class RunCoordinator {
             @Nullable String label,
             @Nullable Path workingDir,
             List<String> command,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             @Nullable Path script) {
         if (terminalRun) {
             terminalRun = false;
@@ -4115,7 +4122,7 @@ final class RunCoordinator {
         launchReason = "";
         TestStream tests = pendingTestStream;
         pendingTestStream = null;
-        java.util.function.BiConsumer<String, Boolean> watcher = pendingOutputWatcher;
+        BiConsumer<String, Boolean> watcher = pendingOutputWatcher;
         pendingOutputWatcher = null;
         String deploySummary = pendingDeploySummary;
         pendingDeploySummary = null;
@@ -4123,7 +4130,7 @@ final class RunCoordinator {
         pendingRerun = null;
         lastRunGate = pendingTrustGate;
         pendingTrustGate = null;
-        com.editora.deploy.DeployPaths deployedPaths = deployed == null ? null : deployed.paths();
+        DeployPaths deployedPaths = deployed == null ? null : deployed.paths();
         lastTestRerun = null;
         stopRequested = false;
         lastRunDir = workingDir;
@@ -4221,15 +4228,12 @@ final class RunCoordinator {
      * an older console run.
      */
     private void runInTerminal(
-            @Nullable String label,
-            @Nullable Path workingDir,
-            List<String> command,
-            java.util.Map<String, String> env) {
-        java.util.Map<String, String> own = new java.util.LinkedHashMap<>(env);
+            @Nullable String label, @Nullable Path workingDir, List<String> command, Map<String, String> env) {
+        Map<String, String> own = new LinkedHashMap<>(env);
         ReadPromptShim.environment(System.getenv()).forEach((k, v) -> own.remove(k, v));
         lastRunCommand = null;
         try {
-            com.editora.terminal.ProgramRun[] started = new com.editora.terminal.ProgramRun[1];
+            ProgramRun[] started = new ProgramRun[1];
             started[0] = ops.runInTerminal(label, workingDir, command, own, code -> {
                 // A stopped program's exit code is the signal's: report the Stop, as the console does.
                 boolean stopped = code < 0 || (terminalStopRequested && terminalProgram == started[0]);
@@ -4247,7 +4251,7 @@ final class RunCoordinator {
             terminalStopRequested = false;
             host.setStatus(tr("status.run.inTerminal", label));
             ops.onRunStateChanged();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             String message = e.getMessage() == null ? e.toString() : e.getMessage();
             host.setStatus(tr("status.run.failed", message));
         }
@@ -4259,13 +4263,10 @@ final class RunCoordinator {
      * a newer run started is dropped.
      */
     private void showRuntime(
-            List<String> command,
-            @Nullable Path workingDir,
-            java.util.Map<String, String> env,
-            @Nullable String source) {
+            List<String> command, @Nullable Path workingDir, Map<String, String> env, @Nullable String source) {
         long generation = ++runtimeGeneration;
         panel().setRuntime(null);
-        com.editora.run.RuntimeProbe.probe(command, workingDir, env, version -> {
+        RuntimeProbe.probe(command, workingDir, env, version -> {
             if (generation == runtimeGeneration) {
                 panel().setRuntime(NodeRunLauncher.withSource(version, source));
             }
@@ -4285,7 +4286,7 @@ final class RunCoordinator {
      */
     boolean runTestAtCaret(@Nullable EditorBuffer b) {
         Path path = b == null ? null : b.getPath();
-        if (b == null || path == null || !com.editora.process.ExecTargets.runsHere(path)) {
+        if (b == null || path == null || !ExecTargets.runsHere(path)) {
             return false;
         }
         String language = b.getLanguage() == null ? "" : b.getLanguage();
@@ -4293,17 +4294,15 @@ final class RunCoordinator {
         int caret = DebugCoordinator.caretLine(b);
         String name = String.valueOf(path.getFileName());
         boolean handled = switch (language) {
-            case "go" -> com.editora.dap.GoLaunch.isTestFile(path);
-            case "rust" -> com.editora.dap.RustLaunch.testAt(text, caret) != null;
-            case "dart" -> com.editora.dap.DartTests.isTestFile(path);
-            case "ruby" -> com.editora.run.RubyApps.isSpec(name) || com.editora.run.RubyApps.isMinitest(name, text);
-            case "php" -> com.editora.run.PhpApps.isTestFile(name, text);
-            case "elixir" -> com.editora.run.ElixirRun.isTest(name);
-            case "csharp" -> com.editora.dap.DotnetTests.testAt(text, caret) != null;
-            case "c", "cpp" -> com.editora.test.CppTests.framework(text) != null;
-            default ->
-                "javascript".equals(com.editora.dap.DapServerRegistry.adapterLanguage(language))
-                        && com.editora.dap.JsLaunch.isTestFile(path);
+            case "go" -> GoLaunch.isTestFile(path);
+            case "rust" -> RustLaunch.testAt(text, caret) != null;
+            case "dart" -> DartTests.isTestFile(path);
+            case "ruby" -> RubyApps.isSpec(name) || RubyApps.isMinitest(name, text);
+            case "php" -> PhpApps.isTestFile(name, text);
+            case "elixir" -> ElixirRun.isTest(name);
+            case "csharp" -> DotnetTests.testAt(text, caret) != null;
+            case "c", "cpp" -> CppTests.framework(text) != null;
+            default -> "javascript".equals(DapServerRegistry.adapterLanguage(language)) && JsLaunch.isTestFile(path);
         };
         if (!handled) {
             return false;
@@ -4324,9 +4323,9 @@ final class RunCoordinator {
      * A C or C++ test file's ▶ — one test's ({@code target}'s method name), or the whole file's: its program built
      * and run with the test's filter, into Test Results.
      */
-    void runCppTest(EditorBuffer b, com.editora.test.JavaTestScanner.TestTarget target) {
+    void runCppTest(EditorBuffer b, JavaTestScanner.TestTarget target) {
         Path path = b.getPath();
-        if (path == null || !com.editora.process.ExecTargets.runsHere(path)) {
+        if (path == null || !ExecTargets.runsHere(path)) {
             return;
         }
         if (consoleRunning() || deploying) {
@@ -4334,13 +4333,13 @@ final class RunCoordinator {
             return;
         }
         String text = b.getContent();
-        com.editora.test.ToolTestKind kind = com.editora.test.CppTests.framework(text);
+        ToolTestKind kind = CppTests.framework(text);
         if (kind == null) {
             return;
         }
         String filter = null;
         if (target.methodName() != null) {
-            for (com.editora.test.CppTests.Test t : com.editora.test.CppTests.scan(kind, text)) {
+            for (CppTests.Test t : CppTests.scan(kind, text)) {
                 if (t.line() == target.line()) {
                     filter = t.filter();
                 }
@@ -4356,14 +4355,14 @@ final class RunCoordinator {
     }
 
     /** A C or C++ test file's program, built and run with {@code filter} (null: every test), into Test Results. */
-    private void runNativeTests(Path path, boolean cpp, com.editora.test.ToolTestKind kind, @Nullable String filter) {
+    private void runNativeTests(Path path, boolean cpp, ToolTestKind kind, @Nullable String filter) {
         Path source = path.toAbsolutePath();
-        List<String> args = com.editora.test.CppTests.filterArgs(kind, filter == null ? List.of() : List.of(filter));
+        List<String> args = CppTests.filterArgs(kind, filter == null ? List.of() : List.of(filter));
         CompiledRun run = new CompiledRun(
                 String.valueOf(source.getFileName()),
                 source,
                 args,
-                java.util.Map.of(),
+                Map.of(),
                 null,
                 () -> runNativeTests(source, cpp, kind, filter),
                 false,
@@ -4382,36 +4381,34 @@ final class RunCoordinator {
             }
             case "rust" -> launchCompiledFile(ScriptRunCommand.RUST, path, List.of(), caret);
             case "c", "cpp" -> {
-                com.editora.test.ToolTestKind kind = com.editora.test.CppTests.framework(text);
-                com.editora.test.CppTests.Test test =
-                        kind == null ? null : com.editora.test.CppTests.at(kind, text, caret);
+                ToolTestKind kind = CppTests.framework(text);
+                CppTests.Test test = kind == null ? null : CppTests.at(kind, text, caret);
                 if (kind != null) {
                     runNativeTests(path, "cpp".equals(language), kind, test == null ? null : test.filter());
                 }
             }
-            case "dart" -> runDartTestAtCaret(path, com.editora.dap.DartTests.at(text, caret), label);
+            case "dart" -> runDartTestAtCaret(path, DartTests.at(text, caret), label);
             case "ruby" ->
                 offFx(
                         "run-ruby-test-plan",
-                        () -> com.editora.run.RubyApps.plan(
+                        () -> RubyApps.plan(
                                 path,
                                 text,
                                 List.of(),
                                 caret,
-                                com.editora.run.RubyTests.at(text, caret),
+                                RubyTests.at(text, caret),
                                 project,
                                 RubyDebugLaunch.lookups()),
-                        plan -> streamTests(
-                                rubyTests(plan), label, plan.cwd(), plan.command(), java.util.Map.of(), path));
+                        plan -> streamTests(rubyTests(plan), label, plan.cwd(), plan.command(), Map.of(), path));
             case "php" -> {
-                String method = com.editora.run.PhpUnitTests.at(text, caret);
+                String method = PhpUnitTests.at(text, caret);
                 offFx(
                         "run-php-test-plan",
-                        () -> com.editora.run.PhpApps.plan(
+                        () -> PhpApps.plan(
                                 path,
                                 text,
                                 List.of(),
-                                method == null ? null : com.editora.run.PhpUnitTests.filter(method),
+                                method == null ? null : PhpUnitTests.filter(method),
                                 project,
                                 "php",
                                 PhpDebugLaunch.lookups()),
@@ -4420,31 +4417,24 @@ final class RunCoordinator {
                             if (missing != null) {
                                 host.setStatus(missing);
                             } else {
-                                streamTests(
-                                        phpTests(plan), label, plan.cwd(), plan.command(), java.util.Map.of(), path);
+                                streamTests(phpTests(plan), label, plan.cwd(), plan.command(), Map.of(), path);
                             }
                         });
             }
             case "elixir" ->
                 offFx(
                         "run-elixir-test-plan",
-                        () -> com.editora.run.ElixirRun.plan(
-                                path,
-                                text,
-                                List.of(),
-                                caret,
-                                project,
-                                java.nio.file.Files::isRegularFile,
-                                ElixirDebugLaunch::read),
+                        () -> ElixirRun.plan(
+                                path, text, List.of(), caret, project, Files::isRegularFile, ElixirDebugLaunch::read),
                         plan -> {
                             Path mix = plan.project();
                             if (mix != null && !ops.trustBuild(mix, List.of(tr("dialog.trust.item.mix", "mix.exs")))) {
                                 return; // Mix compiles the project and its dependencies
                             }
-                            streamTests(elixirTests(plan), label, plan.cwd(), plan.command(), java.util.Map.of(), path);
+                            streamTests(elixirTests(plan), label, plan.cwd(), plan.command(), Map.of(), path);
                         });
-            case "csharp" -> runCsharpTestAtCaret(path, com.editora.dap.DotnetTests.testAt(text, caret), label);
-            default -> runJsTestAtCaret(path, com.editora.dap.JsLaunch.testArgsAt(text, caret));
+            case "csharp" -> runCsharpTestAtCaret(path, DotnetTests.testAt(text, caret), label);
+            default -> runJsTestAtCaret(path, JsLaunch.testArgsAt(text, caret));
         }
     }
 
@@ -4454,10 +4444,10 @@ final class RunCoordinator {
      */
     private void runJsTestAtCaret(Path path, List<String> nodeArgs) {
         Path root = ops.projectRoot();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "run-js-test-at-caret",
-                () -> com.editora.run.DenoRun.root(path, root).isPresent()
-                        || com.editora.run.JsTestRunner.find(path, root).isPresent(),
+                () -> DenoRun.root(path, root).isPresent()
+                        || JsTestRunner.find(path, root).isPresent(),
                 a -> {
                     boolean runner = Boolean.TRUE.equals(a.value());
                     if (runner || !ops.runNodeTestFile(path, nodeArgs)) {
@@ -4474,53 +4464,48 @@ final class RunCoordinator {
     }
 
     /** A Dart test file's test or group at the caret ({@code target}; null: the file's) under {@code dart test}. */
-    private void runDartTestAtCaret(Path path, com.editora.dap.DartTests.@Nullable Target target, String label) {
+    private void runDartTestAtCaret(Path path, DartTests.@Nullable Target target, String label) {
         offFx(
                 "run-dart-test-plan",
                 () -> {
-                    Path root = com.editora.run.DartRun.packageRoot(path, java.nio.file.Files::isRegularFile);
-                    String pubspec = root == null
-                            ? null
-                            : java.nio.file.Files.readString(root.resolve(com.editora.run.DartRun.PUBSPEC));
+                    Path root = DartRun.packageRoot(path, Files::isRegularFile);
+                    String pubspec = root == null ? null : Files.readString(root.resolve(DartRun.PUBSPEC));
                     return new DartRead(root, pubspec);
                 },
                 read -> {
                     Path root = read.root();
                     if (root != null
-                            && !ops.trustBuild(
-                                    root, List.of(tr("dialog.trust.item.pubspec", com.editora.run.DartRun.PUBSPEC)))) {
+                            && !ops.trustBuild(root, List.of(tr("dialog.trust.item.pubspec", DartRun.PUBSPEC)))) {
                         return; // pub fetches the packages and runs their build hooks
                     }
-                    boolean flutter = com.editora.run.DartRun.isFlutter(read.pubspec());
-                    com.editora.config.Settings s = host.settings();
+                    boolean flutter = DartRun.isFlutter(read.pubspec());
+                    Settings s = host.settings();
                     String tool = flutter
                             ? (s.getFlutterDebugPath().isBlank() ? "flutter" : s.getFlutterDebugPath())
                             : (s.getDartDebugPath().isBlank() ? "dart" : s.getDartDebugPath());
                     Path cwd = root != null ? root : path.toAbsolutePath().getParent();
-                    List<String> argv = new ArrayList<>(List.of(
-                            tool,
-                            "test",
-                            root != null ? com.editora.run.DartRun.relativeTarget(root, path) : path.toString()));
+                    List<String> argv = new ArrayList<>(
+                            List.of(tool, "test", root != null ? DartRun.relativeTarget(root, path) : path.toString()));
                     if (target != null) {
-                        argv.addAll(com.editora.dap.DartTests.toolArgs(target));
+                        argv.addAll(DartTests.toolArgs(target));
                     }
-                    streamTests(com.editora.test.ToolTestKind.DART, label, cwd, argv, java.util.Map.of(), path);
+                    streamTests(ToolTestKind.DART, label, cwd, argv, Map.of(), path);
                 });
     }
 
     /** A C# test at the caret ({@code target}) under {@code dotnet test --filter}, in its test project. */
-    private void runCsharpTestAtCaret(Path path, com.editora.dap.DotnetTests.@Nullable Target target, String label) {
+    private void runCsharpTestAtCaret(Path path, DotnetTests.@Nullable Target target, String label) {
         if (target == null) {
             return; // not reached: handled only with a test at the caret
         }
         offFx(
                 "run-csharp-test-plan",
                 () -> {
-                    Path project = com.editora.dap.DotnetLaunch.projectFile(path);
-                    String csproj = project == null ? null : java.nio.file.Files.readString(project);
-                    return project != null && com.editora.dap.DotnetTests.isTestProject(csproj)
-                            ? java.util.Optional.of(project)
-                            : java.util.Optional.<Path>empty();
+                    Path project = DotnetLaunch.projectFile(path);
+                    String csproj = project == null ? null : Files.readString(project);
+                    return project != null && DotnetTests.isTestProject(csproj)
+                            ? Optional.of(project)
+                            : Optional.<Path>empty();
                 },
                 found -> {
                     if (found.isEmpty()) {
@@ -4533,13 +4518,9 @@ final class RunCoordinator {
                             || !ops.trustBuild(root, List.of(tr("dialog.trust.item.dotnet", project.getFileName())))) {
                         return; // not trusted: nothing is built or run
                     }
-                    List<String> argv = new ArrayList<>(List.of(
-                            "dotnet",
-                            "test",
-                            project.toString(),
-                            "--filter",
-                            com.editora.dap.DotnetTests.filter(target)));
-                    streamRun(label, root, argv, java.util.Map.of("DOTNET_NOLOGO", "1"), path);
+                    List<String> argv = new ArrayList<>(
+                            List.of("dotnet", "test", project.toString(), "--filter", DotnetTests.filter(target)));
+                    streamRun(label, root, argv, Map.of("DOTNET_NOLOGO", "1"), path);
                 });
     }
 
@@ -4553,7 +4534,7 @@ final class RunCoordinator {
             String label,
             @Nullable Path cwd,
             List<String> command,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             Path script) {
         streamTests(kind, label, cwd, command, env, script, null);
     }
@@ -4564,32 +4545,32 @@ final class RunCoordinator {
             String label,
             @Nullable Path cwd,
             List<String> command,
-            java.util.Map<String, String> env,
+            Map<String, String> env,
             Path script,
             java.util.function.@Nullable Consumer<Runnable> rebuild) {
         if (kind != null
                 && cwd != null
-                && com.editora.process.ExecTargets.runsHere(script)
+                && ExecTargets.runsHere(script)
                 && ops.runToolTests(new ToolTestRunner.Spec(kind, label, cwd, command, env, script, rebuild))) {
             return;
         }
         streamRun(label, cwd, command, env, script);
     }
 
-    private static com.editora.test.@Nullable ToolTestKind rubyTests(com.editora.run.RubyApps.Plan plan) {
+    private static com.editora.test.@Nullable ToolTestKind rubyTests(RubyApps.Plan plan) {
         return switch (plan.kind()) {
-            case RSPEC -> com.editora.test.ToolTestKind.RSPEC;
-            case MINITEST -> com.editora.test.ToolTestKind.MINITEST;
+            case RSPEC -> ToolTestKind.RSPEC;
+            case MINITEST -> ToolTestKind.MINITEST;
             default -> null;
         };
     }
 
-    private static com.editora.test.@Nullable ToolTestKind phpTests(com.editora.run.PhpApps.Plan plan) {
-        return plan.kind() == com.editora.run.PhpApps.Kind.TESTS ? com.editora.test.ToolTestKind.PHPUNIT : null;
+    private static com.editora.test.@Nullable ToolTestKind phpTests(PhpApps.Plan plan) {
+        return plan.kind() == PhpApps.Kind.TESTS ? ToolTestKind.PHPUNIT : null;
     }
 
-    private static com.editora.test.@Nullable ToolTestKind elixirTests(com.editora.run.ElixirRun.Plan plan) {
-        return plan.kind() == com.editora.run.ElixirRun.Kind.TESTS ? com.editora.test.ToolTestKind.EXUNIT : null;
+    private static com.editora.test.@Nullable ToolTestKind elixirTests(ElixirRun.Plan plan) {
+        return plan.kind() == ElixirRun.Kind.TESTS ? ToolTestKind.EXUNIT : null;
     }
 
     /** Stops the currently running program (Run tool window Stop button / {@code run.stop} command). */
@@ -4614,7 +4595,7 @@ final class RunCoordinator {
             stopRequested = true;
             service.stop();
             host.setStatus(tr("status.run.stopped"));
-        } else if (terminalProgram instanceof com.editora.terminal.ProgramRun program && program.isRunning()) {
+        } else if (terminalProgram instanceof ProgramRun program && program.isRunning()) {
             terminalStopRequested = true;
             program.stop(); // its tab stays; its end reports the stop
         }

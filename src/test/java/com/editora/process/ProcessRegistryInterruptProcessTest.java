@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-/** Stop on a Python program interrupts it first, so its cleanup runs (review C5). */
+/** Stop on a Python program interrupts it first, so its cleanup runs. */
 @DisabledOnOs(OS.WINDOWS)
 class ProcessRegistryInterruptProcessTest {
 

@@ -3,12 +3,17 @@ package com.editora.dap;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
+import com.editora.config.PathKeys;
+import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.jspecify.annotations.Nullable;
@@ -63,7 +68,7 @@ final class JavaLaunchSupport {
         Path named = reported == null ? null : paths.fromAdapter(reported);
         return named != null
                 && file != null
-                && com.editora.config.PathKeys.samePath(
+                && PathKeys.samePath(
                         named.toAbsolutePath().normalize(),
                         file.toAbsolutePath().normalize());
     }
@@ -111,7 +116,7 @@ final class JavaLaunchSupport {
 
     /** {@link #typeNamePosition(List)} for a file on disk (one bounded read); null when unreadable. */
     static int @Nullable [] typeNamePosition(@Nullable Path file) {
-        try (java.util.stream.Stream<String> s = Files.lines(file)) {
+        try (Stream<String> s = Files.lines(file)) {
             return typeNamePosition(s.limit(500).toList());
         } catch (IOException | RuntimeException e) {
             return null;
@@ -248,7 +253,7 @@ final class JavaLaunchSupport {
 
     /** {@link #declaredPackage(List)} for a file on disk (one bounded read); {@code ""} when unreadable. */
     static String declaredPackage(Path file) {
-        try (java.util.stream.Stream<String> s = Files.lines(file)) {
+        try (Stream<String> s = Files.lines(file)) {
             return declaredPackage(s.limit(500).toList());
         } catch (IOException | RuntimeException e) {
             return "";
@@ -286,7 +291,7 @@ final class JavaLaunchSupport {
      * {@code root}: those holding the file below that root, where jdtls would name its class without (part
      * of) its package. A folder above the root is left alone — other files may be in its default package.
      * Compared as real paths: the file may be opened through a symbolic link, while jdtls names real folders
-     * (review B8). Reads the file system (to resolve links).
+     *. Reads the file system (to resolve links).
      */
     static List<Path> wrongSourceRoots(List<Path> current, Path file, Path root) {
         if (current == null || file == null || root == null) {
@@ -307,7 +312,7 @@ final class JavaLaunchSupport {
     static Path realPath(Path p) {
         try {
             return p.toRealPath();
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return p.toAbsolutePath().normalize();
         }
     }
@@ -335,7 +340,7 @@ final class JavaLaunchSupport {
         if (!data.isJsonArray()) {
             return List.of();
         }
-        List<Path> out = new java.util.ArrayList<>();
+        List<Path> out = new ArrayList<>();
         for (JsonElement entry : data.getAsJsonArray()) {
             if (entry.isJsonObject() && entry.getAsJsonObject().has("path")) {
                 try {
@@ -370,7 +375,7 @@ final class JavaLaunchSupport {
             return el;
         }
         try {
-            return new com.google.gson.Gson().toJsonTree(reply);
+            return new Gson().toJsonTree(reply);
         } catch (RuntimeException e) {
             return null;
         }
@@ -429,7 +434,7 @@ final class JavaLaunchSupport {
      * {@code text} without java-debug's three-line notice that jdtls's JVM and the program's differ ("[Warn] The
      * debugger and the debuggee are running in different versions of JVMs…", then both versions): printed at the
      * top of every attach and Debug Test, where the two are different JDKs as a matter of course, and alarming
-     * for nothing (review A17). The same object when there is nothing to drop. Pure.
+     * for nothing. The same object when there is nothing to drop. Pure.
      */
     static String withoutJvmVersionWarning(String text) {
         if (text == null
@@ -468,7 +473,7 @@ final class JavaLaunchSupport {
      * launcher; an older one gets {@code jarmanifest}.
      */
     static @Nullable String shortenCommandLine(
-            Map<String, Object> launch, boolean windows, java.util.function.Predicate<String> supportsArgFiles) {
+            Map<String, Object> launch, boolean windows, Predicate<String> supportsArgFiles) {
         long classPath = joinedLength(launch.get("classPaths"));
         long modulePath = joinedLength(launch.get("modulePaths"));
         boolean tooLong;

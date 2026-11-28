@@ -1,16 +1,17 @@
 package com.editora.dap;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
 /**
- * How java-debug's value text is tidied before it is shown (Java debugging review 2, B108). A lambda's class is a
+ * How java-debug's value text is tidied before it is shown. A lambda's class is a
  * JVM hidden class named {@code Main$$Lambda/0x0000000036041000}; java-debug keeps the part after the last dot, so a
  * lambda variable read {@code lam = 0x0000000036041000@19} with the type {@code 0x0000000036041000}. It now reads
  * {@code lambda@19} of type {@code lambda}. An evaluated boxed number reads {@code 42}, as its Variables row does
- * (review 3, B206). Pure (unit-tested).
+ *. Pure (unit-tested).
  */
 final class JavaValueText {
 
@@ -37,7 +38,7 @@ final class JavaValueText {
     static DapModels.VariableInfo tidy(DapModels.VariableInfo v) {
         String value = value(v.value());
         String type = type(v.type());
-        if (java.util.Objects.equals(value, v.value()) && java.util.Objects.equals(type, v.type())) {
+        if (Objects.equals(value, v.value()) && Objects.equals(type, v.type())) {
             return v;
         }
         return new DapModels.VariableInfo(
@@ -64,10 +65,10 @@ final class JavaValueText {
         String type = type(r.type());
         String bare = LazyValues.boxedValue(type, value);
         if (bare != null) {
-            // A boxed number reads 42 here too, as in Variables, with no tree of Integer internals (review 3, B206).
+            // A boxed number reads 42 here too, as in Variables, with no tree of Integer internals.
             return new DapModels.EvalResult(bare, 0, type, 0, 0, false);
         }
-        if (java.util.Objects.equals(value, r.result()) && java.util.Objects.equals(type, r.type())) {
+        if (Objects.equals(value, r.result()) && Objects.equals(type, r.type())) {
             return r;
         }
         return new DapModels.EvalResult(

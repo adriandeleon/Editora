@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Predicate;
 
+import com.editora.Os;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,7 +22,7 @@ public final class McpConnectCommand {
 
     /** {@code claude mcp add} for this editor's own launcher and config folder. */
     public static String stdio(Path configDir) {
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         List<String> launcher = launcher(
                 ProcessHandle.current().info().command(), System.getenv("APPIMAGE"), windows, Files::isRegularFile);
         Path home = Path.of(System.getProperty("user.home", "."));

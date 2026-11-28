@@ -13,6 +13,7 @@ import javafx.scene.layout.Region;
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
 import com.editora.config.SharedConfig;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -300,8 +301,7 @@ class ToolWindowMaximizeFxTest {
 
             r.manager().open(r.bottom());
             r.layout();
-            org.junit.jupiter.api.Assertions.assertNull(
-                    r.manager().maximizeTarget(), "two open windows have no unambiguous target");
+            Assertions.assertNull(r.manager().maximizeTarget(), "two open windows have no unambiguous target");
         });
     }
 

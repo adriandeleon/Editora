@@ -1,10 +1,19 @@
 package com.editora.lsp;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import com.editora.text.LspTextEdit;
+import org.eclipse.lsp4j.CreateFile;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.TextDocumentEdit;
+import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
+import org.eclipse.lsp4j.WorkspaceEdit;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,7 +29,7 @@ class LspEditPlanTest {
     private static final Path OTHER = Path.of("/project/C.java");
 
     private static WorkspaceEditMapper.Mapped mapped(Path... files) {
-        List<WorkspaceEditMapper.FileEdit> edits = new java.util.ArrayList<>();
+        List<WorkspaceEditMapper.FileEdit> edits = new ArrayList<>();
         for (Path file : files) {
             edits.add(new WorkspaceEditMapper.FileEdit(file, List.of(new LspTextEdit(0, 0, 0, 1, "x")), 3, null));
         }
@@ -100,7 +109,7 @@ class LspEditPlanTest {
     }
 
     /**
-     * lemminx's "Generate 'nogrammar.dtd' and bind with DOCTYPE", verbatim (XML review C1): the new DTD is addressed
+     * lemminx's "Generate 'nogrammar.dtd' and bind with DOCTYPE", verbatim: the new DTD is addressed
      * with {@code version: 0}, which no client ever sent, so it must not be compared — while the XML document keeps
      * its version and request-time text, the guards for the file the user is looking at.
      */
@@ -129,12 +138,11 @@ class LspEditPlanTest {
         assertEquals(LemminxPayloads.NOGRAMMAR_XML, bound.expectedText());
     }
 
-    /** lemminx's "Generate missing file" names its target relatively; the refusal says which URI (XML review B1). */
+    /** lemminx's "Generate missing file" names its target relatively; the refusal says which URI. */
     @Test
     void aRelativeUriIsNamedAsTheReasonAnEditCannotBePlaced() {
-        var edit = new org.eclipse.lsp4j.WorkspaceEdit();
-        edit.setDocumentChanges(List.of(org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(
-                new org.eclipse.lsp4j.CreateFile("tmp/xmlprobe/nothere.xsd"))));
+        var edit = new WorkspaceEdit();
+        edit.setDocumentChanges(List.of(Either.forRight(new CreateFile("tmp/xmlprobe/nothere.xsd"))));
 
         assertNull(WorkspaceEditMapper.map(edit));
         assertEquals("tmp/xmlprobe/nothere.xsd", WorkspaceEditMapper.unresolvedUri(edit, WireUris.LOCAL::toPath));
@@ -153,22 +161,16 @@ class LspEditPlanTest {
         Path core = Path.of("/proj/reactor/core/pom.xml").toAbsolutePath();
         var basis = new WorkspaceEditDrafts.EditBasis(
                 Map.of(parent, "<project/>", core, "<project/>"), 1_000, WireUris.LOCAL);
-        var edit = new org.eclipse.lsp4j.WorkspaceEdit();
+        var edit = new WorkspaceEdit();
         edit.setDocumentChanges(List.of(
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(new org.eclipse.lsp4j.TextDocumentEdit(
-                        new org.eclipse.lsp4j.VersionedTextDocumentIdentifier(
-                                parent.toUri().toString(), 0),
-                        List.of(org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(new org.eclipse.lsp4j.TextEdit(
-                                new org.eclipse.lsp4j.Range(
-                                        new org.eclipse.lsp4j.Position(0, 9), new org.eclipse.lsp4j.Position(0, 9)),
-                                "<p>1</p>"))))),
-                org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(new org.eclipse.lsp4j.TextDocumentEdit(
-                        new org.eclipse.lsp4j.VersionedTextDocumentIdentifier(
-                                core.toUri().toString(), 2),
-                        List.of(org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(new org.eclipse.lsp4j.TextEdit(
-                                new org.eclipse.lsp4j.Range(
-                                        new org.eclipse.lsp4j.Position(0, 0), new org.eclipse.lsp4j.Position(0, 0)),
-                                "x")))))));
+                Either.forLeft(new TextDocumentEdit(
+                        new VersionedTextDocumentIdentifier(parent.toUri().toString(), 0),
+                        List.of(Either.forLeft(
+                                new TextEdit(new Range(new Position(0, 9), new Position(0, 9)), "<p>1</p>"))))),
+                Either.forLeft(new TextDocumentEdit(
+                        new VersionedTextDocumentIdentifier(core.toUri().toString(), 2),
+                        List.of(Either.forLeft(
+                                new TextEdit(new Range(new Position(0, 0), new Position(0, 0)), "x")))))));
 
         var draft = WorkspaceEditDrafts.draftWorkspaceEdit(edit, basis);
 

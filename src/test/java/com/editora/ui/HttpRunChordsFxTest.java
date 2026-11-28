@@ -3,15 +3,20 @@ package com.editora.ui;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.command.KeymapManager;
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -37,7 +42,7 @@ class HttpRunChordsFxTest {
         List<String> hits = new CopyOnWriteArrayList<>();
         CountDownLatch release = new CountDownLatch(1);
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
+        server.setExecutor(Executors.newCachedThreadPool());
         server.createContext("/", ex -> {
             hits.add(ex.getRequestURI().getPath());
             try {
@@ -57,10 +62,7 @@ class HttpRunChordsFxTest {
                 cfg, false, false, false, List.of(new MainController.OpenTarget(file, 1, 1)), true, c -> {})) {
             FxTestSupport.runOnFx(() -> fx.shared.getSettings().setHttpClientSupport(true));
             FxTestSupport.runOnFx(() -> FxTestSupport.call(
-                    fx.controller,
-                    "onSettingsApplied",
-                    new Class<?>[] {com.editora.config.Settings.class},
-                    fx.shared.getSettings()));
+                    fx.controller, "onSettingsApplied", new Class<?>[] {Settings.class}, fx.shared.getSettings()));
             HttpClientCoordinator http = FxTestSupport.field(fx.controller, "httpClient");
             EditorBuffer b = FxTestSupport.callOnFx(fx.controller::activeBuffer);
             for (String keymap : List.of("cua", "emacs")) {
@@ -79,10 +81,7 @@ class HttpRunChordsFxTest {
                         press(b, KeyCode.R, false, true, false, false);
                     }
                 });
-                com.editora.testkit.Await.until(
-                        () -> !hits.isEmpty(),
-                        keymap + ": Run All to reach the server",
-                        java.time.Duration.ofSeconds(20));
+                Await.until(() -> !hits.isEmpty(), keymap + ": Run All to reach the server", Duration.ofSeconds(20));
                 assertTrue(FxTestSupport.callOnFx(() -> http.isRunningForTest(b)), keymap + ": running");
                 FxTestSupport.runOnFx(() -> {
                     if (keymap.equals("cua")) {
@@ -102,7 +101,7 @@ class HttpRunChordsFxTest {
     }
 
     /** The keymap files the app loads on this OS: the {@code .mac.json} variants on macOS. */
-    private static final boolean MAC = com.editora.command.KeymapManager.isMac();
+    private static final boolean MAC = KeymapManager.isMac();
 
     private static void press(EditorBuffer b, KeyCode code, boolean shift, boolean ctrl, boolean alt, boolean meta) {
         b.getArea().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, ctrl, alt, meta));

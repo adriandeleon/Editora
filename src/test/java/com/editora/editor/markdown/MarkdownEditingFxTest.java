@@ -1,15 +1,20 @@
 package com.editora.editor.markdown;
 
+import javafx.css.PseudoClass;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
+import javafx.scene.layout.AnchorPane;
 import javafx.scene.layout.Pane;
 import javafx.stage.Stage;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.EditorFx;
+import com.editora.ui.OffFxInPlace;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -27,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * in the texts below.
  */
 @Tag("fx")
-@org.junit.jupiter.api.extension.ExtendWith(com.editora.ui.OffFxInPlace.class)
+@org.junit.jupiter.api.extension.ExtendWith(OffFxInPlace.class)
 class MarkdownEditingFxTest {
 
     @BeforeAll
@@ -265,7 +270,7 @@ class MarkdownEditingFxTest {
             ComboBox<?> style =
                     (ComboBox<?>) node.getChildren().get(node.getChildren().size() - 1);
             Button bold = (Button) node.getChildren().get(0);
-            javafx.css.PseudoClass selected = javafx.css.PseudoClass.getPseudoClass("selected");
+            PseudoClass selected = PseudoClass.getPseudoClass("selected");
 
             area.selectRange(3, 7); // "Head"
             assertTrue(MarkdownFormatBar.wanted(area));
@@ -309,7 +314,7 @@ class MarkdownEditingFxTest {
             EditorBuffer buffer = markdown("some «words» to select\n");
             buffer.markdown().configure(1, 6, id -> id.equals("markdown.bold") ? "C-c C-s b" : null);
             Stage stage = EditorFx.show(buffer, 260, 300);
-            javafx.scene.layout.AnchorPane root = EditorFx.field(buffer, "root");
+            AnchorPane root = EditorFx.field(buffer, "root");
             MarkdownFormatBar bar = new MarkdownFormatBar(buffer);
             Pane node = (Pane) bar.node();
             bar.showFor(buffer.getArea(), root);
@@ -496,28 +501,28 @@ class MarkdownEditingFxTest {
     void pasteAsMarkdownConvertsStructuredHtmlButNotPlainRichText() throws Exception {
         EditorFx.onFx(() -> {
             EditorBuffer buffer = markdown("‸");
-            javafx.scene.input.ClipboardContent cells = new javafx.scene.input.ClipboardContent();
+            ClipboardContent cells = new ClipboardContent();
             cells.putHtml("<table><tr><td>Name</td><td>Qty</td></tr><tr><td>a</td><td>1</td></tr></table>");
             cells.putString("Name\tQty\na\t1");
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(cells);
+            Clipboard.getSystemClipboard().setContent(cells);
             assertTrue(MarkdownAnswers.pasteAsMarkdown(buffer, false), "a table: the ordinary paste converts it");
             assertEquals(
                     "| Name | Qty |\n| ---- | --- |\n| a    | 1   |",
                     buffer.getArea().getText());
 
-            javafx.scene.input.ClipboardContent styled = new javafx.scene.input.ClipboardContent();
+            ClipboardContent styled = new ClipboardContent();
             styled.putHtml("<span style=\"color:#333\">just <b>text</b></span>");
             styled.putString("just text");
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(styled);
+            Clipboard.getSystemClipboard().setContent(styled);
             assertFalse(MarkdownAnswers.pasteAsMarkdown(buffer, false), "styled text pastes as the text it is");
             buffer.getArea().replaceText("");
             assertTrue(MarkdownAnswers.pasteAsMarkdown(buffer, true), "the command converts whatever HTML there is");
             assertEquals("just **text**", buffer.getArea().getText());
 
-            javafx.scene.input.ClipboardContent markdown = new javafx.scene.input.ClipboardContent();
+            ClipboardContent markdown = new ClipboardContent();
             markdown.putHtml("<ul><li>a</li></ul>");
             markdown.putString("- a");
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(markdown);
+            Clipboard.getSystemClipboard().setContent(markdown);
             assertFalse(MarkdownAnswers.pasteAsMarkdown(buffer, false), "the plain text is Markdown already");
 
             EditorFx.clipboard("x\ty\n1\t2");

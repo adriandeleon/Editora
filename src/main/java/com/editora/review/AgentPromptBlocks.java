@@ -1,6 +1,7 @@
 package com.editora.review;
 
 import java.util.List;
+import java.util.Locale;
 
 import com.editora.config.ReviewComment;
 import com.editora.config.ReviewThread;
@@ -34,7 +35,7 @@ public final class AgentPromptBlocks {
                 .append(" (thread ")
                 .append(t.id())
                 .append(", ")
-                .append(t.state().name().toLowerCase(java.util.Locale.ROOT))
+                .append(t.state().name().toLowerCase(Locale.ROOT))
                 .append("):\n");
         for (ReviewComment c : t.comments()) {
             String who = switch (c.author().kind()) {

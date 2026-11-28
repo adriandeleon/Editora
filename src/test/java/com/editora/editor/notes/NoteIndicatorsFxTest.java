@@ -1,5 +1,6 @@
 package com.editora.editor.notes;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -113,7 +114,7 @@ class NoteIndicatorsFxTest {
 
     /** Re-checks {@code done} on the FX thread for up to three seconds; returns its last answer. */
     private static boolean eventually(EditorBuffer buffer, Predicate<EditorBuffer> done) throws Exception {
-        return Await.holdsWithin(EditorFx.checkOnFx(() -> done.test(buffer)), java.time.Duration.ofSeconds(3));
+        return Await.holdsWithin(EditorFx.checkOnFx(() -> done.test(buffer)), Duration.ofSeconds(3));
     }
 
     /** Whether the highlight on the row of the note at {@code start} begins where its first character does. */

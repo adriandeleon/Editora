@@ -2,9 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.install.InstallCatalog;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
@@ -50,7 +52,7 @@ class KotlinServerProbeFxTest {
                 var s = fx.shared.getSettings();
                 s.setLspSupport(true);
                 s.setKotlinLspEnabled(true);
-                s.setKotlinLspCommand(com.editora.install.InstallCatalog.binaryCommand(Path.of(launcher), " --stdio"));
+                s.setKotlinLspCommand(InstallCatalog.binaryCommand(Path.of(launcher), " --stdio"));
             });
             FxTestSupport.runOnFx(() -> c.openAndNavigate(source, 1));
             LspCoordinator lsp = FxTestSupport.field(c, "lspCoordinator");
@@ -63,7 +65,7 @@ class KotlinServerProbeFxTest {
                         return all.stream().anyMatch(d -> d.toString().contains("mismatch")) ? all : null;
                     },
                     "a type mismatch from kotlin-lsp",
-                    java.time.Duration.ofSeconds(300));
+                    Duration.ofSeconds(300));
             System.out.println("kotlin-lsp problems: " + here);
         }
     }

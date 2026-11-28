@@ -1,19 +1,29 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.LaunchJson;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -53,7 +63,7 @@ class RemoteNativeAttachProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static boolean onPath(String tool) {
@@ -77,7 +87,7 @@ class RemoteNativeAttachProbeFxTest {
                         List.of("cc", "-g", "-O0", "-o", binary.toString(), source.toString())))
                 .redirectErrorStream(true)
                 .start();
-        assertTrue(cc.waitFor(120, java.util.concurrent.TimeUnit.SECONDS) && cc.exitValue() == 0, "cc built it");
+        assertTrue(cc.waitFor(120, TimeUnit.SECONDS) && cc.exitValue() == 0, "cc built it");
         return new Program(source, binary);
     }
 
@@ -90,8 +100,8 @@ class RemoteNativeAttachProbeFxTest {
                 .start();
     }
 
-    private static int freePort() throws java.io.IOException {
-        try (var socket = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+    private static int freePort() throws IOException {
+        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             return socket.getLocalPort();
         }
     }
@@ -155,7 +165,7 @@ class RemoteNativeAttachProbeFxTest {
         }
     }
 
-    private void attachByCommand(Path dir, Consumer<com.editora.config.Settings> settings) throws Exception {
+    private void attachByCommand(Path dir, Consumer<Settings> settings) throws Exception {
         attachByCommand(dir, settings, false);
     }
 
@@ -164,8 +174,7 @@ class RemoteNativeAttachProbeFxTest {
      * and debugged from a copy of it and its source in another ("here"), the folder over there given at the third
      * prompt — the stop is in the copy here.
      */
-    private void attachByCommand(Path dir, Consumer<com.editora.config.Settings> settings, boolean mapped)
-            throws Exception {
+    private void attachByCommand(Path dir, Consumer<Settings> settings, boolean mapped) throws Exception {
         Program built = build(dir, mapped ? "there" : "tally");
         Program p =
                 mapped ? copy(built, Files.createDirectory(dir.resolve("here")).toRealPath()) : built;
@@ -190,7 +199,7 @@ class RemoteNativeAttachProbeFxTest {
             FxTestSupport.runOnFx(() -> OverlayDriver.answer(w.c, there));
             awaitStop(w, LINE);
             Path top = call(() -> w.debug.panel().callStack().get(0).file());
-            org.junit.jupiter.api.Assertions.assertEquals(
+            Assertions.assertEquals(
                     p.source(), top == null ? null : top.toRealPath(), "the stop is in the source here");
             stopAndAwaitEnd(w, server);
         } finally {
@@ -203,9 +212,7 @@ class RemoteNativeAttachProbeFxTest {
     private static Program copy(Program built, Path here) throws Exception {
         Path source = Files.copy(built.source(), here.resolve(built.source().getFileName()));
         Path binary = Files.copy(
-                built.binary(),
-                here.resolve(built.binary().getFileName()),
-                java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
+                built.binary(), here.resolve(built.binary().getFileName()), StandardCopyOption.COPY_ATTRIBUTES);
         return new Program(source, binary);
     }
 
@@ -226,8 +233,7 @@ class RemoteNativeAttachProbeFxTest {
         }
     }
 
-    private static FxWindowFixture window(Path dir, Path open, Consumer<com.editora.config.Settings> settings)
-            throws Exception {
+    private static FxWindowFixture window(Path dir, Path open, Consumer<Settings> settings) throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
@@ -252,7 +258,7 @@ class RemoteNativeAttachProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 
     /** A stop at {@code line} of the program's source; never one before it (the server's hold is passed over). */
@@ -274,8 +280,8 @@ class RemoteNativeAttachProbeFxTest {
                         return true;
                     }));
         } catch (AssertionError e) {
-            String console = call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(w.debug.panel(), "console")
-                    .getText());
+            String console = call(() ->
+                    FxTestSupport.<CodeArea>field(w.debug.panel(), "console").getText());
             throw new AssertionError(e.getMessage() + " (" + call(w.dap::state) + ")\n" + console, e);
         }
     }

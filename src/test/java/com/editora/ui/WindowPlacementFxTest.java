@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import javafx.geometry.Point2D;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
@@ -32,8 +34,8 @@ class WindowPlacementFxTest {
 
     /** {@code window}, {@code width}×{@code height} as placed (decorations aside), sits centred on {@code over}. */
     private static void assertCentredOn(Window over, Window window, double width, double height) {
-        javafx.geometry.Point2D at = WindowPlacement.centered(
-                new javafx.geometry.Rectangle2D(over.getX(), over.getY(), over.getWidth(), over.getHeight()),
+        Point2D at = WindowPlacement.centered(
+                new Rectangle2D(over.getX(), over.getY(), over.getWidth(), over.getHeight()),
                 width,
                 height,
                 WindowPlacement.screenOf(over));

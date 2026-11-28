@@ -4,6 +4,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
@@ -130,7 +132,7 @@ class AgentChangesFxTest {
     void anAcceptedProposalIsPartOfTheTurn() throws Exception {
         EditorBuffer b = open("Proposed.java");
         String path = b.getPath().toString();
-        var answer = java.util.concurrent.CompletableFuture.supplyAsync(
+        var answer = CompletableFuture.supplyAsync(
                 () -> fx.controller.proposeEdit(path, "int a = 1;", "int a = 5;", false, false, null, "Claude Code"));
         Await.until(
                 () -> {
@@ -144,9 +146,7 @@ class AgentChangesFxTest {
                 "the proposal opened");
         FxTestSupport.runOnFx(
                 () -> ((ProposalPane) fx.controller.editorArea.selectedTab().getUserData()).accept());
-        assertEquals(
-                "accepted",
-                answer.get(10, java.util.concurrent.TimeUnit.SECONDS).outcome());
+        assertEquals("accepted", answer.get(10, TimeUnit.SECONDS).outcome());
         assertEquals(TEXT, turnWith(b.getPath()).before().get(b.getPath()), "before the accepted edit");
     }
 

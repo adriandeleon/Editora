@@ -5,10 +5,14 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.stage.Stage;
 
+import com.editora.build.SpringBoot;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
+import com.editora.config.PathDisplay;
+import com.editora.config.RunConfiguration;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
@@ -46,7 +50,7 @@ final class RunConfigurationHost implements RunConfigurationCoordinator.Host {
     }
 
     @Override
-    public javafx.scene.control.ComboBox<com.editora.config.RunConfiguration> runConfigCombo() {
+    public ComboBox<RunConfiguration> runConfigCombo() {
         return mc.runConfigCombo;
     }
 
@@ -82,7 +86,7 @@ final class RunConfigurationHost implements RunConfigurationCoordinator.Host {
 
     @Override
     public String homeCollapsed(String full) {
-        return com.editora.config.PathDisplay.collapseHome(full);
+        return PathDisplay.collapseHome(full);
     }
 
     @Override
@@ -96,8 +100,8 @@ final class RunConfigurationHost implements RunConfigurationCoordinator.Host {
     }
 
     @Override
-    public String readGradleBuildFile(java.nio.file.Path root) {
-        return com.editora.build.SpringBoot.readGradleBuildFile(root);
+    public String readGradleBuildFile(Path root) {
+        return SpringBoot.readGradleBuildFile(root);
     }
 
     @Override
@@ -116,7 +120,7 @@ final class RunConfigurationHost implements RunConfigurationCoordinator.Host {
     }
 
     @Override
-    public void saveThen(EditorBuffer buffer, java.util.function.Consumer<Boolean> then) {
+    public void saveThen(EditorBuffer buffer, Consumer<Boolean> then) {
         mc.fileWorkflows.saveThen(buffer, then); // the write off the FX thread, no nested wait (PERF-01)
     }
 

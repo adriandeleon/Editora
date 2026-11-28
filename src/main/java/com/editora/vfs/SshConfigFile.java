@@ -16,6 +16,7 @@ import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.Os;
 import org.apache.sshd.client.config.hosts.HostConfigEntry;
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
 import org.apache.sshd.common.AttributeRepository;
@@ -150,7 +151,7 @@ final class SshConfigFile implements HostConfigEntryResolver {
             base = home;
             rest = name.length() <= 2 ? "" : name.substring(2);
         }
-        String[] split = splitLeaf(rest, com.editora.Os.isWindows());
+        String[] split = splitLeaf(rest, Os.isWindows());
         String leaf = split[1];
         try {
             if (base == null) {

@@ -1,5 +1,6 @@
 package com.editora.github;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -134,7 +135,7 @@ public final class PrThreads {
         JsonNode root;
         try {
             root = MAPPER.readTree(json);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return out;
         }
         JsonNode nodes = root.path("data")
@@ -178,7 +179,7 @@ public final class PrThreads {
         try {
             JsonNode root = MAPPER.readTree(json);
             return root.has("errors") && root.get("errors").size() > 0;
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             return true;
         }
     }

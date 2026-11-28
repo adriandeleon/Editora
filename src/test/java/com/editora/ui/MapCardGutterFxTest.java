@@ -1,12 +1,16 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -19,6 +23,7 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.PressablePane;
 import com.editora.run.MainMethodScanner;
 import com.editora.test.JavaTestScanner;
 import com.editora.ui.ProjectMapPreview.Content;
@@ -102,7 +107,7 @@ class MapCardGutterFxTest {
     @Test
     void theRunLinesAreTheTestsAndTheMainsAsTheEditorFindsThem() throws Exception {
         Map<Integer, MapCardGutter.Run> runs = MapCardGutter.runs(TEXT, true, true);
-        Set<Integer> expected = new java.util.HashSet<>();
+        Set<Integer> expected = new HashSet<>();
         JavaTestScanner.scan(TEXT).forEach(t -> expected.add(t.line()));
         MainMethodScanner.scan(TEXT).forEach(m -> expected.add(m.line()));
         assertEquals(expected, runs.keySet());
@@ -133,7 +138,7 @@ class MapCardGutterFxTest {
 
     @Test
     void aCardsGutterShowsTheMarksAndItsClicksSetBreakpointsAndRun() throws Exception {
-        Path file = java.nio.file.Files.writeString(dir.resolve("AppTest.java"), TEXT);
+        Path file = Files.writeString(dir.resolve("AppTest.java"), TEXT);
         Stub stub = new Stub();
         stub.marks = new MapCardGutter.Marks(
                 true,
@@ -212,7 +217,7 @@ class MapCardGutterFxTest {
                 StackPane runSlot = (StackPane) row(c, 7).getChildren().get(2);
                 Node glyph = runSlot.getChildren().getFirst();
                 assertTrue(
-                        glyph instanceof com.editora.editor.PressablePane pressable
+                        glyph instanceof PressablePane pressable
                                 && pressable.getChildren().getFirst() instanceof Group,
                         "the ▶, pressable");
                 click(glyph, MouseButton.PRIMARY);
@@ -221,7 +226,7 @@ class MapCardGutterFxTest {
                 assertEquals(
                         1, stub.calls.stream().filter(s -> s.startsWith("run")).count());
                 MouseEvent press = mouse(MouseEvent.MOUSE_PRESSED, MouseButton.PRIMARY);
-                javafx.event.Event.fireEvent(empty, press);
+                Event.fireEvent(empty, press);
 
                 // A declaration card numbers and marks the file's lines from its first.
                 c.showRange(
@@ -272,7 +277,7 @@ class MapCardGutterFxTest {
                         MouseEvent.DRAG_DETECTED,
                         MouseEvent.MOUSE_MOVED)) {
                     MouseEvent event = mouse(type, MouseButton.PRIMARY);
-                    javafx.event.Event.fireEvent(shown, event);
+                    Event.fireEvent(shown, event);
                 }
                 late[0] = (StackPane) row(c, 4).getChildren().getFirst();
                 late[1] = (StackPane) row(c, 4).getChildren().get(2); // main, line 8 of the file
@@ -330,10 +335,10 @@ class MapCardGutterFxTest {
     }
 
     private static void click(Node target, MouseButton button) {
-        javafx.event.Event.fireEvent(target, mouse(MouseEvent.MOUSE_CLICKED, button));
+        Event.fireEvent(target, mouse(MouseEvent.MOUSE_CLICKED, button));
     }
 
-    private static MouseEvent mouse(javafx.event.EventType<MouseEvent> type, MouseButton button) {
+    private static MouseEvent mouse(EventType<MouseEvent> type, MouseButton button) {
         return new MouseEvent(
                 type,
                 1,

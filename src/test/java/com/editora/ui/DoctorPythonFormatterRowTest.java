@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-/** Doctor's Python formatter row when neither Ruff nor Black is found (Python review 2, C111). */
+/** Doctor's Python formatter row when neither Ruff nor Black is found. */
 class DoctorPythonFormatterRowTest {
 
     private static DoctorCheck base() {

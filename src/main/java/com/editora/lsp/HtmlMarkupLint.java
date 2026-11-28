@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -15,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * Editora's markup check ({@link HtmlMarkupCheck}, HTML review D5) as diagnostics. With the HTML language server
+ * Editora's markup check ({@link HtmlMarkupCheck}) as diagnostics. With the HTML language server
  * running they join its own (which cover only embedded CSS and JavaScript) and so reach the Problems window, the
  * squiggles and the problem counter, attributed to {@value #SOURCE}; without a server the buffer shows them as
  * marks of its own ({@link #marks}). Either way the check is Settings → Editor → HTML markup checks.
@@ -146,7 +147,7 @@ public final class HtmlMarkupLint {
     }
 
     private static int lineOf(int[] starts, int offset) {
-        int i = java.util.Arrays.binarySearch(starts, offset);
+        int i = Arrays.binarySearch(starts, offset);
         return i >= 0 ? i : Math.max(0, -i - 2);
     }
 }

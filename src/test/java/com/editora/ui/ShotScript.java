@@ -7,6 +7,8 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javafx.scene.input.KeyCode;
+
 /**
  * A screenshot command script, as {@link Shots} runs it: one command per line, {@code op argument…}; a blank line
  * or a line starting with {@code #} is skipped ({@code #@} lines are the runner's fixture directives, see
@@ -144,7 +146,7 @@ final class ShotScript {
                     Double.parseDouble(a[1]);
                 }
                 case "key" -> {
-                    javafx.scene.input.KeyCode.valueOf(a[0]);
+                    KeyCode.valueOf(a[0]);
                     if (a.length > 2) {
                         Integer.parseInt(a[2]);
                     }

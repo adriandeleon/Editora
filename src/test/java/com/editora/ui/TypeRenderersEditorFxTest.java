@@ -6,6 +6,8 @@ import java.util.Optional;
 
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Pane;
 
 import com.editora.dap.TypeRenderer;
@@ -90,15 +92,7 @@ class TypeRenderersEditorFxTest {
                 // Delete on the list is the same removal, asked about once.
                 editor.list()
                         .getOnKeyPressed()
-                        .handle(new javafx.scene.input.KeyEvent(
-                                javafx.scene.input.KeyEvent.KEY_PRESSED,
-                                "",
-                                "",
-                                javafx.scene.input.KeyCode.DELETE,
-                                false,
-                                false,
-                                false,
-                                false));
+                        .handle(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DELETE, false, false, false, false));
                 assertEquals(2, questions.asked().size());
                 assertEquals(2, stored.size());
 

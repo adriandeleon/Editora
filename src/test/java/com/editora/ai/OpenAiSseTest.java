@@ -1,5 +1,7 @@
 package com.editora.ai;
 
+import java.util.List;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -49,9 +51,9 @@ class OpenAiSseTest {
 
     @Test
     void responseModelSupportsBothDialectsAndRejectsInvalidMetadata() throws Exception {
-        for (AiProvider provider : java.util.List.of(AiProvider.OPENAI, AiProvider.LMSTUDIO)) {
+        for (AiProvider provider : List.of(AiProvider.OPENAI, AiProvider.LMSTUDIO)) {
             assertEquals("local/model", AiClient.streamModel(provider, json("{\"model\":\" local/model \"}")));
-            for (String data : java.util.List.of("{}", "{\"model\":null}", "{\"model\":17}", "{\"model\":\" \"}")) {
+            for (String data : List.of("{}", "{\"model\":null}", "{\"model\":17}", "{\"model\":\" \"}")) {
                 assertNull(AiClient.streamModel(provider, json(data)));
             }
         }
@@ -81,13 +83,13 @@ class OpenAiSseTest {
 
     @Test
     void openAiRequestShapeOmitsBlankModelAndCarriesStop() {
-        var r = AiRequests.openAiStreamingRequest(m, "", "sys", "user", 128, java.util.List.of("\n"));
+        var r = AiRequests.openAiStreamingRequest(m, "", "sys", "user", 128, List.of("\n"));
         assertFalse(r.has("model")); // blank model omitted → server uses the loaded model
         assertTrue(r.get("stream").asBoolean());
         assertEquals("system", r.get("messages").get(0).get("role").asText());
         assertEquals("user", r.get("messages").get(1).get("role").asText());
         assertEquals("\n", r.get("stop").get(0).asText());
-        var named = AiRequests.openAiStreamingRequest(m, "qwen2.5-coder", "s", "u", 64, java.util.List.of());
+        var named = AiRequests.openAiStreamingRequest(m, "qwen2.5-coder", "s", "u", 64, List.of());
         assertEquals("qwen2.5-coder", named.get("model").asText());
         assertFalse(named.has("stop"));
     }
@@ -106,10 +108,10 @@ class OpenAiSseTest {
 
     @Test
     void requestForSelectsDialect() {
-        assertTrue(AiRequests.requestFor(m, AiProvider.OPENAI, "x", "s", "u", 64, java.util.List.of())
+        assertTrue(AiRequests.requestFor(m, AiProvider.OPENAI, "x", "s", "u", 64, List.of())
                 .has("messages"));
         // Anthropic keeps the system prompt as a top-level field, not a message
-        var anthropic = AiRequests.requestFor(m, AiProvider.ANTHROPIC, "x", "s", "u", 64, java.util.List.of());
+        var anthropic = AiRequests.requestFor(m, AiProvider.ANTHROPIC, "x", "s", "u", 64, List.of());
         assertEquals("s", anthropic.get("system").asText());
     }
 }

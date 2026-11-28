@@ -127,22 +127,19 @@ class ScriptRunCommandTest {
     void aNodeConfigurationIsAScriptTypeWithATarget() {
         assertTrue(ScriptRunCommand.isScript("node"));
         assertTrue(ScriptRunCommand.needsTarget("node"));
-        assertEquals(
-                java.util.List.of("node", "src/a.js", "x"),
-                ScriptRunCommand.build("node", "src/a.js", java.util.List.of("x")));
-        assertTrue(ScriptRunCommand.build("node", " ", java.util.List.of()).isEmpty());
+        assertEquals(List.of("node", "src/a.js", "x"), ScriptRunCommand.build("node", "src/a.js", List.of("x")));
+        assertTrue(ScriptRunCommand.build("node", " ", List.of()).isEmpty());
     }
 
     @Test
     void anNpmConfigurationRunsTheProjectsManager() {
         assertEquals(
-                java.util.List.of("npm", "run", "build", "--", "--watch"),
-                ScriptRunCommand.npm(java.util.List.of("npm"), "build", java.util.List.of("--watch")));
+                List.of("npm", "run", "build", "--", "--watch"),
+                ScriptRunCommand.npm(List.of("npm"), "build", List.of("--watch")));
         assertEquals(
-                java.util.List.of("pnpm", "run", "build", "--watch"),
-                ScriptRunCommand.npm(java.util.List.of("pnpm"), "build", java.util.List.of("--watch")));
+                List.of("pnpm", "run", "build", "--watch"),
+                ScriptRunCommand.npm(List.of("pnpm"), "build", List.of("--watch")));
         assertEquals(
-                java.util.List.of("/opt/yarn", "run", "build"),
-                ScriptRunCommand.npm(java.util.List.of("/opt/yarn"), "build", java.util.List.of()));
+                List.of("/opt/yarn", "run", "build"), ScriptRunCommand.npm(List.of("/opt/yarn"), "build", List.of()));
     }
 }

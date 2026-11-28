@@ -1,10 +1,26 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Tab;
 
 import com.editora.build.BuildTool;
+import com.editora.build.BuildTrust;
+import com.editora.config.Breakpoint;
+import com.editora.config.ExceptionBreakpoint;
+import com.editora.config.MemberBreakpoint;
+import com.editora.config.PinnedLine;
+import com.editora.config.RunCompound;
+import com.editora.config.RunConfiguration;
+import com.editora.dap.StepFilter;
+import com.editora.dap.TypeRenderer;
 import com.editora.editor.EditorBuffer;
+import com.editora.run.StackTraceLinks;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -22,11 +38,11 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
 
     @Override
     public void openToolWindow() {
-        mc.toolWindows.open(mc.debugToolWindow, false); // never takes focus (review C2)
+        mc.toolWindows.open(mc.debugToolWindow, false); // never takes focus
     }
 
     @Override
-    public void debugDeployed(com.editora.config.RunConfiguration cfg) {
+    public void debugDeployed(RunConfiguration cfg) {
         mc.runCoordinator.debugDeployedConfig(cfg);
     }
 
@@ -65,9 +81,9 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
         if (mc.config.getTrustStore().isTrusted(root)) {
             return true;
         }
-        TrustPrompts.Prompt prompt = TrustPrompts.buildProject(
-                mc.stage, root, new com.editora.build.BuildTrust.Summary(root, null, "", items));
-        if (Dialogs.showAndWait(prompt.alert()).orElse(javafx.scene.control.ButtonType.CANCEL) != prompt.trust()) {
+        TrustPrompts.Prompt prompt =
+                TrustPrompts.buildProject(mc.stage, root, new BuildTrust.Summary(root, null, "", items));
+        if (Dialogs.showAndWait(prompt.alert()).orElse(ButtonType.CANCEL) != prompt.trust()) {
             return false;
         }
         mc.config.getTrustStore().trust(root);
@@ -99,7 +115,7 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
-    public void saveThen(EditorBuffer buffer, java.util.function.Consumer<Boolean> then) {
+    public void saveThen(EditorBuffer buffer, Consumer<Boolean> then) {
         mc.fileWorkflows.saveThen(buffer, then); // the write off the FX thread, no nested wait (PERF-01)
     }
 
@@ -114,12 +130,12 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
-    public List<com.editora.config.RunConfiguration> runConfigurations() {
+    public List<RunConfiguration> runConfigurations() {
         return mc.runConfigurations.savedConfigs();
     }
 
     @Override
-    public List<com.editora.config.RunCompound> runCompounds() {
+    public List<RunCompound> runCompounds() {
         return List.copyOf(mc.config.getWorkspaceState().getRunCompounds());
     }
 
@@ -143,14 +159,14 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
-    public void openLink(com.editora.run.StackTraceLinks.Link link) {
+    public void openLink(StackTraceLinks.Link link) {
         mc.testNavigation.openRunLink(link);
     }
 
     @Override
-    public com.editora.editor.EditorBuffer openReadOnlyDoc(String title, String content, String language) {
+    public EditorBuffer openReadOnlyDoc(String title, String content, String language) {
         // As LspOpsHost's library sources: an in-memory, read-only, path-less buffer.
-        com.editora.editor.EditorBuffer buffer = new com.editora.editor.EditorBuffer();
+        EditorBuffer buffer = new EditorBuffer();
         buffer.setDisplayName(title);
         buffer.setContentLater(content, () -> {}); // its line endings resolved off the FX thread; jumps wait for it
         buffer.setLanguageOverride(language);
@@ -160,8 +176,8 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
-    public boolean selectBufferTab(com.editora.editor.EditorBuffer buffer) {
-        for (javafx.scene.control.Tab tab : mc.editorArea.tabs()) {
+    public boolean selectBufferTab(EditorBuffer buffer) {
+        for (Tab tab : mc.editorArea.tabs()) {
             if (MainController.bufferOf(tab) == buffer) {
                 mc.editorArea.select(tab);
                 return true;
@@ -197,7 +213,7 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
 
     @Override
     public void persistDebugWatches(List<String> watches) {
-        mc.config.getWorkspaceState().setDebugWatches(new java.util.ArrayList<>(watches));
+        mc.config.getWorkspaceState().setDebugWatches(new ArrayList<>(watches));
         mc.config.save();
     }
 
@@ -208,7 +224,7 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
 
     @Override
     public void persistDebugPausedWatches(List<String> paused) {
-        mc.config.getWorkspaceState().setDebugPausedWatches(new java.util.ArrayList<>(paused));
+        mc.config.getWorkspaceState().setDebugPausedWatches(new ArrayList<>(paused));
     }
 
     @Override
@@ -218,22 +234,22 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
 
     @Override
     public void persistDebugEvaluateHistory(List<String> history) {
-        mc.config.getWorkspaceState().setDebugEvaluateHistory(new java.util.ArrayList<>(history));
+        mc.config.getWorkspaceState().setDebugEvaluateHistory(new ArrayList<>(history));
         mc.config.save();
     }
 
     @Override
-    public void openLibraryFrame(Path anchor, String uri, int line0, java.util.function.Consumer<EditorBuffer> opened) {
+    public void openLibraryFrame(Path anchor, String uri, int line0, Consumer<EditorBuffer> opened) {
         mc.lspCoordinator.openLibraryFrame(anchor, uri, line0, opened);
     }
 
     @Override
-    public java.util.Map<String, List<String>> debugExceptionFilters() {
+    public Map<String, List<String>> debugExceptionFilters() {
         return mc.config.getWorkspaceState().getDebugExceptionFilters();
     }
 
     @Override
-    public void persistDebugExceptionFilters(java.util.Map<String, List<String>> filters) {
+    public void persistDebugExceptionFilters(Map<String, List<String>> filters) {
         mc.config.getWorkspaceState().setDebugExceptionFilters(filters);
         mc.config.save();
     }
@@ -261,9 +277,7 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
-    public void servePage(
-            com.editora.editor.EditorBuffer b,
-            java.util.function.Consumer<HtmlPreviewCoordinator.@Nullable Served> onPage) {
+    public void servePage(EditorBuffer b, Consumer<HtmlPreviewCoordinator.@Nullable Served> onPage) {
         mc.htmlPreview.serveForDebug(b, onPage);
     }
 
@@ -279,14 +293,14 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
-    public void persistDebugTypeRenderers(List<com.editora.dap.TypeRenderer> renderers) {
-        mc.config.getSettings().setDebugTypeRenderers(new java.util.ArrayList<>(renderers));
+    public void persistDebugTypeRenderers(List<TypeRenderer> renderers) {
+        mc.config.getSettings().setDebugTypeRenderers(new ArrayList<>(renderers));
         mc.config.save();
     }
 
     @Override
-    public void persistDebugStepFilters(List<com.editora.dap.StepFilter> filters) {
-        mc.config.getSettings().setDebugStepFilterList(new java.util.ArrayList<>(filters));
+    public void persistDebugStepFilters(List<StepFilter> filters) {
+        mc.config.getSettings().setDebugStepFilterList(new ArrayList<>(filters));
         mc.config.save();
     }
 
@@ -298,7 +312,7 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
-    public java.util.Map<String, List<com.editora.config.Breakpoint>> breakpointMap() {
+    public Map<String, List<Breakpoint>> breakpointMap() {
         return mc.config.getBreakpoints();
     }
 
@@ -308,12 +322,12 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
-    public List<com.editora.config.PinnedLine> pins(String fileKey) {
+    public List<PinnedLine> pins(String fileKey) {
         return List.copyOf(mc.config.getPins().getOrDefault(fileKey, List.of()));
     }
 
     @Override
-    public void persistPins(String fileKey, List<com.editora.config.PinnedLine> pins) {
+    public void persistPins(String fileKey, List<PinnedLine> pins) {
         if (pins.isEmpty()) {
             if (mc.config.getPins().remove(fileKey) == null) {
                 return;
@@ -325,33 +339,33 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
-    public List<com.editora.config.MemberBreakpoint> memberBreakpoints() {
+    public List<MemberBreakpoint> memberBreakpoints() {
         return List.copyOf(mc.config.getMemberBreakpoints());
     }
 
     @Override
-    public void persistMemberBreakpoints(List<com.editora.config.MemberBreakpoint> breakpoints) {
-        List<com.editora.config.MemberBreakpoint> stored = mc.config.getMemberBreakpoints();
+    public void persistMemberBreakpoints(List<MemberBreakpoint> breakpoints) {
+        List<MemberBreakpoint> stored = mc.config.getMemberBreakpoints();
         stored.clear();
         stored.addAll(breakpoints);
         mc.config.saveBreakpoints();
     }
 
     @Override
-    public List<com.editora.config.ExceptionBreakpoint> exceptionBreakpoints() {
+    public List<ExceptionBreakpoint> exceptionBreakpoints() {
         return List.copyOf(mc.config.getExceptionBreakpoints());
     }
 
     @Override
-    public void persistExceptionBreakpoints(List<com.editora.config.ExceptionBreakpoint> breakpoints) {
-        List<com.editora.config.ExceptionBreakpoint> stored = mc.config.getExceptionBreakpoints();
+    public void persistExceptionBreakpoints(List<ExceptionBreakpoint> breakpoints) {
+        List<ExceptionBreakpoint> stored = mc.config.getExceptionBreakpoints();
         stored.clear();
         stored.addAll(breakpoints);
         mc.config.saveBreakpoints();
     }
 
     @Override
-    public void breakpointsStored(java.util.Map<String, ?> bucket, @Nullable String fileKey) {
+    public void breakpointsStored(Map<String, ?> bucket, @Nullable String fileKey) {
         mc.marksStored(MarkMerge.Kind.BREAKPOINTS, bucket, fileKey);
     }
 }

@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.editora.markdown.MarkdownAlerts.Alert;
 import com.editora.markdown.MarkdownAlerts.Kind;
+import org.commonmark.Extension;
 import org.commonmark.node.BlockQuote;
 import org.commonmark.node.BulletList;
 import org.commonmark.node.FencedCodeBlock;
@@ -23,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MarkdownAlertsTest {
 
-    private static final List<org.commonmark.Extension> EXT = List.of(MarkdownAlerts.extension());
+    private static final List<Extension> EXT = List.of(MarkdownAlerts.extension());
     private static final Parser PARSER = Parser.builder()
             .extensions(EXT)
             .includeSourceSpans(IncludeSourceSpans.BLOCKS)

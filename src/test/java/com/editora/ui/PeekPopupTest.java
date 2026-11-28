@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.util.Collection;
 import java.util.List;
 
+import javafx.scene.text.Text;
+
 import org.fxmisc.richtext.model.StyleSpans;
 import org.fxmisc.richtext.model.StyleSpansBuilder;
 import org.junit.jupiter.api.DisplayName;
@@ -87,9 +89,9 @@ class PeekPopupTest {
             return b.create();
         }
 
-        private static List<String> texts(List<List<javafx.scene.text.Text>> lines) {
+        private static List<String> texts(List<List<Text>> lines) {
             return lines.stream()
-                    .map(l -> l.stream().map(javafx.scene.text.Text::getText).reduce("", String::concat))
+                    .map(l -> l.stream().map(Text::getText).reduce("", String::concat))
                     .toList();
         }
 

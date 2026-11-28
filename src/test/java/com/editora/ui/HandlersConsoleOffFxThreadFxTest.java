@@ -10,12 +10,17 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import javafx.application.Platform;
 import javafx.scene.Scene;
+import javafx.scene.control.CheckBox;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
 import com.editora.config.Settings;
 import com.editora.config.SettingsFileCheck;
+import com.editora.config.Snapshots;
 import com.editora.diff.DiffEngine;
+import com.editora.diff.DiffLayout;
 import com.editora.diff.DiffModels.DiffModel;
 import com.editora.editor.highlight.GrammarRegistry;
 import com.editora.perf.BlockingSites;
@@ -117,15 +122,7 @@ class HandlersConsoleOffFxThreadFxTest {
             SettingsRig.awaitFx(
                     "the count once typing paused", () -> bar.countText().equals(tr("find.count", 1, total)));
             FxTestSupport.runOnFx(() -> bar.field()
-                    .fireEvent(new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_PRESSED,
-                            "",
-                            "",
-                            javafx.scene.input.KeyCode.ENTER,
-                            false,
-                            false,
-                            false,
-                            false)));
+                    .fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false)));
             SettingsRig.awaitFx("the next match", () -> bar.countText().equals(tr("find.count", 2, total)));
             awaitHeard(ConsoleFindBar.SEARCH_SITE);
             FxTestSupport.drainFx();
@@ -216,7 +213,7 @@ class HandlersConsoleOffFxThreadFxTest {
         String right = "Write-Host 'two'\n";
         DiffModel model = DiffEngine.compute(List.of(left.strip()), List.of(right.strip()));
         // Laid out off FX, as DiffService does where it makes a model (DiffLayout.SITE is heard here, not on FX).
-        com.editora.diff.DiffLayout.warm(model, n -> "…");
+        DiffLayout.warm(model, n -> "…");
         listen();
         DiffViewerPane pane = FxTestSupport.callOnFx(() -> new DiffViewerPane(
                 "t", null, null, "a.ps1", "b.ps1", left, right, model, "Monospaced", 13, true, null));
@@ -241,7 +238,7 @@ class HandlersConsoleOffFxThreadFxTest {
             FxTestSupport.runOnFx(() -> window.show(FxTestSupport.<Stage>field(fx.controller, "stage")));
             awaitHeard(SettingsWindow.PREVIEW_HIGHLIGHT_SITE);
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.CheckBox check = SettingsRig.control(window, "minimapCheck");
+                CheckBox check = SettingsRig.control(window, "minimapCheck");
                 check.fire();
                 assertTrue(
                         SettingsModified.modifiedKeys(fx.controller.config.getSettings())
@@ -286,7 +283,7 @@ class HandlersConsoleOffFxThreadFxTest {
         assertTrue(SettingsModified.modifiedKeys(settings).containsAll(keys), "restored");
         assertEquals(List.of(72, 100), settings.getRulers());
 
-        Settings copy = com.editora.config.Snapshots.copy(settings);
+        Settings copy = Snapshots.copy(settings);
         assertEquals(Set.of(), SettingsModified.changedKeys(settings, copy));
         copy.setTabSize(copy.getTabSize() + 1);
         assertEquals(Set.of("tabSize"), SettingsModified.changedKeys(settings, copy));

@@ -1,5 +1,6 @@
 package com.editora.process;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -186,11 +187,11 @@ class ProcessRegistryTest {
 
     @Test
     void eachProcessWritesALedgerNamedAfterItself() {
-        java.nio.file.Path legacy = java.nio.file.Path.of("cfg", "spawned-servers.txt");
+        Path legacy = Path.of("cfg", "spawned-servers.txt");
 
-        java.nio.file.Path own = ProcessRegistry.ownLedgerFor(legacy, OTHER);
+        Path own = ProcessRegistry.ownLedgerFor(legacy, OTHER);
 
-        assertEquals(java.nio.file.Path.of("cfg", "spawned-servers.700.7000.txt"), own);
+        assertEquals(Path.of("cfg", "spawned-servers.700.7000.txt"), own);
         assertTrue(ProcessRegistry.isOwnLedgerName(
                 "spawned-servers.txt", own.getFileName().toString()));
     }

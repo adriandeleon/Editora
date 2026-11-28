@@ -1,9 +1,21 @@
 package com.editora.dap;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.editora.dap.jvm.JvmDebugAdapter;
+import com.editora.dap.jvm.JvmDebugServer;
+import com.editora.run.ClojureRun;
+import com.editora.run.JvmScriptRun;
+import com.editora.run.KotlinRun;
+import com.editora.run.ProgramArgs;
+import com.editora.run.RunService;
+import com.editora.run.ScalaRun;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -70,7 +82,7 @@ final class JvmSessions {
         List<String> filters = dap.filtersFor(language);
         dap.startupTask = dap.io.submit(() -> {
             try {
-                Map<String, Object> attach = new java.util.LinkedHashMap<>();
+                Map<String, Object> attach = new LinkedHashMap<>();
                 attach.put("hostName", host == null || host.isBlank() ? "localhost" : host);
                 attach.put("port", port);
                 attach.put("language", language);
@@ -81,7 +93,7 @@ final class JvmSessions {
                 if (file != null) {
                     attach.put("sourceFiles", List.of(file.toString()));
                 }
-                int adapterPort = com.editora.dap.jvm.JvmDebugServer.start(new com.editora.dap.jvm.JvmDebugAdapter());
+                int adapterPort = JvmDebugServer.start(new JvmDebugAdapter());
                 DapClient c = new DapClient(dap.sessionHost(epoch));
                 c.setPaths(DapPaths.LOCAL);
                 c.setBreakpoints(bps);
@@ -122,7 +134,7 @@ final class JvmSessions {
         for (Path p = dir; p != null; p = p.getParent()) {
             for (String marker :
                     List.of("settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle", "pom.xml")) {
-                if (java.nio.file.Files.isRegularFile(p.resolve(marker))) {
+                if (Files.isRegularFile(p.resolve(marker))) {
                     return p;
                 }
             }
@@ -142,11 +154,11 @@ final class JvmSessions {
             List<DapModels.FileBreakpoints> bps,
             @Nullable List<String> filters,
             long epoch)
-            throws java.io.IOException {
+            throws IOException {
         String language = spec.language();
         if ("clojure".equals(language)
                 && file.getFileName() != null
-                && !com.editora.run.ClojureRun.runnable(file.getFileName().toString())) {
+                && !ClojureRun.runnable(file.getFileName().toString())) {
             dap.fail(
                     epoch,
                     tr(
@@ -154,45 +166,44 @@ final class JvmSessions {
                             file.getFileName().toString()));
             return;
         }
-        String toolName = com.editora.run.JvmScriptRun.tool(language, file);
-        if (!com.editora.run.JvmScriptRun.debuggable(toolName)) {
+        String toolName = JvmScriptRun.tool(language, file);
+        if (!JvmScriptRun.debuggable(toolName)) {
             // Babashka is a native program: there is no JVM for a debugger to attach to.
             dap.fail(epoch, tr("debug.error.notDebuggable." + toolName));
             return;
         }
         String tool = toolName == null ? null : dap.jvmToolLocator.apply(toolName);
         if (toolName == null || tool == null) {
-            dap.fail(epoch, tr(com.editora.run.JvmScriptRun.missingToolKeyFor(toolName)));
+            dap.fail(epoch, tr(JvmScriptRun.missingToolKeyFor(toolName)));
             return;
         }
-        Map<String, Object> launch = new java.util.LinkedHashMap<>();
+        Map<String, Object> launch = new LinkedHashMap<>();
         Map<String, String> launchEnv = dap.env;
         Path directory = null;
         Path jar = dap.jvmJar;
         List<String> argv;
         if (jar != null) {
             // A Kotlin program: `java` is its own launcher, its VM arguments on that command line.
-            argv = com.editora.run.KotlinRun.programArgv(jvmJava, jvmOptions(), jar.toString(), dap.programArgs);
+            argv = KotlinRun.programArgv(jvmJava, jvmOptions(), jar.toString(), dap.programArgs);
             launch.put("jvmOptionsInArgv", true); // the agent goes first
-        } else if (com.editora.run.JvmScriptRun.takesJvmOptionsInArgv(language)) {
+        } else if (JvmScriptRun.takesJvmOptionsInArgv(language)) {
             // Scala CLI: the agent (and the VM arguments) as --java-opt; the file, or its project folder with
             // the file's main class. It compiles before the JVM starts — a first run fetches the compiler too.
-            com.editora.run.ScalaRun.Owner owner =
-                    com.editora.run.ScalaRun.ownerOf(file, null, java.nio.file.Files::isRegularFile);
-            List<String> inputs = com.editora.run.ScalaRun.cliInputs(
+            ScalaRun.Owner owner = ScalaRun.ownerOf(file, null, Files::isRegularFile);
+            List<String> inputs = ScalaRun.cliInputs(
                     file.toString(),
                     owner,
                     owner.root() == null ? null : owner.root().toString(),
-                    com.editora.run.ScalaRun.mainClass(DapManager.readQuietly(file)));
-            argv = com.editora.run.JvmScriptRun.scalaCliDebug(tool, inputs, jvmOptions(), dap.programArgs);
-            launch.put("agentArgument", com.editora.run.JvmScriptRun.AGENT_ARGUMENT);
+                    ScalaRun.mainClass(DapManager.readQuietly(file)));
+            argv = JvmScriptRun.scalaCliDebug(tool, inputs, jvmOptions(), dap.programArgs);
+            launch.put("agentArgument", JvmScriptRun.AGENT_ARGUMENT);
             launch.put("connectTimeoutMs", SCALA_CLI_CONNECT_TIMEOUT_MS);
             if (owner.root() != null) {
                 launch.put("sourceRoots", List.of(owner.root().toString()));
             }
         } else {
             // The configuration's VM arguments go where the tool hands them to its JVM, beside the debugger's agent.
-            com.editora.run.JvmScriptRun.Launch how = com.editora.run.JvmScriptRun.launch(
+            JvmScriptRun.Launch how = JvmScriptRun.launch(
                     language,
                     toolName,
                     tool,
@@ -206,8 +217,8 @@ final class JvmSessions {
             argv = how.argv();
             launchEnv = how.env();
             directory = how.directory();
-            launch.put("jvmOptionsVariable", com.editora.run.JvmScriptRun.jvmOptionsVariable(language, toolName));
-            String prefix = com.editora.run.JvmScriptRun.jvmOptionPrefix(toolName);
+            launch.put("jvmOptionsVariable", JvmScriptRun.jvmOptionsVariable(language, toolName));
+            String prefix = JvmScriptRun.jvmOptionPrefix(toolName);
             if (prefix != null) {
                 launch.put("jvmOptionPrefix", prefix);
             }
@@ -222,9 +233,8 @@ final class JvmSessions {
         launch.put("env", programEnv);
         launch.put("language", language);
         launch.put("sourceFiles", List.of(file.toString())); // its frames find it whatever folder it sits in
-        dap.sessionEvents.onOutput(
-                epoch, com.editora.run.RunService.commandLine(argv) + "\n", DapManager.COMMAND_CATEGORY);
-        int port = com.editora.dap.jvm.JvmDebugServer.start(new com.editora.dap.jvm.JvmDebugAdapter());
+        dap.sessionEvents.onOutput(epoch, RunService.commandLine(argv) + "\n", DapManager.COMMAND_CATEGORY);
+        int port = JvmDebugServer.start(new JvmDebugAdapter());
         DapClient c = new DapClient(dap.sessionHost(epoch));
         c.setPaths(DapPaths.LOCAL);
         c.setBreakpoints(bps);
@@ -261,12 +271,12 @@ final class JvmSessions {
     private static final long SCALA_CLI_CONNECT_TIMEOUT_MS = 5 * 60_000;
 
     /** How long a language server may take to start a debug adapter: Metals compiles the build target first. */
-    private static final java.time.Duration HOSTED_START_TIMEOUT = java.time.Duration.ofMinutes(10);
+    private static final Duration HOSTED_START_TIMEOUT = Duration.ofMinutes(10);
 
     /** The VM arguments set for the next launch, as arguments. */
     private List<String> jvmOptions() {
         List<String> list = dap.vmArgList;
-        return list != null ? list : com.editora.run.ProgramArgs.tokenize(dap.vmArgs);
+        return list != null ? list : ProgramArgs.tokenize(dap.vmArgs);
     }
 
     /**
@@ -278,12 +288,9 @@ final class JvmSessions {
         if (!"scala".equals(language)) {
             return true;
         }
-        com.editora.run.ScalaRun.Build build = com.editora.run.ScalaRun.ownerOf(
-                        file, null, java.nio.file.Files::isRegularFile)
-                .build();
-        return build == com.editora.run.ScalaRun.Build.SBT
-                || build == com.editora.run.ScalaRun.Build.MILL
-                || build == com.editora.run.ScalaRun.Build.OTHER;
+        ScalaRun.Build build =
+                ScalaRun.ownerOf(file, null, Files::isRegularFile).build();
+        return build == ScalaRun.Build.SBT || build == ScalaRun.Build.MILL || build == ScalaRun.Build.OTHER;
     }
 
     /**
@@ -337,7 +344,7 @@ final class JvmSessions {
                     c.dispose();
                     return;
                 }
-                Map<String, Object> launch = new java.util.LinkedHashMap<>();
+                Map<String, Object> launch = new LinkedHashMap<>();
                 launch.put("name", address.name().isBlank() ? file.getFileName().toString() : address.name());
                 launch.put("noDebug", false);
                 dap.io.submit(() -> c.connect(address.port(), spec.adapterId()).whenComplete((caps, e) -> {

@@ -1,5 +1,7 @@
 package com.editora.editor;
 
+import java.util.Objects;
+
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 
@@ -26,7 +28,7 @@ final class ColumnAdvance {
 
     /** The advance of one column of {@code family} at {@code size} px; cached until either changes. */
     double of(@Nullable String family, double size) {
-        if (size != this.size || !java.util.Objects.equals(family, this.family)) {
+        if (size != this.size || !Objects.equals(family, this.family)) {
             this.family = family;
             this.size = size;
             Text sample = new Text("0".repeat(SAMPLE));

@@ -1,6 +1,8 @@
 package com.editora.git;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -83,17 +85,17 @@ class GitSafetyTest {
     /** A clone, fetch, pull or push the user asked for cannot stop on an ssh question nobody can answer. */
     @Test
     void userNetworkCommandsPutSshInBatchModeUnlessTheUserHasTheirOwnSsh() {
-        java.util.Map<String, String> base = GitSafety.userEnv(java.util.Map.of());
+        Map<String, String> base = GitSafety.userEnv(Map.of());
         assertEquals(
                 "ssh -o BatchMode=yes",
-                GitSafety.userNetworkEnv(base, java.util.Map.of(), false).get("GIT_SSH_COMMAND"));
-        assertFalse(GitSafety.userNetworkEnv(base, java.util.Map.of(), true).containsKey("GIT_SSH_COMMAND"));
-        assertFalse(GitSafety.userNetworkEnv(base, java.util.Map.of("GIT_SSH_COMMAND", "my-ssh"), false)
+                GitSafety.userNetworkEnv(base, Map.of(), false).get("GIT_SSH_COMMAND"));
+        assertFalse(GitSafety.userNetworkEnv(base, Map.of(), true).containsKey("GIT_SSH_COMMAND"));
+        assertFalse(GitSafety.userNetworkEnv(base, Map.of("GIT_SSH_COMMAND", "my-ssh"), false)
                 .containsKey("GIT_SSH_COMMAND"));
-        assertFalse(GitSafety.userNetworkEnv(base, java.util.Map.of("GIT_SSH", "plink"), false)
+        assertFalse(GitSafety.userNetworkEnv(base, Map.of("GIT_SSH", "plink"), false)
                 .containsKey("GIT_SSH_COMMAND"));
         // The user's settings stay: no editor, no terminal prompt, and gpg is not pointed at a terminal.
-        java.util.Map<String, String> env = GitSafety.userNetworkEnv(base, java.util.Map.of(), false);
+        Map<String, String> env = GitSafety.userNetworkEnv(base, Map.of(), false);
         assertEquals(":", env.get("GIT_EDITOR"));
         assertEquals("0", env.get("GIT_TERMINAL_PROMPT"));
         assertTrue(env.containsKey("GPG_TTY") && env.get("GPG_TTY") == null, "GPG_TTY is removed");
@@ -102,31 +104,31 @@ class GitSafetyTest {
     /** R3-E4: batch mode would also switch off a graphical askpass, so where one can ask, ssh uses it. */
     @Test
     void aUsableGraphicalAskpassReplacesBatchMode() {
-        java.util.Map<String, String> base = GitSafety.userEnv(java.util.Map.of());
-        java.util.Map<String, String> x11 = java.util.Map.of("SSH_ASKPASS", "/usr/bin/ksshaskpass", "DISPLAY", ":0");
-        java.util.Map<String, String> env = GitSafety.userNetworkEnv(base, x11, false, GitSafety.BATCH_SSH, true);
+        Map<String, String> base = GitSafety.userEnv(Map.of());
+        Map<String, String> x11 = Map.of("SSH_ASKPASS", "/usr/bin/ksshaskpass", "DISPLAY", ":0");
+        Map<String, String> env = GitSafety.userNetworkEnv(base, x11, false, GitSafety.BATCH_SSH, true);
         assertFalse(env.containsKey("GIT_SSH_COMMAND"));
         assertEquals("force", env.get("SSH_ASKPASS_REQUIRE"));
         assertTrue(GitSafety.guiAskpassUsable(
-                java.util.Map.of("SSH_ASKPASS", "/usr/bin/ksshaskpass", "WAYLAND_DISPLAY", "wayland-0"), true));
+                Map.of("SSH_ASKPASS", "/usr/bin/ksshaskpass", "WAYLAND_DISPLAY", "wayland-0"), true));
         // Linux without a display, a blank askpass, or one the user forbade: batch mode as before.
-        java.util.Map<String, String> headless = java.util.Map.of("SSH_ASKPASS", "/usr/bin/ksshaskpass");
+        Map<String, String> headless = Map.of("SSH_ASKPASS", "/usr/bin/ksshaskpass");
         assertFalse(GitSafety.guiAskpassUsable(headless, true));
         assertEquals(
                 GitSafety.BATCH_SSH,
                 GitSafety.userNetworkEnv(base, headless, false, GitSafety.BATCH_SSH, true)
                         .get("GIT_SSH_COMMAND"));
-        assertFalse(GitSafety.guiAskpassUsable(java.util.Map.of("SSH_ASKPASS", " ", "DISPLAY", ":0"), true));
+        assertFalse(GitSafety.guiAskpassUsable(Map.of("SSH_ASKPASS", " ", "DISPLAY", ":0"), true));
         assertFalse(GitSafety.guiAskpassUsable(
-                java.util.Map.of("SSH_ASKPASS", "/a", "DISPLAY", ":0", "SSH_ASKPASS_REQUIRE", "never"), true));
-        assertFalse(GitSafety.guiAskpassUsable(java.util.Map.of("DISPLAY", ":0"), true));
+                Map.of("SSH_ASKPASS", "/a", "DISPLAY", ":0", "SSH_ASKPASS_REQUIRE", "never"), true));
+        assertFalse(GitSafety.guiAskpassUsable(Map.of("DISPLAY", ":0"), true));
         // macOS and Windows: a set SSH_ASKPASS is enough; unset keeps batch mode.
         assertTrue(GitSafety.guiAskpassUsable(headless, false));
         assertEquals(
                 GitSafety.BATCH_SSH,
-                GitSafety.userNetworkEnv(base, java.util.Map.of(), false, GitSafety.BATCH_SSH, false)
+                GitSafety.userNetworkEnv(base, Map.of(), false, GitSafety.BATCH_SSH, false)
                         .get("GIT_SSH_COMMAND"));
-        assertFalse(GitSafety.userNetworkEnv(base, java.util.Map.of(), false, GitSafety.BATCH_SSH, false)
+        assertFalse(GitSafety.userNetworkEnv(base, Map.of(), false, GitSafety.BATCH_SSH, false)
                 .containsKey("SSH_ASKPASS_REQUIRE"));
     }
 
@@ -134,7 +136,7 @@ class GitSafetyTest {
     @Test
     void onWindowsBatchModeNamesGitsOwnSsh() {
         assertEquals(GitSafety.BATCH_SSH, GitSafety.batchSshCommand(false, null, path -> false));
-        java.util.Set<String> files = java.util.Set.of("C:/Program Files/Git/usr/bin/ssh.exe");
+        Set<String> files = Set.of("C:/Program Files/Git/usr/bin/ssh.exe");
         assertEquals(
                 "\"C:/Program Files/Git/usr/bin/ssh.exe\" -o BatchMode=yes",
                 GitSafety.batchSshCommand(
@@ -144,12 +146,10 @@ class GitSafetyTest {
                 GitSafety.batchSshCommand(true, "C:/Program Files/Git/libexec/git-core/", files::contains));
         assertNull(GitSafety.batchSshCommand(true, "C:/Other/git/cmd", files::contains), "not found: none");
         assertNull(GitSafety.batchSshCommand(true, null, files::contains));
-        java.util.Map<String, String> base = GitSafety.userEnv(java.util.Map.of());
-        assertFalse(GitSafety.userNetworkEnv(base, java.util.Map.of(), false, null, false)
-                .containsKey("GIT_SSH_COMMAND"));
-        assertFalse(GitSafety.autoFetchEnv(java.util.Map.of(), false, null).containsKey("GIT_SSH_COMMAND"));
-        assertEquals(
-                "never", GitSafety.autoFetchEnv(java.util.Map.of(), false, null).get("SSH_ASKPASS_REQUIRE"));
+        Map<String, String> base = GitSafety.userEnv(Map.of());
+        assertFalse(GitSafety.userNetworkEnv(base, Map.of(), false, null, false).containsKey("GIT_SSH_COMMAND"));
+        assertFalse(GitSafety.autoFetchEnv(Map.of(), false, null).containsKey("GIT_SSH_COMMAND"));
+        assertEquals("never", GitSafety.autoFetchEnv(Map.of(), false, null).get("SSH_ASKPASS_REQUIRE"));
     }
 
     @Test
@@ -221,7 +221,7 @@ class GitSafetyTest {
 
     @Test
     void userCommandsKeepTheUsersLocaleAndPinOnlyTheMessageLanguage() {
-        java.util.Map<String, String> plain = GitSafety.userEnv(java.util.Map.of("LANG", "es_MX.UTF-8"));
+        Map<String, String> plain = GitSafety.userEnv(Map.of("LANG", "es_MX.UTF-8"));
         assertEquals("C", plain.get("LC_MESSAGES"));
         assertEquals("C", plain.get("LANGUAGE"));
         assertFalse(plain.containsKey("LC_ALL"), "LC_ALL=C is what broke JVM hooks on non-ASCII paths");
@@ -232,7 +232,7 @@ class GitSafetyTest {
         assertEquals(":", plain.get("GIT_EDITOR"));
 
         // An inherited LC_ALL would override LC_MESSAGES: it is blanked and its charset kept in LC_CTYPE.
-        java.util.Map<String, String> all = GitSafety.userEnv(java.util.Map.of("LC_ALL", "de_DE.UTF-8"));
+        Map<String, String> all = GitSafety.userEnv(Map.of("LC_ALL", "de_DE.UTF-8"));
         assertEquals("", all.get("LC_ALL"));
         assertEquals("de_DE.UTF-8", all.get("LC_CTYPE"));
         assertEquals("C", all.get("LC_MESSAGES"));
@@ -243,9 +243,8 @@ class GitSafetyTest {
         // E10: started from a shell that exports GIT_DIR / GIT_WORK_TREE (bare-repository dotfiles, a hook's
         // shell), every folder resolved to that one repository. A null value tells the process runner to
         // remove the variable; both environments carry one for each name git itself calls repository-local.
-        java.util.Map<String, String> user =
-                GitSafety.userEnv(java.util.Map.of("GIT_DIR", "/elsewhere/.git", "LANG", "C"));
-        for (java.util.Map<String, String> env : List.of(GitSafety.BACKGROUND_ENV, user)) {
+        Map<String, String> user = GitSafety.userEnv(Map.of("GIT_DIR", "/elsewhere/.git", "LANG", "C"));
+        for (Map<String, String> env : List.of(GitSafety.BACKGROUND_ENV, user)) {
             for (String name : List.of(
                     "GIT_DIR",
                     "GIT_WORK_TREE",

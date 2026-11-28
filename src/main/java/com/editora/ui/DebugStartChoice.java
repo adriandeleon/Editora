@@ -5,12 +5,12 @@ import com.editora.dap.DapManager;
 /**
  * What a request to debug a file does, given the launch there is. Pure (unit-tested).
  *
- * <p>Every way to start goes through this one check (review 3, C202–C204, A208, A209): F5 and the green button
+ * <p>Every way to start goes through this one check (C202–C204, A208, A209): F5 and the green button
  * ({@link #of}), and Debug File in the editor menu, the Debug File handler and Debug Test ({@link #forFile}). A
  * launch still getting ready counts as a live one: a jdtls build before it, a before-launch step, a test run
  * waiting for its JVM, or one the manager is starting — compiling, waiting for jdtls, or showing the main-class
  * picker. F5 in another tab used to replace such a launch without asking, and its picker stayed open over the next
- * session (review A106); the editor menu's Debug File ended a paused session without asking (review 3, C202).
+ * session; the editor menu's Debug File ended a paused session without asking.
  */
 enum DebugStartChoice {
     /** No launch is live: launch the file. */
@@ -65,7 +65,7 @@ enum DebugStartChoice {
 
     /**
      * How far the live launch has got, which decides the wording: "is running" was said of a launch still being
-     * built or showing its main-class picker (review 3, A209, C204).
+     * built or showing its main-class picker.
      */
     enum Phase {
         STARTING("status.debug.alreadyStarting", "dialog.debug.retargetStarting"),

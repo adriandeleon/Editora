@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
@@ -11,6 +13,7 @@ import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugLanguages;
 import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -34,7 +37,7 @@ class BashDebugProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     /** 0-based line 3 is {@code total=$((total + n))}. */
@@ -106,8 +109,7 @@ class BashDebugProbeFxTest {
     }
 
     private static String evaluate(DapManager dap, String expression, int frame) throws Exception {
-        java.util.concurrent.atomic.AtomicReference<DapModels.EvalResult> r =
-                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicReference<DapModels.EvalResult> r = new AtomicReference<>();
         FxTestSupport.runOnFx(() -> dap.evaluateFull(expression, frame, "watch", r::set));
         await(expression, 60, () -> r.get() != null);
         return r.get().result();
@@ -126,6 +128,6 @@ class BashDebugProbeFxTest {
     }
 
     private static void await(String what, int seconds, BooleanSupplier condition) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(seconds));
+        Await.until(condition, what, Duration.ofSeconds(seconds));
     }
 }

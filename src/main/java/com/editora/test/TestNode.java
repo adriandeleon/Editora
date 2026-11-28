@@ -1,7 +1,10 @@
 package com.editora.test;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -28,12 +31,12 @@ public final class TestNode {
     private int sourceLineHint; // 1-based; 0 = unknown
     private @Nullable String className; // for a TEST leaf: the owning class/package (for source navigation)
     private @Nullable String methodName; // for a TEST leaf: the method/case name (for rerun-failed + navigation)
-    private int retries; // Surefire reruns before this result: PASSED + retries = flaky (review D16)
+    private int retries; // Surefire reruns before this result: PASSED + retries = flaky
 
     private final List<TestNode> children = new ArrayList<>();
-    private final List<TestNode> childrenView = java.util.Collections.unmodifiableList(children);
-    /** The first child with each id: {@link #childById} is called for every merged result (perf review P9). */
-    private final java.util.Map<@Nullable String, TestNode> byId = new java.util.HashMap<>();
+    private final List<TestNode> childrenView = Collections.unmodifiableList(children);
+    /** The first child with each id: {@link #childById} is called for every merged result. */
+    private final Map<@Nullable String, TestNode> byId = new HashMap<>();
 
     private @Nullable TestNode parent;
 
@@ -208,7 +211,7 @@ public final class TestNode {
                 acc[TestStatus.RUNNING.ordinal()]);
     }
 
-    /** Counts into {@code acc} by status ordinal — no {@link TestCounts} per leaf (perf review P4). */
+    /** Counts into {@code acc} by status ordinal — no {@link TestCounts} per leaf. */
     private void tallyInto(int[] acc) {
         if (kind == TestNodeKind.TEST) {
             acc[status.ordinal()]++;

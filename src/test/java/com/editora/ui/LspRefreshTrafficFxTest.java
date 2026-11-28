@@ -21,7 +21,12 @@ import com.editora.lsp.FakeLanguageServer;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.LspTestHooks;
 import com.editora.lsp.SymbolNode;
+import org.eclipse.lsp4j.DocumentSymbol;
+import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.SemanticTokens;
+import org.eclipse.lsp4j.SymbolKind;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -370,13 +375,12 @@ class LspRefreshTrafficFxTest {
         });
         forget(fake);
         reloads.set(0);
-        var symbol = new org.eclipse.lsp4j.DocumentSymbol(
+        var symbol = new DocumentSymbol(
                 "Fresh",
-                org.eclipse.lsp4j.SymbolKind.Class,
-                new org.eclipse.lsp4j.Range(new org.eclipse.lsp4j.Position(1, 0), new org.eclipse.lsp4j.Position(1, 5)),
-                new org.eclipse.lsp4j.Range(
-                        new org.eclipse.lsp4j.Position(1, 0), new org.eclipse.lsp4j.Position(1, 5)));
-        fake.documentSymbolResponse = List.of(org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(symbol));
+                SymbolKind.Class,
+                new Range(new Position(1, 0), new Position(1, 5)),
+                new Range(new Position(1, 0), new Position(1, 5)));
+        fake.documentSymbolResponse = List.of(Either.forRight(symbol));
 
         typingPause(b, "\nclass Fresh {}\n"); // skipped: the held symbols are now stale
         List<StructurePanel.Outline> atOpen = FxTestSupport.callOnFx(panel::outline);

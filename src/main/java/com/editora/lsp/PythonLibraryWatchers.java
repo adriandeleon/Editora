@@ -1,17 +1,21 @@
 package com.editora.lsp;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.editora.process.ExecTargets;
+import com.editora.run.PythonInterpreters;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What a Python server must hear about its environment that the project's watchers never report (Python review 2).
+ * What a Python server must hear about its environment that the project's watchers never report.
  *
  * <ul>
  *   <li><b>Packages installed or removed</b> (B102): Pyright re-resolves imports when it is told a file under a
@@ -51,10 +55,7 @@ final class PythonLibraryWatchers implements AutoCloseable {
             return;
         }
         closeEntry(entries.remove(session));
-        if (closed
-                || pythonPath == null
-                || session.isDisposed()
-                || !com.editora.process.ExecTargets.runsHere(session.root())) {
+        if (closed || pythonPath == null || session.isDisposed() || !ExecTargets.runsHere(session.root())) {
             return;
         }
         List<RootWatcher> watchers = new ArrayList<>();
@@ -122,7 +123,7 @@ final class PythonLibraryWatchers implements AutoCloseable {
         if (venv == null) {
             return List.of();
         }
-        Set<Path> found = new java.util.LinkedHashSet<>();
+        Set<Path> found = new LinkedHashSet<>();
         Path windows = venv.resolve("Lib").resolve("site-packages");
         if (Files.isDirectory(windows)) {
             found.add(windows);
@@ -138,7 +139,7 @@ final class PythonLibraryWatchers implements AutoCloseable {
                                 found.add(d);
                             }
                         });
-            } catch (java.io.IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException e) {
                 // no such folder
             }
         }
@@ -158,7 +159,7 @@ final class PythonLibraryWatchers implements AutoCloseable {
     private static boolean sameFile(Path a, Path b) {
         try {
             return Files.isSameFile(a, b);
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return a.equals(b);
         }
     }
@@ -166,7 +167,7 @@ final class PythonLibraryWatchers implements AutoCloseable {
     /**
      * Whether {@code changes} create or remove a Python environment: a {@code pyvenv.cfg}, or a folder named as
      * one ({@code .venv}, {@code venv}, {@code env}, {@code .env}) — the watchers report the folder itself but
-     * nothing inside it (Python review 2, B103). Pure.
+     * nothing inside it. Pure.
      */
     static boolean touchesEnvironment(List<LspManager.WatchedFile> changes) {
         for (LspManager.WatchedFile c : changes) {
@@ -175,8 +176,7 @@ final class PythonLibraryWatchers implements AutoCloseable {
             }
             String name = c.file().getFileName().toString();
             if (name.equals("pyvenv.cfg")
-                    || (c.kind() != LspManager.WatchedKind.CHANGED
-                            && com.editora.run.PythonInterpreters.VENV_DIRS.contains(name))) {
+                    || (c.kind() != LspManager.WatchedKind.CHANGED && PythonInterpreters.VENV_DIRS.contains(name))) {
                 return true;
             }
         }

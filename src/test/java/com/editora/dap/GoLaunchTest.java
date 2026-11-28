@@ -2,6 +2,10 @@ package com.editora.dap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -81,12 +85,11 @@ class GoLaunchTest {
         Path old = Files.writeString(dir.resolve("editora-dlv-old"), "x");
         Path fresh = Files.writeString(dir.resolve("editora-dlv-new"), "x");
         Path other = Files.writeString(dir.resolve("other-old"), "x");
-        java.time.Instant now = java.time.Instant.now();
-        java.nio.file.attribute.FileTime twoHoursAgo =
-                java.nio.file.attribute.FileTime.from(now.minus(java.time.Duration.ofHours(2)));
+        Instant now = Instant.now();
+        FileTime twoHoursAgo = FileTime.from(now.minus(Duration.ofHours(2)));
         Files.setLastModifiedTime(old, twoHoursAgo);
         Files.setLastModifiedTime(other, twoHoursAgo);
-        assertEquals(1, GoLaunch.deleteStaleDebugBinaries(dir, now.minus(java.time.Duration.ofHours(1))));
+        assertEquals(1, GoLaunch.deleteStaleDebugBinaries(dir, now.minus(Duration.ofHours(1))));
         assertFalse(Files.exists(old));
         assertTrue(Files.exists(fresh), "a running session's");
         assertTrue(Files.exists(other), "not Editora's");
@@ -104,16 +107,15 @@ class GoLaunchTest {
         String name = Path.of(GoLaunch.debugBinary()).getFileName().toString(); // held from the start
         Path held = Files.writeString(dir.resolve(name), "x");
         Path restarted = Files.writeString(dir.resolve("editora-dlv-restarted"), "x");
-        java.time.Instant now = java.time.Instant.now();
-        java.nio.file.attribute.FileTime twoDaysAgo =
-                java.nio.file.attribute.FileTime.from(now.minus(java.time.Duration.ofDays(2)));
+        Instant now = Instant.now();
+        FileTime twoDaysAgo = FileTime.from(now.minus(Duration.ofDays(2)));
         Files.setLastModifiedTime(held, twoDaysAgo);
         Files.setLastModifiedTime(restarted, twoDaysAgo);
         GoLaunch.holdDebugBinary(restarted.toString());
-        assertEquals(0, GoLaunch.deleteStaleDebugBinaries(dir, now.minus(java.time.Duration.ofHours(1))));
+        assertEquals(0, GoLaunch.deleteStaleDebugBinaries(dir, now.minus(Duration.ofHours(1))));
         assertTrue(Files.exists(held), "another window's session still runs it");
 
-        java.util.List<Runnable> later = new java.util.ArrayList<>();
+        List<Runnable> later = new ArrayList<>();
         GoLaunch.releaseDebugBinary(restarted.toString(), later::add);
         GoLaunch.holdDebugBinary(restarted.toString()); // Restart: the same program, built again
         later.forEach(Runnable::run);
@@ -122,7 +124,7 @@ class GoLaunchTest {
         assertFalse(Files.exists(restarted), "its session ended");
 
         GoLaunch.releaseDebugBinary(held.toString(), r -> {});
-        assertEquals(1, GoLaunch.deleteStaleDebugBinaries(dir, now.minus(java.time.Duration.ofHours(1))));
+        assertEquals(1, GoLaunch.deleteStaleDebugBinaries(dir, now.minus(Duration.ofHours(1))));
         assertFalse(Files.exists(held));
         assertTrue(GoLaunch.STALE_DEBUG_BINARY_AGE.toHours() >= 24, "another Editora's session may run one that long");
     }
@@ -277,11 +279,9 @@ class GoLaunchTest {
         GoLaunch.deleteDebugBinary(other.toString());
         assertTrue(Files.exists(other), "not a debug binary");
         Files.createDirectories(dir.resolve("editora-dlv-folder"));
-        assertEquals(
-                0,
-                GoLaunch.deleteStaleDebugBinaries(dir, java.time.Instant.now().plusSeconds(60)));
+        assertEquals(0, GoLaunch.deleteStaleDebugBinaries(dir, Instant.now().plusSeconds(60)));
         assertTrue(Files.isDirectory(dir.resolve("editora-dlv-folder")), "a folder is not a program");
-        assertEquals(0, GoLaunch.deleteStaleDebugBinaries(dir.resolve("missing"), java.time.Instant.now()));
+        assertEquals(0, GoLaunch.deleteStaleDebugBinaries(dir.resolve("missing"), Instant.now()));
     }
 
     @Test

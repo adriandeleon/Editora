@@ -1,30 +1,37 @@
 package com.editora.ui;
 
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import javafx.scene.Scene;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 
 import com.editora.config.HttpResponseHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.RowReasons;
 import com.editora.vfs.Vfs;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -76,7 +83,7 @@ class HttpRunListFxTest {
     @BeforeEach
     void setUp() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -93,7 +100,7 @@ class HttpRunListFxTest {
         });
         server.start();
         port = server.getAddress().getPort();
-        try (ServerSocket s = new ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+        try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             closedPort = s.getLocalPort(); // nobody listens there once it is closed: connection refused
         }
         host = new Host();
@@ -150,7 +157,7 @@ class HttpRunListFxTest {
     }
 
     private static void await(Callable<Boolean> check) throws Exception {
-        FxTestSupport.awaitFxCondition(check, "the condition", java.time.Duration.ofSeconds(WAIT_SECONDS));
+        FxTestSupport.awaitFxCondition(check, "the condition", Duration.ofSeconds(WAIT_SECONDS));
     }
 
     /** Runs the whole file and waits for the list. */
@@ -328,20 +335,20 @@ class HttpRunListFxTest {
                 FxTestSupport.callOnFx(() -> list.listForTest().getContextMenu().getItems());
         // With no row selected each row says so (KBD-04); with one, they can run.
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.ContextMenu shown = list.listForTest().getContextMenu();
+            ContextMenu shown = list.listForTest().getContextMenu();
             list.listForTest().getSelectionModel().clearSelection();
-            shown.getOnShowing().handle(new javafx.stage.WindowEvent(shown, javafx.stage.WindowEvent.WINDOW_SHOWING));
+            shown.getOnShowing().handle(new WindowEvent(shown, WindowEvent.WINDOW_SHOWING));
             for (MenuItem row : menu) {
-                assertEquals(tr("row.unavailable.noSelection"), com.editora.editor.RowReasons.reasonOf(row));
+                assertEquals(tr("row.unavailable.noSelection"), RowReasons.reasonOf(row));
             }
         });
 
         select(list, "Boom");
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.ContextMenu shown = list.listForTest().getContextMenu();
-            shown.getOnShowing().handle(new javafx.stage.WindowEvent(shown, javafx.stage.WindowEvent.WINDOW_SHOWING));
+            ContextMenu shown = list.listForTest().getContextMenu();
+            shown.getOnShowing().handle(new WindowEvent(shown, WindowEvent.WINDOW_SHOWING));
             for (MenuItem row : menu) {
-                assertNull(com.editora.editor.RowReasons.reasonOf(row), row.getText());
+                assertNull(RowReasons.reasonOf(row), row.getText());
             }
         });
         FxTestSupport.runOnFx(() -> menu.get(1).fire()); // Copy as cURL
@@ -375,7 +382,7 @@ class HttpRunListFxTest {
         FxTestSupport.callOnFx(() -> {
             Stage s = new Stage();
             stages.add(s);
-            s.setScene(new Scene(new javafx.scene.layout.StackPane(p), 900, 600));
+            s.setScene(new Scene(new StackPane(p), 900, 600));
             s.show();
             return s;
         });

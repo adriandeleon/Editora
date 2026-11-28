@@ -1,5 +1,8 @@
 package com.editora.ui;
 
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressIndicator;
+
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -32,12 +35,12 @@ class ExternalToolPanelFxTest {
     }
 
     private static String status(ExternalToolPanel p) throws Exception {
-        javafx.scene.control.Label s = FxTestSupport.field(p, "status");
+        Label s = FxTestSupport.field(p, "status");
         return FxTestSupport.callOnFx(s::getText);
     }
 
     private static boolean spinning(ExternalToolPanel p) throws Exception {
-        javafx.scene.control.ProgressIndicator busy = FxTestSupport.field(p, "busy");
+        ProgressIndicator busy = FxTestSupport.field(p, "busy");
         return FxTestSupport.callOnFx(() -> busy.isVisible() && busy.isManaged());
     }
 

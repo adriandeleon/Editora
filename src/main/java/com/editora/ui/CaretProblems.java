@@ -3,9 +3,11 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.editor.UiZoom;
@@ -18,7 +20,7 @@ import static com.editora.i18n.Messages.tr;
  * The problems at the caret, for the keyboard's ways to read them: Show Problem at Caret and Show Documentation.
  * lemminx spells out what would be valid in its messages ("One of the following is expected: - to"), over
  * several lines; the status line cut that off at the first and hover said "No documentation at the caret", so
- * only a mouse user (the squiggle's tooltip) or the flattened Problems row ever saw it (XML review C6). The
+ * only a mouse user (the squiggle's tooltip) or the flattened Problems row ever saw it. The
  * whole message now leads the hover card, as VS Code shows it.
  */
 final class CaretProblems {
@@ -100,9 +102,9 @@ final class CaretProblems {
         for (LspDiagnostic d : ListCap.head(problems, MAX_SHOWN)) {
             Label label = new Label(text(d));
             label.setWrapText(true);
-            label.setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
+            label.setMinHeight(Region.USE_PREF_SIZE);
             label.getStyleClass()
-                    .addAll("lsp-hover-problem", d.severity().name().toLowerCase(java.util.Locale.ROOT));
+                    .addAll("lsp-hover-problem", d.severity().name().toLowerCase(Locale.ROOT));
             box.getChildren().add(label);
         }
         Label more = ListCap.label(problems.size(), MAX_SHOWN, "lsp-hover-problem");

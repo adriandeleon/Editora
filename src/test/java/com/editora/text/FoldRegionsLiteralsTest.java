@@ -1,5 +1,6 @@
 package com.editora.text;
 
+import java.util.Comparator;
 import java.util.List;
 
 import com.editora.text.FoldRegions.Region;
@@ -16,7 +17,7 @@ class FoldRegionsLiteralsTest {
 
     private static List<Region> sorted(String text, String language) {
         return FoldRegions.detect(text, language).stream()
-                .sorted(java.util.Comparator.comparingInt(Region::startLine))
+                .sorted(Comparator.comparingInt(Region::startLine))
                 .toList();
     }
 

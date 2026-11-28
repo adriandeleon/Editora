@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
@@ -14,6 +15,7 @@ import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.command.CommandRegistry;
 import com.editora.completion.Completion;
 import com.editora.editor.EditorBuffer;
 import com.editora.markdown.MarkdownLint;
@@ -89,7 +91,7 @@ class HttpEditorRound3FxTest {
     }
 
     private static void await(String what, BooleanSupplier done) throws Exception {
-        FxTestSupport.awaitFxCondition(done::getAsBoolean, what, java.time.Duration.ofSeconds(20));
+        FxTestSupport.awaitFxCondition(done::getAsBoolean, what, Duration.ofSeconds(20));
     }
 
     private HttpClientPanel panel(EditorBuffer b) throws Exception {
@@ -233,23 +235,20 @@ class HttpEditorRound3FxTest {
         Files.writeString(file, "GET http://h/first\n");
         EditorBuffer b = open(file);
         clipboard("curl -s -L --compressed");
-        FxTestSupport.runOnFx(() ->
-                ((com.editora.command.CommandRegistry) FxTestSupport.field(c(), "registry")).run("http.importCurl"));
+        FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c(), "registry")).run("http.importCurl"));
         FxTestSupport.drainFx();
         assertEquals(
                 "GET http://h/first\n", FxTestSupport.callOnFx(() -> b.getArea().getText()));
         assertEquals("No curl command on the clipboard", status());
 
         clipboard("curl.exe \"http://127.0.0.1:9/win\" -H \"Accept: application/json\"");
-        FxTestSupport.runOnFx(() ->
-                ((com.editora.command.CommandRegistry) FxTestSupport.field(c(), "registry")).run("http.importCurl"));
+        FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c(), "registry")).run("http.importCurl"));
         FxTestSupport.drainFx();
         assertTrue(FxTestSupport.callOnFx(() -> b.getArea().getText()).contains("\nGET http://127.0.0.1:9/win\n"));
         assertEquals("Imported cURL command as a request", status());
 
         clipboard("curl -H 'Content-Type: text/markdown' --data-raw $'# Title\\ntext\\n> quote' http://127.0.0.1:9/md");
-        FxTestSupport.runOnFx(() ->
-                ((com.editora.command.CommandRegistry) FxTestSupport.field(c(), "registry")).run("http.importCurl"));
+        FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c(), "registry")).run("http.importCurl"));
         FxTestSupport.drainFx();
         assertTrue(
                 status().startsWith("Imported cURL command as a request — check the body: 2 of its lines"), status());

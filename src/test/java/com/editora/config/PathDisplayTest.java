@@ -1,5 +1,6 @@
 package com.editora.config;
 
+import java.io.File;
 import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
@@ -47,8 +48,6 @@ class PathDisplayTest {
     void ofRendersAPathThroughTheSameRules() {
         String home = System.getProperty("user.home", "");
         // Joined with the platform's separator: that is how the Path renders, and what collapseHome is given.
-        assertEquals(
-                PathDisplay.collapseHome(home + java.io.File.separator + "x.txt"),
-                PathDisplay.of(Path.of(home, "x.txt")));
+        assertEquals(PathDisplay.collapseHome(home + File.separator + "x.txt"), PathDisplay.of(Path.of(home, "x.txt")));
     }
 }

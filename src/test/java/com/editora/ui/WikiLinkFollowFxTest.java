@@ -4,7 +4,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
@@ -29,14 +31,14 @@ class WikiLinkFollowFxTest {
     void theFileIsOpenedAtTheHeadingAndAMissingNoteIsReported(@TempDir Path dir) throws Exception {
         Path note = Files.writeString(dir.resolve("note.md"), "# Note\n\ntext\n\n## Part two\n\nmore\n");
         Path doc = Files.writeString(dir.resolve("doc.md"), "x");
-        List<String> log = java.util.Collections.synchronizedList(new ArrayList<>());
+        List<String> log = Collections.synchronizedList(new ArrayList<>());
         EditorBuffer clicked = FxTestSupport.callOnFx(() -> {
             EditorBuffer b = new EditorBuffer();
             b.setContent("[[note]]\n");
             b.setPath(doc);
             return b;
         });
-        java.util.function.Consumer<String> follow = address -> HeadingLinks.followWiki(
+        Consumer<String> follow = address -> HeadingLinks.followWiki(
                 address,
                 clicked,
                 file -> log.add("open " + file.getFileName()),
@@ -62,8 +64,7 @@ class WikiLinkFollowFxTest {
     }
 
     /** Follows {@code address} on the FX thread and waits for {@code entries} log lines. */
-    private static List<String> followed(
-            java.util.function.Consumer<String> follow, String address, List<String> log, int entries)
+    private static List<String> followed(Consumer<String> follow, String address, List<String> log, int entries)
             throws Exception {
         log.clear();
         FxTestSupport.runOnFx(() -> follow.accept(address));

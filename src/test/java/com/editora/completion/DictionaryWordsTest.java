@@ -1,8 +1,11 @@
 package com.editora.completion;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 
+import com.editora.editor.spell.SpellDictionaries;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -70,12 +73,12 @@ class DictionaryWordsTest {
      */
     @Test
     void everySpellCheckLanguageHasCompletionWords() throws Exception {
-        for (String id : com.editora.editor.spell.SpellDictionaries.available()) {
+        for (String id : SpellDictionaries.available()) {
             assertTrue(DictionaryWords.isAvailable(id), id + " has a spell dictionary, so it completes words too");
         }
         DictionaryWords.clearCache();
         DictionaryWords.ensureLoaded("es_MX", null);
-        com.editora.testkit.Await.holdsWithin(() -> DictionaryWords.isReady("es_MX"), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> DictionaryWords.isReady("es_MX"), Duration.ofSeconds(10));
         assertTrue(DictionaryWords.isReady("es_MX"), "the es_MX word list loads");
         List<String> out = DictionaryWords.startingWith("es_MX", "desar", Set.of(), 10);
         assertFalse(out.isEmpty(), "es_MX offers words for \"desar\"");

@@ -3,7 +3,9 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -18,13 +20,20 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.stage.Window;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.git.GitFormat;
+import com.editora.git.GitLog;
 import com.editora.git.GitService;
 import com.editora.git.GitStatus;
+import com.editora.git.StashParser;
+import com.editora.github.GitHubService;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DelegatingFileOperations;
+import com.editora.testkit.Await;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -330,7 +339,7 @@ class GitDestructiveOperationsFxTest {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             applyRepo(fx, repo, "main");
             GitWindowCoordinator windows = FxTestSupport.field(fx.controller, "gitWindows");
-            String shortFirst = com.editora.git.GitFormat.shortHash(first);
+            String shortFirst = GitFormat.shortHash(first);
 
             // Reset ▸ Hard sits directly under Soft and Mixed: it must ask, and Cancel must change nothing.
             // The confirmation follows a Git query (what the reset takes off the branch), so it is awaited.
@@ -380,8 +389,7 @@ class GitDestructiveOperationsFxTest {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             applyRepo(fx, repo, "main");
             GitWindowCoordinator windows = FxTestSupport.field(fx.controller, "gitWindows");
-            CountDownLatch done =
-                    watchStatus(fx, tr("status.git.reset", "soft", com.editora.git.GitFormat.shortHash(first))::equals);
+            CountDownLatch done = watchStatus(fx, tr("status.git.reset", "soft", GitFormat.shortHash(first))::equals);
 
             FxTestSupport.runOnFx(() -> windows.gitLogActions().reset(first, "soft"));
             async.await(done, "soft reset completion without a dialog");
@@ -401,7 +409,7 @@ class GitDestructiveOperationsFxTest {
             Files.writeString(file, "stashed\n");
             git(r, "stash", "push", "-q", "-m", "work in progress");
         }
-        var entry = new com.editora.git.StashParser.StashEntry(0, "stash@{0}", "main", "work in progress");
+        var entry = new StashParser.StashEntry(0, "stash@{0}", "main", "work in progress");
 
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
@@ -473,13 +481,13 @@ class GitDestructiveOperationsFxTest {
     private static List<String> logRows(FxWindowFixture fx) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             GitLogPanel panel = FxTestSupport.field(fx.controller, "gitLogPanel");
-            List<com.editora.git.GitLog.Entry> rows = FxTestSupport.field(panel, "allCommits");
-            return rows.stream().map(com.editora.git.GitLog.Entry::hash).toList();
+            List<GitLog.Entry> rows = FxTestSupport.field(panel, "allCommits");
+            return rows.stream().map(GitLog.Entry::hash).toList();
         });
     }
 
     private static void awaitLogRows(FxWindowFixture fx, List<String> expected) throws Exception {
-        com.editora.testkit.Await.holdsWithin(
+        Await.holdsWithin(
                 () -> {
                     try {
                         return expected.equals(logRows(fx));
@@ -487,7 +495,7 @@ class GitDestructiveOperationsFxTest {
                         throw new RuntimeException(e);
                     }
                 },
-                java.time.Duration.ofSeconds(5));
+                Duration.ofSeconds(5));
         assertEquals(expected, logRows(fx));
     }
 
@@ -509,8 +517,7 @@ class GitDestructiveOperationsFxTest {
             async.awaitFx();
             GitLogPanel panel = FxTestSupport.field(fx.controller, "gitLogPanel");
             FxTestSupport.runOnFx(() -> {
-                javafx.scene.control.ListView<com.editora.git.GitLog.Entry> commits =
-                        FxTestSupport.field(panel, "commits");
+                ListView<GitLog.Entry> commits = FxTestSupport.field(panel, "commits");
                 commits.getSelectionModel().select(0);
                 assertEquals(t.third(), panel.selectedHash());
 
@@ -518,7 +525,7 @@ class GitDestructiveOperationsFxTest {
                 // on screen could be checked out or reset there: the old rows go at once…
                 coordinator.applyState(repoState(t.worktree(), "task"));
                 assertEquals(null, panel.selectedHash(), "no commit of the previous repository stays selected");
-                List<com.editora.git.GitLog.Entry> rows = FxTestSupport.field(panel, "allCommits");
+                List<GitLog.Entry> rows = FxTestSupport.field(panel, "allCommits");
                 assertTrue(rows.isEmpty(), "the previous repository's commits are no longer listed");
             });
             // …and the log, still open, lists the repository its actions now run in.
@@ -534,7 +541,7 @@ class GitDestructiveOperationsFxTest {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             GitCoordinator coordinator = applyRepo(fx, t.repo(), "main");
             GitWindowCoordinator windows = FxTestSupport.field(fx.controller, "gitWindows");
-            String shortFirst = com.editora.git.GitFormat.shortHash(t.first());
+            String shortFirst = GitFormat.shortHash(t.first());
             CountDownLatch confirmed = new CountDownLatch(1);
             CountDownLatch done = watchStatus(fx, tr("status.git.reset", "hard", shortFirst)::equals);
 
@@ -567,8 +574,8 @@ class GitDestructiveOperationsFxTest {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
             GitCoordinator coordinator = applyRepo(fx, t.repo(), "main");
             GitWindowCoordinator windows = FxTestSupport.field(fx.controller, "gitWindows");
-            CountDownLatch done = watchStatus(
-                    fx, tr("status.git.reset", "mixed", com.editora.git.GitFormat.shortHash(t.first()))::equals);
+            CountDownLatch done =
+                    watchStatus(fx, tr("status.git.reset", "mixed", GitFormat.shortHash(t.first()))::equals);
 
             FxTestSupport.runOnFx(() -> {
                 windows.promptGitReset(t.first());
@@ -581,7 +588,7 @@ class GitDestructiveOperationsFxTest {
             // "third" would be left on no branch: a mixed reset that strands a commit is confirmed too.
             String confirmation = GitHeadMoveWarning.resetPrompt(
                     "mixed",
-                    com.editora.git.GitFormat.shortHash(t.first()),
+                    GitFormat.shortHash(t.first()),
                     "main",
                     t.repo().toAbsolutePath().normalize(),
                     new GitService.LeftBehind(true, 2, false, 2, 1));
@@ -652,7 +659,7 @@ class GitDestructiveOperationsFxTest {
 
     @Test
     void aRunningCommitIsShownAsBackgroundWorkUntilItFinishes(@TempDir Path dir) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(GitTestRepo.windows(), "uses a /bin/sh hook and named pipes");
+        Assumptions.assumeFalse(GitTestRepo.windows(), "uses a /bin/sh hook and named pipes");
         Path repo = initRepo(dir);
         Path file = Files.writeString(repo.resolve("work.txt"), "first\n");
         commitAll(repo, "first");
@@ -689,7 +696,7 @@ class GitDestructiveOperationsFxTest {
 
     @Test
     void pullRequestCheckoutSupersedesAPendingEditorSave(@TempDir Path dir) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(GitTestRepo.windows(), "uses a /bin/sh stand-in for gh");
+        Assumptions.assumeFalse(GitTestRepo.windows(), "uses a /bin/sh stand-in for gh");
         Path repo = initRepo(dir);
         Path file = Files.writeString(repo.resolve("pending.txt"), "main baseline\n");
         commitAll(repo, "main");
@@ -701,7 +708,7 @@ class GitDestructiveOperationsFxTest {
         Path gh = GitTestRepo.script(
                 dir.resolve("fake-gh"),
                 "if [ \"$1\" = pr ] && [ \"$2\" = checkout ]; then exec git checkout -q other; fi\necho '[]'");
-        org.junit.jupiter.api.Assumptions.assumeFalse(gh.toString().matches(".*\\s.*"), "the gh command is tokenized");
+        Assumptions.assumeFalse(gh.toString().matches(".*\\s.*"), "the gh command is tokenized");
 
         try (AsyncTestScope async = new AsyncTestScope()) {
             FxWindowFixture fx = async.own(FxWindowFixture.create());
@@ -710,7 +717,7 @@ class GitDestructiveOperationsFxTest {
             ExecutorService saveWorker = FxTestSupport.field(workflows, "autoSaveExecutor");
             applyRepo(fx, repo, "main");
             GitHubCoordinator github = FxTestSupport.field(fx.controller, "github");
-            com.editora.github.GitHubService ghService = FxTestSupport.field(github, "service");
+            GitHubService ghService = FxTestSupport.field(github, "service");
             ghService.setCommand(gh.toString());
             CountDownLatch staged = new CountDownLatch(1);
             CountDownLatch releaseSave = new CountDownLatch(1);
@@ -767,7 +774,7 @@ class GitDestructiveOperationsFxTest {
                     return false;
                 },
                 "a confirmation dialog saying: " + content,
-                java.time.Duration.ofSeconds(20));
+                Duration.ofSeconds(20));
     }
 
     /** Asserts that the confirmation on screen names the consequence the caller expects. */
@@ -787,9 +794,8 @@ class GitDestructiveOperationsFxTest {
      * FX thread, so draining the FX queue after the status is not enough. Generous, for a loaded full build.
      */
     private static void awaitBufferContent(EditorBuffer buffer, String expected) throws Exception {
-        com.editora.testkit.Await.holdsWithin(
-                FxTestSupport.fxCondition(() -> expected.equals(buffer.getContent())),
-                java.time.Duration.ofSeconds(20));
+        Await.holdsWithin(
+                FxTestSupport.fxCondition(() -> expected.equals(buffer.getContent())), Duration.ofSeconds(20));
         assertEquals(expected, FxTestSupport.callOnFx(buffer::getContent));
     }
 
@@ -916,7 +922,7 @@ class GitDestructiveOperationsFxTest {
         Path probe;
         try {
             probe = repo.resolve("newline\nprobe.txt");
-        } catch (java.nio.file.InvalidPathException unsupported) {
+        } catch (InvalidPathException unsupported) {
             return false; // Windows refuses the name before anything touches the disk
         }
         try {

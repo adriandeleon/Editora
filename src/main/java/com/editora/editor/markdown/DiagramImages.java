@@ -1,23 +1,33 @@
 package com.editora.editor.markdown;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.DoubleUnaryOperator;
 
 import javafx.application.Platform;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 
 import com.editora.diagram.DiagramKind;
 import com.editora.diagram.DiagramRenderer;
 import com.editora.i18n.Messages;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -64,9 +74,9 @@ public final class DiagramImages {
     private static final int MAX_CACHED = 48;
 
     private static final Map<String, Cached> CACHE =
-            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, Cached>(32, 0.75f, true) {
+            Collections.synchronizedMap(new LinkedHashMap<String, Cached>(32, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(java.util.Map.Entry<String, Cached> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, Cached> eldest) {
                     return size() > MAX_CACHED;
                 }
             });
@@ -75,8 +85,8 @@ public final class DiagramImages {
         t.setDaemon(true);
         return t;
     });
-    private static final Map<String, Long> LATEST = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.concurrent.atomic.AtomicLong SEQ = new java.util.concurrent.atomic.AtomicLong();
+    private static final Map<String, Long> LATEST = new ConcurrentHashMap<>();
+    private static final AtomicLong SEQ = new AtomicLong();
 
     /** The cache keys of the sources seen, so the FX thread hashes none ({@link SourceKeys}). */
     private static final SourceKeys KEYS = new SourceKeys();
@@ -115,17 +125,13 @@ public final class DiagramImages {
      * Cache hits apply immediately. {@code sizer} maps the diagram's logical width to the displayed fit
      * width (a standalone preview multiplies by the zoom factor, so zoom actually resizes the image).
      */
-    public static Node node(DiagramKind kind, String source, java.util.function.DoubleUnaryOperator sizer) {
+    public static Node node(DiagramKind kind, String source, DoubleUnaryOperator sizer) {
         return node(kind, source, sizer, null);
     }
 
     /** As {@link #node(DiagramKind, String, java.util.function.DoubleUnaryOperator)}, but coalesces queued
      *  live-preview renders for a non-null stable surface key. */
-    public static Node node(
-            DiagramKind kind,
-            String source,
-            java.util.function.DoubleUnaryOperator sizer,
-            @Nullable String surfaceKey) {
+    public static Node node(DiagramKind kind, String source, DoubleUnaryOperator sizer, @Nullable String surfaceKey) {
         StackPane host = new StackPane();
         host.getStyleClass().add("md-diagram");
         fill(host, kind, source, sizer, surfaceKey);
@@ -133,11 +139,7 @@ public final class DiagramImages {
     }
 
     private static void fill(
-            StackPane host,
-            DiagramKind kind,
-            String source,
-            java.util.function.DoubleUnaryOperator sizer,
-            @Nullable String surfaceKey) {
+            StackPane host, DiagramKind kind, String source, DoubleUnaryOperator sizer, @Nullable String surfaceKey) {
         boolean useDark = dark && kind.themeSensitive();
         // The key is a hash of the whole source: worked out off the FX thread (PERF-01, Pauta 6.2.0). A source seen
         // before has its key remembered, so an unchanged diagram is shown from the cache at once.
@@ -178,8 +180,7 @@ public final class DiagramImages {
             }
             Cached result;
             if (r.ok()) {
-                javafx.scene.image.Image img =
-                        new javafx.scene.image.Image(new java.io.ByteArrayInputStream(r.image()));
+                Image img = new Image(new ByteArrayInputStream(r.image()));
                 if (img.isError() || img.getWidth() <= 0) {
                     result = new Cached(null, Messages.tr("diagram.renderFailed"));
                 } else {
@@ -208,7 +209,7 @@ public final class DiagramImages {
         return surfaceKey != null && latest != null && latest.longValue() != gen;
     }
 
-    private static void applyCached(StackPane host, Cached c, java.util.function.DoubleUnaryOperator sizer) {
+    private static void applyCached(StackPane host, Cached c, DoubleUnaryOperator sizer) {
         if (c.loaded() != null) {
             ImageView view = new ImageView(c.loaded().image());
             view.setPreserveRatio(true);
@@ -217,11 +218,10 @@ public final class DiagramImages {
             if (c.extra() > 0) {
                 // The tool wrote more than one diagram (a multi-@startuml PlantUML file); show the first + a
                 // note so the rest aren't silently dropped (#459).
-                javafx.scene.control.Label note =
-                        new javafx.scene.control.Label(Messages.tr("diagram.moreDiagrams", c.extra()));
+                Label note = new Label(Messages.tr("diagram.moreDiagrams", c.extra()));
                 note.getStyleClass().add("diagram-extra-note");
-                javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(6, view, note);
-                box.setAlignment(javafx.geometry.Pos.CENTER);
+                VBox box = new VBox(6, view, note);
+                box.setAlignment(Pos.CENTER);
                 host.getChildren().setAll(box);
             } else {
                 host.getChildren().setAll(view);
@@ -250,7 +250,7 @@ public final class DiagramImages {
 
     /** Cache key = kind + sha-256 of (theme bit +) source, so editing invalidates but a re-render hits. */
     private static String key(DiagramKind kind, String source, boolean dark) {
-        com.editora.perf.BlockingSites.enter("SourceKeys.hash"); // a hash of the whole source: never on FX
+        BlockingSites.enter("SourceKeys.hash"); // a hash of the whole source: never on FX
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             md.update((byte) kind.ordinal());

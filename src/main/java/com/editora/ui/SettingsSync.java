@@ -34,6 +34,7 @@ import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
 import com.editora.git.QuietGit;
 import com.editora.github.GitHubService;
+import com.editora.perf.BlockingSites;
 import com.editora.sync.FileSyncTarget;
 import com.editora.sync.KeybindingsFile;
 import com.editora.sync.SyncAccount;
@@ -536,7 +537,7 @@ final class SettingsSync {
         }
 
         private boolean writeFiles(Map<String, String> expected, Map<String, String> changes) throws IOException {
-            com.editora.perf.BlockingSites.enter("SettingsSync.writeFiles");
+            BlockingSites.enter("SettingsSync.writeFiles");
             return super.apply(expected, changes);
         }
 

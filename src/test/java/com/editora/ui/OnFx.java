@@ -2,8 +2,13 @@ package com.editora.ui;
 
 import java.time.Duration;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.AnimationTimer;
+
+import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
 
 /**
@@ -59,7 +64,7 @@ final class OnFx {
      * Waits until every settled-edit milestone of {@code buffer}'s last edit has run (its debounce timer is no longer
      * armed): what the highlighting, folding and server sync of an edit wait for.
      */
-    static void untilEditsSettled(com.editora.editor.EditorBuffer buffer) throws InterruptedException {
+    static void untilEditsSettled(EditorBuffer buffer) throws InterruptedException {
         until(
                 () -> FxTestSupport.<Long>field(FxTestSupport.field(buffer, "settledEdits"), "armedMillis") == -1,
                 "the buffer's settled-edit milestones");
@@ -69,7 +74,7 @@ final class OnFx {
      * Waits until {@code buffer}'s edit has settled ({@link #untilEditsSettled}), its highlighting has caught up with
      * the text, and its fold scan of the current text has answered.
      */
-    static void untilHighlightAndFoldsSettled(com.editora.editor.EditorBuffer buffer) throws InterruptedException {
+    static void untilHighlightAndFoldsSettled(EditorBuffer buffer) throws InterruptedException {
         untilEditsSettled(buffer);
         until(
                 () -> {
@@ -84,8 +89,8 @@ final class OnFx {
 
     /** Waits for {@code count} FX pulses (each lays out and renders what changed before it). */
     static void pulses(int count) throws Exception {
-        java.util.concurrent.CountDownLatch seen = new java.util.concurrent.CountDownLatch(count);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        CountDownLatch seen = new CountDownLatch(count);
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 seen.countDown();
@@ -93,7 +98,7 @@ final class OnFx {
         };
         FxTestSupport.runOnFx(counter::start);
         try {
-            if (!seen.await(30, java.util.concurrent.TimeUnit.SECONDS)) {
+            if (!seen.await(30, TimeUnit.SECONDS)) {
                 throw new AssertionError("Timed out waiting for " + count + " FX pulses");
             }
         } finally {

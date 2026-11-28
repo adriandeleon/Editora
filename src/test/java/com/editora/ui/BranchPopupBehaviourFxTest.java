@@ -2,17 +2,25 @@ package com.editora.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import javafx.event.Event;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import com.editora.editor.ControlNames;
 import com.editora.git.GitService.BranchInfo;
@@ -48,7 +56,7 @@ class BranchPopupBehaviourFxTest {
     private static Shown show() {
         StackPane root = new StackPane();
         Label anchor = new Label("main");
-        StackPane.setAlignment(anchor, javafx.geometry.Pos.BOTTOM_RIGHT);
+        StackPane.setAlignment(anchor, Pos.BOTTOM_RIGHT);
         root.getChildren().add(anchor);
         Scene scene = new Scene(root, 900, 700);
         scene.getStylesheets()
@@ -136,11 +144,8 @@ class BranchPopupBehaviourFxTest {
         list.getScene().getRoot().layout();
     }
 
-    private static void press(Node target, javafx.scene.input.KeyCode code) {
-        Event.fireEvent(
-                target,
-                new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
+    private static void press(Node target, KeyCode code) {
+        Event.fireEvent(target, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
     }
 
     private static String title(Object header) {
@@ -259,14 +264,14 @@ class BranchPopupBehaviourFxTest {
         FxTestSupport.runOnFx(() -> {
             Shown s = show();
             try {
-                List<java.util.Set<String>> told = new ArrayList<>();
+                List<Set<String>> told = new ArrayList<>();
                 s.popup().setOnCollapsedSectionsChanged(told::add);
-                javafx.scene.control.TextField search = FxTestSupport.field(s.popup(), "search");
+                TextField search = FxTestSupport.field(s.popup(), "search");
                 int local = headerIndex(s.list(), "Local");
 
                 click(cellOf(s.list(), local));
                 relayout(s.list());
-                assertEquals(List.of(java.util.Set.of("local")), told);
+                assertEquals(List.of(Set.of("local")), told);
                 assertEquals(
                         List.of("origin/feature/a", "origin/main"),
                         branches(s.list()),
@@ -290,7 +295,7 @@ class BranchPopupBehaviourFxTest {
 
                 relayout(s.list());
                 click(cellOf(s.list(), headerIndex(s.list(), "Local")));
-                assertEquals(java.util.Set.of(), told.get(told.size() - 1));
+                assertEquals(Set.of(), told.get(told.size() - 1));
                 assertEquals(7, branches(s.list()).size());
                 assertTrue(s.ran().isEmpty());
                 assertTrue(s.popup().isShown());
@@ -305,25 +310,25 @@ class BranchPopupBehaviourFxTest {
         FxTestSupport.runOnFx(() -> {
             Shown s = show();
             try {
-                javafx.scene.control.TextField search = FxTestSupport.field(s.popup(), "search");
+                TextField search = FxTestSupport.field(s.popup(), "search");
                 assertEquals("main", name(s.list().getSelectionModel().getSelectedItem()));
 
-                press(search, javafx.scene.input.KeyCode.UP);
+                press(search, KeyCode.UP);
                 int local = headerIndex(s.list(), "Local");
                 assertEquals(local, s.list().getSelectionModel().getSelectedIndex(), "↑ stops on the header");
 
-                press(search, javafx.scene.input.KeyCode.LEFT);
+                press(search, KeyCode.LEFT);
                 assertEquals(2, branches(s.list()).size(), "← folds");
-                press(search, javafx.scene.input.KeyCode.LEFT);
+                press(search, KeyCode.LEFT);
                 assertEquals(2, branches(s.list()).size(), "← on a folded section changes nothing");
-                press(search, javafx.scene.input.KeyCode.RIGHT);
+                press(search, KeyCode.RIGHT);
                 assertEquals(7, branches(s.list()).size(), "→ unfolds");
-                press(search, javafx.scene.input.KeyCode.ENTER);
+                press(search, KeyCode.ENTER);
                 assertEquals(2, branches(s.list()).size(), "Enter toggles");
                 assertEquals(local, s.list().getSelectionModel().getSelectedIndex());
                 assertTrue(s.popup().isShown(), "folding does not close the dropdown");
 
-                press(search, javafx.scene.input.KeyCode.DOWN);
+                press(search, KeyCode.DOWN);
                 assertEquals(
                         headerIndex(s.list(), "Remote"),
                         s.list().getSelectionModel().getSelectedIndex(),
@@ -342,8 +347,7 @@ class BranchPopupBehaviourFxTest {
             try {
                 s.popup().hide();
                 s.popup().setCollapsedSections(List.of("actions", "local", "remote"));
-                FxTestSupport.call(
-                        s.popup(), "present", new Class<?>[] {javafx.stage.Window.class, Node.class}, s.stage(), null);
+                FxTestSupport.call(s.popup(), "present", new Class<?>[] {Window.class, Node.class}, s.stage(), null);
                 assertEquals(3, s.list().getItems().size(), "three headers and nothing else");
                 assertEquals(0, s.list().getSelectionModel().getSelectedIndex(), "the first header takes the cursor");
             } finally {
@@ -511,26 +515,18 @@ class BranchPopupBehaviourFxTest {
         FxTestSupport.runOnFx(() -> {
             Shown s = showWithRowActions();
             try {
-                javafx.scene.control.TextField search = FxTestSupport.field(s.popup(), "search");
+                TextField search = FxTestSupport.field(s.popup(), "search");
                 assertEquals("main", name(s.list().getSelectionModel().getSelectedItem()), "the current branch");
                 Event.fireEvent(
                         search,
-                        new javafx.scene.input.KeyEvent(
-                                javafx.scene.input.KeyEvent.KEY_PRESSED,
-                                "",
-                                "",
-                                javafx.scene.input.KeyCode.CONTEXT_MENU,
-                                false,
-                                false,
-                                false,
-                                false));
-                javafx.scene.control.ContextMenu menu = FxTestSupport.field(s.popup(), "rowMenu");
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.CONTEXT_MENU, false, false, false, false));
+                ContextMenu menu = FxTestSupport.field(s.popup(), "rowMenu");
                 assertNotNull(menu, "the Menu key opened nothing");
                 assertTrue(menu.isShowing());
                 assertTrue(s.popup().isShown(), "the dropdown stays up under its menu");
                 assertEquals(3, menu.getItems().size());
                 assertTrue(menu.getItems().get(0).getStyleClass().contains("danger"));
-                assertTrue(menu.getItems().get(1) instanceof javafx.scene.control.SeparatorMenuItem);
+                assertTrue(menu.getItems().get(1) instanceof SeparatorMenuItem);
 
                 menu.getItems().get(0).fire();
                 assertEquals(List.of("delete:main"), s.ran());
@@ -572,21 +568,21 @@ class BranchPopupBehaviourFxTest {
         FxTestSupport.runOnFx(() -> {
             Shown s = show();
             try {
-                javafx.scene.control.TextField search = FxTestSupport.field(s.popup(), "search");
+                TextField search = FxTestSupport.field(s.popup(), "search");
                 for (List<String> folded : List.of(List.<String>of(), List.of("local"))) {
                     // A detached HEAD: no branch row is the current one.
                     reshow(s, "(HEAD detached at 1a2b3c4)", folded);
                     Object selected = s.list().getSelectionModel().getSelectedItem();
                     assertTrue(
                             selected == null || kind(selected).equals("Header"), "folded=" + folded + ": " + selected);
-                    press(search, javafx.scene.input.KeyCode.ENTER);
+                    press(search, KeyCode.ENTER);
                     assertEquals(List.of(), s.ran(), "folded=" + folded + ": Enter ran nothing");
                 }
                 // On a branch, with Local folded: the current branch is hidden, so is every action.
                 reshow(s, "main", List.of("local"));
                 Object selected = s.list().getSelectionModel().getSelectedItem();
                 assertTrue(selected == null || kind(selected).equals("Header"), String.valueOf(selected));
-                press(search, javafx.scene.input.KeyCode.ENTER);
+                press(search, KeyCode.ENTER);
                 assertEquals(List.of(), s.ran());
             } finally {
                 s.popup().hide();

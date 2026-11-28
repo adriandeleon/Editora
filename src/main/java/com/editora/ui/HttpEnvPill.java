@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import javafx.css.PseudoClass;
+import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
@@ -31,7 +33,7 @@ final class HttpEnvPill extends Button {
         Label chevron = new Label("▾");
         chevron.getStyleClass().add("http-env-pill-chevron");
         HBox content = UiZoom.spacing(new HBox(dot, text, chevron), 6);
-        content.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        content.setAlignment(Pos.CENTER_LEFT);
         setGraphic(content);
         setMaxSize(USE_PREF_SIZE, USE_PREF_SIZE); // an overlay in a StackPane must not stretch to fill it
         setFocusTraversable(false); // like the view toggle: the keyboard reaches it through http.selectEnvironment
@@ -63,5 +65,5 @@ final class HttpEnvPill extends Button {
         return getPseudoClassStates().contains(NONE);
     }
 
-    private static final javafx.css.PseudoClass NONE = javafx.css.PseudoClass.getPseudoClass("none");
+    private static final PseudoClass NONE = PseudoClass.getPseudoClass("none");
 }

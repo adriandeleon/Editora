@@ -3,11 +3,17 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
@@ -21,11 +27,15 @@ import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 import javafx.util.StringConverter;
 
+import com.editora.config.PathKeys;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
+import com.editora.perf.BlockingSites;
 import com.editora.todo.TodoColors;
+import com.editora.todo.TodoComment;
 import com.editora.todo.TodoGrouping;
 import com.editora.todo.TodoMatch;
+import com.editora.todo.TodoPatterns;
 import com.editora.todo.TodoService;
 import org.jspecify.annotations.Nullable;
 
@@ -47,7 +57,7 @@ public final class TodoPanel extends VBox implements ToolWindowContent {
     void setKeywords(List<String> patternNames) {
         List<String> out = new ArrayList<>();
         for (String n : patternNames) {
-            if (n != null && !n.isBlank() && !com.editora.todo.TodoPatterns.DONE_KEYWORD.equals(n)) {
+            if (n != null && !n.isBlank() && !TodoPatterns.DONE_KEYWORD.equals(n)) {
                 out.add(n);
             }
         }
@@ -120,7 +130,7 @@ public final class TodoPanel extends VBox implements ToolWindowContent {
         groupBy.setConverter(new StringConverter<>() {
             @Override
             public String toString(TodoGrouping.GroupBy g) {
-                return g == null ? "" : tr("todo.groupBy." + g.name().toLowerCase(java.util.Locale.ROOT));
+                return g == null ? "" : tr("todo.groupBy." + g.name().toLowerCase(Locale.ROOT));
             }
 
             @Override
@@ -165,7 +175,7 @@ public final class TodoPanel extends VBox implements ToolWindowContent {
             TreeItem<Row> item = tree.getSelectionModel().getSelectedItem();
             Row row = item == null ? null : item.getValue();
             TodoMatch match = row == null ? null : row.match();
-            com.editora.todo.TodoComment parsed = match == null ? null : match.parsed();
+            TodoComment parsed = match == null ? null : match.parsed();
             Path file = row == null ? null : row.file();
             return match == null || parsed == null || file == null
                     ? null
@@ -200,7 +210,7 @@ public final class TodoPanel extends VBox implements ToolWindowContent {
     }
 
     /** Registers the callback fired when the user changes the "Group by" dimension (coordinator persists it). */
-    public void setGroupByChangeHandler(java.util.function.Consumer<TodoGrouping.GroupBy> handler) {
+    public void setGroupByChangeHandler(Consumer<TodoGrouping.GroupBy> handler) {
         this.onGroupByChanged = handler;
     }
 
@@ -299,7 +309,7 @@ public final class TodoPanel extends VBox implements ToolWindowContent {
         Path current = activeFile;
         if (current == null
                 ? normalizedActive == null
-                : normalizedActive != null && com.editora.config.PathKeys.samePath(current, normalizedActive)) {
+                : normalizedActive != null && PathKeys.samePath(current, normalizedActive)) {
             return;
         }
         activeFile = normalizedActive;
@@ -318,16 +328,13 @@ public final class TodoPanel extends VBox implements ToolWindowContent {
         if (query.isEmpty()) {
             return true;
         }
-        if (m.patternName() != null
-                && m.patternName().toLowerCase(java.util.Locale.ROOT).contains(query)) {
+        if (m.patternName() != null && m.patternName().toLowerCase(Locale.ROOT).contains(query)) {
             return true;
         }
-        if (m.lineText() != null
-                && m.lineText().toLowerCase(java.util.Locale.ROOT).contains(query)) {
+        if (m.lineText() != null && m.lineText().toLowerCase(Locale.ROOT).contains(query)) {
             return true;
         }
-        return file != null
-                && file.toString().toLowerCase(java.util.Locale.ROOT).contains(query);
+        return file != null && file.toString().toLowerCase(Locale.ROOT).contains(query);
     }
 
     /** Where the TODO rows are filtered and grouped: a picker thread, never the FX thread. */
@@ -352,12 +359,12 @@ public final class TodoPanel extends VBox implements ToolWindowContent {
         }
         String query = filterField.getText() == null
                 ? ""
-                : filterField.getText().strip().toLowerCase(java.util.Locale.ROOT);
+                : filterField.getText().strip().toLowerCase(Locale.ROOT);
         TodoGrouping.GroupBy by = currentGroupBy();
         Path active = activeFile;
         filterSearch.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(FILTER_SITE);
+                    BlockingSites.enter(FILTER_SITE);
                     List<TodoGrouping.Entry> entries = new ArrayList<>();
                     for (TodoService.FileTodos fr : outcome.files()) {
                         for (TodoMatch m : fr.matches()) {
@@ -420,9 +427,9 @@ public final class TodoPanel extends VBox implements ToolWindowContent {
     private static final class RowCell extends TreeCell<Row> {
         private final Actions actions;
         /** Live view of the configured keywords (the panel re-pushes them on every pattern change). */
-        private final java.util.function.Supplier<List<String>> reopenKeywords;
+        private final Supplier<List<String>> reopenKeywords;
 
-        RowCell(Actions actions, java.util.function.Supplier<List<String>> reopenKeywords) {
+        RowCell(Actions actions, Supplier<List<String>> reopenKeywords) {
             this.actions = actions;
             this.reopenKeywords = reopenKeywords;
         }
@@ -443,7 +450,7 @@ public final class TodoPanel extends VBox implements ToolWindowContent {
                 renderHeader(row);
             } else {
                 renderMatch(row, match);
-                com.editora.todo.TodoComment parsed = match.parsed();
+                TodoComment parsed = match.parsed();
                 Path file = row.file(); // a match row always carries its file
                 setContextMenu(
                         parsed == null || file == null
@@ -453,47 +460,43 @@ public final class TodoPanel extends VBox implements ToolWindowContent {
         }
 
         /** Edit menu for a structured match: Mark Done / Reopen, set priority, edit description. */
-        static javafx.scene.control.ContextMenu buildMatchMenu(
-                Actions actions,
-                java.util.function.Supplier<List<String>> reopenKeywords,
-                Path file,
-                TodoMatch m,
-                com.editora.todo.TodoComment parsed) {
-            boolean done = com.editora.todo.TodoPatterns.DONE_KEYWORD.equals(parsed.keyword());
-            javafx.scene.control.ContextMenu menu = new javafx.scene.control.ContextMenu();
+        static ContextMenu buildMatchMenu(
+                Actions actions, Supplier<List<String>> reopenKeywords, Path file, TodoMatch m, TodoComment parsed) {
+            boolean done = TodoPatterns.DONE_KEYWORD.equals(parsed.keyword());
+            ContextMenu menu = new ContextMenu();
 
             // Mark Done overwrites the keyword, and nothing records what it was — so reopening cannot know
             // whether this line started life as a TODO or a FIXME. It used to assume "TODO", quietly
             // downgrading every FIXME/HACK/XXX that was ever marked done and reopened. Ask instead.
-            javafx.scene.control.MenuItem doneItem = null;
-            javafx.scene.control.Menu reopenMenu = null;
+            MenuItem doneItem = null;
+            Menu reopenMenu = null;
             if (done) {
-                reopenMenu = new javafx.scene.control.Menu(tr("todo.menu.reopen"));
+                reopenMenu = new Menu(tr("todo.menu.reopen"));
                 for (String k : reopenKeywords.get()) {
-                    javafx.scene.control.MenuItem it = new javafx.scene.control.MenuItem(k);
+                    MenuItem it = new MenuItem(k);
                     it.setOnAction(e -> actions.setKeyword(file, m, k));
                     FocusCommands.also(it, "todo.reopenSelected"); // the command asks which keyword
                     reopenMenu.getItems().add(it);
                 }
             } else {
-                doneItem = new javafx.scene.control.MenuItem(tr("todo.menu.markDone"));
-                doneItem.setOnAction(e -> actions.setKeyword(file, m, com.editora.todo.TodoPatterns.DONE_KEYWORD));
+                doneItem = new MenuItem(tr("todo.menu.markDone"));
+                doneItem.setOnAction(e -> actions.setKeyword(file, m, TodoPatterns.DONE_KEYWORD));
                 FocusCommands.row(doneItem, "todo.markSelectedDone");
             }
 
-            javafx.scene.control.Menu priorityMenu = new javafx.scene.control.Menu(tr("todo.menu.priority"));
-            for (String p : com.editora.todo.TodoComment.PRIORITY_ORDER) {
-                javafx.scene.control.MenuItem it = new javafx.scene.control.MenuItem(tr("todo.priority." + p));
+            Menu priorityMenu = new Menu(tr("todo.menu.priority"));
+            for (String p : TodoComment.PRIORITY_ORDER) {
+                MenuItem it = new MenuItem(tr("todo.priority." + p));
                 it.setOnAction(e -> actions.setPriority(file, m, p));
                 FocusCommands.also(it, "todo.setSelectedPriority"); // the command asks which priority
                 priorityMenu.getItems().add(it);
             }
-            javafx.scene.control.MenuItem none = new javafx.scene.control.MenuItem(tr("todo.priority.none"));
+            MenuItem none = new MenuItem(tr("todo.priority.none"));
             none.setOnAction(e -> actions.setPriority(file, m, null));
             FocusCommands.also(none, "todo.setSelectedPriority");
             priorityMenu.getItems().add(none);
 
-            javafx.scene.control.MenuItem editDesc = new javafx.scene.control.MenuItem(tr("todo.menu.editDescription"));
+            MenuItem editDesc = new MenuItem(tr("todo.menu.editDescription"));
             editDesc.setOnAction(e -> actions.editDescription(file, m));
             FocusCommands.row(editDesc, "todo.editSelectedDescription");
 

@@ -1,14 +1,29 @@
 package com.editora.ui;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
+import java.util.zip.GZIPOutputStream;
 
+import javafx.event.ActionEvent;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.stage.Window;
 
 import com.editora.config.Settings;
+import com.editora.config.WorkspaceState;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.logviewer.LogLevel;
+import com.editora.logviewer.LogQuery;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,10 +57,10 @@ class LogViewerCoordinatorFxTest {
         String lastStatus;
         int requestSaveCount;
         int syncCount;
-        final com.editora.config.WorkspaceState workspace = new com.editora.config.WorkspaceState();
+        final WorkspaceState workspace = new WorkspaceState();
 
         @Override
-        public com.editora.config.WorkspaceState workspaceState() {
+        public WorkspaceState workspaceState() {
             return workspace;
         }
 
@@ -213,7 +228,7 @@ class LogViewerCoordinatorFxTest {
             + "\n";
 
     private static LogControlBar barOf(LogViewerCoordinator c, EditorBuffer buffer) {
-        java.util.Map<EditorBuffer, LogControlBar> bars = FxTestSupport.field(c, "logBars");
+        Map<EditorBuffer, LogControlBar> bars = FxTestSupport.field(c, "logBars");
         return bars.get(buffer);
     }
 
@@ -248,13 +263,12 @@ class LogViewerCoordinatorFxTest {
         // Choosing a level in the bar used to read an empty pattern field and drop the palette's pattern.
         FxTestSupport.runOnFx(() -> {
             @SuppressWarnings("unchecked")
-            javafx.scene.control.ComboBox<String> level =
-                    (javafx.scene.control.ComboBox<String>) bar.lookup(".log-level-combo");
-            level.getSelectionModel().select(LogControlBar.LEVELS.indexOf(com.editora.logviewer.LogLevel.WARN));
-            level.getOnAction().handle(new javafx.event.ActionEvent());
+            ComboBox<String> level = (ComboBox<String>) bar.lookup(".log-level-combo");
+            level.getSelectionModel().select(LogControlBar.LEVELS.indexOf(LogLevel.WARN));
+            level.getOnAction().handle(new ActionEvent());
         });
         assertEquals("timed out", FxTestSupport.callOnFx(() -> log.getLogQuery().include()), "the pattern is still on");
-        assertEquals(com.editora.logviewer.LogLevel.WARN, FxTestSupport.callOnFx(log::getLogMinLevel));
+        assertEquals(LogLevel.WARN, FxTestSupport.callOnFx(log::getLogMinLevel));
 
         // And the prompt opens on the pattern that is active, not on nothing.
         host.promptAnswer = null;
@@ -277,9 +291,9 @@ class LogViewerCoordinatorFxTest {
         LogControlBar bar = barOf(c, log);
 
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.TextField hide = (javafx.scene.control.TextField) bar.lookup(".log-hide-field");
+            TextField hide = (TextField) bar.lookup(".log-hide-field");
             hide.setText("payment");
-            hide.getOnAction().handle(new javafx.event.ActionEvent()); // Enter
+            hide.getOnAction().handle(new ActionEvent()); // Enter
         });
         assertEquals(
                 String.join(
@@ -293,14 +307,14 @@ class LogViewerCoordinatorFxTest {
         assertEquals("3 of 6 lines", FxTestSupport.callOnFx(bar::stateText));
 
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.ToggleButton aa = (javafx.scene.control.ToggleButton) bar.lookup(".log-case-toggle");
+            ToggleButton aa = (ToggleButton) bar.lookup(".log-case-toggle");
             aa.fire(); // Match Case on: "payment" is lower case in the log, so the same record stays hidden
         });
         assertTrue(FxTestSupport.callOnFx(() -> log.getLogQuery().matchCase()));
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.TextField hide = (javafx.scene.control.TextField) bar.lookup(".log-hide-field");
+            TextField hide = (TextField) bar.lookup(".log-hide-field");
             hide.setText("PAYMENT");
-            hide.getOnAction().handle(new javafx.event.ActionEvent());
+            hide.getOnAction().handle(new ActionEvent());
         });
         assertEquals(
                 SAMPLE,
@@ -329,7 +343,7 @@ class LogViewerCoordinatorFxTest {
             throws Exception {
         Path ticker = dir.resolve("Ticker.java");
         try (var in = LogViewerCoordinatorFxTest.class.getResourceAsStream("log-stream-ticker.txt")) {
-            java.nio.file.Files.copy(in, ticker); // a program the test runs, not a test that waits
+            Files.copy(in, ticker); // a program the test runs, not a test that waits
         }
         FakeHost host = new FakeHost();
         host.settings.setLogViewer(true);
@@ -340,7 +354,7 @@ class LogViewerCoordinatorFxTest {
         assertTrue(FxTestSupport.callOnFx(tab::isReadOnly));
         assertTrue(FxTestSupport.callOnFx(tab::isLogFollowing));
         FxTestSupport.awaitFxCondition(
-                () -> tab.getContent().contains("tick 3"), "the ticks arrive", java.time.Duration.ofSeconds(30));
+                () -> tab.getContent().contains("tick 3"), "the ticks arrive", Duration.ofSeconds(30));
 
         FxTestSupport.runOnFx(c::toggleFollowCommand); // pause
         assertFalse(FxTestSupport.callOnFx(tab::isLogFollowing));
@@ -364,8 +378,7 @@ class LogViewerCoordinatorFxTest {
         String javaExe = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         FxTestSupport.runOnFx(() -> c.startStream(LogStreamSource.COMMAND, "'" + javaExe + "' -version"));
         EditorBuffer tab = host.opened.get(0);
-        FxTestSupport.awaitFxCondition(
-                () -> !c.isStreaming(tab), "java -version ends", java.time.Duration.ofSeconds(30));
+        FxTestSupport.awaitFxCondition(() -> !c.isStreaming(tab), "java -version ends", Duration.ofSeconds(30));
         assertTrue(FxTestSupport.callOnFx(tab::getContent).contains("version"), "its standard error is shown too");
         assertTrue(host.lastStatus.contains("code 0"), host.lastStatus);
         FxTestSupport.runOnFx(c::toggleFollowCommand);
@@ -373,8 +386,7 @@ class LogViewerCoordinatorFxTest {
 
         FxTestSupport.runOnFx(() -> c.startStream(LogStreamSource.COMMAND, "editora-no-such-program-here"));
         EditorBuffer missing = host.opened.get(1);
-        FxTestSupport.awaitFxCondition(
-                () -> !c.isStreaming(missing), "the start fails", java.time.Duration.ofSeconds(30));
+        FxTestSupport.awaitFxCondition(() -> !c.isStreaming(missing), "the start fails", Duration.ofSeconds(30));
         assertTrue(host.lastStatus.startsWith("Could not start"), host.lastStatus);
 
         int tabs = host.opened.size();
@@ -398,9 +410,9 @@ class LogViewerCoordinatorFxTest {
                 "the WARN and the ERROR with its trace; a time without a date is on the caret line's day");
 
         FxTestSupport.runOnFx(() -> {
-            javafx.scene.control.TextField pattern = (javafx.scene.control.TextField) bar.lookup(".log-filter-field");
+            TextField pattern = (TextField) bar.lookup(".log-filter-field");
             pattern.setText("payment");
-            pattern.getOnAction().handle(new javafx.event.ActionEvent());
+            pattern.getOnAction().handle(new ActionEvent());
         });
         assertTrue(FxTestSupport.callOnFx(() -> log.getLogQuery().hasTimeRange()), "typing a pattern keeps the range");
         assertTrue(FxTestSupport.callOnFx(bar::stateText).endsWith("3 of 6 lines"));
@@ -445,8 +457,7 @@ class LogViewerCoordinatorFxTest {
         FakeHost host = new FakeHost();
         LogViewerCoordinator c = new LogViewerCoordinator(host);
         EditorBuffer log = sampleLog(host, c);
-        FxTestSupport.runOnFx(
-                () -> log.applyLogFilter(com.editora.logviewer.LogLevel.ERROR, com.editora.logviewer.LogQuery.NONE));
+        FxTestSupport.runOnFx(() -> log.applyLogFilter(LogLevel.ERROR, LogQuery.NONE));
         FxTestSupport.runOnFx(c::summarize);
         FxTestSupport.awaitFxCondition(() -> !host.opened.isEmpty(), "the report opens");
         EditorBuffer report = host.opened.get(0);
@@ -458,13 +469,13 @@ class LogViewerCoordinatorFxTest {
 
     @Test
     void mergedLogsOpenInOneTabInTheOrderTheyWereWritten(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
-        Path api = java.nio.file.Files.writeString(
+        Path api = Files.writeString(
                 dir.resolve("api.log"), "2026-11-24 10:00:00 INFO  api up\n2026-11-24 10:00:02 ERROR api down\n");
-        var bytes = new java.io.ByteArrayOutputStream();
-        try (var gz = new java.util.zip.GZIPOutputStream(bytes)) {
-            gz.write("2026-11-24 10:00:01 WARN  db slow\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var bytes = new ByteArrayOutputStream();
+        try (var gz = new GZIPOutputStream(bytes)) {
+            gz.write("2026-11-24 10:00:01 WARN  db slow\n".getBytes(StandardCharsets.UTF_8));
         }
-        Path db = java.nio.file.Files.write(dir.resolve("db.log.1.gz"), bytes.toByteArray());
+        Path db = Files.write(dir.resolve("db.log.1.gz"), bytes.toByteArray());
         FakeHost host = new FakeHost();
         host.settings.setLogViewer(true);
         LogViewerCoordinator c = new LogViewerCoordinator(host);
@@ -541,8 +552,7 @@ class LogViewerCoordinatorFxTest {
         FxTestSupport.runOnFx(c::viewAsLog);
         assertTrue(FxTestSupport.callOnFx(plain::isLog));
         assertTrue(FxTestSupport.callOnFx(plain::hasLogControl));
-        FxTestSupport.runOnFx(
-                () -> plain.applyLogFilter(com.editora.logviewer.LogLevel.ERROR, com.editora.logviewer.LogQuery.NONE));
+        FxTestSupport.runOnFx(() -> plain.applyLogFilter(LogLevel.ERROR, LogQuery.NONE));
 
         FxTestSupport.runOnFx(c::viewAsLog);
         assertFalse(FxTestSupport.callOnFx(plain::isLog), "run again: no longer a log");
@@ -580,9 +590,7 @@ class LogViewerCoordinatorFxTest {
 
         EditorBuffer next = reopened(c, "app.log");
         assertTrue(FxTestSupport.callOnFx(next::isLogFiltered));
-        assertEquals(
-                new com.editora.logviewer.LogQuery("timed out", "pool", false),
-                FxTestSupport.callOnFx(next::getLogQuery));
+        assertEquals(new LogQuery("timed out", "pool", false), FxTestSupport.callOnFx(next::getLogQuery));
         assertEquals(saves, host.requestSaveCount, "putting the view back does not save the session again");
 
         FxTestSupport.runOnFx(c::clearFilter);
@@ -600,7 +608,7 @@ class LogViewerCoordinatorFxTest {
         EditorBuffer notes = reopened(c, "notes.txt");
         host.active = notes;
         FxTestSupport.runOnFx(c::viewAsLog);
-        FxTestSupport.runOnFx(() -> notes.applyLogFilter(null, com.editora.logviewer.LogQuery.NONE));
+        FxTestSupport.runOnFx(() -> notes.applyLogFilter(null, LogQuery.NONE));
         assertTrue(FxTestSupport.callOnFx(reopened(c, "notes.txt")::isLog), "View as Log comes back");
 
         EditorBuffer out = reopened(c, "server.out");
@@ -659,10 +667,10 @@ class LogViewerCoordinatorFxTest {
         FakeHost host = new FakeHost();
         LogViewerCoordinator c = new LogViewerCoordinator(host);
         Path file = dir.resolve("server.log");
-        java.nio.file.Files.writeString(file, SAMPLE);
+        Files.writeString(file, SAMPLE);
         EditorBuffer log = sampleLog(host, c);
-        long loaded = java.nio.file.Files.size(file);
-        long modified = java.nio.file.Files.getLastModifiedTime(file).toMillis();
+        long loaded = Files.size(file);
+        long modified = Files.getLastModifiedTime(file).toMillis();
         FxTestSupport.runOnFx(() -> {
             log.setPath(file);
             log.setDiskSnapshot(modified, loaded);
@@ -682,10 +690,10 @@ class LogViewerCoordinatorFxTest {
             awaitContent(log, "after resume\n");
 
             String text = FxTestSupport.callOnFx(log::getContent);
-            assertEquals(java.nio.file.Files.readString(file), text, "the buffer is the file: no gap, nothing twice");
+            assertEquals(Files.readString(file), text, "the buffer is the file: no gap, nothing twice");
             assertFalse(FxTestSupport.callOnFx(log::isDirty));
             assertEquals(
-                    java.nio.file.Files.size(file),
+                    Files.size(file),
                     FxTestSupport.callOnFx(() -> log.diskSnapshot().size()),
                     "the on-disk snapshot keeps up, so nothing asks to reload a file that is being followed");
         } finally {
@@ -699,10 +707,10 @@ class LogViewerCoordinatorFxTest {
         FakeHost host = new FakeHost();
         LogViewerCoordinator c = new LogViewerCoordinator(host);
         Path file = dir.resolve("annotated.log");
-        java.nio.file.Files.writeString(file, SAMPLE);
+        Files.writeString(file, SAMPLE);
         EditorBuffer log = sampleLog(host, c);
-        long loaded = java.nio.file.Files.size(file);
-        long modified = java.nio.file.Files.getLastModifiedTime(file).toMillis();
+        long loaded = Files.size(file);
+        long modified = Files.getLastModifiedTime(file).toMillis();
         FxTestSupport.runOnFx(() -> {
             log.setPath(file);
             log.setDiskSnapshot(modified, loaded);
@@ -717,11 +725,11 @@ class LogViewerCoordinatorFxTest {
             assertTrue(FxTestSupport.callOnFx(log::isDirty));
 
             // logrotate copytruncate, or a restart: the file starts over.
-            java.nio.file.Files.writeString(file, "2026-10-06 11:00:00 INFO  new file\n");
+            Files.writeString(file, "2026-10-06 11:00:00 INFO  new file\n");
             OnFx.until(
                     () -> !log.isLogFollowing() || log.getContent().startsWith("2026-10-06 11:00:00"),
                     "the rotation to be noticed",
-                    java.time.Duration.ofSeconds(8));
+                    Duration.ofSeconds(8));
 
             String text = FxTestSupport.callOnFx(log::getContent);
             assertTrue(text.startsWith("MY NOTE: incident starts here\n"), "the typed text survives: " + text);
@@ -729,7 +737,7 @@ class LogViewerCoordinatorFxTest {
             assertFalse(FxTestSupport.callOnFx(log::isLogFollowing), "following stopped rather than replace it");
             assertTrue(FxTestSupport.callOnFx(log::isDirty));
             assertTrue(FxTestSupport.callOnFx(() -> log.getArea().isUndoAvailable()));
-            assertEquals(com.editora.i18n.Messages.tr("status.log.followStoppedEdited"), host.lastStatus);
+            assertEquals(Messages.tr("status.log.followStoppedEdited"), host.lastStatus);
             assertEquals(
                     loaded + "2026-10-06 09:00:04 INFO  followed\n".length(),
                     FxTestSupport.callOnFx(() -> log.diskSnapshot().size()),
@@ -741,13 +749,13 @@ class LogViewerCoordinatorFxTest {
     }
 
     private static void append(Path file, String text) throws Exception {
-        java.nio.file.Files.writeString(file, text, java.nio.file.StandardOpenOption.APPEND);
+        Files.writeString(file, text, StandardOpenOption.APPEND);
     }
 
     private static void awaitContent(EditorBuffer buffer, String ending) throws Exception {
         OnFx.until(
                 () -> buffer.getContent().endsWith(ending),
                 "the followed text to arrive: " + ending.strip(),
-                java.time.Duration.ofSeconds(8));
+                Duration.ofSeconds(8));
     }
 }

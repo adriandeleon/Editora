@@ -2,9 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.BiConsumer;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -77,13 +79,12 @@ class DebugBreakpointLinesFxTest {
         caretAndToggle(c, 2); // the comment line
         assertFalse(FxTestSupport.callOnFx(
                 () -> c.activeBuffer().getBreakpointManager().isBreakpoint(2)));
-        assertEquals(com.editora.i18n.Messages.tr("status.debug.noCodeOnLine"), lastStatus(c));
+        assertEquals(Messages.tr("status.debug.noCodeOnLine"), lastStatus(c));
 
         // the gutter takes the same road
         FxTestSupport.runOnFx(() -> {
             EditorBuffer b = c.activeBuffer();
-            java.util.function.BiConsumer<EditorBuffer, Integer> click =
-                    FxTestSupport.field(b, "gutterBreakpointClick");
+            BiConsumer<EditorBuffer, Integer> click = FxTestSupport.field(b, "gutterBreakpointClick");
             click.accept(b, 3); // the blank line
         });
         assertFalse(FxTestSupport.callOnFx(

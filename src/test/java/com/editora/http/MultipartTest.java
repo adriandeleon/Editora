@@ -4,8 +4,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -95,9 +102,9 @@ class MultipartTest {
     @Test
     void aFilePartIsStreamedFromTheFileAndTheLengthIsTheSumOfThePieces(@TempDir Path dir) throws Exception {
         byte[] big = new byte[3 * 1024 * 1024 + 7];
-        new java.util.Random(3).nextBytes(big);
+        new Random(3).nextBytes(big);
         Files.write(dir.resolve("a.txt"), big);
-        List<String> problems = new java.util.ArrayList<>();
+        List<String> problems = new ArrayList<>();
         Multipart.Body body =
                 Multipart.assemble(Multipart.parse(BODY, "X"), "X", dir, t -> t.replace("{{who}}", "world"), problems);
 
@@ -112,7 +119,7 @@ class MultipartTest {
         assertEquals(all.length, body.length());
         assertEquals(body.length(), body.publisher().contentLength(), "Content-Length stays known");
         // The wire form is the one build() always produced.
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
+        Assertions.assertArrayEquals(
                 HttpFixtures.form(Multipart.parse(BODY, "X"), "X", dir, t -> t.replace("{{who}}", "world")), all);
         String head = new String(all, 0, 120, StandardCharsets.ISO_8859_1);
         assertTrue(head.contains("hello world"), head);
@@ -121,15 +128,12 @@ class MultipartTest {
     @Test
     void theDigestFeedHashesTheWholeStreamedBody(@TempDir Path dir) throws Exception {
         Files.writeString(dir.resolve("a.txt"), "file content");
-        Multipart.Body body =
-                Multipart.assemble(Multipart.parse(BODY, "X"), "X", dir, t -> t, new java.util.ArrayList<>());
-        java.security.MessageDigest fed = java.security.MessageDigest.getInstance("SHA-256");
+        Multipart.Body body = Multipart.assemble(Multipart.parse(BODY, "X"), "X", dir, t -> t, new ArrayList<>());
+        MessageDigest fed = MessageDigest.getInstance("SHA-256");
         body.feed(fed);
         assertEquals(
-                java.util.HexFormat.of()
-                        .formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                                .digest(body.toBytes())),
-                java.util.HexFormat.of().formatHex(fed.digest()));
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body.toBytes())),
+                HexFormat.of().formatHex(fed.digest()));
     }
 
     @Test
@@ -138,13 +142,13 @@ class MultipartTest {
         Files.writeString(dir.resolve("img.png"), "png");
         String form = "--X\nContent-Disposition: form-data; name=\"{{n}}\"\n\n<@ ./t.json\n"
                 + "--X\nContent-Disposition: form-data; name=\"pic\"\n\n< ./{{f}}\n--X--";
-        java.util.Map<String, String> vars = java.util.Map.of("who", "ada", "n", "meta", "f", "img.png");
+        Map<String, String> vars = Map.of("who", "ada", "n", "meta", "f", "img.png");
         Multipart.Body body = Multipart.assemble(
                 Multipart.parse(form, "X"),
                 "X",
                 dir,
-                t -> HttpFixtures.substitute(t, vars, java.time.ZonedDateTime.now()),
-                new java.util.ArrayList<>());
+                t -> HttpFixtures.substitute(t, vars, ZonedDateTime.now()),
+                new ArrayList<>());
         assertEquals("form-data; name=\"meta\"", body.parts().get(0).headers().get("Content-Disposition"));
         assertEquals("{\"who\":\"ada\"}", body.parts().get(0).text());
         assertEquals(
@@ -154,7 +158,7 @@ class MultipartTest {
 
     @Test
     void aMissingFilePartIsAProblemAndLeavesThePartEmpty(@TempDir Path dir) throws Exception {
-        List<String> problems = new java.util.ArrayList<>();
+        List<String> problems = new ArrayList<>();
         Multipart.Body body = Multipart.assemble(Multipart.parse(BODY, "X"), "X", dir, t -> t, problems);
         assertEquals(List.of("multipart file not found: ./a.txt"), problems);
         assertEquals(List.of(), body.streamedFiles());

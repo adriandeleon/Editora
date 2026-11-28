@@ -1,6 +1,8 @@
 package com.editora.mcp;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
@@ -11,10 +13,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.testkit.Await;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -272,7 +276,7 @@ class McpStdioTest {
     @Test
     void theRelaySendsTheHeadersEachEraAsksFor() throws Exception {
         writeEndpoint("http://127.0.0.1:4242/mcp", "t");
-        List<java.util.Map<String, String>> sent = new ArrayList<>();
+        List<Map<String, String>> sent = new ArrayList<>();
         McpStdio.Transport transport = (endpoint, body, headers) -> {
             sent.add(headers);
             String method = mapper.readTree(body).get("method").asText();
@@ -283,14 +287,13 @@ class McpStdioTest {
         relay.handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{" + META
                 + ",\"name\":\"read_buffer\",\"arguments\":{}}}");
         assertEquals(
-                java.util.Map.of(
-                        "MCP-Protocol-Version", "2026-07-28", "Mcp-Method", "tools/call", "Mcp-Name", "read_buffer"),
+                Map.of("MCP-Protocol-Version", "2026-07-28", "Mcp-Method", "tools/call", "Mcp-Name", "read_buffer"),
                 sent.get(0));
         relay.handle(
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}");
-        assertEquals(java.util.Map.of(), sent.get(1), "the handshake comes before any revision is agreed");
+        assertEquals(Map.of(), sent.get(1), "the handshake comes before any revision is agreed");
         relay.handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}");
-        assertEquals(java.util.Map.of("MCP-Protocol-Version", "2025-06-18"), sent.get(2), "then the one agreed");
+        assertEquals(Map.of("MCP-Protocol-Version", "2025-06-18"), sent.get(2), "then the one agreed");
         relay.close();
     }
 
@@ -347,7 +350,7 @@ class McpStdioTest {
                     "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":\"sub-1\"}}");
             // The relay closes its stream; the server notices at a write that fails, so give it some.
             McpServer restarted = server;
-            com.editora.testkit.Await.until(
+            Await.until(
                     () -> {
                         restarted.rebind(bridge2); // a write, which fails once the stream is gone
                         return restarted.streamCountForTest() == 0;
@@ -468,14 +471,14 @@ class McpStdioTest {
         writeEndpoint("http://127.0.0.1:4242/mcp", "t");
         String[] mode = {"io"};
         McpStdio.Transport transport = (endpoint, body, headers) -> switch (mode[0]) {
-            case "io" -> throw new java.io.IOException("connection refused");
+            case "io" -> throw new IOException("connection refused");
             case "500" -> McpStdio.Reply.json(500, new byte[0]);
             case "garbage" -> McpStdio.Reply.json(200, "<html>".getBytes());
             case "events" ->
                 new McpStdio.Reply(
                         200,
                         "text/event-stream",
-                        new java.io.ByteArrayInputStream(
+                        new ByteArrayInputStream(
                                 ("data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\n\n"
                                                 + ": keep-alive\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n\n")
                                         .getBytes()));
@@ -557,11 +560,11 @@ class McpStdioTest {
     }
 
     private static void awaitStreams(McpServer server, int n) throws InterruptedException {
-        com.editora.testkit.Await.until(() -> server.streamCountForTest() == n, n + " event streams open");
+        Await.until(() -> server.streamCountForTest() == n, n + " event streams open");
         assertEquals(n, server.streamCountForTest());
     }
 
-    private void writeEndpoint(String url, String token) throws java.io.IOException {
+    private void writeEndpoint(String url, String token) throws IOException {
         Files.writeString(
                 dir.resolve(McpStdio.ENDPOINT_FILE),
                 mapper.createObjectNode().put("url", url).put("token", token).toString());

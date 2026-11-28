@@ -5,6 +5,7 @@ import java.util.List;
 
 import javafx.scene.control.TabPane;
 import javafx.scene.control.ToolBar;
+import javafx.scene.layout.Region;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -45,7 +46,7 @@ class CliChromeFirstFrameFxTest {
         List<Chrome> captured = new ArrayList<>();
         FxWindowFixture fx = FxWindowFixture.create(zen, expert, simple, controller -> {
             ToolBar toolBar = FxTestSupport.field(controller, "toolBar");
-            javafx.scene.layout.Region statusBar = FxTestSupport.field(controller, "statusBar");
+            Region statusBar = FxTestSupport.field(controller, "statusBar");
             TabPane tabPane = FxTestSupport.field(controller, "tabPane");
             MainMenuBar menuBar = FxTestSupport.field(controller, "menuBar");
             captured.add(new Chrome(

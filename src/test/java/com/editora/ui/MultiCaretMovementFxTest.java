@@ -4,10 +4,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
+
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -148,8 +152,7 @@ class MultiCaretMovementFxTest {
         // Unlike the other tests here, this one moves *vertically*, which needs real geometry. Assert the
         // area laid out rather than assume it: without this the failure looks like "the carets did not move",
         // which reads as a product bug rather than a test that ran too early (#773).
-        org.junit.jupiter.api.Assumptions.assumeTrue(
-                layOut(b), "the editor never laid out, so vertical movement cannot be exercised");
+        Assumptions.assumeTrue(layOut(b), "the editor never laid out, so vertical movement cannot be exercised");
 
         run("nav.lineDown");
         assertEquals(List.of(5, 10), carets(b), "both carets move down a line, keeping column 0");
@@ -161,10 +164,10 @@ class MultiCaretMovementFxTest {
         FxTestSupport.runOnFx(() -> {
             b.collapseCarets();
             b.markClean();
-            javafx.scene.control.TabPane tabPane = FxTestSupport.field(fx.controller, "tabPane");
-            javafx.scene.control.Tab sel = tabPane.getSelectionModel().getSelectedItem();
+            TabPane tabPane = FxTestSupport.field(fx.controller, "tabPane");
+            Tab sel = tabPane.getSelectionModel().getSelectedItem();
             if (sel != null) {
-                FxTestSupport.call(fx.controller, "closeTab", new Class[] {javafx.scene.control.Tab.class}, sel);
+                FxTestSupport.call(fx.controller, "closeTab", new Class[] {Tab.class}, sel);
             }
         });
     }

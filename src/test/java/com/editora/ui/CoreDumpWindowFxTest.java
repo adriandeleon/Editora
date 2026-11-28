@@ -21,6 +21,7 @@ import com.editora.dap.DapModels;
 import com.editora.dap.FakeCoreFile;
 import com.editora.dap.FakeDebugAdapter;
 import com.editora.testkit.Await;
+import org.eclipse.lsp4j.debug.Source;
 import org.eclipse.lsp4j.debug.StackFrame;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -136,7 +137,7 @@ class CoreDumpWindowFxTest {
         f.setId(id);
         f.setName(name);
         f.setLine(line + 1);
-        org.eclipse.lsp4j.debug.Source source = new org.eclipse.lsp4j.debug.Source();
+        Source source = new Source();
         source.setPath(path.toString());
         f.setSource(source);
         return f;

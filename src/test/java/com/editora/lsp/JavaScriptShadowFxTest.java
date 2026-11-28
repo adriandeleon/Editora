@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -10,18 +11,27 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import javafx.application.Platform;
 
+import com.editora.testkit.Await;
+import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.ResourceOperation;
 import org.eclipse.lsp4j.ServerCapabilities;
+import org.eclipse.lsp4j.SnippetTextEdit;
+import org.eclipse.lsp4j.TextDocumentEdit;
 import org.eclipse.lsp4j.TextDocumentSyncKind;
 import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
 import org.eclipse.lsp4j.WorkspaceEdit;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,8 +90,7 @@ class JavaScriptShadowFxTest {
         Files.writeString(script, SCRIPT);
         manager.openDocument(script, root, "java", SCRIPT);
         // The stand-in is written off the FX thread and the document opened after it (PERF-01, Pauta 6.2.0).
-        com.editora.testkit.Await.holdsWithin(
-                () -> !(fakes.isEmpty() || fake().opened.isEmpty()), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> !(fakes.isEmpty() || fake().opened.isEmpty()), Duration.ofSeconds(10));
     }
 
     @AfterEach
@@ -133,14 +142,14 @@ class JavaScriptShadowFxTest {
     void theServerNeverHearsOfTheScriptItself() throws Exception {
         manager.changeDocument(script, SCRIPT.replace("1", "2"));
         manager.saveDocument(script, SCRIPT.replace("1", "2"));
-        var pending = new java.util.concurrent.atomic.AtomicInteger();
+        var pending = new AtomicInteger();
         manager.hover(script, 2, 5, h -> pending.decrementAndGet());
         manager.definition(script, 2, 5, t -> pending.decrementAndGet());
         manager.documentSymbols(script, s -> pending.decrementAndGet());
         manager.codeActions(script, 2, 0, 2, 1, a -> pending.decrementAndGet());
         manager.isTestFile(script, b -> pending.decrementAndGet());
         pending.addAndGet(5);
-        com.editora.testkit.Await.holdsWithin(() -> pending.get() <= 0, java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> pending.get() <= 0, Duration.ofSeconds(10));
         assertEquals(0, pending.get(), "a request never answered");
         manager.closeDocument(script);
         drainFx();
@@ -169,7 +178,7 @@ class JavaScriptShadowFxTest {
 
         manager.changeDocument(script, edited);
         drainFx();
-        com.editora.testkit.Await.holdsWithin(() -> !fake().changed.isEmpty(), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> !fake().changed.isEmpty(), Duration.ofSeconds(10));
 
         var change = fake().changed.get(0).getContentChanges().get(0);
         assertNull(change.getRange(), "a full sync, though the server takes increments");
@@ -183,9 +192,8 @@ class JavaScriptShadowFxTest {
 
         List<LspManager.Target> definition = await(cb -> manager.definition(script, 2, 5, cb));
         session.get()
-                .publishDiagnostics(new org.eclipse.lsp4j.PublishDiagnosticsParams(
-                        standInUri(), List.of(new org.eclipse.lsp4j.Diagnostic(at, "oops"))));
-        com.editora.testkit.Await.holdsWithin(() -> !diagnosed.isEmpty(), java.time.Duration.ofSeconds(10));
+                .publishDiagnostics(new PublishDiagnosticsParams(standInUri(), List.of(new Diagnostic(at, "oops"))));
+        Await.holdsWithin(() -> !diagnosed.isEmpty(), Duration.ofSeconds(10));
 
         assertEquals(
                 List.of(script),
@@ -203,12 +211,11 @@ class JavaScriptShadowFxTest {
     @Test
     void anEditTheServerMakesToTheStandInEditsTheScript() throws Exception {
         var edit = new TextEdit(new Range(new Position(2, 4), new Position(2, 6)), "System.out");
-        var versioned = new org.eclipse.lsp4j.TextDocumentEdit(
-                new org.eclipse.lsp4j.VersionedTextDocumentIdentifier(standInUri(), 1),
-                List.of(org.eclipse.lsp4j.jsonrpc.messages.Either.<TextEdit, org.eclipse.lsp4j.SnippetTextEdit>forLeft(
-                        edit)));
-        fake().renameResponse = new WorkspaceEdit(List.of(org.eclipse.lsp4j.jsonrpc.messages.Either
-                .<org.eclipse.lsp4j.TextDocumentEdit, org.eclipse.lsp4j.ResourceOperation>forLeft(versioned)));
+        var versioned = new TextDocumentEdit(
+                new VersionedTextDocumentIdentifier(standInUri(), 1),
+                List.of(Either.<TextEdit, SnippetTextEdit>forLeft(edit)));
+        fake().renameResponse =
+                new WorkspaceEdit(List.of(Either.<TextDocumentEdit, ResourceOperation>forLeft(versioned)));
         var applied = new AtomicReference<WorkspaceEditMapper.Mapped>();
         manager.setApplyEditHandler((mapped, done) -> {
             applied.set(mapped);
@@ -232,8 +239,7 @@ class JavaScriptShadowFxTest {
 
         manager.closeDocument(script);
         // deleted off the FX thread, in order after its write (PERF-01, Pauta 6.2.0)
-        com.editora.testkit.Await.holdsWithin(
-                () -> !Files.exists(standIn.getParent()), java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> !Files.exists(standIn.getParent()), Duration.ofSeconds(10));
 
         assertFalse(Files.exists(standIn));
         assertFalse(Files.exists(standIn.getParent()));
@@ -246,7 +252,7 @@ class JavaScriptShadowFxTest {
 
         manager.openDocument(other, root, "java", SCRIPT);
         drainFx();
-        com.editora.testkit.Await.holdsWithin(() -> fake().opened.size() >= 2, java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> fake().opened.size() >= 2, Duration.ofSeconds(10));
 
         assertNotEquals(
                 fake().opened.get(0).getTextDocument().getUri(),
@@ -259,7 +265,7 @@ class JavaScriptShadowFxTest {
         Files.writeString(app, "class App {}\n");
 
         manager.openDocument(app, root, "java", "class App {}\n");
-        com.editora.testkit.Await.holdsWithin(() -> fake().opened.size() >= 2, java.time.Duration.ofSeconds(10));
+        Await.holdsWithin(() -> fake().opened.size() >= 2, Duration.ofSeconds(10));
 
         assertEquals(
                 DocumentUris.of(app), fake().opened.get(1).getTextDocument().getUri());

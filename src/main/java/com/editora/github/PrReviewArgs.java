@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jspecify.annotations.Nullable;
 
@@ -124,7 +125,7 @@ public final class PrReviewArgs {
         if (!b.isBlank()) {
             json.put("body", b);
         }
-        com.fasterxml.jackson.databind.node.ArrayNode comments = null;
+        ArrayNode comments = null;
         for (PrLineDraft d : drafts) {
             if (d.body().isBlank()) {
                 continue;

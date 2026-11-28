@@ -3,14 +3,17 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import javafx.scene.control.Tab;
 
 import com.editora.command.CommandRegistry;
+import com.editora.config.ConfigManager;
 import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -43,7 +46,7 @@ class ScalaBuildRunProbeFxTest {
         StringBuilder out = new StringBuilder();
         for (Tab t : panel.getTabs()) {
             if (t.getContent() instanceof BuildToolPanel tool) {
-                org.fxmisc.richtext.CodeArea area = FxTestSupport.field(tool, "output");
+                CodeArea area = FxTestSupport.field(tool, "output");
                 out.append(area.getText());
             }
         }
@@ -112,7 +115,7 @@ class ScalaBuildRunProbeFxTest {
             System.out.println("probe: sbt console:\n" + FxTestSupport.callOnFx(() -> consoles(c)));
 
             // The repository's ./mill is code it ships: trust its folder, as the prompt would.
-            com.editora.config.ConfigManager config = FxTestSupport.field(c, "config");
+            ConfigManager config = FxTestSupport.field(c, "config");
             FxTestSupport.runOnFx(() -> config.getTrustStore().trust(mill));
             int before = FxTestSupport.callOnFx(() -> consoles(c)).split("n = 42", -1).length;
             runFile(c, millMain);
@@ -122,7 +125,7 @@ class ScalaBuildRunProbeFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

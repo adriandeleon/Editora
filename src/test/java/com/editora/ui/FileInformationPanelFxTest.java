@@ -1,8 +1,11 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 
 import javafx.scene.Scene;
 import javafx.scene.control.TextField;
@@ -50,7 +53,7 @@ class FileInformationPanelFxTest {
                 () -> expected.equals(
                         FxTestSupport.<TextField>field(panel, field + "Value").getText()),
                 field + " to show " + expected,
-                java.time.Duration.ofSeconds(20));
+                Duration.ofSeconds(20));
     }
 
     /** A panel in a shown stage (so it refreshes) and a buffer to attach. */
@@ -367,8 +370,8 @@ class FileInformationPanelFxTest {
     private static void setPermissions(Path file, String permissions) {
         try {
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(permissions));
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 }

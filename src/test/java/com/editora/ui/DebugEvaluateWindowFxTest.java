@@ -4,12 +4,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javafx.scene.Scene;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TreeItem;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
+import javafx.stage.WindowEvent;
 
 import com.editora.dap.DapModels;
+import com.editora.editor.RowReasons;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -86,7 +92,7 @@ class DebugEvaluateWindowFxTest {
         Fake source = new Fake();
         FxTestSupport.runOnFx(() -> {
             Stage owner = new Stage();
-            owner.setScene(new javafx.scene.Scene(new javafx.scene.layout.StackPane(), 300, 200));
+            owner.setScene(new Scene(new StackPane(), 300, 200));
             owner.show();
             DebugEvaluateWindow window = new DebugEvaluateWindow(source, new DebugPanelText.History());
             window.show(owner, "point", "Main.java", 0);
@@ -104,16 +110,16 @@ class DebugEvaluateWindowFxTest {
             assertTrue(root.isExpanded());
             assertEquals(2, root.getChildren().size(), "its fields");
             // Its rows say why while no row is selected (KBD-04), and nothing once one is.
-            javafx.scene.control.ContextMenu menu = window.resultTree().getContextMenu();
+            ContextMenu menu = window.resultTree().getContextMenu();
             window.resultTree().getSelectionModel().clearSelection();
-            menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
-            for (javafx.scene.control.MenuItem row : menu.getItems()) {
-                assertEquals(tr("row.unavailable.noSelection"), com.editora.editor.RowReasons.reasonOf(row));
+            menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
+            for (MenuItem row : menu.getItems()) {
+                assertEquals(tr("row.unavailable.noSelection"), RowReasons.reasonOf(row));
             }
             window.resultTree().getSelectionModel().select(root.getChildren().get(1));
-            menu.getOnShowing().handle(new javafx.stage.WindowEvent(menu, javafx.stage.WindowEvent.WINDOW_SHOWING));
-            for (javafx.scene.control.MenuItem row : menu.getItems()) {
-                assertEquals(null, com.editora.editor.RowReasons.reasonOf(row), row.getText());
+            menu.getOnShowing().handle(new WindowEvent(menu, WindowEvent.WINDOW_SHOWING));
+            for (MenuItem row : menu.getItems()) {
+                assertEquals(null, RowReasons.reasonOf(row), row.getText());
             }
             assertEquals("point.y", window.selectedExpression());
 

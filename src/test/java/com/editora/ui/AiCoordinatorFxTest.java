@@ -4,11 +4,16 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -68,14 +73,14 @@ class AiCoordinatorFxTest {
     @Test
     void connectionChecksShareOneRequestAndReuseARecentResult() throws Exception {
         try (AsyncTestScope scope = new AsyncTestScope()) {
-            java.util.concurrent.atomic.AtomicInteger requests = new java.util.concurrent.atomic.AtomicInteger();
+            AtomicInteger requests = new AtomicInteger();
             CountDownLatch release = new CountDownLatch(1);
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/", exchange -> {
                 requests.incrementAndGet();
                 exchange.getRequestBody().readAllBytes();
                 try {
-                    release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                    release.await(10, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -84,7 +89,7 @@ class AiCoordinatorFxTest {
                     output.write("{}".getBytes(StandardCharsets.UTF_8));
                 }
             });
-            server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
+            server.setExecutor(Executors.newCachedThreadPool());
             server.start();
             scope.onClose(() -> server.stop(0));
             Settings settings = enabled();
@@ -152,8 +157,7 @@ class AiCoordinatorFxTest {
             });
             scope.onClose(() -> FxTestSupport.runOnFx(buffer::dispose));
             CountDownLatch done = new CountDownLatch(1);
-            java.util.concurrent.atomic.AtomicReference<String> status =
-                    new java.util.concurrent.atomic.AtomicReference<>();
+            AtomicReference<String> status = new AtomicReference<>();
             AiCoordinator coordinator = FxTestSupport.callOnFx(() -> new AiCoordinator(
                     new CoordinatorHostStub() {
                         @Override
@@ -174,7 +178,7 @@ class AiCoordinatorFxTest {
                         @Override
                         public void setStatus(String message) {
                             status.set(message);
-                            if (!message.equals(com.editora.i18n.Messages.tr("status.ai.rewriting"))) {
+                            if (!message.equals(Messages.tr("status.ai.rewriting"))) {
                                 done.countDown();
                             }
                         }
@@ -223,7 +227,7 @@ class AiCoordinatorFxTest {
 
                         @Override
                         public void setStatus(String message) {
-                            if (message.equals(com.editora.i18n.Messages.tr("status.ai.done"))) {
+                            if (message.equals(Messages.tr("status.ai.done"))) {
                                 done.countDown();
                             }
                         }

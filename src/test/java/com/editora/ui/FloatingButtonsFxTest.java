@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.layout.AnchorPane;
 
@@ -84,7 +85,7 @@ class FloatingButtonsFxTest {
         try {
             FxTestSupport.runOnFx(() -> {
                 AnchorPane root = FxTestSupport.field(buffer, "root");
-                javafx.scene.Node row = expertExit.getParent(); // the code pane's shared corner row
+                Node row = expertExit.getParent(); // the code pane's shared corner row
                 assertTrue(root.getChildren().contains(row), "E is owned by the active code pane");
                 assertTrue(
                         AnchorPane.getRightAnchor(row) > 14,

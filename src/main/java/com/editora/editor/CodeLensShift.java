@@ -1,8 +1,16 @@
 package com.editora.editor;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
+import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.Inlay;
+import org.fxmisc.richtext.model.PlainTextChange;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -20,29 +28,27 @@ public final class CodeLensShift {
      * {@code inlays} (a line's hints, null for none) with the line's {@code lenses} after its last character
      * ({@code column}), joined into one label in {@code style}.
      */
-    static <L> java.util.List<org.fxmisc.richtext.Inlay> withLens(
-            java.util.@Nullable List<org.fxmisc.richtext.Inlay> inlays,
-            java.util.List<L> lenses,
-            java.util.function.Function<L, String> label,
+    static <L> List<Inlay> withLens(
+            java.util.@Nullable List<Inlay> inlays,
+            List<L> lenses,
+            Function<L, String> label,
             int column,
             String style) {
         StringBuilder lens = new StringBuilder();
         for (L l : lenses) {
             lens.append(lens.isEmpty() ? "" : "  ·  ").append(label.apply(l));
         }
-        java.util.List<org.fxmisc.richtext.Inlay> out =
-                inlays == null ? new java.util.ArrayList<>(1) : new java.util.ArrayList<>(inlays);
-        out.add(new org.fxmisc.richtext.Inlay(column, lens.toString(), style));
+        List<Inlay> out = inlays == null ? new ArrayList<>(1) : new ArrayList<>(inlays);
+        out.add(new Inlay(column, lens.toString(), style));
         return out;
     }
 
     /** Groups {@code lenses} (null = none) by the line each annotates, in their given order. */
-    static <L> Map<Integer, java.util.List<L>> byLine(
-            java.util.@Nullable List<L> lenses, java.util.function.ToIntFunction<L> lineOf) {
-        Map<Integer, java.util.List<L>> byLine = new HashMap<>();
+    static <L> Map<Integer, List<L>> byLine(java.util.@Nullable List<L> lenses, ToIntFunction<L> lineOf) {
+        Map<Integer, List<L>> byLine = new HashMap<>();
         if (lenses != null) {
             for (L lens : lenses) {
-                byLine.computeIfAbsent(lineOf.applyAsInt(lens), k -> new java.util.ArrayList<>(1))
+                byLine.computeIfAbsent(lineOf.applyAsInt(lens), k -> new ArrayList<>(1))
                         .add(lens);
             }
         }
@@ -54,9 +60,7 @@ public final class CodeLensShift {
      * that adds or removes lines moves the lenses below it and drops those inside the removed text.
      */
     public static <V> @Nullable Map<Integer, V> afterChanges(
-            Map<Integer, V> lenses,
-            java.util.List<org.fxmisc.richtext.model.PlainTextChange> changes,
-            org.fxmisc.richtext.CodeArea area) {
+            Map<Integer, V> lenses, List<PlainTextChange> changes, CodeArea area) {
         if (lenses.isEmpty()) {
             return null;
         }
@@ -69,8 +73,7 @@ public final class CodeLensShift {
                 return null;
             }
             var at = area.offsetToPosition(
-                    Math.min(change.getPosition(), area.getLength()),
-                    org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
+                    Math.min(change.getPosition(), area.getLength()), TwoDimensional.Bias.Forward);
             moved = shift(
                     lenses,
                     at.getMajor(),

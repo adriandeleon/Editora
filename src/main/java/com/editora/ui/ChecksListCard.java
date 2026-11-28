@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
@@ -18,6 +19,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.github.ChecksParser;
 import com.editora.github.ChecksParser.CheckRun;
@@ -131,7 +133,7 @@ final class ChecksListCard extends VBox {
      */
     void showFailure(String message) {
         title.setText(message);
-        title.setTooltip(com.editora.editor.ControlNames.tooltip(message));
+        title.setTooltip(ControlNames.tooltip(message));
     }
 
     /** Shows {@code checks} (a poll updates the open card in place); {@code null} empties the list. */
@@ -180,7 +182,7 @@ final class ChecksListCard extends VBox {
     /** Failed first, then pending, then the rest — each group in {@code gh}'s order. Pure. */
     static List<CheckRun> ordered(List<CheckRun> runs) {
         return runs.stream()
-                .sorted(java.util.Comparator.comparingInt(r -> rank(r.bucket())))
+                .sorted(Comparator.comparingInt(r -> rank(r.bucket())))
                 .toList();
     }
 
@@ -254,7 +256,7 @@ final class ChecksListCard extends VBox {
     List<String> rowTexts() {
         return list.lookupAll(".github-check-row").stream()
                 .filter(n -> n.getParent() instanceof ListCell<?> cell && !cell.isEmpty())
-                .sorted(java.util.Comparator.comparingInt(n -> ((ListCell<?>) n.getParent()).getIndex()))
+                .sorted(Comparator.comparingInt(n -> ((ListCell<?>) n.getParent()).getIndex()))
                 .map(n -> {
                     HBox box = (HBox) n;
                     return ((Label) box.getChildren().get(0)).getText() + " "

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -13,12 +14,14 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
@@ -32,7 +35,9 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
@@ -327,17 +332,17 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                         "github.copyRepositoryUrl")));
         branch.setGraphic(Icons.git());
         ControlNames.tip(branch, tr("github.panel.branchTip"));
-        branch.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+        branch.setMinWidth(Region.USE_PREF_SIZE);
         account.setGraphic(Icons.account());
         ControlNames.tip(account, tr("github.panel.accountTip"));
-        account.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+        account.setMinWidth(Region.USE_PREF_SIZE);
         contextRow.getStyleClass().add("github-context");
         contextRow.setAlignment(Pos.CENTER_LEFT);
         setContext(Context.UNKNOWN);
-        javafx.scene.layout.Region spacer = new javafx.scene.layout.Region();
+        Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        stateFilter.setConverter(new javafx.util.StringConverter<>() {
+        stateFilter.setConverter(new StringConverter<>() {
             @Override
             public String toString(GitHubListQuery.State state) {
                 return state == null
@@ -356,7 +361,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         stateFilter.getStyleClass().add("github-state-filter");
         // A fixed width: sized from its items it shrank below its own label when the segment's items changed.
         UiZoom.prefWidth(stateFilter, 112);
-        stateFilter.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+        stateFilter.setMinWidth(Region.USE_PREF_SIZE);
         stateFilter.valueProperty().addListener((o, was, now) -> {
             if (!syncingFilter && now != null) {
                 states.put(mode(), now);
@@ -584,7 +589,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         contextRow.setManaged(any);
     }
 
-    private static void show(javafx.scene.control.Labeled part, String text) {
+    private static void show(Labeled part, String text) {
         part.setText(text);
         part.setVisible(!text.isBlank());
         part.setManaged(!text.isBlank());
@@ -598,8 +603,8 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
     /** The context row's texts, left to right, without the parts that are hidden. For tests. */
     List<String> contextTexts() {
         return contextRow.getChildren().stream()
-                .filter(javafx.scene.Node::isVisible)
-                .map(n -> ((javafx.scene.control.Labeled) n).getText())
+                .filter(Node::isVisible)
+                .map(n -> ((Labeled) n).getText())
                 .toList();
     }
 
@@ -736,12 +741,12 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         });
     }
 
-    private static Button iconButton(javafx.scene.Node icon, String tip, Runnable action) {
+    private static Button iconButton(Node icon, String tip, Runnable action) {
         return Icons.toolbarButton(icon, tip, action, "flat", "git-toolbar-button"); // tooltip + accessible name
     }
 
     /** A toolbar button that runs {@code commandId}: named after the command, with its live chord. */
-    private static Button commandButton(javafx.scene.Node icon, String commandId, Runnable action) {
+    private static Button commandButton(Node icon, String commandId, Runnable action) {
         return CommandTips.name(iconButton(icon, CommandTips.title(commandId), action), commandId);
     }
 
@@ -881,7 +886,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
 
     private void setRows(Mode mode, List<?> rows, boolean more) {
         placeholder.setText(emptyText(mode)); // may still hold an earlier failure's message
-        List<Object> all = new java.util.ArrayList<>(rows);
+        List<Object> all = new ArrayList<>(rows);
         if (more) {
             all.add(new MoreRow(rows.size()));
         }
@@ -955,7 +960,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             HBox row = UiZoom.spacing(new HBox(), 8);
             row.setAlignment(Pos.CENTER_LEFT);
             for (Label l : lead) {
-                l.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+                l.setMinWidth(Region.USE_PREF_SIZE);
                 row.getChildren().add(l);
             }
             row.getChildren().add(title);
@@ -1009,7 +1014,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             setRow(new Label(run.displayTitle()), glyph, workflow);
             setTooltip(ControlNames.tooltip(run.event() + " · " + run.headBranch() + "\n" + when(run.createdAt())));
 
-            List<MenuItem> items = new java.util.ArrayList<>();
+            List<MenuItem> items = new ArrayList<>();
             if (state.failed()) {
                 items.add(item(
                         tr("github.panel.menu.viewLog"),
@@ -1109,7 +1114,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         };
     }
 
-    private static MenuItem item(String label, javafx.scene.Node icon, Runnable run) {
+    private static MenuItem item(String label, Node icon, Runnable run) {
         MenuItem m = new MenuItem(label);
         if (icon != null) {
             m.setGraphic(icon);
@@ -1119,7 +1124,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
     }
 
     /** A row that does what command {@code commandId} does: it shows that command's chord ({@link MenuChords}). */
-    private static MenuItem item(String label, javafx.scene.Node icon, Runnable run, String commandId) {
+    private static MenuItem item(String label, Node icon, Runnable run, String commandId) {
         return MenuChords.tag(item(label, icon, run), commandId);
     }
 }

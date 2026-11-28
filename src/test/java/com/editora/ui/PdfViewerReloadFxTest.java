@@ -5,6 +5,8 @@ import java.time.Duration;
 
 import javafx.scene.control.Tab;
 
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -42,9 +44,9 @@ class PdfViewerReloadFxTest {
     }
 
     private static void writePdf(Path pdf, int pages) throws Exception {
-        try (org.apache.pdfbox.pdmodel.PDDocument doc = new org.apache.pdfbox.pdmodel.PDDocument()) {
+        try (PDDocument doc = new PDDocument()) {
             for (int i = 0; i < pages; i++) {
-                doc.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+                doc.addPage(new PDPage());
             }
             doc.save(pdf.toFile());
         }

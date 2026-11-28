@@ -1,35 +1,72 @@
 package com.editora.ui;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntConsumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.scene.Node;
+import javafx.scene.control.MenuItem;
 
+import com.editora.build.BuildTool;
 import com.editora.config.Breakpoint;
 import com.editora.config.BreakpointStore;
+import com.editora.config.ExceptionBreakpoint;
+import com.editora.config.MemberBreakpoint;
 import com.editora.config.PathKeys;
+import com.editora.config.PinnedLine;
+import com.editora.config.RunCompound;
 import com.editora.config.RunConfiguration;
+import com.editora.config.StopFilters;
+import com.editora.dap.ConsoleEvaluation;
+import com.editora.dap.DapErrors;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DapServerRegistry;
+import com.editora.dap.DebugLanguage;
+import com.editora.dap.DebugLanguages;
+import com.editora.dap.ExceptionFilterCatalog;
+import com.editora.dap.FrameFiles;
+import com.editora.dap.GoLaunch;
+import com.editora.dap.JavaDebugSettings;
+import com.editora.dap.LaunchJson;
+import com.editora.dap.NumberViews;
+import com.editora.dap.ProgramTerminal;
+import com.editora.dap.PythonTemplates;
+import com.editora.dap.StepFilter;
 import com.editora.dap.TypeRenderer;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.debug.BreakpointManager;
 import com.editora.lsp.LspManager;
+import com.editora.perf.OffFx;
+import com.editora.process.ExecTargets;
 import com.editora.run.ProgramArgs;
+import com.editora.run.RunService;
+import com.editora.run.RunTrust;
+import com.editora.run.RuntimeProbe;
 import com.editora.run.StackTraceLinks;
+import com.editora.text.LanguageRegistry;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -54,7 +91,7 @@ final class DebugCoordinator {
 
     /** Window hooks beyond {@link CoordinatorHost} that the debug flows need. */
     interface Ops {
-        /** Shows the Debug window without moving keyboard focus into it (review C2). */
+        /** Shows the Debug window without moving keyboard focus into it. */
         void openToolWindow();
 
         /** Debugs a configuration that runs on a deployment: deployed, started on its host, attached here. */
@@ -72,14 +109,14 @@ final class DebugCoordinator {
         void editConfiguration(String name);
 
         /** What {@link #buildExecutable} asks of the disk, asked and nothing else (see {@code Looked.allKnown}). */
-        default void buildExecutableFacts(com.editora.build.BuildTool tool, Path root) {}
+        default void buildExecutableFacts(BuildTool tool, Path root) {}
 
         /**
          * The argv prefix a launch may start {@code tool} with from {@code root} (the tasks tree's choice after
          * its trust gate), or null when the user declined to trust the project's wrapper — see
          * {@code RunCoordinator.Ops#buildExecutable}.
          */
-        default @Nullable List<String> buildExecutable(com.editora.build.BuildTool tool, Path root) {
+        default @Nullable List<String> buildExecutable(BuildTool tool, Path root) {
             return List.of(tool.commandExample());
         }
 
@@ -203,7 +240,7 @@ final class DebugCoordinator {
         default void persistDebugExceptionFilters(Map<String, List<String>> filters) {}
 
         /** This project's compounds: run configurations debugged together (workspace state). */
-        default List<com.editora.config.RunCompound> runCompounds() {
+        default List<RunCompound> runCompounds() {
             return List.of();
         }
 
@@ -231,8 +268,7 @@ final class DebugCoordinator {
          * reloading it): {@code onPage} gets its URL and the folder served, a {@code file:} URL (no folder) while
          * the preview is off, or null after the status says why it cannot be.
          */
-        default void servePage(
-                EditorBuffer b, java.util.function.Consumer<HtmlPreviewCoordinator.@Nullable Served> onPage) {
+        default void servePage(EditorBuffer b, Consumer<HtmlPreviewCoordinator.@Nullable Served> onPage) {
             Path file = b.getPath();
             onPage.accept(
                     file == null
@@ -249,10 +285,10 @@ final class DebugCoordinator {
         default void persistDebugBreakpointsMuted(boolean muted) {}
 
         /** Saves Settings' type renderers ({@code debugTypeRenderers}). */
-        default void persistDebugTypeRenderers(List<com.editora.dap.TypeRenderer> renderers) {}
+        default void persistDebugTypeRenderers(List<TypeRenderer> renderers) {}
 
         /** Saves Settings' Don't step into filters ({@code debugStepFilterList}). */
-        default void persistDebugStepFilters(List<com.editora.dap.StepFilter> filters) {}
+        default void persistDebugStepFilters(List<StepFilter> filters) {}
 
         /** Saves Go's Hide Runtime Goroutines and goroutine filter ({@code debugGo…}). */
         default void persistGoGoroutines(boolean hideRuntime, String filter) {}
@@ -261,28 +297,28 @@ final class DebugCoordinator {
         Map<String, List<Breakpoint>> breakpointMap();
 
         /** The values pinned to {@code fileKey}'s lines ({@code breakpoints.json}). */
-        default List<com.editora.config.PinnedLine> pins(String fileKey) {
+        default List<PinnedLine> pins(String fileKey) {
             return List.of();
         }
 
         /** Replaces the values pinned to {@code fileKey}'s lines (none: removed) and writes {@code breakpoints.json}. */
-        default void persistPins(String fileKey, List<com.editora.config.PinnedLine> pins) {}
+        default void persistPins(String fileKey, List<PinnedLine> pins) {}
 
         /** This project's method breakpoints and field watchpoints ({@code breakpoints.json}). */
-        default List<com.editora.config.MemberBreakpoint> memberBreakpoints() {
+        default List<MemberBreakpoint> memberBreakpoints() {
             return List.of();
         }
 
         /** Replaces this project's method breakpoints and field watchpoints, and writes {@code breakpoints.json}. */
-        default void persistMemberBreakpoints(List<com.editora.config.MemberBreakpoint> breakpoints) {}
+        default void persistMemberBreakpoints(List<MemberBreakpoint> breakpoints) {}
 
         /** This project's exception breakpoints, in the order they were added. */
-        default List<com.editora.config.ExceptionBreakpoint> exceptionBreakpoints() {
+        default List<ExceptionBreakpoint> exceptionBreakpoints() {
             return List.of();
         }
 
         /** Replaces this project's exception breakpoints, and writes {@code breakpoints.json}. */
-        default void persistExceptionBreakpoints(List<com.editora.config.ExceptionBreakpoint> breakpoints) {}
+        default void persistExceptionBreakpoints(List<ExceptionBreakpoint> breakpoints) {}
 
         /** Writes {@code breakpoints.json}. */
         void saveBreakpoints();
@@ -318,7 +354,7 @@ final class DebugCoordinator {
         DebugSession session = s();
         BeforeLaunchStep step = session.beforeLaunch;
         if (step == null) {
-            com.editora.run.RunService service = new com.editora.run.RunService();
+            RunService service = new RunService();
             session.beforeLaunchService = service;
             step = new BeforeLaunchStep(service);
             step.setContext(() -> r -> () -> inSession(session, r));
@@ -345,17 +381,15 @@ final class DebugCoordinator {
 
     // Coalesce the per-edit (line-shift) breakpoint persist off the FX hot path — see schedulePersistBreakpoints.
     // Only the synchronous breakpoints.json write is debounced; the adapter update stays immediate. (#551)
-    private final javafx.animation.PauseTransition persistDebounce =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+    private final PauseTransition persistDebounce = new PauseTransition(javafx.util.Duration.millis(300));
     private final Set<EditorBuffer> pendingPersist = new LinkedHashSet<>();
 
     /**
      * The other tabs' triggered breakpoints, looked at again once a shift made by typing settles rather than per
-     * newline (perf review 2026-11-23, D9): a shift changes no id, so nothing waits for another breakpoint than
+     * newline: a shift changes no id, so nothing waits for another breakpoint than
      * before; only the line a waiting breakpoint's tooltip names ("waits for Main.java:12") moves.
      */
-    private final javafx.animation.PauseTransition triggersDebounce =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+    private final PauseTransition triggersDebounce = new PauseTransition(javafx.util.Duration.millis(300));
 
     private final Set<EditorBuffer> pendingTriggers = new LinkedHashSet<>();
 
@@ -403,7 +437,7 @@ final class DebugCoordinator {
     }
 
     /** As {@link #inSession(DebugSession, Runnable)}, for an answer. */
-    <T> T inSession(DebugSession session, java.util.function.Supplier<T> r) {
+    <T> T inSession(DebugSession session, Supplier<T> r) {
         DebugSession before = dispatching;
         dispatching = session;
         try {
@@ -468,7 +502,7 @@ final class DebugCoordinator {
     /** The scans of a document a debug command decides by, made off the FX thread (PERF-01). */
     private final DebugTextScans scans = new DebugTextScans();
 
-    private void executableFacts(com.editora.build.BuildTool tool, Path root) {
+    private void executableFacts(BuildTool tool, Path root) {
         ops.buildExecutableFacts(tool, root);
     }
 
@@ -495,7 +529,7 @@ final class DebugCoordinator {
      * {@link DebugPlanning#offFx}, its answer handled as the session being handled now: a launch's plan lands after
      * the user (or a compound's next member) moved focus, and must start the session that asked for it.
      */
-    <T> void planOffFx(String name, java.util.concurrent.Callable<T> work, Consumer<DebugPlanning.Answer<T>> then) {
+    <T> void planOffFx(String name, Callable<T> work, Consumer<DebugPlanning.Answer<T>> then) {
         DebugSession session = s();
         session.stepPending(); // until it answers (it always does), a launch of this session is getting ready
         Consumer<DebugPlanning.Answer<T>> asked = asThisSession(then);
@@ -561,31 +595,30 @@ final class DebugCoordinator {
 
     /** {@code target} behind {@code type}, each of whose calls runs as {@code session}'s. */
     private <T> T inSessionProxy(Class<T> type, T target, DebugSession session) {
-        return type.cast(java.lang.reflect.Proxy.newProxyInstance(
-                type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
-                    if (method.getDeclaringClass() == Object.class) {
-                        return switch (method.getName()) {
-                            case "equals" -> proxy == args[0];
-                            case "hashCode" -> System.identityHashCode(proxy);
-                            default -> type.getSimpleName() + " of " + session;
-                        };
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (method.getName()) {
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    default -> type.getSimpleName() + " of " + session;
+                };
+            }
+            return inSession(session, () -> {
+                try {
+                    return method.invoke(target, args);
+                } catch (InvocationTargetException e) {
+                    if (e.getCause() instanceof RuntimeException re) {
+                        throw re;
                     }
-                    return inSession(session, () -> {
-                        try {
-                            return method.invoke(target, args);
-                        } catch (java.lang.reflect.InvocationTargetException e) {
-                            if (e.getCause() instanceof RuntimeException re) {
-                                throw re;
-                            }
-                            if (e.getCause() instanceof Error err) {
-                                throw err;
-                            }
-                            throw new IllegalStateException(e.getCause());
-                        } catch (IllegalAccessException e) {
-                            throw new IllegalStateException(e);
-                        }
-                    });
-                }));
+                    if (e.getCause() instanceof Error err) {
+                        throw err;
+                    }
+                    throw new IllegalStateException(e.getCause());
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+        }));
     }
 
     /** The window's debug sessions. */
@@ -622,7 +655,7 @@ final class DebugCoordinator {
                 host, ops, breakpointMenus::breakpointsPicker, memberBreakpoints, breakpointMenus::sendClosed);
         stacks = new DebugStacks(this);
         // Delve's binaries of earlier sessions (it leaves them when Stop ends one) go; a recent one may still run.
-        Thread.ofVirtual().name("editora-dlv-cleanup").start(com.editora.dap.GoLaunch::deleteStaleDebugBinaries);
+        Thread.ofVirtual().name("editora-dlv-cleanup").start(GoLaunch::deleteStaleDebugBinaries);
         pinnedValues = new PinnedValues(host, ops, this::dap);
         // Each stop's pinned values are kept with it in Debug History.
         pinnedValues.setOnPainted((b, shown) -> {
@@ -746,7 +779,7 @@ final class DebugCoordinator {
             built.setPausedWatches(ops.debugPausedWatches());
             built.setOnHistoryChanged(() -> ops.persistDebugEvaluateHistory(
                     valueWindows.evaluateHistory().entries()));
-            built.setChordLookup(id -> java.util.Objects.requireNonNullElse(ops.chordFor(id), ""));
+            built.setChordLookup(id -> Objects.requireNonNullElse(ops.chordFor(id), ""));
             built.setSourceCheck(this::canShow);
             built.setObjectMarks(session.marks);
             built.history().setCapacity(host.settings().getDebugHistoryStops());
@@ -887,7 +920,7 @@ final class DebugCoordinator {
      * adapter names it ("Subprocess 1234"). It is shown when it stops; its tab goes when it ends unless it is shown;
      * stopping or ending the parent stops it.
      */
-    private void openChildSession(java.util.Map<String, Object> configuration) {
+    private void openChildSession(Map<String, Object> configuration) {
         DebugSession parent = s();
         makeRoom();
         DebugSession child = new DebugSession(parent.dap.newSession());
@@ -1005,7 +1038,7 @@ final class DebugCoordinator {
     /**
      * Re-reads the UI and editor themes (the panel and the popup are built, and each settings apply). When one is light
      * and the other dark, the Variables tree and the value popup draw values in the UI's colours: the editor theme's
-     * token colours vanished on the panel's background (review 2 C111).
+     * token colours vanished on the panel's background.
      */
     void refreshValueColours() {
         boolean plain = plainValueColours();
@@ -1056,15 +1089,14 @@ final class DebugCoordinator {
         if (!debugSupportEnabled() || language == null) {
             return false;
         }
-        com.editora.dap.DebugLanguage profile =
-                com.editora.dap.DebugLanguages.forLanguage(language); // TS: JavaScript's
+        DebugLanguage profile = DebugLanguages.forLanguage(language); // TS: JavaScript's
         if (profile == null) {
-            profile = com.editora.dap.DebugLanguages.byId(language); // an adapter's id (a user's own: not a language)
+            profile = DebugLanguages.byId(language); // an adapter's id (a user's own: not a language)
         }
         if (profile == null) {
             return false;
         }
-        if (profile.availability() == com.editora.dap.DebugLanguage.Availability.JAVA_DEBUG_PLUGIN) {
+        if (profile.availability() == DebugLanguage.Availability.JAVA_DEBUG_PLUGIN) {
             return lspEnabled()
                     && lsp.serverEnabled("java")
                     && lsp.isServerAvailable("java")
@@ -1074,9 +1106,9 @@ final class DebugCoordinator {
         // Metals' have nothing to install: the tool (groovy, kotlinc, clojure or lein), or Metals for a build's Scala
         // file, is checked when the session starts.
         DebugAdapterSettings.Binding settings = DebugAdapterSettings.of(profile.id());
-        if (profile == com.editora.dap.DebugLanguages.CPP && gdbForCpp()) {
+        if (profile == DebugLanguages.CPP && gdbForCpp()) {
             // C and C++ on GDB: its switch is C/C++'s, its adapter GDB's own DAP mode.
-            return host.settings().isCppDebugEnabled() && dap().isExternalLocated(com.editora.dap.DebugLanguages.GDB);
+            return host.settings().isCppDebugEnabled() && dap().isExternalLocated(DebugLanguages.GDB);
         }
         return (settings == null || settings.isEnabled(host.settings())) && dap().isLanguageAvailable(profile.id());
     }
@@ -1091,7 +1123,7 @@ final class DebugCoordinator {
      * asked for its adapter when the session starts (this machine's detection says nothing about it).
      */
     boolean debugEffectiveFor(@Nullable String language, @Nullable Path file) {
-        if (file == null || com.editora.process.ExecTargets.runsHere(file)) {
+        if (file == null || ExecTargets.runsHere(file)) {
             return debugEffectiveFor(language);
         }
         if (!debugSupportEnabled() || language == null || !DapManager.debuggableOnHost(language)) {
@@ -1104,8 +1136,7 @@ final class DebugCoordinator {
                 // or the host's own), so the adapter is the host's jdtls's.
                 : lspEnabled()
                         && lsp.serverEnabled("java")
-                        && (dap().isAdapterAvailable()
-                                || com.editora.process.ExecTargets.remoteTool(file, "dap.java") != null);
+                        && (dap().isAdapterAvailable() || ExecTargets.remoteTool(file, "dap.java") != null);
         return enabled && RemoteExec.runsFor(file);
     }
 
@@ -1141,7 +1172,7 @@ final class DebugCoordinator {
         s().launching = false; // a launch still saving or planning is not getting ready any more
         stopChildren(); // a program's subprocesses go with it
         CsharpTestDebug.stopRun(s()); // C#'s Debug Test: the dotnet test run the session attached to
-        s().closedBreakpointsRead = null; // a start still reading closed files' breakpoints is not made (review D104)
+        s().closedBreakpointsRead = null; // a start still reading closed files' breakpoints is not made
         if (beforeLaunchActive()) {
             beforeLaunch().stop();
         } else if (s().pendingBuild != null) {
@@ -1150,7 +1181,7 @@ final class DebugCoordinator {
             host.setStatus(tr("status.debug.launchCancelled"));
         } else if (s().pendingAttachStop != null && !dap().isActive()) {
             // Debug Test waiting for its suspended JVM: there is no session yet, so Stop ends the build that
-            // would fork it (review D1) — as it ends the run of an attached session below.
+            // would fork it — as it ends the run of an attached session below.
             Runnable cancel = s().pendingAttachStop;
             setPendingAttach(null);
             cancel.run();
@@ -1252,7 +1283,7 @@ final class DebugCoordinator {
         nameSession(label);
         s().relaunch = HTTP_SCRIPT_ATTACH;
         Path dir = shim == null ? null : shim.getParent();
-        List<String> skip = new java.util.ArrayList<>(List.of("<node_internals>/**"));
+        List<String> skip = new ArrayList<>(List.of("<node_internals>/**"));
         if (shim != null) {
             skip.add(shim.toString());
         }
@@ -1278,7 +1309,7 @@ final class DebugCoordinator {
 
     /** Ends {@code session}'s before-launch service, if it has one (the session or the window is going). */
     private static void shutdownBeforeLaunch(DebugSession session) {
-        com.editora.run.RunService service = session.beforeLaunchService;
+        RunService service = session.beforeLaunchService;
         if (service != null) {
             service.shutdown();
         }
@@ -1313,7 +1344,7 @@ final class DebugCoordinator {
 
     /** As {@link #beforeLaunchConsole()}; not {@code fresh}: a later step of the same build, which keeps the output. */
     BeforeLaunchStep.Console beforeLaunchConsole(boolean fresh) {
-        s().announceStart = true; // a step's status would outlive it (review 2, A105)
+        s().announceStart = true; // a step's status would outlive it
         return new BeforeLaunchStep.Console() {
             @Override
             public void started(String commandLine) {
@@ -1354,7 +1385,7 @@ final class DebugCoordinator {
     /** Runs a debugged program in a Terminal tab (Settings → Debug → in the Terminal); set by the window. */
     private com.editora.dap.@Nullable ProgramTerminal programTerminal;
 
-    void setProgramTerminal(com.editora.dap.ProgramTerminal programTerminal) {
+    void setProgramTerminal(ProgramTerminal programTerminal) {
         this.programTerminal = programTerminal;
     }
 
@@ -1380,50 +1411,46 @@ final class DebugCoordinator {
                         scope.debugTool("javascript", s.getJsDebugPath()));
         // Delve: as configured, else `dlv` on the PATH (where `go install` puts it is on Editora's PATH).
         dap().configureExternal(
-                        com.editora.dap.DebugLanguages.GO,
+                        DebugLanguages.GO,
                         on && s.isGoDebugEnabled(),
                         scope.debugTool("go", s.getGoDebugPath()),
                         found -> applyGating());
         // CodeLLDB: as configured, else Editora's install, VS Code's extension, or the PATH.
         dap().configureExternal(
-                        com.editora.dap.DebugLanguages.RUST,
+                        DebugLanguages.RUST,
                         on && s.isRustDebugEnabled(),
                         scope.debugTool("rust", s.getRustDebugPath()),
                         found -> applyGating());
         // GDB's DAP mode: C and C++'s other debugger, and launch.json's gdb / cppdbg.
-        dap().configureExternal(
-                        com.editora.dap.DebugLanguages.GDB,
-                        on,
-                        scope.debugTool("gdb", s.getGdbPath()),
-                        found -> applyGating());
+        dap().configureExternal(DebugLanguages.GDB, on, scope.debugTool("gdb", s.getGdbPath()), found -> applyGating());
         launchJson.loadCustomAdapters(on);
         // netcoredbg: as configured, else Editora's install, a VS Code extension's, or the PATH.
         dap().configureExternal(
-                        com.editora.dap.DebugLanguages.CSHARP,
+                        DebugLanguages.CSHARP,
                         on && s.isCsharpDebugEnabled(),
                         scope.debugTool("csharp", s.getCsharpDebugPath()),
                         found -> applyGating());
         // rdbg: as configured, else on the PATH or where `gem install --user-install` put it.
         dap().configureExternal(
-                        com.editora.dap.DebugLanguages.RUBY,
+                        DebugLanguages.RUBY,
                         on && s.isRubyDebugEnabled(),
                         scope.debugTool("ruby", s.getRubyDebugPath()),
                         found -> applyGating());
         // vscode-php-debug: as configured, else Editora's install or VS Code's extension.
         dap().configureExternal(
-                        com.editora.dap.DebugLanguages.PHP,
+                        DebugLanguages.PHP,
                         on && s.isPhpDebugEnabled(),
                         scope.debugTool("php", s.getPhpDebugPath()),
                         found -> applyGating());
         // vscode-bash-debug: as configured, else Editora's install or VS Code's extension.
         dap().configureExternal(
-                        com.editora.dap.DebugLanguages.BASH,
+                        DebugLanguages.BASH,
                         on && s.isBashDebugEnabled(),
                         scope.debugTool("bash", s.getBashDebugPath()),
                         found -> applyGating());
         // local-lua-debugger: as configured, else Editora's install or VS Code's extension.
         dap().configureExternal(
-                        com.editora.dap.DebugLanguages.LUA,
+                        DebugLanguages.LUA,
                         on && s.isLuaDebugEnabled(),
                         scope.debugTool("lua", s.getLuaDebugPath()),
                         found -> applyGating());
@@ -1433,7 +1460,7 @@ final class DebugCoordinator {
         browser.configure(on, s, scope, this::applyGating); // vscode-firefox-debug, for Firefox
         // C and C++: the same CodeLLDB as Rust's.
         dap().configureExternal(
-                        com.editora.dap.DebugLanguages.CPP,
+                        DebugLanguages.CPP,
                         on && s.isCppDebugEnabled(),
                         scope.debugTool("rust", s.getRustDebugPath()),
                         found -> applyGating());
@@ -1441,18 +1468,18 @@ final class DebugCoordinator {
         forEachPanel(panel -> panel.history().setCapacity(historyStops)); // fewer forgets the oldest now
         dap().setProgramConsole(s.isDebugProgramConsole()); // takes effect at the next launch
         dap().setPythonSubprocesses(s.isDebugPythonSubprocesses()); // shared by every session, from its next launch
-        dap().setPythonTemplates(com.editora.dap.PythonTemplates.Mode.of(s.getDebugPythonTemplates()));
+        dap().setPythonTemplates(PythonTemplates.Mode.of(s.getDebugPythonTemplates()));
         dap().setEvaluationTimeLimit(s.getDebugEvaluationTimeLimit()); // told to each debugger as its session starts
         goroutines().apply(); // Go: which goroutines Delve lists, a running session's at once
         dap().setNodePath(s.getNodePath()); // the Node.js a JavaScript session runs on (and js-debug)
         dap().setProgramTerminal(s.isDebugProgramConsole() && s.isDebugProgramInTerminal() ? programTerminal : null);
-        dap().setJavaDebugSettings(new com.editora.dap.JavaDebugSettings(
+        dap().setJavaDebugSettings(new JavaDebugSettings(
                 s.isDebugStepFilters(),
                 s.isDebugShowStatics(),
-                com.editora.dap.JavaDebugSettings.parseExceptionTypes(s.getDebugExceptionTypes()),
+                JavaDebugSettings.parseExceptionTypes(s.getDebugExceptionTypes()),
                 s.isDebugShowToString(),
                 s.isDebugSuspendAllThreads()));
-        List<com.editora.dap.StepFilter> skips = s.getDebugStepFilterList();
+        List<StepFilter> skips = s.getDebugStepFilterList();
         forEachSession(() -> dap().setStepFilters(skips)); // Don't step into: a live Java session is told at once
         List<String> bundles = on ? dap().bundlePaths() : List.of();
         boolean changed = !bundles.equals(appliedDebugBundles);
@@ -1520,7 +1547,7 @@ final class DebugCoordinator {
         if (b == null || !DapServerRegistry.isDebuggable(b.getLanguage())) {
             return false;
         }
-        if (host.isLocalBuffer(b) && (b.getPath() == null || com.editora.process.ExecTargets.runsHere(b.getPath()))) {
+        if (host.isLocalBuffer(b) && (b.getPath() == null || ExecTargets.runsHere(b.getPath()))) {
             return true;
         }
         // A file whose tools run elsewhere (a remote host, a container, WSL) is debugged there, while that may
@@ -1640,7 +1667,7 @@ final class DebugCoordinator {
         if (waiting.isEmpty()) {
             return;
         }
-        Set<EditorBuffer> tabs = new java.util.LinkedHashSet<>();
+        Set<EditorBuffer> tabs = new LinkedHashSet<>();
         Map<String, List<Breakpoint>> closed = new LinkedHashMap<>();
         for (BreakpointsPicker.Entry e : waiting) {
             if (e.buffer() != null) {
@@ -1701,7 +1728,7 @@ final class DebugCoordinator {
         }
         Map<Integer, DapModels.BreakpointStatus> known = s().breakpointStatus.getOrDefault(file, Map.of());
         Map<Integer, EvaluationFailure> failures = s().evaluationFailures.get(file);
-        Map<Integer, BreakpointManager.Live> live = new java.util.HashMap<>();
+        Map<Integer, BreakpointManager.Live> live = new HashMap<>();
         String pending = tr(DebugFeedback.pendingKey(known.values(), buffer.getLanguage()));
         LaunchedLines.Mapping map = lineMap(buffer);
         Set<String> ids = null;
@@ -1751,7 +1778,7 @@ final class DebugCoordinator {
             return; // statuses name launched lines: placed once the mapping of the text now is known
         }
         Map<Integer, DapModels.BreakpointStatus> known =
-                s().breakpointStatus.computeIfAbsent(file, f -> new java.util.HashMap<>());
+                s().breakpointStatus.computeIfAbsent(file, f -> new HashMap<>());
         if (whole) {
             known.clear();
         }
@@ -1822,7 +1849,7 @@ final class DebugCoordinator {
                         : DebugFeedback.noticeNames(message, bp.logMessage()) ? bp.logMessage() : null;
                 if (bp.enabled() && expression != null) {
                     s().evaluationFailures
-                            .computeIfAbsent(b.getPath(), f -> new java.util.HashMap<>())
+                            .computeIfAbsent(b.getPath(), f -> new HashMap<>())
                             .put(bp.line(), new EvaluationFailure(expression, message));
                     flagged = true;
                 }
@@ -1863,7 +1890,7 @@ final class DebugCoordinator {
             return;
         }
         Path from = oldPath; // whether it is gone is asked off the FX thread (PERF-01, Pauta 6.2.0)
-        com.editora.perf.OffFx.then("debug-path-moved", () -> from == null || !Files.exists(from), a -> {
+        OffFx.then("debug-path-moved", () -> from == null || !Files.exists(from), a -> {
             boolean known = a.ok(); // a remote file whose connection is gone: nothing can be asked about it
             pathMoved(buffer, known ? from : null, newPath, known && Boolean.TRUE.equals(a.value()));
         });
@@ -1956,7 +1983,7 @@ final class DebugCoordinator {
      * The breakpoint lines each buffer last saw in the store for its file (when it loaded or wrote them):
      * what {@link MarkMerge} needs to tell "this buffer removed it" from "another window set it".
      */
-    private final Map<EditorBuffer, Set<Integer>> seenInStore = new java.util.WeakHashMap<>();
+    private final Map<EditorBuffer, Set<Integer>> seenInStore = new WeakHashMap<>();
 
     /**
      * Another window rewrote {@code fileKey}'s breakpoints ({@code null}: several files) in {@code bucket}.
@@ -2106,7 +2133,7 @@ final class DebugCoordinator {
         if (frames == null || s().launchedLines.isEmpty()) {
             return true;
         }
-        Set<Path> asked = new HashSet<>(); // each file once: a recursion is one file many times (perf review D3)
+        Set<Path> asked = new HashSet<>(); // each file once: a recursion is one file many times
         for (DapModels.StackFrameInfo f : frames) {
             if (f.file() != null && asked.add(f.file()) && !linesKnown(ops.bufferForPath(f.file()), again)) {
                 return false;
@@ -2163,7 +2190,7 @@ final class DebugCoordinator {
             return frames;
         }
         List<DapModels.StackFrameInfo> out = new ArrayList<>(frames.size());
-        Map<Path, LaunchedLines.Mapping> maps = new HashMap<>(); // each file's tab looked up once (perf review D3)
+        Map<Path, LaunchedLines.Mapping> maps = new HashMap<>(); // each file's tab looked up once
         for (DapModels.StackFrameInfo f : frames) {
             if (f.file() == null) {
                 out.add(f);
@@ -2303,7 +2330,7 @@ final class DebugCoordinator {
                         && (session.suspendHeld || session.uiState != DapManager.State.SUSPENDED)) {
                     // A new stop: shown once onStopped knows it is one the user sees (showSuspended). Filters, token
                     // logpoints, exception checks and a dump's pause decide quietly, and the window does not go
-                    // Suspended and back for each of them (perf review 2026-11-23, D4).
+                    // Suspended and back for each of them.
                     session.suspendHeld = true;
                     return;
                 }
@@ -2394,7 +2421,7 @@ final class DebugCoordinator {
                 } else if ((state == DapManager.State.RUNNING || state == DapManager.State.SUSPENDED)
                         && !s().sessionAnnounced) {
                     // Once per session: replaces "Running the before-launch step…" or "Attaching the debugger on
-                    // port …", which stood in the status bar while the program sat paused (review 2, A105).
+                    // port …", which stood in the status bar while the program sat paused.
                     s().sessionAnnounced = true;
                     host.setStatus(
                             s().sessionLabel.isEmpty()
@@ -2456,8 +2483,8 @@ final class DebugCoordinator {
                 debugLoading(starting);
                 updateDebugAvailability(); // keep the window available during a session; hide it once it ends
                 if (starting || state == DapManager.State.SUSPENDED) {
-                    // A stop shows the window again if it was closed meanwhile (review C5) — without focus: the
-                    // editor keeps it, and in the panel plain letters are debugger commands (review C2).
+                    // A stop shows the window again if it was closed meanwhile — without focus: the
+                    // editor keeps it, and in the panel plain letters are debugger commands.
                     ops.openToolWindow();
                 }
                 if (state == DapManager.State.INACTIVE) {
@@ -2532,7 +2559,7 @@ final class DebugCoordinator {
                 showSuspended();
                 panel().setStopReason(reason);
                 panel().setStoppedThread(threadId); // Debug History keys this stop's frames by it
-                // The frame that threw: its line is drawn red while it is the one shown (review C13).
+                // The frame that threw: its line is drawn red while it is the one shown.
                 // A core dump's crash is shown where the program's own code was, below the runtime's frames that
                 // raised the signal (Go's runtime.raise, libc's abort).
                 List<Path> ownCode = dap().isPostMortem() ? ownCodeRoots() : List.of();
@@ -2568,7 +2595,7 @@ final class DebugCoordinator {
                 instructionBreakpoints.stopped(reason, frames);
                 dap().stopShown(); // a Run to Cursor ends at a stop the user sees
                 if (shown > 0) {
-                    // A JDK or library frame jdtls can show is "library code", not "no source" (review 2, B107).
+                    // A JDK or library frame jdtls can show is "library code", not "no source".
                     host.setStatus(tr(
                             frames.get(0).sourceUri() != null
                                     ? "status.debug.stoppedInLibrary"
@@ -2593,20 +2620,19 @@ final class DebugCoordinator {
             public void onProgramExit(int code) {
                 panel().appendNotice(tr("run.exited", code));
                 panel().setExitCode(code);
-                // What the status bar says now: an earlier "Stopped on <exception>" no longer holds (review C19).
+                // What the status bar says now: an earlier "Stopped on <exception>" no longer holds.
                 host.setStatus(tr("run.exited", code));
             }
 
             @Override
-            public void onChildSession(java.util.Map<String, Object> configuration) {
+            public void onChildSession(Map<String, Object> configuration) {
                 openChildSession(configuration);
             }
 
             @Override
-            public void onDebuggeeRuntime(
-                    List<String> runtime, @Nullable Path where, java.util.Map<String, String> env) {
+            public void onDebuggeeRuntime(List<String> runtime, @Nullable Path where, Map<String, String> env) {
                 long generation = s().runtimeGeneration;
-                com.editora.run.RuntimeProbe.probe(runtime, where, env, version -> {
+                RuntimeProbe.probe(runtime, where, env, version -> {
                     if (generation == s().runtimeGeneration && s().panel != null) {
                         panel().setRuntime(version);
                     }
@@ -2615,13 +2641,12 @@ final class DebugCoordinator {
 
             @Override
             public void onError(@Nullable String message) {
-                if (message != null && com.editora.dap.DapErrors.multiLine(message)) {
+                if (message != null && DapErrors.multiLine(message)) {
                     // A compiler's or adapter's report does not fit the one-line status bar: the whole of it
                     // goes to the Debug console, the status bar names its first line and says where the rest is.
                     panel().appendOutput(message.endsWith("\n") ? message : message + "\n", "stderr");
-                    host.setStatus(tr(
-                            "status.debug.error",
-                            tr("debug.error.detailsInConsole", com.editora.dap.DapErrors.firstLine(message))));
+                    host.setStatus(
+                            tr("status.debug.error", tr("debug.error.detailsInConsole", DapErrors.firstLine(message))));
                     return;
                 }
                 host.setStatus(tr("status.debug.error", message));
@@ -2707,7 +2732,7 @@ final class DebugCoordinator {
             }
 
             @Override
-            public List<javafx.scene.control.MenuItem> stackMenuItems(
+            public List<MenuItem> stackMenuItems(
                     DapModels.StackFrameInfo frame, List<DapModels.StackFrameInfo> frames) {
                 return javaCode.stackMenuItems(frame, frames);
             }
@@ -2748,7 +2773,7 @@ final class DebugCoordinator {
             }
 
             @Override
-            public void moreFrames(int loaded, java.util.function.Consumer<DapModels.StackPage> cb) {
+            public void moreFrames(int loaded, Consumer<DapModels.StackPage> cb) {
                 DebugSession session = s();
                 dap().moreFrames(
                                 dap().currentThreadId(),
@@ -2865,7 +2890,7 @@ final class DebugCoordinator {
             }
 
             @Override
-            public void evaluate(String expr, int frameId, Consumer<com.editora.dap.ConsoleEvaluation> cb) {
+            public void evaluate(String expr, int frameId, Consumer<ConsoleEvaluation> cb) {
                 dap().evaluate(expr, frameId, "repl", cb);
             }
 
@@ -3001,7 +3026,7 @@ final class DebugCoordinator {
             }
 
             @Override
-            public java.util.Map<String, com.editora.dap.NumberViews.Radix> valueFormats() {
+            public Map<String, NumberViews.Radix> valueFormats() {
                 return valueFormats; // Show Value As: the window's, every session's
             }
 
@@ -3071,8 +3096,7 @@ final class DebugCoordinator {
             }
 
             @Override
-            public void pickValueHistory(
-                    String title, List<DebugHistory.Seen> seen, java.util.function.IntConsumer go) {
+            public void pickValueHistory(String title, List<DebugHistory.Seen> seen, IntConsumer go) {
                 DebugCoordinator.this.pickValueHistory(title, seen, go);
             }
 
@@ -3108,7 +3132,7 @@ final class DebugCoordinator {
                 if (values.size() == MAX_INLINE_VALUES) {
                     break;
                 }
-                values.put(v.name(), DebugValues.display(v.value())); // a function: its first line (review D9)
+                values.put(v.name(), DebugValues.display(v.value())); // a function: its first line
             }
             if (s().panel != null && s().panel.viewing() != null) {
                 return; // an earlier stop is shown: its own values are painted
@@ -3191,19 +3215,19 @@ final class DebugCoordinator {
     }
 
     /** Show Value History: a value's stops, newest first; a pick goes back to that stop. */
-    private void pickValueHistory(String title, List<DebugHistory.Seen> seen, java.util.function.IntConsumer go) {
+    private void pickValueHistory(String title, List<DebugHistory.Seen> seen, IntConsumer go) {
         if (seen.isEmpty()) {
             host.setStatus(tr("status.debug.noValueHistory"));
             return;
         }
-        List<DebugHistory.Seen> newestFirst = new java.util.ArrayList<>(seen);
-        java.util.Collections.reverse(newestFirst);
+        List<DebugHistory.Seen> newestFirst = new ArrayList<>(seen);
+        Collections.reverse(newestFirst);
         QuickOpen<DebugHistory.Seen> picker = new QuickOpen<>(
                 title,
                 tr("debugpanel.history.valueHistoryPrompt"),
                 () -> newestFirst,
                 v -> tr("debugpanel.history.seen", v.stop(), DebugValues.display(v.value())),
-                v -> v.time().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"))
+                v -> v.time().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
                         + (v.changed() ? " · " + tr("debugpanel.history.changed") : ""),
                 v -> {
                     if (v != null) {
@@ -3237,14 +3261,14 @@ final class DebugCoordinator {
             host.setStatus(tr("status.debug.noHistory"));
             return;
         }
-        List<DebugHistory.Stop> newestFirst = new java.util.ArrayList<>(stops);
-        java.util.Collections.reverse(newestFirst);
+        List<DebugHistory.Stop> newestFirst = new ArrayList<>(stops);
+        Collections.reverse(newestFirst);
         QuickOpen<DebugHistory.Stop> picker = new QuickOpen<>(
                 tr("debugpanel.history.title"),
                 tr("debugpanel.history.prompt"),
                 () -> newestFirst,
                 DebugPanelText::historyEntry,
-                st -> st.time.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")),
+                st -> st.time.format(DateTimeFormatter.ofPattern("HH:mm:ss")),
                 st -> {
                     if (st != null && s().panel != null) {
                         ops.openToolWindow();
@@ -3348,7 +3372,7 @@ final class DebugCoordinator {
         DebugSession session = s();
         int serial = session.stopSerial;
         session.quietStop = serial; // not shown while it is decided
-        com.editora.config.StopFilters f = lb.filters();
+        StopFilters f = lb.filters();
         Consumer<Boolean> decide = passed -> later(() -> inSession(session, () -> {
             if (serial != session.stopSerial || session.dap.state() != DapManager.State.SUSPENDED) {
                 return; // the user acted first, or it stopped again
@@ -3405,7 +3429,7 @@ final class DebugCoordinator {
      * {@code which} accepts, or null.
      */
     DapModels.@Nullable LineBreakpoint sentBreakpointAt(
-            Path file, int line, java.util.function.Predicate<DapModels.LineBreakpoint> which) {
+            Path file, int line, Predicate<DapModels.LineBreakpoint> which) {
         String wanted = key(file);
         List<DapModels.FileBreakpoints> sent =
                 new ArrayList<>(s().sentBreakpoints.values());
@@ -3523,7 +3547,7 @@ final class DebugCoordinator {
             return false;
         }
         try {
-            return ops.bufferForPath(frame.file()) != null || com.editora.dap.FrameFiles.isFile(frame.file());
+            return ops.bufferForPath(frame.file()) != null || FrameFiles.isFile(frame.file());
         } catch (RuntimeException e) {
             return false;
         }
@@ -3610,9 +3634,9 @@ final class DebugCoordinator {
                                 if (!shown()) {
                                     return;
                                 }
-                                Map<Integer, DapModels.BreakpointStatus> byLine = new java.util.HashMap<>();
+                                Map<Integer, DapModels.BreakpointStatus> byLine = new HashMap<>();
                                 statuses.forEach(st -> byLine.put(st.line(), st));
-                                Map<Integer, BreakpointManager.Live> live = new java.util.HashMap<>();
+                                Map<Integer, BreakpointManager.Live> live = new HashMap<>();
                                 String pending = tr(DebugFeedback.pendingKey(byLine.values(), doc.getLanguage()));
                                 for (Breakpoint bp : mgr.documentSnapshot()) {
                                     live.put(
@@ -3680,11 +3704,10 @@ final class DebugCoordinator {
     // --- launch.json and the user's own adapters (the rest in LaunchJsonSessions) ---------------------
 
     /** Show Value As: the radix chosen for each value, by language and expression, while the window is open. */
-    private final java.util.Map<String, com.editora.dap.NumberViews.Radix> valueFormats = new java.util.HashMap<>();
+    private final Map<String, NumberViews.Radix> valueFormats = new HashMap<>();
 
     /** Starts {@code request} on external adapter {@code profile}, anchored at {@code anchor}; Restart repeats it. */
-    void startExternalSession(
-            Path anchor, com.editora.dap.DebugLanguage profile, java.util.Map<String, Object> request, String label) {
+    void startExternalSession(Path anchor, DebugLanguage profile, Map<String, Object> request, String label) {
         ops.openToolWindow();
         nameSession(label);
         Runnable start = () -> withClosedBreakpoints(() -> dap().startExternal(anchor, profile, request));
@@ -3693,7 +3716,7 @@ final class DebugCoordinator {
     }
 
     /** A project's launch.json, read: where it is, the folder it is for, what it holds. */
-    record LaunchFile(Path path, Path workspace, com.editora.dap.LaunchJson.File parsed) {}
+    record LaunchFile(Path path, Path workspace, LaunchJson.File parsed) {}
 
     /**
      * The session a launch asked for now goes into: the one being handled when it is free, else a new one beside it,
@@ -3732,9 +3755,8 @@ final class DebugCoordinator {
      * in (null: where Debug File runs it), and whether a before-launch step of its own has already written to the
      * Debug console, which the build's output then follows instead of replacing.
      */
-    record LaunchExtras(
-            java.util.Map<String, String> env, @Nullable Path cwd, boolean afterStep, boolean config) {
-        static final LaunchExtras NONE = new LaunchExtras(java.util.Map.of(), null, false, false);
+    record LaunchExtras(Map<String, String> env, @Nullable Path cwd, boolean afterStep, boolean config) {
+        static final LaunchExtras NONE = new LaunchExtras(Map.of(), null, false, false);
     }
 
     /** How long Cargo has to list what it just built. */
@@ -3853,7 +3875,7 @@ final class DebugCoordinator {
         javaLaunch.debugConfig(cfg);
     }
 
-    private void debugKotlinProgram(Path source, @Nullable Path cwd, String java, java.util.Map<String, String> env) {
+    private void debugKotlinProgram(Path source, @Nullable Path cwd, String java, Map<String, String> env) {
         javaLaunch.debugKotlinProgram(source, cwd, java, env);
     }
 
@@ -3870,7 +3892,7 @@ final class DebugCoordinator {
      * trust as it would before its own build ({@link Ops#buildExecutable}), as Run does
      * ({@code RunCoordinator.trusted}). True when there is no gate. Declining starts nothing; the gate said why.
      */
-    boolean trusted(com.editora.run.RunTrust.@Nullable Gate gate) {
+    boolean trusted(RunTrust.@Nullable Gate gate) {
         return gate == null || ops.buildExecutable(gate.tool(), gate.root()) != null;
     }
 
@@ -3880,7 +3902,7 @@ final class DebugCoordinator {
      * of these, and every other reason too.
      */
     String unavailableMessage(@Nullable String language, @Nullable Path file) {
-        boolean local = file == null || com.editora.process.ExecTargets.runsHere(file);
+        boolean local = file == null || ExecTargets.runsHere(file);
         if (!local || !debugSupportEnabled()) {
             return tr("status.debug.unavailable");
         }
@@ -3902,7 +3924,7 @@ final class DebugCoordinator {
     }
 
     /**
-     * Which piece of Java debugging is missing, as the user can act on it (review A7): it runs through the Java
+     * Which piece of Java debugging is missing, as the user can act on it: it runs through the Java
      * language server, so LSP being off, the Java server being off or not installed, and the java-debug plugin
      * missing each have their own message. "Check Settings → Debugging" covered them all, and that page shows
      * none of the first three.
@@ -3931,8 +3953,7 @@ final class DebugCoordinator {
         if (file == null || file.getFileName() == null) {
             return null;
         }
-        String language =
-                com.editora.text.LanguageRegistry.forFileName(file.getFileName().toString());
+        String language = LanguageRegistry.forFileName(file.getFileName().toString());
         DapServerRegistry.DapServerSpec spec = DapServerRegistry.specFor(language);
         return spec != null && spec.kind() == DapServerRegistry.Kind.JVM ? language : null;
     }
@@ -4154,7 +4175,7 @@ final class DebugCoordinator {
     /** A picker row: the filter's label, marked when it is on for {@code language}. */
     String exceptionRow(String language, DapModels.ExceptionFilterOption o) {
         return (dap().exceptionFiltersFor(language).contains(o.filter()) ? "✓ " : "    ")
-                + com.editora.dap.ExceptionFilterCatalog.displayLabel(o);
+                + ExceptionFilterCatalog.displayLabel(o);
     }
 
     /** Turns {@code language}'s exception filter {@code filter} on or off (the picker's choice), and says so. */
@@ -4212,9 +4233,7 @@ final class DebugCoordinator {
      */
     String exceptionToggleLanguage() {
         String language = exceptionLanguage();
-        return language == null || com.editora.dap.ExceptionFilterCatalog.caughtFilter(language) == null
-                ? "java"
-                : language;
+        return language == null || ExceptionFilterCatalog.caughtFilter(language) == null ? "java" : language;
     }
 
     /** Whether the Caught ({@code caught}) or Uncaught toggle is on for {@link #exceptionToggleLanguage()}. */
@@ -4222,8 +4241,8 @@ final class DebugCoordinator {
         restoreExceptionFilters();
         String language = exceptionToggleLanguage();
         String filter = caught
-                ? com.editora.dap.ExceptionFilterCatalog.caughtFilter(language)
-                : com.editora.dap.ExceptionFilterCatalog.uncaughtFilter(language);
+                ? ExceptionFilterCatalog.caughtFilter(language)
+                : ExceptionFilterCatalog.uncaughtFilter(language);
         return filter != null && dap().exceptionFiltersFor(language).contains(filter);
     }
 
@@ -4231,8 +4250,8 @@ final class DebugCoordinator {
     void toggleExceptionKind(boolean caught) {
         String language = exceptionToggleLanguage();
         String filter = caught
-                ? com.editora.dap.ExceptionFilterCatalog.caughtFilter(language)
-                : com.editora.dap.ExceptionFilterCatalog.uncaughtFilter(language);
+                ? ExceptionFilterCatalog.caughtFilter(language)
+                : ExceptionFilterCatalog.uncaughtFilter(language);
         toggleExceptionFilter(language, filter);
     }
 
@@ -4275,7 +4294,7 @@ final class DebugCoordinator {
                     .findFirst()
                     .orElse(f));
         }
-        // While muted, the choice is kept but stops nothing: it must not read as active (review 3, note on Mute).
+        // While muted, the choice is kept but stops nothing: it must not read as active (note on Mute).
         return tr(
                 breakpointsMuted ? "status.debug.exceptionFiltersMuted" : "status.debug.exceptionFilters",
                 debugAdapterLabel(language),
@@ -4362,8 +4381,8 @@ final class DebugCoordinator {
         buffer.setDebugValuePresenter(
                 valuePopups.valuePresenter); // an object's fields unfold in the popup (follow-up 6)
         // "Debug File" beside "Run File" in the editor's menu: Debug was only in the Run menu and the palette.
-        // Through F5's check: a live launch of another file is replaced only after asking (review 3, C202).
-        // Not while this very file is being debugged or built for it, as in editorMenuItems (review 2 C110): a
+        // Through F5's check: a live launch of another file is replaced only after asking.
+        // Not while this very file is being debugged or built for it, as in editorMenuItems: a
         // runnable file's Debug File sits here, and a classic Java program became runnable (single-file Run).
         buffer.setDebugFileHandler(
                 () -> debugFile(buffer),
@@ -4481,7 +4500,7 @@ final class DebugCoordinator {
 
     /** Shows the renderer form; a test answers it without a window. */
     interface RendererEditor {
-        java.util.Optional<TypeRenderer> edit(TypeRenderer initial, boolean isNew);
+        Optional<TypeRenderer> edit(TypeRenderer initial, boolean isNew);
     }
 
     /** The renderer form; null: the dialog (a test sets one that answers without a window). */
@@ -4567,7 +4586,7 @@ final class DebugCoordinator {
     }
 
     void addWatch() {
-        ops.openToolWindow(); // also while idle (review 2 C109): the watch is added where the user sees it
+        ops.openToolWindow(); // also while idle: the watch is added where the user sees it
         panel().addWatch();
     }
 

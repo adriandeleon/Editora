@@ -13,6 +13,7 @@ import javafx.scene.control.Label;
 import com.editora.command.CommandRegistry;
 import com.editora.config.ConfigManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.editorconfig.EditorConfigCharset;
 import com.editora.i18n.Messages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -216,7 +217,7 @@ class EncodingCommandsFxTest {
                     tr(
                             "status.encoding.unknown",
                             "sjis.txt",
-                            com.editora.editorconfig.EditorConfigCharset.displayName(standIn),
+                            EditorConfigCharset.displayName(standIn),
                             tr("command.buffer.reopenWithEncoding")),
                     echo(fx));
         }

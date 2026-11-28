@@ -3,6 +3,7 @@ package com.editora.container;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.process.PortRelays;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -78,17 +79,14 @@ class ContainerInfoTest {
 
     @Test
     void aPortIsReachedWithTheRelayTheContainerHas() {
-        assertEquals(List.of("nc", "127.0.0.1", "5005"), com.editora.process.PortRelays.argv("nc", "127.0.0.1", 5005));
-        List<String> bash = com.editora.process.PortRelays.argv("bash", "127.0.0.1", 5005);
+        assertEquals(List.of("nc", "127.0.0.1", "5005"), PortRelays.argv("nc", "127.0.0.1", 5005));
+        List<String> bash = PortRelays.argv("bash", "127.0.0.1", 5005);
         assertEquals(List.of("bash", "-c"), bash.subList(0, 2));
         assertEquals(List.of("127.0.0.1", "5005"), bash.subList(3, 5), "host and port are arguments, not text");
         // uutils' cat (Ubuntu 26.04's) holds what it reads from a socket until it closes: an adapter's replies never
         // came. dd writes each read as it comes, whichever coreutils the container has.
         assertTrue(bash.get(2).contains("dd bs=") && !bash.get(2).contains("cat "), bash.get(2));
-        assertEquals(
-                "python3",
-                com.editora.process.PortRelays.argv("python3", "localhost", 9229)
-                        .get(0));
-        assertEquals(null, com.editora.process.PortRelays.argv("", "127.0.0.1", 1), "none: the port cannot be reached");
+        assertEquals("python3", PortRelays.argv("python3", "localhost", 9229).get(0));
+        assertEquals(null, PortRelays.argv("", "127.0.0.1", 1), "none: the port cannot be reached");
     }
 }

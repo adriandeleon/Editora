@@ -11,12 +11,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import com.editora.Os;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.perf.BlockingSites;
+import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Editora's own copy of the HTML, CSS and JSON servers: {@code vscode-langservers-extracted}, pinned to {@link
  * InstallCatalog#WEB_LS_VERSION} and installed with {@code npm install --prefix} into {@link #DEST} under the config
- * dir (HTML review A2/A12), and the default command that finds it before PATH.
+ * dir, and the default command that finds it before PATH.
  *
  * <p>Why a private prefix: the package keeps VS Code's directory arithmetic but not its layout. The HTML server's
  * embedded JavaScript mode loads TypeScript's {@code lib.*.d.ts} from {@code <package>/../node_modules/typescript/lib}
@@ -89,8 +93,8 @@ public final class WebServerInstall {
         if (!serves(serverId)) {
             return raw;
         }
-        String normalized = String.join(" ", com.editora.lsp.LspServerRegistry.tokenize(raw));
-        String fallback = com.editora.lsp.LspServerRegistry.defaultCommandFor(serverId);
+        String normalized = String.join(" ", LspServerRegistry.tokenize(raw));
+        String fallback = LspServerRegistry.defaultCommandFor(serverId);
         if (!raw.isBlank() && !normalized.equals(fallback)) {
             return raw;
         }
@@ -180,15 +184,15 @@ public final class WebServerInstall {
     /**
      * Whether {@code argv} (a server's resolved launch command) runs a vscode-langservers-extracted that is not Editora's
      * own copy under {@code configDir} and lacks TypeScript's libraries: one Update, which installs Editora's copy,
-     * gives its {@code <script>} the DOM and standard library (HTML review 2 A108). False when the program is not
+     * gives its {@code <script>} the DOM and standard library. False when the program is not
      * found. File reads only.
      */
     public static boolean foreignCopyWithoutLibs(List<String> argv, @Nullable Path configDir) {
-        com.editora.perf.BlockingSites.enter("WebServerInstall.foreignCopyWithoutLibs");
+        BlockingSites.enter("WebServerInstall.foreignCopyWithoutLibs");
         if (argv == null || argv.isEmpty()) {
             return false;
         }
-        String exe = com.editora.process.ProcessRunner.resolveExecutable(argv).get(0);
+        String exe = ProcessRunner.resolveExecutable(argv).get(0);
         if (exe.indexOf('/') < 0 && exe.indexOf('\\') < 0) {
             return false; // not found on PATH
         }
@@ -261,6 +265,6 @@ public final class WebServerInstall {
     }
 
     private static boolean isWindows() {
-        return com.editora.Os.isWindows();
+        return Os.isWindows();
     }
 }

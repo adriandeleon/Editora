@@ -4,14 +4,21 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
+import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
+import javafx.collections.ObservableList;
+import javafx.css.PseudoClass;
 import javafx.geometry.Bounds;
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
@@ -20,6 +27,7 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
@@ -30,8 +38,11 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.text.Text;
 import javafx.scene.transform.Scale;
 
+import com.editora.command.KeyDispatcher;
 import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import org.jspecify.annotations.Nullable;
@@ -90,7 +101,7 @@ final class ProjectMapCardStructure implements CardAttachment {
     /** A lone top-level declaration with members was opened for the user (once, as the Map's column does). */
     private boolean autoExpanded;
     /** Measures labels in the rows' font, for the column's width. */
-    private final javafx.scene.text.Text measure = new javafx.scene.text.Text();
+    private final Text measure = new Text();
     /** Bumped when the card's colours change: every row takes its label's colours again. */
     private long styles;
 
@@ -133,15 +144,13 @@ final class ProjectMapCardStructure implements CardAttachment {
         column.getStyleClass().add("project-map-card-structure");
         column.getProperties().put("editora.ownsKeys", Boolean.TRUE);
         // The Structure command typed here goes back to the card's text, as typed in the card it came here.
-        column.getProperties()
-                .put(com.editora.command.KeyDispatcher.HANDLED_COMMANDS, (java.util.function.Predicate<String>)
-                        command -> {
-                            if (!ProjectMapPreview.STRUCTURE_COMMAND.equals(command)) {
-                                return false;
-                            }
-                            card.focusContent();
-                            return true;
-                        });
+        column.getProperties().put(KeyDispatcher.HANDLED_COMMANDS, (Predicate<String>) command -> {
+            if (!ProjectMapPreview.STRUCTURE_COMMAND.equals(command)) {
+                return false;
+            }
+            card.focusContent();
+            return true;
+        });
         column.setManaged(false);
         zoom.xProperty().bind(card.mapScaleProperty());
         zoom.yProperty().bind(card.mapScaleProperty());
@@ -186,7 +195,7 @@ final class ProjectMapCardStructure implements CardAttachment {
         // A row scrolled or expanded moves under its card's connector, which is drawn after the list's layout.
         tree.expandedItemCountProperty().addListener((obs, old, now) -> moved());
         tree.skinProperty().addListener((obs, old, skin) -> {
-            if (tree.lookup(".virtual-flow") instanceof javafx.scene.control.skin.VirtualFlow<?> flow) {
+            if (tree.lookup(".virtual-flow") instanceof VirtualFlow<?> flow) {
                 flow.positionProperty().addListener((o, was, now) -> moved());
             }
         });
@@ -196,7 +205,7 @@ final class ProjectMapCardStructure implements CardAttachment {
             onActivate.run();
         });
         // Reading the column by keyboard is use of its card as much as a press is: the card must not be the one
-        // evicted when a declaration opened from here needs room (review 3, C1).
+        // evicted when a declaration opened from here needs room.
         column.focusWithinProperty().addListener((obs, was, within) -> {
             if (within) {
                 onActivate.run();
@@ -216,7 +225,7 @@ final class ProjectMapCardStructure implements CardAttachment {
                 ProjectMapStructure.Node node = selectedNode();
                 if (node != null) {
                     // Enter opens the declaration's own card beside the column, as the Map's Structure column
-                    // does; Shift+Enter moves the card itself to it instead (review 3, E8; Map Structure previews).
+                    // does; Shift+Enter moves the card itself to it instead (Map Structure previews).
                     (event.isShiftDown() ? onReveal : onPreview).accept(node);
                     event.consume();
                 }
@@ -228,7 +237,7 @@ final class ProjectMapCardStructure implements CardAttachment {
             ContextMenu menu = node == null ? null : menuFor.apply(node);
             if (menu != null) {
                 // From the keyboard it opens under the selected row, scrolled into view first.
-                javafx.geometry.Point2D at = RowContextMenu.menuPoint(tree, event);
+                Point2D at = RowContextMenu.menuPoint(tree, event);
                 menu.show(tree, at.getX(), at.getY());
             }
             event.consume();
@@ -244,7 +253,7 @@ final class ProjectMapCardStructure implements CardAttachment {
     /**
      * The Structure window's Emacs moves, which the column owns as that window does ({@code editora.ownsKeys} leaves
      * them to it): Ctrl+N / Ctrl+P down and up, Ctrl+F opens a declaration or steps into it, Ctrl+B closes it or
-     * steps out (review 3, D7). The arrows are the list's own.
+     * steps out. The arrows are the list's own.
      */
     private void emacsKeys(KeyEvent event) {
         if (!event.isControlDown() || event.isAltDown() || event.isMetaDown() || event.isShiftDown()) {
@@ -309,7 +318,7 @@ final class ProjectMapCardStructure implements CardAttachment {
 
     /** The column's rows tie to their declaration cards from MapCards; the column itself draws no connector. */
     @Override
-    public void drawConnectors(javafx.scene.canvas.GraphicsContext g) {}
+    public void drawConnectors(GraphicsContext g) {}
 
     /**
      * The rows for {@code nodes}, the top level of {@code view} or a declaration's members: one per declaration, at
@@ -445,7 +454,7 @@ final class ProjectMapCardStructure implements CardAttachment {
             return;
         }
         movePending = true;
-        javafx.application.Platform.runLater(() -> {
+        Platform.runLater(() -> {
             movePending = false;
             if (shown) {
                 onMoved.run();
@@ -459,7 +468,7 @@ final class ProjectMapCardStructure implements CardAttachment {
     }
 
     /**
-     * Sticks the column on the card on {@code chosen} — its owner weighs the sides by what each covers (review 3, C9) —
+     * Sticks the column on the card on {@code chosen} — its owner weighs the sides by what each covers —
      * or, when null, on the side with room, {@code preferLeft} first.
      */
     void show(@Nullable Side chosen, boolean preferLeft) {
@@ -558,7 +567,7 @@ final class ProjectMapCardStructure implements CardAttachment {
      */
     private void sync(TreeItem<Row> parent, ProjectMapStructure.View view, List<ProjectMapStructure.Node> nodes) {
         List<Row> rows = rows(view, nodes);
-        javafx.collections.ObservableList<TreeItem<Row>> items = parent.getChildren();
+        ObservableList<TreeItem<Row>> items = parent.getChildren();
         boolean same = items.size() == rows.size();
         for (int i = 0; same && i < rows.size(); i++) {
             same = samePlace(items.get(i).getValue(), rows.get(i));
@@ -806,7 +815,7 @@ final class ProjectMapCardStructure implements CardAttachment {
         private final Label uses = new Label();
 
         private final HBox box = UiZoom.spacing(new HBox(name, uses, line), 5);
-        private final javafx.scene.shape.Rectangle nameClip = new javafx.scene.shape.Rectangle();
+        private final Rectangle nameClip = new Rectangle();
         private @Nullable String kind;
         private boolean hasKind;
         /** What the runs were built for: the row and the card's colours then. */
@@ -887,7 +896,7 @@ final class ProjectMapCardStructure implements CardAttachment {
             }
             setText(null);
             ProjectMapModel.Symbol symbol = node.symbol();
-            if (!hasKind || !java.util.Objects.equals(kind, symbol.kind())) {
+            if (!hasKind || !Objects.equals(kind, symbol.kind())) {
                 hasKind = true;
                 kind = symbol.kind();
                 Node icon = StructureIcons.forKind(kind);
@@ -899,9 +908,9 @@ final class ProjectMapCardStructure implements CardAttachment {
                 // from layout, after the CSS pass, and fresh runs would paint unstyled for a frame.
                 shownRow = item;
                 shownStyles = styles;
-                List<javafx.scene.text.Text> runs = new ArrayList<>();
+                List<Text> runs = new ArrayList<>();
                 for (StructureNode.SyntaxRun run : runsOf(symbol)) {
-                    javafx.scene.text.Text text = new javafx.scene.text.Text(run.text());
+                    Text text = new Text(run.text());
                     // `text` + the token classes are what syntax.css and every editor theme colour, as in an editor.
                     text.getStyleClass()
                             .addAll(
@@ -926,7 +935,7 @@ final class ProjectMapCardStructure implements CardAttachment {
         }
     }
 
-    private static final javafx.css.PseudoClass MESSAGE = javafx.css.PseudoClass.getPseudoClass("message");
+    private static final PseudoClass MESSAGE = PseudoClass.getPseudoClass("message");
     /** A declaration nothing uses (gap 11). */
-    private static final javafx.css.PseudoClass UNUSED = javafx.css.PseudoClass.getPseudoClass("unused");
+    private static final PseudoClass UNUSED = PseudoClass.getPseudoClass("unused");
 }

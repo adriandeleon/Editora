@@ -108,17 +108,17 @@ class TypstRendererTest {
      * broken render). Splitting on whitespace made argv [/Users/John, Smith/…]. Same fix as DiagramRenderer.
      */
     @Test
-    void aConfiguredPathContainingASpaceIsNotSplit(@TempDir java.nio.file.Path tmp) throws java.io.IOException {
-        java.nio.file.Path dir = java.nio.file.Files.createDirectories(tmp.resolve("John Smith"));
-        java.nio.file.Path exe = java.nio.file.Files.writeString(dir.resolve("typst"), "#!/bin/sh\n");
-        assertEquals(java.util.List.of(exe.toString()), TypstRenderer.command(exe.toString()));
+    void aConfiguredPathContainingASpaceIsNotSplit(@TempDir Path tmp) throws IOException {
+        Path dir = Files.createDirectories(tmp.resolve("John Smith"));
+        Path exe = Files.writeString(dir.resolve("typst"), "#!/bin/sh\n");
+        assertEquals(List.of(exe.toString()), TypstRenderer.command(exe.toString()));
     }
 
     @Test
     void aMultiTokenCommandStillTokenizes() {
-        assertEquals(java.util.List.of("npx", "-y", "typst-cli"), TypstRenderer.command("npx -y typst-cli"));
-        assertEquals(java.util.List.of("typst"), TypstRenderer.command(""), "blank falls back to the default");
-        assertEquals(java.util.List.of("typst"), TypstRenderer.command(null));
+        assertEquals(List.of("npx", "-y", "typst-cli"), TypstRenderer.command("npx -y typst-cli"));
+        assertEquals(List.of("typst"), TypstRenderer.command(""), "blank falls back to the default");
+        assertEquals(List.of("typst"), TypstRenderer.command(null));
     }
 
     /**
@@ -128,9 +128,9 @@ class TypstRendererTest {
      */
     @Test
     void detectRequiresSuccessForAMultiTokenWrapper() {
-        assertFalse(TypstRenderer.detect(java.util.List.of("sh", "-c", "exit 1")));
-        assertFalse(TypstRenderer.detect(java.util.List.of("npx", "typst-definitely-not-a-package")));
-        assertTrue(TypstRenderer.detect(java.util.List.of("sh", "-c", "exit 0")), "a wrapper that succeeds counts");
+        assertFalse(TypstRenderer.detect(List.of("sh", "-c", "exit 1")));
+        assertFalse(TypstRenderer.detect(List.of("npx", "typst-definitely-not-a-package")));
+        assertTrue(TypstRenderer.detect(List.of("sh", "-c", "exit 0")), "a wrapper that succeeds counts");
     }
 
     @Test

@@ -5,8 +5,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.stream.Stream;
 
 import javafx.scene.control.Alert;
@@ -15,6 +19,7 @@ import javafx.stage.Window;
 
 import com.editora.config.ConfigManager;
 import com.editora.config.Settings;
+import com.editora.config.Snapshots;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -55,7 +60,7 @@ final class SettingsResetFlow {
      * connection. They cannot be re-derived, and a reset of preferences is not a sign-out. Pure.
      */
     static boolean keptByReset(String key) {
-        return key.toLowerCase(java.util.Locale.ROOT).contains("apikey") || key.startsWith("sync");
+        return key.toLowerCase(Locale.ROOT).contains("apikey") || key.startsWith("sync");
     }
 
     /**
@@ -114,7 +119,7 @@ final class SettingsResetFlow {
                 backup -> { // without the copy there is no reset
                     // The reset works on JSON trees: made on a copy, on the config writer's thread (PERF-01, Pauta
                     // 6.2.0), and the result put into the live settings here, field by field.
-                    Settings copy = com.editora.config.Snapshots.copy(config.getSettings());
+                    Settings copy = Snapshots.copy(config.getSettings());
                     config.shared()
                             .afterWrites(
                                     () -> {
@@ -123,14 +128,11 @@ final class SettingsResetFlow {
                                     },
                                     (reset, failure) -> {
                                         if (reset == null) { // a bug, not the user's: nothing was reset
-                                            java.util.logging.Logger.getLogger(SettingsResetFlow.class.getName())
-                                                    .log(
-                                                            java.util.logging.Level.SEVERE,
-                                                            "Reset to defaults failed",
-                                                            failure);
+                                            Logger.getLogger(SettingsResetFlow.class.getName())
+                                                    .log(Level.SEVERE, "Reset to defaults failed", failure);
                                             return;
                                         }
-                                        com.editora.config.Snapshots.assignFields(reset, config.getSettings());
+                                        Snapshots.assignFields(reset, config.getSettings());
                                         commit.run();
                                         status.accept(tr(
                                                 "status.settings.reset",
@@ -193,8 +195,7 @@ final class SettingsResetFlow {
         try (Stream<Path> files = Files.list(settingsFile.getParent())) {
             return files.filter(p -> p.getFileName().toString().startsWith(prefix)
                             && p.getFileName().toString().endsWith(".bak"))
-                    .sorted(java.util.Comparator.comparing(
-                                    (Path p) -> p.getFileName().toString())
+                    .sorted(Comparator.comparing((Path p) -> p.getFileName().toString())
                             .reversed())
                     .toList();
         } catch (IOException e) {

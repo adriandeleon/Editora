@@ -1,37 +1,59 @@
 package com.editora.ui;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.ConnectException;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.net.http.HttpClient;
+import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ChangeListener;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TitledPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
+import javafx.stage.Window;
 
 import com.editora.build.BuildExecutable;
 import com.editora.build.BuildService;
@@ -41,7 +63,10 @@ import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.doctor.DoctorProbes;
+import com.editora.editor.EditorBuffer;
+import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
+import com.editora.io.AtomicFileWrite;
 import com.editora.lsp.JavaRuntimes;
 import com.editora.maven.ArchetypeCatalog;
 import com.editora.maven.ArchetypeCatalogCache;
@@ -49,13 +74,18 @@ import com.editora.maven.ArchetypeCatalogParser;
 import com.editora.maven.ArchetypeDescriptor;
 import com.editora.maven.ArchetypeGenerate;
 import com.editora.maven.CentralVersions;
+import com.editora.maven.GeneratedProject;
 import com.editora.maven.MavenArchetype;
 import com.editora.maven.MavenCoordinates;
 import com.editora.maven.MavenProjectExtras;
 import com.editora.maven.MavenProjectSpec;
 import com.editora.maven.PomEdits;
 import com.editora.maven.PomUpgrades;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
 import com.editora.plugin.PluginRegistry;
+import com.editora.process.ProcessRunner;
+import com.editora.run.JdkToolchain;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -119,7 +149,7 @@ final class MavenProjectCoordinator {
          *     window is seeded with a ready-to-run configuration named after the project, and opens on the
          *     class that will run (jdtls needs it open to resolve a classpath)
          */
-        void openProject(Path root, String name, com.editora.maven.GeneratedProject.@Nullable MainClass main);
+        void openProject(Path root, String name, GeneratedProject.@Nullable MainClass main);
 
         /**
          * Whether {@link #openProject} opens the project in a window of its own. When it does, the generated
@@ -160,7 +190,7 @@ final class MavenProjectCoordinator {
          * rewritten, and tells {@code completion} whether that copy is durable (also true when Local History is
          * off and nothing needs keeping). Update Versions writes a closed {@code pom.xml} only after a true.
          */
-        default void recordBeforeReplace(Path file, String text, java.util.function.Consumer<Boolean> completion) {
+        default void recordBeforeReplace(Path file, String text, Consumer<Boolean> completion) {
             completion.accept(true);
         }
 
@@ -200,7 +230,7 @@ final class MavenProjectCoordinator {
      * window, since the trust is in the archetype, not the window. Not persisted: the trust store keys
      * folders, and a durable "trusted archetypes" list is a store field of its own (see the pass notes).
      */
-    private static final java.util.Set<String> SESSION_TRUSTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<String> SESSION_TRUSTED = ConcurrentHashMap.newKeySet();
 
     MavenProjectCoordinator(CoordinatorHost host, Ops ops, BuildOutput output) {
         this.host = host;
@@ -216,8 +246,7 @@ final class MavenProjectCoordinator {
         registry.register(Command.of("maven.newProjectHere", this::newProjectHere));
         registry.register(Command.of("maven.updateVersions", () -> {
             // A pom's Maven submenu tags its row with this: where the keyboard is on one, the row runs, for that pom.
-            if (!FocusCommands.runWhereFocused(
-                    "maven.updateVersions", host::setStatus, javafx.stage.Window.getWindows())) {
+            if (!FocusCommands.runWhereFocused("maven.updateVersions", host::setStatus, Window.getWindows())) {
                 updateVersions();
             }
         }));
@@ -229,8 +258,7 @@ final class MavenProjectCoordinator {
      * set the Maven JDK precisely because their default was unsuitable got the unsuitable one here.
      */
     Map<String, String> mavenEnvironment() {
-        return com.editora.run.JdkToolchain.environment(
-                host.projectScope().jdkHome(host.settings()), com.editora.process.ProcessRunner.augmentedPath());
+        return JdkToolchain.environment(host.projectScope().jdkHome(host.settings()), ProcessRunner.augmentedPath());
     }
 
     // --- Update Versions ---------------------------------------------------------------------------
@@ -247,10 +275,9 @@ final class MavenProjectCoordinator {
     void updateVersions() {
         // The walk up to the pom stats a folder per level: off the FX thread (PERF-01, Pauta 6.2.0).
         Path from = ops.defaultParentDir();
-        com.editora.perf.OffFx.then(
-                "MavenProjectCoordinator.nearestPom", () -> Optional.ofNullable(nearestPom(from)), found -> {
-                    updateVersions(found.or(Optional.empty()).orElse(null));
-                });
+        OffFx.then("MavenProjectCoordinator.nearestPom", () -> Optional.ofNullable(nearestPom(from)), found -> {
+            updateVersions(found.or(Optional.empty()).orElse(null));
+        });
     }
 
     /** The check in flight, so a second invocation cancels it rather than queueing behind it. */
@@ -303,12 +330,12 @@ final class MavenProjectCoordinator {
         }
         // The pom is read (when it is not open), parsed, and its parent looked for off the FX thread (PERF-01,
         // Pauta 6.2.0). A second press meanwhile cancels, as it does during the lookups.
-        com.editora.editor.EditorBuffer open = ops.openBuffer(pomFile);
+        EditorBuffer open = ops.openBuffer(pomFile);
         String openText = open == null ? null : open.getContent();
         VersionCheck check = new VersionCheck(() -> {});
         runningCheck = check;
         fetchExecutor().execute(() -> {
-            com.editora.perf.BlockingSites.enter("Maven update versions plan");
+            BlockingSites.enter("Maven update versions plan");
             String pom = openText != null ? openText : read(pomFile);
             PomUpgrades.Plan plan = PomUpgrades.plan(pom == null ? "" : pom);
             Path parentPom = plan.hasLookups() ? null : parentPomOnDisk(pomFile, pom);
@@ -520,7 +547,7 @@ final class MavenProjectCoordinator {
         if (overlay == null) {
             return;
         }
-        javafx.beans.value.ChangeListener<Boolean>[] listener = new javafx.beans.value.ChangeListener[1];
+        ChangeListener<Boolean>[] listener = new ChangeListener[1];
         listener[0] = (obs, was, now) -> {
             if (!now) {
                 overlay.showingProperty().removeListener(listener[0]);
@@ -556,8 +583,8 @@ final class MavenProjectCoordinator {
         applyEdit(pomFile, pom -> PomUpgrades.apply(pom, rows), rows == null ? 0 : rows.size());
     }
 
-    private void applyEdit(Path pomFile, java.util.function.UnaryOperator<String> edit, int count) {
-        com.editora.editor.EditorBuffer open = ops.openBuffer(pomFile);
+    private void applyEdit(Path pomFile, UnaryOperator<String> edit, int count) {
+        EditorBuffer open = ops.openBuffer(pomFile);
         if (open == null) {
             updateClosedPom(pomFile, edit, count);
             return;
@@ -603,8 +630,8 @@ final class MavenProjectCoordinator {
      * old versions may be in no commit — and only once that copy is durable is the file replaced, atomically and
      * only if it still holds the bytes the update was computed from.
      */
-    private void updateClosedPom(Path pomFile, java.util.function.UnaryOperator<String> edit, int count) {
-        com.editora.perf.OffFx.then(
+    private void updateClosedPom(Path pomFile, UnaryOperator<String> edit, int count) {
+        OffFx.then(
                 "maven-update-versions-read",
                 () -> {
                     String pom = read(pomFile);
@@ -627,7 +654,7 @@ final class MavenProjectCoordinator {
                     ops.recordBeforeReplace(
                             pomFile,
                             before,
-                            kept -> com.editora.perf.OffFx.onFx(() -> {
+                            kept -> OffFx.onFx(() -> {
                                 if (!Boolean.TRUE.equals(kept)) {
                                     host.setError(tr("status.mavenVersions.historyFailed"));
                                     return;
@@ -638,9 +665,9 @@ final class MavenProjectCoordinator {
     }
 
     private void writeClosedPom(Path pomFile, String before, String after, int count) {
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "maven-update-versions-write",
-                () -> com.editora.io.AtomicFileWrite.replaceIfUnchanged(
+                () -> AtomicFileWrite.replaceIfUnchanged(
                                 pomFile,
                                 before.getBytes(StandardCharsets.UTF_8),
                                 after.getBytes(StandardCharsets.UTF_8),
@@ -696,22 +723,22 @@ final class MavenProjectCoordinator {
         if (found != null && found.isEmpty()) {
             return null; // no Maven project here — the New Maven Project entry lives elsewhere
         }
-        javafx.scene.control.Menu menu = new javafx.scene.control.Menu(tr("menu.maven"), Icons.maven());
+        Menu menu = new Menu(tr("menu.maven"), Icons.maven());
         menu.getItems()
                 .addAll(
-                        com.editora.editor.MenuChords.tag(
+                        MenuChords.tag(
                                 item(
                                         "command.maven.updateVersions",
                                         Icons.refresh(),
                                         () -> withPom(context, found, this::updateVersions)),
                                 "maven.updateVersions"),
-                        com.editora.editor.MenuChords.tag(
+                        MenuChords.tag(
                                 item(
                                         "command.maven.showActions",
                                         Icons.run(),
                                         () -> withPom(context, found, pom -> ops.showActionsAt(pom.getParent()))),
                                 "maven.showActions"),
-                        com.editora.editor.MenuChords.tag(
+                        MenuChords.tag(
                                 item(
                                         "command.maven.runCustom",
                                         Icons.terminal(),
@@ -732,7 +759,7 @@ final class MavenProjectCoordinator {
                     context -> Files.isDirectory(context) ? Optional.ofNullable(nearestPom(context)) : Optional.empty())
             .onLearned(this::pomsLearned);
 
-    private final Map<Path, javafx.scene.control.Menu> pendingMavenMenus = new java.util.WeakHashMap<>();
+    private final Map<Path, Menu> pendingMavenMenus = new WeakHashMap<>();
 
     private void pomsLearned() {
         pendingMavenMenus.entrySet().removeIf(e -> {
@@ -746,12 +773,12 @@ final class MavenProjectCoordinator {
     }
 
     /** Runs {@code action} with the pom a menu row acts on: known, or looked at off the FX thread first. */
-    private void withPom(Path context, @Nullable Optional<Path> found, java.util.function.Consumer<Path> action) {
+    private void withPom(Path context, @Nullable Optional<Path> found, Consumer<Path> action) {
         if (found != null && found.isPresent()) {
             action.accept(found.get());
             return;
         }
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "MavenProjectCoordinator.nearestPom",
                 () -> Files.isDirectory(context) ? Optional.ofNullable(nearestPom(context)) : Optional.<Path>empty(),
                 a -> a.or(Optional.empty()).ifPresent(action));
@@ -765,15 +792,15 @@ final class MavenProjectCoordinator {
     }
 
     /** Labels reuse the commands' own titles, so the menu and the palette can never say different things. */
-    private static javafx.scene.control.MenuItem item(String titleKey, javafx.scene.Node icon, Runnable action) {
-        javafx.scene.control.MenuItem menuItem = new javafx.scene.control.MenuItem(submenuLabel(tr(titleKey)), icon);
+    private static MenuItem item(String titleKey, Node icon, Runnable action) {
+        MenuItem menuItem = new MenuItem(submenuLabel(tr(titleKey)), icon);
         menuItem.setOnAction(e -> action.run());
         return menuItem;
     }
 
     /**
      * A command title inside the <b>Maven</b> submenu, without the "Maven: " the palette needs: the submenu
-     * already says Maven, so "Maven ▸ Maven: Show Actions" read twice (review B24). The prefix is whatever
+     * already says Maven, so "Maven ▸ Maven: Show Actions" read twice. The prefix is whatever
      * precedes the first ": " — the convention every build-tool command title follows in all six catalogs.
      */
     static String submenuLabel(String title) {
@@ -1027,8 +1054,8 @@ final class MavenProjectCoordinator {
         try {
             ArchetypeCatalogCache.write(cacheFile, entry);
         } catch (Exception e) {
-            java.util.logging.Logger.getLogger(MavenProjectCoordinator.class.getName())
-                    .log(java.util.logging.Level.FINE, "Could not write " + cacheFile, e);
+            Logger.getLogger(MavenProjectCoordinator.class.getName())
+                    .log(Level.FINE, "Could not write " + cacheFile, e);
         }
     }
 
@@ -1276,7 +1303,7 @@ final class MavenProjectCoordinator {
             if (now && releaseCombo.getItems().isEmpty()) {
                 // The walk of the JDK install roots runs off the FX thread (PERF-01, Pauta 6.2.0); the combo is
                 // editable meanwhile, so a release can be typed before the list lands.
-                com.editora.perf.OffFx.then(
+                OffFx.then(
                         "MavenProjectCoordinator.javaReleases",
                         () -> JavaRuntimes.majorsDescending(JavaRuntimes.discover()),
                         found -> {
@@ -1358,13 +1385,13 @@ final class MavenProjectCoordinator {
     }
 
     /** Where descriptors come from: the user's local repository, unless a test says otherwise. */
-    private java.util.function.Function<MavenArchetype, ArchetypeDescriptor> descriptors = ArchetypeDescriptor::known;
+    private Function<MavenArchetype, ArchetypeDescriptor> descriptors = ArchetypeDescriptor::known;
 
     /** Whether {@link #descriptors} answers what {@link ArchetypeDescriptor#warm} read (no test replaced it). */
     private boolean descriptorsFromRepository = true;
 
     /** Test seam: the descriptors the form sees, so a test does not depend on what {@code ~/.m2} holds. */
-    void setDescriptorsForTest(java.util.function.Function<MavenArchetype, ArchetypeDescriptor> descriptors) {
+    void setDescriptorsForTest(Function<MavenArchetype, ArchetypeDescriptor> descriptors) {
         this.descriptors = descriptors;
         this.descriptorsFromRepository = false;
     }
@@ -1392,7 +1419,7 @@ final class MavenProjectCoordinator {
         if (!Files.isDirectory(dir)) {
             return false;
         }
-        try (java.util.stream.Stream<Path> entries = Files.list(dir)) {
+        try (Stream<Path> entries = Files.list(dir)) {
             return entries.findAny().isEmpty();
         } catch (Exception e) {
             return false; // unreadable: treat as occupied, the safe answer
@@ -1461,7 +1488,7 @@ final class MavenProjectCoordinator {
                 SESSION_TRUSTED.add(spec.archetype().gav());
             }
         }
-        Path parent = java.util.Objects.requireNonNull(spec.parentDir(), "a valid spec has a folder");
+        Path parent = Objects.requireNonNull(spec.parentDir(), "a valid spec has a folder");
         // The folder made, the pom there read, the scratch folder made and the archetype's descriptor read off the
         // FX thread (PERF-01, Pauta 6.2.0); the generation starts back on it.
         DebugPlanning.offFx(
@@ -1625,7 +1652,7 @@ final class MavenProjectCoordinator {
             }
             try {
                 Files.move(generated, projectDir);
-            } catch (java.nio.file.FileSystemException crossDevice) {
+            } catch (FileSystemException crossDevice) {
                 copyRecursively(generated, projectDir);
             }
             return Files.isDirectory(projectDir) ? null : "-";
@@ -1636,8 +1663,8 @@ final class MavenProjectCoordinator {
         }
     }
 
-    private static void copyRecursively(Path from, Path to) throws java.io.IOException {
-        try (java.util.stream.Stream<Path> walk = Files.walk(from)) {
+    private static void copyRecursively(Path from, Path to) throws IOException {
+        try (Stream<Path> walk = Files.walk(from)) {
             for (Path p : walk.toList()) {
                 Path target = to.resolve(from.relativize(p).toString());
                 if (Files.isDirectory(p)) {
@@ -1651,8 +1678,8 @@ final class MavenProjectCoordinator {
     }
 
     private static void deleteRecursively(Path dir) {
-        try (java.util.stream.Stream<Path> walk = Files.walk(dir)) {
-            walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+        try (Stream<Path> walk = Files.walk(dir)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(p -> {
                 try {
                     Files.deleteIfExists(p);
                 } catch (Exception ignored) {
@@ -1781,24 +1808,22 @@ final class MavenProjectCoordinator {
             return null;
         }
         try {
-            java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
-                    .timeout(java.time.Duration.ofSeconds(15))
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(15))
                     .GET()
                     .build();
-            java.net.http.HttpResponse<java.io.InputStream> response =
-                    metadataClient().send(request, java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response =
+                    metadataClient().send(request, HttpResponse.BodyHandlers.ofInputStream());
             if (response.statusCode() != 200) {
                 return null;
             }
-            try (java.io.InputStream in = response.body()) {
+            try (InputStream in = response.body()) {
                 return new String(PluginRegistry.readCapped(in, MAX_METADATA_BYTES), StandardCharsets.UTF_8);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
-        } catch (java.net.ConnectException
-                | java.net.http.HttpConnectTimeoutException
-                | java.net.UnknownHostException e) {
+        } catch (ConnectException | HttpConnectTimeoutException | UnknownHostException e) {
             unreachable.set(true);
             throw new CentralVersions.Unreachable(String.valueOf(e.getMessage()));
         } catch (Exception e) {
@@ -1809,15 +1834,15 @@ final class MavenProjectCoordinator {
     /** A metadata file is a few KB; this bound is what stops a hostile mirror streaming forever. */
     private static final long MAX_METADATA_BYTES = 4L * 1024 * 1024;
 
-    private java.net.http.HttpClient metadataClient() {
+    private HttpClient metadataClient() {
         if (metadataClient == null) {
-            metadataClient = httpClients.apply(java.time.Duration.ofSeconds(10));
+            metadataClient = httpClients.apply(Duration.ofSeconds(10));
         }
         return metadataClient;
     }
 
     /** Builds a client with the given connect timeout, for the catalog fetch and the metadata lookups. */
-    private java.util.function.Function<Duration, HttpClient> httpClients = connectTimeout -> HttpClient.newBuilder()
+    private Function<Duration, HttpClient> httpClients = connectTimeout -> HttpClient.newBuilder()
             .connectTimeout(connectTimeout)
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
@@ -1828,8 +1853,8 @@ final class MavenProjectCoordinator {
      * Reads, transforms and writes the pom, doing nothing at all if any part of that fails: off the FX thread. The
      * failure's message, or null.
      */
-    private @Nullable String editPomNow(Path projectDir, java.util.function.UnaryOperator<String> edit) {
-        com.editora.perf.BlockingSites.enter("MavenProjectCoordinator.editPom");
+    private @Nullable String editPomNow(Path projectDir, UnaryOperator<String> edit) {
+        BlockingSites.enter("MavenProjectCoordinator.editPom");
         Path pomFile = projectDir.resolve("pom.xml");
         String pom = read(pomFile);
         if (pom == null) {
@@ -1874,8 +1899,8 @@ final class MavenProjectCoordinator {
         DebugPlanning.offFx(
                 "maven-generate-follow-up",
                 () -> new Generated(
-                        com.editora.maven.GeneratedProject.findMain(projectDir),
-                        com.editora.maven.GeneratedProject.mavenRunGoal(projectDir),
+                        GeneratedProject.findMain(projectDir),
+                        GeneratedProject.mavenRunGoal(projectDir),
                         Files.isRegularFile(pom)),
                 a -> {
                     Generated g = a.value() == null ? new Generated(null, null, false) : a.value();
@@ -1885,12 +1910,12 @@ final class MavenProjectCoordinator {
 
     /** What the archetype wrote that opening it asks: its main class, how it is meant to run, its pom. */
     private record Generated(
-            com.editora.maven.GeneratedProject.@Nullable MainClass main,
+            GeneratedProject.@Nullable MainClass main,
             @Nullable String goal,
             boolean hasPom) {}
 
     private void onGenerated(Path projectDir, String name, boolean module, Generated generated) {
-        com.editora.maven.GeneratedProject.MainClass main = generated.main();
+        GeneratedProject.MainClass main = generated.main();
         Path pom = projectDir.resolve("pom.xml");
         String goal = generated.goal();
         if (goal != null) {
@@ -1909,7 +1934,7 @@ final class MavenProjectCoordinator {
         }
         ops.openProject(projectDir, name, main);
         if (ops.projectsEnabled()) {
-            if (com.editora.maven.GeneratedProject.needsMavenToRun(goal)) {
+            if (GeneratedProject.needsMavenToRun(goal)) {
                 host.setStatus(tr("status.mavenProject.createdRunWith", name, goal));
             }
             return; // the new window opens on its own pom and main class
@@ -1938,7 +1963,7 @@ final class MavenProjectCoordinator {
     }
 
     /** Test seam: where the catalog and Maven Central metadata are fetched from, so a test stays off the network. */
-    void setHttpClientsForTest(java.util.function.Supplier<HttpClient> clients) {
+    void setHttpClientsForTest(Supplier<HttpClient> clients) {
         this.httpClients = connectTimeout -> clients.get();
     }
 

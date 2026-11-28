@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import javafx.scene.Scene;
@@ -29,10 +30,10 @@ class RecentFileRowFxTest {
     private static Laid layOut(String[][] entries) throws Exception {
         return FxTestSupport.callOnFx(() -> {
             RecentFileRow.Columns columns = new RecentFileRow.Columns();
-            List<RecentFileRow> rows = new java.util.ArrayList<>();
-            List<Label> names = new java.util.ArrayList<>();
-            List<Label> pills = new java.util.ArrayList<>();
-            List<Button> removes = new java.util.ArrayList<>();
+            List<RecentFileRow> rows = new ArrayList<>();
+            List<Label> names = new ArrayList<>();
+            List<Label> pills = new ArrayList<>();
+            List<Button> removes = new ArrayList<>();
             VBox box = new VBox();
             for (String[] entry : entries) {
                 Label name = new Label(entry[0]);

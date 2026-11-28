@@ -2,8 +2,11 @@ package com.editora.ui;
 
 import java.util.List;
 
+import javafx.event.EventType;
+import javafx.geometry.Orientation;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.input.DragEvent;
@@ -98,7 +101,7 @@ class EditorAreaDropFxTest {
         return new Tab(name, new Label(name));
     }
 
-    private static DragEvent event(javafx.event.EventType<DragEvent> type, double x, double y) {
+    private static DragEvent event(EventType<DragEvent> type, double x, double y) {
         return new DragEvent(type, null, x, y, x, y, TransferMode.MOVE, null, null, null);
     }
 
@@ -169,8 +172,8 @@ class EditorAreaDropFxTest {
             assertTrue(left.drop(left.primary, 5, 300).isDropCompleted());
             assertEquals(List.of(List.of("B"), List.of("A", "C")), left.layoutOfTabs(), "B is now on the left");
             assertEquals(
-                    javafx.geometry.Orientation.HORIZONTAL,
-                    ((javafx.scene.control.SplitPane) left.primary.getParent().getParent()).getOrientation());
+                    Orientation.HORIZONTAL,
+                    ((SplitPane) left.primary.getParent().getParent()).getOrientation());
             left.stage.close();
 
             Rig top = new Rig();
@@ -178,8 +181,7 @@ class EditorAreaDropFxTest {
             assertTrue(top.drop(top.primary, 400, 5).isDropCompleted());
             assertEquals(List.of(List.of("C"), List.of("A", "B")), top.layoutOfTabs(), "C is now above");
             assertEquals(
-                    javafx.geometry.Orientation.VERTICAL,
-                    ((javafx.scene.control.SplitPane) top.primary.getParent().getParent()).getOrientation());
+                    Orientation.VERTICAL, ((SplitPane) top.primary.getParent().getParent()).getOrientation());
             top.stage.close();
 
             Rig bottom = new Rig();

@@ -1,11 +1,14 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.time.Duration;
 
 import javafx.scene.Node;
+import javafx.scene.control.Label;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.EditorBuffer.MarkdownViewMode;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -181,7 +184,7 @@ class EditorBufferFxTest {
         // A file whose name resolves to plain text picks up its language from a first-line shebang.
         EditorBuffer py = FxTestSupport.callOnFx(() -> {
             EditorBuffer buf = new EditorBuffer();
-            buf.setPath(java.nio.file.Path.of("/tmp/pyscript")); // no extension ⇒ plaintext
+            buf.setPath(Path.of("/tmp/pyscript")); // no extension ⇒ plaintext
             buf.setRunEnabled(true);
             buf.setContent("#!/usr/bin/env python3\nprint('hi')\n");
             return buf;
@@ -193,7 +196,7 @@ class EditorBufferFxTest {
         // A bash shebang ⇒ shell (still gated by the shell-run toggle for the glyph).
         EditorBuffer sh = FxTestSupport.callOnFx(() -> {
             EditorBuffer buf = new EditorBuffer();
-            buf.setPath(java.nio.file.Path.of("/tmp/deployer"));
+            buf.setPath(Path.of("/tmp/deployer"));
             buf.setContent("#!/usr/bin/env bash\necho hi\n");
             return buf;
         });
@@ -203,7 +206,7 @@ class EditorBufferFxTest {
         // captured source version feeds the run command.
         EditorBuffer javaBuf = FxTestSupport.callOnFx(() -> {
             EditorBuffer buf = new EditorBuffer();
-            buf.setPath(java.nio.file.Path.of("/tmp/launcher"));
+            buf.setPath(Path.of("/tmp/launcher"));
             buf.setRunEnabled(true);
             buf.setContent("#!/usr/bin/env -S java --source 25\nvoid main() {\n    IO.println(\"hi\");\n}\n");
             return buf;
@@ -216,7 +219,7 @@ class EditorBufferFxTest {
         // A real extension always wins over any first-line content.
         EditorBuffer md = FxTestSupport.callOnFx(() -> {
             EditorBuffer buf = new EditorBuffer();
-            buf.setPath(java.nio.file.Path.of("/tmp/notes.md"));
+            buf.setPath(Path.of("/tmp/notes.md"));
             buf.setContent("#!/bin/bash\n# a markdown doc that happens to start oddly\n");
             return buf;
         });
@@ -252,8 +255,7 @@ class EditorBufferFxTest {
 
         FxTestSupport.runOnFx(() -> b.setPreviewLoading(true, "Generating…"));
         Node overlay = FxTestSupport.field(FxTestSupport.field(b, "previewPanes"), "previewLoadingOverlay");
-        javafx.scene.control.Label label =
-                FxTestSupport.field(FxTestSupport.field(b, "previewPanes"), "previewLoadingLabel");
+        Label label = FxTestSupport.field(FxTestSupport.field(b, "previewPanes"), "previewLoadingLabel");
         assertTrue(overlay.isVisible(), "loading overlay shown while generating");
         assertTrue(overlay.isManaged());
         assertEquals("Generating…", label.getText());
@@ -272,7 +274,7 @@ class EditorBufferFxTest {
             buf.markClean();
             return buf;
         });
-        org.fxmisc.richtext.CodeArea area = FxTestSupport.field(b, "area");
+        CodeArea area = FxTestSupport.field(b, "area");
         assertFalse(FxTestSupport.callOnFx(b::isDirty), "clean after markClean");
 
         // An edit of different length hits the cheap getLength() path ⇒ dirty.

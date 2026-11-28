@@ -3,9 +3,12 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -110,7 +113,7 @@ class CompactSourceDebugProbeFxTest {
                 + "void main() {\n    int value = 41;\n    value++;\n    IO.println(value);\n}\n";
         int breakpointLine = shebang ? 3 : 2;
         Files.writeString(file, source);
-        var ready = new java.util.concurrent.CountDownLatch(1);
+        var ready = new CountDownLatch(1);
         var events = new LinkedBlockingQueue<Stop>();
         LspManager lsp = new LspManager((p, ds) -> {}, (type, message) -> {
             if ("ServiceReady".equals(type)) ready.countDown();
@@ -175,8 +178,7 @@ class CompactSourceDebugProbeFxTest {
         } finally {
             var processes = ProcessHandle.current()
                     .descendants()
-                    .filter(process -> java.util.Arrays.stream(
-                                    process.info().arguments().orElse(new String[0]))
+                    .filter(process -> Arrays.stream(process.info().arguments().orElse(new String[0]))
                             .anyMatch(argument -> argument.startsWith(dir.toString())))
                     .toList();
             FxTestSupport.runOnFx(() -> {
@@ -201,8 +203,6 @@ class CompactSourceDebugProbeFxTest {
     }
 
     private static boolean isWindows() {
-        return System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
     }
 }

@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** The per-project "Run custom…" history a build tool keeps (review B20; schema v23). */
+/** The per-project "Run custom…" history a build tool keeps (schema v23). */
 class WorkspaceStateBuildHistoryTest {
 
     @Test

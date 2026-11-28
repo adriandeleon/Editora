@@ -2,12 +2,16 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
@@ -32,10 +36,16 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
 
+import com.editora.command.KeyDispatcher;
 import com.editora.config.Bookmark;
+import com.editora.config.BookmarkMnemonics;
 import com.editora.config.PathDisplay;
+import com.editora.config.PathKeys;
 import com.editora.editor.ControlNames;
+import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -173,7 +183,7 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
         tree.setCellFactory(t -> new BookmarkCell());
         RowContextMenu.install(tree); // Menu key / Shift+F10 open the selected row's menu (cells are not focusable)
         // Delete removes the selected entry here, whatever a keymap may bind the key to globally.
-        tree.getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, java.util.Set.of("delete"));
+        tree.getProperties().put(KeyDispatcher.CLAIMED_KEYS, Set.of("delete"));
         VBox.setVgrow(tree, Priority.ALWAYS);
         tree.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
@@ -233,9 +243,8 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
                 }));
         filterSearch.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(FILTER_SITE);
-                    java.util.Set<Bookmark> kept =
-                            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                    BlockingSites.enter(FILTER_SITE);
+                    Set<Bookmark> kept = Collections.newSetFromMap(new IdentityHashMap<>());
                     for (int i = 0; i < marks.size(); i++) {
                         if (names.get(i).toLowerCase().contains(query)
                                 || labels.get(i).toLowerCase().contains(query)) {
@@ -361,8 +370,7 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
         }
         for (TreeItem<Row> projectNode : tree.getRoot().getChildren()) {
             for (TreeItem<Row> fileNode : projectNode.getChildren()) {
-                if (!(fileNode.getValue() instanceof FileRow fr)
-                        || !com.editora.config.PathKeys.samePath(fr.file(), reselectFile)) {
+                if (!(fileNode.getValue() instanceof FileRow fr) || !PathKeys.samePath(fr.file(), reselectFile)) {
                     continue;
                 }
                 TreeItem<Row> target = fileNode;
@@ -566,7 +574,7 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
             return false;
         }
         if (src.getValue() instanceof MarkRow sm && target.getValue() instanceof MarkRow tm) {
-            return com.editora.config.PathKeys.samePath(sm.file(), tm.file());
+            return PathKeys.samePath(sm.file(), tm.file());
         }
         // Two file headers under the same project group.
         return src.getValue() instanceof FileRow
@@ -600,7 +608,7 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
         return t + (after ? 1 : 0);
     }
 
-    private static void toggleStyle(javafx.scene.Node node, String styleClass, boolean on) {
+    private static void toggleStyle(Node node, String styleClass, boolean on) {
         node.getStyleClass().remove(styleClass);
         if (on) {
             node.getStyleClass().add(styleClass);
@@ -654,7 +662,7 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
         if (bm.isFolder()) {
             return tr("bookmarks.folder");
         }
-        String mnemonic = com.editora.config.BookmarkMnemonics.label(bm);
+        String mnemonic = BookmarkMnemonics.label(bm);
         String prefix = mnemonic.isEmpty() ? "" : mnemonic + " ";
         if (!bm.note().isEmpty()) {
             return prefix + bm.note();
@@ -677,7 +685,7 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
             deleteAll.setGraphic(Icons.trash());
             deleteAll.getStyleClass().add("danger"); // a destructive row reads red
             deleteAll.setOnAction(e -> deleteFile(f));
-            rows.add(com.editora.editor.MenuChords.tag(deleteAll, "bookmarks.deleteAllInSelectedFile"));
+            rows.add(MenuChords.tag(deleteAll, "bookmarks.deleteAllInSelectedFile"));
         } else if (value instanceof MarkRow m) {
             MenuItem edit = new MenuItem(tr("bookmarks.editNoteItem"));
             edit.setGraphic(Icons.edit());
@@ -686,8 +694,8 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
             delete.setGraphic(Icons.trash());
             delete.getStyleClass().add("danger");
             delete.setOnAction(e -> deleteMark(m));
-            rows.add(com.editora.editor.MenuChords.tag(edit, "bookmarks.editSelectedNote"));
-            rows.add(com.editora.editor.MenuChords.tag(delete, "bookmarks.deleteSelected"));
+            rows.add(MenuChords.tag(edit, "bookmarks.editSelectedNote"));
+            rows.add(MenuChords.tag(delete, "bookmarks.deleteSelected"));
         } else {
             return rows;
         }
@@ -710,11 +718,11 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
             }
             moveSelected(1);
         });
-        com.editora.editor.RowReasons.because(up, cannot);
-        com.editora.editor.RowReasons.because(down, cannot);
+        RowReasons.because(up, cannot);
+        RowReasons.because(down, cannot);
         rows.add(new SeparatorMenuItem());
-        rows.add(com.editora.editor.MenuChords.tag(up, "bookmarks.moveSelectedUp"));
-        rows.add(com.editora.editor.MenuChords.tag(down, "bookmarks.moveSelectedDown"));
+        rows.add(MenuChords.tag(up, "bookmarks.moveSelectedUp"));
+        rows.add(MenuChords.tag(down, "bookmarks.moveSelectedDown"));
         return rows;
     }
 

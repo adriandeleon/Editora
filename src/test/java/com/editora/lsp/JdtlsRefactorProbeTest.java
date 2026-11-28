@@ -1,9 +1,13 @@
 package com.editora.lsp;
 
 import java.nio.file.*;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
 
+import com.editora.testkit.Await;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import org.eclipse.lsp4j.*;
 import org.junit.jupiter.api.*;
 
@@ -74,9 +78,9 @@ class JdtlsRefactorProbeTest {
 
     private LanguageServerSession s;
     private String uri;
-    private final com.google.gson.Gson gson = LanguageServerSession.LSP_GSON;
+    private final Gson gson = LanguageServerSession.LSP_GSON;
 
-    private com.google.gson.JsonElement ask(String method, Object params) throws Exception {
+    private JsonElement ask(String method, Object params) throws Exception {
         return LspManager.asJson(get(s.rawRequest(method, params)));
     }
 
@@ -105,7 +109,7 @@ class JdtlsRefactorProbeTest {
     }
 
     /** The edit in an answer, decoded the way production decodes it. */
-    private WorkspaceEdit edit(String what, com.google.gson.JsonElement answer) {
+    private WorkspaceEdit edit(String what, JsonElement answer) {
         assertNull(JdtlsRefactor.errorMessage(answer), what);
         var json = JdtlsRefactor.editOf(answer);
         assertNotNull(json, what + " must answer with an edit: " + answer);
@@ -143,7 +147,7 @@ class JdtlsRefactorProbeTest {
         try {
             assertTrue(s.start());
             s.didOpen(uri, "java", APP);
-            com.editora.testkit.Await.holdsWithin(s::isInitialized, java.time.Duration.ofSeconds(70));
+            Await.holdsWithin(s::isInitialized, Duration.ofSeconds(70));
             assertTrue(s.isInitialized());
             get(s.documentSymbol(uri)); // serializes behind the project import
 

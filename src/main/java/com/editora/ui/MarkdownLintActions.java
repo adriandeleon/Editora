@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -10,20 +11,36 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import javafx.application.Platform;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.Tab;
 
+import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.MenuChords;
+import com.editora.editor.RowReasons;
 import com.editora.editor.markdown.MarkdownLintText;
 import com.editora.markdown.MarkdownLint;
 import com.editora.markdown.MarkdownLint.Diagnostic;
 import com.editora.markdown.MarkdownLintConfig;
 import com.editora.markdown.MarkdownLintFix;
 import com.editora.markdown.MarkdownLintOptions;
+import com.editora.perf.BlockingSites;
+import com.editora.perf.OffFx;
+import com.editora.search.GitignoreFilter;
+import com.editora.search.ProjectWalk;
+import com.editora.vfs.Vfs;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -75,9 +92,9 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
     /** How long a file must have been untouched for its modification time to be trusted. */
     private static final long SETTLED_MILLIS = 2_000;
 
-    private final Map<Path, CacheEntry> cache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Path, CacheEntry> cache = new ConcurrentHashMap<>();
     /** Unreadable configs already reported ({@code path@mtime}), so each is announced once. */
-    private final Set<String> reported = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<String> reported = ConcurrentHashMap.newKeySet();
 
     MarkdownLintActions(PreviewCoordinator.Host host, PreviewCoordinator previews) {
         this.host = host;
@@ -98,18 +115,18 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
      * here and never stats or reads a config itself. A folder never looked at is looked at on
      * {@link #configExec}, and the lint it held back runs when the answer lands.
      */
-    private final Map<HitKey, Looked> hits = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<HitKey, Looked> hits = new ConcurrentHashMap<>();
 
-    private final Set<HitKey> looking = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<HitKey> looking = ConcurrentHashMap.newKeySet();
 
     /** How old an answer the FX thread takes before it looks again behind it. TEST SEAM: 0 looks every time. */
     static volatile long hitFreshNanos = 2_000_000_000L;
 
-    private static final java.util.concurrent.Executor CONFIG_LOOK =
+    private static final Executor CONFIG_LOOK =
             r -> Thread.ofVirtual().name("markdown-lint-config").start(r);
 
     /** Where the configs are stat-ed, read and parsed. TEST SEAM: a test may run the look in place. */
-    static volatile java.util.concurrent.Executor configExec = CONFIG_LOOK;
+    static volatile Executor configExec = CONFIG_LOOK;
 
     /** TEST SEAM — restores the look's own thread and freshness. */
     static void resetLookForTest() {
@@ -159,12 +176,12 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
     private void lookBehind(Path file, HitKey key, @Nullable Runnable whenKnown) {
         if (!looking.add(key)) {
             if (whenKnown != null) {
-                waiting.computeIfAbsent(key, k -> new java.util.ArrayList<>()).add(whenKnown);
+                waiting.computeIfAbsent(key, k -> new ArrayList<>()).add(whenKnown);
             }
             return;
         }
         if (whenKnown != null) {
-            waiting.computeIfAbsent(key, k -> new java.util.ArrayList<>()).add(whenKnown);
+            waiting.computeIfAbsent(key, k -> new ArrayList<>()).add(whenKnown);
         }
         configExec.execute(() -> {
             ConfigHit found = null;
@@ -174,7 +191,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
                 // unreadable: as with no config
             }
             ConfigHit hit = found;
-            com.editora.perf.OffFx.onFx(() -> {
+            OffFx.onFx(() -> {
                 looking.remove(key);
                 Looked before = hits.put(key, new Looked(Optional.ofNullable(hit), System.nanoTime()));
                 List<Runnable> held = waiting.remove(key);
@@ -187,7 +204,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
         });
     }
 
-    private final Map<HitKey, List<Runnable>> waiting = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<HitKey, List<Runnable>> waiting = new ConcurrentHashMap<>();
 
     /**
      * As {@link #configFor(Path)}, with the project root already in hand: the look itself, which stats, reads and
@@ -195,7 +212,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
      */
     @Nullable
     ConfigHit configFor(Path file, @Nullable Path projectRoot) {
-        com.editora.perf.BlockingSites.enter("MarkdownLintActions.configFor");
+        BlockingSites.enter("MarkdownLintActions.configFor");
         Path stop = boundary(file, projectRoot);
         for (Path dir = file.getParent(); dir != null; dir = dir.getParent()) {
             if (stop == null && isHomeOrRoot(dir)) {
@@ -267,10 +284,10 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
             }
             if (!cached.valid() && reported.add(cfg + "@" + mtime)) {
                 String message = tr("status.markdownLint.configError", cfg.getFileName());
-                if (javafx.application.Platform.isFxApplicationThread()) {
+                if (Platform.isFxApplicationThread()) {
                     host.setStatus(message);
                 } else {
-                    javafx.application.Platform.runLater(() -> host.setStatus(message));
+                    Platform.runLater(() -> host.setStatus(message));
                 }
             }
             return cached;
@@ -285,7 +302,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
      */
     MarkdownLintOptions options(EditorBuffer buffer) {
         Path path = buffer == null ? null : buffer.getPath();
-        ConfigHit hit = path != null && com.editora.vfs.Vfs.isLocal(path) ? configFor(path) : null;
+        ConfigHit hit = path != null && Vfs.isLocal(path) ? configFor(path) : null;
         return MarkdownLintRules.withSeverities(
                 host.config().getSettings(), hit == null ? MarkdownLintOptions.DEFAULT : hit.options());
     }
@@ -300,11 +317,11 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
      */
     MarkdownLint.@Nullable LinkTargets linkTargets(EditorBuffer buffer) {
         Path path = buffer == null ? null : buffer.getPath();
-        if (path == null || !com.editora.vfs.Vfs.isLocal(path) || path.getParent() == null) {
+        if (path == null || !Vfs.isLocal(path) || path.getParent() == null) {
             return null;
         }
         Path root = host.activeProjectRoot();
-        boolean inProject = root != null && com.editora.vfs.Vfs.isLocal(root) && path.startsWith(root);
+        boolean inProject = root != null && Vfs.isLocal(root) && path.startsWith(root);
         boolean gitignore = host.config().getSettings().isSearchRespectGitignore();
         return linkTargets(path.getParent(), inProject ? () -> wikiNames(root, gitignore) : null);
     }
@@ -394,7 +411,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
      */
     String configNote(EditorBuffer buffer) {
         Path path = buffer == null ? null : buffer.getPath();
-        if (path == null || !com.editora.vfs.Vfs.isLocal(path)) {
+        if (path == null || !Vfs.isLocal(path)) {
             return "";
         }
         ConfigHit hit = configFor(path);
@@ -422,7 +439,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
             return;
         }
         CodeArea area = b.getArea();
-        org.fxmisc.richtext.model.TwoDimensional.Bias forward = org.fxmisc.richtext.model.TwoDimensional.Bias.Forward;
+        TwoDimensional.Bias forward = TwoDimensional.Bias.Forward;
         int from =
                 area.offsetToPosition(area.getSelection().getStart(), forward).getMajor();
         int to = area.offsetToPosition(area.getSelection().getEnd(), forward).getMajor();
@@ -476,7 +493,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
         Path path = b.getPath();
         boolean[] askedAgain = {false};
         if (path != null
-                && com.editora.vfs.Vfs.isLocal(path)
+                && Vfs.isLocal(path)
                 && !configKnown(path, () -> {
                     askedAgain[0] = true;
                     fixThen(b, scope, tries, then);
@@ -491,7 +508,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
         Set<String> off = previews.effectiveMarkdownLintDisabled(b);
         MarkdownLintOptions options = options(b);
         int tabSize = b.getTabSize(); // the buffer's own: .editorconfig, else the project's, else the user's
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "MarkdownLintActions.fix",
                 () -> {
                     MarkdownLintFix.Result fixed = MarkdownLintFix.fix(text, off, tabSize, scope, options);
@@ -741,7 +758,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
         // Worked out off the FX thread on a copy of the text (PERF-01, Pauta 6.2.0); applied while it is unchanged.
         String text = b.getContent();
         long version = b.docVersion();
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "MarkdownLintActions.disableLine",
                 () -> MarkdownLintFix.disableForLine(text, d.line() - 1, d.code()),
                 answer -> {
@@ -766,17 +783,16 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
         // is unchanged.
         String text = b.getContent();
         long version = b.docVersion();
-        com.editora.perf.OffFx.then(
-                "MarkdownLintActions.disableFile", () -> MarkdownLintFix.disableForFile(text, d.code()), answer -> {
-                    MarkdownLintFix.Result r = answer.value();
-                    if (r == null || b.isDisposed() || b.docVersion() != version) {
-                        return; // typed into meanwhile
-                    }
-                    if (!r.text().equals(text)) {
-                        replaceKeepingPlace(b, r);
-                    }
-                    host.setStatus(tr("status.markdownLint.fileDisabled", d.code()));
-                });
+        OffFx.then("MarkdownLintActions.disableFile", () -> MarkdownLintFix.disableForFile(text, d.code()), answer -> {
+            MarkdownLintFix.Result r = answer.value();
+            if (r == null || b.isDisposed() || b.docVersion() != version) {
+                return; // typed into meanwhile
+            }
+            if (!r.text().equals(text)) {
+                replaceKeepingPlace(b, r);
+            }
+            host.setStatus(tr("status.markdownLint.fileDisabled", d.code()));
+        });
     }
 
     /**
@@ -788,7 +804,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
     public void disableProject(Diagnostic d) {
         EditorBuffer b = lintable();
         Path path = b == null ? null : b.getPath();
-        if (path == null || !com.editora.vfs.Vfs.isLocal(path)) {
+        if (path == null || !Vfs.isLocal(path)) {
             if (b != null) {
                 host.setStatus(tr("status.markdownLint.noProjectConfig"));
             }
@@ -796,7 +812,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
         }
         Path projectRoot = host.activeProjectRoot();
         // Which config governs the file, and where a new one would go, are looked at off the FX thread.
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "markdown-lint-disable-look",
                 () -> {
                     ConfigHit hit = configFor(path, projectRoot);
@@ -835,7 +851,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
     private void writeRuleOff(Path config, String code) {
         String name = String.valueOf(config.getFileName());
         // Read, parsed, edited and written off the FX thread (PERF-01, Pauta 6.2.0); the lint runs again after.
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "markdown-lint-config-write",
                 () -> {
                     String before = Files.isRegularFile(config) ? Files.readString(config) : "";
@@ -876,13 +892,12 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
     static final int PROJECT_MAX_ISSUES = 5_000;
     private static final long PROJECT_MAX_FILE_BYTES = 1_000_000;
 
-    private final java.util.concurrent.ExecutorService projectExec =
-            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "markdown-lint-project");
-                t.setDaemon(true);
-                return t;
-            });
-    private final java.util.concurrent.atomic.AtomicLong projectRun = new java.util.concurrent.atomic.AtomicLong();
+    private final ExecutorService projectExec = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "markdown-lint-project");
+        t.setDaemon(true);
+        return t;
+    });
+    private final AtomicLong projectRun = new AtomicLong();
 
     /** Stops a running project lint (a newer one, or going back to the active file, supersedes it). */
     void cancelProjectLint() {
@@ -904,7 +919,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
             host.setStatus(tr("status.markdownLint.off"));
             return;
         }
-        if (root == null || !com.editora.vfs.Vfs.isLocal(root)) {
+        if (root == null || !Vfs.isLocal(root)) {
             host.setStatus(tr("status.markdownLint.noProject"));
             return;
         }
@@ -917,14 +932,14 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
             host.toolWindows().open(host.markdownLintToolWindow());
         }
         Map<Path, String> open = new HashMap<>();
-        for (javafx.scene.control.Tab tab : host.editorArea().tabs()) {
+        for (Tab tab : host.editorArea().tabs()) {
             EditorBuffer b = host.bufferOf(tab);
             if (b != null && b.isMarkdown() && b.getPath() != null) {
                 open.put(b.getPath().toAbsolutePath().normalize(), b.getContent());
             }
         }
         Set<String> userOff = previews.settingsDisabledRules();
-        com.editora.config.Settings settings = host.config().getSettings();
+        Settings settings = host.config().getSettings();
         if (!settings.isMarkdownWikiLinks()) {
             userOff.add(MarkdownLint.LINK_WIKI);
         }
@@ -932,7 +947,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
         long mine = projectRun.incrementAndGet();
         projectExec.submit(() -> {
             ProjectResult result = lintTree(root, open, userOff, settings, gitignore, () -> projectRun.get() != mine);
-            javafx.application.Platform.runLater(() -> {
+            Platform.runLater(() -> {
                 if (projectRun.get() == mine) {
                     panel.setProjectResults(String.valueOf(root.getFileName()), result.files(), result.truncated());
                 }
@@ -948,29 +963,25 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
             Path root,
             Map<Path, String> open,
             Set<String> userOff,
-            com.editora.config.Settings settings,
+            Settings settings,
             boolean respectGitignore,
-            java.util.function.BooleanSupplier cancelled) {
-        List<Path> candidates = new java.util.ArrayList<>();
-        com.editora.search.GitignoreFilter filter = respectGitignore
-                ? com.editora.search.GitignoreFilter.load(root)
-                : com.editora.search.GitignoreFilter.NONE;
-        com.editora.search.ProjectWalk.Outcome walked = com.editora.search.ProjectWalk.walk(
-                root,
-                new com.editora.search.ProjectWalk.Options(25, PROJECT_MAX_FILES, filter, cancelled),
-                (file, rel, attrs) -> {
+            BooleanSupplier cancelled) {
+        List<Path> candidates = new ArrayList<>();
+        GitignoreFilter filter = respectGitignore ? GitignoreFilter.load(root) : GitignoreFilter.NONE;
+        ProjectWalk.Outcome walked = ProjectWalk.walk(
+                root, new ProjectWalk.Options(25, PROJECT_MAX_FILES, filter, cancelled), (file, rel, attrs) -> {
                     String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
                     if (!attrs.isRegularFile()
                             || attrs.size() > PROJECT_MAX_FILE_BYTES
                             || !(name.endsWith(".md") || name.endsWith(".markdown"))) {
-                        return com.editora.search.ProjectWalk.Verdict.SKIP;
+                        return ProjectWalk.Verdict.SKIP;
                     }
                     candidates.add(file);
-                    return com.editora.search.ProjectWalk.Verdict.ACCEPT;
+                    return ProjectWalk.Verdict.ACCEPT;
                 });
         candidates.sort((a, b) -> a.toString().compareToIgnoreCase(b.toString()));
         WikiNoteNames[] names = {WikiNoteNames.of(root, respectGitignore)};
-        List<MarkdownLintPanel.FileIssues> files = new java.util.ArrayList<>();
+        List<MarkdownLintPanel.FileIssues> files = new ArrayList<>();
         boolean truncated = walked.truncated();
         int total = 0;
         for (Path file : candidates) {
@@ -1062,12 +1073,12 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
         }
         lastConfigCheck = now;
         Path root = host.activeProjectRoot();
-        List<Path> paths = new java.util.ArrayList<>();
+        List<Path> paths = new ArrayList<>();
         Set<Path> folders = new HashSet<>();
-        for (javafx.scene.control.Tab tab : host.editorArea().tabs()) {
+        for (Tab tab : host.editorArea().tabs()) {
             EditorBuffer b = host.bufferOf(tab);
             Path path = b == null || !b.isMarkdown() ? null : b.getPath();
-            if (path == null || path.getParent() == null || !com.editora.vfs.Vfs.isLocal(path)) {
+            if (path == null || path.getParent() == null || !Vfs.isLocal(path)) {
                 continue;
             }
             if (paths.size() >= MAX_BUFFERS_CHECKED) {
@@ -1100,7 +1111,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
                                         + hit.enabled() + ";");
             }
             String seen = signature.toString();
-            com.editora.perf.OffFx.onFx(() -> {
+            OffFx.onFx(() -> {
                 long at = System.nanoTime();
                 found.forEach((key, hit) -> hits.put(key, new Looked(hit, at)));
                 boolean changed = configSignature != null && !configSignature.equals(seen);
@@ -1151,7 +1162,7 @@ final class MarkdownLintActions implements MarkdownLintPanel.IssueActions {
      */
     private List<MenuItem> menuItems(Diagnostic d, boolean atCaret) {
         MenuItem fix = new MenuItem(tr("markdownLint.menu.fix"));
-        com.editora.editor.RowReasons.when(fix, MarkdownLint.fixable(d.code()), "row.unavailable.notFixable");
+        RowReasons.when(fix, MarkdownLint.fixable(d.code()), "row.unavailable.notFixable");
         fix.setOnAction(e -> fix(d));
         MenuItem line = new MenuItem(tr("markdownLint.menu.disableLine"));
         line.setOnAction(e -> disableLine(d));

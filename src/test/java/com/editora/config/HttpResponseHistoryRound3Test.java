@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -193,7 +194,7 @@ class HttpResponseHistoryRound3Test {
     @Test
     void quittingWaitsForTheQueuedHistoryWork(@TempDir Path config) throws Exception {
         SharedConfig shared = new SharedConfig(config, false);
-        java.util.concurrent.atomic.AtomicBoolean waited = new java.util.concurrent.atomic.AtomicBoolean();
+        AtomicBoolean waited = new AtomicBoolean();
         shared.httpHistory().setPendingWork(() -> waited.set(true));
         shared.shutdown();
         assertTrue(waited.get(), "the windows' queued saves are let through before the writer stops");

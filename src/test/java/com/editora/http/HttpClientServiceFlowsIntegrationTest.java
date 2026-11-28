@@ -1,18 +1,24 @@
 package com.editora.http;
 
+import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+
+import javafx.application.Platform;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -53,14 +59,14 @@ class HttpClientServiceFlowsIntegrationTest {
     static void bootFx() {
         // HttpClientService posts its result via Platform.runLater, so the toolkit must be up.
         try {
-            javafx.application.Platform.startup(() -> {});
+            Platform.startup(() -> {});
         } catch (IllegalStateException alreadyRunning) {
             // another test booted it
         }
-        javafx.application.Platform.setImplicitExit(false);
+        Platform.setImplicitExit(false);
     }
 
-    private static void reply(HttpExchange ex, int status, String body) throws java.io.IOException {
+    private static void reply(HttpExchange ex, int status, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         ex.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
         if (bytes.length > 0) {
@@ -72,7 +78,7 @@ class HttpClientServiceFlowsIntegrationTest {
     @BeforeEach
     void startServer() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -130,7 +136,7 @@ class HttpClientServiceFlowsIntegrationTest {
         });
         server.createContext("/megabyte", ex -> {
             byte[] big = new byte[1024 * 1024 + 10];
-            java.util.Arrays.fill(big, (byte) 'a');
+            Arrays.fill(big, (byte) 'a');
             ex.getResponseHeaders().add("Content-Type", "text/plain");
             ex.sendResponseHeaders(200, big.length);
             ex.getResponseBody().write(big);
@@ -367,7 +373,7 @@ class HttpClientServiceFlowsIntegrationTest {
     @Test
     void aRefusedConnectionReportsTheUrl() throws Exception {
         int closed;
-        try (ServerSocket s = new ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+        try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             closed = s.getLocalPort();
         }
         String target = "http://127.0.0.1:" + closed + "/x";

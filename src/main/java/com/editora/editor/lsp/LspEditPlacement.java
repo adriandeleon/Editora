@@ -1,8 +1,13 @@
 package com.editora.editor.lsp;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import com.editora.editor.EditorBuffer;
 import com.editora.text.LspTextEdit;
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.MultiChangeBuilder;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /** Resolves LSP text edits to document ranges and applies them; the pure-ish half of {@link EditorBuffer}'s LSP edits. */
@@ -26,19 +31,19 @@ public final class LspEditPlacement {
     private LspEditPlacement() {}
 
     /** Edits resolved to absolute, ascending, non-overlapping {@code {start, end}} ranges and their texts. */
-    record Placement(java.util.List<int[]> ranges, java.util.List<String> texts) {}
+    record Placement(List<int[]> ranges, List<String> texts) {}
 
     /**
      * Resolves each edit to an absolute range against the current document. Lenient ({@code strict} false):
      * an edit that cannot be placed is left out. Strict: one such edit makes the whole set unplaceable and
      * the result is {@code null}.
      */
-    public static @Nullable Placement place(CodeArea a, java.util.List<LspTextEdit> edits, boolean strict) {
+    public static @Nullable Placement place(CodeArea a, List<LspTextEdit> edits, boolean strict) {
         int len = a.getLength();
         int lineCount = a.getParagraphs().size();
-        java.util.List<int[]> ranges = new java.util.ArrayList<>(); // {start, end}
-        java.util.List<String> texts = new java.util.ArrayList<>();
-        java.util.List<LspTextEdit> asc = new java.util.ArrayList<>(edits);
+        List<int[]> ranges = new ArrayList<>(); // {start, end}
+        List<String> texts = new ArrayList<>();
+        List<LspTextEdit> asc = new ArrayList<>(edits);
         if (strict) {
             for (LspTextEdit e : asc) {
                 // A negative coordinate would be clamped onto line/column 0 — somewhere the server never
@@ -82,7 +87,7 @@ public final class LspEditPlacement {
     }
 
     /** Places and applies {@code edits} as one undo unit; returns whether they were placed. */
-    public static boolean apply(CodeArea a, java.util.List<LspTextEdit> edits, boolean preserveCaret, boolean strict) {
+    public static boolean apply(CodeArea a, List<LspTextEdit> edits, boolean preserveCaret, boolean strict) {
         int caretBefore = a.getCaretPosition();
         int anchorBefore = a.getAnchor();
         LspEditView.Before view = preserveCaret ? null : LspEditView.capture(a);
@@ -94,8 +99,8 @@ public final class LspEditPlacement {
         if (placement == null) {
             return false;
         }
-        java.util.List<int[]> ranges = placement.ranges();
-        java.util.List<String> texts = placement.texts();
+        List<int[]> ranges = placement.ranges();
+        List<String> texts = placement.texts();
         if (ranges.isEmpty()) {
             return true;
         }
@@ -111,7 +116,7 @@ public final class LspEditPlacement {
         // Format Document does (re-indent = grow/shrink), so it mangled the file. Descending order keeps
         // every offset valid because each edit lies before the region already rewritten. (The LSP spec gives
         // the same rule for applying a TextEdit[].) Same-length edits hid this in the original test.
-        org.fxmisc.richtext.MultiChangeBuilder<?, ?, ?> builder = a.createMultiChange(ranges.size());
+        MultiChangeBuilder<?, ?, ?> builder = a.createMultiChange(ranges.size());
         for (int i = ranges.size() - 1; i >= 0; i--) {
             builder.replaceTextAbsolutely(ranges.get(i)[0], ranges.get(i)[1], texts.get(i));
         }
@@ -126,8 +131,8 @@ public final class LspEditPlacement {
             LspEditView.@Nullable Before view,
             int caretBefore,
             int anchorBefore,
-            java.util.List<int[]> ranges,
-            java.util.List<String> texts) {
+            List<int[]> ranges,
+            List<String> texts) {
         if (view != null) {
             LspEditView.restore(a, view, ranges, texts); // format / quick fix / rename: see LspEditView
             return;
@@ -176,7 +181,7 @@ public final class LspEditPlacement {
      */
     public static int[] position(CodeArea a, int offset) {
         int clamped = Math.max(0, Math.min(offset, a.getLength()));
-        var pos = a.offsetToPosition(clamped, org.fxmisc.richtext.model.TwoDimensional.Bias.Backward);
+        var pos = a.offsetToPosition(clamped, TwoDimensional.Bias.Backward);
         return new int[] {pos.getMajor(), pos.getMinor()};
     }
 }

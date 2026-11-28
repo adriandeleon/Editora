@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -190,10 +191,7 @@ public final class VariableResolver implements SnippetParser.Variables {
             case "CURRENT_SECONDS_UNIX" -> String.valueOf(now.atZone(zone).toEpochSecond());
             case "CURRENT_TIMEZONE_OFFSET" -> timezoneOffset();
             case "RANDOM" ->
-                String.format(
-                        java.util.Locale.ROOT,
-                        "%06d",
-                        ThreadLocalRandom.current().nextInt(1_000_000));
+                String.format(Locale.ROOT, "%06d", ThreadLocalRandom.current().nextInt(1_000_000));
             case "RANDOM_HEX" ->
                 String.format("%06x", ThreadLocalRandom.current().nextInt(0x1000000));
             case "UUID" -> UUID.randomUUID().toString();

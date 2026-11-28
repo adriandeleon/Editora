@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
@@ -10,6 +11,7 @@ import javafx.scene.control.SplitPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
@@ -58,8 +60,8 @@ class ToolWindowSizeFxTest {
         shared.load();
         ConfigManager config = new ConfigManager(shared);
         BorderPane workspace = new BorderPane();
-        ToolWindowManager m = new ToolWindowManager(
-                workspace, new javafx.scene.layout.StackPane(new Label("editor")), config, new KeymapManager());
+        ToolWindowManager m =
+                new ToolWindowManager(workspace, new StackPane(new Label("editor")), config, new KeymapManager());
         ToolWindow a = window("alpha", contentA);
         ToolWindow b = window("beta", contentB);
         m.register(a);
@@ -206,14 +208,14 @@ class ToolWindowSizeFxTest {
     }
 
     private static Region panelOf(Rig r, ToolWindow tw) {
-        return FxTestSupport.<java.util.Map<ToolWindow, Region>>field(r.manager(), "panels")
+        return FxTestSupport.<Map<ToolWindow, Region>>field(r.manager(), "panels")
                 .get(tw);
     }
 
     private static boolean overflows(Rig r) {
         r.manager().open(r.a());
         r.layout();
-        Region panel = FxTestSupport.<java.util.Map<ToolWindow, Region>>field(r.manager(), "panels")
+        Region panel = FxTestSupport.<Map<ToolWindow, Region>>field(r.manager(), "panels")
                 .get(r.a());
         return (boolean) FxTestSupport.call(r.manager(), "overflowsHorizontally", new Class[] {Region.class}, panel);
     }

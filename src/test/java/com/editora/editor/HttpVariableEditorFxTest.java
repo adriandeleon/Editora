@@ -3,6 +3,7 @@ package com.editora.editor;
 import java.util.List;
 import java.util.Map;
 
+import javafx.scene.control.ListView;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
 
@@ -98,7 +99,7 @@ class HttpVariableEditorFxTest {
                     .withVariables(null, () -> new HttpVariableIndex.Context(Map.of("host", "http://h"), null)));
 
             // The variables are worked out off the FX thread (PERF-01); here in place, so the popup opens now.
-            com.editora.editor.completion.BufferCompletion.offerRunnerForTest(Runnable::run);
+            BufferCompletion.offerRunnerForTest(Runnable::run);
             try {
                 buffer.triggerCompletion();
                 assertTrue(buffer.completionShowing(), "the popup opened inside {{");
@@ -112,12 +113,12 @@ class HttpVariableEditorFxTest {
                 area.moveTo(area.getLength());
                 buffer.triggerCompletion();
                 assertTrue(buffer.completionShowing());
-                javafx.scene.control.ListView<Completion> list = EditorFx.field(popup, "list");
+                ListView<Completion> list = EditorFx.field(popup, "list");
                 List<String> rows =
                         list.getItems().stream().map(Completion::insert).toList();
                 assertTrue(rows.containsAll(List.of("host}}", "id}}", "$uuid}}")), rows.toString());
             } finally {
-                com.editora.editor.completion.BufferCompletion.offerRunnerForTest(null);
+                BufferCompletion.offerRunnerForTest(null);
             }
             stage[0].close();
         });

@@ -7,6 +7,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javafx.animation.AnimationTimer;
+import javafx.scene.Group;
+import javafx.scene.Node;
 import javafx.scene.shape.Line;
 
 import com.editora.config.ConfigManager;
@@ -163,7 +165,7 @@ class ColumnRulerFxTest {
     private double rulerX() throws Exception {
         settle(20);
         awaitRulerIdle();
-        javafx.scene.Group ruler = FxTestSupport.field(buffer, "columnRuler");
+        Group ruler = FxTestSupport.field(buffer, "columnRuler");
         return FxTestSupport.callOnFx(() -> firstShownX(ruler));
     }
 
@@ -236,11 +238,11 @@ class ColumnRulerFxTest {
     }
 
     /** The x of the first ruler line shown, or -1 when none is. */
-    private static double firstShownX(javafx.scene.Group ruler) {
+    private static double firstShownX(Group ruler) {
         if (!ruler.isVisible()) {
             return -1;
         }
-        for (javafx.scene.Node n : ruler.getChildren()) {
+        for (Node n : ruler.getChildren()) {
             if (n instanceof Line line && line.isVisible()) {
                 return line.getStartX();
             }

@@ -2,6 +2,7 @@ package com.editora.git;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
@@ -118,7 +119,7 @@ public final class GitWebLinks {
     private static boolean isBitbucketServerPath(boolean web, String path, @Nullable String port) {
         String[] parts = path.split("/");
         if (web) {
-            int scm = java.util.Arrays.asList(parts).indexOf("scm");
+            int scm = Arrays.asList(parts).indexOf("scm");
             return scm >= 0 && parts.length == scm + 3;
         }
         return "7999".equals(port) && parts.length == 2;

@@ -1,21 +1,37 @@
 package com.editora.editor.markdown;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.DoubleUnaryOperator;
 
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
 
 import com.editora.i18n.Messages;
 import com.editora.mermaid.Mermaid;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -58,9 +74,9 @@ public final class MermaidImages {
     private static final int MAX_CACHED = 48;
 
     private static final Map<String, Cached> CACHE =
-            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, Cached>(32, 0.75f, true) {
+            Collections.synchronizedMap(new LinkedHashMap<String, Cached>(32, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(java.util.Map.Entry<String, Cached> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, Cached> eldest) {
                     return size() > MAX_CACHED;
                 }
             });
@@ -78,9 +94,9 @@ public final class MermaidImages {
      * Chromium spawn on the 2-thread pool, nine of ten thrown away (#458). Markdown diagram blocks pass a
      * {@code null} surface (they render distinct concurrent diagrams, so there is nothing to coalesce).
      */
-    private static final Map<String, Long> LATEST = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, Long> LATEST = new ConcurrentHashMap<>();
 
-    private static final java.util.concurrent.atomic.AtomicLong SEQ = new java.util.concurrent.atomic.AtomicLong();
+    private static final AtomicLong SEQ = new AtomicLong();
 
     /** The newest cached render of each live preview surface; an older one of the same surface is dropped. */
     private static final PreviewSurfaces.Newest NEWEST = new PreviewSurfaces.Newest();
@@ -188,7 +204,7 @@ public final class MermaidImages {
      * Markdown blocks clamp to the content column, while a standalone {@code .mmd} preview multiplies by
      * the zoom factor (so zoom actually resizes the image).
      */
-    public static Node node(String source, java.util.function.DoubleUnaryOperator sizer) {
+    public static Node node(String source, DoubleUnaryOperator sizer) {
         return node(source, sizer, null);
     }
 
@@ -197,7 +213,7 @@ public final class MermaidImages {
      * coalesces live-editing re-renders: only the latest render per surface actually spawns mmdc, so typing
      * in a {@code .mmd} can't pile up ~4 s Chromium renders (#458).
      */
-    public static Node node(String source, java.util.function.DoubleUnaryOperator sizer, @Nullable String surfaceKey) {
+    public static Node node(String source, DoubleUnaryOperator sizer, @Nullable String surfaceKey) {
         return node(source, sizer, surfaceKey, null);
     }
 
@@ -207,10 +223,7 @@ public final class MermaidImages {
      * a Markdown preview toggled to the theme the app is not in, it has to be rendered for the preview.
      */
     public static Node node(
-            String source,
-            java.util.function.DoubleUnaryOperator sizer,
-            @Nullable String surfaceKey,
-            @Nullable Boolean darkTheme) {
+            String source, DoubleUnaryOperator sizer, @Nullable String surfaceKey, @Nullable Boolean darkTheme) {
         StackPane host = new StackPane();
         host.getStyleClass().add("md-mermaid");
         fill(host, source, sizer, surfaceKey, darkTheme == null ? dark : darkTheme);
@@ -218,7 +231,7 @@ public final class MermaidImages {
     }
 
     /** Bumped whenever the configuration changes what a render of the same source would give. */
-    private static final java.util.concurrent.atomic.AtomicLong EPOCH = new java.util.concurrent.atomic.AtomicLong();
+    private static final AtomicLong EPOCH = new AtomicLong();
 
     /** Changes when the tool, the feature switch or the app theme did: a node built before is out of date. */
     static long epoch() {
@@ -226,11 +239,7 @@ public final class MermaidImages {
     }
 
     private static void fill(
-            StackPane host,
-            String source,
-            java.util.function.DoubleUnaryOperator sizer,
-            @Nullable String surfaceKey,
-            boolean useDark) {
+            StackPane host, String source, DoubleUnaryOperator sizer, @Nullable String surfaceKey, boolean useDark) {
         // The key is a hash of the whole source: worked out off the FX thread (PERF-01, Pauta 6.2.0). A source seen
         // before has its key remembered, so an unchanged diagram is shown from the cache at once.
         String tag = useDark ? "d" : "l";
@@ -283,8 +292,7 @@ public final class MermaidImages {
      * comes back to it) waiting for it: two fences took the same key — one moved to the line the other was on
      * while its render waited. It is rendered without a key, so it can neither be dropped nor drop another.
      */
-    private static void drawIfStillShown(
-            StackPane host, String source, java.util.function.DoubleUnaryOperator sizer, boolean useDark) {
+    private static void drawIfStillShown(StackPane host, String source, DoubleUnaryOperator sizer, boolean useDark) {
         if (!waiting(host)) {
             return;
         }
@@ -292,10 +300,10 @@ public final class MermaidImages {
             fill(host, source, sizer, null, useDark);
             return;
         }
-        javafx.beans.value.ChangeListener<javafx.scene.Scene> shown = new javafx.beans.value.ChangeListener<>() {
+        ChangeListener<Scene> shown = new ChangeListener<>() {
             @Override
             public void changed(
-                    javafx.beans.value.ObservableValue<? extends javafx.scene.Scene> o,
+                    ObservableValue<? extends Scene> o,
                     javafx.scene.@Nullable Scene was,
                     javafx.scene.@Nullable Scene now) {
                 if (now != null) {
@@ -320,7 +328,7 @@ public final class MermaidImages {
             List<String> exe, List<String> maidExe, boolean useMaid, String source, boolean useDark) {
         Mermaid.Render r = Mermaid.renderPng(exe, source, useDark);
         if (r.ok()) {
-            javafx.scene.image.Image img = new javafx.scene.image.Image(new java.io.ByteArrayInputStream(r.image()));
+            Image img = new Image(new ByteArrayInputStream(r.image()));
             if (img.isError() || img.getWidth() <= 0) {
                 return new Cached(null, Messages.tr("mermaid.renderFailed"));
             }
@@ -343,11 +351,11 @@ public final class MermaidImages {
      * Shares the cache with the preview (a light-theme preview has usually rendered them already). Blocks for
      * up to mmdc's own timeout per diagram; call off the FX thread.
      */
-    static Map<String, Cached> renderAllLight(java.util.Collection<String> sources) {
+    static Map<String, Cached> renderAllLight(Collection<String> sources) {
         List<String> exe = mmdc;
         List<String> maidExe = maid;
         boolean useMaid = maidAvailable;
-        Map<String, java.util.concurrent.Future<Cached>> running = new java.util.LinkedHashMap<>();
+        Map<String, Future<Cached>> running = new LinkedHashMap<>();
         for (String source : sources) {
             running.computeIfAbsent(
                     source,
@@ -362,14 +370,14 @@ public final class MermaidImages {
                         return result;
                     }));
         }
-        Map<String, Cached> out = new java.util.HashMap<>();
-        for (Map.Entry<String, java.util.concurrent.Future<Cached>> e : running.entrySet()) {
+        Map<String, Cached> out = new HashMap<>();
+        for (Map.Entry<String, Future<Cached>> e : running.entrySet()) {
             try {
                 out.put(e.getKey(), e.getValue().get());
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 break;
-            } catch (java.util.concurrent.ExecutionException ex) {
+            } catch (ExecutionException ex) {
                 out.put(e.getKey(), new Cached(null, String.valueOf(ex.getCause())));
             }
         }
@@ -377,14 +385,14 @@ public final class MermaidImages {
     }
 
     /** A node showing an already finished render — the synchronous counterpart of {@link #node}, for print. */
-    static Node printNode(@Nullable Cached render, java.util.function.DoubleUnaryOperator sizer) {
+    static Node printNode(@Nullable Cached render, DoubleUnaryOperator sizer) {
         StackPane host = new StackPane();
         host.getStyleClass().add("md-mermaid");
         applyCached(host, render == null ? new Cached(null, null) : render, sizer);
         return host;
     }
 
-    private static void applyCached(StackPane host, Cached c, java.util.function.DoubleUnaryOperator sizer) {
+    private static void applyCached(StackPane host, Cached c, DoubleUnaryOperator sizer) {
         if (c.loaded() != null) {
             ImageView view = new ImageView(c.loaded().image());
             view.setPreserveRatio(true);
@@ -403,7 +411,7 @@ public final class MermaidImages {
      * (precise + fast), else mmdc's raw message.
      */
     private static @Nullable String diagnose(List<String> maidExe, String source, @Nullable String mmdcError) {
-        var diags = com.editora.mermaid.Mermaid.validate(maidExe, source);
+        var diags = Mermaid.validate(maidExe, source);
         if (diags.isEmpty()) {
             return mmdcError;
         }
@@ -443,13 +451,13 @@ public final class MermaidImages {
         if (message == null) {
             return false;
         }
-        String m = message.toLowerCase(java.util.Locale.ROOT);
+        String m = message.toLowerCase(Locale.ROOT);
         return m.contains("could not find chrome") || m.contains("chrome-headless-shell") || m.contains("puppeteer");
     }
 
     /** Cache key = sha-256 of theme + source (so editing invalidates, but re-renders of the same text hit). */
     private static String key(String source, boolean dark) {
-        com.editora.perf.BlockingSites.enter("SourceKeys.hash"); // a hash of the whole source: never on FX
+        BlockingSites.enter("SourceKeys.hash"); // a hash of the whole source: never on FX
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             md.update(dark ? (byte) 1 : (byte) 0);

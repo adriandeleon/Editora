@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -190,7 +191,7 @@ class GitPatchCommandsFxTest {
                         + "-y\n"
                         + "+Y\n"
                         + " z\n")
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                .getBytes(StandardCharsets.UTF_8);
         try (AsyncTestScope async = new AsyncTestScope()) {
             GitFeatureFx w = GitFeatureFx.create(async);
             w.open(f.file());

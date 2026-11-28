@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.VBox;
 
+import com.editora.command.TextInputKeymap;
 import com.editora.config.Settings;
 import com.editora.dap.GoGoroutines;
 import com.editora.editor.UiZoom;
@@ -71,11 +73,11 @@ final class GoroutineCommands {
         hint.setWrapText(true);
         hint.getStyleClass().add("settings-note");
         UiZoom.maxWidth(hint, 420);
-        com.editora.command.TextInputKeymap.installShared(field);
+        TextInputKeymap.installShared(field);
         OverlayInput.show(
                 host.overlayHost(),
                 tr("dialog.debug.goroutineFilterTitle"),
-                UiZoom.spacing(new javafx.scene.layout.VBox(label, field, hint), 6),
+                UiZoom.spacing(new VBox(label, field, hint), 6),
                 field,
                 tr("dialog.ok"),
                 null,

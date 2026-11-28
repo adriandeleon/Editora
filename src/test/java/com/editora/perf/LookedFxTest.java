@@ -1,11 +1,16 @@
 package com.editora.perf;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
 
 import javafx.application.Platform;
 
@@ -43,7 +48,7 @@ class LookedFxTest {
         OffFx.runnerForTest((name, task) -> task.run());
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> work) throws Exception {
+    private static <T> T onFx(Callable<T> work) throws Exception {
         AtomicReference<T> out = new AtomicReference<>();
         AtomicReference<Exception> failed = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
@@ -297,7 +302,7 @@ class LookedFxTest {
         List<String> onFx = new CopyOnWriteArrayList<>();
         Looked<String, String> looked = new Looked<>("warm-look", key -> {
             looks.incrementAndGet();
-            return key.toUpperCase(java.util.Locale.ROOT);
+            return key.toUpperCase(Locale.ROOT);
         });
         BlockingSites.listenForTest((site, thread) -> {
             if (Platform.isFxApplicationThread()) {
@@ -407,7 +412,7 @@ class LookedFxTest {
 
     @Test
     void aStaleKeyAskedOftenOnTheFxThreadIsLookedAtOnceBehind() throws Exception {
-        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(0);
+        AtomicLong now = new AtomicLong(0);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger looks = new AtomicInteger();
         Looked<String, String> looked = new Looked<>("stale-look", key -> {
@@ -436,7 +441,7 @@ class LookedFxTest {
 
     @Test
     void aFullMemoDropsTheLeastRecentlyUsedKeysNotTheWholeWorkingSet() throws Exception {
-        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong(0);
+        AtomicLong now = new AtomicLong(0);
         Looked<Integer, Integer> memo = new Looked<>("lru-look", k -> k);
         memo.clockForTest(now::get);
         for (int i = 0; i < 256; i++) {
@@ -455,12 +460,11 @@ class LookedFxTest {
             assertTrue(memo.knows(i), "a key in use is kept: " + i);
         }
         assertTrue(memo.knows(1000), "the key just looked at is kept");
-        long unused =
-                java.util.stream.IntStream.range(100, 256).filter(memo::knows).count();
+        long unused = IntStream.range(100, 256).filter(memo::knows).count();
         assertTrue(unused < 156, "the least recently used go first: " + unused);
     }
 
-    private static void waitUntil(java.util.function.BooleanSupplier done) throws Exception {
+    private static void waitUntil(BooleanSupplier done) throws Exception {
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (!done.getAsBoolean()) {
             assertTrue(System.nanoTime() < until, "timed out");

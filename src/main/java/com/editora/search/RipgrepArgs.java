@@ -45,7 +45,7 @@ public final class RipgrepArgs {
             a.add(g);
         }
         if (respectIgnore && !DependencyDirs.namedBy(include)) {
-            // node_modules even without a .gitignore naming it, as the built-in walker does (review E1); after
+            // node_modules even without a .gitignore naming it, as the built-in walker does; after
             // the includes, since a later glob wins.
             for (String g : DependencyDirs.ripgrepExcludes()) {
                 a.add("-g");

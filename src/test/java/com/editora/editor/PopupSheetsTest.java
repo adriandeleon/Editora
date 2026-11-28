@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** A popup's own app/syntax sheets are followed by the owner's editor theme, which then wins (JS review B107). */
+/** A popup's own app/syntax sheets are followed by the owner's editor theme, which then wins. */
 class PopupSheetsTest {
 
     @Test

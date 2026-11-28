@@ -5,6 +5,7 @@ import java.util.List;
 
 import javafx.event.Event;
 import javafx.geometry.Point2D;
+import javafx.geometry.Side;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
@@ -128,7 +129,7 @@ class ContextMenuDismissalFxTest {
         // A menu button's own popup is anchored to the button so that a click on the button toggles it.
         ContextMenu dropDown = FxTestSupport.callOnFx(() -> {
             ContextMenu menu = new ContextMenu(new MenuItem("One"));
-            menu.show(list, javafx.geometry.Side.BOTTOM, 0, 0);
+            menu.show(list, Side.BOTTOM, 0, 0);
             return menu;
         });
         settle();
@@ -158,7 +159,7 @@ class ContextMenuDismissalFxTest {
         ContextMenu dropDown = FxTestSupport.callOnFx(() -> {
             opened.get(0).hide();
             ContextMenu menu = new ContextMenu(new MenuItem("One"));
-            menu.show(list, javafx.geometry.Side.BOTTOM, 0, 0);
+            menu.show(list, Side.BOTTOM, 0, 0);
             return menu;
         });
         assertFalse(FxTestSupport.callOnFx(() -> ContextMenuDismissal.isOpenRightClickMenu(dropDown)));

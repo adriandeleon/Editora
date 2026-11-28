@@ -6,10 +6,17 @@ import java.time.Duration;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
+import com.editora.command.CommandRegistry;
+import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
+import com.editora.dap.DebugAdapterLocator;
+import com.editora.dap.DebugLanguages;
 import com.editora.dap.LaunchJson;
+import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -106,7 +113,7 @@ class LaunchJsonProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private interface Check<T> {
@@ -152,7 +159,7 @@ class LaunchJsonProbeFxTest {
         Files.writeString(root.resolve(".vscode/tasks.json"), TASKS);
         Path configDir = Files.createDirectory(dir.resolve("config"));
         Files.writeString(configDir.resolve("debug-adapters.json"), ADAPTERS);
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         seed.getSettings().setRustDebugPath(configured);
@@ -166,7 +173,7 @@ class LaunchJsonProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await("C debugging available", () -> call(() -> debug.debugEffectiveFor("cpp")));
-            com.editora.editor.EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(7)); // the printf
             LaunchJson.File parsed = LaunchJson.parse(Files.readString(launchJson));
             assertEquals(4, parsed.configurations().size());
@@ -188,8 +195,7 @@ class LaunchJsonProbeFxTest {
                 debug.applySupport();
             });
             await("C debugging on GDB available", () -> call(() -> debug.debugEffectiveFor("cpp")));
-            FxTestSupport.runOnFx(() ->
-                    ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
             awaitStop(dap, debug, 7, "F5 on GDB stops at the printf");
             FxTestSupport.runOnFx(dap::stop);
             await("stopped", () -> !call(dap::isActive));
@@ -203,14 +209,14 @@ class LaunchJsonProbeFxTest {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
         String go = ProcessRunner.resolveExecutable(List.of("go")).getFirst();
         assumeTrue(Path.of(go).isAbsolute(), "needs go");
-        assumeTrue(DapManager.locateExternal(com.editora.dap.DebugLanguages.GO, "") != null, "needs Delve");
+        assumeTrue(DapManager.locateExternal(DebugLanguages.GO, "") != null, "needs Delve");
         Path root = Files.createDirectories(dir.resolve("app")).toRealPath();
         Files.writeString(root.resolve("go.mod"), "module example.com/app\n\ngo 1.22\n");
         Path main = Files.writeString(
                 root.resolve("main.go"),
                 "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tn := 41\n\tn++\n\tfmt.Println(\"n\", n)\n}\n");
         ProcessRunner.Result built = ProcessRunner.run(
-                root, java.time.Duration.ofMinutes(3), List.of(go, "build", "-gcflags=all=-N -l", "-o", "app", "."));
+                root, Duration.ofMinutes(3), List.of(go, "build", "-gcflags=all=-N -l", "-o", "app", "."));
         assertTrue(built.ok(), built.err());
         Files.createDirectories(root.resolve(".vscode"));
         Path launchJson = Files.writeString(
@@ -218,7 +224,7 @@ class LaunchJsonProbeFxTest {
                 "{\"configurations\": [{\"name\": \"Go binary\", \"type\": \"go\", \"request\": \"launch\","
                         + " \"mode\": \"exec\", \"program\": \"${workspaceFolder}/app\"}]}");
         Path configDir = Files.createDirectory(dir.resolve("config"));
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         assertTrue(seed.saveSettings());
@@ -230,7 +236,7 @@ class LaunchJsonProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await("Go debugging available", () -> call(() -> debug.debugEffectiveFor("go")));
-            com.editora.editor.EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(6)); // n++
             LaunchJson.File parsed = LaunchJson.parse(Files.readString(launchJson));
             LaunchJson.Configuration config = parsed.configurations().getFirst();
@@ -248,11 +254,8 @@ class LaunchJsonProbeFxTest {
     void pythonAndNodeConfigurationsCarryTheirArgumentsAndEnvironment(@TempDir Path dir) throws Exception {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
         Path home = Path.of(System.getProperty("user.home"));
-        assumeTrue(com.editora.dap.DebugAdapterLocator.locateDebugpy("", home).isPresent(), "needs debugpy");
-        assumeTrue(
-                com.editora.dap.DebugAdapterLocator.locateJsDebugServer("", home)
-                        .isPresent(),
-                "needs js-debug");
+        assumeTrue(DebugAdapterLocator.locateDebugpy("", home).isPresent(), "needs debugpy");
+        assumeTrue(DebugAdapterLocator.locateJsDebugServer("", home).isPresent(), "needs js-debug");
         Path root = Files.createDirectories(dir.resolve("app")).toRealPath();
         Path py = Files.writeString(
                 root.resolve("app.py"),
@@ -272,7 +275,7 @@ class LaunchJsonProbeFxTest {
                 }
                 """);
         Path configDir = Files.createDirectory(dir.resolve("config"));
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         assertTrue(seed.saveSettings());
@@ -285,7 +288,7 @@ class LaunchJsonProbeFxTest {
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await("Python debugging available", () -> call(() -> debug.debugEffectiveFor("python")));
             await("JavaScript debugging available", () -> call(() -> debug.debugEffectiveFor("javascript")));
-            com.editora.editor.EditorBuffer pyBuffer = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer pyBuffer = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> pyBuffer.toggleBreakpoint(2));
             LaunchJson.File parsed = LaunchJson.parse(Files.readString(launchJson));
 
@@ -295,7 +298,7 @@ class LaunchJsonProbeFxTest {
             FxTestSupport.runOnFx(dap::resume);
             await(
                     "the Python program's output",
-                    () -> call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
+                    () -> call(() -> FxTestSupport.<CodeArea>field(debug.panel(), "console")
                                     .getText())
                             .contains("py hi one two"));
             await("the Python session ends", () -> !call(dap::isActive));
@@ -306,7 +309,7 @@ class LaunchJsonProbeFxTest {
                     () -> call(() -> c.activeBuffer() != null
                             && c.activeBuffer().getPath() != null
                             && c.activeBuffer().getPath().toRealPath().equals(js)));
-            com.editora.editor.EditorBuffer jsBuffer = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer jsBuffer = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> jsBuffer.toggleBreakpoint(1));
             FxTestSupport.runOnFx(() -> debug.launchJson.runLaunchConfiguration(
                     launchJson, root, parsed, parsed.configurations().get(1), jsBuffer));
@@ -314,7 +317,7 @@ class LaunchJsonProbeFxTest {
             FxTestSupport.runOnFx(dap::resume);
             await(
                     "the Node program's output",
-                    () -> call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
+                    () -> call(() -> FxTestSupport.<CodeArea>field(debug.panel(), "console")
                                     .getText())
                             .replaceAll("\u001B\\[[0-9;]*m", "")
                             .contains("js hey three"));
@@ -337,7 +340,7 @@ class LaunchJsonProbeFxTest {
                         + " \"cargo\": {\"args\": [\"build\", \"--bin=shelf\"],"
                         + " \"filter\": {\"name\": \"shelf\", \"kind\": \"bin\"}}}]}");
         Path configDir = Files.createDirectory(dir.resolve("config"));
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         seed.getSettings().setRustDebugPath(configured);
@@ -351,7 +354,7 @@ class LaunchJsonProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await("Rust debugging available", () -> call(() -> debug.debugEffectiveFor("rust")));
-            com.editora.editor.EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(15));
             LaunchJson.File parsed = LaunchJson.parse(Files.readString(launchJson));
             FxTestSupport.runOnFx(() -> debug.launchJson.runLaunchConfiguration(

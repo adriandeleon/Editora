@@ -3,14 +3,23 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 
+import javafx.animation.Animation;
+import javafx.animation.PauseTransition;
+import javafx.event.Event;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.VBox;
 
 import com.editora.editor.ControlNames;
 import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.text.SearchMatcher;
+import com.editora.text.SearchMatches;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -77,7 +86,7 @@ class FindReplaceBarFxTest {
             h.buffer = new EditorBuffer();
             h.buffer.setContent(text);
             h.bar = new FindReplaceBar(() -> h.buffer, h.statuses::add);
-            h.bar.searchOn(Runnable::run, Runnable::run, com.editora.text.SearchMatcher.DEFAULT_PAGE); // in place
+            h.bar.searchOn(Runnable::run, Runnable::run, SearchMatcher.DEFAULT_PAGE); // in place
             VBox root = new VBox(h.bar, h.buffer.getNode());
             new Scene(root, 800, 600);
             return h;
@@ -133,17 +142,8 @@ class FindReplaceBarFxTest {
             h.bar.findNext();
             int forward = h.area().getSelection().getStart();
             assertEquals(6, forward, "the third match is the selected one");
-            javafx.event.Event.fireEvent(
-                    field,
-                    new javafx.scene.input.KeyEvent(
-                            javafx.scene.input.KeyEvent.KEY_PRESSED,
-                            "",
-                            "",
-                            javafx.scene.input.KeyCode.ENTER,
-                            true,
-                            false,
-                            false,
-                            false));
+            Event.fireEvent(
+                    field, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, true, false, false, false));
             int back = h.area().getSelection().getStart();
             assertEquals(3, back, "Shift+Enter steps back to the second match");
             assertEquals("ab", h.area().getSelectedText());
@@ -263,7 +263,7 @@ class FindReplaceBarFxTest {
             h.bar.replaceAllMatches();
         });
         assertEquals(content, h.content(), "a pathological pattern must not modify the buffer");
-        assertEquals(com.editora.i18n.Messages.tr("find.replaceTimeout"), h.lastStatus());
+        assertEquals(Messages.tr("find.replaceTimeout"), h.lastStatus());
     }
 
     // --- preserve case ---
@@ -535,11 +535,11 @@ class FindReplaceBarFxTest {
             h.toggle("regex", true);
             h.query("/\\*(.|\\n)*?\\*/", "");
             FxTestSupport.invoke(h.bar, "recompute"); // what the query debounce does
-            assertEquals(com.editora.i18n.Messages.tr("find.tooComplex"), h.lastStatus());
+            assertEquals(Messages.tr("find.tooComplex"), h.lastStatus());
             assertTrue(h.bar.currentMatches().isEmpty());
             h.statuses.clear();
             h.bar.replaceAllMatches();
-            assertEquals(com.editora.i18n.Messages.tr("find.tooComplex"), h.lastStatus());
+            assertEquals(Messages.tr("find.tooComplex"), h.lastStatus());
         });
         assertEquals("foo foo\n" + comment, h.content());
     }
@@ -550,8 +550,7 @@ class FindReplaceBarFxTest {
         Object overlay = FxTestSupport.field(buffer, "searchOverlay");
         return overlay == null
                 ? List.of()
-                : FxTestSupport.<com.editora.text.SearchMatches>field(overlay, "matches")
-                        .toList();
+                : FxTestSupport.<SearchMatches>field(overlay, "matches").toList();
     }
 
     @Test
@@ -579,9 +578,8 @@ class FindReplaceBarFxTest {
             h.bar.hideBar();
             String caret = selection(h);
             assertEquals(
-                    javafx.animation.Animation.Status.STOPPED,
-                    FxTestSupport.<javafx.animation.PauseTransition>field(h.bar, "debounce")
-                            .getStatus());
+                    Animation.Status.STOPPED,
+                    FxTestSupport.<PauseTransition>field(h.bar, "debounce").getStatus());
             // …and even a search that does get asked for is refused while the bar is hidden.
             FxTestSupport.invoke(h.bar, "recompute");
             assertTrue(overlayMatches(h.buffer).isEmpty());
@@ -602,7 +600,7 @@ class FindReplaceBarFxTest {
             b.setContent("0123456789 nothing to see here");
             active[0] = a;
             FindReplaceBar bar = new FindReplaceBar(() -> active[0], statuses::add);
-            bar.searchOn(Runnable::run, Runnable::run, com.editora.text.SearchMatcher.DEFAULT_PAGE); // in place
+            bar.searchOn(Runnable::run, Runnable::run, SearchMatcher.DEFAULT_PAGE); // in place
             new Scene(new VBox(bar, a.getNode(), b.getNode()), 800, 600);
             bar.show(false);
             FxTestSupport.<TextField>field(bar, "findField").setText("foo");
@@ -614,10 +612,7 @@ class FindReplaceBarFxTest {
             bar.onActiveBufferChanged();
             assertTrue(overlayMatches(a).isEmpty(), "the tab that was left keeps no highlights");
             assertTrue(bar.currentMatches().isEmpty(), "the new tab has no match");
-            assertEquals(
-                    "",
-                    FxTestSupport.<javafx.scene.control.Label>field(bar, "countLabel")
-                            .getText());
+            assertEquals("", FxTestSupport.<Label>field(bar, "countLabel").getText());
 
             b.getFocusedArea().moveTo(0);
             bar.findNext();

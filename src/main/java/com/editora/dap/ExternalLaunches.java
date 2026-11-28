@@ -1,14 +1,31 @@
 package com.editora.dap;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
+import com.editora.Os;
 import com.editora.process.BusyExecutable;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
+import org.eclipse.lsp4j.debug.Capabilities;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -54,14 +71,14 @@ final class ExternalLaunches {
 
     /** {@code path} with {@code first} before its own folders, none twice. Pure. */
     static String pathWithFirst(List<String> first, @Nullable String path, String separator) {
-        java.util.LinkedHashSet<String> dirs = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> dirs = new LinkedHashSet<>();
         for (String d : first) {
             if (d != null && !d.isBlank()) {
                 dirs.add(d);
             }
         }
         if (path != null && !path.isEmpty()) {
-            dirs.addAll(List.of(path.split(java.util.regex.Pattern.quote(separator))));
+            dirs.addAll(List.of(path.split(Pattern.quote(separator))));
         }
         return String.join(separator, dirs);
     }
@@ -99,7 +116,7 @@ final class ExternalLaunches {
             return found; // a path is that file, or nothing
         }
         // `go install` puts Delve in the Go bin folder, which may not have been there when Editora read its PATH.
-        boolean windows = com.editora.Os.isWindows();
+        boolean windows = Os.isWindows();
         Path home = Path.of(System.getProperty("user.home", ""));
         List<Path> toolDirs = DebugLanguages.GO.equals(language)
                 ? goBinDirs(System.getenv(), home)
@@ -149,7 +166,7 @@ final class ExternalLaunches {
         }
         String gopath = env.get("GOPATH");
         if (gopath != null && !gopath.isBlank()) {
-            for (String dir : gopath.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
+            for (String dir : gopath.split(Pattern.quote(File.pathSeparator))) {
                 if (!dir.isBlank()) {
                     out.add(Path.of(dir.strip(), "bin"));
                 }
@@ -171,14 +188,14 @@ final class ExternalLaunches {
             if (!Files.isDirectory(base)) {
                 continue;
             }
-            try (java.util.stream.Stream<Path> versions = Files.list(base)) {
+            try (Stream<Path> versions = Files.list(base)) {
                 versions.filter(Files::isDirectory)
-                        .sorted(java.util.Comparator.comparing(
+                        .sorted(Comparator.comparing(
                                         (Path v) -> v.getFileName().toString(),
                                         (a, b) -> DebugAdapterLocator.compareVersions(a, b))
                                 .reversed())
                         .forEach(v -> out.add(v.resolve("bin")));
-            } catch (java.io.IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException e) {
                 // unreadable: skip
             }
         }
@@ -190,7 +207,7 @@ final class ExternalLaunches {
         Path p;
         try {
             p = Path.of(ProcessRunner.resolveExecutable(List.of(command)).getFirst());
-        } catch (java.nio.file.InvalidPathException e) {
+        } catch (InvalidPathException e) {
             return null; // not a name a file can have
         }
         return p.isAbsolute() && Files.isRegularFile(p) && Files.isExecutable(p) ? p.toString() : null;
@@ -254,7 +271,7 @@ final class ExternalLaunches {
         // vscode-bash-debug checks each program it names: its bashdb, bash, cat, mkfifo, pkill, by absolute path.
         Map<String, Object> sent = request;
         if (DebugLanguages.GDB.equals(language) && request.containsKey(RemoteNativeAttach.SOURCE_FILE_MAP)) {
-            sent = new java.util.LinkedHashMap<>(request);
+            sent = new LinkedHashMap<>(request);
             sent.remove(RemoteNativeAttach.SOURCE_FILE_MAP); // GDB's command line carries it (below)
         }
         Map<String, Object> launch = DebugLanguages.BASH.equals(language) && executable != null
@@ -276,7 +293,7 @@ final class ExternalLaunches {
                     name -> Path.of(ProcessRunner.resolveExecutable(List.of(name))
                                     .getFirst())
                             .isAbsolute(),
-                    com.editora.Os.isWindows())));
+                    Os.isWindows())));
             argv.addAll(PowerShellLaunch.serviceArgs(
                     Path.of(executable), Path.of(System.getProperty("java.io.tmpdir")), true, epoch));
         }
@@ -304,7 +321,7 @@ final class ExternalLaunches {
                     .filter(k -> k.equalsIgnoreCase("PATH"))
                     .findFirst()
                     .orElse("PATH");
-            env.put(key, pathWithFirst(first, env.get(key), java.io.File.pathSeparator));
+            env.put(key, pathWithFirst(first, env.get(key), File.pathSeparator));
         }
         Path cwd = adapterFolder(file, launch, !programTail.isEmpty());
         if (cwd != null && Files.isDirectory(cwd)) {
@@ -316,7 +333,7 @@ final class ExternalLaunches {
         }
         Process proc = BusyExecutable.start(pb);
         if (!dap.isCurrent(epoch)) {
-            com.editora.process.ProcessRegistry.killTree(proc);
+            ProcessRegistry.killTree(proc);
             return;
         }
         dap.programAdapter = programTail.isEmpty() ? null : new DapManager.ProgramAdapter(epoch, proc);
@@ -332,7 +349,7 @@ final class ExternalLaunches {
         c.setTerminateFirst(DebugLanguages.FLUTTER.equals(language) && !attach); // else the app outlives Stop
         c.setLaunchWait(launchWait(language));
         AdapterStderr stderr = null;
-        java.util.concurrent.CompletableFuture<org.eclipse.lsp4j.debug.Capabilities> connected;
+        CompletableFuture<Capabilities> connected;
         switch (external.transport()) {
             case STDIO -> {
                 // DAP is on stdin/stdout; an undrained PIPE deadlocks. PSES writes the script's output there.
@@ -343,7 +360,7 @@ final class ExternalLaunches {
                                         proc, line -> dap.sessionEvents.onOutput(epoch, line + "\n", "stdout"))
                                 : AdapterStderr.drain(proc));
                 if (!dap.publishClient(epoch, c)) {
-                    com.editora.process.ProcessRegistry.killTree(proc);
+                    ProcessRegistry.killTree(proc);
                     c.dispose();
                     return;
                 }
@@ -414,10 +431,10 @@ final class ExternalLaunches {
      * Phoenix app's dependencies, all of them) and interprets its modules before it answers, so it gets {@link
      * ElixirLaunch#LAUNCH_WAIT}; the rest the usual request wait. Pure.
      */
-    static java.time.Duration launchWait(DebugLanguage language) {
+    static Duration launchWait(DebugLanguage language) {
         return DebugLanguages.ELIXIR.equals(language)
                 ? ElixirLaunch.LAUNCH_WAIT
-                : java.time.Duration.ofSeconds(DapClient.requestTimeoutSeconds());
+                : Duration.ofSeconds(DapClient.requestTimeoutSeconds());
     }
 
     /**
@@ -431,7 +448,7 @@ final class ExternalLaunches {
                 if (Files.isDirectory(dir)) {
                     return dir;
                 }
-            } catch (java.nio.file.InvalidPathException e) {
+            } catch (InvalidPathException e) {
                 // not a folder: the file's
             }
         }
@@ -444,11 +461,11 @@ final class ExternalLaunches {
      * nothing, within {@link DapManager#ANNOUNCE_TIMEOUT}.
      */
     private int awaitAnnouncement(Process proc, ExternalAdapter external, long epoch) {
-        java.util.concurrent.CompletableFuture<Integer> port = new java.util.concurrent.CompletableFuture<>();
+        CompletableFuture<Integer> port = new CompletableFuture<>();
         Thread reader = new Thread(
                 () -> {
-                    try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(
-                            proc.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                    try (BufferedReader in =
+                            new BufferedReader(new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
                         String line;
                         while ((line = in.readLine()) != null) {
                             int found = port.isDone() ? -1 : external.announcedPort(line);
@@ -459,7 +476,7 @@ final class ExternalLaunches {
                                         epoch, line + "\n", port.isDone() ? "stdout" : DapManager.COMMAND_CATEGORY);
                             }
                         }
-                    } catch (java.io.IOException e) {
+                    } catch (IOException e) {
                         // the adapter ended: whoever waits hears -1
                     }
                     port.complete(-1);
@@ -475,16 +492,15 @@ final class ExternalLaunches {
     }
 
     /** Passes {@code out} (a socket adapter's standard output) to the console as program output, on a daemon thread. */
-    private void drainToConsole(java.io.InputStream out, long epoch) {
+    private void drainToConsole(InputStream out, long epoch) {
         Thread t = new Thread(
                 () -> {
-                    try (java.io.BufferedReader in = new java.io.BufferedReader(
-                            new java.io.InputStreamReader(out, java.nio.charset.StandardCharsets.UTF_8))) {
+                    try (BufferedReader in = new BufferedReader(new InputStreamReader(out, StandardCharsets.UTF_8))) {
                         String line;
                         while ((line = in.readLine()) != null) {
                             dap.sessionEvents.onOutput(epoch, line + "\n", "stdout");
                         }
-                    } catch (java.io.IOException e) {
+                    } catch (IOException e) {
                         // the adapter ended
                     }
                 },

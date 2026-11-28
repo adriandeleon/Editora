@@ -145,7 +145,7 @@ final class ShellIndent {
      * How each line of {@code [firstLs, regionEnd)} (whole lines; {@code firstLs} a line start) may move when a
      * selection is indented or outdented. Block indent shifted every line, which broke the script: an indented
      * {@code #!} is no shebang, a here-doc's text changed and its indented delimiter no longer ended it, so the rest of
-     * the file was swallowed into it (Bash review C2). Reads from {@link #scanStart} of the first line; the shebang is
+     * the file was swallowed into it. Reads from {@link #scanStart} of the first line; the shebang is
      * only the document's first line ({@code firstLs == 0} with the whole text from 0).
      */
     static Move[] blockMoves(String text, int firstLs, int regionEnd) {

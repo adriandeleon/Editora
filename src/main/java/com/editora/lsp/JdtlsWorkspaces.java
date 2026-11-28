@@ -1,11 +1,24 @@
 package com.editora.lsp;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
+import com.editora.process.ExecTargets;
+import com.editora.process.TargetCache;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -15,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  */
 final class JdtlsWorkspaces {
 
-    private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(LspManager.class.getName());
+    private static final Logger LOG = Logger.getLogger(LspManager.class.getName());
 
     private JdtlsWorkspaces() {}
 
@@ -26,14 +39,13 @@ final class JdtlsWorkspaces {
      */
     static LspServerRegistry.ServerSpec withRemoteJdtlsWorkspace(LspServerRegistry.ServerSpec spec, Path root) {
         try {
-            com.editora.process.TargetCache cache =
-                    com.editora.process.ExecTargets.forPath(root).cache();
+            TargetCache cache = ExecTargets.forPath(root).cache();
             if (cache == null) {
                 return spec;
             }
             return LspServerRegistry.withDataDir(
                     spec, cache.makeDirectories("jdtls-workspaces/" + LspServerRegistry.workspaceDirName(root)));
-        } catch (java.io.IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             return spec;
         }
     }
@@ -46,7 +58,7 @@ final class JdtlsWorkspaces {
      * spans windows; released when the owning session drops. In-process only — a second Editora <i>process</i>
      * can still collide (rare, pre-existing).
      */
-    static final java.util.Set<String> claimedJdtlsWorkspaces = ConcurrentHashMap.newKeySet();
+    static final Set<String> claimedJdtlsWorkspaces = ConcurrentHashMap.newKeySet();
 
     /**
      * Session → the jdtls workspace dir name claimed for it, released when it is dropped or shut down. Kept per
@@ -93,8 +105,8 @@ final class JdtlsWorkspaces {
                 try {
                     Files.deleteIfExists(marker);
                     return candidate;
-                } catch (java.io.IOException e) {
-                    LOG.log(java.util.logging.Level.FINE, "Could not clear " + marker, e);
+                } catch (IOException e) {
+                    LOG.log(Level.FINE, "Could not clear " + marker, e);
                 }
             }
             claimedJdtlsWorkspaces.remove(candidate); // still locked by someone else: leave it alone
@@ -132,16 +144,16 @@ final class JdtlsWorkspaces {
         if (deleteUnlockedJdtlsWorkspace(workspace)) {
             try {
                 Files.deleteIfExists(marker);
-            } catch (java.io.IOException ignored) {
+            } catch (IOException ignored) {
                 // A stale marker only costs a fresh suffix on the next launch.
             }
             return;
         }
         try {
             Files.createDirectories(base);
-            Files.writeString(marker, "initialize failed " + java.time.Instant.now());
-        } catch (java.io.IOException e) {
-            LOG.log(java.util.logging.Level.FINE, "Could not mark failed jdtls workspace " + workspace, e);
+            Files.writeString(marker, "initialize failed " + Instant.now());
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Could not mark failed jdtls workspace " + workspace, e);
         }
     }
 
@@ -151,25 +163,25 @@ final class JdtlsWorkspaces {
         }
         Path lockFile = workspace.resolve(".metadata/.lock");
         if (Files.exists(lockFile)) {
-            try (var channel = java.nio.channels.FileChannel.open(lockFile, java.nio.file.StandardOpenOption.WRITE);
+            try (var channel = FileChannel.open(lockFile, StandardOpenOption.WRITE);
                     var lock = channel.tryLock()) {
                 if (lock == null) {
                     return false;
                 }
-            } catch (java.nio.channels.OverlappingFileLockException | java.io.IOException e) {
+            } catch (OverlappingFileLockException | IOException e) {
                 return false;
             }
         }
         try (var paths = Files.walk(workspace)) {
-            paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
+            paths.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {
                     Files.deleteIfExists(path);
-                } catch (java.io.IOException e) {
-                    throw new java.io.UncheckedIOException(e);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
                 }
             });
             return !Files.exists(workspace);
-        } catch (java.io.IOException | java.io.UncheckedIOException e) {
+        } catch (IOException | UncheckedIOException e) {
             return false;
         }
     }
@@ -192,15 +204,15 @@ final class JdtlsWorkspaces {
         List<Path> entries;
         try (var list = Files.list(base)) {
             entries = list.sorted().toList();
-        } catch (java.io.IOException e) {
-            LOG.log(java.util.logging.Level.FINE, "Could not list " + base, e);
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Could not list " + base, e);
             return new LspManager.JdtlsCacheClearResult(0, 0, 0);
         }
         int deleted = 0;
         int kept = 0;
         long freed = 0;
         for (Path dir : entries) {
-            if (!Files.isDirectory(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
                 continue;
             }
             String name = dir.getFileName().toString();
@@ -232,29 +244,29 @@ final class JdtlsWorkspaces {
                 String file = marker.getFileName().toString();
                 if (file.startsWith(".") && file.endsWith(suffix) && file.length() > suffix.length() + 1) {
                     String name = file.substring(1, file.length() - suffix.length());
-                    if (!Files.exists(base.resolve(name), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    if (!Files.exists(base.resolve(name), LinkOption.NOFOLLOW_LINKS)) {
                         Files.deleteIfExists(marker);
                     }
                 }
             }
-        } catch (java.io.IOException e) {
-            LOG.log(java.util.logging.Level.FINE, "Could not clear failure markers in " + base, e);
+        } catch (IOException e) {
+            LOG.log(Level.FINE, "Could not clear failure markers in " + base, e);
         }
     }
 
     /** Total size of the regular files under {@code dir}, without following links; 0 when unreadable. */
     private static long treeSize(Path dir) {
         try (var paths = Files.walk(dir)) {
-            return paths.filter(p -> Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            return paths.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
                     .mapToLong(p -> {
                         try {
                             return Files.size(p);
-                        } catch (java.io.IOException e) {
+                        } catch (IOException e) {
                             return 0;
                         }
                     })
                     .sum();
-        } catch (java.io.IOException | java.io.UncheckedIOException e) {
+        } catch (IOException | UncheckedIOException e) {
             return 0;
         }
     }

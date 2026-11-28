@@ -1,5 +1,6 @@
 package com.editora.git;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -62,9 +63,9 @@ class GitDiffHelpersTest {
         // git rev-parse --show-toplevel returns the REAL root, but the buffer's file keeps its as-opened
         // (symlinked) path. Without resolving both, they share no prefix and every path-based Git op reports
         // "not in repo" — the exact breakage for a macOS /tmp project or any symlinked work dir.
-        Path realRoot = java.nio.file.Files.createDirectories(tmp.resolve("realrepo"));
-        java.nio.file.Files.writeString(realRoot.resolve("a.txt"), "x");
-        Path linkedRoot = java.nio.file.Files.createSymbolicLink(tmp.resolve("linked"), realRoot);
+        Path realRoot = Files.createDirectories(tmp.resolve("realrepo"));
+        Files.writeString(realRoot.resolve("a.txt"), "x");
+        Path linkedRoot = Files.createSymbolicLink(tmp.resolve("linked"), realRoot);
 
         // root as git reports it (real), file as opened (through the symlink).
         assertEquals("a.txt", GitService.repoRelative(realRoot, linkedRoot.resolve("a.txt")));

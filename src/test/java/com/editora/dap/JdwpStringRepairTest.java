@@ -1,5 +1,6 @@
 package com.editora.dap;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,7 +20,7 @@ class JdwpStringRepairTest {
 
     /** Eclipse JDI's decoding of {@code text}'s UTF-8 (JdwpString.read, which knows 1-, 2- and 3-byte forms). */
     static String asEclipseJdiReadsIt(String text) {
-        byte[] utf8 = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < utf8.length; ) {
             int a = utf8[i] & 0xFF;

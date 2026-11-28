@@ -1,5 +1,6 @@
 package com.editora.install;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -16,13 +17,15 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Takes the signature files out of the jars in the pom.xml server's bundle (XML/pom review 4, A31).
+ * Takes the signature files out of the jars in the pom.xml server's bundle.
  *
  * <p>Eclipse signs {@code org.eclipse.lemminx-*.jar} (and lsp4j) in the lemminx-maven zip, and that lemminx jar
  * adds its own classes to Jing's {@code com.thaiopensource.relaxng.pattern} package, whose other classes come from
@@ -139,7 +142,7 @@ public final class JarSignatures {
                 if (unsign(jar)) {
                     rewritten.add(jar.getFileName().toString());
                 }
-            } catch (java.util.zip.ZipException e) {
+            } catch (ZipException e) {
                 LOG.log(Level.FINE, "Not a readable jar, left as it is: " + jar, e);
             } catch (IOException | RuntimeException e) {
                 LOG.log(Level.WARNING, "Could not remove the signature from " + jar + " (tried again next start)", e);
@@ -183,7 +186,7 @@ public final class JarSignatures {
             if (!a.equals("-cp") && !a.equals("-classpath") && !a.equals("--class-path")) {
                 continue;
             }
-            for (String entry : argv.get(i + 1).split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
+            for (String entry : argv.get(i + 1).split(Pattern.quote(File.pathSeparator))) {
                 String e = entry.strip();
                 try {
                     Path folder = e.endsWith("*")

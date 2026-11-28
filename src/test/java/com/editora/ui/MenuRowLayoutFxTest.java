@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
@@ -171,7 +172,7 @@ class MenuRowLayoutFxTest {
         return item;
     }
 
-    private static List<Row> showAndMeasure(java.util.function.Supplier<ContextMenu> make) throws Exception {
+    private static List<Row> showAndMeasure(Supplier<ContextMenu> make) throws Exception {
         ContextMenu menu = FxTestSupport.callOnFx(() -> {
             ContextMenu made = make.get();
             made.show(stage.getScene().getRoot(), stage.getX() + 20, stage.getY() + 20);

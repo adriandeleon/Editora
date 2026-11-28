@@ -1,16 +1,22 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 
 import javafx.scene.Scene;
+import javafx.scene.control.ListView;
+import javafx.scene.control.TreeItem;
+import javafx.scene.control.TreeView;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.command.CommandRegistry;
+import com.editora.git.GitLog;
+import com.editora.git.GitService;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -94,8 +100,8 @@ class RowCommandsWindowFxTest {
         Path root = fx.useProject();
         FxTestSupport.runOnFx(() -> {
             ProjectPanel panel = fx.controller.projectPanel();
-            javafx.scene.control.TreeView<Path> tree = FxTestSupport.field(panel, "tree");
-            tree.setRoot(new javafx.scene.control.TreeItem<>(root));
+            TreeView<Path> tree = FxTestSupport.field(panel, "tree");
+            tree.setRoot(new TreeItem<>(root));
             tree.getSelectionModel().select(tree.getRoot());
             assertFalse(fx.controller.toolWindows.isOpen(fx.controller.fileHistoryToolWindow));
             String before = run("project.renameSelected"); // the root: refused
@@ -183,12 +189,11 @@ class RowCommandsWindowFxTest {
             fx.controller.toolWindows.open(fx.controller.gitLogToolWindow);
             assertEquals(tr("status.git.log.selectFile"), run("git.log.copyFilePath"), "open, nothing chosen");
             GitLogPanel log = fx.controller.gitLogPanel();
-            com.editora.git.GitLog.Entry commit =
-                    new com.editora.git.GitLog.Entry("abc1234def", "abc1234", "Change", "Ada", "2026-09-10");
+            GitLog.Entry commit = new GitLog.Entry("abc1234def", "abc1234", "Change", "Ada", "2026-09-10");
             log.setLog(List.of(commit), null);
             assertTrue(log.selectCommit(commit.hash()));
-            log.setCommitFiles(List.of(new com.editora.git.GitService.CommitFile('M', "src/A.java", null)));
-            javafx.scene.control.ListView<?> files = FxTestSupport.field(log, "files");
+            log.setCommitFiles(List.of(new GitService.CommitFile('M', "src/A.java", null)));
+            ListView<?> files = FxTestSupport.field(log, "files");
             files.getSelectionModel().selectFirst();
             assertEquals(tr("status.copiedPath"), run("git.log.copyFilePath"));
             assertEquals("src/A.java", Clipboard.getSystemClipboard().getString());
@@ -220,7 +225,7 @@ class RowCommandsWindowFxTest {
     @Test
     void theDebugCommandsOnAFileAndInTheOpenDebugWindow(@TempDir Path dir) throws Exception {
         window(dir, false);
-        Path notes = java.nio.file.Files.writeString(dir.resolve("notes.txt"), "main\n");
+        Path notes = Files.writeString(dir.resolve("notes.txt"), "main\n");
         GitLogReloadFxTest.open(fx.controller, notes);
         FxTestSupport.runOnFx(() -> {
             assertTrue(fx.controller.activeBuffer() != null);
@@ -274,8 +279,8 @@ class RowCommandsWindowFxTest {
     /** In a diff window the line commands act on the diff, and say so while the caret is on no changed line. */
     @Test
     void theDiffLineCommandsInADiffWindowNeedTheCaretOnAChangedLine(@TempDir Path dir) throws Exception {
-        Path left = java.nio.file.Files.writeString(dir.resolve("left.txt"), "same\nold\n");
-        Path right = java.nio.file.Files.writeString(dir.resolve("right.txt"), "same\nnew\n");
+        Path left = Files.writeString(dir.resolve("left.txt"), "same\nold\n");
+        Path right = Files.writeString(dir.resolve("right.txt"), "same\nnew\n");
         fx = FxWindowFixture.createDiff(dir.resolve("config"), left, right, c -> {});
         // The diff is computed off the FX thread: wait for its tab to be the selected one.
         PulseChecks.holdsOnFxWithin(

@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.sshd.common.AttributeRepository;
@@ -40,8 +41,7 @@ final class LoginQuestions {
      * The same, for this engine's current connect: a session's attributes are cleared when it closes, and MINA
      * may close it as soon as the last way of logging in fails. Reset per connect, which the engine serializes.
      */
-    private final java.util.concurrent.atomic.AtomicBoolean cancelledThisConnect =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicBoolean cancelledThisConnect = new AtomicBoolean();
 
     LoginQuestions(@Nullable LoginPrompt prompt, PromptClock clock) {
         this.prompt = prompt;

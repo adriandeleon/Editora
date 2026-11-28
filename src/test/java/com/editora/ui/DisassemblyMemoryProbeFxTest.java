@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -10,11 +11,16 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
+import com.editora.command.CommandRegistry;
+import com.editora.config.SharedConfig;
 import com.editora.dap.DapManager;
 import com.editora.dap.DapModels;
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.NativeBuild;
+import com.editora.editor.EditorBuffer;
+import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
@@ -55,7 +61,7 @@ class DisassemblyMemoryProbeFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        com.editora.process.ProcessRegistry.installShutdownHook();
+        ProcessRegistry.installShutdownHook();
     }
 
     private static final class Session implements DapManager.Listener {
@@ -97,7 +103,7 @@ class DisassemblyMemoryProbeFxTest {
         return new Path[] {file, exe};
     }
 
-    private static <T> T onFx(java.util.function.Consumer<java.util.function.Consumer<T>> ask) throws Exception {
+    private static <T> T onFx(Consumer<Consumer<T>> ask) throws Exception {
         CompletableFuture<T> f = new CompletableFuture<>();
         FxTestSupport.runOnFx(() -> ask.accept(f::complete));
         return f.get(60, TimeUnit.SECONDS);
@@ -154,7 +160,7 @@ class DisassemblyMemoryProbeFxTest {
             assertNotNull(ref, "a char pointer's value has an address");
             DapModels.MemoryBlock block = onFx(cb -> manager.readMemory(ref, 0, 16, cb, why -> {}));
             assertTrue(
-                    new String(block.data(), java.nio.charset.StandardCharsets.US_ASCII).startsWith("hello"),
+                    new String(block.data(), StandardCharsets.US_ASCII).startsWith("hello"),
                     "the string's bytes: " + DebugMemoryView.rows(block.address(), block.data(), 0));
         } finally {
             FxTestSupport.runOnFx(manager::shutdown);
@@ -167,7 +173,7 @@ class DisassemblyMemoryProbeFxTest {
         Path[] built = compiled(dir);
         Path file = built[0];
         Path configDir = Files.createDirectory(dir.resolve("config"));
-        com.editora.config.SharedConfig seed = new com.editora.config.SharedConfig(configDir, false);
+        SharedConfig seed = new SharedConfig(configDir, false);
         seed.load();
         seed.getSettings().setDebugSupport(true);
         seed.getSettings().setRustDebugPath(configured);
@@ -180,17 +186,16 @@ class DisassemblyMemoryProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await("C debugging available", () -> call(() -> debug.debugEffectiveFor("cpp")));
-            com.editora.editor.EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
+            EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(8));
-            FxTestSupport.runOnFx(() ->
-                    ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
             await(
                     "a stop",
                     () -> call(() -> dap.state() == DapManager.State.SUSPENDED
                             && !debug.panel().callStack().isEmpty()));
 
-            FxTestSupport.runOnFx(() -> ((com.editora.command.CommandRegistry) FxTestSupport.field(c, "registry"))
-                    .run("debug.showDisassembly"));
+            FxTestSupport.runOnFx(
+                    () -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.showDisassembly"));
             DebugDisassemblyView disassembly = call(() -> debug.panel().disassemblyView());
             await(
                     "the instructions",

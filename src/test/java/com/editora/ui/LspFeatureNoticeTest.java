@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Turning on inlay hints, semantic highlighting or code lenses in a Python file showed nothing and said nothing:
- * Pyright gives none of them (Python review 2 C107 / E108).
+ * Pyright gives none of them.
  */
 class LspFeatureNoticeTest {
 

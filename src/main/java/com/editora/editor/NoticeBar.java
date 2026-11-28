@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  * (strings and runnables), so {@code editor} stays decoupled from whoever wires the actions.
  *
  * <p>The buttons never shrink: the message wraps onto more lines instead. Squeezed by a long message, both
- * buttons used to read "…", so a new XML user could not tell Install from Not now (XML review 2 C5).
+ * buttons used to read "…", so a new XML user could not tell Install from Not now.
  */
 final class NoticeBar {
 

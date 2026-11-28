@@ -1,8 +1,11 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -26,11 +29,14 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 
+import com.editora.command.KeyDispatcher;
 import com.editora.config.NoteScope;
 import com.editora.config.NoteStatus;
 import com.editora.config.PersonalNote;
 import com.editora.editor.ControlNames;
+import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -153,7 +159,7 @@ public class NotesPanel extends VBox implements ToolWindowContent {
         tree.setCellFactory(t -> new NoteCell());
         RowContextMenu.install(tree); // Menu key / Shift+F10 open the selected row's menu (cells are not focusable)
         // Delete removes the selected entry here, whatever a keymap may bind the key to globally.
-        tree.getProperties().put(com.editora.command.KeyDispatcher.CLAIMED_KEYS, java.util.Set.of("delete"));
+        tree.getProperties().put(KeyDispatcher.CLAIMED_KEYS, Set.of("delete"));
         VBox.setVgrow(tree, Priority.ALWAYS);
         tree.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2) {
@@ -225,9 +231,8 @@ public class NotesPanel extends VBox implements ToolWindowContent {
                 }));
         filterSearch.submit(
                 () -> {
-                    com.editora.perf.BlockingSites.enter(FILTER_SITE);
-                    java.util.Set<PersonalNote> kept =
-                            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                    BlockingSites.enter(FILTER_SITE);
+                    Set<PersonalNote> kept = Collections.newSetFromMap(new IdentityHashMap<>());
                     for (int i = 0; i < notes.size(); i++) {
                         if (matches(files.get(i), notes.get(i), filter)) {
                             kept.add(notes.get(i));
@@ -422,7 +427,7 @@ public class NotesPanel extends VBox implements ToolWindowContent {
         deleteAll.setGraphic(Icons.trash());
         deleteAll.getStyleClass().add("danger"); // a destructive row reads red
         deleteAll.setOnAction(e -> actions.deleteAll(f.projectKey(), f.fileKey()));
-        return List.of(com.editora.editor.MenuChords.tag(deleteAll, "notes.deleteAllInSelectedFile"));
+        return List.of(MenuChords.tag(deleteAll, "notes.deleteAllInSelectedFile"));
     }
 
     /** A note's menu: Edit, Resolve / Reopen, Delete, each a command's on the selected note. */
@@ -440,10 +445,10 @@ public class NotesPanel extends VBox implements ToolWindowContent {
         delete.getStyleClass().add("danger");
         delete.setOnAction(e -> actions.delete(n.projectKey(), n.fileKey(), n.note()));
         return List.of(
-                com.editora.editor.MenuChords.tag(edit, "notes.editSelected"),
-                com.editora.editor.MenuChords.tag(toggle, "notes.toggleSelectedResolved"),
+                MenuChords.tag(edit, "notes.editSelected"),
+                MenuChords.tag(toggle, "notes.toggleSelectedResolved"),
                 new SeparatorMenuItem(),
-                com.editora.editor.MenuChords.tag(delete, "notes.deleteSelected"));
+                MenuChords.tag(delete, "notes.deleteSelected"));
     }
 
     /**

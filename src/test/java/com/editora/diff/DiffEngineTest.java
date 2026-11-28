@@ -1,5 +1,7 @@
 package com.editora.diff;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import com.editora.diff.DiffModels.DiffModel;
@@ -152,8 +154,8 @@ class DiffEngineTest {
     @Test
     void coarseFallbackComparesWithTheWhitespaceAndCaseRules() {
         List<String> left = List.of("a", "b", "c");
-        List<String> right = new java.util.ArrayList<>(List.of("  a", "B"));
-        right.addAll(java.util.Collections.nCopies(DiffEngine.MAX_LINE_EDITS + 1, "filler"));
+        List<String> right = new ArrayList<>(List.of("  a", "B"));
+        right.addAll(Collections.nCopies(DiffEngine.MAX_LINE_EDITS + 1, "filler"));
         right.add("c  ");
 
         DiffModel model = DiffEngine.compute(

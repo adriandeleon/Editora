@@ -1,6 +1,17 @@
 package com.editora.editor.markdown;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.URI;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +68,7 @@ class PreviewImageLoaderTest {
     // --- SSRF / local-network guard (isBlockedTarget + isInternalAddress) ---
 
     private static boolean blocked(String url) {
-        return PreviewImageLoader.isBlockedTarget(java.net.URI.create(url));
+        return PreviewImageLoader.isBlockedTarget(URI.create(url));
     }
 
     @Test
@@ -95,10 +106,10 @@ class PreviewImageLoaderTest {
 
     @Test
     void internalAddressClassifierCoversIpv6Ula() throws Exception {
-        assertTrue(PreviewImageLoader.isInternalAddress(java.net.InetAddress.getByName("fc00::1")), "IPv6 ULA");
-        assertTrue(PreviewImageLoader.isInternalAddress(java.net.InetAddress.getByName("fd12:3456::1")), "IPv6 ULA");
+        assertTrue(PreviewImageLoader.isInternalAddress(InetAddress.getByName("fc00::1")), "IPv6 ULA");
+        assertTrue(PreviewImageLoader.isInternalAddress(InetAddress.getByName("fd12:3456::1")), "IPv6 ULA");
         assertFalse(
-                PreviewImageLoader.isInternalAddress(java.net.InetAddress.getByName("2606:4700:4700::1111")),
+                PreviewImageLoader.isInternalAddress(InetAddress.getByName("2606:4700:4700::1111")),
                 "a public IPv6 (1.1.1.1's v6) is not internal");
     }
 
@@ -122,9 +133,8 @@ class PreviewImageLoaderTest {
     }
 
     @Test
-    void aFileUrlIsReadOnlyWhenItIsARegularFile(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path png = java.nio.file.Files.write(dir.resolve("a.png"), new byte[] {1, 2, 3});
+    void aFileUrlIsReadOnlyWhenItIsARegularFile(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path png = Files.write(dir.resolve("a.png"), new byte[] {1, 2, 3});
         assertEquals(3, PreviewImageLoader.fetchBytes(png.toUri().toString()).length);
         // a directory used to come back as a generated listing (FileURLConnection); it is not an image
         assertNull(PreviewImageLoader.fetchBytes(dir.toUri().toString()));
@@ -133,16 +143,15 @@ class PreviewImageLoaderTest {
     }
 
     @Test
-    void readsAreCappedInsteadOfUnbounded(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        java.nio.file.Path big = dir.resolve("big.png");
-        try (var ch = java.nio.file.Files.newByteChannel(
-                big, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE)) {
+    void readsAreCappedInsteadOfUnbounded(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path big = dir.resolve("big.png");
+        try (var ch = Files.newByteChannel(big, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
             ch.position(PreviewImageLoader.MAX_IMAGE_BYTES); // sparse: one byte past the cap
-            ch.write(java.nio.ByteBuffer.wrap(new byte[] {1}));
+            ch.write(ByteBuffer.wrap(new byte[] {1}));
         }
         assertNull(PreviewImageLoader.fetchBytes(big.toUri().toString()), "over the cap: not read at all");
         // an endless stream (a slow-drip response, /dev/zero behind a link) stops at the cap
-        java.io.InputStream endless = new java.io.InputStream() {
+        InputStream endless = new InputStream() {
             @Override
             public int read() {
                 return 0;
@@ -154,7 +163,7 @@ class PreviewImageLoaderTest {
             }
         };
         assertNull(PreviewImageLoader.readCapped(endless));
-        assertEquals(4, PreviewImageLoader.readCapped(new java.io.ByteArrayInputStream(new byte[4])).length);
+        assertEquals(4, PreviewImageLoader.readCapped(new ByteArrayInputStream(new byte[4])).length);
     }
 
     @Test
@@ -185,16 +194,15 @@ class PreviewImageLoaderTest {
         byte[] png = PreviewImageLoader.svgToPng(b("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200000\""
                 + " height=\"200000\"><rect width=\"10\" height=\"10\" fill=\"red\"/></svg>"));
         assertTrue(png != null && png.length > 8, "rendered, at a clamped size");
-        java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png));
+        BufferedImage img = ImageIO.read(new ByteArrayInputStream(png));
         assertTrue((long) img.getWidth() * img.getHeight() <= PreviewImageLoader.MAX_RASTER_PIXELS);
     }
 
     // --- the export fetcher is the preview's guarded fetcher ---
 
     @Test
-    void theExportFetcherRefusesWhatThePreviewRefuses(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Files.write(dir.resolve("pic.png"), new byte[] {9, 9});
+    void theExportFetcherRefusesWhatThePreviewRefuses(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Files.write(dir.resolve("pic.png"), new byte[] {9, 9});
         // local files: relative to the document, regular files only, never the process cwd
         assertEquals(2, PreviewImageLoader.fetchForExport("pic.png", dir).length);
         assertEquals(
@@ -220,15 +228,14 @@ class PreviewImageLoaderTest {
     }
 
     @Test
-    void aLocalFilesStampChangesWhenTheFileDoes(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
-            throws Exception {
-        java.nio.file.Path img = dir.resolve("a.png");
-        java.nio.file.Files.write(img, new byte[] {1, 2, 3});
+    void aLocalFilesStampChangesWhenTheFileDoes(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        Path img = dir.resolve("a.png");
+        Files.write(img, new byte[] {1, 2, 3});
         String url = img.toUri().toString();
         String first = PreviewImageLoader.fileStamp(url);
         assertFalse(first.isEmpty());
         assertEquals(first, PreviewImageLoader.fileStamp(url), "unchanged file, same stamp");
-        java.nio.file.Files.write(img, new byte[] {1, 2, 3, 4});
+        Files.write(img, new byte[] {1, 2, 3, 4});
         assertNotEquals(first, PreviewImageLoader.fileStamp(url), "exported again: the cached picture is stale");
         assertEquals(
                 "",
@@ -240,10 +247,9 @@ class PreviewImageLoaderTest {
 
     @Test
     void aVeryWideImageIsDecodedAtABoundedWidth() throws Exception {
-        java.awt.image.BufferedImage big =
-                new java.awt.image.BufferedImage(6000, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        javax.imageio.ImageIO.write(big, "png", out);
+        BufferedImage big = new BufferedImage(6000, 4, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(big, "png", out);
         assertEquals(6000, PreviewImageLoader.naturalWidth(out.toByteArray()), "read from the header, not by decoding");
         assertEquals(0, PreviewImageLoader.naturalWidth(new byte[] {1, 2, 3}), "not an image");
         assertEquals(PreviewImageLoader.MAX_DECODE_WIDTH, PreviewImageLoader.decodeWidth(6000));

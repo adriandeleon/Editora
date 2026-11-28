@@ -1,7 +1,17 @@
 package com.editora.print;
 
+import java.awt.Color;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
+import javafx.print.PageLayout;
+import javafx.print.PageRange;
+import javafx.scene.Group;
+import javafx.scene.Node;
+
+import com.editora.pdf.PdfText;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -76,15 +86,14 @@ class PrintLayoutTest {
                 MarkdownPrintLayout.packBlocks(List.of(40.0, 40.0), 100, -5));
     }
 
-    private static javafx.print.PageRange range(int from, int to) {
-        return new javafx.print.PageRange(from, to);
+    private static PageRange range(int from, int to) {
+        return new PageRange(from, to);
     }
 
     @Test
     void noPageRangeMeansEveryPage() {
-        org.junit.jupiter.api.Assertions.assertArrayEquals(new int[] {0, 1, 2}, PrintService.pageIndices(null, 3));
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
-                new int[] {0, 1, 2}, PrintService.pageIndices(new javafx.print.PageRange[0], 3));
+        Assertions.assertArrayEquals(new int[] {0, 1, 2}, PrintService.pageIndices(null, 3));
+        Assertions.assertArrayEquals(new int[] {0, 1, 2}, PrintService.pageIndices(new PageRange[0], 3));
         assertEquals(0, PrintService.pageIndices(null, 0).length);
     }
 
@@ -97,35 +106,31 @@ class PrintLayoutTest {
      */
     @Test
     void aPageRangeSelectsOnlyItsPages() {
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
-                new int[] {2, 3, 4}, PrintService.pageIndices(new javafx.print.PageRange[] {range(3, 5)}, 10));
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
-                new int[] {6}, PrintService.pageIndices(new javafx.print.PageRange[] {range(7, 7)}, 10));
+        Assertions.assertArrayEquals(new int[] {2, 3, 4}, PrintService.pageIndices(new PageRange[] {range(3, 5)}, 10));
+        Assertions.assertArrayEquals(new int[] {6}, PrintService.pageIndices(new PageRange[] {range(7, 7)}, 10));
     }
 
     @Test
     void severalRangesAreMergedInPageOrderWithoutRepeats() {
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
+        Assertions.assertArrayEquals(
                 new int[] {0, 1, 4, 5, 6, 7},
-                PrintService.pageIndices(
-                        new javafx.print.PageRange[] {range(5, 7), range(1, 2), range(6, 8), null}, 10));
+                PrintService.pageIndices(new PageRange[] {range(5, 7), range(1, 2), range(6, 8), null}, 10));
     }
 
     @Test
     void aRangeIsClampedToTheDocument() {
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
-                new int[] {8, 9}, PrintService.pageIndices(new javafx.print.PageRange[] {range(9, 500)}, 10));
-        assertEquals(0, PrintService.pageIndices(new javafx.print.PageRange[] {range(20, 30)}, 10).length);
+        Assertions.assertArrayEquals(new int[] {8, 9}, PrintService.pageIndices(new PageRange[] {range(9, 500)}, 10));
+        assertEquals(0, PrintService.pageIndices(new PageRange[] {range(20, 30)}, 10).length);
     }
 
     /** A recording {@link PrintService.PageSink}: {@code printPages} is exercised without any printer job. */
     private static final class Recorder implements PrintService.PageSink {
-        final java.util.List<javafx.scene.Node> printed = new java.util.ArrayList<>();
+        final List<Node> printed = new ArrayList<>();
         int failAt = -1;
         int ended;
 
         @Override
-        public boolean printPage(javafx.print.PageLayout layout, javafx.scene.Node page) {
+        public boolean printPage(PageLayout layout, Node page) {
             if (printed.size() == failAt) {
                 return false;
             }
@@ -142,8 +147,7 @@ class PrintLayoutTest {
 
     @Test
     void printPagesSubmitsExactlyTheChosenPagesAndEndsTheJob() {
-        List<javafx.scene.Node> nodes =
-                List.of(new javafx.scene.Group(), new javafx.scene.Group(), new javafx.scene.Group());
+        List<Node> nodes = List.of(new Group(), new Group(), new Group());
         Recorder sink = new Recorder();
         PrintService.Result result =
                 PrintService.printPages(PrintService.Pages.of(nodes), new int[] {1, 2}, null, sink);
@@ -154,8 +158,7 @@ class PrintLayoutTest {
 
     @Test
     void printPagesStopsAtTheFirstRefusedPageAndStillEndsTheJob() {
-        List<javafx.scene.Node> nodes =
-                List.of(new javafx.scene.Group(), new javafx.scene.Group(), new javafx.scene.Group());
+        List<Node> nodes = List.of(new Group(), new Group(), new Group());
         Recorder sink = new Recorder();
         sink.failAt = 1;
         PrintService.Result result =
@@ -165,25 +168,23 @@ class PrintLayoutTest {
         assertEquals(1, sink.ended);
     }
 
-    private static List<com.editora.pdf.PdfText.Run> line(String text) {
-        return List.of(new com.editora.pdf.PdfText.Run(text, java.awt.Color.BLACK, false, false));
+    private static List<PdfText.Run> line(String text) {
+        return List.of(new PdfText.Run(text, Color.BLACK, false, false));
     }
 
     /** Page breaks are found without building a page: {source line, visual line} per page. */
     @Test
     void codePageStartsCountWrappedLinesAndAlwaysGiveOnePage() {
-        List<List<com.editora.pdf.PdfText.Run>> lines = List.of(line("aaaa"), line("bbbbbbbbbb"), line("cc"));
+        List<List<PdfText.Run>> lines = List.of(line("aaaa"), line("bbbbbbbbbb"), line("cc"));
         // 4 columns, 2 rows per page: "aaaa" | "bbbb" / "bbbb" | "bb" / "cc"
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
-                new int[][] {{0, 0}, {1, 1}, {2, 0}}, CodePrintLayout.pageStarts(lines, 4, 2));
-        org.junit.jupiter.api.Assertions.assertArrayEquals(
-                new int[][] {{0, 0}}, CodePrintLayout.pageStarts(List.of(), 80, 50));
+        Assertions.assertArrayEquals(new int[][] {{0, 0}, {1, 1}, {2, 0}}, CodePrintLayout.pageStarts(lines, 4, 2));
+        Assertions.assertArrayEquals(new int[][] {{0, 0}}, CodePrintLayout.pageStarts(List.of(), 80, 50));
     }
 
     // --- keep a heading with what follows it ----------------------------------------------------------
 
     private static List<List<Integer>> pack(List<Double> heights, double page, Integer... headings) {
-        java.util.Set<Integer> kept = java.util.Set.of(headings);
+        Set<Integer> kept = Set.of(headings);
         return MarkdownPrintLayout.packBlocks(heights, page, 0, kept::contains);
     }
 
@@ -215,20 +216,20 @@ class PrintLayoutTest {
     void thePackerReportsTheRoomLeftAndTakesBackWhatItWasTold() {
         MarkdownPrintLayout.Packer packer = new MarkdownPrintLayout.Packer(100, 10);
         assertEquals(100, packer.room());
-        org.junit.jupiter.api.Assertions.assertFalse(packer.canBreak(), "nothing on the page yet");
+        Assertions.assertFalse(packer.canBreak(), "nothing on the page yet");
         packer.add(30, false);
         assertEquals(60, packer.room(), "100 - 30 - the gap before the next block");
         packer.add(20, true); // a heading
         assertEquals(30, packer.room());
         assertEquals(70, packer.freshRoom(), "a new page would start with the heading: 100 - 20 - gap");
-        org.junit.jupiter.api.Assertions.assertTrue(packer.canBreak());
+        Assertions.assertTrue(packer.canBreak());
 
         MarkdownPrintLayout.Packer.Mark mark = packer.mark();
         packer.breakPage();
         assertEquals(70, packer.room(), "after a forced break the room is the new page's");
         packer.add(25, false); // would have fitted the old page; goes to the new one, heading and all
         assertEquals(List.of(List.of(0), List.of(1, 2)), packer.pages());
-        org.junit.jupiter.api.Assertions.assertTrue(packer.brokeSince(mark));
+        Assertions.assertTrue(packer.brokeSince(mark));
 
         packer.rewind(mark);
         assertEquals(List.of(List.of(0, 1)), packer.pages());
@@ -242,19 +243,18 @@ class PrintLayoutTest {
     /** A file that ends in a newline does not print a numbered line with nothing on it. */
     @Test
     void theEmptyLineAfterAFinalNewlineIsNotPrinted() {
-        List<List<com.editora.pdf.PdfText.Run>> lines = com.editora.pdf.PdfText.splitIntoLineRuns("a\nb\n", null, 4);
+        List<List<PdfText.Run>> lines = PdfText.splitIntoLineRuns("a\nb\n", null, 4);
         assertEquals(3, lines.size(), "the splitter reports the caret's line after the last newline");
         assertEquals(2, CodePrintLayout.withoutTrailingEmptyLine(lines).size());
         // …which is what used to cost a last sheet holding only a line number: 2 rows per page, 2 real lines
         assertEquals(2, CodePrintLayout.pageStarts(lines, 80, 2).length);
         assertEquals(1, CodePrintLayout.pageStarts(CodePrintLayout.withoutTrailingEmptyLine(lines), 80, 2).length);
 
-        List<List<com.editora.pdf.PdfText.Run>> noNewline = com.editora.pdf.PdfText.splitIntoLineRuns("a\nb", null, 4);
+        List<List<PdfText.Run>> noNewline = PdfText.splitIntoLineRuns("a\nb", null, 4);
         assertEquals(noNewline, CodePrintLayout.withoutTrailingEmptyLine(noNewline), "nothing to drop");
-        List<List<com.editora.pdf.PdfText.Run>> blankLines =
-                com.editora.pdf.PdfText.splitIntoLineRuns("a\n\n\n", null, 4);
+        List<List<PdfText.Run>> blankLines = PdfText.splitIntoLineRuns("a\n\n\n", null, 4);
         assertEquals(3, CodePrintLayout.withoutTrailingEmptyLine(blankLines).size(), "only the last one goes");
-        List<List<com.editora.pdf.PdfText.Run>> empty = com.editora.pdf.PdfText.splitIntoLineRuns("", null, 4);
+        List<List<PdfText.Run>> empty = PdfText.splitIntoLineRuns("", null, 4);
         assertEquals(empty, CodePrintLayout.withoutTrailingEmptyLine(empty), "an empty file keeps its one line");
     }
 }

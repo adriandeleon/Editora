@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -7,14 +8,20 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
 
+import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.IndexedCell;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TreeCell;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyEvent;
@@ -25,7 +32,9 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import com.editora.config.PathDisplay;
+import com.editora.config.PathKeys;
 import com.editora.editor.UiZoom;
+import com.editora.text.LanguageNames;
 import com.editora.text.LanguageRegistry;
 import com.editora.text.LspDiagnostic;
 import org.jspecify.annotations.Nullable;
@@ -119,7 +128,7 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox header = UiZoom.spacing(new HBox(summary, spacer, scope), 8);
-        header.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        header.setAlignment(Pos.CENTER_LEFT);
         getChildren().addAll(header, tree);
         rebuild(); // the empty state, built once so a panel shown before any diagnostics is not blank
         // A closed tool window is out of the scene; catch up once when it is (re)opened.
@@ -217,7 +226,7 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
      * Shows {@code byFile}, grouped by language → file (called on the FX thread). Only what differs from what the
      * tree shows is touched: a server re-publishing identical diagnostics — which most do on every keystroke for
      * every unaffected file — costs a comparison per file, and a file whose problems changed has its own branch
-     * replaced, not the whole tree rebuilt (perf review 2026-11-23 L1). When many files changed at once the tree is
+     * replaced, not the whole tree rebuilt. When many files changed at once the tree is
      * built afresh, which is then the cheaper way.
      */
     public void setProblems(Map<Path, List<LspDiagnostic>> byFile) {
@@ -330,7 +339,7 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
         }
         TreeItem<Row> item = fileItems.get(file);
         String language = diagnostics == null || diagnostics.isEmpty() ? null : languageOf(file);
-        if (item != null && !java.util.Objects.equals(language, fileLanguages.get(file))) {
+        if (item != null && !Objects.equals(language, fileLanguages.get(file))) {
             removeFile(file, item);
             item = null;
         }
@@ -380,12 +389,12 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
 
     /** Where {@code key} goes among {@code items}, sorted by {@code order} on each row's {@code of}. */
     private static <T> int insertionPoint(
-            List<TreeItem<Row>> items, T key, java.util.function.Function<Row, @Nullable T> of, Comparator<T> order) {
+            List<TreeItem<Row>> items, T key, Function<Row, @Nullable T> of, Comparator<T> order) {
         int lo = 0;
         int hi = items.size();
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
-            T at = java.util.Objects.requireNonNull(of.apply(items.get(mid).getValue()));
+            T at = Objects.requireNonNull(of.apply(items.get(mid).getValue()));
             if (order.compare(at, key) < 0) {
                 lo = mid + 1;
             } else {
@@ -435,7 +444,7 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
      * match the LSP diagnostic keys). Re-sorts the existing tree without needing fresh diagnostics.
      */
     public void setActiveFile(@Nullable Path canonicalActive) {
-        if (com.editora.config.PathKeys.samePath(activeFile, canonicalActive)) {
+        if (PathKeys.samePath(activeFile, canonicalActive)) {
             return;
         }
         activeFile = canonicalActive;
@@ -460,7 +469,7 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
         refresh(); // the paced refresh may not have shown the latest diagnostics yet
         for (TreeItem<Row> lang : tree.getRoot().getChildren()) {
             for (TreeItem<Row> file : lang.getChildren()) {
-                if (!com.editora.config.PathKeys.samePath(file.getValue().file(), canonicalFile)) {
+                if (!PathKeys.samePath(file.getValue().file(), canonicalFile)) {
                     continue;
                 }
                 for (TreeItem<Row> row : file.getChildren()) {
@@ -483,10 +492,10 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
         if (index < 0) {
             return;
         }
-        javafx.scene.Node node = tree.lookup(".virtual-flow");
-        if (node instanceof javafx.scene.control.skin.VirtualFlow<?> flow) {
-            javafx.scene.control.IndexedCell<?> first = flow.getFirstVisibleCell();
-            javafx.scene.control.IndexedCell<?> last = flow.getLastVisibleCell();
+        Node node = tree.lookup(".virtual-flow");
+        if (node instanceof VirtualFlow<?> flow) {
+            IndexedCell<?> first = flow.getFirstVisibleCell();
+            IndexedCell<?> last = flow.getLastVisibleCell();
             if (first != null && last != null && index >= first.getIndex() && index <= last.getIndex()) {
                 return;
             }
@@ -525,13 +534,13 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
         for (String language : langOrder) {
             TreeItem<Row> langItem = new TreeItem<>(new Row(language, null, null));
             langItem.setExpanded(true);
-            List<Path> paths = java.util.Objects.requireNonNull(byLanguage.get(language)); // its own keys
+            List<Path> paths = Objects.requireNonNull(byLanguage.get(language)); // its own keys
             paths.sort(fileOrder);
             List<TreeItem<Row>> fileRows = new ArrayList<>(paths.size());
             for (Path file : paths) {
                 TreeItem<Row> fileItem = new TreeItem<>(new Row(null, file, null));
                 fileItem.setExpanded(true);
-                fileItem.getChildren().setAll(diagnosticRows(file, java.util.Objects.requireNonNull(shown.get(file))));
+                fileItem.getChildren().setAll(diagnosticRows(file, Objects.requireNonNull(shown.get(file))));
                 fileItems.put(file, fileItem);
                 fileRows.add(fileItem);
             }
@@ -548,7 +557,7 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
      * Pauta 6.2.0). Until the answer lands a path is grouped by its name, and the tree is rebuilt when it lands.
      */
     private final DiskFacts<Path, Boolean> folders = new DiskFacts<Path, Boolean>(
-                    "ProblemsPanel.languageOf", java.nio.file.Files::isDirectory)
+                    "ProblemsPanel.languageOf", Files::isDirectory)
             .assuming(Boolean.FALSE)
             .onLearned(() -> {
                 if (visible()) {
@@ -563,7 +572,7 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
         if (Boolean.TRUE.equals(folders.get(file))) {
             return tr("problems.project"); // a project's own problems arrive on its folder: not "Plaintext" (CT8)
         }
-        String name = com.editora.text.LanguageNames.display(LanguageRegistry.forFileName(file.toString()));
+        String name = LanguageNames.display(LanguageRegistry.forFileName(file.toString()));
         return name.isEmpty() ? "Other" : name;
     }
 
@@ -587,7 +596,7 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
         }
         String code = d.code() == null ? "" : d.code().strip();
         if (d.href() == null && code.chars().allMatch(Character::isDigit)) {
-            code = ""; // jdtls's numeric problem ids (67108964) link nowhere and read as noise (Java review A18)
+            code = ""; // jdtls's numeric problem ids (67108964) link nowhere and read as noise
         }
         return (d.startLine() + 1) + ":  " + msg + (code.isEmpty() ? "" : "  [" + code + "]");
     }
@@ -634,7 +643,7 @@ public final class ProblemsPanel extends VBox implements ToolWindowContent {
                 return;
             }
             // Built on the right-click, not here: this runs for every visible row on each scroll and rebuild, and
-            // a ContextMenu is a popup window of its own (perf review 2026-11-23 L7).
+            // a ContextMenu is a popup window of its own.
             LspDiagnostic menuFor = row.diag();
             if (menuFor == null) {
                 LazyContextMenu.clear(this);

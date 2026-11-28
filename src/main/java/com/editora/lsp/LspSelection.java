@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.SelectionRange;
 import org.jspecify.annotations.Nullable;
 
@@ -73,7 +74,7 @@ public final class LspSelection {
         return new int[] {start, end};
     }
 
-    private static @Nullable Integer offsetOf(org.eclipse.lsp4j.Position p, int[] lineStarts) {
+    private static @Nullable Integer offsetOf(Position p, int[] lineStarts) {
         if (p == null) {
             return null;
         }

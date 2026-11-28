@@ -1,5 +1,6 @@
 package com.editora.logviewer;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,11 +36,10 @@ class LogQueryTest {
     @Test
     void aTimeRangeAloneIsAFilterAndSurvivesAPatternChange() {
         LogQuery ranged = LogQuery.NONE.withTimeRange(1000L, null);
-        org.junit.jupiter.api.Assertions.assertFalse(ranged.isEmpty());
-        org.junit.jupiter.api.Assertions.assertEquals(ranged, ranged.normalized());
+        Assertions.assertFalse(ranged.isEmpty());
+        Assertions.assertEquals(ranged, ranged.normalized());
         LogQuery typed = ranged.withInclude("timeout");
-        org.junit.jupiter.api.Assertions.assertEquals(1000L, typed.from());
-        org.junit.jupiter.api.Assertions.assertTrue(
-                ranged.withTimeRange(null, null).isEmpty());
+        Assertions.assertEquals(1000L, typed.from());
+        Assertions.assertTrue(ranged.withTimeRange(null, null).isEmpty());
     }
 }

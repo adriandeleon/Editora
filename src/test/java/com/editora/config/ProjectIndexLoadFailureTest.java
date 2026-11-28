@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A {@code projects.json} that failed to load (data-loss review C4): the open-window set in memory is then the
+ * A {@code projects.json} that failed to load: the open-window set in memory is then the
  * empty default, which must neither be acted on nor written back over the file.
  */
 class ProjectIndexLoadFailureTest {

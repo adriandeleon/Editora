@@ -9,9 +9,11 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.dap.DapModels;
+import com.editora.editor.EditorBuffer;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -96,10 +98,10 @@ class DebugExceptionCardFxTest {
         CodeArea[] area = new CodeArea[1];
         Stage[] stage = new Stage[1];
         FxTestSupport.runOnFx(() -> {
-            com.editora.editor.EditorBuffer buffer = new com.editora.editor.EditorBuffer();
+            EditorBuffer buffer = new EditorBuffer();
             buffer.setContent(text());
             area[0] = buffer.getArea();
-            javafx.scene.layout.StackPane host = new javafx.scene.layout.StackPane(buffer.getNode());
+            StackPane host = new StackPane(buffer.getNode());
             stage[0] = new Stage();
             stage[0].setScene(new Scene(host, 800, 400));
             stage[0].show();

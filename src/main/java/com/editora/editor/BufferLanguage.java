@@ -1,6 +1,8 @@
 package com.editora.editor;
 
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import javafx.application.Platform;
@@ -34,13 +36,12 @@ final class BufferLanguage {
     /** Grammars {@link #applyLanguageDeferred} is still loading (FX thread only); see {@link #settlingForTest}. */
     private int grammarLoadsInFlight;
 
-    private final List<Runnable> languageListeners = new java.util.ArrayList<>(2); // see addLanguageListener
+    private final List<Runnable> languageListeners = new ArrayList<>(2); // see addLanguageListener
     /** Associates this buffer with a file and selects the grammar and fold language from its extension. */
     void setPath(@Nullable Path path) {
         b.path = path;
-        b.banners.writableOnDisk = path == null || path.getFileSystem() != java.nio.file.FileSystems.getDefault()
-                ? b.banners.writableOnDisk
-                : null;
+        b.banners.writableOnDisk =
+                path == null || path.getFileSystem() != FileSystems.getDefault() ? b.banners.writableOnDisk : null;
         // The full path (not just the basename) so location-based rules resolve — e.g. ~/.ssh/config,
         // /etc/hosts, .git/config (see ConfigFileType). The registries reduce it to the basename for
         // ordinary extension lookups.

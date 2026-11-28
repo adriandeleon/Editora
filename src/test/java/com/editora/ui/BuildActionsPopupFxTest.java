@@ -1,10 +1,12 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeMap;
 
+import javafx.collections.ObservableList;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -394,7 +396,7 @@ class BuildActionsPopupFxTest {
 
     @Test
     void aSharedToggleSetSurvivesReopeningAndRecentRowsRunAgain() throws Exception {
-        java.util.Set<String> shared = new java.util.LinkedHashSet<>(List.of("ci"));
+        Set<String> shared = new LinkedHashSet<>(List.of("ci"));
         List<String> reran = new ArrayList<>();
         FxTestSupport.runOnFx(() -> {
             popup.setRecent(List.of("help:active-profiles -q", "clean verify"), reran::add);
@@ -405,7 +407,7 @@ class BuildActionsPopupFxTest {
         assertEquals("help:active-profiles -q", shown.get(2));
         assertTrue(shown.contains("☑ ci (active by default)"), "opened with the tree's checked profile: " + shown);
         // The revealed goal sits below the cells the 400px list renders: check the model.
-        javafx.collections.ObservableList<?> items = FxTestSupport.field(popup, "items");
+        ObservableList<?> items = FxTestSupport.field(popup, "items");
         assertTrue(
                 FxTestSupport.callOnFx(
                         () -> items.stream().anyMatch(r -> r.toString().contains("ci:verify"))),

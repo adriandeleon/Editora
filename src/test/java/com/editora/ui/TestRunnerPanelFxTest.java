@@ -3,6 +3,8 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.List;
 
+import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -11,6 +13,8 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.layout.HBox;
+import javafx.stage.Stage;
 
 import com.editora.build.BuildTool;
 import com.editora.test.ParsedSuite;
@@ -434,7 +438,7 @@ class TestRunnerPanelFxTest {
     }
 
     /**
-     * A live update redraws the visible rows in place (perf review P4): the cell keeps its row, and only the
+     * A live update redraws the visible rows in place: the cell keeps its row, and only the
      * icon and the text change — no {@code tree.refresh()} rebuilding every cell and tooltip at each result.
      */
     @Test
@@ -450,8 +454,8 @@ class TestRunnerPanelFxTest {
         Object[] kept = new Object[2];
         FxTestSupport.runOnFx(() -> {
             TestRunnerPanel p = new TestRunnerPanel();
-            javafx.stage.Stage stage = new javafx.stage.Stage();
-            stage.setScene(new javafx.scene.Scene(p, 500, 400));
+            Stage stage = new Stage();
+            stage.setScene(new Scene(p, 500, 400));
             stage.show();
             p.startRun("test ./...");
             p.update(run);
@@ -470,10 +474,10 @@ class TestRunnerPanelFxTest {
                                 && "TestA".equals(c.getItem().displayName()))
                         .findFirst()
                         .orElseThrow();
-                javafx.scene.Node row = cell.getGraphic();
-                javafx.scene.layout.HBox box = (javafx.scene.layout.HBox) row;
+                Node row = cell.getGraphic();
+                HBox box = (HBox) row;
                 assertEquals(2, box.getChildren().size(), "icon and name, no duration yet");
-                javafx.scene.Node runningIcon = box.getChildren().get(0);
+                Node runningIcon = box.getChildren().get(0);
 
                 TestTreeBuilder.merge(
                         run.root(),
@@ -486,9 +490,9 @@ class TestRunnerPanelFxTest {
                 assertEquals(3, box.getChildren().size(), "the duration appears");
                 assertEquals("12 ms", ((Label) box.getChildren().get(2)).getText());
                 assertTrue(box.getChildren().get(0) != runningIcon, "the icon follows the status");
-                ((javafx.stage.Stage) kept[1]).hide();
+                ((Stage) kept[1]).hide();
             } catch (RuntimeException e) {
-                ((javafx.stage.Stage) kept[1]).hide();
+                ((Stage) kept[1]).hide();
                 throw e;
             }
         });

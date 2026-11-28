@@ -12,6 +12,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.shape.Line;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editorconfig.EditorConfigProperties;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -68,7 +69,7 @@ class RulersAndIndentGuidesFxTest {
         assertEquals(charX(b, 0, 30), overridden.get(0), 1.5, "max_line_length replaces the first");
         assertEquals(charX(b, 0, 40), overridden.get(1), 1.5);
 
-        FxTestSupport.runOnFx(() -> b.setRulerColumn(com.editora.editorconfig.EditorConfigProperties.OFF));
+        FxTestSupport.runOnFx(() -> b.setRulerColumn(EditorConfigProperties.OFF));
         assertTrue(rulers(b).isEmpty(), "max_line_length = off hides them all");
     }
 

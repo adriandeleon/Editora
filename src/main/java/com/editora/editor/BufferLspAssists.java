@@ -1,8 +1,11 @@
 package com.editora.editor;
 
+import javafx.animation.PauseTransition;
 import javafx.scene.input.MouseEvent;
+import javafx.util.Duration;
 
 import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,8 +34,7 @@ final class BufferLspAssists {
     private @Nullable Runnable occurrenceRequester;
 
     /** Debounces the caret-rest trigger for document highlight (#675) — one per buffer, both views. */
-    private final javafx.animation.PauseTransition occurrenceIdle =
-            new javafx.animation.PauseTransition(javafx.util.Duration.millis(300));
+    private final PauseTransition occurrenceIdle = new PauseTransition(Duration.millis(300));
 
     /**
      * Caret-idle trigger for document highlight: any caret move clears the wash at once (the old spans
@@ -76,7 +78,7 @@ final class BufferLspAssists {
      * the post-paste document — JSON-RPC preserves order, the {@code requestLspCompletion} idiom. The
      * {@code stillValid} supplier the requester must consult before applying: an edit before or inside the pasted
      * text since drops the answer, never applied to text it wasn't computed for, while typing after it does not,
-     * so a paste followed by Enter keeps its imports (twelfth review AL2). The answer's edit then lands above the
+     * so a paste followed by Enter keeps its imports. The answer's edit then lands above the
      * paste, in text that has not changed.
      */
     void requestLspPasteImports(int start, int end) {
@@ -98,14 +100,14 @@ final class BufferLspAssists {
                 touched[0] = true; // before or inside the pasted text: its lines moved, or it changed
             }
         });
-        var stop = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(30));
+        var stop = new PauseTransition(Duration.seconds(30));
         stop.setOnFinished(e -> {
             watch.unsubscribe();
             touched[0] = true; // no longer watched: only an unchanged document still takes the answer
         });
         stop.play();
-        var s = b.area.offsetToPosition(start, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
-        var e = b.area.offsetToPosition(end, org.fxmisc.richtext.model.TwoDimensional.Bias.Backward);
+        var s = b.area.offsetToPosition(start, TwoDimensional.Bias.Forward);
+        var e = b.area.offsetToPosition(end, TwoDimensional.Bias.Backward);
         lspPasteImportsRequester.request(
                 s.getMajor(),
                 s.getMinor(),
@@ -128,8 +130,7 @@ final class BufferLspAssists {
             }
             try {
                 var hit = a.hit(e.getX(), e.getY());
-                var pos = a.offsetToPosition(
-                        hit.getInsertionIndex(), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
+                var pos = a.offsetToPosition(hit.getInsertionIndex(), TwoDimensional.Bias.Forward);
                 var hits = b.lspOverlay.at(pos.getMajor(), pos.getMinor());
                 if (hits.isEmpty()) {
                     if (lspTooltip != null) {
@@ -156,7 +157,7 @@ final class BufferLspAssists {
                     return;
                 }
                 if (lspTooltip == null) {
-                    lspTooltip = com.editora.editor.ControlNames.tooltip();
+                    lspTooltip = ControlNames.tooltip();
                     lspTooltip.getStyleClass().add("lsp-diagnostic-tooltip");
                     lspTooltip.setWrapText(true);
                     lspTooltip.setMaxWidth(UiZoom.px(480));

@@ -3,7 +3,14 @@ package com.editora.config;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
+import javafx.application.Platform;
+
+import com.editora.perf.BlockingSites;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jspecify.annotations.Nullable;
@@ -35,9 +42,8 @@ public final class ProjectSettingsFile {
      * The one thread project settings files are written on, in the order the writes were asked for (PERF-01,
      * Pauta 6.2.0: a Settings row in Project scope, a toggle, Edit Project Settings are FX handlers).
      */
-    private static final java.util.concurrent.ExecutorService WRITES =
-            java.util.concurrent.Executors.newSingleThreadExecutor(
-                    Thread.ofPlatform().daemon().name("project-settings-write").factory());
+    private static final ExecutorService WRITES = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("project-settings-write").factory());
 
     /**
      * {@link #set} on the project settings writer's thread; {@code done} is told on the FX thread, with the
@@ -48,7 +54,7 @@ public final class ProjectSettingsFile {
             String section,
             String key,
             @Nullable Object value,
-            java.util.function.Consumer<@Nullable IOException> done) {
+            Consumer<@Nullable IOException> done) {
         later(() -> set(projectRoot, section, key, value), done);
     }
 
@@ -62,7 +68,7 @@ public final class ProjectSettingsFile {
      * Runs {@code work} on the project settings writer's thread, after every write asked for before it, and tells
      * {@code done} on the FX thread, with the failure or {@code null}.
      */
-    public static void later(Work work, java.util.function.Consumer<@Nullable IOException> done) {
+    public static void later(Work work, Consumer<@Nullable IOException> done) {
         writes.execute(() -> {
             IOException failure = null;
             try {
@@ -73,16 +79,16 @@ public final class ProjectSettingsFile {
                 failure = new IOException(e.getMessage(), e);
             }
             IOException result = failure;
-            if (javafx.application.Platform.isFxApplicationThread()) {
+            if (Platform.isFxApplicationThread()) {
                 done.accept(result); // written in place (a test's seam)
             } else {
-                javafx.application.Platform.runLater(() -> done.accept(result));
+                Platform.runLater(() -> done.accept(result));
             }
         });
     }
 
     /** Where {@link #later} runs its work: the writer thread, or in place for a test. */
-    private static volatile java.util.concurrent.Executor writes = WRITES;
+    private static volatile Executor writes = WRITES;
 
     /** TEST SEAM — {@code true} writes project settings files in place (on the caller's thread); false restores. */
     public static void writeInPlaceForTest(boolean inPlace) {
@@ -95,7 +101,7 @@ public final class ProjectSettingsFile {
      * {@code value} is null, then writes the file atomically. Creates the file (and {@code .editora/}) when absent.
      */
     public static void set(Path projectRoot, String section, String key, @Nullable Object value) throws IOException {
-        com.editora.perf.BlockingSites.enter("ProjectSettingsFile.set");
+        BlockingSites.enter("ProjectSettingsFile.set");
         Path file = ProjectSettings.migrateLegacyForEditing(projectRoot);
         ObjectNode root = read(file);
         JsonNode v = root.get("version");

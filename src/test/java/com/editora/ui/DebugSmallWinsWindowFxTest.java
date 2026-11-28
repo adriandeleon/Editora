@@ -1,8 +1,10 @@
 package com.editora.ui;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -13,6 +15,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
+import javafx.scene.input.Clipboard;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
@@ -25,6 +28,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.testkit.Await;
 import org.eclipse.lsp4j.debug.SetBreakpointsArguments;
 import org.eclipse.lsp4j.debug.SourceBreakpoint;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -58,7 +62,7 @@ class DebugSmallWinsWindowFxTest {
 
     @BeforeAll
     void setUp() throws Exception {
-        assumeFalse(java.io.File.pathSeparatorChar == ';', "the stand-in is a shell script");
+        assumeFalse(File.pathSeparatorChar == ';', "the stand-in is a shell script");
         FxTestSupport.bootToolkit();
         adapter = new FakeDebugAdapter(false);
         fx = FxWindowFixture.create();
@@ -125,8 +129,8 @@ class DebugSmallWinsWindowFxTest {
     }
 
     private String console() {
-        return call(() -> FxTestSupport.<org.fxmisc.richtext.CodeArea>field(debug.panel(), "console")
-                .getText());
+        return call(
+                () -> FxTestSupport.<CodeArea>field(debug.panel(), "console").getText());
     }
 
     private long continues(FakeDebugAdapter.Session session) {
@@ -239,7 +243,7 @@ class DebugSmallWinsWindowFxTest {
         SourceBreakpoint[] bps = sent.getLast().getBreakpoints();
         return bps == null
                 ? List.of()
-                : java.util.Arrays.stream(bps).map(SourceBreakpoint::getLine).toList();
+                : Arrays.stream(bps).map(SourceBreakpoint::getLine).toList();
     }
 
     /** Waits until the editor has painted the stop on {@code line} (0-based): a timed stop shows its time then. */
@@ -274,13 +278,12 @@ class DebugSmallWinsWindowFxTest {
         FxTestSupport.runOnFx(
                 () -> find(onFirst, tr("debugpanel.copyExpression")).fire());
         assertEquals(
-                "this.items.get(0)",
-                call(() -> javafx.scene.input.Clipboard.getSystemClipboard().getString()));
+                "this.items.get(0)", call(() -> Clipboard.getSystemClipboard().getString()));
         FxTestSupport.runOnFx(
                 () -> find(menuOn("x"), tr("debugpanel.copyExpression")).fire());
         assertEquals(
                 "x",
-                call(() -> javafx.scene.input.Clipboard.getSystemClipboard().getString()),
+                call(() -> Clipboard.getSystemClipboard().getString()),
                 "no expression from the adapter: the row's path");
         assertNull(
                 call(() -> find(menuOn("x"), tr("debugpanel.jumpToTypeSource"))),

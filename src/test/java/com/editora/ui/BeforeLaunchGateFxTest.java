@@ -1,14 +1,25 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import com.editora.config.RunConfiguration;
+import com.editora.config.Settings;
+import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.run.JavaLaunchInfo;
+import com.editora.run.JavaMainClass;
 import com.editora.run.RunService;
+import com.editora.run.StackTraceLinks;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -49,13 +60,13 @@ class BeforeLaunchGateFxTest {
      * verdict there (the first announces the step starting).
      */
     private static final class RecordingHost extends CoordinatorHostStub {
-        private final List<String> statuses = new java.util.ArrayList<>();
+        private final List<String> statuses = new ArrayList<>();
         private volatile CountDownLatch settled;
-        private final com.editora.config.Settings settings = new com.editora.config.Settings();
+        private final Settings settings = new Settings();
 
         @Override
-        public com.editora.config.Settings settings() {
-            return settings; // the Run panel reads the themes when it opens (review 3, C205)
+        public Settings settings() {
+            return settings; // the Run panel reads the themes when it opens
         }
 
         @Override
@@ -74,9 +85,8 @@ class BeforeLaunchGateFxTest {
 
     /** The JVM running the tests — present on every platform, unlike {@code true}/{@code false}. */
     private static String selfJavaCommand(String args) {
-        boolean windows = System.getProperty("os.name", "")
-                .toLowerCase(java.util.Locale.ROOT)
-                .contains("win");
+        boolean windows =
+                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
         Path java = Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java");
         // Quoted: java.home routinely contains spaces on Windows, and ProgramArgs.tokenize is quote-aware.
         return "\"" + java + "\" " + args;
@@ -159,7 +169,7 @@ class BeforeLaunchGateFxTest {
 
     /** What the step showed, with latches for "its first line arrived" and "it is over". */
     private static final class RecordingConsole implements BeforeLaunchStep.Console {
-        private final List<String> lines = new java.util.concurrent.CopyOnWriteArrayList<>();
+        private final List<String> lines = new CopyOnWriteArrayList<>();
         private final CountDownLatch firstLine = new CountDownLatch(1);
         private final CountDownLatch ended = new CountDownLatch(1);
         private volatile String header;
@@ -210,7 +220,7 @@ class BeforeLaunchGateFxTest {
                     Map.of(),
                     new RecordingConsole(),
                     () -> second.set(true)));
-            assertEquals(com.editora.i18n.Messages.tr("status.run.busy"), host.statuses.get(host.statuses.size() - 1));
+            assertEquals(Messages.tr("status.run.busy"), host.statuses.get(host.statuses.size() - 1));
 
             FxTestSupport.runOnFx(step::stop);
             assertTrue(console.ended.await(30, TimeUnit.SECONDS), "Stop kills the step");
@@ -220,7 +230,7 @@ class BeforeLaunchGateFxTest {
             assertFalse(launched.get(), "a stopped build launches nothing");
             assertFalse(second.get());
             String last = host.statuses.get(host.statuses.size() - 1);
-            assertEquals(com.editora.i18n.Messages.tr("status.run.beforeLaunchStopped", "Demo"), last);
+            assertEquals(Messages.tr("status.run.beforeLaunchStopped", "Demo"), last);
         } finally {
             service.shutdown();
         }
@@ -274,7 +284,7 @@ class BeforeLaunchGateFxTest {
         public void editConfiguration(String name) {}
 
         @Override
-        public boolean saveBuffer(com.editora.editor.EditorBuffer buffer) {
+        public boolean saveBuffer(EditorBuffer buffer) {
             return true;
         }
 
@@ -287,7 +297,7 @@ class BeforeLaunchGateFxTest {
         public void setProgramArgs(Path path, String args) {}
 
         @Override
-        public void openLink(com.editora.run.StackTraceLinks.Link link) {}
+        public void openLink(StackTraceLinks.Link link) {}
 
         @Override
         public Path javaProjectRoot(Path file) {
@@ -315,16 +325,12 @@ class BeforeLaunchGateFxTest {
         }
 
         @Override
-        public void resolveJavaMainClasses(
-                Path routingFile, java.util.function.Consumer<List<com.editora.run.JavaMainClass>> cb) {
+        public void resolveJavaMainClasses(Path routingFile, Consumer<List<JavaMainClass>> cb) {
             launchAttempted.set(true);
         }
 
         @Override
-        public void resolveJavaLaunch(
-                Path routingFile,
-                com.editora.run.JavaMainClass mainClass,
-                java.util.function.Consumer<com.editora.run.JavaLaunchInfo> cb) {
+        public void resolveJavaLaunch(Path routingFile, JavaMainClass mainClass, Consumer<JavaLaunchInfo> cb) {
             launchAttempted.set(true);
         }
 
@@ -339,7 +345,7 @@ class BeforeLaunchGateFxTest {
         }
 
         @Override
-        public void resolveMavenClasspath(Path r, java.util.function.Consumer<List<String>> cb) {
+        public void resolveMavenClasspath(Path r, Consumer<List<String>> cb) {
             launchAttempted.set(true);
         }
 
@@ -361,7 +367,7 @@ class BeforeLaunchGateFxTest {
 
             // Pressing Run again must not start a second, concurrent build.
             FxTestSupport.runOnFx(() -> coordinator.runConfig(cfg));
-            assertEquals(com.editora.i18n.Messages.tr("status.run.busy"), host.statuses.get(host.statuses.size() - 1));
+            assertEquals(Messages.tr("status.run.busy"), host.statuses.get(host.statuses.size() - 1));
             assertEquals(1, ops.ended.getCount(), "no second step was started");
 
             FxTestSupport.runOnFx(coordinator::stopRun);
@@ -371,8 +377,7 @@ class BeforeLaunchGateFxTest {
             assertFalse(FxTestSupport.callOnFx(coordinator::isRunning));
             assertFalse(ops.launchAttempted.get(), "a stopped build launches nothing");
             assertEquals(
-                    com.editora.i18n.Messages.tr("status.run.beforeLaunchStopped", "Demo"),
-                    host.statuses.get(host.statuses.size() - 1));
+                    Messages.tr("status.run.beforeLaunchStopped", "Demo"), host.statuses.get(host.statuses.size() - 1));
         } finally {
             FxTestSupport.runOnFx(coordinator::shutdown);
         }
@@ -385,11 +390,8 @@ class BeforeLaunchGateFxTest {
      */
     @Test
     void aStepThatReadsStdinSeesEndOfInputWhereNobodyCanAnswerIt() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeFalse(
-                System.getProperty("os.name", "")
-                        .toLowerCase(java.util.Locale.ROOT)
-                        .contains("win"),
-                "needs a POSIX sh");
+        Assumptions.assumeFalse(
+                System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"), "needs a POSIX sh");
         RecordingHost host = new RecordingHost();
         AtomicBoolean launched = new AtomicBoolean();
         CountDownLatch settled = new CountDownLatch(1);

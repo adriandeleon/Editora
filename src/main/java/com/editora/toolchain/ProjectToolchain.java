@@ -4,11 +4,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.editora.perf.BlockingSites;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -161,11 +163,11 @@ public final class ProjectToolchain {
      * {@code release} files. Reads the disk: off the FX thread.
      */
     public static Installs scan(Path jkitHome, Path sdkmanDir, List<String> otherJdkHomes) {
-        com.editora.perf.BlockingSites.enter("ProjectToolchain.scan");
+        BlockingSites.enter("ProjectToolchain.scan");
         List<ToolInstall> jdks = new ArrayList<>();
         jdks.addAll(JkitInstalls.installs(jkitHome, ToolInstall.JDK));
         jdks.addAll(SdkmanInstalls.installs(sdkmanDir, ToolInstall.JDK));
-        Set<Path> seen = new java.util.HashSet<>();
+        Set<Path> seen = new HashSet<>();
         for (ToolInstall i : jdks) {
             seen.add(real(i.home()));
         }

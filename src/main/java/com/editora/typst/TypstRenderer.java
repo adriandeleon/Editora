@@ -1,8 +1,12 @@
 package com.editora.typst;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -12,6 +16,8 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.perf.BlockingSites;
+import com.editora.process.ConfiguredCommand;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
 
@@ -40,8 +46,8 @@ public final class TypstRenderer {
     public static final int RENDER_SCALE = 2;
 
     private static final int BASE_PPI = 96;
-    private static final java.time.Duration DETECT_TIMEOUT = java.time.Duration.ofSeconds(20);
-    private static final java.time.Duration RENDER_TIMEOUT = java.time.Duration.ofSeconds(60);
+    private static final Duration DETECT_TIMEOUT = Duration.ofSeconds(20);
+    private static final Duration RENDER_TIMEOUT = Duration.ofSeconds(60);
     private static final Pattern PAGE_NUM = Pattern.compile("page-(\\d+)\\.png$");
 
     /** A multi-page render outcome: the ordered per-page PNG {@code pages} on success, else {@code error}. */
@@ -72,7 +78,7 @@ public final class TypstRenderer {
         // Cannot run program "/Users/John". Anything else tokenizes quote-aware, so a multi-token command
         // still works. (Same fix as DiagramRenderer.command.)
         // Whole when it names a file, else its tokens; the file is looked at only when that decides (kept).
-        return raw.isBlank() ? List.of(raw) : com.editora.process.ConfiguredCommand.argv(raw);
+        return raw.isBlank() ? List.of(raw) : ConfiguredCommand.argv(raw);
     }
 
     /**
@@ -224,10 +230,10 @@ public final class TypstRenderer {
             if (looked != null) {
                 return looked;
             }
-            com.editora.perf.BlockingSites.enter("TypstRenderer.existingTargets");
+            BlockingSites.enter("TypstRenderer.existingTargets");
             List<Path> found = new ArrayList<>();
             for (Path target : targets) {
-                if (!target.equals(dest) && Files.exists(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                if (!target.equals(dest) && Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                     found.add(target);
                 }
             }
@@ -252,7 +258,7 @@ public final class TypstRenderer {
 
         /** Moves the staged files to their targets (replacing them) and returns the targets. */
         public List<Path> commit() throws IOException {
-            com.editora.perf.BlockingSites.enter("TypstRenderer.commit");
+            BlockingSites.enter("TypstRenderer.commit");
             if (closed) {
                 throw new IOException("export already finished");
             }
@@ -264,13 +270,9 @@ public final class TypstRenderer {
                     Path from = staged.get(i);
                     Path to = targets.get(i);
                     try {
-                        Files.move(
-                                from,
-                                to,
-                                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-                    } catch (java.nio.file.AtomicMoveNotSupportedException otherVolume) {
-                        Files.move(from, to, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                    } catch (AtomicMoveNotSupportedException otherVolume) {
+                        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
                     }
                 }
                 return targets;
@@ -284,7 +286,7 @@ public final class TypstRenderer {
         public void close() {
             if (!closed) {
                 closed = true;
-                com.editora.perf.BlockingSites.enter("TypstRenderer.close");
+                BlockingSites.enter("TypstRenderer.close");
                 deleteRecursively(stagingDir);
             }
         }

@@ -1,8 +1,10 @@
 package com.editora.ui;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import javafx.scene.control.ComboBox;
 
@@ -79,7 +81,7 @@ class JdkChoiceFxTest {
         });
     }
 
-    private static void waitFor(java.util.function.BooleanSupplier done, String what) throws Exception {
-        FxTestSupport.awaitFxCondition(done::getAsBoolean, what, java.time.Duration.ofSeconds(10));
+    private static void waitFor(BooleanSupplier done, String what) throws Exception {
+        FxTestSupport.awaitFxCondition(done::getAsBoolean, what, Duration.ofSeconds(10));
     }
 }

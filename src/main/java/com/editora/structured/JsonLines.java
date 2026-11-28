@@ -1,5 +1,7 @@
 package com.editora.structured;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -101,8 +103,8 @@ public final class JsonLines {
             JsonLocation at = e.getLocation();
             int col = at == null || at.getColumnNr() < 1 ? first + 1 : at.getColumnNr();
             throw new LineException(new Problem(lineNo, first + 1, last - first + 1, col, Kind.INVALID, detail(e)));
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e); // a String source does no I/O
+        } catch (IOException e) {
+            throw new UncheckedIOException(e); // a String source does no I/O
         }
     }
 

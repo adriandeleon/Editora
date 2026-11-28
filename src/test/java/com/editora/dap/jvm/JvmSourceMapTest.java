@@ -1,6 +1,7 @@
 package com.editora.dap.jvm;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -229,7 +230,7 @@ class JvmSourceMapTest {
     @Test
     void resolvingWithoutKnownFilesOrRootsFindsWhatIsThere() {
         Set<Path> there = Set.of(Path.of("/r2/demo/Main.scala"), Path.of("/r3/Main.scala"), Path.of("/r2/a/B.java"));
-        java.util.List<Path> roots = new java.util.ArrayList<>();
+        List<Path> roots = new ArrayList<>();
         roots.add(null);
         roots.add(Path.of("/r1"));
         roots.add(Path.of("/r2"));

@@ -2,7 +2,9 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import javafx.scene.control.Tab;
 
@@ -69,7 +71,7 @@ class McpProposeEditFxTest {
         return onFx(() -> (EditorBuffer) FxTestSupport.call(fx.controller, "activeBuffer", new Class<?>[] {}));
     }
 
-    private static <T> T onFx(java.util.concurrent.Callable<T> c) {
+    private static <T> T onFx(Callable<T> c) {
         try {
             return FxTestSupport.callOnFx(c);
         } catch (Exception e) {
@@ -102,7 +104,7 @@ class McpProposeEditFxTest {
         assertEquals(TEXT, onFx(b::getContent), "nothing changes before the answer");
         assertTrue(onFx(() -> asked.pane().title().contains("Accept.java")));
         FxTestSupport.runOnFx(asked.pane()::accept);
-        McpBridge.ProposalOutcome o = asked.answer().get(10, java.util.concurrent.TimeUnit.SECONDS);
+        McpBridge.ProposalOutcome o = asked.answer().get(10, TimeUnit.SECONDS);
         assertEquals("accepted", o.outcome());
         assertEquals("int a = 1;\nint b = 20;\nint c = 3;\n", onFx(b::getContent));
         Await.until(() -> gone(asked.tab()), "the tab closed");
@@ -122,9 +124,7 @@ class McpProposeEditFxTest {
                 "the proposal tab opened");
         Tab tab = onFx(() -> fx.controller.editorArea.selectedTab());
         FxTestSupport.runOnFx(((ProposalPane) tab.getUserData())::accept);
-        assertEquals(
-                "accepted",
-                answer.get(10, java.util.concurrent.TimeUnit.SECONDS).outcome());
+        assertEquals("accepted", answer.get(10, TimeUnit.SECONDS).outcome());
         assertEquals(TEXT, onFx(b::getContent), "the agent writes it, not Editora");
         assertTrue(!onFx(b::isDirty));
     }
@@ -138,7 +138,7 @@ class McpProposeEditFxTest {
             asked.pane().reasonField().setText("  Keep three.  ");
             asked.pane().reject();
         });
-        McpBridge.ProposalOutcome o = asked.answer().get(10, java.util.concurrent.TimeUnit.SECONDS);
+        McpBridge.ProposalOutcome o = asked.answer().get(10, TimeUnit.SECONDS);
         assertEquals("rejected", o.outcome());
         assertEquals("Keep three.", o.reason());
         assertEquals(TEXT, onFx(b::getContent));
@@ -146,7 +146,7 @@ class McpProposeEditFxTest {
 
         Asked again = propose(path, "int c = 3;", "int c = 30;", null);
         FxTestSupport.runOnFx(() -> fx.controller.closeTab(again.tab()));
-        McpBridge.ProposalOutcome closed = again.answer().get(10, java.util.concurrent.TimeUnit.SECONDS);
+        McpBridge.ProposalOutcome closed = again.answer().get(10, TimeUnit.SECONDS);
         assertEquals("rejected", closed.outcome(), "closing the tab is a rejection");
         assertEquals("", closed.reason());
     }
@@ -157,7 +157,7 @@ class McpProposeEditFxTest {
         Asked asked = propose(b.getPath().toString(), "int a = 1;", "int a = 10;", null);
         FxTestSupport.runOnFx(() -> b.getArea().insertText(0, "// typed\n"));
         FxTestSupport.runOnFx(asked.pane()::accept);
-        McpBridge.ProposalOutcome o = asked.answer().get(10, java.util.concurrent.TimeUnit.SECONDS);
+        McpBridge.ProposalOutcome o = asked.answer().get(10, TimeUnit.SECONDS);
         assertEquals("refused", o.outcome());
         assertTrue(o.reason().contains("changed"), o.reason());
         assertEquals("// typed\n" + TEXT, onFx(b::getContent));
@@ -168,7 +168,7 @@ class McpProposeEditFxTest {
         EditorBuffer b = open("Late.java");
         fx.controller.mcpBridge.setProposalWaitMillisForTest(300);
         Asked asked = propose(b.getPath().toString(), "int a = 1;", "int a = 10;", null);
-        McpBridge.ProposalOutcome o = asked.answer().get(10, java.util.concurrent.TimeUnit.SECONDS);
+        McpBridge.ProposalOutcome o = asked.answer().get(10, TimeUnit.SECONDS);
         assertEquals("timeout", o.outcome());
         Await.until(() -> gone(asked.tab()), "the tab closed");
         assertEquals(TEXT, onFx(b::getContent));

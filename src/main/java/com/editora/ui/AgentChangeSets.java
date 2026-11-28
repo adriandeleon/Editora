@@ -3,12 +3,14 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.LongSupplier;
 
+import com.editora.i18n.Messages;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -144,14 +146,11 @@ final class AgentChangeSets {
 
     /** How a turn is named in a picker and in Local History: "Turn 3 · Claude Code". */
     static String name(Turn t) {
-        return com.editora.i18n.Messages.tr("agent.changes.turnName", t.number(), t.agent());
+        return Messages.tr("agent.changes.turnName", t.number(), t.agent());
     }
 
     private static Turn copy(Turn t) {
         return new Turn(
-                t.number(),
-                t.agent(),
-                t.startedAt(),
-                java.util.Collections.unmodifiableMap(new LinkedHashMap<>(t.before())));
+                t.number(), t.agent(), t.startedAt(), Collections.unmodifiableMap(new LinkedHashMap<>(t.before())));
     }
 }

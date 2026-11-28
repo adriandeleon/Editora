@@ -1,7 +1,13 @@
 package com.editora.dap;
 
+import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.editora.i18n.Messages;
+import com.google.gson.JsonNull;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -52,7 +58,7 @@ public final class DapErrors {
     }
 
     /**
-     * java-debug's failed evaluation said plainly (review 2, B106): {@code Cannot evaluate because of
+     * java-debug's failed evaluation said plainly: {@code Cannot evaluate because of
      * org.eclipse.debug.core.DebugException: java.lang.NullPointerException at length().} becomes "The expression
      * threw NullPointerException in length()"; other Eclipse wrappers lose their class names ("Cannot evaluate:
      * …"). A compile error ("Cannot evaluate because of compilation error(s): …") reads well and is kept. Null
@@ -67,13 +73,13 @@ public final class DapErrors {
             return null; // "compilation error(s): x cannot be resolved" — already plain
         }
         String inner = userText(reason);
-        java.util.regex.Matcher threw = THREW.matcher(inner.strip());
+        Matcher threw = THREW.matcher(inner.strip());
         if (threw.matches()) {
             return threw.group(2) == null
-                    ? com.editora.i18n.Messages.tr("debug.eval.threw", threw.group(1))
-                    : com.editora.i18n.Messages.tr("debug.eval.threwIn", threw.group(1), threw.group(2));
+                    ? Messages.tr("debug.eval.threw", threw.group(1))
+                    : Messages.tr("debug.eval.threwIn", threw.group(1), threw.group(2));
         }
-        return com.editora.i18n.Messages.tr("debug.eval.cannot", inner.strip());
+        return Messages.tr("debug.eval.cannot", inner.strip());
     }
 
     /** What lsp4j puts in a refused request's message when the adapter's answer has none. */
@@ -102,11 +108,11 @@ public final class DapErrors {
             return null;
         }
         Object variables = member(error, "variables");
-        java.util.regex.Matcher m = PLACEHOLDER.matcher(text);
+        Matcher m = PLACEHOLDER.matcher(text);
         StringBuilder filled = new StringBuilder();
         while (m.find()) {
             Object v = member(variables, m.group(1));
-            m.appendReplacement(filled, java.util.regex.Matcher.quoteReplacement(v == null ? m.group() : string(v)));
+            m.appendReplacement(filled, Matcher.quoteReplacement(v == null ? m.group() : string(v)));
         }
         m.appendTail(filled);
         String first = firstLine(filled.toString());
@@ -114,20 +120,20 @@ public final class DapErrors {
     }
 
     private static @Nullable Object member(@Nullable Object container, String name) {
-        if (container instanceof com.google.gson.JsonObject o) {
+        if (container instanceof JsonObject o) {
             return o.has(name) ? o.get(name) : null;
         }
-        if (container instanceof java.util.Map<?, ?> map) {
+        if (container instanceof Map<?, ?> map) {
             return map.get(name);
         }
         return null;
     }
 
     private static String string(Object value) {
-        if (value instanceof com.google.gson.JsonPrimitive p) {
+        if (value instanceof JsonPrimitive p) {
             return p.getAsString();
         }
-        if (value instanceof com.google.gson.JsonNull) {
+        if (value instanceof JsonNull) {
             return "";
         }
         return String.valueOf(value);
@@ -167,13 +173,13 @@ public final class DapErrors {
      * The {@code host:port} of an attach that failed because nothing answered there, read from java-debug's
      * error text; null for any other error. Its text — "Failed to attach to remote debuggee VM. Reason:
      * java.io.IOException: Failed to attach to localhost:38147 (attach timeout 30000, handshake timeout 0)" — was
-     * the whole message (Java debug review 2, A109).
+     * the whole message.
      */
     public static @Nullable String refusedAttach(@Nullable String text) {
         if (text == null) {
             return null;
         }
-        java.util.regex.Matcher m = ATTACH_REFUSED.matcher(text);
+        Matcher m = ATTACH_REFUSED.matcher(text);
         return m.find() ? m.group(1) : null;
     }
 }

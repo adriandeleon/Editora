@@ -3,18 +3,25 @@ package com.editora.ui;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.zip.ZipFile;
 
+import javafx.collections.ListChangeListener;
+import javafx.print.PageLayout;
+import javafx.print.PageRange;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.DialogPane;
+import javafx.scene.image.WritableImage;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
@@ -186,8 +193,8 @@ class ExportCoordinatorOutputsFxTest {
      */
     private List<PrintService.Result> print(Runnable request) throws Exception {
         List<PrintService.Result> reported = new ArrayList<>();
-        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-        javafx.collections.ListChangeListener<Window> opened = change -> {
+        CountDownLatch done = new CountDownLatch(1);
+        ListChangeListener<Window> opened = change -> {
             if (!previews().isEmpty()) {
                 done.countDown();
             }
@@ -316,7 +323,7 @@ class ExportCoordinatorOutputsFxTest {
         assertEquals(tr("dialog.export.noDetails"), bare.getContentText());
     }
 
-    private static javafx.print.PageLayout silentLetter() {
+    private static PageLayout silentLetter() {
         try {
             return PrintPreviewFxTest.letter();
         } catch (Exception e) {
@@ -378,7 +385,7 @@ class ExportCoordinatorOutputsFxTest {
         destination = blocker.resolve("notes.docx").toFile(); // its "folder" is a file
         try (AsyncTestScope async = new AsyncTestScope()) {
             // The failure arrives from the export thread, so the dialog is answered whenever it appears.
-            java.util.concurrent.CountDownLatch shown = SaveDecisionsFxTest.answerDialog(
+            CountDownLatch shown = SaveDecisionsFxTest.answerDialog(
                     async, tr("dialog.officeExport.failed"), ButtonBar.ButtonData.OK_DONE);
             fx(exports::exportPreviewDocx);
             async.await(shown, "the export-failed dialog");
@@ -608,7 +615,7 @@ class ExportCoordinatorOutputsFxTest {
     private static boolean isPdf(File f) throws IOException {
         byte[] head = new byte[5];
         try (InputStream in = Files.newInputStream(f.toPath())) {
-            return in.read(head) == 5 && new String(head, java.nio.charset.StandardCharsets.US_ASCII).equals("%PDF-");
+            return in.read(head) == 5 && new String(head, StandardCharsets.US_ASCII).equals("%PDF-");
         }
     }
 
@@ -756,7 +763,7 @@ class ExportCoordinatorOutputsFxTest {
                 }
                 ProjectMapOutputPlan.Plan plan = ProjectMapOutputPlan.plan(
                         new ProjectMapOutputPlan.Box(0, 0, 10, 10), List.of(), pageWidth, pageHeight);
-                return new Rendered(List.of(new javafx.scene.image.WritableImage(10, 10)), 1, plan);
+                return new Rendered(List.of(new WritableImage(10, 10)), 1, plan);
             }
         };
     }
@@ -787,7 +794,7 @@ class ExportCoordinatorOutputsFxTest {
             jobs.add(job);
             return new PrintPreview.Job() { // the fake job, plus a record of the orientation request
                 @Override
-                public javafx.print.PageLayout layout() {
+                public PageLayout layout() {
                     return job.layout();
                 }
 
@@ -807,12 +814,12 @@ class ExportCoordinatorOutputsFxTest {
                 }
 
                 @Override
-                public javafx.print.PageRange[] pageRanges() {
+                public PageRange[] pageRanges() {
                     return job.pageRanges();
                 }
 
                 @Override
-                public boolean printPage(javafx.print.PageLayout pageLayout, javafx.scene.Node page) {
+                public boolean printPage(PageLayout pageLayout, Node page) {
                     return job.printPage(pageLayout, page);
                 }
 

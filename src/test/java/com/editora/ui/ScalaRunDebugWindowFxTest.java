@@ -3,12 +3,15 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import com.editora.command.CommandRegistry;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapTestSettings;
 import com.editora.editor.EditorBuffer;
+import com.editora.run.JvmTools;
 import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.Assumptions;
@@ -34,7 +37,7 @@ class ScalaRunDebugWindowFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
-        Assumptions.assumeTrue(com.editora.run.JvmTools.locate("scala-cli") != null, "Scala CLI is not installed here");
+        Assumptions.assumeTrue(JvmTools.locate("scala-cli") != null, "Scala CLI is not installed here");
     }
 
     @TempDir
@@ -92,7 +95,7 @@ class ScalaRunDebugWindowFxTest {
             MainController c = fx.controller;
             DapManager manager = FxTestSupport.field(c, "dapManager");
             FxTestSupport.runOnFx(() -> fx.shared.getSettings().setDebugSupport(true));
-            FxTestSupport.runOnFx(() -> com.editora.dap.DapTestSettings.set(manager, "enabled", true));
+            FxTestSupport.runOnFx(() -> DapTestSettings.set(manager, "enabled", true));
             EditorBuffer b = open(c, main);
             FxTestSupport.runOnFx(() -> b.toggleBreakpoint(5)); // `total += n`
             CommandRegistry registry = FxTestSupport.field(c, "registry");
@@ -111,7 +114,7 @@ class ScalaRunDebugWindowFxTest {
     }
 
     /** {@code probe}'s answer, read on the FX thread, for a condition {@link Await} checks. */
-    private static <T> T onFx(java.util.concurrent.Callable<T> probe) {
+    private static <T> T onFx(Callable<T> probe) {
         try {
             return FxTestSupport.callOnFx(probe);
         } catch (Exception e) {

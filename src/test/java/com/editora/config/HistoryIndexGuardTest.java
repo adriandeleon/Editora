@@ -2,6 +2,7 @@ package com.editora.config;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -60,7 +61,7 @@ class HistoryIndexGuardTest {
             "index.json.v3.bak", "index.json.corrupt.bak", "index.json.corrupt.bak.2", "index.json.lost.bak"
         }) {
             Path backup = Files.writeString(dir.resolve(name), "");
-            assertEquals(java.util.Set.of(name), HistoryIndexGuard.backupNames(index), name);
+            assertEquals(Set.of(name), HistoryIndexGuard.backupNames(index), name);
             Files.delete(backup);
         }
         assertTrue(HistoryIndexGuard.backupNames(dir.resolve("nowhere").resolve("index.json"))

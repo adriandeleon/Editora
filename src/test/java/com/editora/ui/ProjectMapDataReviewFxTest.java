@@ -7,13 +7,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.PauseTransition;
 import javafx.scene.Scene;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeItem;
 import javafx.scene.control.TreeView;
 import javafx.scene.layout.Region;
@@ -168,8 +171,7 @@ class ProjectMapDataReviewFxTest {
             waitForRow(map, file);
             FxTestSupport.runOnFx(() -> {
                 map.view().setGitStatus(Map.of(deep, GitFileStatus.UNTRACKED)); // git status: "? deep/"
-                FxTestSupport.<javafx.scene.control.ToggleButton>field(map.view(), "gitFilter")
-                        .fire();
+                FxTestSupport.<ToggleButton>field(map.view(), "gitFilter").fire();
                 Set<Path> emphasized = FxTestSupport.field(map.surface(), "emphasized");
                 assertTrue(emphasized.contains(file), "a file in a new folder is what changed");
                 assertTrue(emphasized.contains(inner));
@@ -328,7 +330,7 @@ class ProjectMapDataReviewFxTest {
         waitFor(() -> child(rootItem, docs) != null, "docs/");
         FxTestSupport.runOnFx(() -> child(rootItem, docs).setExpanded(true));
         waitFor(() -> child(child(rootItem, docs), untracked) != null, "docs/untracked.txt");
-        java.util.Map<?, Path> watched = FxTestSupport.field(panel, "watchKeys");
+        Map<?, Path> watched = FxTestSupport.field(panel, "watchKeys");
         PulseChecks.until(
                 () -> watched.values().stream().anyMatch(dir -> dir.endsWith("docs")),
                 "the watch on docs/",
@@ -354,7 +356,7 @@ class ProjectMapDataReviewFxTest {
     void aOneCharacterMapSearchFiltersWhatIsLoadedInsteadOfWalkingTheProject() throws Exception {
         Path deep = Files.createDirectories(root.resolve("a/b"));
         Files.writeString(deep.resolve("e.txt"), "e");
-        List<String> statuses = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> statuses = new CopyOnWriteArrayList<>();
         ProjectPanel panel = FxTestSupport.callOnFx(() -> {
             ProjectPanel p = DisposedPanels.track(new ProjectPanel(x -> {}, (a, b) -> {}, x -> {}, x -> false));
             p.setOnStatus(statuses::add);
@@ -365,19 +367,17 @@ class ProjectMapDataReviewFxTest {
         ProjectMapView mapView = FxTestSupport.field(panel, "mapView");
         FxTestSupport.runOnFx(() -> {
             FxTestSupport.<TextField>field(panel, "mapFilterField").setText("e");
-            FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
             FxTestSupport.invoke(panel, "searchMap");
         });
         FxTestSupport.drainFx();
         FxTestSupport.runOnFx(() -> {
             assertFalse(mapView.expandedDirectories().contains(deep), "no folder is opened for one letter");
-            assertEquals( // in the Map window's own status line (review 3 A2)
+            assertEquals( // in the Map window's own status line
                     tr("project.map.status.searchTooShort", ProjectPanel.MIN_MAP_SEARCH_LENGTH),
                     panel.mapStatusLine().text());
             FxTestSupport.<TextField>field(panel, "mapFilterField").setText("e.");
-            FxTestSupport.<javafx.animation.PauseTransition>field(panel, "mapFilterDebounce")
-                    .stop();
+            FxTestSupport.<PauseTransition>field(panel, "mapFilterDebounce").stop();
             FxTestSupport.invoke(panel, "searchMap");
         });
         waitFor(() -> mapView.expandedDirectories().contains(deep), "two characters search the whole project");

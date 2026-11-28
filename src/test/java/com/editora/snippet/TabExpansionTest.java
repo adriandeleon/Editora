@@ -1,8 +1,11 @@
 package com.editora.snippet;
 
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 
+import com.editora.config.ConfigManager;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TabExpansionTest {
 
     private static Function<String, Snippet> triggers(String... names) {
-        Map<String, Snippet> map = new java.util.HashMap<>();
+        Map<String, Snippet> map = new HashMap<>();
         for (String n : names) {
             map.put(n, new Snippet(n, n, "BODY", "", "x"));
         }
@@ -73,8 +76,8 @@ class TabExpansionTest {
     }
 
     @Test
-    void bundledMarkdownSnippetsAreWellFormed(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
-        SnippetManager m = new SnippetManager(new com.editora.config.ConfigManager(dir));
+    void bundledMarkdownSnippetsAreWellFormed(@org.junit.jupiter.api.io.TempDir Path dir) {
+        SnippetManager m = new SnippetManager(new ConfigManager(dir));
         assertEquals("<sub>${1}</sub>${0}", m.byPrefix("markdown", "sub").body());
         assertEquals("<sup>${1}</sup>${0}", m.byPrefix("markdown", "sup").body());
         assertTrue(m.byPrefix("markdown", "horizontal rule").body().startsWith("\n---\n"), "not a Setext underline");

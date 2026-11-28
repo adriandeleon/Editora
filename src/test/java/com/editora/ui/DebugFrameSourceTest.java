@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.dap.DapModels;
 import com.editora.dap.DapModels.StackFrameInfo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -54,7 +55,7 @@ class DebugFrameSourceTest {
 
     @Test
     void aStepIntoCodeTheDebuggerHasOnlyInMemoryShowsThatCode() {
-        var evaluated = new com.editora.dap.DapModels.LoadedSource("VM12", "<eval>/VM12", null, 12, null);
+        var evaluated = new DapModels.LoadedSource("VM12", "<eval>/VM12", null, 12, null);
         List<StackFrameInfo> frames =
                 List.of(new StackFrameInfo(1, "twice", null, 1, 0, null, "", null, evaluated), frame(2, MAIN));
         assertEquals(0, DebugCoordinator.frameToShow("step", frames, f -> MAIN.equals(f.file())));

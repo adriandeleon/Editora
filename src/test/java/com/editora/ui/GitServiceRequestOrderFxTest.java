@@ -1,18 +1,24 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import com.editora.git.BlameParser;
 import com.editora.git.ChangeType;
 import com.editora.git.GitService;
 import com.editora.process.ProcessRunner;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -55,16 +61,16 @@ class GitServiceRequestOrderFxTest {
 
     private static void awaitLine(Path log, String line) throws Exception {
         // the fake git is another process: the log it writes is all there is to hear
-        com.editora.testkit.Await.until(
+        Await.until(
                 () -> {
                     try {
                         return Files.exists(log) && Files.readAllLines(log).contains(line);
-                    } catch (java.io.IOException e) {
-                        throw new java.io.UncheckedIOException(e);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
                     }
                 },
                 "'" + line + "' in the command log",
-                java.time.Duration.ofSeconds(20));
+                Duration.ofSeconds(20));
     }
 
     /** A stand-in git that records when {@code slow} starts and ends, taking {@code seconds} over it. */
@@ -198,7 +204,7 @@ class GitServiceRequestOrderFxTest {
         Path folder = Files.createDirectory(dir.resolve("plain"));
         Path file = Files.writeString(folder.resolve("main.txt"), "x\n");
         GitService service = new GitService();
-        java.util.concurrent.atomic.AtomicLong skipped = new java.util.concurrent.atomic.AtomicLong();
+        AtomicLong skipped = new AtomicLong();
         service.setNanoClockForTest(() -> System.nanoTime() + skipped.get());
         try (AsyncTestScope async = new AsyncTestScope()) {
             async.onClose(service::shutdown);
@@ -211,7 +217,7 @@ class GitServiceRequestOrderFxTest {
                     .start();
             assertEquals(0, init.waitFor());
             // longer than the service believes a "not a repository" answer, on its clock
-            skipped.addAndGet(java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(2300));
+            skipped.addAndGet(TimeUnit.MILLISECONDS.toNanos(2300));
             assertTrue(
                     call(async, "status", (Consumer<GitService.RepoState> cb) -> service.status(file, cb))
                             .isRepo(),
@@ -279,8 +285,7 @@ class GitServiceRequestOrderFxTest {
                     call(
                                     async,
                                     "blame",
-                                    (Consumer<List<com.editora.git.BlameParser.BlameLine>> cb) ->
-                                            service.blame(repo.root, bracket, cb))
+                                    (Consumer<List<BlameParser.BlameLine>> cb) -> service.blame(repo.root, bracket, cb))
                             .size());
         }
     }

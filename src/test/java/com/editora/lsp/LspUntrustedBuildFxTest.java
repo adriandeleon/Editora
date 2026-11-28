@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import javafx.application.Platform;
 
@@ -66,7 +67,7 @@ class LspUntrustedBuildFxTest {
             Platform.runLater(() -> trusting.openDocument(file, root, "rust", "fn main() {}\n"));
             assertEquals(root, failed.get(20, TimeUnit.SECONDS), "trusted: started (and failed, being absent)");
             assertThrows(
-                    java.util.concurrent.TimeoutException.class,
+                    TimeoutException.class,
                     () -> withheld.get(200, TimeUnit.MILLISECONDS),
                     "a trusted folder's server is not withheld");
         } finally {

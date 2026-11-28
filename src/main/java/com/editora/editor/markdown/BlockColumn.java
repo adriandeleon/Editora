@@ -3,6 +3,7 @@ package com.editora.editor.markdown;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -409,7 +410,7 @@ final class BlockColumn extends VBox {
     /** The nodes of blocks {@code first…last} and of the pinned blocks, in document order; builds what it must. */
     private List<Node> wanted(int first, int last) {
         List<Slot> pins = new ArrayList<>(pinned);
-        pins.sort(java.util.Comparator.comparingInt(s -> s.index));
+        pins.sort(Comparator.comparingInt(s -> s.index));
         List<Node> out = new ArrayList<>();
         int p = 0;
         for (int i = first; i <= last; i++) {

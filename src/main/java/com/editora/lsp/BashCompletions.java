@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * bash-language-server's completion list as Editora shows it (Bash review C11). The server sends no sort text, so
+ * bash-language-server's completion list as Editora shows it. The server sends no sort text, so
  * the list was ordered by label and {@code case} came after six PATH commands; every row had the same icon and no
  * detail, so a sourced function and {@code nano} looked alike; and after {@code $} it still offered commands, so
  * accepting one gave {@code $nano}. Each item carries the server's own category in {@code data.type}.

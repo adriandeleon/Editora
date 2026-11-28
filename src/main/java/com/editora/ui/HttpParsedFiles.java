@@ -1,12 +1,15 @@
 package com.editora.ui;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
 import com.editora.editor.EditorBuffer;
 import com.editora.http.HttpFile;
+import com.editora.perf.OffFx;
 
 /**
  * A {@code .http} buffer's requests, parsed off the FX thread (PERF-01, Pauta 6.2.0) and kept per document version:
@@ -25,8 +28,8 @@ final class HttpParsedFiles {
         }
     }
 
-    private final Map<EditorBuffer, Parsed> kept = new java.util.WeakHashMap<>();
-    private final Set<EditorBuffer> parsing = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Map<EditorBuffer, Parsed> kept = new WeakHashMap<>();
+    private final Set<EditorBuffer> parsing = Collections.newSetFromMap(new WeakHashMap<>());
 
     /**
      * Hands {@code then} {@code buffer}'s requests as of now, on the FX thread: at once when this version was
@@ -44,7 +47,7 @@ final class HttpParsedFiles {
             return false;
         }
         String text = buffer.getContent();
-        com.editora.perf.OffFx.then("HttpParsedFiles.parse", () -> parse(version, text), answer -> {
+        OffFx.then("HttpParsedFiles.parse", () -> parse(version, text), answer -> {
             parsing.remove(buffer);
             Parsed got = answer.or(new Parsed(version, List.of(), List.of(), List.of()));
             kept.put(buffer, got);

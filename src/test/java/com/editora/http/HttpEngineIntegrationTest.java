@@ -1,23 +1,33 @@
 package com.editora.http;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.ZonedDateTime;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPOutputStream;
+
+import javafx.application.Platform;
 
 import com.editora.i18n.Messages;
 import com.sun.net.httpserver.HttpServer;
@@ -57,16 +67,16 @@ class HttpEngineIntegrationTest {
     @BeforeAll
     static void bootFx() {
         try {
-            javafx.application.Platform.startup(() -> {});
+            Platform.startup(() -> {});
         } catch (IllegalStateException alreadyRunning) {
             // another test booted it
         }
-        javafx.application.Platform.setImplicitExit(false);
+        Platform.setImplicitExit(false);
         Messages.init("en");
     }
 
     private static void reply(com.sun.net.httpserver.HttpExchange ex, int status, String type, byte[] body)
-            throws java.io.IOException {
+            throws IOException {
         if (type != null) {
             ex.getResponseHeaders().add("Content-Type", type);
         }
@@ -89,7 +99,7 @@ class HttpEngineIntegrationTest {
     void startServers() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         other = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        ExecutorService pool = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "test-http-server");
             t.setDaemon(true);
             return t;
@@ -99,7 +109,7 @@ class HttpEngineIntegrationTest {
         server.createContext("/dump", ex -> {
             StringBuilder sb = new StringBuilder(ex.getRequestMethod() + " " + ex.getRequestURI() + "\n");
             ex.getRequestHeaders()
-                    .forEach((k, v) -> sb.append(k.toLowerCase(java.util.Locale.ROOT))
+                    .forEach((k, v) -> sb.append(k.toLowerCase(Locale.ROOT))
                             .append(": ")
                             .append(String.join(",", v))
                             .append('\n'));
@@ -429,7 +439,7 @@ class HttpEngineIntegrationTest {
     @Test
     void aFileBodyIsStreamedAndRecordedForTheCurlExport(@TempDir Path dir) throws Exception {
         byte[] big = new byte[2 * 1024 * 1024 + 3];
-        new java.util.Random(7).nextBytes(big);
+        new Random(7).nextBytes(big);
         Files.write(dir.resolve("big.bin"), big);
         HttpExchange ex =
                 run("POST " + url("/dump") + "\nContent-Type: application/octet-stream\n\n< ./big.bin\n", dir);
@@ -470,7 +480,7 @@ class HttpEngineIntegrationTest {
     @Test
     void aMultipartFilePartIsStreamedWithAKnownContentLength(@TempDir Path dir) throws Exception {
         byte[] big = new byte[2 * 1024 * 1024 + 11];
-        new java.util.Random(11).nextBytes(big);
+        new Random(11).nextBytes(big);
         Files.write(dir.resolve("big.bin"), big);
         Map<String, String> vars = Map.of("t", "hello", "f", "big.bin");
         HttpExchange ex = run(svc, "POST " + url("/dump") + "\n" + FORM, vars, dir);
@@ -480,7 +490,7 @@ class HttpEngineIntegrationTest {
                 Multipart.parse(HttpFile.parseRequest("POST /x\n" + FORM).body(), "XX"),
                 "XX",
                 dir,
-                t -> HttpFixtures.substitute(t, vars, java.time.ZonedDateTime.now()));
+                t -> HttpFixtures.substitute(t, vars, ZonedDateTime.now()));
         assertArrayEquals(expected, lastBody.get(), "the streamed body is byte for byte the form");
         String saw = seen.get(0);
         assertTrue(saw.contains("content-length: " + expected.length + "\n"), saw);
@@ -498,7 +508,7 @@ class HttpEngineIntegrationTest {
     @Test
     void anAuthIntDigestHashesTheStreamedMultipartBody(@TempDir Path dir) throws Exception {
         byte[] data = new byte[300 * 1024];
-        new java.util.Random(5).nextBytes(data);
+        new Random(5).nextBytes(data);
         Files.write(dir.resolve("d.bin"), data);
         HttpExchange ex = run(
                 svc,
@@ -512,7 +522,7 @@ class HttpEngineIntegrationTest {
     @Test
     void anAuthIntDigestHashesAStreamedFileBody(@TempDir Path dir) throws Exception {
         byte[] data = new byte[700 * 1024];
-        new java.util.Random(9).nextBytes(data);
+        new Random(9).nextBytes(data);
         Files.write(dir.resolve("raw.bin"), data);
         HttpExchange ex = run(
                 "POST " + url("/digestint")
@@ -565,7 +575,7 @@ class HttpEngineIntegrationTest {
     @Test
     void aRefusedConnectionSaysSoInPlainWords() throws Exception {
         int closed;
-        try (java.net.ServerSocket s = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))) {
+        try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             closed = s.getLocalPort();
         }
         HttpResult r = run("GET http://127.0.0.1:" + closed + "/x\n", null).result();
@@ -578,8 +588,7 @@ class HttpEngineIntegrationTest {
 
     @Test
     void aHeaderTimeoutNamesTheLimit() throws Exception {
-        try (java.net.ServerSocket silent =
-                new java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))) {
+        try (ServerSocket silent = new ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))) {
             HttpResult r = run("# @timeout 1\nGET http://127.0.0.1:" + silent.getLocalPort() + "/\n", null)
                     .result();
             assertTrue(r.error().startsWith("No response within 1 s"), r.error());

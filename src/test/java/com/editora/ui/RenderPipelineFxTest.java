@@ -15,6 +15,7 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -95,7 +96,7 @@ class RenderPipelineFxTest {
                     .filter(w -> w.isShowing() && w instanceof PopupWindow)
                     .findFirst()
                     .orElse(null));
-            org.junit.jupiter.api.Assumptions.assumeTrue(
+            Assumptions.assumeTrue(
                     popup != null, "the headless platform did not map a popup window; run this on a desktop");
             return FxTestSupport.callOnFx(() -> {
                 Parent root = popup.getScene().getRoot();

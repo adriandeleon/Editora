@@ -5,11 +5,16 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
 import com.editora.lsp.LspManager;
+import com.editora.lsp.LspServerRegistry;
+import com.editora.lsp.LspTestHooks;
 import com.editora.lsp.SelectionRangeFake;
+import com.editora.testkit.Await;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.SelectionRange;
@@ -120,7 +125,7 @@ class ExpandSelectionChainFxTest {
         Path file = Files.createTempDirectory("expand-chain").resolve("A.java");
         Files.writeString(file, SRC);
         // An install another test began holds jdtls stopped in every window of this JVM until it is released.
-        com.editora.lsp.LspManager.releaseAfterInstall(com.editora.lsp.LspServerRegistry.JAVA_SERVER_ID);
+        LspManager.releaseAfterInstall(LspServerRegistry.JAVA_SERVER_ID);
         SelectionRangeFake.install(manager, ExpandSelectionChainFxTest::answer);
         fx.shared.getSettings().setLspSupport(true);
         fx.shared.getSettings().setJavaLspEnabled(true);
@@ -128,23 +133,23 @@ class ExpandSelectionChainFxTest {
         // The window probes whether jdtls is installed and gates the buffer on the answer: on a machine without it
         // (CI) the answer took the buffer off the fake. The fake stands in for it, so it counts as installed whatever
         // the machine has. A probe begun before this answers on the detection thread: let it, then answer again.
-        com.editora.lsp.LspTestHooks.cacheAvailability(manager, "java", true);
-        java.util.concurrent.ExecutorService detection = FxTestSupport.field(manager, "detectExec");
-        detection.submit(() -> {}).get(20, java.util.concurrent.TimeUnit.SECONDS);
+        LspTestHooks.cacheAvailability(manager, "java", true);
+        ExecutorService detection = FxTestSupport.field(manager, "detectExec");
+        detection.submit(() -> {}).get(20, TimeUnit.SECONDS);
         FxTestSupport.drainFx();
-        com.editora.lsp.LspTestHooks.cacheAvailability(manager, "java", true);
+        LspTestHooks.cacheAvailability(manager, "java", true);
         // The server's root is looked for off the FX thread (PERF-01, Pauta 6.2.0), and the buffer opens on the server
         // when it lands; LspRootMemoFxTest and ChecksOffFxThreadFxTest cover that. Here the test waits until every
         // look the open and the window set off has landed, so the buffer sits on the fake for good: this test is
         // about the ladder, not about when a root lands.
         EditorBuffer b = open(coordinator, file);
         OffFxTracked.awaitIdle();
-        com.editora.testkit.Await.holdsWithin(() -> manager.supportsSelectionRanges(file), Duration.ofSeconds(5));
+        Await.holdsWithin(() -> manager.supportsSelectionRanges(file), Duration.ofSeconds(5));
         OffFxTracked.awaitIdle();
         assertTrue(
                 manager.supportsSelectionRanges(file),
                 () -> "the fake server is attached (held for install: "
-                        + com.editora.lsp.LspManager.isHeldForInstall(com.editora.lsp.LspServerRegistry.JAVA_SERVER_ID)
+                        + LspManager.isHeldForInstall(LspServerRegistry.JAVA_SERVER_ID)
                         + ", sessions: "
                         + FxTestSupport.<Map<String, ?>>field(manager, "sessionsByRoot")
                                 .keySet() + ")");

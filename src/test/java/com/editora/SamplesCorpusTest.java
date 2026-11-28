@@ -8,6 +8,7 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -132,7 +133,7 @@ class SamplesCorpusTest {
     void everyBundledGrammarHasASample() throws IOException {
         Assumptions.assumeTrue(Files.isDirectory(SAMPLES), "samples/ not present (skipping)");
         Set<String> covered = new TreeSet<>();
-        java.util.Map<String, String> byExtension = GrammarRegistry.shared().extensionLanguages();
+        Map<String, String> byExtension = GrammarRegistry.shared().extensionLanguages();
         for (String rel : committedSamples()) {
             covered.add(languageOf(rel));
             // and the grammar its extension is coloured with: a .heex is an HTML Template, coloured by heex

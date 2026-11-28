@@ -6,10 +6,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
+
 import com.editora.dap.DebugLanguages;
 import com.editora.dap.DotnetLaunch;
 import com.editora.dap.DotnetTests;
 import com.editora.editor.EditorBuffer;
+import com.editora.perf.OffFx;
 import com.editora.run.RunService;
 import org.jspecify.annotations.Nullable;
 
@@ -51,7 +55,7 @@ final class CsharpTestDebug {
     /**
      * How long a test run may go on after its session ended: it prints its summary, then exits by itself. TEST SEAM.
      */
-    static javafx.util.Duration summaryGrace = javafx.util.Duration.seconds(10);
+    static Duration summaryGrace = Duration.seconds(10);
 
     /**
      * {@code session} ended: its {@code dotnet test} run is stopped if it is still going a little later. When the
@@ -62,7 +66,7 @@ final class CsharpTestDebug {
         if (run == null || !run.isRunning()) {
             return;
         }
-        javafx.animation.PauseTransition grace = new javafx.animation.PauseTransition(summaryGrace);
+        PauseTransition grace = new PauseTransition(summaryGrace);
         grace.setOnFinished(e -> {
             if (session.testHost == run && run.isRunning() && !session.dap.isActive()) {
                 run.stop();
@@ -86,7 +90,7 @@ final class CsharpTestDebug {
         String text = b.getContent();
         int caret = DebugCoordinator.caretLine(b);
         DebugSession asked = d.s(); // the answer lands later: it is this session's, whichever is focused then
-        com.editora.perf.OffFx.then(
+        OffFx.then(
                 "CsharpTestDebug.debugAtCaret",
                 () -> {
                     Path project = DotnetLaunch.projectFile(file);

@@ -4,6 +4,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 import com.editora.editor.highlight.GrammarRegistry;
+import com.editora.lsp.LspServerRegistry;
 import com.editora.text.LanguageNames;
 import com.editora.text.LanguageRegistry;
 import org.junit.jupiter.api.Test;
@@ -41,8 +42,8 @@ class HtmlTemplateLanguagesTest {
         assertEquals("Handlebars", LanguageNames.display("handlebars"));
         assertNotNull(GRAMMARS.forLanguageName("html-template"), "pickable in the language menu");
         // Never the HTML server for template syntax, except Handlebars, which it serves (as VS Code does).
-        assertEquals(null, com.editora.lsp.LspServerRegistry.serverIdFor("html-template"));
-        assertEquals("html", com.editora.lsp.LspServerRegistry.serverIdFor("handlebars"));
+        assertEquals(null, LspServerRegistry.serverIdFor("html-template"));
+        assertEquals("html", LspServerRegistry.serverIdFor("handlebars"));
     }
 
     @Test

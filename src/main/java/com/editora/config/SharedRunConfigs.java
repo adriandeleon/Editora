@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import com.editora.perf.BlockingSites;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import org.jspecify.annotations.Nullable;
@@ -48,7 +50,7 @@ public final class SharedRunConfigs {
 
     /** Reads a project's shared configurations; an empty list when the file is absent or unreadable. */
     public static List<RunConfiguration> load(ObjectMapper mapper, Path projectRoot) {
-        com.editora.perf.BlockingSites.enter("SharedRunConfigs.load");
+        BlockingSites.enter("SharedRunConfigs.load");
         Path file = fileFor(projectRoot);
         if (!Files.isReadable(file)) {
             return List.of();
@@ -67,7 +69,7 @@ public final class SharedRunConfigs {
 
     /** A project's shared deployments; an empty list when the file is absent, unreadable, or has none. */
     public static List<Deployment> loadDeployments(ObjectMapper mapper, Path projectRoot) {
-        com.editora.perf.BlockingSites.enter("SharedRunConfigs.loadDeployments");
+        BlockingSites.enter("SharedRunConfigs.loadDeployments");
         Path file = fileFor(projectRoot);
         if (!Files.isReadable(file)) {
             return List.of();
@@ -95,7 +97,7 @@ public final class SharedRunConfigs {
      */
     public static boolean wouldReplace(
             ObjectMapper mapper, Path projectRoot, List<RunConfiguration> configs, List<Deployment> deployments) {
-        com.editora.perf.BlockingSites.enter("SharedRunConfigs.wouldReplace");
+        BlockingSites.enter("SharedRunConfigs.wouldReplace");
         Path file = fileFor(projectRoot);
         if (!Files.exists(file)) {
             return false;
@@ -120,7 +122,7 @@ public final class SharedRunConfigs {
             ObjectMapper mapper, Path projectRoot, List<RunConfiguration> configs, List<Deployment> deployments)
             throws IOException {
         Path file = fileFor(projectRoot);
-        com.editora.perf.BlockingSites.enter("SharedRunConfigs.save");
+        BlockingSites.enter("SharedRunConfigs.save");
         Files.createDirectories(file.getParent());
         Stored stored = stored(configs, deployments);
         // Temp file + atomic move, like every other config store: a crash mid-write must not leave a
@@ -210,7 +212,7 @@ public final class SharedRunConfigs {
         public List<RunConfiguration> configurations = new ArrayList<>();
 
         /** Left out of the file when there are none, so a project without deployments writes what it did. */
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        @com.fasterxml.jackson.annotation.JsonInclude(JsonInclude.Include.NON_NULL)
         public @Nullable List<Deployment> deployments;
     }
 }

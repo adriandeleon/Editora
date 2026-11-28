@@ -1,25 +1,44 @@
 package com.editora.terminal;
 
+import java.lang.reflect.Field;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
+import javafx.animation.Animation;
+import javafx.animation.AnimationTimer;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.event.Event;
+import javafx.event.EventType;
+import javafx.scene.AccessibleAttribute;
+import javafx.scene.AccessibleRole;
 import javafx.scene.Scene;
 import javafx.scene.control.MenuItem;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.testkit.Await;
 import com.jediterm.core.util.TermSize;
+import com.jediterm.terminal.CursorShape;
 import com.jediterm.terminal.TerminalColor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -284,14 +303,14 @@ class TerminalViewFxTest {
         connector.emit(lines.toString());
         await(() -> screen().contains("line 199"), "the output");
         fx(() -> {
-            Event.fireEvent(view, mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, 20, 40));
-            Event.fireEvent(view, mouse(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, 20, -30));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_PRESSED, 20, 40));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_DRAGGED, 20, -30));
             return null;
         });
         assertTrue(fx(view::isDragScrolling));
         await(() -> call(view::scrollOrigin) < -3, "the view scrolling up while the pointer is above it");
         fx(() -> {
-            Event.fireEvent(view, mouse(javafx.scene.input.MouseEvent.MOUSE_RELEASED, 20, -30));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_RELEASED, 20, -30));
             return null;
         });
         assertFalse(fx(view::isDragScrolling));
@@ -302,17 +321,14 @@ class TerminalViewFxTest {
     void aProgramsDefaultCursorRequestGivesTheUsersShapeBack() throws Exception {
         open();
         connector.emit("\u001b[6 q");
-        await(
-                () -> call(() -> view.getDisplay().getCursorShape())
-                        == com.jediterm.terminal.CursorShape.STEADY_VERTICAL_BAR,
-                "vim's bar");
+        await(() -> call(() -> view.getDisplay().getCursorShape()) == CursorShape.STEADY_VERTICAL_BAR, "vim's bar");
         connector.emit("\u001b[0 q");
         await(() -> call(() -> view.getDisplay().getCursorShape()) == null, "back to the user's preference");
     }
 
-    private static javafx.scene.input.ScrollEvent scroll(double deltaY, double textDeltaY) {
-        return new javafx.scene.input.ScrollEvent(
-                javafx.scene.input.ScrollEvent.SCROLL,
+    private static ScrollEvent scroll(double deltaY, double textDeltaY) {
+        return new ScrollEvent(
+                ScrollEvent.SCROLL,
                 50,
                 50,
                 50,
@@ -327,28 +343,26 @@ class TerminalViewFxTest {
                 deltaY,
                 0,
                 deltaY,
-                javafx.scene.input.ScrollEvent.HorizontalTextScrollUnits.NONE,
+                ScrollEvent.HorizontalTextScrollUnits.NONE,
                 0,
-                javafx.scene.input.ScrollEvent.VerticalTextScrollUnits.LINES,
+                ScrollEvent.VerticalTextScrollUnits.LINES,
                 textDeltaY,
                 0,
                 null);
     }
 
-    private static javafx.scene.input.MouseEvent mouse(
-            javafx.event.EventType<javafx.scene.input.MouseEvent> type, double x, double y) {
+    private static MouseEvent mouse(EventType<MouseEvent> type, double x, double y) {
         return mouse(type, x, y, false);
     }
 
-    private static javafx.scene.input.MouseEvent mouse(
-            javafx.event.EventType<javafx.scene.input.MouseEvent> type, double x, double y, boolean alt) {
-        return new javafx.scene.input.MouseEvent(
+    private static MouseEvent mouse(EventType<MouseEvent> type, double x, double y, boolean alt) {
+        return new MouseEvent(
                 type,
                 x,
                 y,
                 x,
                 y,
-                javafx.scene.input.MouseButton.PRIMARY,
+                MouseButton.PRIMARY,
                 1,
                 false,
                 false,
@@ -398,9 +412,9 @@ class TerminalViewFxTest {
                 }),
                 "Shift+End: back to the live screen");
 
-        assertEquals(javafx.scene.AccessibleRole.TEXT_AREA, fx(view::getAccessibleRole));
+        assertEquals(AccessibleRole.TEXT_AREA, fx(view::getAccessibleRole));
         assertTrue(
-                fx(() -> String.valueOf(view.queryAccessibleAttribute(javafx.scene.AccessibleAttribute.TEXT)))
+                fx(() -> String.valueOf(view.queryAccessibleAttribute(AccessibleAttribute.TEXT)))
                         .contains("line 199"),
                 "its text is the screen");
     }
@@ -445,18 +459,18 @@ class TerminalViewFxTest {
         connector.emit(lines.toString());
         await(() -> screen().contains("line 59"), "the output");
         List<String> rows =
-                java.util.Arrays.stream(screen().split("\n")).map(String::strip).toList();
+                Arrays.stream(screen().split("\n")).map(String::strip).toList();
         int row = rows.indexOf("line 55");
         assertTrue(row >= 0, "line 55 on the screen");
         double height = fx(() -> view.lineHeightForTest());
         fx(() -> {
-            javafx.scene.input.MouseEvent press = new javafx.scene.input.MouseEvent(
-                    javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+            MouseEvent press = new MouseEvent(
+                    MouseEvent.MOUSE_PRESSED,
                     5,
                     (row + 0.5) * height,
                     5,
                     (row + 0.5) * height,
-                    javafx.scene.input.MouseButton.PRIMARY,
+                    MouseButton.PRIMARY,
                     3,
                     false,
                     false,
@@ -496,9 +510,9 @@ class TerminalViewFxTest {
         double row = fx(() -> view.lineHeightForTest());
         fx(() -> {
             // From the middle of column 1 on the first row to the boundary after column 3 on the third: columns 1–3.
-            Event.fireEvent(view, mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, cell * 1.5, row / 2, true));
-            Event.fireEvent(view, mouse(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, cell * 4.1, row * 2.5, true));
-            Event.fireEvent(view, mouse(javafx.scene.input.MouseEvent.MOUSE_RELEASED, cell * 4.1, row * 2.5, true));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_PRESSED, cell * 1.5, row / 2, true));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_DRAGGED, cell * 4.1, row * 2.5, true));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_RELEASED, cell * 4.1, row * 2.5, true));
             return null;
         });
         assertEquals("bcd\nhij\nnop", fx(view::selectedText));
@@ -513,9 +527,9 @@ class TerminalViewFxTest {
         double row = fx(() -> view.lineHeightForTest());
         fx(() -> {
             // Press in the "h", release past the middle of the "o": the whole word, no more and no less.
-            Event.fireEvent(view, mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, cell * 0.2, row / 2));
-            Event.fireEvent(view, mouse(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, cell * 4.7, row / 2));
-            Event.fireEvent(view, mouse(javafx.scene.input.MouseEvent.MOUSE_RELEASED, cell * 4.7, row / 2));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_PRESSED, cell * 0.2, row / 2));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_DRAGGED, cell * 4.7, row / 2));
+            Event.fireEvent(view, mouse(MouseEvent.MOUSE_RELEASED, cell * 4.7, row / 2));
             return null;
         });
         assertEquals("hello", fx(view::selectedText));
@@ -532,13 +546,12 @@ class TerminalViewFxTest {
                     view, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.INSERT, false, true, false, false));
             return null;
         });
-        assertTrue(fx(() -> javafx.scene.input.Clipboard.getSystemClipboard().getString())
-                .startsWith("copied"));
+        assertTrue(fx(() -> Clipboard.getSystemClipboard().getString()).startsWith("copied"));
         connector.clearWritten();
         fx(() -> {
-            javafx.scene.input.ClipboardContent content = new javafx.scene.input.ClipboardContent();
+            ClipboardContent content = new ClipboardContent();
             content.putString("pasted");
-            javafx.scene.input.Clipboard.getSystemClipboard().setContent(content);
+            Clipboard.getSystemClipboard().setContent(content);
             Event.fireEvent(
                     view, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.INSERT, true, false, false, false));
             return null;
@@ -577,26 +590,20 @@ class TerminalViewFxTest {
         open();
         // "from vim" in base64, as vim's OSC 52 integration sends a yank.
         connector.emit("\u001b]52;c;ZnJvbSB2aW0=\u0007");
-        await(
-                () -> "from vim"
-                        .equals(call(() -> javafx.scene.input.Clipboard.getSystemClipboard()
-                                .getString())),
-                "the clipboard set");
+        await(() -> "from vim".equals(call(() -> Clipboard.getSystemClipboard().getString())), "the clipboard set");
         fx(() -> {
             view.setClipboardWrites(false);
             return null;
         });
         connector.emit("\u001b]52;c;bm90IGFsbG93ZWQ=\u0007marker\r\n");
         await(() -> screen().contains("marker"), "the output after it");
-        assertEquals(
-                "from vim",
-                fx(() -> javafx.scene.input.Clipboard.getSystemClipboard().getString()));
+        assertEquals("from vim", fx(() -> Clipboard.getSystemClipboard().getString()));
     }
 
     @Test
     void aProgramsNotificationsReachTheWindowAtMostOnceEveryTwoSeconds() throws Exception {
         open();
-        List<String> heard = new java.util.concurrent.CopyOnWriteArrayList<>();
+        List<String> heard = new CopyOnWriteArrayList<>();
         fx(() -> {
             view.setOnNotify((title, body, post) -> heard.add(title + "|" + body + "|" + post));
             return null;
@@ -808,7 +815,7 @@ class TerminalViewFxTest {
         connector.emit("$ ");
         await(() -> screen().startsWith("$ "), "the prompt");
         // Two keystrokes whose echo takes 150 ms: the manager measures the link as slow.
-        for (String key : java.util.List.of("a", "b")) {
+        for (String key : List.of("a", "b")) {
             type(key);
             echoTakes(150);
             connector.emit(key);
@@ -835,7 +842,7 @@ class TerminalViewFxTest {
         connector.emit("$ ");
         await(() -> screen().startsWith("$ "), "the prompt");
         StringBuilder typed = new StringBuilder("$ ");
-        for (String key : java.util.List.of("a", "b", "c", "d")) {
+        for (String key : List.of("a", "b", "c", "d")) {
             type(key);
             connector.emit(key); // echoed at once, as a local shell does
             typed.append(key);
@@ -850,7 +857,7 @@ class TerminalViewFxTest {
         open();
         connector.emit("$ ");
         await(() -> screen().startsWith("$ "), "the prompt");
-        for (String key : java.util.List.of("a", "b", "c")) {
+        for (String key : List.of("a", "b", "c")) {
             type(key);
             echoTakes(150);
             assertEquals(null, fx(this::predictedText));
@@ -871,7 +878,7 @@ class TerminalViewFxTest {
 
     /** Waits until everything posted to the session's emulator thread so far has run (a key sent, a resize asked). */
     private void awaitShellQueue() throws Exception {
-        java.util.concurrent.ScheduledExecutorService emulator =
+        ScheduledExecutorService emulator =
                 reflected(reflected(view.getSession(), "starter"), "mySingleThreadScheduledExecutor");
         emulator.submit(() -> {}).get(10, TimeUnit.SECONDS);
     }
@@ -883,18 +890,18 @@ class TerminalViewFxTest {
     private void awaitSizeSettled() throws Exception {
         awaitPulses(2); // a layout pass sizes the view
         await(
-                () -> Boolean.TRUE.equals(call(
-                        () -> TerminalViewFxTest.<javafx.animation.PauseTransition>reflected(view, "resizeDebounce")
+                () -> Boolean.TRUE.equals(
+                        call(() -> TerminalViewFxTest.<PauseTransition>reflected(view, "resizeDebounce")
                                         .getStatus()
-                                == javafx.animation.Animation.Status.STOPPED)),
+                                == Animation.Status.STOPPED)),
                 "the size held still");
         awaitShellQueue();
-        java.util.concurrent.ScheduledFuture<?> pending =
+        ScheduledFuture<?> pending =
                 reflected(reflected(view.getSession(), "starter"), "myScheduledTtyConnectorResizeFuture");
         if (pending != null) {
             try {
                 pending.get(10, TimeUnit.SECONDS);
-            } catch (java.util.concurrent.CancellationException superseded) {
+            } catch (CancellationException superseded) {
                 // a later size replaced it, and the barrier above saw that one scheduled
             }
         }
@@ -902,7 +909,7 @@ class TerminalViewFxTest {
 
     private static void awaitPulses(int count) throws Exception {
         CountDownLatch pulses = new CountDownLatch(count);
-        javafx.animation.AnimationTimer counter = new javafx.animation.AnimationTimer() {
+        AnimationTimer counter = new AnimationTimer() {
             @Override
             public void handle(long now) {
                 pulses.countDown();
@@ -926,7 +933,7 @@ class TerminalViewFxTest {
     private static <T> T reflected(Object target, String name) {
         for (Class<?> c = target.getClass(); c != null; c = c.getSuperclass()) {
             try {
-                java.lang.reflect.Field f = c.getDeclaredField(name);
+                Field f = c.getDeclaredField(name);
                 f.setAccessible(true);
                 return (T) f.get(target);
             } catch (NoSuchFieldException next) {
@@ -956,7 +963,7 @@ class TerminalViewFxTest {
         }
     }
 
-    private static <T> T call(java.util.concurrent.Callable<T> work) {
+    private static <T> T call(Callable<T> work) {
         try {
             return fx(work);
         } catch (Exception e) {
@@ -1020,6 +1027,6 @@ class TerminalViewFxTest {
     }
 
     private static void await(BooleanSupplier condition, String what) throws InterruptedException {
-        Await.until(condition, what, java.time.Duration.ofSeconds(10));
+        Await.until(condition, what, Duration.ofSeconds(10));
     }
 }

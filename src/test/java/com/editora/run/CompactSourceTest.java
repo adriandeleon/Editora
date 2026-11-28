@@ -1,5 +1,6 @@
 package com.editora.run;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,7 +84,7 @@ class CompactSourceTest {
     void reportsTheLineOfTheTopLevelMain() {
         String src = "String who = \"x\";\n\nvoid main() {\n  System.out.println(who);\n}\n";
         // Line 0: field, line 1: blank, line 2: void main(...)
-        org.junit.jupiter.api.Assertions.assertEquals(2, CompactSource.mainLine(src));
+        Assertions.assertEquals(2, CompactSource.mainLine(src));
     }
 
     @Test
@@ -106,8 +107,7 @@ class CompactSourceTest {
 
     @Test
     void mainLineIsMinusOneForNormalClass() {
-        org.junit.jupiter.api.Assertions.assertEquals(
-                -1, CompactSource.mainLine("class A { public static void main(String[] a) {} }"));
+        Assertions.assertEquals(-1, CompactSource.mainLine("class A { public static void main(String[] a) {} }"));
     }
 
     @Test

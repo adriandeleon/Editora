@@ -1,5 +1,6 @@
 package com.editora.http;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.http.HttpConnectTimeoutException;
@@ -108,10 +109,10 @@ class HttpErrorsTest {
     void aPlainRequestThatIsHungUpOnSuggestsHttps() {
         assertEquals(
                 "h:8443 closed the connection without answering — if the server expects https://, use https://",
-                msg(new java.io.EOFException("EOF reached while reading"), "http://h:8443/"));
+                msg(new EOFException("EOF reached while reading"), "http://h:8443/"));
         assertEquals(
                 "h:443 closed the connection without answering",
-                msg(new java.io.EOFException("EOF reached while reading"), "https://h/"));
+                msg(new EOFException("EOF reached while reading"), "https://h/"));
     }
 
     @Test

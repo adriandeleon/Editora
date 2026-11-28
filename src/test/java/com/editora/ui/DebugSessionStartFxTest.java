@@ -4,8 +4,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
+
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 
 import com.editora.dap.DapManager;
 import com.editora.editor.EditorBuffer;
@@ -23,9 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * How a debug start meets the session before it, in a real window: Stop cancels a start still reading the
- * breakpoints of closed files (review D104), the main-class picker of a launch that was replaced or stopped
- * closes, telling that launch it was dismissed (review A106), and a launch still being built is live for every
- * way to start, worded as starting (review 3, C202–C204, A209).
+ * breakpoints of closed files, the main-class picker of a launch that was replaced or stopped
+ * closes, telling that launch it was dismissed, and a launch still being built is live for every
+ * way to start, worded as starting (C202–C204, A209).
  */
 @Tag("fx")
 class DebugSessionStartFxTest {
@@ -112,7 +116,7 @@ class DebugSessionStartFxTest {
                 assertNull(debug.javaLaunch.openMainClassPicker(), "the picker closed on " + next);
             });
             FxTestSupport.drainFx();
-            assertEquals(java.util.Arrays.asList((Object) null), answers, "the launch was told: no choice");
+            assertEquals(Arrays.asList((Object) null), answers, "the launch was told: no choice");
             FxTestSupport.runOnFx(() -> setState(DapManager.State.INACTIVE));
         }
     }
@@ -131,7 +135,7 @@ class DebugSessionStartFxTest {
             picker.hide(); // what Esc does
         });
         EventuallyFx.holdsWithin(Duration.ofSeconds(5), () -> FxTestSupport.callOnFx(() -> !answers.isEmpty()));
-        assertEquals(java.util.Arrays.asList((Object) null), answers);
+        assertEquals(Arrays.asList((Object) null), answers);
         assertFalse(FxTestSupport.callOnFx(() -> debug.javaLaunch.openMainClassPicker() != null));
     }
 
@@ -171,8 +175,8 @@ class DebugSessionStartFxTest {
         });
         FxTestSupport.runOnFx(() -> {
             DebugPanel panel = debug.panel();
-            javafx.scene.control.Label status = FxTestSupport.field(panel, "status");
-            javafx.scene.control.Button stop = FxTestSupport.field(panel, "stop");
+            Label status = FxTestSupport.field(panel, "status");
+            Button stop = FxTestSupport.field(panel, "stop");
             assertTrue(status.getText().startsWith(tr("debugpanel.state.building")), status.getText());
             assertFalse(stop.isDisabled(), "Stop cancels the build");
             assertTrue(debug.sessionLive());

@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.editora.build.BuildTool;
 import com.editora.test.GradleTaskOutcomes;
+import com.editora.test.NodeSpecParser;
 import com.editora.test.ParsedSuite;
 import com.editora.test.TapParser;
 import com.editora.test.TestDebug;
@@ -83,8 +84,8 @@ final class TestLineStage {
         if (npm && !tapDecided) {
             npmSniff.add(line);
             boolean tap = TapParser.looksLikeTap(npmSniff);
-            if (!tap && com.editora.test.NodeSpecParser.looksLikeSpec(npmSniff)) {
-                parser = new com.editora.test.NodeSpecParser(); // node --test's default reporter on a pipe
+            if (!tap && NodeSpecParser.looksLikeSpec(npmSniff)) {
+                parser = new NodeSpecParser(); // node --test's default reporter on a pipe
                 nodeTestRun = true;
             }
             if (tap || nodeTestRun) {

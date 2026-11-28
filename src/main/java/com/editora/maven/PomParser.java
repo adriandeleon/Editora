@@ -6,6 +6,7 @@ import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
+import org.xml.sax.helpers.DefaultHandler;
 
 /**
  * Parses one pom.xml into a {@link PomModel} — no Maven model resolution, no parent inheritance beyond a
@@ -135,7 +137,7 @@ public final class PomParser {
                 out.put(n.getNodeName(), strip(text((Element) n)));
             }
         }
-        return java.util.Collections.unmodifiableMap(out);
+        return Collections.unmodifiableMap(out);
     }
 
     /**
@@ -258,7 +260,7 @@ public final class PomParser {
             dbf.setXIncludeAware(false);
             dbf.setExpandEntityReferences(false);
             DocumentBuilder builder = dbf.newDocumentBuilder();
-            builder.setErrorHandler(new org.xml.sax.helpers.DefaultHandler()); // no "[Fatal Error]" on stderr (CM4)
+            builder.setErrorHandler(new DefaultHandler()); // no "[Fatal Error]" on stderr (CM4)
             return builder.parse(source);
         } catch (ParserConfigurationException | SAXException | IOException e) {
             String message = e.getMessage();

@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -8,8 +9,10 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javafx.event.EventType;
 import javafx.scene.Node;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TreeCell;
 import javafx.scene.input.ContextMenuEvent;
@@ -21,6 +24,7 @@ import javafx.stage.Window;
 import javafx.stage.WindowEvent;
 
 import com.editora.editor.ControlNames;
+import com.editora.editor.RowReasons;
 import com.editora.git.GitFileStatus;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -177,7 +181,7 @@ class ProjectPanelCellsFxTest {
                 assertEquals(
                         List.of("M"),
                         changed.getGraphic().lookupAll(".git-status-letter").stream()
-                                .map(n -> ((javafx.scene.control.Label) n).getText())
+                                .map(n -> ((Label) n).getText())
                                 .toList(),
                         "the status letter sits beside the icon");
                 assertTrue(has(r.cell(r.src), "git-status-dir-changed"));
@@ -288,7 +292,7 @@ class ProjectPanelCellsFxTest {
         try (ProjectPanelRig r = new ProjectPanelRig(dir)) {
             AtomicReference<GitPathScope> scope = new AtomicReference<>(GitPathScope.ACTIVE);
             AtomicBoolean history = new AtomicBoolean(true);
-            ProjectPanel.FileActions actions = (ProjectPanel.FileActions) java.lang.reflect.Proxy.newProxyInstance(
+            ProjectPanel.FileActions actions = (ProjectPanel.FileActions) Proxy.newProxyInstance(
                     getClass().getClassLoader(),
                     new Class<?>[] {ProjectPanel.FileActions.class},
                     (proxy, method, args) -> switch (method.getName()) {
@@ -307,7 +311,7 @@ class ProjectPanelCellsFxTest {
                 showing.run();
                 assertFalse(localHistory.isDisable() || git.isDisable());
                 assertTrue(revert.isDisable(), "nothing under the folder has changed: nothing to revert");
-                assertEquals(tr("row.unavailable.nothingToRevert"), com.editora.editor.RowReasons.reasonOf(revert));
+                assertEquals(tr("row.unavailable.nothingToRevert"), RowReasons.reasonOf(revert));
 
                 r.panel.setGitStatus(Map.of(r.main, GitFileStatus.MODIFIED));
                 showing.run();
@@ -322,10 +326,10 @@ class ProjectPanelCellsFxTest {
                 history.set(false);
                 showing.run();
                 assertTrue(git.isDisable() && localHistory.isDisable());
-                assertEquals(tr("row.unavailable.notInRepo"), com.editora.editor.RowReasons.reasonOf(git));
+                assertEquals(tr("row.unavailable.notInRepo"), RowReasons.reasonOf(git));
                 assertEquals(
                         tr("palette.disabled.featureOff", tr("command.view.toggleLocalHistory")),
-                        com.editora.editor.RowReasons.reasonOf(localHistory));
+                        RowReasons.reasonOf(localHistory));
             });
         }
     }
@@ -336,7 +340,7 @@ class ProjectPanelCellsFxTest {
             AtomicReference<GitPathScope> scope = new AtomicReference<>(GitPathScope.ACTIVE);
             AtomicBoolean history = new AtomicBoolean(false);
             List<String> calls = new ArrayList<>();
-            ProjectPanel.FileActions actions = (ProjectPanel.FileActions) java.lang.reflect.Proxy.newProxyInstance(
+            ProjectPanel.FileActions actions = (ProjectPanel.FileActions) Proxy.newProxyInstance(
                     getClass().getClassLoader(),
                     new Class<?>[] {ProjectPanel.FileActions.class},
                     (proxy, method, args) -> switch (method.getName()) {
@@ -360,7 +364,7 @@ class ProjectPanelCellsFxTest {
                 assertTrue(localHistory.isDisable(), "Local History switched off");
                 assertEquals(
                         tr("palette.disabled.featureOff", tr("command.view.toggleLocalHistory")),
-                        com.editora.editor.RowReasons.reasonOf(localHistory));
+                        RowReasons.reasonOf(localHistory));
                 assertFalse(git.isDisable());
                 assertTrue(revert.isDisable() && ignore.isDisable(), "a clean, tracked file");
 
@@ -372,8 +376,8 @@ class ProjectPanelCellsFxTest {
                 showing.run();
                 assertFalse(revert.isDisable());
                 assertTrue(ignore.isDisable(), "a tracked file cannot be ignored away");
-                assertEquals(tr("row.unavailable.notUntracked"), com.editora.editor.RowReasons.reasonOf(ignore));
-                assertNull(com.editora.editor.RowReasons.reasonOf(revert));
+                assertEquals(tr("row.unavailable.notUntracked"), RowReasons.reasonOf(ignore));
+                assertNull(RowReasons.reasonOf(revert));
 
                 scope.set(GitPathScope.NONE);
                 history.set(true);
@@ -590,7 +594,7 @@ class ProjectPanelCellsFxTest {
         }
     }
 
-    private static DragEvent drag(javafx.event.EventType<DragEvent> type) {
+    private static DragEvent drag(EventType<DragEvent> type) {
         return new DragEvent(type, null, 0, 0, 0, 0, TransferMode.MOVE, null, null, null);
     }
 

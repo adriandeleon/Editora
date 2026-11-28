@@ -3,17 +3,21 @@ package com.editora.install;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
+import com.editora.process.ProcessRunner;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.OS;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -160,15 +164,14 @@ class JvmLspSmokeTest {
     }
 
     /**
-     * A program that exits before it reads a byte (a native build on too old a glibc, XML review A4) is reported by
+     * A program that exits before it reads a byte (a native build on too old a glibc) is reported by
      * its exit and its stderr, not by the "Stream closed" of the first write.
      */
     @Test
-    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    @org.junit.jupiter.api.condition.DisabledOnOs(OS.WINDOWS)
     void aProgramThatExitsAtOnceSaysWhyNotStreamClosed(@org.junit.jupiter.api.io.TempDir Path dir) throws IOException {
         Path program = dir.resolve("lemminx");
-        java.nio.file.Files.writeString(
-                program, "#!/bin/sh\necho \"lemminx: version \\`GLIBC_2.34' not found\" >&2\nexit 1\n");
+        Files.writeString(program, "#!/bin/sh\necho \"lemminx: version \\`GLIBC_2.34' not found\" >&2\nexit 1\n");
         program.toFile().setExecutable(true);
 
         String why = JvmLspSmoke.initializeCheck(List.of(program.toString()), Duration.ofSeconds(30))
@@ -184,14 +187,12 @@ class JvmLspSmokeTest {
         Assumptions.assumeTrue(onPath("java"), "needs java on PATH (the stand-in runs through the source launcher)");
         URL url = JvmLspSmokeTest.class.getResource("FakeStdioServer.java");
         Assumptions.assumeTrue(url != null && "file".equals(url.getProtocol()), "the stand-in must be a file");
-        Path source = Path.of(java.net.URI.create(url.toString()));
+        Path source = Path.of(URI.create(url.toString()));
         return List.of("java", source.toString(), mode);
     }
 
     private static boolean onPath(String exe) {
-        return !com.editora.process.ProcessRunner.resolveExecutable(List.of(exe))
-                .get(0)
-                .equals(exe);
+        return !ProcessRunner.resolveExecutable(List.of(exe)).get(0).equals(exe);
     }
 
     private static JsonObject json(String text) {

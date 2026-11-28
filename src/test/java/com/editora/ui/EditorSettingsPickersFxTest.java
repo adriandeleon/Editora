@@ -3,13 +3,25 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
+import javafx.application.Application;
+import javafx.event.Event;
+import javafx.scene.Node;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Control;
 import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.Region;
+import javafx.stage.Window;
 
+import com.editora.command.KeymapManager;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.TagTyping;
+import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,11 +71,11 @@ class EditorSettingsPickersFxTest {
     void tearDown() throws Exception {
         try {
             FxTestSupport.runOnFx(() -> {
-                javafx.stage.Window shown = settingsWindow.stageIfShowing(); // null when the test never opened Settings
+                Window shown = settingsWindow.stageIfShowing(); // null when the test never opened Settings
                 if (shown != null) {
                     shown.hide();
                 }
-                javafx.application.Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT));
+                Application.setUserAgentStylesheet(Themes.stylesheetFor(Themes.DEFAULT));
             });
         } finally {
             async.close();
@@ -86,24 +98,14 @@ class EditorSettingsPickersFxTest {
         return SettingsRig.control(settingsWindow, name);
     }
 
-    private static void typeKey(org.fxmisc.richtext.CodeArea area, String ch) {
-        javafx.event.Event.fireEvent(
-                area,
-                new javafx.scene.input.KeyEvent(
-                        javafx.scene.input.KeyEvent.KEY_TYPED,
-                        ch,
-                        ch,
-                        javafx.scene.input.KeyCode.UNDEFINED,
-                        false,
-                        false,
-                        false,
-                        false));
+    private static void typeKey(CodeArea area, String ch) {
+        Event.fireEvent(area, new KeyEvent(KeyEvent.KEY_TYPED, ch, ch, KeyCode.UNDEFINED, false, false, false, false));
     }
 
     /** {@code buffer}'s text after an {@code =} typed at {@code caret}, with the caret shown as {@code |}. */
     private static String typeEquals(EditorBuffer buffer, String text, int caret) {
         buffer.setContent(text);
-        org.fxmisc.richtext.CodeArea area = FxTestSupport.field(buffer, "area");
+        CodeArea area = FxTestSupport.field(buffer, "area");
         area.moveTo(caret);
         typeKey(area, "=");
         String now = buffer.getContent();
@@ -128,14 +130,14 @@ class EditorSettingsPickersFxTest {
             settingsWindow.show(FxTestSupport.field(controller, "stage"));
             try {
                 settingsWindow.showDoctorTarget("editor", FxTestSupport.field(controller, "stage"));
-                java.util.Map<String, javafx.scene.control.Control> controls = settingsControl("settingControls");
+                Map<String, Control> controls = settingsControl("settingControls");
                 assertFalse(controls.containsKey("lsp.html.attributeQuotes"), "not on the LSP page any more");
                 @SuppressWarnings("unchecked")
                 ComboBox<String> quotes = (ComboBox<String>) controls.get("htmlAttributeQuotes");
-                java.util.Map<Object, javafx.scene.layout.Region> pages = settingsControl("pages");
-                javafx.scene.layout.Region editorPage = pages.get(SettingsWindow.Category.EDITOR);
+                Map<Object, Region> pages = settingsControl("pages");
+                Region editorPage = pages.get(SettingsWindow.Category.EDITOR);
                 boolean onEditorPage = false;
-                for (javafx.scene.Node n = quotes; n != null; n = n.getParent()) {
+                for (Node n = quotes; n != null; n = n.getParent()) {
                     onEditorPage |= n == editorPage;
                 }
                 assertTrue(onEditorPage, "on the Editor page");
@@ -152,7 +154,7 @@ class EditorSettingsPickersFxTest {
                 assertEquals("<p id='|'></p>", typeEquals(buffer, "<p id></p>", 5));
             } finally {
                 settings.setHtmlAttributeQuotes(null);
-                com.editora.editor.TagTyping.setAttributeQuotes(null);
+                TagTyping.setAttributeQuotes(null);
             }
         });
     }
@@ -226,7 +228,7 @@ class EditorSettingsPickersFxTest {
             assertEquals(app, settings.getTheme());
             assertEquals(EditorThemes.defaultFor(app), settings.getEditorTheme(), "the editor theme follows");
             assertFalse(settings.isEditorThemeUserSet());
-            assertEquals(Themes.stylesheetFor(app), javafx.application.Application.getUserAgentStylesheet());
+            assertEquals(Themes.stylesheetFor(app), Application.getUserAgentStylesheet());
             assertEquals(tr("status.appTheme", Themes.label(app)), echo()); // "System" in the UI's language
             assertEquals(
                     app, this.<ComboBox<String>>settingsControl("themeCombo").getValue());
@@ -252,7 +254,7 @@ class EditorSettingsPickersFxTest {
     void theKeymapPickerSwitchesTheLiveKeymap() throws Exception {
         FxTestSupport.runOnFx(() -> {
             String before = settings.getKeymap();
-            String other = com.editora.command.KeymapManager.AVAILABLE.keySet().stream()
+            String other = KeymapManager.AVAILABLE.keySet().stream()
                     .filter(id -> !id.equals(before))
                     .findFirst()
                     .orElseThrow();
@@ -261,7 +263,7 @@ class EditorSettingsPickersFxTest {
             editorSettings.chooseKeymap();
             OverlayDriver.pick(controller, other);
             assertEquals(other, settings.getKeymap());
-            assertEquals(tr("status.keymap.changed", com.editora.command.KeymapManager.displayName(other)), echo());
+            assertEquals(tr("status.keymap.changed", KeymapManager.displayName(other)), echo());
             assertEquals(
                     other, this.<ComboBox<String>>settingsControl("keymapCombo").getValue());
 

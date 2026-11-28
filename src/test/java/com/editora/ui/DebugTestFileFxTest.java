@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 
 import com.editora.command.CommandRegistry;
 import com.editora.editor.EditorBuffer;
@@ -86,7 +87,7 @@ class DebugTestFileFxTest {
         // The route is decided once the main class has been parsed off the FX thread (PERF-01): wait for that
         // parse to end, then for its answer to run on the FX thread.
         CountDownLatch parsed = new CountDownLatch(1);
-        java.util.function.BiConsumer<String, Runnable> planner = DebugPlanning.planner;
+        BiConsumer<String, Runnable> planner = DebugPlanning.planner;
         DebugPlanning.planner = (name, task) -> planner.accept(name, () -> {
             try {
                 task.run();
