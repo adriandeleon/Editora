@@ -109,6 +109,24 @@ class AgentChangeSetsTest {
     }
 
     @Test
+    void aTerminalSessionsWritesAreOneTurnUntilItStops() {
+        java.util.List<String> heard = new java.util.ArrayList<>();
+        sets.setOnFirstWrite((turn, file, text) -> heard.add(file + " " + text));
+        sets.beforeTerminalWrite("Claude Code (terminal)", "s1", a, "a0");
+        sets.beforeTerminalWrite("Claude Code (terminal)", "s2", b, "b0"); // another session: its own turn
+        sets.beforeTerminalWrite("Claude Code (terminal)", "s1", b, null); // created by s1
+        AgentChangeSets.Turn s1 = sets.endTerminalTurn("s1");
+        assertEquals(2, s1.fileCount());
+        assertEquals("a0", s1.before().get(a));
+        assertNull(s1.before().get(b));
+        assertEquals(1, sets.endTerminalTurn("s2").fileCount());
+        assertNull(sets.endTerminalTurn("s1"), "already ended");
+        assertEquals(java.util.List.of("/r/A.java a0", "/r/B.java b0"), heard, "a created file has no text to keep");
+        sets.beforeTerminalWrite("Claude Code (terminal)", "s1", a, "a1");
+        assertEquals("a1", sets.endTerminalTurn("s1").before().get(a), "after a stop, a new turn");
+    }
+
+    @Test
     void onlyTheNewestTurnsAreKept() {
         for (int i = 0; i < AgentChangeSets.KEPT + 5; i++) {
             sets.beginTurn("A");

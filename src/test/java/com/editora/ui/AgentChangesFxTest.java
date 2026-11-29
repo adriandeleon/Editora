@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -216,6 +217,21 @@ class AgentChangesFxTest {
         FxTestSupport.runOnFx(() -> fx.controller.registry.run("agent.reviewChanges"));
         assertTrue(FxTestSupport.callOnFx(fx.controller.overlayHost::isShowing), "a picker asks which turn");
         FxTestSupport.runOnFx(fx.controller.overlayHost::hide);
+    }
+
+    @Test
+    void aTerminalClaudeCodesHooksMakeATurnOfTheFilesAsTheyWere() throws Exception {
+        Path file = Files.writeString(work.toRealPath().resolve("Terminal.java"), "before\n");
+        Path created = work.toRealPath().resolve("Created.java");
+        fx.controller.agentHookEvent("pre", "session-1", file.toString());
+        fx.controller.agentHookEvent("pre", "session-1", created.toString());
+        Files.writeString(file, "after\n"); // Claude Code writes it, outside Editora
+        fx.controller.agentHookEvent("stop", "session-1", null);
+        AgentChangeSets.Turn turn = turnWith(file);
+        assertEquals("before\n", turn.before().get(file));
+        assertTrue(turn.before().containsKey(created));
+        assertNull(turn.before().get(created), "created by the turn");
+        assertEquals(tr("agent.changes.terminalAgent"), turn.agent());
     }
 
     @Test

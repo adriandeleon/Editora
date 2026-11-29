@@ -526,6 +526,10 @@ public class App extends Application {
         // `editora mcp` serves the MCP tools over standard input and output, relaying to the running editor's
         // endpoint, so an agent is set up once (`claude mcp add editora -- editora mcp`) and survives restarts.
         // Like `http`: first argument only, no window, no hand-off, nothing but JSON-RPC on standard output.
+        // `editora hook`: what Claude Code's hooks run, so Editora sees a terminal session's changes. Never blocks it.
+        if (args.length > 0 && com.editora.mcp.McpHook.COMMAND.equals(args[0])) {
+            System.exit(com.editora.mcp.McpHook.main(List.of(args).subList(1, args.length)));
+        }
         if (args.length > 0 && McpStdio.COMMAND.equals(args[0])) {
             System.exit(McpStdio.main(List.of(args).subList(1, args.length)));
         }

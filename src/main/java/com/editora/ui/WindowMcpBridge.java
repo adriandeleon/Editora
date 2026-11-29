@@ -133,6 +133,9 @@ final class WindowMcpBridge implements McpBridge {
             return null;
         }
 
+        /** Says {@code message} in the window's status bar (FX thread). */
+        default void status(String message) {}
+
         /** What agents changed, turn by turn. */
         default @Nullable AgentChangeSets agentChanges() {
             return null;
@@ -992,6 +995,41 @@ final class WindowMcpBridge implements McpBridge {
             }
             return new DebugState(s.state(), frames, s.selectedFrameId(), vars);
         });
+    }
+
+    /** The largest file a terminal Claude Code's change keeps the text of (a turn holds it in memory). */
+    static final long HOOK_FILE_LIMIT = 16L * 1024 * 1024;
+
+    /**
+     * A terminal Claude Code's hook ({@code editora hook}): before it writes a file, the file as it is on disk now
+     * joins that session's turn (none when it does not exist: it is created); when the turn ends, the window says
+     * how many files it changed. HTTP thread: the file is read here, the turn kept under its own lock.
+     */
+    @Override
+    public void agentHookEvent(String event, @Nullable String session, @Nullable String path) {
+        AgentChangeSets changes = host.agentChanges();
+        if (changes == null) {
+            return;
+        }
+        String key = session == null ? "" : session;
+        if ("pre".equals(event) && path != null && !path.isBlank()) {
+            Path file = Path.of(path).toAbsolutePath().normalize();
+            String text;
+            try {
+                if (Files.isRegularFile(file) && Files.size(file) > HOOK_FILE_LIMIT) {
+                    return; // too large to keep a copy of: left out of the turn
+                }
+                text = Files.isRegularFile(file) ? LineEndings.toLf(Files.readString(file)) : null;
+            } catch (IOException | java.io.UncheckedIOException e) {
+                return; // unreadable, or not text: nothing to compare later
+            }
+            changes.beforeTerminalWrite(tr("agent.changes.terminalAgent"), key, file, text);
+        } else if ("stop".equals(event)) {
+            AgentChangeSets.Turn done = changes.endTerminalTurn(key);
+            if (done != null) {
+                Platform.runLater(() -> host.status(tr("status.agent.turnChanged", done.fileCount())));
+            }
+        }
     }
 
     /** How many times an edit is searched for again when the buffer changed before it was applied. */
