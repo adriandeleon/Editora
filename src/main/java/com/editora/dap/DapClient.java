@@ -510,10 +510,14 @@ public final class DapClient implements IDebugProtocolClient {
         return ex;
     }
 
-    /** Whether {@code ex} asks the adapter to stop on any exception. */
-    private static boolean stopsOnAny(SetExceptionBreakpointsArguments ex) {
+    /**
+     * Whether {@code ex} asks the adapter to stop on any exception: a filter, an exception option, or a filter with
+     * a condition ({@code filterOptions}: with every filter on carrying one, {@code filters} is empty).
+     */
+    static boolean stopsOnAny(SetExceptionBreakpointsArguments ex) {
         return (ex.getFilters() != null && ex.getFilters().length > 0)
-                || (ex.getExceptionOptions() != null && ex.getExceptionOptions().length > 0);
+                || (ex.getExceptionOptions() != null && ex.getExceptionOptions().length > 0)
+                || (ex.getFilterOptions() != null && ex.getFilterOptions().length > 0);
     }
 
     /** {@code base} and {@code extras} together, in the order the adapter lists its filters. Pure. */

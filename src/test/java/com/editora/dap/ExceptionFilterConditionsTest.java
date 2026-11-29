@@ -67,6 +67,18 @@ class ExceptionFilterConditionsTest {
         assertNull(blank.getFilterOptions());
     }
 
+    /**
+     * With every filter that is on carrying a condition, {@code filters} is empty: the request still stops on
+     * something and is sent at the start. It was not, so a session whose only filter had a condition never stopped.
+     */
+    @Test
+    void aRequestWhoseFiltersAllHaveConditionsStillStops() {
+        SetExceptionBreakpointsArguments out =
+                DapClient.withFilterConditions(args("all"), jsDebug(true), Map.of("all", "true"));
+        assertEquals(0, out.getFilters().length);
+        assertTrue(DapClient.stopsOnAny(out));
+    }
+
     @Test
     void theOptionsSayWhichFiltersTakeACondition() {
         List<DapModels.ExceptionFilterOption> options = DapClient.exceptionFilterOptions(jsDebug(true));
