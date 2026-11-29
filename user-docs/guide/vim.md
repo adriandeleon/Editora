@@ -17,7 +17,7 @@ keymap's chords.
   over the VS Code keymap.
 - Or turn on **Settings → Keymaps → Vim → Vim mode**, over whichever keymap is
   selected above it.
-- Or run **Keymap: Toggle Vim Mode** (`vim.toggle`) from the palette.
+- Or run **Keymap: Toggle Vim Mode** (`vim.toggleVimMode`) from the palette.
 
 While it is on, the left end of the status bar shows the mode (`NORMAL`,
 `INSERT`, `VISUAL`, …), the command you are halfway through typing, and

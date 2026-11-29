@@ -16,7 +16,9 @@ import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
+import com.editora.command.ChordFormat;
 import com.editora.command.KeyDispatcher;
+import com.editora.command.KeymapManager;
 import com.editora.command.ModalKeys;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
@@ -565,6 +567,65 @@ final class VimSupport implements ModalKeys {
     }
 
     private static final javafx.css.PseudoClass BLOCK_CARET = javafx.css.PseudoClass.getPseudoClass("vim-normal");
+
+    // --- who gets a Control key ---------------------------------------------------------------------------------
+
+    /**
+     * {@code vim.setControlKey}: a picker of the Control keys Vim knows, each with who has it now; picking one gives
+     * it to the other side. The palette's way to the table on Settings ▸ Keymaps ▸ Vim.
+     */
+    void chooseControlKey() {
+        ChordFormat.Style style =
+                ChordFormat.styleFor(KeymapManager.resolveName(settings().getKeymap()), KeymapManager.isMac());
+        QuickOpen<VimCtrlKeys.Chord> picker = new QuickOpen<>(
+                tr("command.vim.setControlKey"),
+                tr("palette.vim.controlKey.prompt"),
+                () -> new ArrayList<>(VimCtrlKeys.CHORDS),
+                c -> tr("palette.vim.controlKey.row", ChordFormat.format(c.token(), style), groupName(c.group())),
+                c -> tr(ownerOf(c) ? "settings.vim.owner.vim" : "settings.vim.owner.editora"),
+                this::flipControlKey);
+        picker.setOverlayHost(mc.overlayHost);
+        picker.show(mc.stage);
+    }
+
+    private static String groupName(VimCtrlKeys.Group group) {
+        return tr(group == VimCtrlKeys.Group.NORMAL ? "settings.vim.ctrl.normal" : "settings.vim.ctrl.insert");
+    }
+
+    /** Whether Vim has {@code chord} now. */
+    private boolean ownerOf(VimCtrlKeys.Chord chord) {
+        String key = chord.group().key(chord.token());
+        String stored = settings().getVimCtrlKeys().get(key);
+        return stored != null ? stored.equals("vim") : chord.vimByDefault();
+    }
+
+    /** Gives {@code chord} to the side that does not have it; a choice equal to the default is not stored. */
+    void flipControlKey(VimCtrlKeys.@Nullable Chord chord) {
+        if (chord == null) {
+            return;
+        }
+        boolean vim = !ownerOf(chord);
+        String key = chord.group().key(chord.token());
+        Map<String, String> owners = new java.util.LinkedHashMap<>(settings().getVimCtrlKeys());
+        if (vim == chord.vimByDefault()) {
+            owners.remove(key);
+        } else {
+            owners.put(key, vim ? "vim" : "editora");
+        }
+        settings().setVimCtrlKeys(owners);
+        mc.config.save();
+        mc.onSettingsApplied(settings());
+        if (mc.settingsWindow != null) {
+            mc.settingsWindow.syncAll();
+        }
+        ChordFormat.Style style =
+                ChordFormat.styleFor(KeymapManager.resolveName(settings().getKeymap()), KeymapManager.isMac());
+        mc.setStatus(tr(
+                "status.vim.controlKey",
+                ChordFormat.format(chord.token(), style),
+                groupName(chord.group()),
+                tr(vim ? "settings.vim.owner.vim" : "settings.vim.owner.editora")));
+    }
 
     // --- the clipboard -------------------------------------------------------------------------------------------
 
