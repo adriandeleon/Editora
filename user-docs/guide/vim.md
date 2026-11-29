@@ -76,9 +76,11 @@ list that is open, and leaves insert mode the second time.
 
 ## The command line
 
-`:` opens it in the status bar. `Up` and `Down` go through its history, `Tab`
-completes a command's name, and `Ctrl+R` followed by a register inserts that
-register. A range comes first, as in Vim: `%`, `.`, `$`, line numbers, `'a`,
+`:` opens it in the status bar. `Up` and `Down` (or `Ctrl+P` and `Ctrl+N`) go
+through its history, `Tab` completes a command's name, and `Ctrl+R` followed by
+a register inserts that register. `Left`, `Right`, `Home` and `End` (or
+`Ctrl+B` and `Ctrl+E`) move the caret, which shows as a thin bar once it is off
+the end; typing, `Backspace`, `Delete`, `Ctrl+W` and `Ctrl+U` work at it. A range comes first, as in Vim: `%`, `.`, `$`, line numbers, `'a`,
 `'<,'>` for the visual selection, `/pattern/`, and offsets such as `.,+3`.
 
 | Command | Does |
@@ -127,12 +129,14 @@ nnoremap <leader>w :w<CR>
 nnoremap <leader>p <Action>(palette.show)
 nnoremap <leader>f <Cmd>nav.gotoFile<CR>
 inoremap jk <Esc>
+cnoremap <C-a> <Home>
 set ignorecase smartcase
 source ~/.vimrc
 ```
 
-- **Mappings:** `map`, `noremap`, and their `n`, `v`, `x`, `o` and `i` forms,
-  `unmap` and `mapclear` in the same forms, `<leader>`, `<Nop>`, and
+- **Mappings:** `map`, `noremap`, and their `n`, `v`, `x`, `o`, `i` and `c`
+  (command line) forms, `map!` and `noremap!` (insert mode and the command
+  line), `unmap` and `mapclear` in the same forms, `<leader>`, `<Nop>`, and
   `<silent>`, `<buffer>` and `<nowait>`, which are accepted and do nothing more.
   A key that starts a longer mapping waits for the rest, up to `timeoutlen`
   (a second), and the hint at the bottom of the window lists what can follow:
@@ -238,7 +242,7 @@ Editora's.
 
 - Easymotion and sneak (map a key to `<Action>(nav.aceJump)` for Editora's own
   jump), and Vimscript functions and `<expr>` mappings.
-- Command-line mappings (`cmap`), and `=` in Python and plain text.
+- `=` in Python and plain text.
 - In text fields: block selections (a field has one selection), the search
   highlight, and `:` commands that act on files.
 - Neovim's Lua plugins, which are out of scope.

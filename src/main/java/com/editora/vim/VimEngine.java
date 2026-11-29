@@ -88,6 +88,9 @@ public final class VimEngine {
     // Command line.
     private char cmdKind;
     private final StringBuilder cmdText = new StringBuilder();
+    /** How many characters of the command line are after its caret (0: the caret is at the end). */
+    private int cmdTail;
+
     private VimMode cmdReturnMode = VimMode.NORMAL;
     private @Nullable List<String> cmdPendingOperator; // d/foo<CR>
     private boolean cmdAwaitingRegister;
@@ -141,6 +144,11 @@ public final class VimEngine {
     /** The command line being typed ({@code ":%s/a/b"} or {@code "/foo"}), or empty. */
     public String commandLine() {
         return mode == VimMode.COMMAND_LINE ? cmdKind + cmdText.toString() : "";
+    }
+
+    /** Where the caret is in {@link #commandLine()} (after the {@code :} or {@code /}); its length at the end. */
+    public int commandLineCaret() {
+        return mode == VimMode.COMMAND_LINE ? 1 + cmdText.length() - cmdTail : 0;
     }
 
     /** The register a {@code q} recording goes to, or 0. */
@@ -275,7 +283,10 @@ public final class VimEngine {
 
     /** The mode whose mappings apply to the next key, or null when none do (insert, command line, a character). */
     private VimMappings.@Nullable MapMode mapMode() {
-        if (mode == VimMode.INSERT || mode == VimMode.REPLACE || mode == VimMode.COMMAND_LINE) {
+        if (mode == VimMode.COMMAND_LINE) {
+            return cmdAwaitingRegister ? null : VimMappings.MapMode.COMMAND_LINE; // Ctrl-R's register: as typed
+        }
+        if (mode == VimMode.INSERT || mode == VimMode.REPLACE) {
             return null;
         }
         if (awaitingCharacter()) {
@@ -3639,18 +3650,20 @@ public final class VimEngine {
         cmdReturnMode = mode.visual() ? mode : VimMode.NORMAL;
         cmdKind = kind;
         cmdText.setLength(0);
+        cmdTail = 0;
         cmdPendingOperator = pendingOperator == null ? null : List.copyOf(pendingOperator);
         historyIndex = -1;
         mode = VimMode.COMMAND_LINE;
     }
 
     private boolean commandLineKey(VimHost host, String key) {
+        int at = cmdText.length() - cmdTail; // the caret
         if (cmdAwaitingRegister) {
             cmdAwaitingRegister = false;
             int c = VimKeys.charOf(key);
             VimRegisters.Entry entry = c > 0 ? registers.get((char) c) : null;
             if (entry != null) {
-                cmdText.append(entry.text().replace("\n", "\r"));
+                cmdText.insert(at, entry.text().replace("\n", "\r"));
             }
             return true;
         }
@@ -3660,36 +3673,50 @@ public final class VimEngine {
             case VimKeys.BS, "<C-h>" -> {
                 if (cmdText.isEmpty()) {
                     cancelCommandLine(host);
-                } else {
-                    cmdText.deleteCharAt(cmdText.length() - 1);
+                } else if (at > 0) {
+                    cmdText.deleteCharAt(at - 1);
                     incrementalSearch(host);
                 }
             }
-            case "<C-u>" -> cmdText.setLength(0);
+            case VimKeys.DEL -> {
+                if (cmdTail > 0) {
+                    cmdText.deleteCharAt(at); // the character under the caret
+                    cmdTail--;
+                } else if (at > 0) {
+                    cmdText.deleteCharAt(at - 1); // at the end, the one before it, as Vim's
+                }
+                incrementalSearch(host);
+            }
+            case "<C-u>" -> cmdText.delete(0, at);
             case "<C-w>" -> {
-                int end = cmdText.length();
-                int at = end;
-                while (at > 0 && cmdText.charAt(at - 1) == ' ') {
-                    at--;
+                int from = at;
+                while (from > 0 && cmdText.charAt(from - 1) == ' ') {
+                    from--;
                 }
-                while (at > 0 && Scan.wordChar(cmdText.charAt(at - 1))) {
-                    at--;
+                while (from > 0 && Scan.wordChar(cmdText.charAt(from - 1))) {
+                    from--;
                 }
-                if (at == end && at > 0) {
-                    at--;
+                if (from == at && from > 0) {
+                    from--;
                 }
-                cmdText.setLength(at);
+                cmdText.delete(from, at);
             }
             case "<C-r>" -> cmdAwaitingRegister = true;
-            case VimKeys.UP, VimKeys.DOWN -> {
+            case VimKeys.LEFT -> cmdTail = Math.min(cmdText.length(), cmdTail + 1);
+            case VimKeys.RIGHT -> cmdTail = Math.max(0, cmdTail - 1);
+            case VimKeys.HOME, "<C-b>" -> cmdTail = cmdText.length();
+            case VimKeys.END, "<C-e>" -> cmdTail = 0;
+            case VimKeys.UP, VimKeys.DOWN, "<C-p>", "<C-n>" -> {
                 List<String> h = history.getOrDefault(cmdKind == ':' ? ':' : '/', List.of());
                 if (h.isEmpty()) {
                     return true;
                 }
-                historyIndex = key.equals(VimKeys.UP)
+                boolean back = key.equals(VimKeys.UP) || key.equals("<C-p>");
+                historyIndex = back
                         ? (historyIndex < 0 ? h.size() - 1 : Math.max(0, historyIndex - 1))
                         : (historyIndex < 0 ? -1 : historyIndex + 1);
                 cmdText.setLength(0);
+                cmdTail = 0;
                 if (historyIndex >= 0 && historyIndex < h.size()) {
                     cmdText.append(h.get(historyIndex));
                 } else {
@@ -3702,12 +3729,13 @@ public final class VimEngine {
                     if (done != null) {
                         cmdText.setLength(0);
                         cmdText.append(done);
+                        cmdTail = 0;
                     }
                 }
             }
             default -> {
                 if (VimKeys.printable(key)) {
-                    cmdText.append(key);
+                    cmdText.insert(at, key);
                     incrementalSearch(host);
                 }
             }

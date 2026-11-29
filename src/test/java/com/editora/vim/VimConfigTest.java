@@ -124,6 +124,24 @@ class VimConfigTest {
     }
 
     @Test
+    void commandLineMappingsAndTheBangForms() {
+        VimEngineTest.Run r = load("|a a", """
+                cnoremap <C-a> <Home>
+                noremap! ;; X
+                """);
+        assertTrue(r.engine().mappings().any(VimMappings.MapMode.COMMAND_LINE));
+        assertTrue(r.engine().mappings().any(VimMappings.MapMode.INSERT), "map! is insert mode too");
+        VimEngineTest.type(r.engine(), r.host(), ":/a/;;/<C-a>s");
+        assertEquals(":s/a/X/", r.engine().commandLine(), "the mappings ran on the command line");
+        assertEquals(2, r.engine().commandLineCaret(), "Home, then s typed there: the caret after it");
+        VimEngineTest.type(r.engine(), r.host(), "<CR>");
+        assertEquals("|X a", r.host().marked());
+        VimConfig.load(r.engine(), r.host(), "cmapclear\n", "vimrc", 0);
+        assertFalse(r.engine().mappings().any(VimMappings.MapMode.COMMAND_LINE));
+        assertTrue(r.engine().mappings().any(VimMappings.MapMode.INSERT), "cmapclear leaves insert mode's");
+    }
+
+    @Test
     void vimStringsReadAsKeyNotation() {
         assertEquals("<Space>", VimConfig.vimString("\"\\<Space>\""));
         assertEquals(",", VimConfig.vimString("','"));

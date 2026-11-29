@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode's command line has mappings and a caret.** `cmap`, `cnoremap`, `cunmap` and `cmapclear` (and `map!` /
+  `noremap!` for insert mode and the command line) work in the vimrc and at `:`, so `cnoremap <C-a> <Home>` does. `Left`,
+  `Right`, `Home`, `End`, `Ctrl-B`, `Ctrl-E` and `Delete` move and edit at a caret, and `Ctrl-P` / `Ctrl-N` go through
+  the history.
 - **Inlay hints you can hover and follow, and servers that open pages.** Hovering an inlay hint shows what the
   language server says of it; Ctrl/Cmd-click on one whose type it locates goes to that type. A server may open a
   file at a place or a web page (`window/showDocument`: rust-analyzer's Open Docs, the TypeScript server's Go to
