@@ -258,14 +258,26 @@ public final class CompletionUndoManager<C> implements UndoManager<C> {
             if (!group.valid || group.changes.isEmpty()) continue;
             int first = redo ? 0 : group.changes.size() - 1;
             if (group.changes.get(first) != next) continue;
-            boolean performed = false;
+            int performed = 0;
+            boolean whole = true;
             for (int i = first; i >= 0 && i < group.changes.size(); i += redo ? 1 : -1) {
                 // Identity checks keep a trimmed/branched history from crossing an unrelated edit.
-                if ((redo ? delegate.getNextRedo() : delegate.getNextUndo()) != group.changes.get(i)) break;
-                if (!(redo ? delegate.redo() : delegate.undo())) break;
-                performed = true;
+                if ((redo ? delegate.getNextRedo() : delegate.getNextUndo()) != group.changes.get(i)
+                        || !(redo ? delegate.redo() : delegate.undo())) {
+                    whole = false;
+                    break;
+                }
+                performed++;
             }
-            return performed;
+            if (!whole && performed > 0) {
+                // The group's oldest steps were trimmed from the history: half of it undone is a state the
+                // document never had. Put back what was done; the history ends here.
+                for (int k = 0; k < performed; k++) {
+                    if (!(redo ? delegate.undo() : delegate.redo())) break;
+                }
+                return false;
+            }
+            return performed > 0;
         }
         return redo ? delegate.redo() : delegate.undo();
     }

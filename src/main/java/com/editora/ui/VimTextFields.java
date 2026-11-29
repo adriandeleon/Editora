@@ -278,7 +278,17 @@ final class VimTextFields {
 
     private void watch(Window window) {
         install(window.getScene());
-        window.sceneProperty().addListener((obs, was, now) -> install(now));
+        if (firstWatch(window)) {
+            window.sceneProperty().addListener((obs, was, now) -> install(now));
+        }
+    }
+
+    /**
+     * True the first time {@code window} is seen, then false. A window joins {@code Window.getWindows()} again each
+     * time it is shown, so a popup shown 500 times had gained 500 scene listeners, whatever the Vim setting.
+     */
+    static boolean firstWatch(Window window) {
+        return window.getProperties().putIfAbsent(VimTextFields.class, Boolean.TRUE) == null;
     }
 
     private void install(@Nullable Scene scene) {

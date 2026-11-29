@@ -122,6 +122,30 @@ class SpellModeTest {
         assertFalse(skips.skips(12, 1), "<prefix> is not <pre>");
     }
 
+    /**
+     * A template tag over several lines is code on every one of them: the continuation lines of a multi-line
+     * {@code <%= … %>} were prose, so {@code conn} and {@code itm} were misspellings (core editor review 2026-11-29,
+     * finding 23). A comment tag stays prose.
+     */
+    @Test
+    void aTemplateTagOverSeveralLinesIsCodeOnEach() {
+        String page = "<p>Hello <%= render_thing(\n" // 0
+                + "      conn, itm,\n" // 1
+                + "      optz: true) %> and wrld</p>\n" // 2
+                + "<%# a cmment\n" // 3
+                + "   still a cmment %>\n" // 4
+                + "{{ titel\n  | upcase }}\n"; // 5, 6
+        SpellMode.Skips skips = SpellMode.HTML.skips(page);
+        String[] lines = page.split("\n", -1);
+        assertFalse(skips.skips(0, lines[0].indexOf("Hello")), "prose before the tag");
+        assertTrue(skips.skips(0, lines[0].indexOf("render_thing")));
+        assertTrue(skips.skips(1, lines[1].indexOf("itm")), "a continuation line is code");
+        assertTrue(skips.skips(2, lines[2].indexOf("optz")));
+        assertFalse(skips.skips(2, lines[2].indexOf("wrld")), "prose after the tag");
+        assertFalse(skips.skips(4, lines[4].indexOf("cmment")), "a comment is prose");
+        assertTrue(skips.skips(6, lines[6].indexOf("upcase")));
+    }
+
     @Test
     void htmlSkipsByColumnReadsVisibleAttributesAndIgnoresTagsInComments() {
         String page = "<p>Use <script src=\"a.js\"></script> then reed this sentense</p>\n" // 0

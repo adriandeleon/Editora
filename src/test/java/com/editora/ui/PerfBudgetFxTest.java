@@ -92,6 +92,12 @@ class PerfBudgetFxTest {
 
     private static final Path SRC = Path.of("src/main/java/com/editora");
 
+    /**
+     * The Java text {@link #openJava} repeats: a frozen copy of v0.29.0's {@code EditorBuffer.java}, so a refactor of
+     * that file no longer changes what these budgets measure (the split halved it).
+     */
+    static final Path FIXTURE = Path.of("src/perf/fixtures/EditorBuffer-v0.29.0.java.txt");
+
     private FxWindowFixture fx;
     private Path work;
 
@@ -456,7 +462,7 @@ class PerfBudgetFxTest {
     }
 
     private EditorBuffer openJava(int lines) throws Exception {
-        List<String> unit = Files.readAllLines(SRC.resolve("editor/EditorBuffer.java"));
+        List<String> unit = Files.readAllLines(FIXTURE);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < lines; i++) {
             sb.append(unit.get(i % unit.size())).append('\n');

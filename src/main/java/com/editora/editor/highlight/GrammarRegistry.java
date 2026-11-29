@@ -54,6 +54,15 @@ public final class GrammarRegistry {
             Logger.getLogger("org.eclipse.tm4e.core.internal.oniguruma.OnigRegExp"),
             Logger.getLogger("org.eclipse.tm4e.core.internal.grammar.raw.RawCaptures"));
 
+    /**
+     * tm4e's loggers kept to their errors: a grammar that embeds one Editora does not bundle (HEEx's and Astro's
+     * {@code source.sass}, {@code source.stylus}, {@code source.postcss}) warned "No grammar source for scope" and
+     * "REMOVING BeginEndRule" six times on its first load. A real failure still shows.
+     */
+    private static final List<Logger> WARNING_LOGGERS = List.of(
+            Logger.getLogger("org.eclipse.tm4e.core.registry.Registry"),
+            Logger.getLogger("org.eclipse.tm4e.core.internal.rule.RuleFactory"));
+
     // after QUIET_LOGGERS, which its constructor reads
     private static final GrammarRegistry INSTANCE = new GrammarRegistry();
 
@@ -82,6 +91,7 @@ public final class GrammarRegistry {
         // regex using Oniguruma-specific syntax (e.g. an unescaped ']'), and the rule parser logs
         // each unparseable rule/capture. Silence these to keep the console usable.
         QUIET_LOGGERS.forEach(l -> l.setLevel(Level.OFF));
+        WARNING_LOGGERS.forEach(l -> l.setLevel(Level.SEVERE));
         registerGrammars();
         // The resource base name doubles as the language name (see LanguageRegistry), so the
         // inverse of scopeToResource resolves a language name to its scope.

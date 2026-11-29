@@ -434,10 +434,12 @@ final class ProjectScope {
 
     /**
      * {@code properties} with the project's save rules filled in where the file's {@code .editorconfig} says
-     * nothing: an {@code .editorconfig} rule wins, as it does over every user setting.
+     * nothing: an {@code .editorconfig} rule wins, as it does over every user setting. The project's trim leaves
+     * Markdown alone: two trailing spaces are a hard break there (VS Code's Markdown default is the same), and the
+     * file lost them while the tab went on showing them. An {@code .editorconfig} rule for it still applies.
      */
-    EditorConfigProperties saveRules(EditorConfigProperties properties) {
-        Boolean trim = trimTrailingWhitespace();
+    EditorConfigProperties saveRules(EditorConfigProperties properties, @Nullable String language) {
+        Boolean trim = "markdown".equals(language) ? null : trimTrailingWhitespace();
         Boolean finalNewline = insertFinalNewline();
         if ((trim == null || properties.trimTrailingWhitespace() != null)
                 && (finalNewline == null || properties.insertFinalNewline() != null)) {

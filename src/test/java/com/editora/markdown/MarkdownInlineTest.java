@@ -69,6 +69,20 @@ class MarkdownInlineTest {
     }
 
     /**
+     * A selection holding one end of an existing bold extends it over the selection (core editor review
+     * 2026-11-29, finding 22): {@code **hel[lo** wor]ld} gave {@code **hel**lo** wor**ld}.
+     */
+    @Test
+    void aSelectionHalfOverExistingBoldExtendsIt() {
+        String text = "**hello** world";
+        assertEquals("**hello wor**ld", apply(text, text.indexOf("lo"), text.indexOf("ld", 10), "**"));
+        String after = "he**llo world**";
+        assertEquals("**hello world**", apply(after, 0, after.indexOf("wor"), "**"));
+        assertEquals(new MarkdownEdit(5, 13, "lo wor**", 5, 11), MarkdownInline.toggle(text, 5, 13, "**"));
+        assertEquals("a b", apply("**a** b", 0, 5, "**"), "both ends selected: the run-by-run toggle");
+    }
+
+    /**
      * Toggling italic over bold matched the *inner* asterisk of each `**` and unwrapped it, so the bold was
      * silently lost ("**bold**" → "*bold*") where every other editor adds italics ("***bold***").
      */

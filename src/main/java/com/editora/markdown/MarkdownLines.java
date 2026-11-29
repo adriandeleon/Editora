@@ -604,9 +604,24 @@ public final class MarkdownLines {
         while (at > 0) {
             int prevStart = lineStart(text, at - 1);
             String prev = text.substring(prevStart, at - 1);
+            if (prev.isBlank()) {
+                // A blank line between the items of a loose list: go on up when what is above it is the list's.
+                int above = prevStart;
+                while (above > 0
+                        && text.substring(lineStart(text, above - 1), above - 1).isBlank()) {
+                    above = lineStart(text, above - 1);
+                }
+                if (above == 0
+                        || !continuesLoosely(
+                                MarkdownLine.parse(text.substring(lineStart(text, above - 1), above - 1)), l)) {
+                    break;
+                }
+                at = above;
+                continue;
+            }
             MarkdownLine p = MarkdownLine.parse(prev);
             int w = p.indent().length();
-            if (prev.isBlank() || w < l.indent().length() || !sameQuote(p, l)) {
+            if (w < l.indent().length() || !sameQuote(p, l)) {
                 break;
             }
             at = prevStart;
@@ -694,10 +709,15 @@ public final class MarkdownLines {
         while (at < text.length()) {
             int end = lineEnd(text, at + 1);
             String line = text.substring(at + 1, end);
-            at = end;
             if (line.isBlank()) {
-                return null;
+                int resume = looseResume(text, at, l);
+                if (resume < 0) {
+                    return null;
+                }
+                at = resume;
+                continue;
             }
+            at = end;
             MarkdownLine n = MarkdownLine.parse(line);
             int w = n.indent().length();
             if (w > l.indent().length()) {
@@ -708,6 +728,34 @@ public final class MarkdownLines {
                     : null;
         }
         return null;
+    }
+
+    /**
+     * After the blank line that starts at {@code at + 1}: the position of the line break before the next non-blank
+     * line when that line keeps {@code l}'s ordered list going (a sibling item of the same kind, or a line indented
+     * under the item), else -1.
+     */
+    private static int looseResume(String text, int at, MarkdownLine l) {
+        if (!l.isOrdered()) {
+            return -1;
+        }
+        int j = at;
+        while (j < text.length()) {
+            int end = lineEnd(text, j + 1);
+            String line = text.substring(j + 1, end);
+            if (!line.isBlank()) {
+                return continuesLoosely(MarkdownLine.parse(line), l) ? j : -1;
+            }
+            j = end;
+        }
+        return -1;
+    }
+
+    /** Whether {@code n}, after a blank line, still belongs to the ordered list of {@code l}. */
+    private static boolean continuesLoosely(MarkdownLine n, MarkdownLine l) {
+        int w = n.indent().length();
+        int width = l.indent().length();
+        return sameQuote(n, l) && (w > width || (w == width && n.isOrdered() && n.markerKind() == l.markerKind()));
     }
 
     private static boolean sameQuote(MarkdownLine a, MarkdownLine b) {
@@ -721,7 +769,14 @@ public final class MarkdownLines {
             int end = lineEnd(text, at + 1);
             String line = text.substring(at + 1, end);
             if (line.isBlank()) {
-                break;
+                // A loose list (`1. a`, blank, `2. b`) is still one list: the run goes on past blank lines to a
+                // sibling item or an item's own indented paragraph.
+                int resume = looseResume(text, at, l);
+                if (resume < 0) {
+                    break;
+                }
+                at = resume;
+                continue;
             }
             MarkdownLine n = MarkdownLine.parse(line);
             if (n.indent().length() < l.indent().length() || !sameQuote(n, l)) {
@@ -747,6 +802,9 @@ public final class MarkdownLines {
         String[] lines = tail.split("\n", -1);
         int width = level.indent().length();
         for (int i = 1; i < lines.length; i++) {
+            if (lines[i].isBlank()) {
+                continue; // between the items of a loose list
+            }
             MarkdownLine n = MarkdownLine.parse(lines[i]);
             int w = n.indent().length();
             if (w > width) {

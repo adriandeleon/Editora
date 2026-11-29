@@ -93,6 +93,31 @@ class FindReplaceBarFxTest {
         });
     }
 
+    /**
+     * Each window's bar searches on its own thread: one thread served every window, so a long Replace All in one held
+     * up Find in the others (core editor review 2026-11-29).
+     */
+    @Test
+    void aLongSearchInOneWindowDoesNotHoldUpAnother() throws Exception {
+        Harness one = harness("a");
+        Harness two = harness("b");
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(1);
+        one.bar.searchPool().execute(() -> {
+            try {
+                release.await(30, java.util.concurrent.TimeUnit.SECONDS); // a long Replace All
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            two.bar.searchPool().execute(ran::countDown);
+            assertTrue(ran.await(10, java.util.concurrent.TimeUnit.SECONDS), "the other window's search ran meanwhile");
+        } finally {
+            release.countDown();
+        }
+    }
+
     /** Startup R3: a window's bar starts hidden, so its controls are built when it is first shown, not with it. */
     @Test
     void theControlsAreBuiltOnTheFirstShow() throws Exception {

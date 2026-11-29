@@ -46,11 +46,32 @@ class MarkdownHtmlExportTest {
         String html = MarkdownHtmlExport.toHtml(
                 "<script>alert(1)</script>\n\n<img src=x onerror=\"alert(1)\">\n\n<kbd>K</kbd>\n", "t", false);
         String policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; object-src 'none';"
-                + " base-uri 'none'\">";
+                + " base-uri 'none'; frame-src 'none'; form-action 'none'\">";
         assertTrue(html.contains(policy), html);
         assertTrue(html.indexOf(policy) < html.indexOf("<title>"), "in the head, before anything could run");
         assertTrue(html.indexOf(policy) < html.indexOf("<script>alert"), html);
         assertTrue(html.contains("<kbd>K</kbd>"), "ordinary raw HTML still renders");
+    }
+
+    /**
+     * What the policy cannot stop is taken out of the raw HTML: a meta refresh sent the reader elsewhere on open, a
+     * frame loaded another page, a {@code javascript:} link was no link (core editor review 2026-11-29, finding 18).
+     */
+    @Test
+    void rawHtmlCannotRedirectFrameOrLinkToScript() {
+        String html = MarkdownHtmlExport.toHtml(
+                "<meta http-equiv=\"refresh\" content=\"0;url=https://example.invalid\">\n\n"
+                        + "<iframe src=\"https://example.invalid\"></iframe>\n\n"
+                        + "<a href=\"javascript:alert(1)\">x</a> <a href='JavaScript:alert(2)'>y</a>\n\n"
+                        + "`<meta http-equiv=\"refresh\">` and <a href=\"https://ok.example\">ok</a>\n",
+                "t",
+                false);
+        assertFalse(html.contains("http-equiv=\"refresh\" content"), html);
+        assertTrue(html.contains("frame-src 'none'"), "the policy stops the frame");
+        assertFalse(html.toLowerCase(java.util.Locale.ROOT).contains("href=\"javascript:"), html);
+        assertFalse(html.toLowerCase(java.util.Locale.ROOT).contains("href='javascript:"), html);
+        assertTrue(html.contains("&lt;meta http-equiv=&quot;refresh&quot;&gt;"), "shown as code, it stays: " + html);
+        assertTrue(html.contains("<a href=\"https://ok.example\">ok</a>"), html);
     }
 
     @Test

@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 import com.editora.editor.highlight.TextMateHighlighter;
 import com.editora.markdown.MarkdownExportTree;
@@ -54,7 +55,32 @@ public final class MarkdownHtmlExport {
      * from a README someone else wrote. The policy stops both from running in the reader's browser while
      * every other tag still renders.
      */
-    static final String CONTENT_SECURITY_POLICY = "script-src 'none'; object-src 'none'; base-uri 'none'";
+    static final String CONTENT_SECURITY_POLICY =
+            "script-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'";
+
+    /**
+     * A {@code <meta>} in the document's raw HTML: the policy cannot stop {@code http-equiv="refresh"}, which sends
+     * the reader elsewhere the moment the page opens, and nothing a body needs is a {@code <meta>}.
+     */
+    private static final Pattern RAW_META = Pattern.compile("(?is)<meta\\b[^>]*>");
+
+    /** A {@code javascript:} or {@code vbscript:} address in a raw tag's attribute, its scheme to be defused. */
+    private static final Pattern SCRIPT_URL = Pattern.compile(
+            "(?i)(\\s(?:href|src|action|formaction|xlink:href)\\s*=\\s*[\"']?)\\s*(?:javascript|vbscript):");
+
+    /**
+     * The rendered body with what the document's raw HTML could do beyond the policy taken out: a {@code <meta>}
+     * refresh, and script addresses on links (a click on one ran nothing under the policy, but it is no link).
+     * Markdown's own links are sanitized while rendering; text the document shows is escaped, so only real tags
+     * match.
+     */
+    static String defuseRawHtml(String body) {
+        if (body.indexOf('<') < 0) {
+            return body;
+        }
+        String out = RAW_META.matcher(body).replaceAll("");
+        return SCRIPT_URL.matcher(out).replaceAll("$1#");
+    }
 
     /**
      * Renders {@code markdown} to a complete HTML document. Its title is the document's own — the front
@@ -194,7 +220,7 @@ public final class MarkdownHtmlExport {
                 .nodeRendererFactory(ctx -> new MathImagesRenderer(ctx.getWriter()))
                 .nodeRendererFactory(ctx -> new CodeBlocks(ctx.getWriter(), o))
                 .build();
-        String body = renderer.render(doc);
+        String body = defuseRawHtml(renderer.render(doc));
         // The token classes' rules go in only when a block was actually coloured.
         String extraCss = o.painter() != null && body.contains("class=\"md-highlight\"")
                 ? o.painter().css()

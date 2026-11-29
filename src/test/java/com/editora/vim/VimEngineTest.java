@@ -70,6 +70,54 @@ class VimEngineTest {
         assertEquals("a\na", g.host().buffer.toString(), "nothing replaced");
     }
 
+    /**
+     * A {@code :s///c} question belongs to the document it was asked in: after a tab switch the next keys replaced text
+     * in the other document at the first one's offsets, a read-only one too (core editor review 2026-11-29).
+     */
+    @Test
+    void substituteConfirmEndsWhenAnotherDocumentTakesTheKeyboard() {
+        Run r = run("|foo foo", ":s/foo/bar/gc<CR>");
+        assertEquals("bar", r.engine().confirmPrompt());
+        FakeVimHost other = new FakeVimHost("|xxxxxxxxx foo");
+        other.editable = false;
+        r.engine().attach(other);
+        assertEquals(null, r.engine().confirmPrompt(), "the question went with its document");
+        type(r.engine(), other, "y");
+        assertEquals("xxxxxxxxx foo", other.buffer.toString());
+
+        Run ro = run("|foo", ":s/foo/bar/c<CR>");
+        ro.host().editable = false; // made read-only while the question was up
+        type(ro.engine(), ro.host(), "y");
+        assertEquals("foo", ro.host().buffer.toString(), "a read-only document is never changed");
+    }
+
+    /** The line changed under the question: {@code y} replaces the match where it now is (review 2026-11-29). */
+    @Test
+    void substituteConfirmReplacesTheMatchWhereItIsNow() {
+        Run r = run("|abc foo def", ":s/foo/bar/c<CR>");
+        r.host().buffer.replace(0, 0, "ZZ"); // a paste, a format, the other view
+        type(r.engine(), r.host(), "y");
+        assertEquals("ZZabc bar def", r.host().buffer.toString());
+    }
+
+    /** Vim off within the mapping timeout: the wait is dropped, not run against the buffer (review 2026-11-29). */
+    @Test
+    void resetDropsAHalfTypedMappingAndItsTimeout() {
+        FakeVimHost host = new FakeVimHost("|one two");
+        VimEngine engine = new VimEngine(new VimRegisters(), new VimOptions());
+        VimMappings maps = new VimMappings();
+        maps.map(java.util.EnumSet.of(VimMappings.MapMode.NORMAL), ",d", "dw", true, "t");
+        maps.map(java.util.EnumSet.of(VimMappings.MapMode.NORMAL), ",dd", "dd", true, "t");
+        engine.setMappings(maps);
+        engine.attach(host);
+        type(engine, host, ",d");
+        assertEquals(List.of(",", "d"), engine.mapPendingKeys(), "waiting for ,dd");
+        engine.reset(host);
+        assertTrue(engine.mapPendingKeys().isEmpty());
+        host.fireTimers();
+        assertEquals("one two", host.buffer.toString(), "the timeout ran nothing");
+    }
+
     @Test
     void classifyTellsAWholeCommandFromAHalfTypedOneWithoutRunningIt() {
         VimEngine e = new VimEngine(new VimRegisters(), new VimOptions());

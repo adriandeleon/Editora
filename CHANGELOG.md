@@ -283,7 +283,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Replace in Files.
   - **Query Replace** offers the same next match as the Find bar after a skip, when the query can overlap itself.
   - **Enter** after a `* operand` line in code no longer starts a comment line. In Rust, `'` does not auto-pair, so a
-    lifetime is not doubled.
+    lifetime is not doubled. A typed quote steps over the next one only when it closes the string being typed.
+  - **Markdown:** a project's trim-on-save keeps hard breaks. Enter renumbers a loose ordered list across its blank
+    lines. Bold or italic over a selection that holds one end of an existing run extends the run.
+  - **Exported HTML** drops raw `<meta>` refreshes and `javascript:` links, and its policy forbids frames.
+  - **Format Document** says when it had to skip edits that overlap, rather than "formatted".
+  - **Undo:** one document's huge steps no longer empty every other tab's history, and a grouped edit cut by the
+    history limit is not half undone.
+  - **Vim mode** (alpha): a `:s///c` question no longer follows you into another tab or edits a read-only file.
+    Turning Vim off cancels a half-typed mapping. The vimrc is read off the UI thread.
+  - **Find:** whole word counts combining accents and letters past the BMP as part of a word. Each window's Find bar
+    searches on its own thread.
+  - **EEx:** `<%!-- … --%>` comments are coloured as comments, and spell check skips template tags that span lines.
+    The rectangle commands no longer add a space next to an emoji.
 - **Review comments are no longer lost or put on the wrong lines** (review of 2026-11-29). Threads kept in the
   project are one copy for every window, so a second window no longer writes away the first's threads; a
   `.editora/reviews.json` changed on disk (a pull, a branch switch) is merged with thread by thread rather than

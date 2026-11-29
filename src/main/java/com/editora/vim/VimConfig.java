@@ -21,7 +21,7 @@ public final class VimConfig {
     private VimConfig() {}
 
     /** Sources nested deeper than this stop (a file that sources itself). */
-    static final int MAX_DEPTH = 5;
+    public static final int MAX_DEPTH = 5;
 
     /** Lines a vimrc may hold that mean nothing here and are not worth a word: display, plugins, events. */
     private static final Set<String> QUIET = Set.of(

@@ -508,30 +508,110 @@ final class VimSupport implements ModalKeys {
     /** Reads the vimrc again if it changed since it was read (or was never read). */
     void loadVimrcIfChanged(Host h, boolean force) {
         Path path = vimrcPath();
-        long stamp;
-        try {
-            stamp = Files.exists(path) ? Files.getLastModifiedTime(path).toMillis() : 0;
-        } catch (java.io.IOException e) {
-            stamp = 0;
-        }
-        if (!force && stamp == vimrcStamp) {
-            return;
-        }
-        vimrcStamp = stamp;
+        long known = vimrcStamp;
+        long ask = ++vimrcAsk;
+        Path own = h.buffer.getPath();
+        Path root = mc.windowProjectRoot();
+        // Its stamp, its text and the files it sources are read off the FX thread (PERF-01): this ran on the first
+        // key after every tab switch.
+        com.editora.perf.OffFx.then(VIMRC_SITE, () -> VimrcRead.read(path, known, force, own, root), answer -> {
+            VimrcRead read = answer.value();
+            if (ask != vimrcAsk || read == null || read.unchanged()) {
+                return; // a newer read is on its way, or nothing changed
+            }
+            applyVimrc(h, path, read, force);
+            vimrcLoads++;
+            refreshIndicators();
+        });
+    }
+
+    /** {@link com.editora.perf.BlockingSites} name of the vimrc's read. */
+    static final String VIMRC_SITE = "VimSupport.vimrc";
+
+    /** The newest vimrc read asked for: an older answer that lands after it is dropped. */
+    private long vimrcAsk;
+
+    /** How many vimrc reads were applied (tests wait on it). */
+    long vimrcLoads;
+
+    private void applyVimrc(Host h, Path path, VimrcRead read, boolean force) {
+        vimrcStamp = read.stamp();
         MAPPINGS.reset();
-        if (stamp == 0) {
+        if (read.stamp() == 0) {
             return;
         }
-        String text = readText(path);
+        String text = read.text();
         if (text == null) {
             h.message("error.cannotOpen", true, path.toString());
             return;
         }
-        List<String> skipped = com.editora.vim.VimConfig.load(engine, h, text, path.toString(), 0);
+        h.prefetched = read.sourced(); // a `source` line reads what was read off the FX thread
+        List<String> skipped;
+        try {
+            skipped = com.editora.vim.VimConfig.load(engine, h, text, path.toString(), 0);
+        } finally {
+            h.prefetched = null;
+        }
         if (!skipped.isEmpty()) {
             h.message("info.vimrcSkipped", false, skipped.size(), skipped.getFirst());
         } else if (force) {
             h.message("info.vimrcRead", false, path.getFileName().toString());
+        }
+    }
+
+    /**
+     * The vimrc as read off the FX thread: its modification stamp (0 when there is none), whether that is the stamp
+     * already loaded, its text, and the text of each file a {@code source} line in it (or in those) names, by the
+     * path as written.
+     */
+    record VimrcRead(
+            long stamp, boolean unchanged, @Nullable String text, Map<String, String> sourced) {
+
+        private static final Pattern SOURCE = Pattern.compile("(?i)^\\s*(?:source|so)\\s+(\\S.*?)\\s*$");
+
+        static VimrcRead read(Path path, long known, boolean force, @Nullable Path own, @Nullable Path root) {
+            long stamp;
+            try {
+                stamp = Files.exists(path) ? Files.getLastModifiedTime(path).toMillis() : 0;
+            } catch (java.io.IOException | RuntimeException e) {
+                stamp = 0;
+            }
+            if (!force && stamp == known) {
+                return new VimrcRead(stamp, true, null, Map.of());
+            }
+            if (stamp == 0) {
+                return new VimrcRead(0, false, null, Map.of());
+            }
+            String text = readText(path);
+            Map<String, String> sourced = new java.util.HashMap<>();
+            if (text != null) {
+                prefetch(text, 0, path, own, root, sourced);
+            }
+            return new VimrcRead(stamp, false, text, Map.copyOf(sourced));
+        }
+
+        private static void prefetch(
+                String text, int depth, Path vimrc, @Nullable Path own, @Nullable Path root, Map<String, String> out) {
+            if (depth >= com.editora.vim.VimConfig.MAX_DEPTH) {
+                return;
+            }
+            for (String line : text.split("\\R")) {
+                Matcher m = SOURCE.matcher(line);
+                if (!m.matches() || out.containsKey(m.group(1))) {
+                    continue;
+                }
+                String given = m.group(1);
+                Path file = switch (given) {
+                    case "%" -> own;
+                    case "$MYVIMRC" -> vimrc;
+                    default -> resolvePath(given, own, root);
+                };
+                String content = file == null || !Files.isRegularFile(file) ? null : readText(file);
+                if (content != null) {
+                    out.put(given, content);
+                    prefetch(content, depth + 1, vimrc, own, root, out);
+                }
+            }
         }
     }
 
@@ -699,6 +779,10 @@ final class VimSupport implements ModalKeys {
             attached = null;
             attachedArea = null;
             mc.statusBar.setVim(null);
+            PrefixKeyHint hint = mc.prefixHint;
+            if (hint != null) {
+                hint.customPrefix(null, List.of()); // a leader mapping's card, if one was up
+            }
             FIELDS.detach();
             return;
         }
@@ -1251,8 +1335,16 @@ final class VimSupport implements ModalKeys {
             pause.play();
         }
 
+        /** While the vimrc is applied: the files its {@code source} lines name, read off the FX thread. */
+        @Nullable
+        Map<String, String> prefetched;
+
         @Override
         public @Nullable String readFile(String path) {
+            Map<String, String> read = prefetched;
+            if (read != null) {
+                return read.get(path);
+            }
             Path file = switch (path) {
                 case "%" -> buffer.getPath();
                 case "$MYVIMRC" -> vimrcPath();
@@ -1273,26 +1365,32 @@ final class VimSupport implements ModalKeys {
 
         /** A typed path: absolute, from the home folder, or relative to this file's folder or the project. */
         private @Nullable Path resolve(String path) {
-            try {
-                String p = path.startsWith("~/") ? System.getProperty("user.home") + path.substring(1) : path;
-                Path given = Path.of(p);
-                if (given.isAbsolute()) {
-                    return given;
-                }
-                Path own = buffer.getPath();
-                if (own != null
-                        && own.getParent() != null
-                        && Files.exists(own.getParent().resolve(given))) {
-                    return own.getParent().resolve(given);
-                }
-                Path root = mc.windowProjectRoot();
-                if (root != null && Files.exists(root.resolve(given))) {
-                    return root.resolve(given);
-                }
-                return own != null && own.getParent() != null ? own.getParent().resolve(given) : given.toAbsolutePath();
-            } catch (InvalidPathException e) {
-                return null;
+            return resolvePath(path, buffer.getPath(), mc.windowProjectRoot());
+        }
+    }
+
+    /**
+     * A typed path: absolute, from the home folder, or relative to the folder of {@code own} (the buffer's file) or to
+     * {@code root} (the project), whichever holds it.
+     */
+    static @Nullable Path resolvePath(String path, @Nullable Path own, @Nullable Path root) {
+        try {
+            String p = path.startsWith("~/") ? System.getProperty("user.home") + path.substring(1) : path;
+            Path given = Path.of(p);
+            if (given.isAbsolute()) {
+                return given;
             }
+            if (own != null
+                    && own.getParent() != null
+                    && Files.exists(own.getParent().resolve(given))) {
+                return own.getParent().resolve(given);
+            }
+            if (root != null && Files.exists(root.resolve(given))) {
+                return root.resolve(given);
+            }
+            return own != null && own.getParent() != null ? own.getParent().resolve(given) : given.toAbsolutePath();
+        } catch (InvalidPathException e) {
+            return null;
         }
     }
 }

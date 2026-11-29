@@ -39,6 +39,10 @@ final class MarkdownEmphasis {
         if (s == e) {
             return toggleAtCaret(text, s, marker, markdown);
         }
+        MarkdownEdit merged = markdown ? extendOverlapped(text, s, e, marker) : null;
+        if (merged != null) {
+            return merged;
+        }
         List<Span> spans = spans(text, s, e, marker, markdown);
         if (spans.isEmpty()) {
             return null; // nothing but whitespace
@@ -90,6 +94,73 @@ final class MarkdownEmphasis {
         int selFrom = coreAt[0];
         int selTo = coreAt[n - 1] + coreLen[n - 1] + shift;
         return new MarkdownEdit(from, to, out.substring(from, to + shift + delta[n - 1]), selFrom, selTo);
+    }
+
+    /**
+     * A selection on one line that holds just one end of an existing run ({@code **hel[lo** wor]ld}): the run is
+     * extended over the selection, its inner marker going to the selection's far end, as the other editors do. The
+     * run-by-run toggle split such a selection at the marker and gave {@code **hel**lo** wor**ld}. Null when the
+     * selection holds both ends of every run it touches, spans lines, or {@code marker} is code's.
+     */
+    private static @Nullable MarkdownEdit extendOverlapped(String text, int s, int e, String marker) {
+        if (marker.isEmpty() || marker.charAt(0) == '`' || text.substring(s, e).indexOf('\n') >= 0) {
+            return null;
+        }
+        String sel = text.substring(s, e);
+        if (runs(sel, marker) % 2 == 0) {
+            return null;
+        }
+        int lineStart = text.lastIndexOf('\n', s - 1) + 1;
+        boolean insideAtStart = runs(text.substring(lineStart, s), marker) % 2 == 1; // its closer is selected
+        String core = withoutRuns(sel, marker);
+        if (core.isBlank()) {
+            return null;
+        }
+        String replacement = insideAtStart ? core + marker : marker + core;
+        int at = insideAtStart ? s : s + marker.length();
+        return new MarkdownEdit(s, e, replacement, at, at + core.length());
+    }
+
+    /** How many runs of {@code marker}'s character exactly {@code marker} long {@code s} holds. */
+    private static int runs(String s, String marker) {
+        char c = marker.charAt(0);
+        int count = 0;
+        for (int i = 0; i < s.length(); ) {
+            if (s.charAt(i) != c || (i > 0 && s.charAt(i - 1) == '\\')) {
+                i++;
+                continue;
+            }
+            int j = i;
+            while (j < s.length() && s.charAt(j) == c) {
+                j++;
+            }
+            if (j - i == marker.length()) {
+                count++;
+            }
+            i = j;
+        }
+        return count;
+    }
+
+    /** {@code s} without its runs of exactly {@code marker}. */
+    private static String withoutRuns(String s, String marker) {
+        char c = marker.charAt(0);
+        StringBuilder out = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); ) {
+            if (s.charAt(i) != c || (i > 0 && s.charAt(i - 1) == '\\')) {
+                out.append(s.charAt(i++));
+                continue;
+            }
+            int j = i;
+            while (j < s.length() && s.charAt(j) == c) {
+                j++;
+            }
+            if (j - i != marker.length()) {
+                out.append(s, i, j);
+            }
+            i = j;
+        }
+        return out.toString();
     }
 
     /** Whether {@code [selStart, selEnd)} — or the word around a collapsed caret — carries {@code marker}. */

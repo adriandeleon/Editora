@@ -38,11 +38,35 @@ class UndoQueueBudgetTest {
         assertEquals(2, active.size(), "the document being edited keeps its steps");
         assertEquals(1000, budget.retainedChars());
 
-        active.push(text('f', 300)); // over again -> the idle document is taken down to one step
-        assertEquals(1, idle.size());
-        assertEquals(text('c', 100), idle.peekPrev());
-        assertEquals(3, active.size());
+        // Over again: now the document being edited holds more than its share (900 of 1000 between two), so it
+        // gives up its own oldest step rather than taking the idle one's last few small ones.
+        active.push(text('f', 300));
+        assertEquals(2, idle.size(), "the idle document keeps its two");
+        assertEquals(2, active.size());
+        assertEquals(text('f', 300), active.peekPrev());
         assertEquals(1000, budget.retainedChars());
+    }
+
+    /**
+     * One document's huge steps do not empty every other document's history: the one holding more than its share
+     * pays first (core editor review 2026-11-29, finding 17).
+     */
+    @Test
+    void aDocumentHoldingMoreThanItsShareGivesUpItsOwnStepsFirst() {
+        UndoQueueBudget budget = new UndoQueueBudget(1000);
+        BudgetedChangeQueue<String> small1 = queue(budget);
+        BudgetedChangeQueue<String> small2 = queue(budget);
+        BudgetedChangeQueue<String> big = queue(budget);
+        for (int i = 0; i < 5; i++) {
+            small1.push(text('a', 20));
+            small2.push(text('b', 20));
+        }
+        big.push(text('x', 600)); // a reformat
+        big.push(text('y', 600)); // another: 1400 retained
+        assertEquals(5, small1.size(), "the small documents keep every step");
+        assertEquals(5, small2.size());
+        assertEquals(1, big.size(), "the big one gave up its older reformat");
+        assertEquals(text('y', 600), big.peekPrev());
     }
 
     @Test

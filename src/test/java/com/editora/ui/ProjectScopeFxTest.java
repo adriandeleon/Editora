@@ -15,6 +15,7 @@ import com.editora.config.ConfigManager;
 import com.editora.config.ProjectSettings;
 import com.editora.config.ProjectSettingsFile;
 import com.editora.editor.EditorBuffer;
+import com.editora.editorconfig.EditorConfigProperties;
 import com.editora.perf.OffFx;
 import com.editora.toolchain.JkitCli;
 import com.editora.toolchain.ProjectToolchain;
@@ -216,6 +217,37 @@ class ProjectScopeFxTest {
         SettingsRig.awaitFx("the save", () -> {
             try {
                 return Files.readString(source).equals("trailing\nspaces\n");
+            } catch (IOException e) {
+                return false;
+            }
+        });
+    }
+
+    /**
+     * The project's trim-on-save keeps a Markdown hard break: two trailing spaces are syntax there, and the tab went on
+     * showing them while the file lost them (core editor review 2026-11-29, finding 14). An {@code .editorconfig}
+     * rule for {@code *.md} still applies, as the user wrote it.
+     */
+    @Test
+    void theProjectsTrimKeepsMarkdownHardBreaks() throws Exception {
+        Path source = Files.writeString(project.resolve("notes.md"), "keep\n");
+        EditorBuffer buffer = open(source);
+        FxTestSupport.runOnFx(() -> {
+            config.getTrustStore().trust(project);
+            scope().reload();
+            assertEquals(
+                    null,
+                    scope().saveRules(EditorConfigProperties.EMPTY, "markdown").trimTrailingWhitespace());
+            assertEquals(
+                    Boolean.TRUE,
+                    scope().saveRules(EditorConfigProperties.EMPTY, "java").trimTrailingWhitespace());
+            buffer.getArea().replaceText("line  \nnext");
+            CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+            registry.run("file.save");
+        });
+        SettingsRig.awaitFx("the save", () -> {
+            try {
+                return Files.readString(source).equals("line  \nnext\n");
             } catch (IOException e) {
                 return false;
             }

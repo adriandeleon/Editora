@@ -200,4 +200,31 @@ class AutoCloseTest {
                 AutoClose.decide('\'', "x", 'y', true, "rust").action(),
                 "a selection is still wrapped");
     }
+
+    /**
+     * A quote steps over the next one only when it closes the string being typed: before {@code "bar"} it is typed
+     * in (core editor review 2026-11-29, finding 19).
+     */
+    @Test
+    void aQuoteStepsOverOnlyTheQuoteThatClosesItsString() {
+        assertEquals(
+                Action.NONE, AutoClose.decide('"', "foo(", '"', false, "java").action(), "foo(|\"bar\")");
+        assertEquals(
+                Action.SKIP_OVER,
+                AutoClose.decide('"', "foo(\"bar", '"', false, "java").action());
+        assertEquals(
+                Action.SKIP_OVER,
+                AutoClose.decide('"', "x = \"", '"', false, "java").action(),
+                "\"|\" pair");
+        assertEquals(
+                Action.SKIP_OVER,
+                AutoClose.decide('"', "x = \"a\\\"b", '"', false, "java").action(),
+                "an escaped quote does not end the string");
+        assertEquals(
+                Action.NONE, AutoClose.decide('\'', "f(", '\'', false, "python").action());
+        assertTrue(AutoClose.insideString("s = 'it", '\''));
+        assertFalse(AutoClose.insideString("s = 'it' + ", '\''));
+        assertTrue(AutoClose.insideString("s = \"\"\"a\"", '"'), "inside a triple quote, closing it");
+        assertFalse(AutoClose.insideString("s = \"\"\"a\"\"\" + ", '"'));
+    }
 }

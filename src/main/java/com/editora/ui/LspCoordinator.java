@@ -5409,7 +5409,8 @@ final class LspCoordinator {
     /** As {@link LspDocumentFacts#indent}, with the trim / final-newline rules saving applies to {@code buffer} (D3). */
     FormattingIndent formatRequestIndent(EditorBuffer buffer) {
         EditorConfigProperties rules = projectScope.saveRules(
-                host.settings().isEditorConfigSupport() ? buffer.getEditorConfigProps() : EditorConfigProperties.EMPTY);
+                host.settings().isEditorConfigSupport() ? buffer.getEditorConfigProps() : EditorConfigProperties.EMPTY,
+                buffer.getLanguage());
         return LspDocumentFacts.indent(buffer)
                 .withSaveRules(rules.trimTrailingWhitespace(), rules.insertFinalNewline());
     }
@@ -5484,7 +5485,12 @@ final class LspCoordinator {
             if (!NoUndoGuard.allow(buffer, tr("noUndo.op.lsp"))) {
                 return;
             }
+            int skipped = buffer.unplaceableLspEdits(edits); // a half-formatted file is not "formatted"
             buffer.applyLspEdits(edits);
+            if (skipped > 0) {
+                host.setStatus(tr("status.lsp.formattedSkipped", skipped));
+                return;
+            }
             host.setStatus(tr(
                     selectionOnly
                             ? "status.lsp.selectionFormatted"

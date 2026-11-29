@@ -256,7 +256,8 @@ class MarkdownLinesTest {
     @Test
     void enterRenumbersTheItemsThatFollow() {
         assertEquals("1. one\n2. ‸\n3. two\n4. three\n", enter("1. one‸\n2. two\n3. three\n"));
-        assertEquals("1. one\n2. ‸\n   - sub\n3. two\n\n3. other", enter("1. one‸\n   - sub\n2. two\n\n3. other"));
+        // After a blank line, an item of the same kind is still the list's (a loose list, as CommonMark reads it).
+        assertEquals("1. one\n2. ‸\n   - sub\n3. two\n\n4. other", enter("1. one‸\n   - sub\n2. two\n\n3. other"));
         assertEquals("1. a\n1. ‸\n1. b", enter("1. a‸\n1. b"), "a list numbered 1. 1. 1. keeps its style");
         assertEquals("9) a\n10) ‸\n11) b", enter("9) a‸\n10) b"));
     }
@@ -331,6 +332,25 @@ class MarkdownLinesTest {
         assertNull(MarkdownLines.enter("<!--\n- a\n-->\n", 8), "an HTML comment");
         assertNull(MarkdownLines.indentItem(nested, nested.indexOf("- a") + 3, false));
         assertEquals("- a\n  - b\n  - ‸", enter("- a\n  - b‸"), "a nested item is still an item");
+    }
+
+    /**
+     * A loose list (blank lines between its items) is one list: Enter renumbers the items after the blank lines, and
+     * so does renumbering after a move (core editor review 2026-11-29, finding 21).
+     */
+    @Test
+    void aLooseListIsRenumberedAcrossItsBlankLines() {
+        assertEquals("1. a\n2. ‸\n\n3. b\n\n4. c", enter("1. a‸\n\n2. b\n\n3. c"));
+        assertEquals("1. a‸\n\n2. c\n\n3. b", run("1. a‸\n\n3. c\n\n2. b", (t, s) -> MarkdownLines.renumber(t, s[0])));
+        assertEquals(
+                "1. a\n\n2. c‸\n\n3. b",
+                run("1. a\n\n3. c‸\n\n2. b", (t, s) -> MarkdownLines.renumber(t, s[0])),
+                "from an item below the blank line too");
+        assertEquals(
+                "1. a\n2. ‸\n\nText\n\n1. other",
+                enter("1. a‸\n\nText\n\n1. other"),
+                "a paragraph ends the list; the next list is its own");
+        assertEquals("1. a\n1. ‸\n\n1. b", enter("1. a‸\n\n1. b"), "a lazy loose list stays lazy");
     }
 
     @Test

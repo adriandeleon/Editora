@@ -373,8 +373,12 @@ public final class SearchMatcher {
         }
     }
 
-    /** A character that counts as part of a word for whole-word matching — the regex twin of isWordChar. */
-    private static final String WORD_CHAR = "[\\p{L}\\p{Nd}_]";
+    /**
+     * A character that counts as part of a word for whole-word matching — the regex twin of isWordChar. A combining
+     * mark is part of its letter's word (ripgrep's {@code \\w} has them too): {@code cafe} matched inside a
+     * decomposed {@code café}.
+     */
+    private static final String WORD_CHAR = "[\\p{L}\\p{M}\\p{Nd}_]";
 
     /**
      * Compiles the regex query for a <b>line-oriented</b> caller ({@code MultiFileSearch}, which hands in one
@@ -581,12 +585,19 @@ public final class SearchMatcher {
      * {@code run()}, {@code --flag}) matches wherever it is not glued to a word.
      */
     private static boolean isWordBounded(String text, int start, int end) {
-        boolean beforeWord = start > 0 && isWordChar(text.charAt(start - 1));
-        boolean afterWord = end < text.length() && isWordChar(text.charAt(end));
+        boolean beforeWord = start > 0 && isWordChar(text.codePointBefore(start));
+        boolean afterWord = end < text.length() && isWordChar(text.codePointAt(end));
         return !beforeWord && !afterWord;
     }
 
-    private static boolean isWordChar(char c) {
-        return Character.isLetterOrDigit(c) || c == '_';
+    /** A letter, a combining mark, a decimal digit or {@code _}, by code point (a letter past the BMP included). */
+    private static boolean isWordChar(int c) {
+        if (Character.isLetter(c) || Character.isDigit(c) || c == '_') {
+            return true;
+        }
+        int type = Character.getType(c);
+        return type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK
+                || type == Character.ENCLOSING_MARK;
     }
 }

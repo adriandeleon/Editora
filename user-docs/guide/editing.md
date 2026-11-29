@@ -44,6 +44,11 @@ Edit many places at once, VS Code style.
   regex and whole-word toggles decide what gets a cursor.
 - **Alt-drag** to make a column or box selection.
 - Type, and the edit fans out to every caret. **Esc** collapses back to one.
+  Selections that grow into each other as you extend them merge into one.
+- With more than one caret, the single-caret helpers stand aside: Enter inserts a
+  plain line break without indenting, brackets and quotes don't auto-close, and a
+  typed closing bracket isn't moved back to its block's indent. Collapse to one
+  caret (**Esc**) to have them again.
 
 On macOS the VS Code and Sublime keymaps use `Cmd` where these list `Ctrl`
 (`Cmd+D`, `Cmd+K Cmd+D`, `Cmd+U`, `Cmd+Shift+L`). The Emacs keymap leaves all of

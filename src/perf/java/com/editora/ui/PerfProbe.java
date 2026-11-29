@@ -55,9 +55,17 @@ public final class PerfProbe {
     /** The {@code com/editora} source directory whose files are the probe's input text. */
     static Path src;
 
+    /**
+     * The Java text the typing, open, find and highlight modes repeat: a frozen copy of v0.29.0's
+     * {@code EditorBuffer.java}. They read the live file before, so splitting it into helpers (half its lines) moved
+     * every one of their numbers with no change to the code they measure.
+     */
+    static Path fixture;
+
     public static void main(String[] args) throws Exception {
         String mode = args[0];
         src = Path.of(System.getProperty("probe.src", "src/main/java/com/editora"));
+        fixture = Path.of(System.getProperty("probe.fixture", "src/perf/fixtures/EditorBuffer-v0.29.0.java.txt"));
         FxTestSupport.bootToolkit();
         Path cfg = Files.createTempDirectory("editora-probe-cfg");
         Files.writeString(cfg.resolve("settings.json"), System.getProperty("probe.settings", defaultSettings()));
@@ -399,7 +407,7 @@ public final class PerfProbe {
         // The window's startup work first: v0.29.0 frees ~3 MB a few seconds in, and while that overlapped the
         // queries a 'return' result read as 0 MB held instead of 2.75 (issue #1860).
         settle(5000);
-        String unit = Files.readString(src.resolve("editor/EditorBuffer.java"));
+        String unit = Files.readString(fixture);
         StringBuilder sb = new StringBuilder();
         while (sb.length() < mb * 1048576L) {
             sb.append(unit);
@@ -568,7 +576,7 @@ public final class PerfProbe {
 
     static void open(double mb) throws Exception {
         String k = "open-" + fmt(mb) + "mb";
-        String unit = Files.readString(src.resolve("editor/EditorBuffer.java"));
+        String unit = Files.readString(fixture);
         long target = (long) (mb * 1024 * 1024);
         Path f = work("open").resolve("Big.java");
         try (var w = Files.newBufferedWriter(f, StandardCharsets.UTF_8)) {
@@ -806,9 +814,9 @@ public final class PerfProbe {
 
     // ---------------------------------------------------------------- helpers
 
-    /** {@code lines} lines of real Java, repeating EditorBuffer.java (the same text on both sides of an A/B). */
+    /** {@code lines} lines of real Java, repeating {@link #fixture} (the same text on both sides of an A/B). */
     static String javaText(int lines) throws Exception {
-        List<String> unit = Files.readAllLines(src.resolve("editor/EditorBuffer.java"));
+        List<String> unit = Files.readAllLines(fixture);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < lines; i++) {
             sb.append(unit.get(i % unit.size())).append('\n');
