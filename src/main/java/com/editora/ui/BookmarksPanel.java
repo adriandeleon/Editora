@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -209,6 +210,16 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
     }
 
     /**
+     * Whether a bookmark in {@code fileName} with {@code label} matches {@code query}, already lower-cased with
+     * {@link Locale#ROOT}. Both sides fold the same way whatever the user's locale: in Turkish, the default {@code
+     * "INDEX"} lower-cases to a dotless {@code "ındex"}, which a typed {@code "index"} never matched.
+     */
+    static boolean matches(String fileName, String label, String query) {
+        return fileName.toLowerCase(Locale.ROOT).contains(query)
+                || label.toLowerCase(Locale.ROOT).contains(query);
+    }
+
+    /**
      * Rebuilds the tree grouped by project (General, current, and, by default, all others), then by
      * file. Each bucket's file order and each file's bookmark order are preserved verbatim (the user's drag/move
      * order), matching {@link com.editora.ui.MainController#allBookmarkEntries()} so the panel and the {@code M-g b}
@@ -217,7 +228,7 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
     public void refresh() {
         String query = filterField.getText() == null
                 ? ""
-                : filterField.getText().strip().toLowerCase();
+                : filterField.getText().strip().toLowerCase(Locale.ROOT);
         Scope scope = source.get();
         Map<String, Map<String, List<Bookmark>>> byProject = scope.byProject();
         if (query.isEmpty()) {
@@ -246,8 +257,7 @@ public class BookmarksPanel extends VBox implements ToolWindowContent {
                     BlockingSites.enter(FILTER_SITE);
                     Set<Bookmark> kept = Collections.newSetFromMap(new IdentityHashMap<>());
                     for (int i = 0; i < marks.size(); i++) {
-                        if (names.get(i).toLowerCase().contains(query)
-                                || labels.get(i).toLowerCase().contains(query)) {
+                        if (matches(names.get(i), labels.get(i), query)) {
                             kept.add(marks.get(i));
                         }
                     }

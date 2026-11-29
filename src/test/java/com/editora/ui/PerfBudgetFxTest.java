@@ -131,6 +131,43 @@ class PerfBudgetFxTest {
             a.requestFollowCaret();
         });
         settle(1000);
+        typeAndMeasure(b, "typing");
+    }
+
+    /**
+     * Vim mode's insert mode is the editor's own typing: the layer in front of the keymap only notes each character
+     * (for {@code .} and counts), so the same budget holds.
+     */
+    @Test
+    void typingInVimsInsertModeKeepsTheSameBudget() throws Exception {
+        EditorBuffer b = openJava(2000);
+        com.editora.config.ConfigManager config = FxTestSupport.field(fx.controller, "config");
+        FxTestSupport.runOnFx(() -> {
+            config.getSettings().setVimMode(true);
+            fx.controller.onSettingsApplied(config.getSettings());
+            CodeArea a = b.getFocusedArea();
+            a.requestFocus();
+            int par = a.getParagraphs().size() / 2;
+            a.moveTo(par, 0);
+            a.requestFollowCaret();
+            fireRaw(a, 'A'); // append at the line's end: insert mode
+        });
+        settle(1000);
+        try {
+            assertEquals(
+                    com.editora.vim.VimMode.INSERT,
+                    FxTestSupport.callOnFx(() -> fx.controller.vim.engine().mode()));
+            typeAndMeasure(b, "vim_insert");
+        } finally {
+            FxTestSupport.runOnFx(() -> {
+                config.getSettings().setVimMode(false);
+                fx.controller.onSettingsApplied(config.getSettings());
+            });
+        }
+    }
+
+    /** Types 300 warm-up keys and 200 measured ones at a fast typist's pace, and holds them to the typing budgets. */
+    private void typeAndMeasure(EditorBuffer b, String label) throws Exception {
         // Warm-up: the JIT, the first highlight of the edited region, the first completion probe.
         for (int i = 0; i < 300; i++) {
             char ch = (char) ('a' + (i % 26));
@@ -155,14 +192,14 @@ class PerfBudgetFxTest {
         double framesPerKey = frames.get() / (double) keys;
         double pulsesPerKey = pulses.get() / (double) keys;
         double allocKbPerKey = (fxAllocated() - alloc0) / 1024.0 / keys;
-        stopJfr(jfr, "typing");
+        stopJfr(jfr, label);
         FxTestSupport.runOnFx(b::markClean); // so closing it later asks nothing
-        report("typing.frames_per_key", framesPerKey, TYPING_FRAMES_PER_KEY);
+        report(label + ".frames_per_key", framesPerKey, TYPING_FRAMES_PER_KEY);
         // Reported, not budgeted: on a slow macOS runner JavaFX renders unchanged frames as well (changedFrameCounter).
-        report("typing.rendered_frames_per_key", rendered.get() / (double) keys, Double.NaN);
+        report(label + ".rendered_frames_per_key", rendered.get() / (double) keys, Double.NaN);
         // Pulses are reported, not budgeted: the caret blink keeps a focused editor pulsing at the display rate.
-        report("typing.pulses_per_key", pulsesPerKey, Double.NaN);
-        report("typing.fx_alloc_kb_per_key", allocKbPerKey, TYPING_FX_ALLOC_KB_PER_KEY);
+        report(label + ".pulses_per_key", pulsesPerKey, Double.NaN);
+        report(label + ".fx_alloc_kb_per_key", allocKbPerKey, TYPING_FX_ALLOC_KB_PER_KEY);
         assertWithin("frames with a scene change per keystroke", framesPerKey, TYPING_FRAMES_PER_KEY);
         assertWithin("KB the FX thread allocates per keystroke", allocKbPerKey, TYPING_FX_ALLOC_KB_PER_KEY);
     }

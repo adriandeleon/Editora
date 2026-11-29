@@ -51,6 +51,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -206,7 +207,15 @@ class SettingsFrameFxTest {
             search(search, "vim");
             FxTestSupport.runOnFx(() -> {
                 Label empty = FxTestSupport.field(window, "searchEmpty");
-                assertTrue(empty.isVisible(), "no Vim keymap exists, so nothing claims to match it");
+                assertFalse(empty.isVisible(), "Vim mode is on the Keymaps page");
+                assertSame(
+                        category(sidebar, "KEYMAPS"),
+                        sidebar.getSelectionModel().getSelectedItem());
+            });
+            search(search, "xyzzyplugh");
+            FxTestSupport.runOnFx(() -> {
+                Label empty = FxTestSupport.field(window, "searchEmpty");
+                assertTrue(empty.isVisible(), "a word no setting has: nothing claims to match it");
                 stage.hide();
             });
         }

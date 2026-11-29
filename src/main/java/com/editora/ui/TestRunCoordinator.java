@@ -193,6 +193,14 @@ final class TestRunCoordinator implements TestRunHook {
     private final Map<Path, Long> baselineMtimes = new HashMap<>(); // pre-run report mtimes (skip stale leftovers)
     // Bumped per run (FX thread); guards a late poll tick (reports, or the Maven attach loop) from a newer run.
     private volatile int runGeneration;
+
+    /** Bumps {@link #runGeneration}; FX thread only, the single writer, so the read-then-write cannot race. */
+    private int nextRunGeneration() {
+        int next = runGeneration + 1;
+        runGeneration = next;
+        return next;
+    }
+
     private boolean seeded; // this run pre-seeded pending nodes → prune the never-reported ones at finish
     private @Nullable TestNode followTarget; // the newest result — kept scrolled into view while the run is live
     private @Nullable String awaitingAttachFor; // class whose suspended test JVM we should attach to (Debug Test)
@@ -311,7 +319,7 @@ final class TestRunCoordinator implements TestRunHook {
         ops.setTestResultsAvailable(true);
         ops.openTestResults();
         startElapsedTimer();
-        ++runGeneration;
+        nextRunGeneration();
         return true;
     }
 
@@ -377,7 +385,7 @@ final class TestRunCoordinator implements TestRunHook {
         ops.setTestResultsAvailable(true);
         ops.openTestResults();
         startElapsedTimer();
-        int gen = ++runGeneration;
+        int gen = nextRunGeneration();
         PendingDebug debug = pendingDebug;
         pendingDebug = null; // this run is its, or another run took its place: either way it is spent
         if (fileBased) {

@@ -30,16 +30,19 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
+import com.editora.command.ChordFormat;
 import com.editora.command.ChordQuery;
 import com.editora.command.KeybindingEdits;
 import com.editora.command.KeymapManager;
 import com.editora.config.ConfigManager;
+import com.editora.config.Settings;
 import com.editora.editor.UiZoom;
 import com.editora.perf.BlockingSites;
 import com.editora.ui.SettingsWindow.Card;
 import com.editora.ui.SettingsWindow.Category;
 import com.editora.ui.SettingsWindow.Shortcut;
 import com.editora.ui.SettingsWindow.ShortcutActions;
+import com.editora.vim.VimCtrlKeys;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -132,6 +135,8 @@ final class SettingsKeymapsPage {
                 keymapCombo,
                 "keymap keybindings shortcuts emacs cua sublime vscode intellij");
 
+        vimCard(p);
+
         // --- Customize shortcuts: searchable list of every command + its current chord ---
         Card sec = w.card(p, tr("settings.shortcuts.title"));
         shortcutFilter = new TextField();
@@ -178,6 +183,97 @@ final class SettingsKeymapsPage {
                 "shortcut keybinding customize rebind record reset clear key chord accelerator");
         refreshShortcuts();
         return p;
+    }
+
+    /** Vim mode's Control chords on this page, by {@code VimCtrlKeys} key ({@code "n:C-d"}): Vim or Editora. */
+    final Map<String, ComboBox<String>> vimCtrlChoices = new java.util.LinkedHashMap<>();
+
+    /**
+     * The Vim card: the switch, then who gets each Control chord Vim knows (IdeaVim's {@code sethandler}): Vim, or
+     * the keymap. A choice equal to the default is not stored.
+     */
+    private void vimCard(VBox p) {
+        Card card = w.card(p, tr("settings.vim.title"));
+        w.switchRow(
+                card,
+                Category.KEYMAPS,
+                "vimMode",
+                true,
+                Settings::isVimMode,
+                Settings::setVimMode,
+                "vim vi neovim modal normal insert visual mode hjkl ideavim vscodevim");
+        javafx.scene.layout.GridPane grid = new javafx.scene.layout.GridPane();
+        UiZoom.gaps(grid, 12, 4);
+        int[] rows = {1, 1};
+        Label normalHead = new Label(tr("settings.vim.ctrl.normal"));
+        Label insertHead = new Label(tr("settings.vim.ctrl.insert"));
+        normalHead.getStyleClass().add("settings-subhead");
+        insertHead.getStyleClass().add("settings-subhead");
+        grid.add(normalHead, 0, 0, 2, 1);
+        grid.add(insertHead, 2, 0, 2, 1);
+        ChordFormat.Style style = ChordFormat.styleFor(
+                KeymapManager.resolveName(config.getSettings().getKeymap()), KeymapManager.isMac());
+        for (VimCtrlKeys.Chord chord : VimCtrlKeys.CHORDS) {
+            String key = chord.group().key(chord.token());
+            ComboBox<String> choice = new ComboBox<>();
+            choice.getItems().setAll("vim", "editora");
+            choice.setButtonCell(ownerCell());
+            choice.setCellFactory(list -> ownerCell());
+            String chordText = ChordFormat.format(chord.token(), style);
+            choice.setAccessibleText(tr(
+                    "settings.vim.ctrl.accessible",
+                    chordText,
+                    tr(
+                            chord.group() == VimCtrlKeys.Group.NORMAL
+                                    ? "settings.vim.ctrl.normal"
+                                    : "settings.vim.ctrl.insert")));
+            vimCtrlChoices.put(key, choice);
+            choice.valueProperty().addListener((obs, was, now) -> {
+                if (w.loading || now == null) {
+                    return;
+                }
+                Map<String, String> owners =
+                        new java.util.LinkedHashMap<>(config.getSettings().getVimCtrlKeys());
+                if (now.equals(chord.vimByDefault() ? "vim" : "editora")) {
+                    owners.remove(key);
+                } else {
+                    owners.put(key, now);
+                }
+                config.getSettings().setVimCtrlKeys(owners);
+                w.apply();
+            });
+            w.settingSyncs.add(st -> {
+                String owner = st.getVimCtrlKeys().get(key);
+                choice.setValue(owner != null ? owner : chord.vimByDefault() ? "vim" : "editora");
+            });
+            int column = chord.group() == VimCtrlKeys.Group.NORMAL ? 0 : 2;
+            int row = rows[column / 2]++;
+            Label label = new Label(chordText);
+            label.setLabelFor(choice);
+            grid.add(label, column, row);
+            grid.add(choice, column + 1, row);
+        }
+        Label note = SettingsWindow.note(tr("settings.vim.ctrl.note"));
+        note.setWrapText(true);
+        w.cardRow(
+                card,
+                Category.KEYMAPS,
+                UiZoom.spacing(new VBox(note, grid), 6),
+                "vim control ctrl keys chords sethandler conflict handler keymap editora");
+    }
+
+    /** A cell naming who gets a chord: Vim, or Editora's keymap. */
+    private static javafx.scene.control.ListCell<String> ownerCell() {
+        return new javafx.scene.control.ListCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(
+                        empty || item == null
+                                ? null
+                                : tr("vim".equals(item) ? "settings.vim.owner.vim" : "settings.vim.owner.editora"));
+            }
+        };
     }
 
     /**

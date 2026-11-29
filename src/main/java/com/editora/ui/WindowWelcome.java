@@ -72,7 +72,14 @@ final class WindowWelcome {
                 () -> Themes.label(mc.config.getSettings().getTheme()));
         pane.setKeymapChoice(
                 () -> !mc.config.getSettings().isKeymapChosen(),
-                mc.editorSettings::applyKeymap, // marks the choice before the switch lands
+                id -> {
+                    boolean vim = WelcomePane.VIM_CHOICE.equals(id);
+                    if (vim || mc.config.getSettings().isVimMode()) {
+                        mc.config.getSettings().setVimMode(vim);
+                        mc.onSettingsApplied(mc.config.getSettings());
+                    }
+                    mc.editorSettings.applyKeymap(vim ? "vscode" : id); // marks the choice before the switch lands
+                },
                 () -> {
                     mc.config.getSettings().setKeymapChosen(true); // kept the one there is
                     mc.config.save();

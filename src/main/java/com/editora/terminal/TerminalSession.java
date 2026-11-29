@@ -246,6 +246,7 @@ public final class TerminalSession {
         try {
             connector.close();
         } catch (Exception ignored) {
+            // Best effort as above: the process may already have closed it.
         }
         executors.shutdownNow();
     }

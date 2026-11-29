@@ -611,12 +611,16 @@
                             <compilerArgs>
                                 <arg>--add-exports</arg>
                                 <arg>javafx.graphics/com.sun.glass.ui=com.editora</arg>
-                                <!-- NullAway only: every other Error Prone check is off. OnlyNullMarked leaves a
-                                     package unchecked until its package-info.java says @NullMarked. Fields FXMLLoader
-                                     injects (@FXML) are not checked for initialization. -->
+                                <!-- Error Prone's ERROR-severity checks (its likely bugs) plus NullAway; the WARNING-
+                                     severity checks are off (DisableAllWarnings): about 2,500 hits, nearly all style or
+                                     deliberate (identity comparisons of FX nodes, fire-and-forget futures), which would
+                                     bury a new problem in the build log. The bug-class ones among them are promoted to
+                                     ERROR one by one below, once their hits are fixed. OnlyNullMarked leaves a package
+                                     unchecked until its package-info.java says @NullMarked. Fields FXMLLoader injects
+                                     (@FXML) are not checked for initialization. -->
                                 <arg>-XDcompilePolicy=simple</arg>
                                 <arg>--should-stop=ifError=FLOW</arg>
-                                <arg>-Xplugin:ErrorProne -XepDisableAllChecks -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:JSpecifyMode=true -XepOpt:NullAway:ExcludedFieldAnnotations=javafx.fxml.FXML</arg>
+                                <arg>-Xplugin:ErrorProne -XepDisableAllWarnings -Xep:NonAtomicVolatileUpdate:ERROR -Xep:ModifyCollectionInEnhancedForLoop:ERROR -Xep:UndefinedEquals:ERROR -Xep:OrphanedFormatString:ERROR -Xep:ListRemoveAmbiguous:ERROR -Xep:IntLongMath:ERROR -Xep:FloatCast:ERROR -Xep:ShortCircuitBoolean:ERROR -Xep:BoxingComparator:ERROR -Xep:AmbiguousMethodReference:ERROR -Xep:IncrementInForLoopAndHeader:ERROR -Xep:EmptyCatch:ERROR -Xep:ThreadPriorityCheck:ERROR -Xep:StaticAssignmentOfThrowable:ERROR -Xep:ObjectToString:ERROR -Xep:ByteBufferBackingArray:ERROR -Xep:AlreadyChecked:ERROR -Xep:NullableOptional:ERROR -Xep:StringCaseLocaleUsage:ERROR -Xep:LongDoubleConversion:ERROR -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:JSpecifyMode=true -XepOpt:NullAway:ExcludedFieldAnnotations=javafx.fxml.FXML</arg>
                             </compilerArgs>
                             <annotationProcessorPaths>
                                 <path>

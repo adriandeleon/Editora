@@ -30,6 +30,9 @@ public final class PosixShell {
      */
     public static final String PID_MARK = "\u001eEDITORA ";
 
+    /** The script's first line: the shell prints its pid to stderr (the {@code %s} is the shell's printf, not Java's). */
+    private static final String PRINT_PID = "printf '\\036EDITORA %s\\n' \"$$\" >&2\n";
+
     /**
      * Ends a long-lived child when the connection that started it goes away. An SSH server runs a command
      * without a terminal in a process group the command leads ({@link #GROUP_GUARD}), and exits its per-connection process when the
@@ -293,7 +296,7 @@ public final class PosixShell {
             @Nullable String path,
             Map<String, String> userLocale,
             Map<String, String> profile) {
-        StringBuilder script = new StringBuilder("printf '\\036EDITORA %s\\n' \"$$\" >&2\n");
+        StringBuilder script = new StringBuilder(PRINT_PID);
         if (spec.longLived()) {
             script.append(WATCHDOG);
         }

@@ -141,7 +141,7 @@ final class ListRowCommands {
     static MenuItem row(
             Control control, String id, @Nullable String title, @Nullable Node icon, BooleanSupplier action) {
         bind(control, id, action);
-        MenuItem item = RowMenus.row(id, icon, action::getAsBoolean);
+        MenuItem item = RowMenus.row(id, icon, ignoringResult(action));
         if (title != null) {
             item.setText(title);
         }
@@ -219,8 +219,8 @@ final class ListRowCommands {
     static MenuItem copyRow(Control control, Supplier<@Nullable String> selectedText) {
         BooleanSupplier copy = () -> RowMenus.copy(selectedText.get());
         bind(control, COPY, copy);
-        RowMenus.onCopyKey(control, copy::getAsBoolean);
-        return RowMenus.row(COPY, "edit.copy", Icons.copy(), copy::getAsBoolean);
+        RowMenus.onCopyKey(control, ignoringResult(copy));
+        return RowMenus.row(COPY, "edit.copy", Icons.copy(), ignoringResult(copy));
     }
 
     /** {@code item} styled as a row that deletes (MENU-12). */
@@ -304,5 +304,12 @@ final class ListRowCommands {
             return tree.getSelectionModel().getSelectedItem() != null;
         }
         return true; // a table's rows decide for themselves
+    }
+
+    /** {@code action} as a menu item's or key's {@link Runnable}: whether it acted has no one to tell there. */
+    private static Runnable ignoringResult(BooleanSupplier action) {
+        return () -> {
+            var _ = action.getAsBoolean();
+        };
     }
 }

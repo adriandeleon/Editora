@@ -2159,7 +2159,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
     }
 
     /** {@link #noteLocalWrite(Path)} for a caller whose window may have no panel (a test host). */
-    static void noteLocalWrite(ProjectPanel panel, Path file) {
+    static void noteLocalWriteIfAny(ProjectPanel panel, Path file) {
         if (panel != null) {
             panel.noteLocalWrite(file);
         }
@@ -2212,7 +2212,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
             if (ProjectWatchChanges.flushNow(plan.unknown(), sinceLast, MODIFY_THROTTLE_MS)) {
                 flushExternal();
             } else if (externalThrottle.getStatus() != Animation.Status.RUNNING) {
-                externalThrottle.setDuration(Duration.millis(MODIFY_THROTTLE_MS - sinceLast));
+                externalThrottle.setDuration(Duration.millis((double) (MODIFY_THROTTLE_MS - sinceLast)));
                 externalThrottle.playFromStart();
             }
         }

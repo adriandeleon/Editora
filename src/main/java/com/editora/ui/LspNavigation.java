@@ -406,7 +406,7 @@ final class LspNavigation {
         EditorBuffer b = lsp.activeLspBuffer();
         if (b == null) {
             if (noAnswer != null) {
-                noAnswer.getAsBoolean();
+                var _ = noAnswer.getAsBoolean();
             }
             return;
         }

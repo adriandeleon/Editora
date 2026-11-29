@@ -417,6 +417,8 @@ final class LanguageServerSession implements LanguageClient {
     private volatile long questionAnsweredAt;
 
     /** Asks the user {@code question}, holding back request timeouts until it is answered. */
+    // The set holds these very futures: identity is the equality meant, and CompletableFuture's is identity.
+    @SuppressWarnings("UndefinedEquals")
     private <T> CompletableFuture<T> asking(CompletableFuture<T> question) {
         openQuestions.add(question);
         question.whenComplete((answer, error) -> {
@@ -486,6 +488,8 @@ final class LanguageServerSession implements LanguageClient {
     private final Set<CompletableFuture<?>> inFlight = ConcurrentHashMap.newKeySet();
 
     /** Registers {@code request} so a lost session fails it immediately instead of at its timeout. */
+    // The set holds these very futures: identity is the equality meant, and CompletableFuture's is identity.
+    @SuppressWarnings("UndefinedEquals")
     private <T> CompletableFuture<T> track(CompletableFuture<T> request) {
         if (request.isDone()) {
             return request;

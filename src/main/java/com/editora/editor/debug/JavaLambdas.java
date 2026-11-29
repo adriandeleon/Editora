@@ -26,7 +26,9 @@ public final class JavaLambdas {
             return out;
         }
         char[] code = blankNonCode(line);
-        for (int i = 0; i + 1 < code.length; i++) {
+        int next;
+        for (int i = 0; i + 1 < code.length; i = next) {
+            next = i + 1;
             if (code[i] != '-' || code[i + 1] != '>') {
                 continue;
             }
@@ -34,7 +36,7 @@ public final class JavaLambdas {
             if (start >= 0 && !isSwitchArrow(code, start)) {
                 out.add(new Lambda(start, preview(line, start)));
             }
-            i++;
+            next = i + 2; // past the arrow
         }
         return out;
     }

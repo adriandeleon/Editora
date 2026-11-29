@@ -2410,6 +2410,7 @@ public class WindowManager {
                             try {
                                 Thread.sleep(2500);
                             } catch (InterruptedException ignored) {
+                                // cut short: exit now all the same, the training run is over either way
                             }
                             System.exit(0);
                         },

@@ -105,7 +105,7 @@ record PreparedRequest(
                 null,
                 noLog);
         for (HttpFile.Redirect r : request.redirects()) {
-            sub.apply(r.path()); // resolved again when written; here so that what it reads is known up front
+            var _ = sub.apply(r.path()); // resolved again when written; here so that what it reads is known up front
         }
         return new PreparedRequest(
                 method,
