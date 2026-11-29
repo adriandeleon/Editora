@@ -83,6 +83,8 @@ class CheckReleaseTest implements AutoCloseable {
                         "Editora-1.2.3-linux-x64.tar.gz.asc",
                         "Editora-1.2.3-macos-arm64.dmg",
                         "Editora-1.2.3-macos-x64.dmg",
+                        "Editora-1.2.3-plugin-api.jar",
+                        "Editora-1.2.3-plugin-api.jar.asc",
                         "Editora-1.2.3-windows-x64.jar",
                         "Editora-1.2.3-windows-x64.msi",
                         "editora-signing-key.asc"),

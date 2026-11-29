@@ -1,3 +1,7 @@
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -60,6 +64,9 @@ public final class css2bss {
             }
             CssParser.errorsProperty().clear();
             Stylesheet.convertToBinary(css.toFile(), bss.toFile());
+            if (Files.exists(bss)) {
+                canonicalizeSourceUrl(bss, css.toUri().toURL().toExternalForm(), canonicalUrl(root, css));
+            }
             if (!CssParser.errorsProperty().isEmpty()) {
                 for (CssParser.ParseError e : CssParser.errorsProperty()) {
                     failures.add(root.relativize(css) + ": " + e.getMessage());
@@ -75,5 +82,54 @@ public final class css2bss {
         }
         System.out.println("css2bss: " + converted + " stylesheet(s) compiled, " + (sources.size() - converted)
                 + " up to date, under " + root);
+    }
+
+    /**
+     * Where {@code css} is in the application, as a {@code file:} URL with no build-machine folder in it:
+     * {@code file:/com/editora/styles/atlantafx-themes/army-dark.css}. The styles directory is always
+     * {@code <classes>/com/editora/styles}.
+     */
+    static String canonicalUrl(Path root, Path css) {
+        return "file:/com/editora/styles/" + root.relativize(css).toString().replace('\\', '/');
+    }
+
+    /**
+     * Replaces the stylesheet's own URL in {@code bss}'s string table with {@code canonical}. JavaFX stores it beside
+     * every {@code url()} value as the base to resolve it against; written as the build folder
+     * ({@code file:/home/runner/work/...}), it made the binary differ with the checkout's location, so no one could
+     * rebuild a release and compare, and it shipped a path that exists only on the build machine (where it never
+     * resolved anything either: the sheets' {@code url()}s are {@code data:} URLs and class-path resources).
+     *
+     * <p>The layout is {@code Stylesheet.convertToBinary}'s: a version short, then {@code StringStore.writeBinary}
+     * (a count short, the index of the null entry or -1, each non-null string as modified UTF-8), then the body.
+     */
+    static void canonicalizeSourceUrl(Path bss, String sourceUrl, String canonical) throws IOException {
+        byte[] bytes = Files.readAllBytes(bss);
+        var in = new DataInputStream(new ByteArrayInputStream(bytes));
+        var out = new ByteArrayOutputStream(bytes.length);
+        var data = new DataOutputStream(out);
+        data.writeShort(in.readShort()); // version
+        int count = in.readShort();
+        int nullIndex = in.readShort();
+        data.writeShort(count);
+        data.writeShort(nullIndex);
+        boolean replaced = false;
+        for (int i = 0; i < count; i++) {
+            if (i == nullIndex) {
+                continue;
+            }
+            String s = in.readUTF();
+            if (s.equals(sourceUrl)) {
+                s = canonical;
+                replaced = true;
+            }
+            data.writeUTF(s);
+        }
+        if (!replaced) {
+            return; // a sheet without url(): its source URL is not stored, nothing to do
+        }
+        in.transferTo(data);
+        data.flush();
+        Files.write(bss, out.toByteArray());
     }
 }

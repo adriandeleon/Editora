@@ -6,10 +6,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -29,37 +28,36 @@ public record ContainerInfo(
     /** The label holding the dev container's merged configuration, a JSON array. */
     public static final String METADATA_LABEL = "devcontainer.metadata";
 
+    /** Jackson, as for every other JSON Editora reads itself; Gson is left to the LSP and DAP payloads LSP4J hands over. */
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     /** Parses {@code inspect} output (a JSON array of one object); null when it is not one. Pure. */
     public static @Nullable ContainerInfo parse(String json) {
         try {
-            JsonElement root = JsonParser.parseString(json == null ? "" : json.strip());
-            JsonObject c = root.isJsonArray() && !root.getAsJsonArray().isEmpty()
-                    ? root.getAsJsonArray().get(0).getAsJsonObject()
-                    : root.isJsonObject() ? root.getAsJsonObject() : null;
-            if (c == null) {
+            JsonNode root = JSON.readTree(json == null ? "" : json.strip());
+            JsonNode c = root != null && root.isArray() && !root.isEmpty()
+                    ? root.get(0)
+                    : root != null && root.isObject() ? root : null;
+            if (c == null || !c.isObject()) {
                 return null;
             }
             String id = string(c, "Id");
             String name = string(c, "Name").replaceFirst("^/", "");
-            JsonObject state = object(c, "State");
-            boolean running = state != null
-                    && state.has("Running")
-                    && state.get("Running").getAsBoolean();
-            JsonObject config = object(c, "Config");
+            JsonNode state = object(c, "State");
+            boolean running = state != null && state.path("Running").asBoolean(false);
+            JsonNode config = object(c, "Config");
             Map<String, String> labels = new LinkedHashMap<>();
-            JsonObject l = config == null ? null : object(config, "Labels");
+            JsonNode l = config == null ? null : object(config, "Labels");
             if (l != null) {
-                l.entrySet()
+                l.properties()
                         .forEach(e -> labels.put(
                                 e.getKey(),
-                                e.getValue().isJsonNull() ? "" : e.getValue().getAsString()));
+                                e.getValue().isNull() ? "" : e.getValue().asText()));
             }
             List<ContainerMounts.Mount> mounts = new ArrayList<>();
-            JsonArray ms =
-                    c.has("Mounts") && c.get("Mounts").isJsonArray() ? c.getAsJsonArray("Mounts") : new JsonArray();
-            for (JsonElement m : ms) {
-                JsonObject mount = m.getAsJsonObject();
-                if ("bind".equals(string(mount, "Type"))
+            for (JsonNode mount : c.path("Mounts")) {
+                if (mount.isObject()
+                        && "bind".equals(string(mount, "Type"))
                         && !string(mount, "Source").isEmpty()
                         && string(mount, "Destination").startsWith("/")) {
                     mounts.add(
@@ -72,7 +70,7 @@ public record ContainerInfo(
             }
             return new ContainerInfo(
                     id, name.isEmpty() ? id : name, running, new ContainerMounts(mounts), user, Map.copyOf(labels));
-        } catch (RuntimeException notInspectOutput) {
+        } catch (JsonProcessingException | RuntimeException notInspectOutput) {
             return null;
         }
     }
@@ -86,34 +84,37 @@ public record ContainerInfo(
             return "";
         }
         try {
-            JsonElement parsed = JsonParser.parseString(metadata);
-            JsonArray entries = parsed.isJsonArray() ? parsed.getAsJsonArray() : new JsonArray();
-            if (parsed.isJsonObject()) {
+            JsonNode parsed = JSON.readTree(metadata);
+            List<JsonNode> entries = new ArrayList<>();
+            if (parsed != null && parsed.isArray()) {
+                parsed.forEach(entries::add);
+            } else if (parsed != null && parsed.isObject()) {
                 entries.add(parsed);
             }
             String user = "";
-            for (JsonElement e : entries) {
-                if (!e.isJsonObject()) {
+            for (JsonNode o : entries) {
+                if (!o.isObject()) {
                     continue;
                 }
-                JsonObject o = e.getAsJsonObject();
                 if (o.has("remoteUser")) {
-                    user = o.get("remoteUser").getAsString();
+                    user = o.get("remoteUser").asText();
                 } else if (o.has("containerUser") && user.isEmpty()) {
-                    user = o.get("containerUser").getAsString();
+                    user = o.get("containerUser").asText();
                 }
             }
             return user;
-        } catch (RuntimeException notJson) {
+        } catch (JsonProcessingException | RuntimeException notJson) {
             return "";
         }
     }
 
-    private static String string(JsonObject o, String key) {
-        return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString() : "";
+    private static String string(JsonNode o, String key) {
+        JsonNode v = o.get(key);
+        return v == null || v.isNull() ? "" : v.asText();
     }
 
-    private static @Nullable JsonObject object(JsonObject o, String key) {
-        return o.has(key) && o.get(key).isJsonObject() ? o.getAsJsonObject(key) : null;
+    private static @Nullable JsonNode object(JsonNode o, String key) {
+        JsonNode v = o.get(key);
+        return v != null && v.isObject() ? v : null;
     }
 }
