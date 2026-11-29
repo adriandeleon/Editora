@@ -67,6 +67,11 @@ final class TerminalCoordinator {
 
     /** Window hooks beyond {@link CoordinatorHost}. */
     interface Ops {
+        /** What this window adds to its terminals' environment (Claude Code's IDE port, while that runs). */
+        default Map<String, String> terminalEnvironment() {
+            return Map.of();
+        }
+
         /** Where a new shell starts: the project's folder (on its host for a remote project), or null for home. */
         @Nullable
         Path workingDirectory();
@@ -634,6 +639,7 @@ final class TerminalCoordinator {
      * the FX thread: the fork, and the first time loading pty4j's native library, held it for up to half a second.
      */
     private TerminalConnector.Factory localShell(@Nullable Path directory, String shell) {
+        Map<String, String> windowEnv = ops.terminalEnvironment(); // taken here, on the FX thread
         return TerminalConnector.Factory.background((columns, rows) -> {
             List<String> command = shell == null || shell.isBlank() ? List.of() : LocalShell.shellCommand(shell);
             String problem = LocalShell.overrideProblem(shell);
@@ -641,7 +647,12 @@ final class TerminalCoordinator {
                 Platform.runLater(() -> host.setStatus(tr("terminal.shellNotFound", problem)));
             }
             LocalPtyConnector connector = LocalShell.start(
-                    command, directory == null ? "" : directory.toString(), columns, rows, localIntegration());
+                    command,
+                    directory == null ? "" : directory.toString(),
+                    columns,
+                    rows,
+                    localIntegration(),
+                    windowEnv);
             try {
                 ProcessRegistry.track(connector.trackableProcess());
             } catch (RuntimeException e) {

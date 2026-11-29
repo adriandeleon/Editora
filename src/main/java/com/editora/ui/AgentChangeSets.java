@@ -5,6 +5,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,12 +97,64 @@ final class AgentChangeSets {
         }
     }
 
+    /** A terminal Claude Code's current turn, by its session id (from its hooks). */
+    private final Map<String, Turn> terminal = new java.util.HashMap<>();
+
+    /**
+     * Before a terminal Claude Code session ({@code session}) writes {@code file}: its text then (null: it does not
+     * exist yet). The session's turn lasts until {@link #endTerminalTurn}.
+     */
+    synchronized void beforeTerminalWrite(String agent, String session, Path file, @Nullable String text) {
+        Turn t = terminal.get(session);
+        if (t == null || !turns.contains(t)) {
+            t = start(agent);
+            terminal.put(session, t);
+        }
+        if (remember(t, file, text) && text != null) {
+            firstWrite(t, file, text);
+        }
+    }
+
+    /** The terminal session's turn ended; the files it changed, or none. */
+    synchronized @Nullable Turn endTerminalTurn(String session) {
+        Turn done = terminal.remove(session);
+        return done == null || done.before().isEmpty() ? null : copy(done);
+    }
+
     /** The turns that changed files, newest first. */
     synchronized List<Turn> turns() {
         List<Turn> out = new ArrayList<>();
         for (Turn t : turns) {
             if (!t.before().isEmpty()) {
                 out.add(copy(t));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * What you saw of each file the last time you reviewed agent changes: its text as the review opened. Kept for the
+     * files of the turns kept, in memory only.
+     */
+    private final Map<Path, String> reviewed = new HashMap<>();
+
+    /** A review of agent changes opened showing these files as these texts: they are what you have seen. */
+    synchronized void markReviewed(Map<Path, String> texts) {
+        reviewed.putAll(texts);
+    }
+
+    /**
+     * The files agents changed after you last reviewed them, each with the text to compare against: the text you
+     * last reviewed, or, for a file you never reviewed, its text before the first kept turn that wrote it (null: that
+     * turn created it). Files in the order first written; a file that has not changed since is the caller's to drop.
+     */
+    synchronized Map<Path, @Nullable String> sinceReview() {
+        Map<Path, @Nullable String> out = new LinkedHashMap<>();
+        for (java.util.Iterator<Turn> it = turns.descendingIterator(); it.hasNext(); ) { // oldest first
+            for (Map.Entry<Path, @Nullable String> e : it.next().before().entrySet()) {
+                if (!out.containsKey(e.getKey())) {
+                    out.put(e.getKey(), reviewed.containsKey(e.getKey()) ? reviewed.get(e.getKey()) : e.getValue());
+                }
             }
         }
         return out;
@@ -118,6 +171,11 @@ final class AgentChangeSets {
         turns.addFirst(t);
         while (turns.size() > KEPT) {
             Turn dropped = turns.removeLast();
+            for (Path file : dropped.before().keySet()) {
+                if (turns.stream().noneMatch(kept -> kept.before().containsKey(file))) {
+                    reviewed.remove(file); // what no kept turn wrote has nothing to compare against
+                }
+            }
             if (dropped == acp) {
                 acp = null;
             }

@@ -78,10 +78,16 @@ buffer now and after, the agent's reason, **Reject** and **Accept**. The agent
 waits for your answer, up to 4 minutes.
 
 - **Accept** applies the edit as one undoable step. Nothing is saved.
+- **Edit** shows the proposed text in an editor instead of the diff, so you can
+  change it first (**Show Diff** goes back; the diff keeps showing the agent's
+  proposal, and a note says your text is the one Accept applies). The agent is
+  told `accepted_with_changes`, with the text as you accepted it.
 - **Reject** sends the agent what you typed in the field next to it, if
   anything, so it can try something else. Closing the tab also rejects.
 - With no answer in 4 minutes the tab closes and nothing changes; the agent is
-  told it timed out.
+  told it timed out. A proposal from Claude Code's IDE connection waits up to
+  30 minutes, since Claude Code waits on its side for as long as its prompt is
+  up; Edit works there too, and Claude Code writes the text you accepted.
 - If you type in the file while the proposal is open, Accept applies nothing
   and the agent is told to read the file again: your typing is never
   overwritten.
@@ -294,13 +300,16 @@ together with the MCP server switch:
   random token, and only you can read it. Closing the window or turning the
   setting off removes the file.
 - In Claude Code, run `/ide` and pick Editora. A `claude` started in one of
-  Editora's terminals finds the window by itself.
-- When Claude Code proposes a change, the file opens as a **Proposed** diff
-  tab. **Accept** lets Claude Code write the change, and your open file shows
-  it; **Reject** turns it down.
-- **Claude Code: Send Selection** sends the selected lines to Claude Code as an
-  @-mention. Claude Code can also ask for the open files, the selection, the
-  diagnostics and the dirty state, and it can open and save files.
+  Editora's terminals connects to that terminal's window by itself.
+- When Claude Code asks your permission for an edit, the change opens in
+  Editora as a **Proposed** diff tab. **Accept** lets Claude Code write the
+  change, and your open file shows it; **Reject** turns it down. A file Claude
+  Code is creating shows as new. If you answer in Claude Code instead, the tab
+  closes. In auto mode Claude Code does not ask, so no diff opens.
+- What you select is sent to Claude Code as you select it, so it knows what
+  "this" means. **Claude Code: Send Selection** sends the selected lines as an
+  @-mention. Claude Code can also ask for the open files, the diagnostics (with
+  their ranges) and the dirty state, and it can open and save files.
 
 Anthropic does not document this connection. Editora follows the plugins'
 behavior as others have described it, so a Claude Code update can break it.

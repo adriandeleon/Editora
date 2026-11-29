@@ -233,17 +233,52 @@ public final class DiffViewerPane implements TabContent {
      * side has the focus, side by side, on a row of the file (not a filler row); null otherwise.
      */
     public int @Nullable [] localCaret() {
-        CodeArea area = localFile == null ? null : localArea();
-        if (area == null || !area.isFocused()) {
+        CodeArea area = caretArea();
+        if (localFile == null || area == null) {
             return null;
         }
-        int[] nos = area == leftArea ? leftLineNos : rightLineNos;
+        boolean localLeft = editableSide == EditableSide.LEFT;
         int row = area.getCurrentParagraph();
+        if (area == unifiedArea) {
+            // A unified row knows its line on both sides: context and the file's own lines map to the file.
+            if (row < 0 || row >= unifiedRows.size() || row < unifiedCollapsed.length && unifiedCollapsed[row]) {
+                return null;
+            }
+            UnifiedRow r = unifiedRows.get(row);
+            int line = localLeft ? r.leftLine() : r.rightLine();
+            boolean other = r.type() == (localLeft ? DiffModels.UnifiedType.ADD : DiffModels.UnifiedType.REMOVE);
+            return other || line <= 0 ? null : new int[] {line - 1, area.getCaretColumn()};
+        }
+        int[] nos = localLeft ? leftLineNos : rightLineNos;
         if (row < 0 || row >= nos.length || nos[row] <= 0) {
             return null;
         }
+        if (area != localArea()) {
+            // The revision side: an unchanged row is the same line of the file, at the same column.
+            if (row >= sideRows.size() || sideRows.get(row).type() != RowType.EQUAL) {
+                return null;
+            }
+        }
         return new int[] {nos[row] - 1, area.getCaretColumn()};
     }
+
+    /** The text area that has the focus (either side, or the unified view), or null. */
+    public @Nullable CodeArea caretArea() {
+        for (CodeArea a : new CodeArea[] {unifiedArea, leftArea, rightArea}) {
+            if (a != null && a.isFocused() && (a == unifiedArea) == unified) {
+                return a;
+            }
+        }
+        return null;
+    }
+
+    /** The side-by-side rows shown, by displayed row (their types say which rows are unchanged). */
+    private List<Row> sideRows = List.of();
+
+    /** The unified rows shown, by displayed row, and which of them are "unchanged lines" placeholders. */
+    private List<UnifiedRow> unifiedRows = List.of();
+
+    private boolean[] unifiedCollapsed = new boolean[0];
 
     /** The side-by-side panes' source line numbers (1-based, -1 for a filler row), by displayed row. */
     private int[] leftLineNos = new int[0];
@@ -1730,6 +1765,7 @@ public final class DiffViewerPane implements TabContent {
         // The rows shown and the panes' texts were worked out where the model was made (PERF-01): only put in here.
         DiffLayout.Side layout = layouts().side(collapseContext);
         List<Row> rows = layout.rows();
+        sideRows = rows;
         sideSourceRows = layout.sourceStarts();
         leftArea = readOnlyArea("diff-left");
         rightArea = readOnlyArea("diff-right");
@@ -2361,6 +2397,8 @@ public final class DiffViewerPane implements TabContent {
         // Worked out where the model was made (PERF-01): only put in here.
         DiffLayout.Unified layout = layouts().unified(collapseContext);
         List<UnifiedRow> rows = layout.rows();
+        unifiedRows = rows;
+        unifiedCollapsed = layout.collapsed();
         unifiedSourceRows = layout.sourceStarts();
         unifiedArea = readOnlyArea("diff-unified");
         String text = layout.text();

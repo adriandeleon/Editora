@@ -65,6 +65,9 @@ final class DiffGitButtonCommands {
                 "agent.reviewChanges",
                 () -> chooseTurn(mc, "command.agent.reviewChanges", mc.diffCoordinator::openAgentChanges)));
         mc.registry.register(Command.of(
+                "agent.reviewSinceLastReview",
+                () -> mc.diffCoordinator.openAgentChangesSinceReview(mc.agentChanges.sinceReview())));
+        mc.registry.register(Command.of(
                 "agent.revertTurn", () -> chooseTurn(mc, "command.agent.revertTurn", mc.diffCoordinator::revertTurn)));
 
         mc.registry.register(Command.of(
