@@ -113,7 +113,12 @@ class MapDebugStopFxTest {
 
             // A stop: the card of add() marks line 5, a preview, with the call stack beside it.
             FxTestSupport.runOnFx(() -> view.setDebugStop(new MapDebugStop(add, stack, false)));
-            waitFor(() -> view.debugStopCard() != null && view.debugStopCard().executionLine() == 4);
+            // The call stack's cells come with the next layout pulse, not with the stop (the race behind a rerun pass
+            // in CI run 46288468313): wait for them too, since the steps below measure one.
+            waitFor(() -> view.debugStopCard() != null
+                    && view.debugStopCard().executionLine() == 4
+                    && view.debugCallStack() != null
+                    && view.debugCallStack().list().lookup(".list-cell") != null);
             ProjectMapPreview first = FxTestSupport.callOnFx(view::debugStopCard);
             FxTestSupport.runOnFx(() -> {
                 ProjectMapPreview.Range range = first.range();
@@ -151,6 +156,7 @@ class MapDebugStopFxTest {
                 // first row (on a macOS runner it showed row 3, and the click picked that frame). The list is made
                 // short and scrolled here so its cells are reused on purpose; the click goes to the cell of row 0.
                 ListView<DapModels.StackFrameInfo> list = column.list();
+                assertNotNull(list.lookup(".list-cell"), "the wait above saw the list's cells");
                 list.resize(list.getWidth(), 2.5 * list.lookup(".list-cell").prefHeight(-1));
                 list.layout();
                 list.scrollTo(3);
@@ -271,6 +277,52 @@ class MapDebugStopFxTest {
                 assertNull(view.debugStopCard());
                 assertNull(last.getParent(), "closed");
             });
+        } finally {
+            FxTestSupport.runOnFx(() -> {
+                view.dispose();
+                stage[0].close();
+            });
+        }
+    }
+
+    /**
+     * Why the test above waits for the call stack's cells and not only for the stop card: a call stack shown in one
+     * FX turn has no cells until the next layout pulse, so measuring a cell at once found none (an NPE in CI run
+     * 46288468313, when the wait for the card ended before that pulse). Here the stop and the look are one turn, so
+     * the order is certain.
+     */
+    @Test
+    void aCallStackHasNoCellsUntilTheNextPulse() throws Exception {
+        Path project = Files.createDirectories(temp.resolve("cells")).toRealPath();
+        Path calc = project.resolve("Calc.java");
+        Files.writeString(calc, CALC);
+        DapModels.StackFrameInfo add = frame(1, "Calc.add", calc, 4);
+        List<DapModels.StackFrameInfo> stack = List.of(add, frame(2, "Calc.twice", calc, 9));
+        Stage[] stage = new Stage[1];
+        ProjectMapView view = FxTestSupport.callOnFx(() -> {
+            ProjectMapView made = new ProjectMapView(path -> {}, path -> false, path -> false);
+            stage[0] = new Stage();
+            stage[0].setScene(new Scene(new StackPane(made), 1400, 900));
+            stage[0].show();
+            made.setRoot(project);
+            return made;
+        });
+        try {
+            FxTestSupport.runOnFx(() -> view.setDebugStop(new MapDebugStop(add, stack, false)));
+            waitFor(() -> view.debugCallStack() != null
+                    && view.debugCallStack().list().lookup(".list-cell") != null);
+            FxTestSupport.runOnFx(() -> {
+                KeyEvent escape =
+                        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false);
+                Event.fireEvent(view.debugCallStack().list(), escape);
+                assertNull(view.debugCallStack());
+                view.setDebugStop(new MapDebugStop(add, stack, false));
+                view.applyDebugStop(); // as the turn it schedules does; its card is open, so shown at once
+                MapCallStack column = view.debugCallStack();
+                assertNotNull(column, "the card was open, so the call stack is back at once");
+                assertNull(column.list().lookup(".list-cell"), "but its cells wait for a pulse");
+            });
+            waitFor(() -> view.debugCallStack().list().lookup(".list-cell") != null);
         } finally {
             FxTestSupport.runOnFx(() -> {
                 view.dispose();

@@ -50,6 +50,7 @@ class McpStdioTest {
         final BlockingQueue<String> lines = new ArrayBlockingQueue<>(64);
         final ByteArrayOutputStream err = new ByteArrayOutputStream();
         final Thread thread;
+        final McpStdio stdio;
 
         Relay(McpStdio.Transport transport) throws Exception {
             PipedInputStream in = new PipedInputStream(toRelay, 1 << 16);
@@ -70,6 +71,7 @@ class McpStdioTest {
             };
             McpStdio relay = new McpStdio(dir, transport, new PrintStream(err, true, StandardCharsets.UTF_8));
             relay.reconnectMillis = 100;
+            stdio = relay;
             thread = Thread.ofVirtual().start(() -> relay.run(in, out));
         }
 
@@ -348,6 +350,9 @@ class McpStdioTest {
 
             relay.send(
                     "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":\"sub-1\"}}");
+            // The relay reads the cancel on a thread of its own: until it has, a write the server makes is passed
+            // on, as it should be (it was sent before the cancel was read). So wait for the cancel to take effect.
+            Await.until(() -> relay.stdio.listenCountForTest() == 0, "the relay has read the cancel");
             // The relay closes its stream; the server notices at a write that fails, so give it some.
             McpServer restarted = server;
             Await.until(
@@ -358,6 +363,41 @@ class McpStdioTest {
                     "the server drops the closed stream");
             assertEquals(0, server.streamCountForTest(), "cancelled: the relay no longer listens");
             assertEquals(null, relay.nextOrNull(300), "and nothing more reaches the client");
+        } finally {
+            server.stop();
+        }
+    }
+
+    /**
+     * The race behind a rerun pass of {@link #aSubscriptionThroughTheRelayOutlivesAnEditorRestart} (CI run
+     * 46288468313): the test wrote the cancel to the relay's input and at once made the server write, and when the
+     * relay had not read the cancel yet that write reached the client. Here the cancel is held back, which is the
+     * same as the relay not having read it, so the order is certain.
+     */
+    @Test
+    void aWriteTheEditorMakesBeforeTheRelayReadsTheCancelStillReachesTheClient() throws Exception {
+        McpServerTest.FakeBridge bridge = new McpServerTest.FakeBridge();
+        McpServer server = new McpServer(bridge, dir);
+        server.start();
+        McpServer.awaitEndpointFileForTest();
+        try (Relay relay = new Relay(McpStdio.httpTransport())) {
+            relay.send(listen("sub-1", McpTools.fileUri("/tmp/a.java")));
+            assertEquals(
+                    "notifications/subscriptions/acknowledged",
+                    relay.next().get("method").asText());
+            awaitStreams(server, 1);
+
+            server.rebind(bridge); // the cancel is still on its way: this write is passed on
+            JsonNode early = relay.next();
+            assertEquals(
+                    "notifications/resources/list_changed", early.get("method").asText());
+            assertEquals("sub-1", subscriptionOf(early));
+
+            relay.send(
+                    "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":\"sub-1\"}}");
+            Await.until(() -> relay.stdio.listenCountForTest() == 0, "the relay has read the cancel");
+            server.rebind(bridge); // read: nothing of the subscription reaches the client any more
+            assertEquals(null, relay.nextOrNull(300), "nothing after the cancel was read");
         } finally {
             server.stop();
         }

@@ -5,6 +5,9 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import javafx.stage.Stage;
 
@@ -126,7 +129,26 @@ class StaggeredWindowRestoreFxTest {
             });
         }
 
+        /** The sessions of the windows still to come, read ahead off the FX thread, by session file. On FX. */
+        Map<Path, CompletableFuture<ConfigManager>> readsAhead() throws Exception {
+            return FxTestSupport.field(wm, "readsAhead");
+        }
+
+        /**
+         * Builds the next window. A step builds one only once that window's session, read ahead on a thread of its
+         * own, has landed; until then it puts the window off, and the read schedules the step again when it lands.
+         * So the reads are waited for first: on a busy CI runner the first window's was not done yet, the step built
+         * nothing, and {@code [""]} was asserted to be {@code ["", FIRST]} (CI run 46288468313).
+         */
         void step() throws Exception {
+            OnFx.until(
+                    () -> readsAhead().values().stream().allMatch(CompletableFuture::isDone),
+                    "the sessions read ahead");
+            stepNow();
+        }
+
+        /** Runs the next scheduled step at once, whatever has been read. */
+        void stepNow() throws Exception {
             FxTestSupport.runOnFx(() -> scheduled.remove().run());
         }
 
@@ -174,6 +196,35 @@ class StaggeredWindowRestoreFxTest {
             // while only the first window existed.
             assertTrue(Files.exists(seeded.dir().resolve("windows/aaaa1111.json")));
             assertTrue(Files.exists(seeded.dir().resolve("windows/bbbb2222.json")));
+        } finally {
+            app.dispose();
+        }
+    }
+
+    /** The order the CI run met by chance, made certain: the next window's session read is held until asserted. */
+    @Test
+    void aStepBeforeTheNextWindowsSessionIsReadPutsTheWindowOffUntilTheReadLands() throws Exception {
+        Seeded seeded = seed();
+        Launched app = new Launched(seeded.dir());
+        try {
+            CompletableFuture<ConfigManager> held = new CompletableFuture<>();
+            CompletableFuture<ConfigManager> read = FxTestSupport.callOnFx(() -> {
+                Map<Path, CompletableFuture<ConfigManager>> reads = app.readsAhead();
+                Path first = reads.keySet().stream()
+                        .filter(p -> p.getFileName().toString().equals("aaaa1111.json"))
+                        .findFirst()
+                        .orElseThrow();
+                return reads.put(first, held);
+            });
+            app.stepNow();
+            assertEquals(List.of(""), app.keys(), "its session is not in yet: the window is put off");
+            assertTrue(FxTestSupport.callOnFx(app.wm::restorePending));
+            assertTrue(FxTestSupport.callOnFx(app.scheduled::isEmpty), "the next step waits for the read");
+
+            held.complete(read.get(30, TimeUnit.SECONDS));
+            OnFx.until(() -> !app.scheduled.isEmpty(), "the landed read schedules the next step");
+            app.stepNow();
+            assertEquals(List.of("", FIRST), app.keys());
         } finally {
             app.dispose();
         }

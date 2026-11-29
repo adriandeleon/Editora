@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -89,51 +90,66 @@ class StoresOffFxThreadFxTest {
         AtomicBoolean trailWritten = new AtomicBoolean();
         AtomicBoolean projectFileWritten = new AtomicBoolean();
         AtomicBoolean remembered = new AtomicBoolean();
-        FxTestSupport.runOnFx(() -> {
-            // A settings change, saved the way a command saves it, and a tool window shown (which saves too).
-            config.getSettings().setTabSize(5);
-            config.save();
-            fx.controller.toolWindows.setVisible(fx.controller.bookmarksToolWindow, true);
-            // A bookmark, a breakpoint, a note, a macro.
-            config.getBookmarks()
-                    .computeIfAbsent("/x/guard.txt", k -> new ArrayList<>())
-                    .add(new Bookmark(3, "guard-bookmark", "line"));
-            config.saveBookmarks();
-            config.getBreakpoints()
-                    .computeIfAbsent("/x/Guard.java", k -> new ArrayList<>())
-                    .add(Breakpoint.plain(1, "guard();"));
-            config.saveBreakpoints();
-            config.getNotes()
-                    .computeIfAbsent("/x/guard.txt", k -> new ArrayList<>())
-                    .add(PersonalNote.create(null, NoteScope.LINE, null, "guard-note", List.of()));
-            config.saveNotes();
-            config.getMacroStore().put(new Macro("guard-macro", "Guard", List.of()));
-            config.saveMacros();
-            // A personal dictionary word: in the shared set at once, written later.
-            config.addUserWord("zzqguardword");
-            assertTrue(config.getUserDictionary().contains("zzqguardword"), "the word applies at once");
-            // A project switch: its window is opened by command, its session read off the FX thread.
-            fx.windowManager.openOrFocus(project);
-            // A snippet in a language this window has not loaded: nothing yet, and its load starts.
-            assertNull(
-                    fx.controller.snippetCoordinator.manager().byTabTrigger("python", "def"),
-                    "a language not loaded answers from what is loaded");
-            // New from Template: the picker waits for the templates, read on their own thread.
-            fx.controller.templateActions.newFromTemplate(null);
-            // A Map trail saved.
-            ProjectMapView view = new ProjectMapView(path -> {}, path -> false, path -> false);
-            view.setRoot(root);
-            view.trails.write("Guard", new MapTrails.Trail("Guard", List.of()), trailWritten::set);
-            // A project-scoped setting written, and settings.json saved in a tab.
-            ProjectSettingsFile.setLater(
-                    root, "editor", "tabSize", 2, failure -> projectFileWritten.set(failure == null));
-            fx.windowManager.settingsFileSaved(reloadStatus::set);
-            // The agent's session history, read for the first time.
-            fx.shared.agentSessions(history -> {
-                history.remember("guard-session", root.toString(), "Guard", 1L, "claude");
-                remembered.set(true);
-            });
+        // The snippet thread is held until the FX turn below is over. The ask for python's snippets starts their
+        // load there before it answers, and an idle snippet thread could finish that load before the answer was
+        // read, so the answer already had them (a rerun pass in CI run 46288468313). Held, the order is certain.
+        CountDownLatch snippetThreadHeld = new CountDownLatch(1);
+        fx.controller.snippetCoordinator.manager().fileWork.execute(() -> {
+            try {
+                snippetThreadHeld.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         });
+        try {
+            FxTestSupport.runOnFx(() -> {
+                // A settings change, saved the way a command saves it, and a tool window shown (which saves too).
+                config.getSettings().setTabSize(5);
+                config.save();
+                fx.controller.toolWindows.setVisible(fx.controller.bookmarksToolWindow, true);
+                // A bookmark, a breakpoint, a note, a macro.
+                config.getBookmarks()
+                        .computeIfAbsent("/x/guard.txt", k -> new ArrayList<>())
+                        .add(new Bookmark(3, "guard-bookmark", "line"));
+                config.saveBookmarks();
+                config.getBreakpoints()
+                        .computeIfAbsent("/x/Guard.java", k -> new ArrayList<>())
+                        .add(Breakpoint.plain(1, "guard();"));
+                config.saveBreakpoints();
+                config.getNotes()
+                        .computeIfAbsent("/x/guard.txt", k -> new ArrayList<>())
+                        .add(PersonalNote.create(null, NoteScope.LINE, null, "guard-note", List.of()));
+                config.saveNotes();
+                config.getMacroStore().put(new Macro("guard-macro", "Guard", List.of()));
+                config.saveMacros();
+                // A personal dictionary word: in the shared set at once, written later.
+                config.addUserWord("zzqguardword");
+                assertTrue(config.getUserDictionary().contains("zzqguardword"), "the word applies at once");
+                // A project switch: its window is opened by command, its session read off the FX thread.
+                fx.windowManager.openOrFocus(project);
+                // A snippet in a language this window has not loaded: nothing yet, and its load starts.
+                assertNull(
+                        fx.controller.snippetCoordinator.manager().byTabTrigger("python", "def"),
+                        "a language not loaded answers from what is loaded");
+                // New from Template: the picker waits for the templates, read on their own thread.
+                fx.controller.templateActions.newFromTemplate(null);
+                // A Map trail saved.
+                ProjectMapView view = new ProjectMapView(path -> {}, path -> false, path -> false);
+                view.setRoot(root);
+                view.trails.write("Guard", new MapTrails.Trail("Guard", List.of()), trailWritten::set);
+                // A project-scoped setting written, and settings.json saved in a tab.
+                ProjectSettingsFile.setLater(
+                        root, "editor", "tabSize", 2, failure -> projectFileWritten.set(failure == null));
+                fx.windowManager.settingsFileSaved(reloadStatus::set);
+                // The agent's session history, read for the first time.
+                fx.shared.agentSessions(history -> {
+                    history.remember("guard-session", root.toString(), "Guard", 1L, "claude");
+                    remembered.set(true);
+                });
+            });
+        } finally {
+            snippetThreadHeld.countDown();
+        }
 
         // Everything lands.
         SettingsRig.awaitFx("the project window", () -> fx.windowManager.controllerOf(project) != null);
