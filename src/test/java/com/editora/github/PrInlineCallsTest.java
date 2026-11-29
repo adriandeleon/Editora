@@ -87,6 +87,33 @@ class PrInlineCallsTest {
         assertNull(PrThreads.resolve(URL, 8, "T", true));
     }
 
+    /** Review 2026-11-29: only the first 100 threads were read, so a big pull request's later threads never showed. */
+    @Test
+    void everyPageOfThreadsIsReadAndOwnerAndNameAreRawStrings() {
+        GhInvocation read = PrThreads.read(URL, 7);
+        List<String> args = read.args();
+        assertTrue(args.contains("--paginate"), args.toString());
+        String query =
+                args.stream().filter(a -> a.startsWith("query=")).findFirst().orElseThrow();
+        assertTrue(query.contains("$endCursor") && query.contains("after:$endCursor"), query);
+        assertEquals(1, query.split("pageInfo", -1).length - 1, "one pageInfo, the threads': gh follows the first");
+        // -F types its value: a repository called 2048 or null was sent as a number or a null
+        assertEquals("-f", args.get(args.indexOf("owner=octo") - 1));
+        assertEquals("-f", args.get(args.indexOf("name=app") - 1));
+        assertEquals(
+                "-f",
+                PrViewed.read(URL, 7).args().get(PrViewed.read(URL, 7).args().indexOf("owner=octo") - 1));
+
+        String page = """
+                {"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":%s},"nodes":[
+                  {"id":"%s","isResolved":false,"isOutdated":false,"path":"a","line":1,"diffSide":"RIGHT",
+                   "comments":{"nodes":[]}}]}}}}}
+                """;
+        List<PrThreads.Thread> both = PrThreads.parse(page.formatted("true", "T_1") + page.formatted("false", "T_101"));
+        assertEquals(
+                List.of("T_1", "T_101"), both.stream().map(PrThreads.Thread::id).toList());
+    }
+
     @Test
     void theThreadsAnswerIsReadWithSidesLinesAndOutdatedOnes() {
         String json = """

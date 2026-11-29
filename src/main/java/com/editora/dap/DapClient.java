@@ -214,6 +214,11 @@ public final class DapClient implements IDebugProtocolClient {
         /** A thread of the program started or ended (the adapter's {@code thread} event). */
         default void onThreadsChanged() {}
 
+        /** The conditions the user gave this session's exception filters, by filter id (none: empty). */
+        default Map<String, String> exceptionFilterConditions() {
+            return Map.of();
+        }
+
         /**
          * What the client shows of the stopped program is out of date (the adapter's {@code invalidated} event):
          * {@code areas} of {@code all}, {@code stacks}, {@code threads}, {@code variables} (empty: all of them), for
@@ -460,13 +465,59 @@ public final class DapClient implements IDebugProtocolClient {
         } else {
             ex.setFilters(effectiveExceptionFilters().toArray(new String[0]));
         }
+        return withFilterConditions(ex, caps, host.exceptionFilterConditions());
+    }
+
+    /**
+     * {@code ex} with each of its filters that has a condition in {@code conditions} (filter id → condition) sent as
+     * a {@code filterOptions} entry instead, where the adapter takes one ({@code supportsExceptionFilterOptions}, and
+     * the filter's {@code supportsCondition}): the adapter then stops only when the condition holds, as VS Code's
+     * Edit Condition on an exception filter does. The condition means what the adapter says it does
+     * ({@code conditionDescription}: js-debug evaluates it with the exception as {@code error}). Pure but for
+     * {@code ex}, which it changes and returns.
+     */
+    static SetExceptionBreakpointsArguments withFilterConditions(
+            SetExceptionBreakpointsArguments ex, @Nullable Capabilities caps, Map<String, String> conditions) {
+        if (conditions.isEmpty()
+                || caps == null
+                || !Boolean.TRUE.equals(caps.getSupportsExceptionFilterOptions())
+                || ex.getFilters() == null) {
+            return ex;
+        }
+        Set<String> conditional = new HashSet<>();
+        for (DapModels.ExceptionFilterOption o : exceptionFilterOptions(caps)) {
+            if (o.supportsCondition()) {
+                conditional.add(o.filter());
+            }
+        }
+        List<String> plain = new ArrayList<>();
+        List<org.eclipse.lsp4j.debug.ExceptionFilterOptions> options = new ArrayList<>();
+        for (String filter : ex.getFilters()) {
+            String condition = conditions.get(filter);
+            if (condition != null && !condition.isBlank() && conditional.contains(filter)) {
+                var o = new org.eclipse.lsp4j.debug.ExceptionFilterOptions();
+                o.setFilterId(filter);
+                o.setCondition(condition.strip());
+                options.add(o);
+            } else {
+                plain.add(filter);
+            }
+        }
+        if (!options.isEmpty()) {
+            ex.setFilters(plain.toArray(new String[0]));
+            ex.setFilterOptions(options.toArray(new org.eclipse.lsp4j.debug.ExceptionFilterOptions[0]));
+        }
         return ex;
     }
 
-    /** Whether {@code ex} asks the adapter to stop on any exception. */
-    private static boolean stopsOnAny(SetExceptionBreakpointsArguments ex) {
+    /**
+     * Whether {@code ex} asks the adapter to stop on any exception: a filter, an exception option, or a filter with
+     * a condition ({@code filterOptions}: with every filter on carrying one, {@code filters} is empty).
+     */
+    static boolean stopsOnAny(SetExceptionBreakpointsArguments ex) {
         return (ex.getFilters() != null && ex.getFilters().length > 0)
-                || (ex.getExceptionOptions() != null && ex.getExceptionOptions().length > 0);
+                || (ex.getExceptionOptions() != null && ex.getExceptionOptions().length > 0)
+                || (ex.getFilterOptions() != null && ex.getFilterOptions().length > 0);
     }
 
     /** {@code base} and {@code extras} together, in the order the adapter lists its filters. Pure. */
@@ -527,7 +578,9 @@ public final class DapClient implements IDebugProtocolClient {
                 out.add(new DapModels.ExceptionFilterOption(
                         f.getFilter(),
                         f.getLabel() == null || f.getLabel().isBlank() ? f.getFilter() : f.getLabel(),
-                        Boolean.TRUE.equals(f.getDefault_())));
+                        Boolean.TRUE.equals(f.getDefault_()),
+                        Boolean.TRUE.equals(f.getSupportsCondition()),
+                        f.getConditionDescription() == null ? "" : f.getConditionDescription()));
             }
         }
         return List.copyOf(out);
@@ -1836,6 +1889,11 @@ public final class DapClient implements IDebugProtocolClient {
             @Override
             public void onThreadsChanged() {
                 host.onThreadsChanged();
+            }
+
+            @Override
+            public Map<String, String> exceptionFilterConditions() {
+                return host.exceptionFilterConditions(); // a child session's filters are the root's choice
             }
 
             @Override

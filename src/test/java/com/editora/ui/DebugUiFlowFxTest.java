@@ -360,6 +360,49 @@ class DebugUiFlowFxTest {
     }
 
     /**
+     * A condition on the adapter's own exception filter, set while the session runs, reaches it at once as a
+     * {@code filterOptions} entry of {@code setExceptionBreakpoints}; cleared, the filter goes plain again.
+     */
+    @Test
+    void anExceptionFilterConditionIsSentAsFilterOptions() throws Exception {
+        Path util = file("util.py", UTIL);
+        open(util);
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
+            org.eclipse.lsp4j.debug.ExceptionBreakpointsFilter all =
+                    new org.eclipse.lsp4j.debug.ExceptionBreakpointsFilter();
+            all.setFilter("all");
+            all.setLabel("Caught Exceptions");
+            all.setSupportsCondition(true);
+            adapter.exceptionFilters = new org.eclipse.lsp4j.debug.ExceptionBreakpointsFilter[] {all};
+            FakeDebugAdapter.Session session = connect(adapter, util);
+            String language = FxTestSupport.callOnFx(manager::sessionLanguage);
+            FxTestSupport.runOnFx(() -> {
+                manager.setExceptionFilters(language, List.of("all"));
+                manager.setExceptionCondition(language, "all", "error.name == 'TypeError'");
+            });
+            await(
+                    "sent with the condition",
+                    () -> !session.exceptionBreakpoints.isEmpty()
+                            && session.exceptionBreakpoints.getLast().getFilterOptions() != null
+                            && "error.name == 'TypeError'"
+                                    .equals(session.exceptionBreakpoints
+                                            .getLast()
+                                            .getFilterOptions()[0]
+                                            .getCondition()));
+            assertEquals(0, session.exceptionBreakpoints.getLast().getFilters().length);
+
+            FxTestSupport.runOnFx(() -> manager.setExceptionCondition(language, "all", ""));
+            await(
+                    "plain again",
+                    () -> session.exceptionBreakpoints.getLast().getFilterOptions() == null
+                            && List.of("all")
+                                    .equals(List.of(session.exceptionBreakpoints
+                                            .getLast()
+                                            .getFilters())));
+        }
+    }
+
+    /**
      * The adapter's {@code invalidated} event: the variables shown are asked for again and their new value shown; its
      * progress events are said on the status line while they last. Both are declared at {@code initialize}.
      */

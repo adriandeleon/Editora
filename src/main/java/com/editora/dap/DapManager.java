@@ -566,6 +566,54 @@ public final class DapManager {
         return ExceptionFilterCatalog.known(language);
     }
 
+    /** The conditions given to {@code language}'s exception filters, by filter id (none: empty). */
+    public Map<String, String> exceptionConditionsFor(@Nullable String language) {
+        if (language == null) {
+            return Map.of(); // no session yet
+        }
+        String l = DebugLanguages.FLUTTER.id().equals(language) ? DebugLanguages.DART.id() : language;
+        Map<String, String> conditions = shared.exceptionConditions.get(l);
+        return conditions == null ? Map.of() : conditions;
+    }
+
+    /** Every language's exception filter conditions (to save). */
+    public Map<String, Map<String, String>> exceptionConditions() {
+        return new LinkedHashMap<>(shared.exceptionConditions);
+    }
+
+    /** The saved conditions, restored (a project opened). */
+    public void setExceptionConditions(Map<String, Map<String, String>> saved) {
+        shared.exceptionConditions.clear();
+        if (saved != null) {
+            saved.forEach((language, conditions) -> {
+                if (conditions != null && !conditions.isEmpty()) {
+                    shared.exceptionConditions.put(language, Map.copyOf(conditions));
+                }
+            });
+        }
+    }
+
+    /**
+     * Gives {@code language}'s exception filter {@code filter} the condition {@code condition} (blank: none). A live
+     * session of that language is told at once (its filters are sent again); the next one starts with it.
+     */
+    public void setExceptionCondition(String language, String filter, @Nullable String condition) {
+        Map<String, String> next = new LinkedHashMap<>(exceptionConditionsFor(language));
+        if (condition == null || condition.isBlank()) {
+            next.remove(filter);
+        } else {
+            next.put(filter, condition.strip());
+        }
+        if (next.isEmpty()) {
+            shared.exceptionConditions.remove(language);
+        } else {
+            shared.exceptionConditions.put(language, Map.copyOf(next));
+        }
+        if (client != null && language.equals(sessionLanguage) && !shared.exceptionsMuted) {
+            client.setExceptionFilters(shared.exceptionChoices.get(language)); // sent again, with the condition
+        }
+    }
+
     /** The exception filters chosen per language (a language not listed uses its adapter's defaults). */
     public Map<String, List<String>> exceptionChoices() {
         return new LinkedHashMap<>(shared.exceptionChoices);
@@ -2540,6 +2588,11 @@ public final class DapManager {
             @Override
             public void onExited(int exitCode) {
                 debuggees.onExited(epoch, exitCode);
+            }
+
+            @Override
+            public Map<String, String> exceptionFilterConditions() {
+                return exceptionConditionsFor(sessionLanguage);
             }
 
             @Override

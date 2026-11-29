@@ -72,6 +72,12 @@ final class DapSettings {
     /** The exception filters chosen per adapter language; a language with none starts with the adapter's defaults. */
     final Map<String, List<String>> exceptionChoices = new HashMap<>();
 
+    /**
+     * The conditions given to adapter exception filters, per adapter language: filter id → condition, sent as
+     * {@code filterOptions} where the adapter takes them. Read by a session's reader thread as it configures.
+     */
+    final Map<String, Map<String, String>> exceptionConditions = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** Mute Breakpoints also mutes the exception stops, as IntelliJ's Mute does. */
     boolean exceptionsMuted;
 

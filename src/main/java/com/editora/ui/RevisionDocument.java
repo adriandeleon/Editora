@@ -27,7 +27,53 @@ import org.jspecify.annotations.Nullable;
 final class RevisionDocument {
 
     /** What a revision document's name carries before its extension. */
-    static final String MARK = "__editora_revision";
+    static final String MARK = com.editora.lsp.LspManager.REVISION_DOCUMENT_MARK;
+
+    /** The tokens a Go file name may end in that mean something to the build: {@code _test}, a GOOS, a GOARCH. */
+    private static final java.util.Set<String> GO_SUFFIXES = java.util.Set.of(
+            "test",
+            "aix",
+            "android",
+            "darwin",
+            "dragonfly",
+            "freebsd",
+            "hurd",
+            "illumos",
+            "ios",
+            "js",
+            "linux",
+            "nacl",
+            "netbsd",
+            "openbsd",
+            "plan9",
+            "solaris",
+            "wasip1",
+            "windows",
+            "zos",
+            "386",
+            "amd64",
+            "amd64p32",
+            "arm",
+            "armbe",
+            "arm64",
+            "arm64be",
+            "loong64",
+            "mips",
+            "mipsle",
+            "mips64",
+            "mips64le",
+            "mips64p32",
+            "mips64p32le",
+            "ppc",
+            "ppc64",
+            "ppc64le",
+            "riscv",
+            "riscv64",
+            "s390",
+            "s390x",
+            "sparc",
+            "sparc64",
+            "wasm");
 
     private RevisionDocument() {}
 
@@ -41,14 +87,67 @@ final class RevisionDocument {
             return null;
         }
         String own = name.toString();
-        int dot = own.lastIndexOf('.');
-        String renamed = dot > 0 ? own.substring(0, dot) + MARK + own.substring(dot) : own + MARK;
+        String renamed = renamed(own);
         String language = LanguageRegistry.forFileName(own);
         if (!language.equals(LanguageRegistry.forFileName(renamed))
                 || LspServerRegistry.serverIdFor(language) == null) {
             return null;
         }
         return file.resolveSibling(renamed);
+    }
+
+    /**
+     * {@code own} with {@link #MARK} where the name keeps what it means: before the extension, before a compound one
+     * ({@code index.d.ts}: a declaration file stays one), and in a Go file before the {@code _test}, GOOS and GOARCH
+     * tokens it ends in ({@code foo_test.go} stays a test file, {@code x_windows.go} keeps its build constraint). Pure.
+     */
+    static String renamed(String own) {
+        String lower = own.toLowerCase(java.util.Locale.ROOT);
+        for (String compound : new String[] {".d.ts", ".d.mts", ".d.cts"}) {
+            if (lower.endsWith(compound) && own.length() > compound.length()) {
+                int at = own.length() - compound.length();
+                return own.substring(0, at) + MARK + own.substring(at);
+            }
+        }
+        int dot = own.lastIndexOf('.');
+        if (dot <= 0) {
+            return own + MARK;
+        }
+        String base = own.substring(0, dot);
+        if (lower.endsWith(".go")) {
+            String[] tokens = base.split("_", -1);
+            int keep = tokens.length;
+            while (keep > 1 && GO_SUFFIXES.contains(tokens[keep - 1])) {
+                keep--;
+            }
+            if (keep < tokens.length) {
+                String head = String.join("_", java.util.Arrays.copyOfRange(tokens, 0, keep));
+                String tail = String.join("_", java.util.Arrays.copyOfRange(tokens, keep, tokens.length));
+                return head + MARK + "_" + tail + own.substring(dot);
+            }
+        }
+        return base + MARK + own.substring(dot);
+    }
+
+    /**
+     * As {@link #documentFor(Path)}, for the revision text {@code text}: the name also carries a short digest of the
+     * text ({@code Foo__editora_revision_1a2b3c4d.java}), so two diffs of one file against different revisions never
+     * share a document. They did: a loan already open for one revision was shared by a question about the other, so the
+     * server answered it from the first revision's text, at the second's line and column.
+     */
+    static @Nullable Path documentFor(Path file, String text) {
+        Path base = documentFor(file);
+        if (base == null) {
+            return null;
+        }
+        String name = String.valueOf(base.getFileName());
+        int at = name.indexOf(MARK) + MARK.length();
+        return base.resolveSibling(name.substring(0, at) + "_" + digest(text) + name.substring(at));
+    }
+
+    /** Eight hex digits of {@code text}'s hash. Pure. */
+    static String digest(String text) {
+        return String.format("%08x", text.hashCode());
     }
 
     /** Whether {@code path} names a revision document (its server's diagnostics for it are no one's problems). */

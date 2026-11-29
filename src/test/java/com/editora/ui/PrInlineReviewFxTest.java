@@ -62,6 +62,12 @@ class PrInlineReviewFxTest {
     private final List<GhInvocation> calls = new ArrayList<>();
     private final Deque<String> answers = new ArrayDeque<>();
     private final List<String> statuses = new ArrayList<>();
+    /** The exit code every scripted gh call ends with. */
+    private int exit;
+    /** Whether every scripted gh call is killed at its timeout. */
+    private boolean timedOut;
+    /** Where the host keeps drafts; null keeps them in memory. */
+    private com.editora.config.SharedConfig shared;
 
     @BeforeAll
     void boot() throws Exception {
@@ -86,6 +92,8 @@ class PrInlineReviewFxTest {
         calls.clear();
         answers.clear();
         statuses.clear();
+        exit = 0;
+        timedOut = false;
         inline = FxTestSupport.callOnFx(() -> new PrInlineReview(new PrInlineReview.Host() {
             @Override
             public OverlayHost overlayHost() {
@@ -101,7 +109,10 @@ class PrInlineReviewFxTest {
             public void gh(Path dir, GhInvocation call, Consumer<ProcessRunner.Result> done) {
                 calls.add(call);
                 String out = answers.isEmpty() ? "{\"data\":{}}" : answers.poll();
-                done.accept(new ProcessRunner.Result(0, out, "", false, false));
+                done.accept(
+                        timedOut
+                                ? new ProcessRunner.Result(-1, "", "command timed out")
+                                : new ProcessRunner.Result(exit, out, exit == 0 ? "" : "HTTP 502", false, false));
             }
 
             @Override
@@ -115,6 +126,11 @@ class PrInlineReviewFxTest {
             @Override
             public boolean confirm(Confirm.Question question) {
                 return true;
+            }
+
+            @Override
+            public com.editora.config.SharedConfig shared() {
+                return shared;
             }
         }));
     }
@@ -210,7 +226,7 @@ class PrInlineReviewFxTest {
             inline.attachDiff(s, pane, "src/A.java");
             inline.loadThreads(s);
         });
-        FxTestSupport.runOnFx(() -> pane.lineHook().open(false, 2));
+        openCard(pane);
         assertTrue(FxTestSupport.callOnFx(overlay::isShowing), "the card opened at line 2");
         assertTrue(FxTestSupport.callOnFx(() -> card().lookupAll(".label").stream()
                 .anyMatch(n -> n instanceof Label l && "Why B?".equals(l.getText()))));
@@ -230,7 +246,9 @@ class PrInlineReviewFxTest {
         answers.add("{\"errors\":[{\"message\":\"no\"}]}");
         FxTestSupport.runOnFx(() -> button(tr("review.card.resolve")).fire());
         assertTrue(String.join(" ", calls.get(3).args()).contains("resolveReviewThread"));
-        assertTrue(statuses.contains(tr("status.github.resolveFailed")), "an error in the answer is a failure");
+        assertTrue(
+                statuses.stream().anyMatch(m -> m.startsWith(tr("status.github.resolveFailed")) && m.contains("no")),
+                "an error in the answer is a failure, and says what GitHub said: " + statuses);
     }
 
     @Test
@@ -242,10 +260,80 @@ class PrInlineReviewFxTest {
             s.drafts.add(PrLineDraft.create("src/A.java", false, 2, 2, "Nit."));
         });
         assertEquals(1, FxTestSupport.callOnFx(() -> inline.drafts(s)).size());
-        FxTestSupport.runOnFx(() -> inline.submitted(s));
+        FxTestSupport.runOnFx(() -> inline.submitted(s, inline.drafts(s)));
         assertTrue(s.drafts.isEmpty());
         assertTrue(calls.get(calls.size() - 1).args().contains("graphql"), "read again: they are threads now");
         assertFalse(PrInlineReview.summary(s).contains("1"), PrInlineReview.summary(s));
+    }
+
+    @Test
+    void aDraftWrittenWhileTheReviewWasOnItsWayIsNotClearedWithTheSentOnes() throws Exception {
+        PrInlineReview.State s = state();
+        FxTestSupport.runOnFx(() -> s.drafts.add(PrLineDraft.create("src/A.java", false, 2, 2, "Nit.")));
+        List<PrLineDraft> sent = FxTestSupport.callOnFx(() -> inline.drafts(s));
+        FxTestSupport.runOnFx(() -> {
+            s.drafts.add(PrLineDraft.create("src/A.java", false, 3, 3, "Written after Submit."));
+            inline.submitted(s, sent);
+        });
+        assertEquals(1, s.drafts.size(), "only what was sent is on GitHub");
+        assertEquals("Written after Submit.", s.drafts.get(0).body());
+    }
+
+    @Test
+    void aClosedReviewTabsDiffsNoLongerTakeLineComments() throws Exception {
+        DiffViewerPane pane = pane();
+        PrInlineReview.State s = state();
+        GitHubCoordinator.ReviewKey key = new GitHubCoordinator.ReviewKey(Path.of("/repo"), 7);
+        FxTestSupport.runOnFx(() -> inline.attachDiff(s, pane, "src/A.java"));
+        assertNotNull(pane.lineHook());
+        FxTestSupport.runOnFx(() -> inline.closed(key));
+        assertEquals(null, pane.lineHook(), "a draft there would wait for a Submit no tab can make");
+        assertEquals(null, FxTestSupport.callOnFx(() -> inline.existing(key)));
+    }
+
+    /** Opens line 2's card, once the pane's rows have a place on screen to put it. */
+    private void openCard(DiffViewerPane pane) throws InterruptedException {
+        Await.until(
+                () -> {
+                    try {
+                        FxTestSupport.runOnFx(() -> {
+                            if (!overlay.isShowing()) {
+                                root.layout();
+                                pane.lineHook().open(false, 2);
+                            }
+                        });
+                        return FxTestSupport.callOnFx(overlay::isShowing);
+                    } catch (Exception e) {
+                        return false;
+                    }
+                },
+                "line 2's card opened");
+    }
+
+    @Test
+    void aReplyThatCouldNotBeSentIsInTheCardAgainWithGhsReason() throws Exception {
+        DiffViewerPane pane = pane();
+        PrInlineReview.State s = state();
+        answers.add(THREADS);
+        FxTestSupport.runOnFx(() -> {
+            inline.attachDiff(s, pane, "src/A.java");
+            inline.loadThreads(s);
+        });
+        openCard(pane);
+        exit = 1; // offline, rate-limited, SSO
+        FxTestSupport.runOnFx(() -> {
+            ((TextArea) card().lookup(".text-area")).setText("A long, careful answer.");
+            button(tr("review.card.reply")).fire();
+        });
+        assertTrue(
+                statuses.get(statuses.size() - 1).startsWith(tr("status.github.replyFailed"))
+                        && statuses.get(statuses.size() - 1).contains("HTTP 502"),
+                statuses.toString());
+        openCard(pane);
+        assertEquals(
+                "A long, careful answer.",
+                FxTestSupport.callOnFx(() -> ((TextArea) card().lookup(".text-area")).getText()),
+                "the text typed is not lost with the failed send");
     }
 
     @Test
@@ -259,5 +347,150 @@ class PrInlineReviewFxTest {
         assertTrue(tab.hasUnsavedChanges());
         assertFalse(tab.saveBeforeClose(), "Keep Drafts keeps the tab open");
         assertEquals("Keep Drafts", tr(tab.closeSaveActionKey()));
+    }
+    /** Review 2026-11-29: closed PR diff panes stayed in the review's state, each refreshed on every change. */
+    @Test
+    void aDisposedDiffPaneLeavesTheReviewsState() throws Exception {
+        DiffViewerPane pane = pane();
+        PrInlineReview.State s = state();
+        FxTestSupport.runOnFx(() -> inline.attachDiff(s, pane, "src/A.java"));
+        assertEquals(1, s.panes.size());
+        FxTestSupport.runOnFx(pane::dispose);
+        assertTrue(s.panes.isEmpty(), "its tab closed: nothing holds it for its marks");
+    }
+
+    private static final String OUTDATED = """
+            {"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[
+              {"id":"T_9","isResolved":false,"isOutdated":true,"path":"src/A.java","line":null,"originalLine":12,
+               "diffSide":"RIGHT","comments":{"nodes":[{"author":{"login":"bob"},"body":"Gone now?","createdAt":"",
+               "url":""}]}}]}}}}}
+            """;
+
+    /** Review 2026-11-29 (20): an outdated thread is on no line, so it could not be read or answered anywhere. */
+    @Test
+    void anOutdatedThreadIsInTheReviewTabToReadAndAnswer() throws Exception {
+        PrReviewPane tab =
+                FxTestSupport.callOnFx(() -> new PrReviewPane(7, fp -> {}, () -> {}, url -> {}, () -> {}, () -> {}));
+        PrInlineReview.State s = state();
+        answers.add(OUTDATED);
+        FxTestSupport.runOnFx(() -> {
+            inline.attachTab(s, tab);
+            inline.loadThreads(s);
+        });
+        assertEquals(
+                List.of("T_9"),
+                PrInlineReview.unplaced(s).stream().map(t -> t.id()).toList());
+        javafx.scene.layout.VBox content = FxTestSupport.field(tab, "content"); // behind a ScrollPane with no skin
+        assertTrue(
+                FxTestSupport.callOnFx(() -> content.lookupAll(".label").stream()
+                        .anyMatch(n -> n instanceof Label l && "Gone now?".equals(l.getText()))),
+                "its comments are in the tab");
+        assertTrue(FxTestSupport.callOnFx(() -> content.lookupAll(".label").stream()
+                .anyMatch(n -> n instanceof Label l
+                        && tr("github.review.outdatedAt", "src/A.java", 12).equals(l.getText()))));
+        Button reply = FxTestSupport.callOnFx(() -> (Button) content.lookupAll(".button").stream()
+                .filter(n -> n instanceof Button b && tr("review.card.reply").equals(b.getText()))
+                .findFirst()
+                .orElseThrow());
+        FxTestSupport.runOnFx(() -> {
+            ((TextArea) content.lookup(".text-area")).setText("Yes, removed.");
+            reply.fire();
+        });
+        assertTrue(calls.stream().anyMatch(c -> c.args().contains("id=T_9")), "answered from the tab");
+    }
+
+    /** Review 2026-11-29 (26): an unpinned tab marked GitHub's new-head lines on a diff that may be the old head's. */
+    @Test
+    void anUnpinnedReviewMarksNoThreadOnALineAndListsThemAll() throws Exception {
+        PrInlineReview.State s = state();
+        answers.add(THREADS);
+        FxTestSupport.runOnFx(() -> {
+            inline.pinned(s, "", URL); // the head moved while the tab loaded
+            inline.loadThreads(s);
+        });
+        assertEquals(1, PrInlineReview.unplaced(s).size(), "the placed thread is listed, not marked");
+    }
+
+    /** Review 2026-11-29 (23): a reply killed at its timeout may be on GitHub; it said only that it failed. */
+    @Test
+    void aReplyThatTimedOutSaysItMayHaveBeenSentAndReadsTheThreadsAgain() throws Exception {
+        DiffViewerPane pane = pane();
+        PrInlineReview.State s = state();
+        answers.add(THREADS);
+        FxTestSupport.runOnFx(() -> {
+            inline.attachDiff(s, pane, "src/A.java");
+            inline.loadThreads(s);
+        });
+        openCard(pane);
+        timedOut = true;
+        int before = calls.size();
+        FxTestSupport.runOnFx(() -> {
+            ((TextArea) card().lookup(".text-area")).setText("Slow network.");
+            button(tr("review.card.reply")).fire();
+        });
+        assertTrue(statuses.contains(tr("status.github.replyMaybeSent")), statuses.toString());
+        assertEquals(before + 2, calls.size(), "the reply, then the threads read again to see whether it landed");
+    }
+
+    /** Review 2026-11-29 (25): every failure said the same thing, whatever gh said. */
+    @Test
+    void aFailureSaysWhyGhFailed() {
+        assertEquals(
+                "Nope — HTTP 403: Resource protected by organization SAML enforcement",
+                PrInlineReview.withReason(
+                        "Nope",
+                        new ProcessRunner.Result(
+                                1, "", "HTTP 403: Resource protected by organization SAML enforcement\nmore")));
+        assertEquals("Nope", PrInlineReview.withReason("Nope", new ProcessRunner.Result(1, "", "")));
+        assertTrue(
+                PrInlineReview.withReason("Nope", new ProcessRunner.Result(0, "{\"errors\":[1]}", ""))
+                        .contains("errors"),
+                "an answer with errors says them");
+    }
+
+    /**
+     * Review 2026-11-29 (27): drafts lived in memory only, so a crash lost them. They are kept per pull request; on
+     * their own head they are drafts again, on another one they are shown and never sent.
+     */
+    @Test
+    void draftsSurviveARestartAndOnAnotherHeadAreShownNotSent(@org.junit.jupiter.api.io.TempDir Path cfg)
+            throws Exception {
+        shared = new com.editora.config.SharedConfig(cfg, false);
+        shared.load();
+        try {
+            PrInlineReview.State s = state();
+            FxTestSupport.runOnFx(() -> {
+                inline.pinned(s, "head1", URL);
+                inline.draftDialog(s, "src/A.java", false, 2, 2, null);
+                ((TextArea) card().lookup(".text-area")).setText("Kept for a crash.");
+                button(tr("github.review.saveDraft")).fire();
+            });
+            assertEquals(1, shared.prDrafts(URL).drafts().size(), "kept as soon as it is written");
+
+            PrInlineReview again =
+                    FxTestSupport.callOnFx(() -> new PrInlineReview(FxTestSupport.field(inline, "host")));
+            PrInlineReview.State same = FxTestSupport.callOnFx(() -> {
+                PrInlineReview.State st = again.state(new GitHubCoordinator.ReviewKey(Path.of("/repo"), 7));
+                again.pinned(st, "head1", URL);
+                return st;
+            });
+            assertEquals("Kept for a crash.", same.drafts.get(0).body(), "the next session has it back");
+
+            PrInlineReview third =
+                    FxTestSupport.callOnFx(() -> new PrInlineReview(FxTestSupport.field(inline, "host")));
+            PrInlineReview.State moved = FxTestSupport.callOnFx(() -> {
+                PrInlineReview.State st = third.state(new GitHubCoordinator.ReviewKey(Path.of("/repo"), 7));
+                third.pinned(st, "head2", URL);
+                return st;
+            });
+            assertTrue(moved.drafts.isEmpty(), "not sent with a review of another head");
+            assertEquals("Kept for a crash.", moved.earlierDrafts.get(0).body(), "but shown, to be read");
+
+            FxTestSupport.runOnFx(() -> third.closed(new GitHubCoordinator.ReviewKey(Path.of("/repo"), 7)));
+            assertEquals(null, shared.prDrafts(URL), "closing the tab (asked first) lets them go");
+        } finally {
+            shared.shutdown();
+            shared = null;
+        }
     }
 }

@@ -334,6 +334,7 @@ final class WindowProjectActions {
         mc.notesCoordinator.pathRenamed(old, target);
         mc.debugCoordinator.pathRenamed(old, target);
         mc.historyCoordinator.pathRenamed(old, target);
+        mc.reviewCoordinator.pathRenamed(old, target); // review threads follow the file (or the folder's files)
     }
 
     /** Syncs editor/session state after the Project tree deletes a file on disk. */

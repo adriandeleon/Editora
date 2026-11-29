@@ -176,8 +176,22 @@ review…** sends them all with the review, as its line comments, for the commit
 the tab showed. Closing the review tab with drafts asks first: **Keep Drafts**
 keeps it open.
 
+Drafts are also saved, so a crash does not lose them: the next time you open the
+pull request they come back. If it has a newer head commit by then, their lines
+may have moved, so they are shown in the review tab to read or delete, and are
+never sent. While drafts wait, **Refresh** does not move the tab to a newer head
+commit; submit or delete them first. A comment on a range stays within one hunk
+of the diff.
+
+A thread whose lines are no longer in the diff (GitHub calls it outdated) has no
+line to mark. The review tab lists these conversations under its summary, where
+you can read, answer and resolve them.
+
 Replies and resolving go to GitHub when you click them; drafts go only with the
-review you submit.
+review you submit. A reply that fails stays in its card, and the status bar says
+what `gh` reported. If a reply or a review takes so long that it is stopped, it
+may still have reached GitHub: the threads are read again, so check before you
+send it again.
 
 ## Working with pull requests
 
@@ -416,9 +430,7 @@ Selected Row**, and **Refresh**.
 
 ## Limitations
 
-The integration can only do what `gh` can, including its `gh api` calls. Drafts
-of line comments live in the review tab until you submit the review: they are
-not saved anywhere else. Comments on files that are not in the pull request's
+The integration can only do what `gh` can, including its `gh api` calls. Comments on files that are not in the pull request's
 diff are not supported, and neither are notifications, job-level drill-down into a run,
 or artifact downloads. Pull request diffs are fetched whole rather than per file
 (see [Large pull requests](#large-pull-requests) for the exception), and a file

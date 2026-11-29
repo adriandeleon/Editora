@@ -19,7 +19,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 public class ReviewStore {
 
     /** Current on-disk schema version of {@code reviews.json}. */
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -32,6 +32,20 @@ public class ReviewStore {
      * file whose diff no longer has that digest is unviewed again.
      */
     private Map<String, Map<String, String>> viewed = new LinkedHashMap<>();
+
+    /**
+     * Pull request address → its line comments drafted and not sent ({@link StoredPrDrafts}); kept here only, never in
+     * a project file.
+     */
+    private Map<String, StoredPrDrafts> prDrafts = new LinkedHashMap<>();
+
+    public Map<String, StoredPrDrafts> getPrDrafts() {
+        return prDrafts;
+    }
+
+    public void setPrDrafts(Map<String, StoredPrDrafts> prDrafts) {
+        this.prDrafts = prDrafts == null ? new LinkedHashMap<>() : prDrafts;
+    }
 
     public Map<String, Map<String, String>> getViewed() {
         return viewed;

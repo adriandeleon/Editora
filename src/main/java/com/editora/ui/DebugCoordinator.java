@@ -239,6 +239,14 @@ final class DebugCoordinator {
         /** Persists the exception-breakpoint choices (workspace state + save). */
         default void persistDebugExceptionFilters(Map<String, List<String>> filters) {}
 
+        /** The persisted exception filter conditions, per debug-adapter language (workspace state). */
+        default Map<String, Map<String, String>> debugExceptionConditions() {
+            return Map.of();
+        }
+
+        /** Persists the exception filter conditions (workspace state + save). */
+        default void persistDebugExceptionConditions(Map<String, Map<String, String>> conditions) {}
+
         /** This project's compounds: run configurations debugged together (workspace state). */
         default List<RunCompound> runCompounds() {
             return List.of();
@@ -4284,6 +4292,37 @@ final class DebugCoordinator {
         exceptions().pick();
     }
 
+    /** Debug: Exception Filter Condition ({@code debug.exceptionFilterCondition}). */
+    void editExceptionFilterCondition() {
+        exceptions().editFilterCondition();
+    }
+
+    /**
+     * Gives {@code language}'s exception filter {@code filter} the condition {@code condition} (blank: none) in every
+     * session of the window, saves it with the project, and turns the filter on when a condition is given to one that
+     * is off (a condition on a filter that stops nothing would do nothing). FX thread.
+     */
+    void setExceptionFilterCondition(String language, String filter, String condition) {
+        restoreExceptionFilters();
+        forEachSession(() -> dap().setExceptionCondition(language, filter, condition));
+        ops.persistDebugExceptionConditions(dap().exceptionConditions());
+        if (!condition.isBlank() && !dap().exceptionFiltersFor(language).contains(filter)) {
+            toggleExceptionFilter(language, filter);
+        }
+        host.setStatus(
+                condition.isBlank()
+                        ? tr("status.debug.exceptionConditionCleared", filterLabel(language, filter))
+                        : tr("status.debug.exceptionConditionSet", filterLabel(language, filter), condition.strip()));
+    }
+
+    private String filterLabel(String language, String filter) {
+        return dap().exceptionFilterOptions(language).stream()
+                .filter(o -> o.filter().equals(filter))
+                .map(ExceptionFilterCatalog::displayLabel)
+                .findFirst()
+                .orElse(filter);
+    }
+
     /** Debug: Add Exception Breakpoint ({@code debug.addExceptionBreakpoint}). */
     void addExceptionBreakpoint() {
         exceptions().add();
@@ -4320,8 +4359,10 @@ final class DebugCoordinator {
 
     /** A picker row: the filter's label, marked when it is on for {@code language}. */
     String exceptionRow(String language, DapModels.ExceptionFilterOption o) {
+        String condition = dap().exceptionConditionsFor(language).get(o.filter());
         return (dap().exceptionFiltersFor(language).contains(o.filter()) ? "✓ " : "    ")
-                + ExceptionFilterCatalog.displayLabel(o);
+                + ExceptionFilterCatalog.displayLabel(o)
+                + (condition == null ? "" : "  if " + condition);
     }
 
     /** Turns {@code language}'s exception filter {@code filter} on or off (the picker's choice), and says so. */
@@ -4364,6 +4405,7 @@ final class DebugCoordinator {
                 dap().setExceptionFilters(language, filters);
             }
         });
+        dap().setExceptionConditions(ops.debugExceptionConditions()); // the conditions on the adapters' filters
         if (ops.debugBreakpointsMuted() && !breakpointsMuted) {
             breakpointsMuted = true; // Mute Breakpoints is kept per project, like the exception choices
             dap().setExceptionsMuted(true);

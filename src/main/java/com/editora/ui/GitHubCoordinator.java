@@ -36,6 +36,7 @@ import javafx.util.StringConverter;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.config.Settings;
+import com.editora.config.SharedConfig;
 import com.editora.diff.PatchParser;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TabContent;
@@ -96,6 +97,11 @@ final class GitHubCoordinator {
 
         /** This window's active keymap (for installing caret navigation on the create-PR form fields). */
         KeymapManager keymap();
+
+        /** The app's shared config (where a pull request's unsent drafts are kept); null for a test's host. */
+        default @Nullable SharedConfig sharedConfig() {
+            return null;
+        }
 
         /** (Slice 2) Sets whether the GitHub tool-window stripe button is available (repo is a GitHub repo). */
         void setGitHubWindowAvailable(boolean available);
@@ -170,6 +176,11 @@ final class GitHubCoordinator {
         public boolean confirm(Confirm.Question question) {
             return Confirm.ask(host.window(), question);
         }
+
+        @Override
+        public @Nullable SharedConfig shared() {
+            return ops.sharedConfig();
+        }
     });
 
     /** The repo root whose remotes have been read (so the async check runs once per root). */
@@ -216,6 +227,8 @@ final class GitHubCoordinator {
 
     /** Open PR review tabs, keyed by repository + PR number (one tab per PR; re-review refreshes it). */
     private final Map<ReviewKey, PrReviewPane> reviewPanes = new HashMap<>();
+    /** The viewed marks sent and not answered yet, per review: the state is read again after the last of them. */
+    private final Map<ReviewKey, Integer> marksInFlight = new HashMap<>();
 
     /**
      * The repository the tool window's rows were listed from. A row carries only a PR number / run id, so its
@@ -893,6 +906,14 @@ final class GitHubCoordinator {
             // Refresh of an already-open tab. All or nothing: a review is pinned to the head commit of the detail
             // on screen, so a new diff shown under the old detail would let the reviewer approve the old head
             // having read the new one. A detail that could not be read again keeps the diff too, and says so.
+            PrInlineReview.State drafting = inline.existing(key);
+            int drafts = drafting == null ? 0 : drafting.drafts.size();
+            if (keepsForDrafts(detail, existing.detail(), drafts)) {
+                // The drafts' lines are the shown head's: pinned to a new head they would land elsewhere, or have
+                // GitHub refuse the whole review. They are sent (or deleted) before the new head is shown.
+                host.setStatus(tr("github.review.draftsOnOldHead", drafts));
+                return;
+            }
             if (keepsShownReview(detail, existing.detail())) {
                 existing.update(
                         existing.detail(), existing.files(), joinNotice(tr("github.review.notRefreshed"), detailError));
@@ -956,6 +977,8 @@ final class GitHubCoordinator {
         service.prThreads(key.dir(), call, r -> {
             if (r.exit() == 0) {
                 pane.setViewed(PrViewed.parse(r.out()));
+            } else {
+                host.setStatus(PrInlineReview.withReason(tr("status.github.viewedReadFailed"), r));
             }
         });
     }
@@ -969,11 +992,18 @@ final class GitHubCoordinator {
         if (call == null) {
             return;
         }
+        // Shown at once; GitHub's answer is read once the last of a run of marks is answered, not after each one
+        // (ten ticks on a 1,500-file pull request were ten 15-page reads queued ahead of a Submit).
+        pane.setViewed(pane.viewed().withMark(path, viewed));
+        marksInFlight.merge(key, 1, Integer::sum);
         service.prThreads(key.dir(), call, r -> {
             if (r.exit() != 0 || PrThreads.failed(r.out())) {
-                host.setStatus(tr("status.github.viewedFailed", path));
+                host.setStatus(PrInlineReview.withReason(tr("status.github.viewedFailed", path), r));
             }
-            loadViewed(key, pane);
+            if (marksInFlight.merge(key, -1, Integer::sum) <= 0) {
+                marksInFlight.remove(key);
+                loadViewed(key, pane);
+            }
         });
     }
 
@@ -1008,6 +1038,19 @@ final class GitHubCoordinator {
                                             ? tr("status.github.sinceReviewRewritten", shown)
                                             : tr("status.github.sinceReviewOpened", shown)));
         });
+    }
+
+    /**
+     * Whether a refresh keeps the shown review because {@code drafts} line comments were written on its head and the
+     * fresh detail has another one. Pure.
+     */
+    static boolean keepsForDrafts(
+            PrViewParser.@Nullable PrDetail fresh, PrViewParser.@Nullable PrDetail shown, int drafts) {
+        return drafts > 0
+                && fresh != null
+                && shown != null
+                && !shown.headRefOid().isBlank()
+                && !fresh.headRefOid().equals(shown.headRefOid());
     }
 
     /**
@@ -1785,7 +1828,12 @@ final class GitHubCoordinator {
                 tr("diff.side.prHead"),
                 name,
                 fp,
-                pane -> inline.attachDiff(inline.state(key), pane, path));
+                pane -> {
+                    PrInlineReview.State open = inline.existing(key); // the review tab may have closed meanwhile
+                    if (open != null) {
+                        inline.attachDiff(open, pane, path);
+                    }
+                });
     }
 
     // --- open on GitHub --------------------------------------------------------------------------
@@ -2135,9 +2183,15 @@ final class GitHubCoordinator {
                         if (r.ok()) {
                             submission.done();
                             if (state != null && !drafts.isEmpty()) {
-                                inline.submitted(state); // the drafts are threads on GitHub now
+                                inline.submitted(state, drafts); // the drafts sent are threads on GitHub now
                             }
                             host.setStatus(tr("status.github.reviewed", number));
+                        } else if (r.timedOut()) {
+                            // Killed at its timeout, the review may be on GitHub: a resend could post it twice.
+                            formFailed(submission, tr("status.github.reviewMaybeSent"), r.message());
+                            if (state != null) {
+                                inline.loadThreads(state); // its line comments show if it landed
+                            }
                         } else {
                             formFailed(submission, tr("status.github.reviewFailed"), r.message());
                         }

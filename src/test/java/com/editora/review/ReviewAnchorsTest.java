@@ -88,4 +88,24 @@ class ReviewAnchorsTest {
                 "the line ending is kept");
         assertNull(ReviewAnchors.applySuggestion(t, FILE.replace("int c", "long c"), "x"), "outdated: not applied");
     }
+    /** Review 2026-11-29 (37): many threads located against one line index find what each alone finds. */
+    @Test
+    void locatingAgainstOneLineIndexIsLocatingEachAlone() {
+        String text = "a\nb\nc\nd\n";
+        ReviewThreads clock = new ReviewThreads(() -> 1L);
+        List<ReviewThread> threads = List.of();
+        for (int line = 0; line < 4; line++) {
+            threads = clock.start(
+                    threads,
+                    ReviewThreads.Start.onFile("f", ReviewAnchors.capture(text, line, line)),
+                    ReviewAuthor.user(),
+                    "x",
+                    null);
+        }
+        String edited = "z\n" + text;
+        ReviewAnchors.Lines lines = ReviewAnchors.Lines.of(edited);
+        for (ReviewThread t : threads) {
+            assertEquals(ReviewAnchors.locate(t, edited), ReviewAnchors.locate(t, lines));
+        }
+    }
 }

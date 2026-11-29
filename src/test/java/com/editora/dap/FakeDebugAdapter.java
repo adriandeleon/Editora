@@ -185,6 +185,13 @@ public final class FakeDebugAdapter implements AutoCloseable {
     public volatile boolean stepBack;
 
     /**
+     * When set (before the client connects), sessions advertise these exception filters and
+     * {@code supportsExceptionFilterOptions}, as js-debug does (its filters take a condition).
+     */
+    public volatile org.eclipse.lsp4j.debug.ExceptionBreakpointsFilter @org.jspecify.annotations.Nullable []
+            exceptionFilters;
+
+    /**
      * When set (before the client connects), sessions advertise {@code disassemble}, {@code readMemory} and stepping
      * by instruction, and take instruction breakpoints, as CodeLLDB and Delve: the default frame has instruction pointer {@link #LOW_LEVEL_IP}, each
      * instruction is 4 bytes, memory reads as {@code hello} then zeros, and an expression's value has memory reference
@@ -726,6 +733,10 @@ public final class FakeDebugAdapter implements AutoCloseable {
             }
             if (restartFrame) {
                 capabilities.setSupportsRestartFrame(true);
+            }
+            if (exceptionFilters != null) {
+                capabilities.setExceptionBreakpointFilters(exceptionFilters);
+                capabilities.setSupportsExceptionFilterOptions(true);
             }
             if (stepBack) {
                 capabilities.setSupportsStepBack(true);

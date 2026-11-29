@@ -153,4 +153,43 @@ class DiffCodeIntelFxTest {
             fx.dispose();
         }
     }
+    /**
+     * Review 2026-11-29: side by side, the "N unchanged lines" row carries the first hidden line's number, so a hover
+     * there asked about that line at the marker text's column, and Go to Definition opened the file there.
+     */
+    @Test
+    void aFoldedRunOfUnchangedLinesIsNoLineOfTheFile(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = GitTestRepo.init(dir);
+        StringBuilder before = new StringBuilder();
+        for (int i = 1; i <= 30; i++) {
+            before.append("line ").append(i).append('\n');
+        }
+        repo.write("long.txt", before.toString());
+        repo.commitAll("init");
+        repo.write("long.txt", before.toString().replace("line 28\n", "line twenty-eight\n"));
+        FxWindowFixture fx = FxWindowFixture.create();
+        try {
+            GitCoordinator git = FxTestSupport.field(fx.controller, "git");
+            GitStatus status = new GitStatus(true, "main", null, 0, 0, List.of());
+            FxTestSupport.runOnFx(
+                    () -> git.applyState(new GitService.RepoState(repo.root, status, Map.of(), Map.of())));
+            DiffCoordinator diff = FxTestSupport.field(fx.controller, "diffCoordinator");
+            FxTestSupport.runOnFx(() -> diff.diffGitPanelFile("long.txt", false));
+            Await.until(() -> onFx(() -> new DiffOpsHost(fx.controller).activeDiffPane()) != null, "the diff opened");
+            DiffViewerPane pane = onFx(() -> new DiffOpsHost(fx.controller).activeDiffPane());
+            Await.until(() -> onFx(() -> FxTestSupport.field(pane, "rightArea") != null), "the sides are built");
+            boolean[] folded = onFx(() -> FxTestSupport.field(pane, "sideCollapsed"));
+            assertTrue(folded.length > 0 && folded[0], "the first rows are folded away");
+            FxTestSupport.runOnFx(() -> {
+                var area = pane.localArea();
+                area.requestFocus();
+                area.moveTo(0, 3);
+            });
+            Await.until(() -> onFx(() -> pane.localArea().isFocused()), "the file side has the keyboard");
+            assertNull(onFx(pane::localCaret), "the fold's marker is no line of the file");
+            assertNull(onFx(() -> fx.controller.diffIntel.at()));
+        } finally {
+            fx.dispose();
+        }
+    }
 }

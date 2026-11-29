@@ -68,13 +68,13 @@ class StoreShapeGuardTest {
         ROOTS.put(ConfigSchema.HTTP_HISTORY, HttpResponseHistory.Stored.class);
 
         PINNED.put(ConfigSchema.SETTINGS, "194:5ebc94b64b4c6882");
-        PINNED.put(ConfigSchema.WORKSPACE, "38:1d89655d73bb5a65");
+        PINNED.put(ConfigSchema.WORKSPACE, "39:5c7a5a36f43d97ac");
         PINNED.put(ConfigSchema.BOOKMARKS, "2:c932fc9b729bab63");
         PINNED.put(ConfigSchema.BREAKPOINTS, "11:611592304befb22b");
         PINNED.put(ConfigSchema.PROJECTS, "2:a373bb1579a65406");
         PINNED.put(ConfigSchema.RECENT, "1:d784f4ce61c5c2a8");
         PINNED.put(ConfigSchema.NOTES, "2:f89de7207bb41420");
-        PINNED.put(ConfigSchema.REVIEWS, "2:25f1c1d5d9c86435");
+        PINNED.put(ConfigSchema.REVIEWS, "3:062912b8ce6336d5");
         PINNED.put(ConfigSchema.CONNECTIONS, "2:ce8f958024ef9829");
         PINNED.put(ConfigSchema.PLUGINS, "2:5a0d8ea1a54352ef");
         PINNED.put(ConfigSchema.HISTORY, "4:808e4a3b0917d64e");

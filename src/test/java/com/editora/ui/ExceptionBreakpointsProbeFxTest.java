@@ -97,11 +97,58 @@ class ExceptionBreakpointsProbeFxTest {
     }
 
     /**
-     * Debugs {@code file} with {@code breakpoint} the project's one exception breakpoint, resuming every stop shown;
-     * the program is expected to stop once, on 0-based {@code line}, and end.
+     * The JavaScript debugger's own Caught Exceptions filter ({@code all}) with a condition, evaluated by js-debug
+     * ({@code filterOptions}): of a TypeError and a RangeError, both caught, only the RangeError stops.
      */
+    @Test
+    void javascriptFilterCondition(@TempDir Path dir) throws Exception {
+        assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
+        assumeTrue(DebugAdapterLocator.locateJsDebugServer("", HOME).isPresent(), "needs vscode-js-debug");
+        Path file = Files.writeString(
+                Files.createDirectory(dir.resolve("js")).toRealPath().resolve("m.js"), """
+                function risky(n) {
+                  if (n === 1) throw new TypeError("one");
+                  throw new RangeError("two");
+                }
+                for (const n of [1, 2]) {
+                  try { risky(n); } catch (e) { }
+                }
+                console.log("done");
+                """);
+        probe(
+                dir,
+                file,
+                "javascript",
+                null,
+                2,
+                st -> {},
+                dap -> {
+                    dap.setExceptionFilters("javascript", List.of("all"));
+                    dap.setExceptionCondition("javascript", "all", "error.name === 'RangeError'");
+                },
+                "RangeError");
+    }
+
     private static void probe(
             Path dir, Path file, String language, ExceptionBreakpoint breakpoint, int line, Consumer<Settings> settings)
+            throws Exception {
+        probe(dir, file, language, breakpoint, line, settings, dap -> {}, breakpoint.type());
+    }
+
+    /**
+     * Debugs {@code file} with {@code breakpoint} the project's one exception breakpoint (null: none, {@code prepare}
+     * sets the filters), resuming every stop shown; the program is expected to stop once, on 0-based {@code line}, at
+     * an exception whose type ends with {@code type}, and end.
+     */
+    private static void probe(
+            Path dir,
+            Path file,
+            String language,
+            @org.jspecify.annotations.Nullable ExceptionBreakpoint breakpoint,
+            int line,
+            Consumer<Settings> settings,
+            Consumer<DapManager> prepare,
+            String type)
             throws Exception {
         Path configDir = Files.createDirectory(dir.resolve("config"));
         SharedConfig seed = new SharedConfig(configDir, false);
@@ -117,11 +164,17 @@ class ExceptionBreakpointsProbeFxTest {
             DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
             DapManager dap = FxTestSupport.field(c, "dapManager");
             await(language + " debugging available", 120, () -> call(() -> debug.debugEffectiveFor(language)));
+            if (breakpoint != null) {
+                FxTestSupport.runOnFx(() -> {
+                    c.config.getExceptionBreakpoints().add(breakpoint);
+                    debug.pushExceptionBreakpoints();
+                });
+                assertTrue(!call(() -> debug.exceptionToggleOn(true)), "Caught is off: the breakpoint decides");
+            }
             FxTestSupport.runOnFx(() -> {
-                c.config.getExceptionBreakpoints().add(breakpoint);
-                debug.pushExceptionBreakpoints();
+                debug.restoreExceptionFilters(); // the project's saved choices first, as any exception command does
+                prepare.accept(dap);
             });
-            assertTrue(!call(() -> debug.exceptionToggleOn(true)), "Caught is off: the breakpoint decides");
             FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
             await("started", 120, () -> call(dap::isActive));
 
@@ -157,7 +210,7 @@ class ExceptionBreakpointsProbeFxTest {
             }
             assertTrue(!call(dap::isActive), "the program ended");
             assertEquals(List.of(line), shown, "one stop, the third throw: " + types);
-            assertTrue(types.getFirst().endsWith(breakpoint.type()), types.toString());
+            assertTrue(types.getFirst().contains(type), types.toString()); // js-debug adds the message
         } finally {
             fx.dispose();
         }

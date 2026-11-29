@@ -212,6 +212,9 @@ public final class DiffViewerPane implements TabContent {
         void open(boolean left, int line);
 
         void comment(boolean left, int first, int last);
+
+        /** The pane was disposed (its tab closed): whatever holds it for its marks lets it go. */
+        default void disposed() {}
     }
 
     private @Nullable LineHook lineHook;
@@ -222,6 +225,13 @@ public final class DiffViewerPane implements TabContent {
     /** Says that the editable side is {@code file} as it is in the editor. */
     public void setLocalFile(Path file) {
         this.localFile = file;
+    }
+
+    /** Whether the other side is a version of the local file (a Git blob), so it can be asked about as one. */
+    private boolean revisionOfFile;
+
+    public void setRevisionOfFile(boolean revision) {
+        this.revisionOfFile = revision;
     }
 
     public java.nio.file.@Nullable Path localFile() {
@@ -247,11 +257,11 @@ public final class DiffViewerPane implements TabContent {
             UnifiedRow r = unifiedRows.get(row);
             int line = localLeft ? r.leftLine() : r.rightLine();
             boolean other = r.type() == (localLeft ? DiffModels.UnifiedType.ADD : DiffModels.UnifiedType.REMOVE);
-            return other || line <= 0 ? null : new int[] {line - 1, area.getCaretColumn()};
+            return other || line <= 0 ? null : new int[] {line - 1, fileColumn(area, row, line - 1)};
         }
         int[] nos = localLeft ? leftLineNos : rightLineNos;
-        if (row < 0 || row >= nos.length || nos[row] <= 0) {
-            return null;
+        if (row < 0 || row >= nos.length || nos[row] <= 0 || folded(row)) {
+            return null; // a fold row names its first hidden line, but the caret is on its marker text
         }
         if (area != localArea()) {
             // The revision side: an unchanged row is the same line of the file, at the same column.
@@ -259,12 +269,80 @@ public final class DiffViewerPane implements TabContent {
                 return null;
             }
         }
-        return new int[] {nos[row] - 1, area.getCaretColumn()};
+        return new int[] {nos[row] - 1, fileColumn(area, row, nos[row] - 1)};
+    }
+
+    private boolean folded(int row) {
+        return row < sideCollapsed.length && sideCollapsed[row];
+    }
+
+    /** The text the local file's side holds now (a result being edited included); null with no local file. */
+    public @Nullable String localText() {
+        if (localFile == null || editableSide == EditableSide.NONE) {
+            return null;
+        }
+        return editableSide == EditableSide.LEFT ? leftText : rightText;
+    }
+
+    /**
+     * The caret's column in {@code area}'s row {@code row}, as a column of the file's line {@code fileLine}: the same
+     * unless the row is spelled otherwise there (an unchanged row compared ignoring whitespace or case shows each
+     * side's own spelling, and the unified view the revision's).
+     */
+    private int fileColumn(CodeArea area, int row, int fileLine) {
+        int col = area.getCaretColumn();
+        String text = localText();
+        if (text == null || row >= area.getParagraphs().size()) {
+            return col;
+        }
+        String shown = area.getParagraph(row).getText();
+        String own = lineAt(text, fileLine);
+        return own == null ? col : mapColumn(shown, own, col);
+    }
+
+    private static @Nullable String lineAt(String text, int line) {
+        int start = 0;
+        for (int i = 0; i < line; i++) {
+            int nl = text.indexOf('\n', start);
+            if (nl < 0) {
+                return null;
+            }
+            start = nl + 1;
+        }
+        int end = text.indexOf('\n', start);
+        return end < 0 ? text.substring(start) : text.substring(start, end);
+    }
+
+    /**
+     * Column {@code col} of {@code shown} as a column of {@code own}, the same line spelled with other whitespace:
+     * the character after as many non-whitespace characters in {@code own} as come before {@code col} in {@code
+     * shown}. The column itself when the two are the same text. Pure.
+     */
+    static int mapColumn(String shown, String own, int col) {
+        if (shown.equals(own)) {
+            return col;
+        }
+        int seen = 0;
+        for (int i = 0; i < Math.min(col, shown.length()); i++) {
+            if (!Character.isWhitespace(shown.charAt(i))) {
+                seen++;
+            }
+        }
+        int at = 0;
+        for (int counted = 0; at < own.length(); at++) {
+            if (!Character.isWhitespace(own.charAt(at))) {
+                if (counted == seen) {
+                    break;
+                }
+                counted++;
+            }
+        }
+        return Math.min(at, own.length());
     }
 
     /** The revision's text: the side that is not the local file; null when the diff has no local file. */
     public @Nullable String revisionText() {
-        if (localFile == null || editableSide == EditableSide.NONE) {
+        if (localFile == null || editableSide == EditableSide.NONE || !revisionOfFile) {
             return null;
         }
         return editableSide == EditableSide.LEFT ? rightText : leftText;
@@ -295,7 +373,7 @@ public final class DiffViewerPane implements TabContent {
             return null;
         }
         int[] nos = localLeft ? rightLineNos : leftLineNos;
-        if (row < 0 || row >= nos.length || nos[row] <= 0) {
+        if (row < 0 || row >= nos.length || nos[row] <= 0 || folded(row)) {
             return null;
         }
         boolean unchanged = row < sideRows.size() && sideRows.get(row).type() == RowType.EQUAL;
@@ -477,6 +555,9 @@ public final class DiffViewerPane implements TabContent {
     private @Nullable CodeArea scrollLeader;
 
     private int[] sideSourceRows = new int[0];
+    /** The side-by-side rows that stand for unchanged lines folded away ("N unchanged lines"). */
+    private boolean[] sideCollapsed = new boolean[0];
+
     private int[] unifiedSourceRows = new int[0];
 
     private record ViewState(
@@ -1650,6 +1731,10 @@ public final class DiffViewerPane implements TabContent {
      * Result editor focused stayed reachable (see docs/gotchas.md). The pane must not be shown again.
      */
     public void dispose() {
+        LineHook hook = lineHook;
+        if (hook != null) {
+            hook.disposed();
+        }
         resultDiffDelay.stop();
         highlightGeneration.incrementAndGet();
         resultHighlightGeneration.incrementAndGet();
@@ -1847,6 +1932,7 @@ public final class DiffViewerPane implements TabContent {
         List<Row> rows = layout.rows();
         sideRows = rows;
         sideSourceRows = layout.sourceStarts();
+        sideCollapsed = layout.collapsed();
         leftArea = readOnlyArea("diff-left");
         rightArea = readOnlyArea("diff-right");
         String left = layout.left();
@@ -2657,8 +2743,39 @@ public final class DiffViewerPane implements TabContent {
                 ? area.getSelection().getEnd()
                 : Math.max(area.getSelection().getStart(), area.getSelection().getEnd() - 1);
         int to = area.offsetToPosition(end, TwoDimensional.Bias.Backward).getMajor();
-        int[] lines = sourceLines(nos, from, to);
+        // A pull request's patch lays its hunks back to back: a range must stay in one, or GitHub refuses the review.
+        int[] lines = hunkLines(nos, sideCollapsed, from, to);
         return lines == null ? null : new int[] {area == leftArea ? 1 : 0, lines[0] + 1, lines[1] + 1};
+    }
+
+    /**
+     * As {@link #sourceLines}, kept inside the hunk of the last line: walking up from it, the range stops where the
+     * numbering jumps (the next hunk of a patch) other than after a fold row, which stands for the lines it hides.
+     * A whole-file diff numbers each side without gaps, so there it is {@code sourceLines}. Pure.
+     */
+    static int @Nullable [] hunkLines(int[] nos, boolean[] collapsed, int from, int to) {
+        int last = -1;
+        for (int i = Math.min(to, nos.length - 1); i >= Math.max(0, from); i--) {
+            if (nos[i] > 0) {
+                last = i;
+                break;
+            }
+        }
+        if (last < 0) {
+            return null;
+        }
+        int first = last;
+        for (int i = last - 1; i >= Math.max(0, from); i--) {
+            if (nos[i] <= 0) {
+                continue; // a filler row: the other side's line
+            }
+            boolean fold = i < collapsed.length && collapsed[i];
+            if (!fold && nos[i] + 1 != nos[first]) {
+                break; // another hunk
+            }
+            first = i;
+        }
+        return new int[] {nos[first] - 1, nos[last] - 1};
     }
 
     /**

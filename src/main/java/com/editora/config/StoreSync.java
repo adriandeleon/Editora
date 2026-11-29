@@ -118,6 +118,35 @@ final class StoreSync {
         }
     }
 
+    /**
+     * As {@link #loaded(Path, byte[])}, for a file whose bytes the caller read itself ({@code disk}, {@code null}
+     * when it did not exist): the baseline is what the file held then, not whatever it holds by the time this
+     * is called, so a change another writer made in between is merged rather than written over.
+     */
+    void loaded(Path file, byte @Nullable [] mine, byte @Nullable [] disk) {
+        State state = new State();
+        state.base = mine;
+        state.diskHash = hash(disk);
+        state.pure = true;
+        state.normalize = disk != null && !Arrays.equals(disk, mine);
+        JVM_LOCK.lock();
+        try {
+            states.put(file, state);
+        } finally {
+            JVM_LOCK.unlock();
+        }
+    }
+
+    /** Whether this process has a baseline for {@code file} (it read or wrote it). */
+    boolean knows(Path file) {
+        JVM_LOCK.lock();
+        try {
+            return states.containsKey(file);
+        } finally {
+            JVM_LOCK.unlock();
+        }
+    }
+
     /** Drops what is known about {@code file} (it is being deleted); a later write starts from nothing. */
     void forget(Path file) {
         JVM_LOCK.lock();

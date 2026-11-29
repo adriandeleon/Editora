@@ -2549,6 +2549,19 @@ each file and an empty `setFunctionBreakpoints`, then `continue`, then `disconne
 single-client server ends at the disconnect, and ends a program it started. `DelveRemoteProbeFxTest` drives both (the
 program built in one folder and debugged from a copy in another).
 
+**Exception filter conditions.** Distinct from those: a condition on the adapter's own exception filter, which the
+adapter evaluates (VS Code's Edit Condition on a filter). `DapModels.ExceptionFilterOption` carries the filter's
+`supportsCondition` and `conditionDescription`; `DapManager.setExceptionCondition` keeps them per adapter language in
+`DapSettings.exceptionConditions` (saved as `WorkspaceState.debugExceptionConditions`, schema 39) and sends the live
+session's filters again; `DapClient.exceptionArguments` hands each conditioned filter that is on to the adapter as a
+`filterOptions` entry instead of a plain filter (`withFilterConditions`), only when it declares
+`supportsExceptionFilterOptions` and the filter `supportsCondition`. Conditions reach a session through
+`Host.exceptionFilterConditions` (child sessions ask the root's). Their meaning is the adapter's (js-debug evaluates
+them with the exception as `error`), so Editora's own frame-scoped exception-breakpoint conditions are not moved there.
+**Debug: Exception Filter Condition…** (`ExceptionBreakpointCommands.editFilterCondition`) offers the live session's
+conditional filters, prompts with the adapter's description, turns a filter that is off on when given a condition, and
+the Exception Breakpoints picker shows `if <condition>` after a filter's label.
+
 **Attach to Process** (`debug.attachToProcess`; [`dap/LocalProcesses`](../../src/main/java/com/editora/dap/LocalProcesses.java))
 reads every process's command line (`ProcessHandle.Info`; on Windows, where other processes' arguments are not given
 that way, `Win32_Process` through PowerShell) and lists the Java, Node.js and Python ones: a JVM whose

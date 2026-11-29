@@ -27,6 +27,19 @@ public final class ReviewKeys {
         return r.relativize(f).toString().replace('\\', '/');
     }
 
+    /**
+     * The repository-relative path (forward slashes) of {@code fileKey} under the repository {@code repoKey}, both
+     * canonical keys ({@link #repoKey}) on a file system whose separator is {@code sep}; {@code null} when it is not
+     * inside it. Pure: for a path that is gone (renamed away), whose canonical form can no longer be asked for.
+     */
+    public static @org.jspecify.annotations.Nullable String relativeKey(String repoKey, String fileKey, String sep) {
+        String prefix = repoKey.endsWith(sep) ? repoKey : repoKey + sep;
+        if (!fileKey.startsWith(prefix) || fileKey.length() == prefix.length()) {
+            return null;
+        }
+        return fileKey.substring(prefix.length()).replace(sep, "/");
+    }
+
     /** The file a repository-relative {@code path} names under {@code root}. */
     public static Path resolve(Path root, String path) {
         return root.resolve(

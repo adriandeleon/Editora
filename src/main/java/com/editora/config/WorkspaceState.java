@@ -121,8 +121,11 @@ public class WorkspaceState {
      *
      * <p>v36 → v37 added {@code logViews} (per file: shown as a log or not, and its level floor and filter).
      * Additive; absent means a file is shown as its name or first lines decide, unfiltered.
+     *
+     * <p>v38 → v39 added {@code debugExceptionConditions} (per debug-adapter language, the condition given to each of
+     * its exception filters, sent as {@code filterOptions}). Additive; absent means no conditions, as before.
      */
-    public static final int SCHEMA_VERSION = 38;
+    public static final int SCHEMA_VERSION = 39;
 
     /** {@link #getProjectViewMode()} values. */
     public static final String PROJECT_VIEW_TREE = "TREE";
@@ -291,6 +294,11 @@ public class WorkspaceState {
      * language not listed uses its adapter's defaults. Additive in v19.
      */
     private Map<String, List<String>> debugExceptionFilters = new LinkedHashMap<>();
+    /**
+     * The conditions given to adapter exception filters, per debug-adapter language ({@code javascript} →
+     * {@code {all: "error.name == 'TypeError'"}}). Additive in v39.
+     */
+    private Map<String, Map<String, String>> debugExceptionConditions = new LinkedHashMap<>();
     /** Mute Breakpoints: the debug adapter is told none of this project's breakpoints. Additive in v20. */
     private boolean debugBreakpointsMuted;
     /** The {@code host:port} addresses Debug ▸ Attach reached in this project, most recent first. Additive in v30. */
@@ -945,6 +953,14 @@ public class WorkspaceState {
     public void setDebugExceptionFilters(Map<String, List<String>> debugExceptionFilters) {
         this.debugExceptionFilters =
                 debugExceptionFilters == null ? new LinkedHashMap<>() : new LinkedHashMap<>(debugExceptionFilters);
+    }
+
+    public Map<String, Map<String, String>> getDebugExceptionConditions() {
+        return debugExceptionConditions == null ? new LinkedHashMap<>() : debugExceptionConditions;
+    }
+
+    public void setDebugExceptionConditions(Map<String, Map<String, String>> conditions) {
+        this.debugExceptionConditions = conditions == null ? new LinkedHashMap<>() : new LinkedHashMap<>(conditions);
     }
 
     public String getPythonInterpreter() {
