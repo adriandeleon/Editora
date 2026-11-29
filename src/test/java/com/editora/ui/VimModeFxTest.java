@@ -214,6 +214,42 @@ class VimModeFxTest {
                 .toString());
     }
 
+    @Test
+    void theVimrcMapsKeysAndTheHintListsWhatFollowsTheLeader() throws Exception {
+        java.nio.file.Path vimrc = FxTestSupport.callOnFx(() -> controller.vim.vimrcPath());
+        java.nio.file.Files.createDirectories(vimrc.getParent());
+        java.nio.file.Files.writeString(vimrc, """
+                let mapleader = "\\<Space>"
+                nnoremap <leader>w dw
+                nnoremap <leader>c <Action>(edit.toggleComment)
+                inoremap jk <Esc>
+                syntax on
+                """);
+        try {
+            EditorBuffer b = e.open("map.txt", "one two\n");
+            CodeArea area = b.getFocusedArea();
+            FxTestSupport.runOnFx(() -> area.moveTo(0));
+            e.run("vim.reloadVimrc");
+            keys(area, " ");
+            assertEquals(tr("vim.mode.normal") + "  <Space>", vimStatus(), "the leader waits");
+            java.util.List<String> rows = FxTestSupport.callOnFx(() -> {
+                controller.prefixHint.show();
+                return controller.prefixHint.rows();
+            });
+            assertEquals(2, rows.size(), rows.toString());
+            assertTrue(rows.get(1).startsWith("w\t"), rows.toString());
+            keys(area, "w");
+            assertEquals("two\n", text(b));
+            assertFalse(FxTestSupport.callOnFx(() -> controller.prefixHint.isShowing()), "the hint goes with the keys");
+            keys(area, "ixjk");
+            assertEquals("xtwo\n", text(b), "jk left insert mode without typing j or k");
+            assertEquals(VimMode.NORMAL, mode());
+        } finally {
+            java.nio.file.Files.deleteIfExists(vimrc);
+            e.run("vim.reloadVimrc");
+        }
+    }
+
     // --- helpers ---
 
     /** Fires each key of {@code notation} at {@code area} as the keyboard would: a press, then its character. */

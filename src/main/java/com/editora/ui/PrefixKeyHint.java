@@ -26,6 +26,7 @@ import com.editora.command.KeymapContinuations;
 import com.editora.command.KeymapManager;
 import com.editora.editor.MenuTitles;
 import com.editora.editor.UiZoom;
+import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -135,8 +136,44 @@ final class PrefixKeyHint {
         return header.getText();
     }
 
+    /** One row of a list that does not come from the keymap (Vim mode's mappings): a key and what it does. */
+    record Row(String key, String what, boolean group) {}
+
+    /** The heading of such a list while one is pending, else null; {@link #customRows} are its rows. */
+    private @Nullable String customHeading;
+
+    private List<Row> customRows = List.of();
+
+    /**
+     * The keys that can follow the start of a Vim mapping ({@code <Space>} with {@code <Space>w}, {@code <Space>f}
+     * mapped), shown after the same delay as a keymap prefix; a null heading takes the list down.
+     */
+    void customPrefix(@Nullable String heading, List<Row> rows) {
+        if (heading == null || rows.isEmpty()) {
+            if (customHeading != null) {
+                customHeading = null;
+                customRows = List.of();
+                prefixChanged("");
+            }
+            return;
+        }
+        boolean same = heading.equals(customHeading);
+        customHeading = heading;
+        customRows = rows;
+        prefix = heading;
+        if (isShowing()) {
+            show();
+        } else if (!same) {
+            wait.playFromStart();
+        }
+    }
+
     /** The prefix the dispatcher reports (see {@code KeyDispatcher#setPrefixListener}): a sequence, or "". */
     void prefixChanged(String sequence) {
+        if (!sequence.isEmpty() || customHeading == null) {
+            customHeading = null;
+            customRows = List.of();
+        }
         prefix = sequence;
         if (prefix.isEmpty()) {
             wait.stop();
@@ -155,6 +192,11 @@ final class PrefixKeyHint {
             hide();
             return;
         }
+        String custom = customHeading;
+        if (custom != null) {
+            showRows(custom, customRows);
+            return;
+        }
         List<KeymapContinuations.Continuation> keys =
                 keymap.continuations(prefix, id -> registry.get(id).isPresent());
         if (keys.isEmpty()) {
@@ -168,6 +210,28 @@ final class PrefixKeyHint {
         card.setVisible(true);
         layout(cells);
         card.setAccessibleText(tr("keyhint.accessible", shown, spoken(keys)));
+        card.notifyAccessibleAttributeChanged(AccessibleAttribute.TEXT);
+    }
+
+    private void showRows(String heading, List<Row> rows) {
+        header.setText(heading);
+        List<Node> cells = new ArrayList<>(rows.size());
+        List<String> spoken = new ArrayList<>(rows.size());
+        for (Row row : rows) {
+            Label key = new Label(row.key());
+            key.getStyleClass().add("prefix-key-hint-key");
+            Label what = new Label(row.what());
+            what.getStyleClass().add(row.group() ? "prefix-key-hint-group" : "prefix-key-hint-title");
+            HBox cell = new HBox(key, what);
+            UiZoom.spacing(cell, 8);
+            cell.setAlignment(Pos.BASELINE_LEFT);
+            cells.add(cell);
+            spoken.add(MainMenuBar.accessibleRowText(row.key(), row.what()));
+        }
+        card.setManaged(true);
+        card.setVisible(true);
+        layout(cells);
+        card.setAccessibleText(tr("keyhint.accessible", heading, String.join("; ", spoken)));
         card.notifyAccessibleAttributeChanged(AccessibleAttribute.TEXT);
     }
 

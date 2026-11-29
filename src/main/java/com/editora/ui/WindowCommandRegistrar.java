@@ -419,6 +419,12 @@ final class WindowCommandRegistrar {
         /** Re-applies the settings to every window, as the Settings window does after one of its rows changes. */
         void settingsApplied();
 
+        /** Opens Vim mode's vimrc, writing a starting one when there is none. */
+        void editVimrc();
+
+        /** Reads Vim mode's vimrc again. */
+        void reloadVimrc();
+
         void nextBuffer();
 
         void previousBuffer();
@@ -623,6 +629,8 @@ final class WindowCommandRegistrar {
                                         host::settingsApplied)));
         host.registry()
                 .register(Command.of("vim.settings", () -> host.settingsWindow().showKeymaps(host.stage())));
+        host.registry().register(Command.of("vim.editVimrc", host::editVimrc));
+        host.registry().register(Command.of("vim.reloadVimrc", host::reloadVimrc));
         host.registry().register(Command.of("theme.setAppTheme", host.editorSettings()::chooseAppTheme));
         host.registry().register(Command.of("theme.setEditorTheme", host.editorSettings()::chooseEditorTheme));
         host.registry().register(Command.of("theme.reloadUserThemes", host.editorSettings()::reloadUserThemes));

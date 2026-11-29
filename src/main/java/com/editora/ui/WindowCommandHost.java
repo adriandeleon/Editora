@@ -78,6 +78,16 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public void editVimrc() {
+        mc.vim.editVimrc();
+    }
+
+    @Override
+    public void reloadVimrc() {
+        mc.vim.reloadVimrc();
+    }
+
+    @Override
     public CommandRegistry registry() {
         return mc.registry;
     }
