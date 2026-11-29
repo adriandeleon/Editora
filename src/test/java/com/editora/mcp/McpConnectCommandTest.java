@@ -101,7 +101,12 @@ class McpConnectCommandTest {
                 cmd.toString());
         int mcp = cmd.indexOf("mcp");
         org.junit.jupiter.api.Assertions.assertTrue(mcp > 0, cmd.toString());
+        // The relay is given the folder as an absolute path: on Windows, /tmp/not-default is D:\tmp\not-default.
+        String dir = java.nio.file.Path.of("/tmp/not-default")
+                .toAbsolutePath()
+                .normalize()
+                .toString();
         org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of("--config-dir", "/tmp/not-default"), cmd.subList(mcp + 1, cmd.size()));
+                java.util.List.of("--config-dir", dir), cmd.subList(mcp + 1, cmd.size()));
     }
 }
