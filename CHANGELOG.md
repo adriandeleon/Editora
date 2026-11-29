@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the five types of `com.editora.plugin` a plugin uses, needing only JavaFX beside them. `PluginApi.VERSION` is the
   API's level; a plugin names the one it needs as `apiVersion` in `plugin.json`, and an older Editora lists it with
   "needs plugin API N" instead of failing at the first missing method.
+- **Review files in dependency order, generated files tucked away.** A review of several files lists, within the
+  source and the tests, a file another file uses before the file that uses it; lock files and built output are
+  hidden behind **Show N generated files**.
 - **Claude Code's IDE connection, filled in.** Claude Code is told what you select as you select it; a file it
   creates shows as a new file in the Proposed tab; answering in Claude Code closes that tab; diagnostics carry
   their ranges; and each window's terminals connect `claude` to that window.
