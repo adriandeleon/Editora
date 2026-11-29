@@ -96,6 +96,9 @@ public record RemoteEnv(
     static final int MAX_TOTAL = 64 * 1024;
 
     private static final String BEGIN = "__EDITORA_ENV_BEGIN__";
+    /** The shell's {@code printf}, one argument per line: its {@code %s} is for the remote shell, not Java. */
+    private static final String SHELL_PRINTF_LINES = "printf '%s\\n' ";
+
     private static final String END = "__EDITORA_ENV_END__";
     private static final List<String> LOCALE_VARIABLES = List.of("LANG", "LC_ALL", "LC_CTYPE");
 
@@ -105,7 +108,7 @@ public record RemoteEnv(
      * read; the markers fence the values off from whatever those files print.
      */
     public static String probeCommandLine() {
-        StringBuilder printf = new StringBuilder("printf '%s\\n' ").append(BEGIN);
+        StringBuilder printf = new StringBuilder(SHELL_PRINTF_LINES).append(BEGIN);
         printf.append(" \"$PATH\" \"$HOME\" \"$(uname -s)\"");
         LOCALE_VARIABLES.forEach(name -> printf.append(" \"$").append(name).append('"'));
         printf.append(' ').append(END);

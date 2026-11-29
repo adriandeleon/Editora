@@ -438,8 +438,8 @@ public final class PythonInterpreters {
     }
 
     /** Drops the Microsoft Store App Execution Alias ({@code …\WindowsApps\python.exe}). */
-    public static Optional<String> real(@Nullable Optional<String> found) {
-        if (found == null || found.isEmpty()) {
+    public static Optional<String> real(Optional<String> found) {
+        if (found.isEmpty()) {
             return Optional.empty();
         }
         String lower = found.get().replace('/', '\\').toLowerCase(Locale.ROOT);

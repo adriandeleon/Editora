@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -207,7 +208,7 @@ public class NotesPanel extends VBox implements ToolWindowContent {
     public void refresh() {
         String filter = filterField.getText() == null
                 ? ""
-                : filterField.getText().strip().toLowerCase();
+                : filterField.getText().strip().toLowerCase(Locale.ROOT);
         Scope scope = source.get();
         Map<String, Map<String, List<PersonalNote>>> byProject = scope.byProject();
         if (filter.isEmpty()) {
@@ -331,10 +332,15 @@ public class NotesPanel extends VBox implements ToolWindowContent {
         return false;
     }
 
-    private static boolean matches(String fileKey, PersonalNote note, String filter) {
-        return fileKey.toLowerCase().contains(filter)
-                || note.body().toLowerCase().contains(filter)
-                || note.tags().stream().anyMatch(t -> t.toLowerCase().contains(filter));
+    /**
+     * Whether {@code note} (in {@code fileKey}) matches {@code filter}, already lower-cased with {@link Locale#ROOT}.
+     * Both sides fold the same way whatever the user's locale: in Turkish, the default {@code "INDEX"} lower-cases
+     * to a dotless {@code "ındex"}, which a typed {@code "index"} never matched.
+     */
+    static boolean matches(String fileKey, PersonalNote note, String filter) {
+        return fileKey.toLowerCase(Locale.ROOT).contains(filter)
+                || note.body().toLowerCase(Locale.ROOT).contains(filter)
+                || note.tags().stream().anyMatch(t -> t.toLowerCase(Locale.ROOT).contains(filter));
     }
 
     private void activateSelected() {

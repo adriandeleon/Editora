@@ -3852,7 +3852,10 @@ final class LspCoordinator {
                 // that folder imported: its earlier failure no longer stands
                 String key = importKey(serverId, root);
                 lspManager.forgetServerError(serverId, root); // an error before it was no import failure (CM1)
-                boolean was = importFailed.remove(key) | importWarned.remove(key) | warnedAtReady.remove(key);
+                boolean failed = importFailed.remove(key); // all three are cleared: no short circuit
+                boolean warned = importWarned.remove(key);
+                boolean warnedReady = warnedAtReady.remove(key);
+                boolean was = failed || warned || warnedReady;
                 if ((was && saidReady.contains(source)) || reloadOwed.remove(source)) {
                     // a fixed build file re-imported cleanly: say so, or "Updating…" was the last word (CF4)
                     host.setStatus(tr("status.lsp.ready", statusServerName(serverId, root)));

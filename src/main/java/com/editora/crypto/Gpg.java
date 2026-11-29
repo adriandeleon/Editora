@@ -275,8 +275,11 @@ public final class Gpg {
         if (data != null) {
             System.arraycopy(data, 0, out, n + 1, data.length);
         }
-        if (encoded.hasArray()) {
-            Arrays.fill(encoded.array(), (byte) 0);
+        if (!encoded.isReadOnly()) { // wipe the encoded passphrase, the whole buffer, heap or direct
+            encoded.clear();
+            while (encoded.hasRemaining()) {
+                encoded.put((byte) 0);
+            }
         }
         return out;
     }

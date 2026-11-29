@@ -3706,7 +3706,7 @@ final class FileWorkflowCoordinator {
             host.editorConfigSaved(); // its rules reach the files already open, in every window
         }
         host.editorSettings().spell().fileSaved(request.target()); // dictionary.txt edited by hand applies now
-        ProjectPanel.noteLocalWrite(host.projectPanel(), request.target()); // ours: not an external change
+        ProjectPanel.noteLocalWriteIfAny(host.projectPanel(), request.target()); // ours: not an external change
         host.fileSaved(request.target());
         if (!request.buffer().isDisposed()) {
             host.htmlPreview().onBufferSaved(request.buffer()); // a saved file of a previewed site reloads it

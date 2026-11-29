@@ -125,7 +125,7 @@ public final class ReviewFileGroups {
         for (int i = 0; i < paths.size(); i++) {
             idx.add(i);
         }
-        idx.sort(Comparator.comparing(i -> classify(paths.get(i)).ordinal())); // List.sort is stable
+        idx.sort(Comparator.comparingInt(i -> classify(paths.get(i)).ordinal())); // List.sort is stable
         return idx;
     }
 

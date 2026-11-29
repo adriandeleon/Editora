@@ -405,7 +405,6 @@ final class InstantiatedType {
                 || (!own.isEmpty()
                         && detail.startsWith(own + ".")
                         && Character.isUpperCase(detail.charAt(own.length() + 1))) // a type of its package
-                || (!outer.isEmpty() && (outer.startsWith(detail) || detail.endsWith("." + outer)))
                 || Pattern.compile("(?m)^\\s*import\\s+(static\\s+)?" + Pattern.quote(detail) + "\\.")
                         .matcher(code)
                         .find();

@@ -68,7 +68,7 @@ public final class TextCodecs {
         try {
             return URLDecoder.decode(text, StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("a % escape is incomplete or not hexadecimal", e);
+            throw new IllegalArgumentException("a percent escape is incomplete or not hexadecimal", e);
         }
     }
 

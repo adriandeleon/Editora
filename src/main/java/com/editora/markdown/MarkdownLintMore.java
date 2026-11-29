@@ -1233,7 +1233,9 @@ final class MarkdownLintMore {
             runs.add(new int[] {p, q - p});
             p = q;
         }
-        for (int i = 0; i + 1 < runs.size(); i++) {
+        int next;
+        for (int i = 0; i + 1 < runs.size(); i = next) {
+            next = i + 1;
             int[] open = runs.get(i);
             int[] close = runs.get(i + 1);
             char c = line.charAt(open[0]);
@@ -1285,7 +1287,7 @@ final class MarkdownLintMore {
                 fix.add(Edit.on(lineIndex, innerEnd - trail, innerEnd, ""));
             }
             run.emit.add(lineIndex + 1, open[0] + 1, afterAt - open[0], "MD037", "MD037", fix.toArray(Edit[]::new));
-            i++; // the closing run is spent
+            next = i + 2; // the closing run is spent
         }
     }
 

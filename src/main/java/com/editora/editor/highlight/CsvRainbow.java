@@ -2,6 +2,7 @@ package com.editora.editor.highlight;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
 
 import org.fxmisc.richtext.model.StyleSpan;
@@ -152,6 +153,26 @@ public final class CsvRainbow {
         return out;
     }
 
+    /**
+     * Whether two span styles hold the same classes in the same order. {@link Collection#equals} is not defined for
+     * a plain collection (a list never equals a set), so this compares element by element, as a list would.
+     */
+    private static boolean sameStyle(Collection<String> a, Collection<String> b) {
+        if (a == b) {
+            return true;
+        }
+        if (a.size() != b.size()) {
+            return false;
+        }
+        Iterator<String> other = b.iterator();
+        for (String style : a) {
+            if (!style.equals(other.next())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** How many characters from the start (or the end) have equal styles in both, at most {@code limit}. */
     private static int commonRun(
             List<StyleSpan<Collection<String>>> a, List<StyleSpan<Collection<String>>> b, int limit, boolean fromEnd) {
@@ -183,7 +204,7 @@ public final class CsvRainbow {
             }
             Collection<String> sa = a.get(fromEnd ? a.size() - 1 - i : i).getStyle();
             Collection<String> sb = b.get(fromEnd ? b.size() - 1 - j : j).getStyle();
-            if (!sa.equals(sb)) {
+            if (!sameStyle(sa, sb)) {
                 return pos;
             }
             int step = Math.min(Math.min(leftA, leftB), limit - pos);

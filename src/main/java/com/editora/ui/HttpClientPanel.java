@@ -260,6 +260,13 @@ public final class HttpClientPanel extends VBox {
      */
     private volatile long bodyGeneration;
 
+    /** Bumps {@link #bodyGeneration}; FX thread only, the single writer, so the read-then-write cannot race. */
+    private long nextBodyGeneration() {
+        long next = bodyGeneration + 1;
+        bodyGeneration = next;
+        return next;
+    }
+
     /** Completes once the most recent body render has been applied or dropped. Test seam. */
     private CompletableFuture<Void> bodyRender = CompletableFuture.completedFuture(null);
 
@@ -1272,7 +1279,7 @@ public final class HttpClientPanel extends VBox {
     }
 
     private void clearView() {
-        bodyGeneration++; // a body still being formatted must not reappear
+        nextBodyGeneration(); // a body still being formatted must not reappear
         shown = null;
         headersStatus.setText("");
         headersTable.getItems().clear();
@@ -1296,7 +1303,7 @@ public final class HttpClientPanel extends VBox {
      */
     private void render(HttpHistoryEntry entry, String request) {
         HttpResult r = entry.result();
-        long generation = ++bodyGeneration;
+        long generation = nextBodyGeneration();
         CompletableFuture<Void> done = new CompletableFuture<>();
         bodyRender = done;
         bodyArea.replaceText(""); // never leave the previous response under the new status + headers

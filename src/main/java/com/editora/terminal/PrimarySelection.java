@@ -49,8 +49,21 @@ final class PrimarySelection {
         return thread;
     });
 
-    /** Resolved once, on the worker. Empty means "looked, and there is nothing". */
-    private static volatile @Nullable Optional<Tools> tools;
+    /** Resolved once, on first use (the worker), by class initialisation. Empty means "looked, and there is nothing". */
+    private static final class Resolved {
+        static final Optional<Tools> TOOLS = resolve();
+
+        /** Never throws: a failed lookup inside a class initialiser would fail every later use with an Error. */
+        private static Optional<Tools> resolve() {
+            try {
+                return LINUX ? Optional.ofNullable(choose(System.getenv(), PrimarySelection::find)) : Optional.empty();
+            } catch (RuntimeException e) {
+                return Optional.empty();
+            }
+        }
+
+        private Resolved() {}
+    }
 
     /** The text waiting to be written, so a burst of selections is one write of the last of them. */
     private static final AtomicReference<@Nullable String> pending = new AtomicReference<>();
@@ -99,16 +112,7 @@ final class PrimarySelection {
     }
 
     private static Optional<Tools> tools() {
-        Optional<Tools> found = tools;
-        if (found != null) return found;
-        synchronized (PrimarySelection.class) {
-            found = tools;
-            if (found == null) {
-                found = LINUX ? Optional.ofNullable(choose(System.getenv(), PrimarySelection::find)) : Optional.empty();
-                tools = found;
-            }
-            return found;
-        }
+        return Resolved.TOOLS;
     }
 
     /** Sets PRIMARY to {@code text}, later and off the FX thread. Does nothing where there is none. */

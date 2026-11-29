@@ -96,7 +96,7 @@ final class LibrarySources {
                             reload(buffer);
                             return;
                         }
-                        var wait = new PauseTransition(Duration.millis(downloadable ? DOWNLOAD_WAIT_MS : 1));
+                        var wait = new PauseTransition(Duration.millis((double) (downloadable ? DOWNLOAD_WAIT_MS : 1)));
                         wait.setOnFinished(e -> {
                             waiting.remove(buffer);
                             resolve(buffer, again -> {

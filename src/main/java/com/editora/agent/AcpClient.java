@@ -408,7 +408,8 @@ public final class AcpClient {
     }
 
     private void failPending(Exception cause) {
-        for (Long id : pending.keySet()) {
+        // A snapshot: a request sent meanwhile is not this failure's; remove() still decides who completes each one.
+        for (Long id : List.copyOf(pending.keySet())) {
             CompletableFuture<JsonNode> f = pending.remove(id);
             if (f != null) {
                 f.completeExceptionally(cause);

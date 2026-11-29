@@ -115,6 +115,7 @@ final class RecentFileRow extends Region {
     /** Sizes {@code node} to its preferred height and centres it vertically in the row. */
     private static void place(Node node, double x, double top, double width, double contentHeight) {
         double height = Math.min(node.prefHeight(width), contentHeight);
-        node.resizeRelocate(Math.round(x), Math.round(top + (contentHeight - height) / 2), width, height);
+        node.resizeRelocate(
+                (double) Math.round(x), (double) Math.round(top + (contentHeight - height) / 2), width, height);
     }
 }

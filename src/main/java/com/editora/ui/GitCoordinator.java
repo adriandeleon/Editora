@@ -643,7 +643,7 @@ final class GitCoordinator {
         }
         if (delay > 0 && externalRefresh != null) {
             // Heard after this window's own command finished, but inside its echo: once the echo is over.
-            externalRefresh.setDuration(Duration.millis(Math.max(1, delay / 1_000_000L)));
+            externalRefresh.setDuration(Duration.millis((double) Math.max(1, delay / 1_000_000L)));
             externalRefresh.playFromStart();
             return;
         }
@@ -723,7 +723,7 @@ final class GitCoordinator {
             trailingRefresh.setOnFinished(e -> refresh());
         }
         if (trailingRefresh.getStatus() != Animation.Status.RUNNING) {
-            trailingRefresh.setDuration(Duration.millis(Math.max(1, delay / 1_000_000L)));
+            trailingRefresh.setDuration(Duration.millis((double) Math.max(1, delay / 1_000_000L)));
             trailingRefresh.playFromStart();
         }
     }

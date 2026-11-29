@@ -64,7 +64,8 @@ public final class PacedDrain {
 
     private void run() {
         lastDrainNanos = System.nanoTime();
-        drains++;
+        int ran = drains + 1; // FX thread only: the single writer, so the read-then-write cannot race
+        drains = ran;
         scheduled.set(false); // before draining: an item added from here on asks for a drain of its own
         drain.run();
     }

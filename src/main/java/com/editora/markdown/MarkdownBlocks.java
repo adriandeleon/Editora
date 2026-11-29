@@ -510,7 +510,7 @@ public final class MarkdownBlocks {
                 quoteDepth = depth;
             }
             while (!listColumns.isEmpty() && indent < listColumns.get(listColumns.size() - 1)) {
-                listColumns.remove(listColumns.size() - 1);
+                listColumns.removeLast();
             }
             int base = listColumns.isEmpty() ? 0 : listColumns.get(listColumns.size() - 1);
             contentStart[i] = offsetAtColumn(line, pos, base);

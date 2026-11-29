@@ -830,7 +830,7 @@ public final class Minimap extends Region {
         if (wait <= 0) {
             renderContent();
         } else if (pacedRender.getStatus() != Animation.Status.RUNNING) {
-            pacedRender.setDuration(javafx.util.Duration.millis(wait));
+            pacedRender.setDuration(javafx.util.Duration.millis((double) wait));
             pacedRender.playFromStart();
         }
     }

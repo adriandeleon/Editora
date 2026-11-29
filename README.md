@@ -221,8 +221,9 @@ November 2026) are co-authored by Claude. The instructions it works under are in
 [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md), and the [architecture docs](docs/README.md) it keeps up to date.
 What keeps the code honest is enforced by the build, not promised:
 
-- **Null safety is a build error.** Every package is checked by NullAway in JSpecify mode, with no suppressions in
-  the main code.
+- **Null safety and likely bugs are build errors.** Every package is checked by NullAway in JSpecify mode, with no
+  suppressions in the main code, and by Error Prone's error-level checks plus 20 of its bug-class warnings
+  (non-atomic volatile updates, locale-dependent case folding, a collection changed while iterated, …).
 - **Architecture rules are tests.** 36 guard test classes fail the build when, for example, the editor package
   depends on the UI, a source file passes the size cap, a test sleeps instead of waiting for what it waits on, or a
   message is missing from one of the six languages.

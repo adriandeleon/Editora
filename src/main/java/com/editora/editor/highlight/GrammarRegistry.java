@@ -219,6 +219,8 @@ public final class GrammarRegistry {
      * Loads every bundled grammar once, on a thread of its own, so that a later caller on the FX thread finds the
      * grammar it asks for loaded (PERF-01, Pauta 6.2.0). Called once after the first window; later calls do nothing.
      */
+    // A hint only, kept on purpose: warming must not take CPU from the first window's own work.
+    @SuppressWarnings("ThreadPriorityCheck")
     public static void warmAllLater() {
         if (!WARMED.compareAndSet(false, true)) {
             return;
