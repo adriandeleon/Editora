@@ -2366,6 +2366,24 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     /** The thread shown in the dropdown, or -1. */
+    /** The listed frame selected, by its place in the stack (0: the top); 0 when none is. */
+    int selectedFrameIndex() {
+        DapModels.StackFrameInfo f = stack.getSelectionModel().getSelectedItem();
+        int index = f == null ? -1 : allFrames.indexOf(f);
+        return Math.max(0, index);
+    }
+
+    /**
+     * The adapter said the values shown went stale ({@code invalidated}: a Set Value with side effects, a goroutine
+     * relabelled): the selected frame's variables are asked for again, the tree's expansion kept as at a step.
+     */
+    void valuesInvalidated() {
+        DapModels.StackFrameInfo f = stack.getSelectionModel().getSelectedItem();
+        if (f != null && viewing == null && lastState == DapManager.State.SUSPENDED && !StackFolding.isPlaceholder(f)) {
+            reportFrame(f);
+        }
+    }
+
     int selectedThreadId() {
         DapModels.ThreadInfo t = threads.getValue();
         return t == null ? -1 : t.id();

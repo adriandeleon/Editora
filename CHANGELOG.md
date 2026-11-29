@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The debugger follows the adapter's progress and refreshes.** When the debug adapter says the values shown went
+  stale (its `invalidated` event, which js-debug, debugpy, Delve and CodeLLDB send after a change of their own),
+  the Call Stack, Threads and Variables are asked for again. Its long operations (loading symbols, building,
+  attaching) show on the status line with the loading bar while they last.
 - **Vim mode moves through tool windows.** In a tool window's list, tree or table (Project, Structure, Bookmarks,
   Problems, the Git log…), `j`/`k` move a row (with a count), `h`/`l` collapse and expand a tree, `gg`/`G`/`5G` go to a
   row, `Ctrl-D`/`Ctrl-U` move a page, `o` opens and `/` goes to the filter field. Each key does what the matching

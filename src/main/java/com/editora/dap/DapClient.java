@@ -214,6 +214,25 @@ public final class DapClient implements IDebugProtocolClient {
         /** A thread of the program started or ended (the adapter's {@code thread} event). */
         default void onThreadsChanged() {}
 
+        /**
+         * What the client shows of the stopped program is out of date (the adapter's {@code invalidated} event):
+         * {@code areas} of {@code all}, {@code stacks}, {@code threads}, {@code variables} (empty: all of them), for
+         * thread {@code threadId} (null: any).
+         */
+        default void onInvalidated(java.util.Set<String> areas, @Nullable Integer threadId) {}
+
+        /**
+         * A long operation of the adapter's own (loading symbols, building, attaching): {@code progressStart},
+         * {@code progressUpdate} and {@code progressEnd} by {@code id}. {@code title} is the start's (null after it),
+         * {@code percent} null when not said, {@code ended} for the end.
+         */
+        default void onProgress(
+                String id,
+                @Nullable String title,
+                @Nullable String message,
+                @Nullable Integer percent,
+                boolean ended) {}
+
         /** The process id of the program the adapter launched (java-debug's {@code processid} event). */
         default void onProcessId(long pid) {}
 
@@ -986,6 +1005,9 @@ public final class DapClient implements IDebugProtocolClient {
         a.setSupportsVariablePaging(true);
         // Lets it give a value's address (memoryReference), which the Memory view reads from.
         a.setSupportsMemoryReferences(true);
+        // Lets it say its long operations (progressStart/Update/End) and that a view went stale (invalidated).
+        a.setSupportsProgressReporting(true);
+        a.setSupportsInvalidatedEvent(true);
         return a;
     }
 
@@ -1410,6 +1432,50 @@ public final class DapClient implements IDebugProtocolClient {
         return timed(s.source(a)).thenApply(r -> r == null || r.getContent() == null ? "" : r.getContent());
     }
 
+    /** What the client shows is out of date: the view of those areas is asked for again (DAP 1.51). */
+    @Override
+    public void invalidated(org.eclipse.lsp4j.debug.InvalidatedEventArguments args) {
+        if (disposed || args == null) {
+            return;
+        }
+        host.onInvalidated(invalidatedAreas(args.getAreas()), args.getThreadId());
+    }
+
+    /** The areas an {@code invalidated} event names; none named is all of them. Pure. */
+    static java.util.Set<String> invalidatedAreas(String @Nullable [] areas) {
+        if (areas == null || areas.length == 0) {
+            return java.util.Set.of("all");
+        }
+        java.util.Set<String> out = new java.util.LinkedHashSet<>(List.of(areas));
+        return java.util.Set.copyOf(out);
+    }
+
+    @Override
+    public void progressStart(org.eclipse.lsp4j.debug.ProgressStartEventArguments args) {
+        if (!disposed && args != null && args.getProgressId() != null) {
+            host.onProgress(
+                    args.getProgressId(), args.getTitle(), args.getMessage(), percent(args.getPercentage()), false);
+        }
+    }
+
+    @Override
+    public void progressUpdate(org.eclipse.lsp4j.debug.ProgressUpdateEventArguments args) {
+        if (!disposed && args != null && args.getProgressId() != null) {
+            host.onProgress(args.getProgressId(), null, args.getMessage(), percent(args.getPercentage()), false);
+        }
+    }
+
+    @Override
+    public void progressEnd(org.eclipse.lsp4j.debug.ProgressEndEventArguments args) {
+        if (!disposed && args != null && args.getProgressId() != null) {
+            host.onProgress(args.getProgressId(), null, args.getMessage(), null, true);
+        }
+    }
+
+    private static @Nullable Integer percent(@Nullable Double p) {
+        return p == null ? null : (int) Math.max(0, Math.min(100, Math.round(p)));
+    }
+
     /** A thread started or exited: the Threads view lists them again. */
     @Override
     public void thread(ThreadEventArguments args) {
@@ -1741,6 +1807,21 @@ public final class DapClient implements IDebugProtocolClient {
             @Override
             public void onThreadsChanged() {
                 host.onThreadsChanged();
+            }
+
+            @Override
+            public void onInvalidated(java.util.Set<String> areas, @Nullable Integer threadId) {
+                host.onInvalidated(areas, threadId);
+            }
+
+            @Override
+            public void onProgress(
+                    String id,
+                    @Nullable String title,
+                    @Nullable String message,
+                    @Nullable Integer percent,
+                    boolean ended) {
+                host.onProgress(id, title, message, percent, ended);
             }
         };
     }
