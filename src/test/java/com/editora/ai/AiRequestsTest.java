@@ -96,4 +96,23 @@ class AiRequestsTest {
         assertTrue(out.endsWith("…(truncated)"));
         assertEquals("small", AiRequests.truncate("small"));
     }
+
+    @Test
+    void reviewWalkthroughSystemAsksForTheThreeSectionsInMarkdown() {
+        String system = AiRequests.reviewWalkthroughSystem();
+        assertTrue(system.contains("what the change does"), system);
+        assertTrue(system.contains("most likely to be wrong"), system);
+        assertTrue(system.contains("order to read the files"), system);
+        assertTrue(system.contains("Markdown"), system);
+    }
+
+    @Test
+    void reviewWalkthroughUserSendsThePromptWholeUpToTheInputCap() {
+        String prompt = "Walk me through this.\n\n```diff\n-a\n+b\n```\n";
+        assertEquals(prompt, AiRequests.reviewWalkthroughUser(prompt));
+        String huge = "x".repeat(AiRequests.MAX_INPUT_CHARS + 10);
+        String out = AiRequests.reviewWalkthroughUser(huge);
+        assertTrue(out.endsWith("…(truncated)"), out.substring(out.length() - 20));
+        assertTrue(out.length() < huge.length() + 20);
+    }
 }
