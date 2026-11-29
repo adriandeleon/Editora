@@ -214,20 +214,25 @@ final class JsFormatCoordinator {
             return;
         }
         String saved = buffer.getContent();
+        SaveActionRun run = new SaveActionRun(buffer); // typing meanwhile is the user's: never folded or saved
+        Consumer<Boolean> formatted = applied -> {
+            run.stepDone(applied);
+            saveIfChanged(buffer, saved, run);
+        };
         Runnable formatThenSave = () -> {
             if (!format || buffer.isDisposed()) {
-                saveIfChanged(buffer, saved);
+                saveIfChanged(buffer, saved, run);
                 return;
             }
             if (!mayUseTool(buffer)) {
-                serverFormat(buffer, () -> saveIfChanged(buffer, saved));
+                serverFormat(buffer, formatted);
                 return;
             }
             format(buffer, null, true, outcome -> {
                 if (outcome == Outcome.SERVER) {
-                    serverFormat(buffer, () -> saveIfChanged(buffer, saved));
+                    serverFormat(buffer, formatted);
                 } else {
-                    saveIfChanged(buffer, saved);
+                    formatted.accept(outcome == Outcome.FORMATTED);
                 }
             });
         };
@@ -236,7 +241,10 @@ final class JsFormatCoordinator {
                 formatThenSave.run();
                 return;
             }
-            eslint.fixAll(buffer, changed -> formatThenSave.run());
+            eslint.fixAll(buffer, changed -> {
+                run.stepDone(changed);
+                formatThenSave.run();
+            });
         };
         if (!organize || served == null) {
             fixThenRest.run();
@@ -245,33 +253,48 @@ final class JsFormatCoordinator {
         var area = buffer.getArea();
         int last = Math.max(0, area.getParagraphs().size() - 1);
         LspCoordinator.syncText(lspManager, buffer, served);
-        lspManager.organizeImportsAny(served, last, area.getParagraph(last).length(), outcome -> fixThenRest.run());
+        lspManager.organizeImportsAny(served, last, area.getParagraph(last).length(), outcome -> {
+            run.stepDone(outcome == LspManager.OrganizeOutcome.ORGANIZED);
+            fixThenRest.run();
+        });
     }
 
     private boolean serverOn(Path served) {
         return ops.lspFeatureEnabled() && lspManager.isManaged(served);
     }
 
-    /** The TypeScript server's whole-file format, then {@code then}; skipped when no server formats the file. */
-    private void serverFormat(EditorBuffer buffer, Runnable then) {
+    /**
+     * The TypeScript server's whole-file format, then {@code then} with whether it applied edits; skipped when no
+     * server formats the file.
+     */
+    private void serverFormat(EditorBuffer buffer, Consumer<Boolean> then) {
         Path served = lsp.lspPath(buffer);
         if (served == null || !serverOn(served) || !lspManager.supportsFormatting(served)) {
-            then.run();
+            then.accept(false);
             return;
         }
         String before = buffer.getContent();
         LspCoordinator.syncText(lspManager, buffer, served); // the formatter sees what the fixes left
         lspManager.formatDocument(served, lsp.formatRequestIndent(buffer), edits -> {
-            if (!edits.isEmpty() && !buffer.isDisposed() && buffer.getContent().equals(before)) {
+            boolean applied = !edits.isEmpty()
+                    && !buffer.isDisposed()
+                    && buffer.getContent().equals(before);
+            if (applied) {
                 buffer.applyLspEdits(edits);
             }
-            then.run();
+            then.accept(applied);
         });
     }
 
-    /** Saves {@code buffer} again when the actions changed what was saved, and nothing else did. */
-    private void saveIfChanged(EditorBuffer buffer, String saved) {
-        if (buffer.isDisposed() || buffer.getContent().equals(saved) || !buffer.isDirty()) {
+    /**
+     * Saves {@code buffer} again when the actions changed what was saved, and nothing else did. When the user typed
+     * meanwhile the history and the file are left as they are: what they typed is theirs to save.
+     */
+    private void saveIfChanged(EditorBuffer buffer, String saved, SaveActionRun run) {
+        if (buffer.isDisposed()
+                || !run.onlyActionsEdited()
+                || buffer.getContent().equals(saved)
+                || !buffer.isDirty()) {
             return;
         }
         SaveActionUndo.foldIntoOneUndo(buffer, saved);

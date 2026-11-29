@@ -54,7 +54,9 @@ public final class CommentContinuation {
             }
             return new Indenter.EnterEdit(body, body.length());
         }
-        if (BODY.matcher(before).matches() && !after.strip().startsWith("*/")) {
+        if (BODY.matcher(before).matches()
+                && !after.strip().startsWith("*/")
+                && insideBlockComment(text, caret - before.length())) {
             String insert = "\n" + indent + "* ";
             return new Indenter.EnterEdit(insert, insert.length());
         }
@@ -75,6 +77,31 @@ public final class CommentContinuation {
     public static boolean closesDocOpening(String text, int caret, String before, String after) {
         return before.strip().equals("/*") && before.endsWith("/*") && after.isBlank() && !closedBelow(text, caret);
     }
+
+    /**
+     * Whether the line starting at {@code lineStart} lies in a block comment: the lines above it are {@code *} body
+     * lines back to a {@code /*} that none of them closes. A {@code * operand} line in code (Google Java Style
+     * breaks before the operator) is not, and Enter after it must not start a {@code * } line. Reads only the lines
+     * above it in {@code text}, at most {@link #MAX_BODY_LINES} of them.
+     */
+    private static boolean insideBlockComment(String text, int lineStart) {
+        int end = lineStart - 1; // the line break that ends the line above
+        for (int n = 0; n < MAX_BODY_LINES && end >= 0; n++) {
+            int start = text.lastIndexOf('\n', end - 1) + 1;
+            String line = text.substring(start, end).strip();
+            if (line.startsWith("/*")) {
+                return !line.substring(2).contains("*/");
+            }
+            if (!line.startsWith("*") || line.startsWith("*/") || line.endsWith("*/")) {
+                return false; // code, or the end of a comment
+            }
+            end = start - 1;
+        }
+        return false;
+    }
+
+    /** How many body lines {@link #insideBlockComment} climbs before it gives up. */
+    private static final int MAX_BODY_LINES = 500;
 
     /** Whether a {@code *}{@code /} follows the caret before any other comment opens. */
     private static boolean closedBelow(String text, int caret) {
