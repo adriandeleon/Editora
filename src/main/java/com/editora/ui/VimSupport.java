@@ -71,6 +71,9 @@ final class VimSupport implements ModalKeys {
 
     private final MainController mc;
     private final VimEngine engine = new VimEngine(REGISTERS, OPTIONS);
+    /** Vim's motions in this window's tool-window lists, trees and tables. */
+    private final VimToolWindows tools = new VimToolWindows();
+
     private @Nullable EditorBuffer attached;
     private @Nullable CodeArea attachedArea;
     private @Nullable Host host;
@@ -200,6 +203,12 @@ final class VimSupport implements ModalKeys {
                 connectFields();
                 return FIELDS.pressed(field, event);
             }
+            javafx.scene.control.Control list = VimToolWindows.listOf(event.getTarget());
+            if (list != null) {
+                boolean took = tools.pressed(list, keyOf(event), KeyDispatcher.chord(event), ctrlKeys());
+                refreshIndicators();
+                return took;
+            }
             return false;
         }
         String key = keyOf(event);
@@ -249,7 +258,16 @@ final class VimSupport implements ModalKeys {
         Host h = hostFor(event.getTarget());
         if (h == null) {
             javafx.scene.control.TextInputControl field = VimTextFields.fieldOf(event.getTarget());
-            return field != null && FIELDS.typed(field, event);
+            if (field != null) {
+                return FIELDS.typed(field, event);
+            }
+            javafx.scene.control.Control list = VimToolWindows.listOf(event.getTarget());
+            if (list != null) {
+                boolean took = tools.typed(list, ch);
+                refreshIndicators();
+                return took;
+            }
+            return false;
         }
         if (!engine.wantsTyping()) {
             // Insert mode: the editor types it, unless it completes an insert mapping (inoremap jk <Esc>).
@@ -562,7 +580,9 @@ final class VimSupport implements ModalKeys {
             mc.statusBar.setVim(statusText(FIELDS.engine()));
             return;
         }
-        mc.statusBar.setVim(statusText(engine));
+        String toolKeys = tools.pending();
+        mc.statusBar.setVim(
+                toolKeys.isEmpty() ? statusText(engine) : tr("vim.mode.normal") + "  " + toolKeys); // 5g in a list
         showMappingHint(); // also after a mapping's wait timed out
         CodeArea area = attachedArea;
         if (area == null) {

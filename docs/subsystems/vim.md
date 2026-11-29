@@ -127,11 +127,23 @@ options and mappings, so a field's mode never disturbs the editor's.
   filters to every other window's scene. A main window's scene is marked `DISPATCHED`, so it is never handled
   twice. With Vim mode off, the filters cost one boolean check per key.
 
-## Not done
+## Tool windows
+
+[`ui/VimToolWindows`](../../src/main/java/com/editora/ui/VimToolWindows.java), one per window, held by
+`VimSupport`, gives a list, tree or table in a main window Vim's motions. It never moves anything itself.
+
+- **Keys become keys.** `j` `k` `h` `l` `o` `Ctrl-D` `Ctrl-U` become Down, Up, Left, Right, Enter, Page Down and
+  Page Up, sent to the control (`send`). So each tool window's own handling applies: Enter opens, a tree's Right
+  expands. `gg` / `G` / `5G` select the row directly (no thousand Downs).
+- **Counts and `g`** are kept per control, and the status bar shows them.
+- **`/`** focuses the field `FilterFieldNav` registered on the list or tree (`FILTER_FIELD`).
+- **What it leaves alone.** Every other key is the tool window's. `listOf` stops at text fields and styled text
+  areas, so a console or an editor inside a tool window keeps its keys. Dialogs and popups have no dispatcher, so
+  their lists are not reached.
+
 ## Not done
 
-Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=`, `:s///c`, Vim in tool windows (lists and
-trees), normal mode with several carets, and in text fields block selections, the search highlight and file
-commands. The
-evaluation that planned v1–v3 is kept outside the repository (`docs/vim-mode-evaluation.md` in the author's
-checkout); the backlog is the list above and [TODO.md](../../TODO.md).
+Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=`, `:s///c`, normal mode with several carets, and in
+text fields block selections, the search highlight and file commands. The evaluation that planned v1–v3 is kept
+outside the repository (`docs/vim-mode-evaluation.md` in the author's checkout); the backlog is the list above and
+[TODO.md](../../TODO.md).

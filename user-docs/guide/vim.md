@@ -29,8 +29,9 @@ While it is on, the left end of the status bar shows the mode (`NORMAL`,
 character it is on. Click the mode to open Vim's settings.
 
 Vim mode works in the text of the active editor, in both halves of a split,
-and in Editora's own text fields (see [Text fields](#text-fields)). The
-terminal, tool windows and Project Map cards keep their own keys. A read-only
+in Editora's own text fields (see [Text fields](#text-fields)), and in tool
+windows' lists and trees (see [Tool windows](#tool-windows)). The terminal and
+Project Map cards keep their own keys. A read-only
 document can be moved around in but not changed.
 
 ## What it does
@@ -176,6 +177,24 @@ and `Ctrl+R` followed by a register name puts that register in. Each works
 only while the insert-mode table below gives that key to Vim. Every other key
 types, as usual.
 
+## Tool windows
+
+In a tool window's list, tree or table, such as the Project tree, Structure,
+Bookmarks, Problems or the Git log, Vim's motions move the selection:
+
+| Keys | Does |
+|------|------|
+| `j` / `k` | Down / up a row, with a count (`5j`) |
+| `h` / `l` | In a tree: collapse or go to the parent / expand or go in |
+| `gg` / `G` | The first / last row; `5G` row 5 |
+| `Ctrl+D` / `Ctrl+U` | A page down / up |
+| `o` | Open the row, as `Enter` does |
+| `/` | Go to the tool window's filter field, when it has one |
+
+Each key does what the matching arrow key or `Enter` does in that tool window,
+so its own handling still applies. Every other key is the tool window's, as
+without Vim, and `Esc` drops a half-typed count.
+
 ## Control keys
 
 Some Control keys mean one thing to Vim and another to your keymap: `Ctrl+D`
@@ -198,7 +217,7 @@ Editora's.
 - Easymotion and sneak (map a key to `<Action>(nav.aceJump)` for Editora's own
   jump), and Vimscript functions and `<expr>` mappings.
 - `=` (reindent), the `c` flag of `:s`, and command-line mappings (`cmap`).
-- Normal mode across several carets, and Vim in tool windows (lists and trees).
+- Normal mode across several carets.
 - In text fields: block selections (a field has one selection), the search
   highlight, and `:` commands that act on files.
 - Neovim's Lua plugins, which are out of scope.
