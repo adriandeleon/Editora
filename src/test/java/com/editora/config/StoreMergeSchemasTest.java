@@ -262,4 +262,16 @@ class StoreMergeSchemasTest {
                 json("{'k':{'mine':1,'theirs':2}}"),
                 merge(ConfigSchema.SETTINGS, "{'k':'text'}", "{'k':{'mine':1}}", "{'k':{'theirs':2}}"));
     }
+    /** Review 2026-11-29: a repository's threads, and a thread's comments, are told apart by id. */
+    @Test
+    void reviewThreadsAndTheirCommentsAreToldApartById() throws Exception {
+        assertEquals(
+                json("{'byRepo':{'/r':[{'id':'t1','comments':[{'id':'c1'},{'id':'mine'},{'id':'theirs'}]},"
+                        + "{'id':'t2'},{'id':'t3'}]}}"),
+                merge(
+                        ConfigSchema.REVIEWS,
+                        "{'byRepo':{'/r':[{'id':'t1','comments':[{'id':'c1'}]}]}}",
+                        "{'byRepo':{'/r':[{'id':'t1','comments':[{'id':'c1'},{'id':'mine'}]},{'id':'t2'}]}}",
+                        "{'byRepo':{'/r':[{'id':'t1','comments':[{'id':'c1'},{'id':'theirs'}]},{'id':'t3'}]}}"));
+    }
 }

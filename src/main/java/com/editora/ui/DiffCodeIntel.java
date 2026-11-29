@@ -3,7 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 
 import javafx.animation.PauseTransition;
 import javafx.util.Duration;
@@ -76,7 +76,7 @@ final class DiffCodeIntel {
         CodeArea area = pane == null ? null : pane.caretArea();
         int[] caret = pane == null ? null : pane.revisionCaret();
         String text = pane == null ? null : pane.revisionText();
-        Path document = file == null ? null : RevisionDocument.documentFor(file);
+        Path document = file == null || text == null ? null : RevisionDocument.documentFor(file, text);
         return pane == null || file == null || area == null || caret == null || text == null || document == null
                 ? null
                 : new RevisionAt(pane, file, area, document, text, caret[0], caret[1]);
@@ -105,11 +105,14 @@ final class DiffCodeIntel {
             }
             lent(
                     rev,
-                    done -> mc.lspCoordinator.popups.showHoverOfLent(
-                            rev.area(), rev.document(), rev.line(), rev.column(), done));
+                    (done, expired) -> mc.lspCoordinator.popups.showHoverOfLent(
+                            rev.area(), rev.document(), rev.line(), rev.column(), done, expired));
             return true;
         }
         EditorBuffer open = mc.openBufferFor(at.file());
+        if (open != null && staleAgainst(at, open)) {
+            return true;
+        }
         if (open != null) {
             mc.lspCoordinator.popups.showHoverIn(at.area(), open, at.line(), at.column());
         } else {
@@ -138,16 +141,23 @@ final class DiffCodeIntel {
         }
         lent(
                 rev,
-                done -> mc.lspManager.definition(
+                (done, expired) -> mc.lspManager.definition(
                         rev.document(),
                         rev.line(),
                         rev.column(),
                         targets -> {
+                            boolean late = expired.getAsBoolean();
                             done.run();
-                            goTo(rev, targets);
+                            if (!late) { // an answer after the loan ended moves no caret long after the ask
+                                goTo(rev, targets);
+                            }
                         },
                         why -> {
+                            boolean late = expired.getAsBoolean();
                             done.run();
+                            if (late) {
+                                return;
+                            }
                             mc.setError(
                                     "timeout".equals(why)
                                             ? tr("status.lsp.navigationTimedOut")
@@ -169,6 +179,9 @@ final class DiffCodeIntel {
             if (rev.pane().revealRevisionLine(t.line(), t.character())) {
                 mc.setStatus(tr("status.diff.inRevision", t.line() + 1));
             }
+        } else if (file != null && RevisionDocument.is(file)) {
+            // Another diff's revision (or one the server spelled past recognition): no file to open.
+            mc.setStatus(tr("status.lsp.noDefinition"));
         } else if (file != null) {
             mc.lspCoordinator.navigation.openTarget(rev.file(), t);
         } else if (t.classFileUri() != null) {
@@ -179,10 +192,20 @@ final class DiffCodeIntel {
 
     /** Whether the server's {@code target} is the revision's {@code document} (as it spells the URI back). */
     static boolean sameDocument(Path target, Path document) {
-        return target.equals(document)
+        if (target.equals(document)
                 || target.toAbsolutePath()
                         .normalize()
-                        .equals(document.toAbsolutePath().normalize());
+                        .equals(document.toAbsolutePath().normalize())) {
+            return true;
+        }
+        // A server may spell the URI back respelled: links resolved (macOS /var → /private/var), a drive letter's case.
+        // The name carries the revision's digest, so the same revision name is the same document.
+        Path a = target.getFileName();
+        Path b = document.getFileName();
+        return a != null
+                && b != null
+                && RevisionDocument.is(target)
+                && a.toString().equalsIgnoreCase(b.toString());
     }
 
     /**
@@ -191,23 +214,30 @@ final class DiffCodeIntel {
      * leaves the document open on the server. The file is opened in a background tab first when no tab has it, which
      * starts its server; a server that is not running yet is said.
      */
-    private void lent(RevisionAt rev, Consumer<Runnable> ask) {
+    private void lent(RevisionAt rev, java.util.function.BiConsumer<Runnable, BooleanSupplier> ask) {
+        if (!mc.config.getSettings().isLspSupport()) {
+            mc.setStatus(tr("status.diff.revisionLspOff")); // no tab opened for a server that will not start
+            return;
+        }
         String language = LanguageRegistry.forFileName(String.valueOf(rev.file().getFileName()));
         if (!RevisionDocument.fits(rev.text(), language, mc.config.getSettings().getLargeFileThreshold())) {
             mc.setStatus(tr("status.diff.revisionTooLarge"));
             return;
         }
         if (mc.openBufferFor(rev.file()) != null) {
-            lendNow(rev, ask);
+            lendNow(rev, ask, false);
         } else {
-            mc.openBackgroundBufferAsync(rev.file(), b -> lendNow(rev, ask));
+            mc.openBackgroundBufferAsync(rev.file(), b -> lendNow(rev, ask, true));
         }
     }
 
-    private void lendNow(RevisionAt rev, Consumer<Runnable> ask) {
+    private void lendNow(RevisionAt rev, java.util.function.BiConsumer<Runnable, BooleanSupplier> ask, boolean opened) {
         Runnable loan = mc.lspManager.lendDocument(rev.document(), rev.text());
         if (loan == null) {
-            mc.setStatus(tr("status.diff.revisionNoServer", rev.file().getFileName()));
+            // Just opened, the file's server is only starting: say so, rather than that there is none.
+            mc.setStatus(tr(
+                    opened ? "status.diff.revisionServerStarting" : "status.diff.revisionNoServer",
+                    rev.file().getFileName()));
             return;
         }
         AtomicBoolean ended = new AtomicBoolean();
@@ -221,11 +251,46 @@ final class DiffCodeIntel {
         wait.setOnFinished(e -> end.run());
         wait.play();
         try {
-            ask.accept(end);
+            ask.accept(end, ended::get);
         } catch (RuntimeException e) {
             end.run();
             throw e;
         }
+    }
+
+    /**
+     * Whether the diff's file side no longer matches {@code open}, the file's buffer, on the caret's line (the file was
+     * edited after the diff was made, or a result is being edited in the diff): then the line would be asked of
+     * another line of the file, so the status says to refresh the diff and nothing is asked.
+     */
+    private boolean staleAgainst(At at, EditorBuffer open) {
+        String shown = at.pane().localText();
+        if (shown == null || sameLine(shown, open.getContent(), at.line())) {
+            return false;
+        }
+        mc.setStatus(tr("status.diff.outOfDate"));
+        return true;
+    }
+
+    /** Whether line {@code line} (0-based) of {@code a} and of {@code b} is the same text (both lack it: true). Pure. */
+    static boolean sameLine(String a, String b, int line) {
+        String x = lineOf(a, line);
+        String y = lineOf(b, line);
+        return x == null ? y == null : x.equals(y);
+    }
+
+    private static @Nullable String lineOf(String text, int line) {
+        int start = 0;
+        for (int i = 0; i < line; i++) {
+            int nl = text.indexOf('\n', start);
+            if (nl < 0) {
+                return null;
+            }
+            start = nl + 1;
+        }
+        int end = text.indexOf('\n', start);
+        String l = end < 0 ? text.substring(start) : text.substring(start, end);
+        return l.endsWith("\r") ? l.substring(0, l.length() - 1) : l;
     }
 
     /**
@@ -237,6 +302,10 @@ final class DiffCodeIntel {
         At at = at();
         if (at == null) {
             return onALineNotInTheFile();
+        }
+        EditorBuffer open = mc.openBufferFor(at.file());
+        if (open != null && staleAgainst(at, open)) {
+            return true;
         }
         mc.setStatus(tr("status.diff.fromFile", at.file().getFileName()));
         mc.fileWorkflows.openThen(at.file(), () -> {

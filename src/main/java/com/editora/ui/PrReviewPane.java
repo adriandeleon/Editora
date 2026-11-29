@@ -81,6 +81,9 @@ public final class PrReviewPane extends Region implements TabContent {
 
     private Supplier<String> reviewSummary = () -> "";
 
+    /** The threads GitHub no longer places on a line of the diff (outdated), each as a card to read and answer. */
+    private Supplier<List<Node>> unplacedThreads = List::of;
+
     /** Which files you marked viewed on GitHub, and your last reviewed commit; {@code NONE} until read. */
     private PrViewed.State viewed = PrViewed.State.NONE;
 
@@ -128,8 +131,14 @@ public final class PrReviewPane extends Region implements TabContent {
 
     /** Wires the inline review: its drafts (which make closing the tab ask first) and its summary line. */
     void setReviewState(IntSupplier drafts, Supplier<String> summary) {
+        setReviewState(drafts, summary, List::of);
+    }
+
+    /** As above, with the outdated threads' cards, listed under the summary (no line of a diff can show them). */
+    void setReviewState(IntSupplier drafts, Supplier<String> summary, Supplier<List<Node>> unplaced) {
         this.draftCount = drafts;
         this.reviewSummary = summary;
+        this.unplacedThreads = unplaced;
         rebuild();
     }
 
@@ -201,6 +210,23 @@ public final class PrReviewPane extends Region implements TabContent {
     }
 
     private void rebuild() {
+        // A rebuild replaces every node: the Viewed box that had the keyboard gets it back (a tick rebuilt the tab
+        // and the keyboard lost its place).
+        String focusedViewed = getScene() != null
+                        && getScene().getFocusOwner() instanceof CheckBox box
+                        && box.getUserData() instanceof String path
+                ? path
+                : null;
+        rebuildContent();
+        if (focusedViewed != null) {
+            content.lookupAll(".pr-review-viewed").stream()
+                    .filter(n -> focusedViewed.equals(n.getUserData()))
+                    .findFirst()
+                    .ifPresent(Node::requestFocus);
+        }
+    }
+
+    private void rebuildContent() {
         List<FileRow> rows = PrReviewSummary.rows(files);
         content.getChildren().setAll(header(rows));
         if (!notice.isEmpty()) {
@@ -215,6 +241,13 @@ public final class PrReviewPane extends Region implements TabContent {
             line.getStyleClass().add("pr-review-notice");
             line.setWrapText(true);
             content.getChildren().add(line);
+        }
+        List<Node> unplaced = unplacedThreads.get();
+        if (!unplaced.isEmpty()) {
+            VBox outdated = UiZoom.spacing(new VBox(caption(tr("github.review.outdatedThreads", unplaced.size()))), 6);
+            outdated.getStyleClass().add("pr-review-outdated");
+            outdated.getChildren().addAll(unplaced);
+            content.getChildren().add(outdated);
         }
         Node description = descriptionBlock();
         if (description != null) {
@@ -400,6 +433,7 @@ public final class PrReviewPane extends Region implements TabContent {
         if (mark != null && !viewed.prId().isBlank()) {
             CheckBox box = new CheckBox(tr("github.review.viewed"));
             box.getStyleClass().add("pr-review-viewed");
+            box.setUserData(r.path()); // found again after a rebuild, to keep the keyboard on it
             box.setSelected(viewed.viewed(r.path()));
             box.setAccessibleText(tr("github.review.viewedFile", r.displayPath()));
             box.setOnAction(e -> mark.accept(r.path(), box.isSelected()));

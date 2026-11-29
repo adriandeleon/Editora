@@ -18,6 +18,7 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
 import com.editora.config.ProjectReviewFile;
+import com.editora.config.ReviewAuthor;
 import com.editora.config.ReviewThread;
 import com.editora.config.Settings;
 import com.editora.config.SharedConfig;
@@ -26,6 +27,7 @@ import com.editora.diff.DiffEngine;
 import com.editora.editor.EditorBuffer;
 import com.editora.review.ReviewAnchors;
 import com.editora.review.ReviewKeys;
+import com.editora.review.ReviewThreads;
 import com.editora.testkit.Await;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.AfterAll;
@@ -666,5 +668,171 @@ class ReviewCoordinatorFxTest {
         fx(coordinator::addComment);
         assertEquals(List.of("head 2-2"), asked, "the pull request's own draft, on the head side");
         fx(() -> root.getChildren().remove(pane.node()));
+    }
+    // --- review 2026-11-29 -------------------------------------------------------------------------
+
+    /** A thread from someone else, as a teammate's pull of the project file brings it. */
+    private static List<ReviewThread> withTheirs(List<ReviewThread> threads, String body) {
+        return ReviewThreads.now()
+                .start(
+                        threads,
+                        ReviewThreads.Start.onFile("src/B.java", ReviewAnchors.capture("x\n", 0, 0)),
+                        ReviewAuthor.user(),
+                        body,
+                        null);
+    }
+
+    private void comment(ReviewCoordinator in, EditorBuffer b, int line, String body) throws Exception {
+        active = b;
+        fx(() -> b.getArea().moveTo(line, 0));
+        fx(in::addComment);
+        answer(body, tr("review.dialog.save"));
+        in.awaitWritesForTest();
+        fx(() -> {}); // what the writer hands back to the FX thread
+    }
+
+    /** Review 2026-11-29: each window kept its own copy of a project file's threads, and its next write won. */
+    @Test
+    void twoWindowsKeepingThreadsInTheProjectKeepEachOthersThreads() throws Exception {
+        settings.setReviewsInProject(true);
+        EditorBuffer b = open(TEXT);
+        comment(coordinator, b, 1, "From window one.");
+        ReviewCoordinator other = FxTestSupport.callOnFx(() -> new ReviewCoordinator(host, shared, ops));
+        EditorBuffer second = open(TEXT);
+        comment(other, second, 2, "From window two.");
+        comment(coordinator, b, 3, "Window one again.");
+        String json = Files.readString(ProjectReviewFile.file(repo));
+        assertTrue(
+                json.contains("From window one.")
+                        && json.contains("From window two.")
+                        && json.contains("Window one again."),
+                json);
+        assertEquals(List.of("💬 1 · From window two."), labelsOn(b, 2), "window one was told and shows it");
+    }
+
+    /**
+     * Review 2026-11-29: a project file changed on disk since it was read (a pull, a branch switch) was written over
+     * with the threads in memory, so the teammate's threads were gone.
+     */
+    @Test
+    void aProjectFileChangedOnDiskIsMergedWithNotWrittenOver() throws Exception {
+        settings.setReviewsInProject(true);
+        EditorBuffer b = open(TEXT);
+        comment(coordinator, b, 1, "Mine.");
+        ProjectReviewFile.write(repo, withTheirs(ProjectReviewFile.read(repo), "Theirs, pulled."));
+        comment(coordinator, b, 2, "Mine again.");
+        String json = Files.readString(ProjectReviewFile.file(repo));
+        assertTrue(json.contains("Mine.") && json.contains("Theirs, pulled.") && json.contains("Mine again."), json);
+        assertEquals(
+                3,
+                FxTestSupport.callOnFx(() -> coordinator.threadsOf(repoKey())).size(),
+                "merged into memory");
+    }
+
+    /**
+     * Review 2026-11-29: a project file that could not be read (a merge left conflict markers in it) read as no
+     * threads, and the next comment wrote that over it: every thread in the file was gone.
+     */
+    @Test
+    void anUnreadableProjectFileIsNeverWrittenOverAndGetsTheCommentsOnceItIsFixed() throws Exception {
+        settings.setReviewsInProject(true);
+        Path file = ProjectReviewFile.file(repo);
+        Files.createDirectories(file.getParent());
+        String conflict = "<<<<<<< HEAD\n{\"byRepo\":{}}\n=======\n{}\n>>>>>>> theirs\n";
+        Files.writeString(file, conflict);
+        EditorBuffer b = open(TEXT);
+        comment(coordinator, b, 1, "Kept in memory.");
+        assertEquals(conflict, Files.readString(file), "the file as it was");
+        assertTrue(
+                events.stream().anyMatch(e -> e.startsWith("status: ") && e.contains(file.toString())),
+                "said why it is not saved: " + events);
+
+        ProjectReviewFile.write(repo, withTheirs(List.of(), "Resolved by hand."));
+        fx(() -> coordinator.restore(b)); // the file is read again when one of its files opens
+        coordinator.awaitWritesForTest();
+        fx(() -> {});
+        String json = Files.readString(file);
+        assertTrue(json.contains("Resolved by hand.") && json.contains("Kept in memory."), json);
+    }
+
+    /**
+     * Review 2026-11-29: Save As left the buffer on its old file's threads, so the copy showed them and its next save
+     * moved them to where the copy's text has them.
+     */
+    @Test
+    void saveAsLeavesTheOriginalsThreadsWithTheOriginal() throws Exception {
+        EditorBuffer b = open(TEXT);
+        comment(coordinator, b, 2, "On A.");
+        Path copy = repo.resolve("src/Copy.java");
+        Files.writeString(copy, TEXT);
+        fx(() -> {
+            b.setPath(copy);
+            coordinator.bufferPathChanged(b);
+        });
+        assertEquals(List.of(), labelsOn(b, 2), "the copy has no threads of its own");
+        fx(() -> b.getArea().insertText(0, "// the copy\n"));
+        fx(() -> coordinator.saved(b));
+        assertEquals("src/A.java", stored().get(0).path());
+        assertEquals(2, stored().get(0).anchor().line(), "the original's thread did not move with the copy's text");
+    }
+
+    /** Review 2026-11-29: a file renamed in the Project tree kept its threads under the old path, out of sight. */
+    @Test
+    void aRenamedFilesThreadsFollowIt() throws Exception {
+        EditorBuffer b = open(TEXT);
+        comment(coordinator, b, 2, "Follows the file.");
+        Path old = repo.resolve("src/A.java");
+        Path renamed = repo.resolve("src/Renamed.java");
+        Files.move(old, renamed);
+        fx(() -> {
+            b.setPath(renamed);
+            coordinator.pathRenamed(old, renamed);
+        });
+        fx(() -> {});
+        assertEquals("src/Renamed.java", stored().get(0).path());
+        assertEquals(List.of("💬 1 · Follows the file."), labelsOn(b, 2), "the renamed file shows it");
+    }
+
+    /**
+     * Review 2026-11-29: while narrowed, the area's paragraphs are the region's lines but the text a thread is
+     * anchored in is the whole file's, so a comment went on the file's first lines and a suggestion replaced them.
+     */
+    @Test
+    void whileNarrowedACommentIsOnTheCaretsLineAndASuggestionEditsIt() throws Exception {
+        EditorBuffer b = open(TEXT);
+        fx(() -> {
+            var a = b.getArea();
+            assertTrue(b.narrowTo(a.getAbsolutePosition(2, 0), a.getAbsolutePosition(3, a.getParagraphLength(3))));
+        });
+        fx(() -> b.getArea().moveTo(0, 0)); // the region's first line: the file's line 2
+        fx(coordinator::suggestChange);
+        assertEquals("```suggestion\n    int b = 2;\n```", dialogText(), "the caret's line, not the file's first");
+        answer("```suggestion\n    int b = 20;\n```", tr("review.dialog.save"));
+        ReviewThread t = stored().get(0);
+        assertEquals(2, t.anchor().line());
+        assertEquals(1, labelsOn(b, 0).size(), "its marker on the region's line");
+        fx(() -> coordinator.applySuggestion(
+                b, coordinator.placeOf(b), t, t.root().suggestion()));
+        fx(b::widen);
+        assertEquals(TEXT.replace("int b = 2;", "int b = 20;"), FxTestSupport.callOnFx(b::getContent));
+    }
+    /** Review 2026-11-29 (40): the project file came out owner-only (0600), the atomic writer's temp file's mode. */
+    @Test
+    void theProjectFileKeepsTheUsualPermissions() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                repo.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        settings.setReviewsInProject(true);
+        EditorBuffer b = open(TEXT);
+        comment(coordinator, b, 1, "Shared.");
+        Path file = ProjectReviewFile.file(repo);
+        assertEquals(
+                "rw-r--r--",
+                java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+        Files.setPosixFilePermissions(file, java.nio.file.attribute.PosixFilePermissions.fromString("rw-rw-r--"));
+        comment(coordinator, b, 2, "Again.");
+        assertEquals(
+                "rw-rw-r--",
+                java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file)),
+                "a mode set by hand stays");
     }
 }

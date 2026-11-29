@@ -168,11 +168,10 @@ public final class ReviewText {
                 suggestion = c.suggestion();
             }
         }
-        p.append("\nThe lines as they are now:\n```\n").append(lines).append("\n```\n");
+        // Fenced longer than any run of backticks in them: three were closed by a Markdown file's own fence.
+        p.append("\nThe lines as they are now:\n").append(AgentPromptBlocks.fence("", lines));
         if (suggestion != null) {
-            p.append("\nThe suggested replacement for those lines:\n```\n")
-                    .append(suggestion)
-                    .append("\n```\n");
+            p.append("\nThe suggested replacement for those lines:\n").append(AgentPromptBlocks.fence("", suggestion));
         }
         p.append("\nChange only what this asks for. If you have Editora's MCP tools, call resolve_review_comment with")
                 .append(" thread_id \"")

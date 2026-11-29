@@ -172,7 +172,7 @@ class DiffCodeIntelRevisionFxTest {
 
     @Test
     void hoverOnAChangedRevisionLineAsksTheServerAboutTheRevisionAndClosesItAgain() throws Exception {
-        Path document = RevisionDocument.documentFor(file);
+        Path document = RevisionDocument.documentFor(file, REVISION);
         assertNotNull(document);
         String docUri = LspTestHooks.uri(document);
         fake().hoverResponse = new Hover(new MarkupContent("markdown", "**int one()**"));
@@ -198,7 +198,7 @@ class DiffCodeIntelRevisionFxTest {
 
     @Test
     void aFailedOrUnansweredHoverStillClosesTheDocument() throws Exception {
-        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file));
+        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file, REVISION));
         fake().failEverything = true;
         diffOnRevisionLine("App.java", 3, 22);
         assertTrue(onFx(() -> fx.controller.diffIntel.hover()));
@@ -214,7 +214,7 @@ class DiffCodeIntelRevisionFxTest {
 
     @Test
     void aDefinitionInTheRevisionMovesTheDiffsCaretThere() throws Exception {
-        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file));
+        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file, REVISION));
         fake().definitionHandler =
                 p -> List.of(new Location(docUri, new Range(new Position(1, 6), new Position(1, 9))));
         DiffViewerPane pane = diffOnRevisionLine("App.java", 3, 22);
@@ -236,7 +236,7 @@ class DiffCodeIntelRevisionFxTest {
     @Test
     void aDefinitionInAnotherFileOpensIt() throws Exception {
         Path other = repo.root.resolve("Other.java");
-        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file));
+        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file, REVISION));
         fake().definitionHandler =
                 p -> List.of(new Location(LspTestHooks.uri(other), new Range(new Position(0, 6), new Position(0, 11))));
         diffOnRevisionLine("App.java", 3, 22);
@@ -273,7 +273,7 @@ class DiffCodeIntelRevisionFxTest {
 
     @Test
     void theUnifiedViewsRemovedLineIsTheRevisionsAndADefinitionLandsOnItsRow() throws Exception {
-        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file));
+        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file, REVISION));
         fake().definitionHandler =
                 p -> List.of(new Location(docUri, new Range(new Position(1, 6), new Position(1, 9))));
         DiffViewerPane pane = diffOnRevisionLine("App.java", 3, 0);
@@ -299,5 +299,47 @@ class DiffCodeIntelRevisionFxTest {
         int two = lineTwo;
         Await.until(() -> onFx(unified::getCurrentParagraph) == two, "the caret on the revision's line 2");
         Await.until(() -> count(closed(), docUri) == 1, "the revision's document closed");
+    }
+    /** Review 2026-11-29 (34): a hover answered after its loan had ended still showed, long after it was asked. */
+    @Test
+    void aHoverAnsweredAfterItsLoanEndedShowsNothing() throws Exception {
+        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file, REVISION));
+        CompletableFuture<Hover> late = new CompletableFuture<>();
+        fake().hoverFuture = late;
+        FxTestSupport.runOnFx(() -> fx.controller.diffIntel.answerWait = Duration.millis(200));
+        diffOnRevisionLine("App.java", 3, 22);
+        assertTrue(onFx(() -> fx.controller.diffIntel.hover()));
+        Await.until(() -> count(closed(), docUri) == 1, "the loan ended with no answer");
+        late.complete(new Hover(new MarkupContent("markdown", "**too late**")));
+        FxTestSupport.runOnFx(() -> {});
+        FxTestSupport.runOnFx(() -> {});
+        LspPopups popups = onFx(() -> fx.controller.lspCoordinator.popups);
+        assertNull(onFx(() -> FxTestSupport.field(popups, "hoverPopup")), "no popup for an answer that came too late");
+    }
+
+    /** Review 2026-11-29 (31): with LSP off a revision question opened a tab and said the server was not running. */
+    @Test
+    void withLanguageServersOffItSaysSoAndLendsNothing() throws Exception {
+        diffOnRevisionLine("App.java", 3, 22);
+        int before = fake().opened.size();
+        FxTestSupport.runOnFx(() -> FxTestSupport.<ConfigManager>field(fx.controller, "config")
+                .getSettings()
+                .setLspSupport(false));
+        assertTrue(onFx(() -> fx.controller.diffIntel.hover()));
+        assertEquals(tr("status.diff.revisionLspOff"), status());
+        assertEquals(before, fake().opened.size());
+    }
+
+    /**
+     * Review 2026-11-29 (30): only a Git version of the file is lent as a revision of it; compared with another file
+     * or the clipboard, the other side resolved its imports against the wrong folder.
+     */
+    @Test
+    void onlyAVersionOfTheFileIsAskedAboutAsARevision() throws Exception {
+        DiffViewerPane pane = diffOnRevisionLine("App.java", 3, 22);
+        assertNotNull(onFx(pane::revisionText), "a Git diff's other side is a version of the file");
+        FxTestSupport.runOnFx(() -> pane.setRevisionOfFile(false));
+        assertNull(onFx(pane::revisionText));
+        assertNull(onFx(() -> fx.controller.diffIntel.revisionAt()), "nothing to lend");
     }
 }

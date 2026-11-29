@@ -641,7 +641,8 @@ public enum ConfigSchema {
     NOTES(NoteStore.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::identity)),
     /** Local code-review threads, per repository. */
     // v1 → v2: + viewed, the files marked viewed in review tabs (additive; absent is none viewed).
-    REVIEWS(ReviewStore.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::identity)),
+    // v2 → v3: + prDrafts, pull request line comments drafted and not sent (additive; absent is none).
+    REVIEWS(ReviewStore.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::identity, 2, ConfigMigrations::identity)),
     // v1 → v2: + exec, what the user allowed and configured for running commands on each host (additive;
     // absent means nothing is allowed anywhere, which is what every connection meant before).
     CONNECTIONS(ConnectionStore.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::identity)),

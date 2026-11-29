@@ -16,6 +16,8 @@ import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import com.editora.config.SharedConfig;
+import com.editora.config.StoredPrDrafts;
 import com.editora.editor.UiZoom;
 import com.editora.github.GhInvocation;
 import com.editora.github.PrLineDraft;
@@ -28,8 +30,9 @@ import static com.editora.i18n.Messages.tr;
 /**
  * Line comments on a pull request, in its review tab and the file diffs opened from it: the threads already on
  * GitHub (read with {@link PrThreads}), marked in each diff's gutter and shown in a card at their line to read, reply
- * to, resolve or unresolve; and the comments the user drafts on lines of either side, kept here (in memory, with the
- * review tab) until the review is submitted, when they go with it as its line comments. Nothing reaches GitHub but
+ * to, resolve or unresolve; and the comments the user drafts on lines of either side, kept here (with the review tab,
+ * and in {@code reviews.json} against a crash) until the review is submitted, when they go with it as its line
+ * comments. Nothing reaches GitHub but
  * what the user sends: a reply, a resolve, or the review.
  */
 final class PrInlineReview {
@@ -49,6 +52,11 @@ final class PrInlineReview {
 
         /** Asks a yes/no question; true for yes. */
         boolean confirm(Confirm.Question question);
+
+        /** Where drafts are kept so a crash does not lose them; null keeps them in memory only (a test's host). */
+        default @Nullable SharedConfig shared() {
+            return null;
+        }
     }
 
     /** One pull request's inline review: where it is, what it is pinned to, its drafts and threads, its diffs. */
@@ -61,6 +69,12 @@ final class PrInlineReview {
         List<PrThreads.Thread> threads = List.of();
         /** The open file diffs, by the file's path in the pull request. */
         final Map<String, DiffViewerPane> panes = new HashMap<>();
+        /** A reply that could not be sent, by thread id: the card shows it again rather than losing it. */
+        final Map<String, String> unsentReplies = new HashMap<>();
+        /** Drafts kept from an earlier head (their lines may have moved): shown to be read or deleted, never sent. */
+        final List<PrLineDraft> earlierDrafts = new ArrayList<>();
+        /** Whether the drafts kept for this pull request were looked for (once, at the first pin). */
+        boolean restored;
 
         @Nullable
         PrReviewPane tab;
@@ -83,15 +97,82 @@ final class PrInlineReview {
         return states.computeIfAbsent(key, k -> new State(k.dir(), k.number()));
     }
 
-    /** The review tab of {@code key} closed: its drafts and threads go with it. */
+    /** The state of the review of {@code key} while its tab is open, else null. */
+    @Nullable
+    State existing(GitHubCoordinator.ReviewKey key) {
+        return states.get(key);
+    }
+
+    /**
+     * The review tab of {@code key} closed: its drafts and threads go with it, and the file diffs opened from it no
+     * longer take line comments (one written there would wait for a Submit that no tab can make).
+     */
     void closed(GitHubCoordinator.ReviewKey key) {
-        states.remove(key);
+        State gone = states.remove(key);
+        if (gone != null) {
+            // Asked before the tab closed (or there were none): what was kept for a crash goes too.
+            SharedConfig shared = host.shared();
+            if (shared != null && !gone.url.isBlank()) {
+                shared.setPrDrafts(gone.url, null);
+            }
+            gone.panes.values().forEach(p -> {
+                p.setLineHook(null);
+                p.refreshReviewMarks();
+            });
+            gone.panes.clear();
+        }
     }
 
     /** The tab shows {@code state}'s review: its summary line, and a close question while drafts wait. */
     void attachTab(State state, PrReviewPane tab) {
         state.tab = tab;
-        tab.setReviewState(state.drafts::size, () -> summary(state));
+        tab.setReviewState(state.drafts::size, () -> summary(state), () -> {
+            List<javafx.scene.Node> cards = new ArrayList<>();
+            state.earlierDrafts.forEach(d -> cards.add(earlierDraftCard(state, d)));
+            unplaced(state).forEach(t -> cards.add(unplacedCard(state, t)));
+            return cards;
+        });
+    }
+
+    /**
+     * The threads GitHub places on no line of the diff (outdated: their lines are gone from the head), which no
+     * gutter can mark: the review tab lists them, to be read, answered and resolved there. Pure.
+     */
+    static List<PrThreads.Thread> unplaced(State state) {
+        if (state.head.isBlank()) {
+            // Not pinned (the head moved while the tab loaded): GitHub's lines are the new head's and the diff shown
+            // may be the older one's, so no thread is marked on a line; they are all listed instead.
+            return state.threads;
+        }
+        return state.threads.stream().filter(t -> !t.placed()).toList();
+    }
+
+    /** A draft kept from an earlier head, in the review tab: its place and text, to copy or delete. Never sent. */
+    javafx.scene.Node earlierDraftCard(State state, PrLineDraft d) {
+        VBox box = UiZoom.spacing(new VBox(), 4);
+        box.getStyleClass().addAll("review-card", "review-card-comment");
+        Label where = new Label(tr("github.review.earlierDraftAt", d.path(), d.line()));
+        where.getStyleClass().add("review-card-author");
+        Label body = new Label(d.body());
+        body.setWrapText(true);
+        Button delete = small(tr("github.review.deleteDraft"));
+        delete.setOnAction(e -> {
+            state.earlierDrafts.removeIf(x -> x.id().equals(d.id()));
+            changed(state);
+        });
+        box.getChildren().addAll(where, body, new WrapRow(6, 6, delete));
+        return box;
+    }
+
+    /** An outdated thread in the review tab: where it was, then the card's comments, reply and resolve. */
+    javafx.scene.Node unplacedCard(State state, PrThreads.Thread t) {
+        VBox box = UiZoom.spacing(new VBox(), 4);
+        box.getStyleClass().add("review-card");
+        Label where =
+                new Label(t.originalLine() > 0 ? tr("github.review.outdatedAt", t.path(), t.originalLine()) : t.path());
+        where.getStyleClass().add("review-card-author");
+        box.getChildren().addAll(where, threadBox(state, t));
+        return box;
     }
 
     /** What the tab's summary line says: drafts waiting to be sent, and the threads already on GitHub. Pure. */
@@ -107,6 +188,58 @@ final class PrInlineReview {
     void pinned(State state, String head, String url) {
         state.head = head == null ? "" : head;
         state.url = url == null ? "" : url;
+        restore(state);
+    }
+
+    /**
+     * The drafts kept for this pull request by an earlier session (a crash, a kill), looked for once: on the head
+     * they were written on they are drafts again; on another head their lines may have moved, so they are shown to
+     * be read and are never sent.
+     */
+    private void restore(State state) {
+        SharedConfig shared = host.shared();
+        if (state.restored || shared == null || state.url.isBlank()) {
+            return;
+        }
+        state.restored = true;
+        StoredPrDrafts kept = shared.prDrafts(state.url);
+        if (kept == null || kept.isEmpty() || !state.drafts.isEmpty()) {
+            return;
+        }
+        List<PrLineDraft> drafts =
+                kept.drafts().stream().map(PrInlineReview::draftOf).toList();
+        kept.earlier().stream().map(PrInlineReview::draftOf).forEach(state.earlierDrafts::add);
+        if (!state.head.isBlank() && state.head.equals(kept.head())) {
+            state.drafts.addAll(drafts);
+        } else {
+            state.earlierDrafts.addAll(drafts);
+        }
+        host.setStatus(tr("status.github.draftsRestored", state.drafts.size() + state.earlierDrafts.size()));
+        changed(state);
+    }
+
+    /** Keeps {@code state}'s drafts where a crash does not lose them. */
+    private void keep(State state) {
+        SharedConfig shared = host.shared();
+        if (shared == null || state.url.isBlank() || !state.restored) {
+            return;
+        }
+        shared.setPrDrafts(
+                state.url,
+                new StoredPrDrafts(
+                        state.head,
+                        state.drafts.stream().map(PrInlineReview::storedOf).toList(),
+                        state.earlierDrafts.stream()
+                                .map(PrInlineReview::storedOf)
+                                .toList()));
+    }
+
+    private static PrLineDraft draftOf(StoredPrDrafts.Draft d) {
+        return new PrLineDraft(d.id(), d.path(), d.left(), d.startLine(), d.line(), d.body());
+    }
+
+    private static StoredPrDrafts.Draft storedOf(PrLineDraft d) {
+        return new StoredPrDrafts.Draft(d.id(), d.path(), d.left(), d.startLine(), d.line(), d.body());
     }
 
     /** Reads the pull request's threads from GitHub and marks them. */
@@ -120,7 +253,7 @@ final class PrInlineReview {
                 state.threads = PrThreads.parse(r.out());
                 changed(state);
             } else {
-                host.setStatus(tr("status.github.threadsFailed"));
+                host.setStatus(withReason(tr("status.github.threadsFailed"), r));
             }
         });
     }
@@ -154,10 +287,17 @@ final class PrInlineReview {
             public void comment(boolean left, int first, int last) {
                 draftDialog(state, path, left, first, last, null);
             }
+
+            @Override
+            public void disposed() {
+                // A closed diff tab: Open All on a 1,000-file pull request kept every pane, refreshed on each change.
+                state.panes.remove(path, pane);
+            }
         });
     }
 
     private void changed(State state) {
+        keep(state);
         state.panes.values().forEach(DiffViewerPane::refreshReviewMarks);
         if (state.tab != null) {
             state.tab.reviewChanged();
@@ -208,9 +348,12 @@ final class PrInlineReview {
         return List.copyOf(state.drafts);
     }
 
-    /** The review went through: its drafts are on GitHub now, as threads to read again. */
-    void submitted(State state) {
-        state.drafts.clear();
+    /**
+     * The review went through with {@code sent}: those drafts are on GitHub now, as threads to read again. A draft
+     * written or edited while it was on its way was not sent, and stays.
+     */
+    void submitted(State state, List<PrLineDraft> sent) {
+        state.drafts.removeIf(sent::contains);
         changed(state);
         loadThreads(state);
     }
@@ -268,7 +411,7 @@ final class PrInlineReview {
             body.getStyleClass().add("review-card-body");
             box.getChildren().addAll(who, body);
         }
-        TextArea reply = new TextArea();
+        TextArea reply = new TextArea(state.unsentReplies.getOrDefault(t.id(), ""));
         reply.setWrapText(true);
         reply.setPrefRowCount(2);
         reply.setPromptText(tr("review.card.replyPrompt"));
@@ -319,6 +462,22 @@ final class PrInlineReview {
         return box;
     }
 
+    /**
+     * {@code summary} with why gh failed (its message, or the GraphQL error of an answer that has one), so a rate limit,
+     * SSO, a missing permission and being offline do not all read alike. Pure.
+     */
+    static String withReason(String summary, ProcessRunner.Result r) {
+        String why = r.ok() ? r.out().strip() : r.message().strip();
+        int nl = why.indexOf('\n');
+        if (nl >= 0) {
+            why = why.substring(0, nl).strip();
+        }
+        if (why.length() > 200) {
+            why = why.substring(0, 199) + "…";
+        }
+        return why.isBlank() ? summary : summary + " — " + why;
+    }
+
     private static Button small(String text) {
         Button b = new Button(text);
         b.getStyleClass().add("small");
@@ -333,12 +492,19 @@ final class PrInlineReview {
             return;
         }
         host.setStatus(tr("status.github.replying"));
+        state.unsentReplies.put(t.id(), body); // until GitHub has it: a failed send shows it in the card again
         host.gh(state.dir, call, r -> {
             if (r.ok() && !PrThreads.failed(r.out())) {
+                state.unsentReplies.remove(t.id(), body);
                 host.setStatus(tr("status.github.replied"));
                 loadThreads(state);
+            } else if (r.timedOut()) {
+                // Killed at its timeout: GitHub may have it. The threads are read again to show whether it landed;
+                // the text stays in the card, for a resend only if it did not.
+                host.setStatus(tr("status.github.replyMaybeSent"));
+                loadThreads(state);
             } else {
-                host.setStatus(tr("status.github.replyFailed"));
+                host.setStatus(withReason(tr("status.github.replyFailed"), r));
             }
         });
     }
@@ -355,7 +521,7 @@ final class PrInlineReview {
                 host.setStatus(tr(resolve ? "status.github.threadResolved" : "status.github.threadReopened"));
                 loadThreads(state);
             } else {
-                host.setStatus(tr("status.github.resolveFailed"));
+                host.setStatus(withReason(tr("status.github.resolveFailed"), r));
             }
         });
     }

@@ -146,6 +146,8 @@ public class SharedConfig {
 
     /** Local code-review threads, per repository, stored in {@code reviews.json} — see {@link ReviewStore}. */
     private ReviewStore reviewStore = new ReviewStore();
+    /** The threads kept in repositories, read when a file of one opens — see {@link ProjectReviews}. */
+    private @Nullable ProjectReviews projectReviews;
     /** Breakpoints (all files/projects), stored in {@code breakpoints.json} — see {@link BreakpointStore}. */
     private BreakpointStore breakpointStore = new BreakpointStore();
     /** Local File History index (all files/projects), in {@code history/index.json} — see {@link HistoryStore}. */
@@ -1307,6 +1309,42 @@ public class SharedConfig {
         settleUnlessFx();
     }
 
+    /** The review threads kept in repositories ({@code .editora/reviews.json}), one copy for every window. */
+    public synchronized ProjectReviews projectReviews() {
+        ProjectReviews reviews = projectReviews;
+        if (reviews == null) {
+            reviews = new ProjectReviews(this, task -> fxThread.execute(task));
+            projectReviews = reviews;
+        }
+        return reviews;
+    }
+
+    /** Queues {@code task}, the read-merge-write of a project review file, on the config writer. */
+    void enqueueProjectReviews(Path file, ConfigWriter.BytesSupplier task) {
+        writer.enqueue(file, task);
+    }
+
+    /** Whether {@link StoreSync} has a baseline for {@code file}. Writer thread. */
+    boolean knowsStore(Path file) {
+        return sync.knows(file);
+    }
+
+    /** Gives {@link StoreSync} {@code file}'s baseline: it held {@code disk}, read as {@code mine}. Writer thread. */
+    void storeBaseline(Path file, byte[] mine, byte @Nullable [] disk) {
+        sync.loaded(file, mine, disk);
+    }
+
+    /** Forgets {@code file}'s baseline (it was deleted). Writer thread. */
+    void forgetStore(Path file) {
+        sync.forget(file);
+    }
+
+    /** Writes a review store ({@code reviews.json}'s shape) to {@code file}, merged as {@link StoreSync} merges. */
+    boolean writeReviewsStore(Path file, byte[] mine, java.util.function.Consumer<JsonNode> onMerged)
+            throws IOException {
+        return sync.write(file, mine, ConfigSchema.REVIEWS, onMerged);
+    }
+
     /** Whether a store's last write failed and is still waiting to be retried. */
     boolean hasUnsavedStores() {
         return writer.hasFailedWrites();
@@ -1621,22 +1659,49 @@ public class SharedConfig {
 
     /** The files of {@code repoKey} marked viewed in review tabs: path → the digest of the diff that was viewed. */
     public Map<String, String> reviewViewed(String repoKey) {
-        return Map.copyOf(reviewStore.getViewed().getOrDefault(repoKey, Map.of()));
+        // A view, not a copy: a review tab asks once per file (1,000 files asked 1,000 times copied a million entries).
+        // setReviewViewed puts a new map for the repository rather than changing this one.
+        return Collections.unmodifiableMap(reviewStore.getViewed().getOrDefault(repoKey, Map.of()));
     }
 
     /** Marks {@code path} of {@code repoKey} viewed at {@code digest} ({@code null}: not viewed); writes the file. */
     public void setReviewViewed(String repoKey, String path, @Nullable String digest) {
         Map<String, Map<String, String>> all = reviewStore.getViewed();
         Map<String, String> files = new LinkedHashMap<>(all.getOrDefault(repoKey, Map.of()));
-        if (digest == null) {
-            files.remove(path);
-        } else {
+        files.remove(path); // marked again: it goes to the end, the newest
+        if (digest != null) {
             files.put(path, digest);
+        }
+        // A mark is a reminder, never pruned otherwise: every file ever marked in every review stayed in the file.
+        for (var it = files.keySet().iterator(); files.size() > MAX_VIEWED_PER_REPO && it.hasNext(); ) {
+            it.next();
+            it.remove(); // the oldest marks go first
         }
         if (files.isEmpty()) {
             all.remove(repoKey);
         } else {
             all.put(repoKey, files);
+        }
+        saveReviews();
+    }
+
+    /** The most viewed marks kept per repository; the oldest go past it. */
+    static final int MAX_VIEWED_PER_REPO = 5_000;
+
+    /** The line comments drafted on the pull request at {@code prUrl} and not sent; null when none are kept. */
+    public @Nullable StoredPrDrafts prDrafts(String prUrl) {
+        return reviewStore.getPrDrafts().get(prUrl);
+    }
+
+    /** Keeps {@code drafts} for the pull request at {@code prUrl} (null or empty: forgets them) and writes the file. */
+    public void setPrDrafts(String prUrl, @Nullable StoredPrDrafts drafts) {
+        Map<String, StoredPrDrafts> all = reviewStore.getPrDrafts();
+        if (drafts == null || drafts.isEmpty()) {
+            if (all.remove(prUrl) == null) {
+                return;
+            }
+        } else if (drafts.equals(all.put(prUrl, drafts))) {
+            return;
         }
         saveReviews();
     }

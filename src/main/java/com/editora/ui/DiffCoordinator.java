@@ -112,6 +112,14 @@ final class DiffCoordinator {
         void fetch(Consumer<DiffContent> onText);
     }
 
+    /**
+     * A side that is a Git version of the file (a blob): only then is it lent to the file's language server as a
+     * revision of it. Compared with another file, the clipboard or a deployed copy, the other side is no version of
+     * the file, and asking about it as one resolved its imports and package against the wrong folder.
+     */
+    @FunctionalInterface
+    interface RevisionSide extends DiffSide {}
+
     /** Window hooks beyond {@link CoordinatorHost} that the diff flows need. */
     interface Ops {
         /** Adds a diff/merge viewer as a selected tab. */
@@ -379,6 +387,8 @@ final class DiffCoordinator {
                     ops.prepareReview(pane, target);
                     // The editable side is the file: hover, definitions, references and the Map work there.
                     pane.setLocalFile(target);
+                    DiffSide other = editableSide == DiffViewerPane.EditableSide.RIGHT ? leftSide : rightSide;
+                    pane.setRevisionOfFile(other instanceof RevisionSide);
                 }
                 pane.setOnExportPatch(this::exportPatch);
                 pane.setOptions(lastDiffOptions);
@@ -2388,7 +2398,7 @@ final class DiffCoordinator {
 
     private DiffSide blobSide(Path root, String spec, Path file, Consumer<GitService.BlobResult> onSnapshot) {
         String ecCharset = ops.editorConfigCharset(file);
-        return onText -> git.service().showBlob(root, spec, result -> {
+        return (RevisionSide) onText -> git.service().showBlob(root, spec, result -> {
             if (result.truncated()) {
                 // Complete the callback: a review surface waits on both sides, so returning here left it on
                 // "Loading…" forever. The surrogate text is not applicable, which disables every mutation.

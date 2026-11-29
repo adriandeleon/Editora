@@ -94,6 +94,20 @@ public final class StoreMerge {
                         return bucketed(path);
                     }
                 };
+            // A repository's threads, and each thread's comments, by id: two processes (or a teammate's pull of a
+            // project's .editora/reviews.json) adding to one repository both keep what they added.
+            case REVIEWS ->
+                path -> path.size() == 2 && "byRepo".equals(path.get(0))
+                                || path.size() == 3
+                                        && "prDrafts".equals(path.get(0))
+                                        && ("drafts".equals(path.get(2)) || "earlier".equals(path.get(2)))
+                        ? List.of("id")
+                        : path.size() == 4
+                                        && "byRepo".equals(path.get(0))
+                                        && "[]".equals(path.get(2))
+                                        && "comments".equals(path.get(3))
+                                ? List.of("id")
+                                : null;
             case CONNECTIONS -> path -> path.equals(List.of("connections")) ? List.of("host", "port", "user") : null;
             case MACROS -> path -> path.equals(List.of("macros")) ? List.of("id") : null;
             case ABBREVIATIONS -> path -> path.equals(List.of("abbreviations")) ? List.of("abbreviation") : null;

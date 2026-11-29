@@ -26,4 +26,13 @@ class ReviewKeysTest {
         assertEquals(file, ReviewKeys.resolve(repo, "src/main/A.java"));
         assertEquals(ReviewKeys.repoKey(repo), ReviewKeys.repoKey(repo.resolve("src/..")), "one key per repository");
     }
+    /** Review 2026-11-29: the path of a file that is gone (renamed away), from the canonical keys. */
+    @Test
+    void aRelativeKeyIsThePathUnderTheRepositoryOrNone() {
+        assertEquals("src/A.java", ReviewKeys.relativeKey("/r", "/r/src/A.java", "/"));
+        assertEquals("src/A.java", ReviewKeys.relativeKey("C:\\r", "C:\\r\\src\\A.java", "\\"));
+        assertNull(ReviewKeys.relativeKey("/r", "/rest/A.java", "/"), "a sibling with the same prefix");
+        assertNull(ReviewKeys.relativeKey("/r", "/r", "/"), "the root itself");
+        assertEquals("a", ReviewKeys.relativeKey("/", "/a", "/"));
+    }
 }

@@ -159,6 +159,7 @@ final class FileWorkflowHost implements FileWorkflowCoordinator.Host {
         mc.bookmarkCoordinator.bufferPathChanged(buffer, oldPath); // Save As: its marks go with it
         mc.notesCoordinator.bufferPathChanged(buffer, oldPath);
         mc.historyCoordinator.bufferPathChanged(buffer, oldPath);
+        mc.reviewCoordinator.bufferPathChanged(buffer); // its threads are the new file's, not the ones it left
         RenamedFileState.copyWorkspace(mc.config.getWorkspaceState(), oldPath, buffer.getPath());
     }
 

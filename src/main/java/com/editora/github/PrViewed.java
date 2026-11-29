@@ -38,6 +38,13 @@ public final class PrViewed {
             return "VIEWED".equals(files.get(path));
         }
 
+        /** This state with {@code path} marked viewed or not, as the mark sent for it will make it. Pure. */
+        public State withMark(String path, boolean viewed) {
+            Map<String, String> next = new LinkedHashMap<>(files);
+            next.put(path, viewed ? "VIEWED" : "UNVIEWED");
+            return new State(prId, Map.copyOf(next), lastReviewedOid);
+        }
+
         /** How many of {@code paths} are viewed. */
         public int viewedCount(List<String> paths) {
             int n = 0;
@@ -83,9 +90,9 @@ public final class PrViewed {
                         "--paginate", // every page of files: a pull request lists up to 3,000
                         "--hostname",
                         t.host(),
-                        "-F",
+                        "-f", // raw strings: -F types "2048" or "null"
                         "owner=" + ownerName[0],
-                        "-F",
+                        "-f",
                         "name=" + ownerName[1],
                         "-F",
                         "number=" + number,
