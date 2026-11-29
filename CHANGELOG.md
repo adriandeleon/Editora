@@ -169,6 +169,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Java null analysis no longer floods JSpecify projects.** In a `@NullMarked` project every JDK value
+  (`Path.of`, `System.out`) was an "unchecked conversion" warning, and overriding an unannotated library method
+  such as `Application.start(Stage)` an "illegal redefinition"; 19 warnings in one file of a NullAway project.
+  Real misuse is still reported.
 - **Debugging Elixir no longer fails now and then with "The Elixir debugger exited before the program started".**
   ElixirLS's debug adapter redirects the VM's output before the server that sends it is running, setting the group
   leader of every process it lists; one that exits meanwhile (Mix leaves a few finishing as the adapter starts)
