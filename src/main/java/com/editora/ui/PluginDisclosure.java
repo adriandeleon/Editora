@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import com.editora.plugin.PluginManifest;
 import org.jspecify.annotations.Nullable;
@@ -37,6 +38,63 @@ final class PluginDisclosure {
 
         /** The title of command {@code id} (a built-in's, a declared one's), or the id when it has none. */
         String commandTitle(String id);
+
+        /**
+         * What binding {@code chord} does to multi-key shortcuts ({@link #conflictNote}), or null when nothing.
+         * An exact match is {@link #boundTitle}'s.
+         */
+        default @Nullable String conflictNote(String chord) {
+            return null;
+        }
+    }
+
+    /**
+     * What binding {@code chord} does to the multi-key shortcuts in {@code bindings}, or null when nothing: it
+     * hides the group of shortcuts that start with it ({@code C-c C-h} over {@code C-c C-h p}), or it is never
+     * reached because a shorter chord it starts with runs a command first ({@code C-c C-e} behind {@code C-c} =
+     * Copy). The dispatcher runs an exact match before it waits for more keys, so both happen without a word;
+     * only an exact match used to be named.
+     */
+    static @Nullable String conflictNote(
+            Map<String, String> bindings,
+            String chord,
+            Function<String, String> display,
+            Function<String, String> title) {
+        if (chord == null || chord.isBlank()) {
+            return null;
+        }
+        String[] tokens = chord.strip().split("\\s+");
+        StringBuilder prefix = new StringBuilder();
+        for (int i = 0; i < tokens.length - 1; i++) {
+            if (i > 0) {
+                prefix.append(' ');
+            }
+            prefix.append(tokens[i]);
+            String runs = bindings.get(prefix.toString());
+            if (runs != null && !runs.isBlank()) {
+                return tr(
+                        "plugins.cap.neverReached",
+                        clean(display.apply(prefix.toString()), MAX_FIELD),
+                        clean(title.apply(runs), MAX_FIELD));
+            }
+        }
+        String group = String.join(" ", tokens) + " ";
+        List<String> hidden = new ArrayList<>();
+        int count = 0;
+        for (Map.Entry<String, String> e : bindings.entrySet()) {
+            if (e.getKey().startsWith(group)
+                    && e.getValue() != null
+                    && !e.getValue().isBlank()) {
+                if (count++ < 3) {
+                    hidden.add(clean(title.apply(e.getValue()), MAX_FIELD));
+                }
+            }
+        }
+        if (count == 0) {
+            return null;
+        }
+        String names = String.join(", ", hidden) + (count > hidden.size() ? ", …" : "");
+        return tr("plugins.cap.hidesGroup", clean(display.apply(String.join(" ", tokens)), MAX_FIELD), names);
     }
 
     /** Raw notation and ids: for tests and for callers without a window. */
@@ -96,7 +154,11 @@ final class PluginDisclosure {
         return out.toString();
     }
 
-    /** {@code argv} as a JSON-style list, each part quoted, so {@code ["a b"]} and {@code ["a", "b"]} differ. */
+    /**
+     * {@code argv} as a JSON-style list, each part quoted, so {@code ["a b"]} and {@code ["a", "b"]} differ.
+     * Escaped but never cut: a part cut at {@link #MAX_FIELD} hid what a long {@code bash -c} line ran after its
+     * first 160 characters, and the dialog's text area scrolls.
+     */
     static String quoted(List<String> argv) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; argv != null && i < argv.size(); i++) {
@@ -105,7 +167,7 @@ final class PluginDisclosure {
             }
             String part = argv.get(i) == null ? "" : argv.get(i);
             sb.append('"')
-                    .append(clean(part.replace("\\", "\\\\").replace("\"", "\\\""), MAX_FIELD))
+                    .append(clean(part.replace("\\", "\\\\").replace("\"", "\\\""), Integer.MAX_VALUE))
                     .append('"');
         }
         return sb.append(']').toString();
@@ -153,7 +215,7 @@ final class PluginDisclosure {
                 String title = c.title == null || c.title.isBlank() ? c.id : c.title;
                 lines.add("    " + clean(title, MAX_FIELD) + ": " + quoted(c.run));
                 if (c.dir != null && !c.dir.isBlank()) {
-                    lines.add("        " + tr("plugins.cap.inDir", clean(c.dir, MAX_FIELD)));
+                    lines.add("        " + tr("plugins.cap.inDir", clean(c.dir, Integer.MAX_VALUE)));
                 }
             }
         }
@@ -162,14 +224,17 @@ final class PluginDisclosure {
             lines.add(tr("plugins.cap.keymap"));
             active.forEach((chord, command) -> lines.add("    " + chordLine(m.id, chord, command, keys)));
         }
+        if (m.keymaps != null && m.keymaps.containsKey(keymapId) && m.keymap != null && !m.keymap.isEmpty()) {
+            // The flat keymap applies in every keymap without an entry of its own: listed, since switching to one
+            // of those binds it. It used to be left out whenever the active keymap had its own entry.
+            lines.add(tr("plugins.cap.keymapFallback"));
+            m.keymap.forEach((chord, command) -> lines.add("    " + otherLine(chord, command)));
+        }
         if (m.keymaps != null) {
             m.keymaps.forEach((name, chords) -> {
                 if (!name.equals(keymapId) && chords != null && !chords.isEmpty()) {
                     lines.add(tr("plugins.cap.keymapOther", clean(name, 40)));
-                    chords.forEach((chord, command) -> lines.add("    " + clean(chord, MAX_FIELD) + " → "
-                            + (command == null || command.isBlank()
-                                    ? tr("plugins.cap.unbindsRaw")
-                                    : clean(command, MAX_FIELD))));
+                    chords.forEach((chord, command) -> lines.add("    " + otherLine(chord, command)));
                 }
             });
         }
@@ -185,6 +250,12 @@ final class PluginDisclosure {
         return String.join("\n", lines);
     }
 
+    /** A chord of a keymap that is not active, in raw notation: "C-c x → plugin.fmt.run". */
+    private static String otherLine(String chord, @Nullable String command) {
+        return clean(chord, MAX_FIELD) + " → "
+                + (command == null || command.isBlank() ? tr("plugins.cap.unbindsRaw") : clean(command, MAX_FIELD));
+    }
+
     /** "C-x C-s → Format: Pretty (replaces Save)", "unbinds C-x C-s (Save)". */
     private static String chordLine(String pluginId, String chord, String command, Keys keys) {
         String shown = clean(keys.display(chord), MAX_FIELD);
@@ -195,9 +266,16 @@ final class PluginDisclosure {
                     : tr("plugins.cap.unbindsNamed", shown, clean(current, MAX_FIELD));
         }
         String target = PluginManifest.qualify(pluginId, command);
-        String title = clean(keys.commandTitle(target), MAX_FIELD);
-        return current == null || current.equals(keys.commandTitle(target))
-                ? shown + " → " + title
-                : tr("plugins.cap.replaces", shown, title, clean(current, MAX_FIELD));
+        String own = "plugin." + pluginId + ".";
+        String named = keys.commandTitle(target);
+        // A command the plugin's code registers once it runs has no title yet: say so rather than show its id.
+        String title = named.equals(target) && target.startsWith(own)
+                ? tr("plugins.cap.ownCommand", clean(target.substring(own.length()), MAX_FIELD))
+                : clean(named, MAX_FIELD);
+        if (current == null || current.equals(named)) {
+            String note = keys.conflictNote(chord);
+            return note == null ? shown + " → " + title : shown + " → " + title + " (" + note + ")";
+        }
+        return tr("plugins.cap.replaces", shown, title, clean(current, MAX_FIELD));
     }
 }

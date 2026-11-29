@@ -178,6 +178,11 @@ final class DoctorCoordinator {
             return null;
         }
 
+        /** Which plugins the user enabled and what they agreed to, or null when there is none. */
+        default com.editora.config.@Nullable PluginStore pluginStore() {
+            return null;
+        }
+
         /** This window's project root (where Python's venv is looked for), or null. */
         default java.nio.file.@Nullable Path projectRoot() {
             return null;
@@ -1196,7 +1201,7 @@ final class DoctorCoordinator {
         }
 
         // Plugins ---------------------------------------------------------------------------------
-        specs.addAll(pluginRows(s, ops.plugins()));
+        specs.addAll(pluginRows(s, ops.plugins(), ops.pluginStore()));
 
         return specs;
     }
@@ -1209,6 +1214,14 @@ final class DoctorCoordinator {
      * enabling plugins is a security decision made on the Settings page. Pure over the manager's state.
      */
     static List<DoctorService.CheckSpec> pluginRows(Settings s, com.editora.plugin.@Nullable PluginManager plugins) {
+        return pluginRows(s, plugins, null);
+    }
+
+    /** {@link #pluginRows(Settings, PluginManager)}, with a row for each enabled plugin changed since consent. */
+    static List<DoctorService.CheckSpec> pluginRows(
+            Settings s,
+            com.editora.plugin.@Nullable PluginManager plugins,
+            com.editora.config.@Nullable PluginStore store) {
         List<DoctorService.CheckSpec> rows = new ArrayList<>();
         if (plugins == null) {
             return rows;
@@ -1224,7 +1237,7 @@ final class DoctorCoordinator {
             return rows;
         }
         long running = plugins.launchSet().stream()
-                .filter(d -> d.enabled() && d.loadError() == null)
+                .filter(d -> d.enabled() && d.loadError() == null && !plugins.startFailed(d.id()))
                 .count();
         rows.add(terminal(summary.ok(
                 tr("doctor.plugins.summary", running, plugins.descriptors().size()))));
@@ -1233,6 +1246,13 @@ final class DoctorCoordinator {
             String problem = d.loadError() != null
                     ? PluginLoadProblems.text(d)
                     : runtime != null ? PluginLoadProblems.text(runtime) : null;
+            if (problem == null
+                    && store != null
+                    && store.isEnabled(d.id())
+                    && store.changedSinceConsent(d.id(), d.digest())) {
+                // Enabled, but not run: it is not what the user agreed to. The Settings row's pill says the same.
+                problem = tr("settings.plugins.changedPill");
+            }
             if (problem == null) {
                 continue;
             }

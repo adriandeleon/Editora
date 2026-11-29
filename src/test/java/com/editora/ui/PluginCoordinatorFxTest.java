@@ -26,6 +26,7 @@ import com.editora.editor.EditorBuffer;
 import com.editora.io.LoopbackDownloads;
 import com.editora.io.TestArchives;
 import com.editora.plugin.Plugin;
+import com.editora.plugin.PluginApi;
 import com.editora.plugin.PluginContext;
 import com.editora.plugin.PluginDescriptor;
 import com.editora.plugin.PluginInstaller;
@@ -795,18 +796,37 @@ class PluginCoordinatorFxTest {
     }
 
     @Test
-    void aPluginThatNeedsANewerEditoraIsNotOffered() throws Exception {
+    void aPluginThatNeedsANewerPluginApiIsNotOffered() throws Exception {
         try (AsyncTestScope scope = new AsyncTestScope()) {
             Rig rig = new Rig(scope, Files.createDirectories(sandbox.resolve("too-new")));
             byte[] zip = greeterZip("1.0", false);
             rig.web.serve(ZIP_URL, zip);
-            rig.browse(index(zip, ",\"minEditoraVersion\":\"999.0.0\""), true);
+            rig.browse(index(zip, ",\"apiVersion\":" + (PluginApi.VERSION + 1)), true);
 
             rig.choose(rig.listed().get(0));
 
             assertEquals(List.of(), rig.asked());
-            assertEquals(tr("plugins.status.requiresNewer", "999.0.0"), rig.host.last());
+            assertEquals(tr("plugins.status.needsApi", PluginApi.VERSION + 1, PluginApi.VERSION), rig.host.last());
             assertFalse(rig.web.requests().contains(ZIP_URL));
+        }
+    }
+
+    /**
+     * A plugin keeps installing on every new release while the API it needs is there: the registry's
+     * minEditoraVersion is not compared to Editora's version. It was, and every entry of the real registry
+     * (written as 1.0.0 before Editora was renumbered 0.x) was greyed out on every release since.
+     */
+    @Test
+    void editorasOwnVersionDoesNotDecideWhetherAPluginInstalls() throws Exception {
+        try (AsyncTestScope scope = new AsyncTestScope()) {
+            Rig rig = new Rig(scope, Files.createDirectories(sandbox.resolve("any-release")));
+            byte[] zip = greeterZip("1.0", false);
+            rig.web.serve(ZIP_URL, zip);
+            rig.browse(index(zip, ",\"minEditoraVersion\":\"999.0.0\",\"apiVersion\":" + PluginApi.VERSION), true);
+
+            rig.choose(rig.listed().get(0));
+
+            assertEquals(Question.Kind.INSTALL, rig.asked().getFirst(), "offered: the API it needs is here");
         }
     }
 

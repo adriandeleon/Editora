@@ -2,6 +2,7 @@ package com.editora.plugin;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -127,11 +128,14 @@ public final class PluginManager {
         List<PluginDescriptor> found = new ArrayList<>();
         Map<String, String> updates = new LinkedHashMap<>();
         Set<String> removals = new HashSet<>();
+        boolean failed = false;
         if (Files.isDirectory(pluginsDir)) {
             List<Path> entries = new ArrayList<>();
             try (Stream<Path> s = Files.list(pluginsDir)) {
                 s.sorted().forEach(entries::add);
-            } catch (IOException e) {
+            } catch (IOException | UncheckedIOException e) {
+                failed = true;
+                entries.clear(); // a part of a listing is not what is there either
                 LOG.log(Level.WARNING, "Failed to list plugins dir " + pluginsDir, e);
             }
             for (Path dir : entries) {
@@ -169,13 +173,56 @@ public final class PluginManager {
             }
         }
         foundAssetDirs = Set.copyOf(assetDirs);
+        scanFailed = failed;
         descriptors = List.copyOf(found);
         pendingUpdates = Map.copyOf(updates);
         pendingRemovals = Set.copyOf(removals);
         if (launch) {
             launchAssetDirs = foundAssetDirs;
+            launchDataDirs = makeDataDirs(descriptors);
             launchSet = descriptors;
         }
+    }
+
+    /**
+     * The {@code data/} folders of the launch set's enabled plugins, made here, off the FX thread, so that
+     * {@link PluginContext#dataDir()} returns a folder that exists (a plugin writing into it from its
+     * {@code start} used to race the thread that made it). One that could not be made is left out.
+     */
+    private static Set<Path> makeDataDirs(List<PluginDescriptor> set) {
+        Set<Path> made = new HashSet<>();
+        for (PluginDescriptor d : set) {
+            if (!d.enabled() || d.loadError() != null) {
+                continue;
+            }
+            Path data = d.dir().resolve("data");
+            try {
+                Files.createDirectories(data);
+                made.add(data);
+            } catch (IOException | RuntimeException e) {
+                LOG.log(Level.FINE, "Could not make plugin data dir " + data, e);
+            }
+        }
+        return Set.copyOf(made);
+    }
+
+    /** The launch set's {@code data/} folders {@link #discover} made. */
+    private volatile Set<Path> launchDataDirs = Set.of();
+
+    /** Whether the launch discover made {@code d}'s {@code data/} folder (so it exists, and no disk is touched). */
+    public boolean dataDirMade(PluginDescriptor d) {
+        return launchDataDirs.contains(d.dir().resolve("data"));
+    }
+
+    private volatile boolean scanFailed;
+
+    /**
+     * Whether the last {@link #discover} could not list the plugins folder (a permission or disk error): what it
+     * found is then not what is installed, and nothing may be forgotten for not being found — the launch used to
+     * drop every plugin's enable-state and consent after one failed listing.
+     */
+    public boolean lastScanFailed() {
+        return scanFailed;
     }
 
     /** The folders of a plugin that hold declarative assets, which {@link #assetDir} answers for. */
@@ -278,6 +325,25 @@ public final class PluginManager {
     /** Why {@code id} failed or was slow to start this session, or null. */
     public PluginDescriptor.@Nullable LoadProblem runtimeProblem(String id) {
         return id == null ? null : runtimeProblems.get(id);
+    }
+
+    /**
+     * Whether {@code id} could not be started this session (its main class is missing or not a plugin, or its
+     * {@code start} threw). Its contributions were taken back, so a keymap rebuild must not bring its chords back.
+     * Its class loader is still open, so for removal it still counts as {@link #running}.
+     */
+    public boolean startFailed(String id) {
+        PluginDescriptor.LoadProblem p = runtimeProblem(id);
+        return p != null
+                && switch (p.kind()) {
+                    case START_FAILED, MAIN_NOT_FOUND, MAIN_NOT_A_PLUGIN -> true;
+                    default -> false;
+                };
+    }
+
+    /** Forgets the chords plugin {@code id}'s code bound (its start failed and they were taken back). */
+    public void forgetCodeBindings(String id) {
+        codeBindings.remove(id);
     }
 
     /** Remembers that plugin {@code id}'s code bound {@code chord} to {@code commandId}, for keymap rebuilds. */
@@ -405,7 +471,7 @@ public final class PluginManager {
         return PluginDescriptor.withProblem(manifest, dir, enabled, loader, error, jars);
     }
 
-    /** Builds a child loader from the plugin's {@code *.jar} and {@code lib/*.jar}; parent = the app loader. */
+    /** Builds the plugin's loader from its {@code *.jar} and {@code lib/*.jar}; parent = the app loader. */
     private URLClassLoader buildClassLoader(Path dir) {
         List<URL> urls = new ArrayList<>();
         for (String jar : jarNames(dir)) {
@@ -415,7 +481,8 @@ public final class PluginManager {
                 LOG.log(Level.WARNING, "Bad jar URL " + jar, e);
             }
         }
-        URLClassLoader loader = new URLClassLoader(
+        // The plugin's own jars first, Editora's after, the platform and the API always Editora's (PluginClassLoader).
+        URLClassLoader loader = new PluginClassLoader(
                 "plugin:" + dir.getFileName(),
                 urls.toArray(new URL[0]),
                 getClass().getClassLoader());

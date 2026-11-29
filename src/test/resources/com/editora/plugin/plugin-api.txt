@@ -1,0 +1,35 @@
+# The plugin API, member by member: <level> <signature>. PluginApiCompatibilityTest checks it against the code.
+# A member is never removed or changed (keep the old form, deprecated). A new member is listed at a new level:
+# bump PluginApi.VERSION and use that number. Plugin's new methods are default methods.
+1 ActiveEditor abstract int caretLine()
+1 ActiveEditor abstract java.lang.String selectedText()
+1 ActiveEditor abstract java.lang.String text()
+1 ActiveEditor abstract java.nio.file.Path filePath()
+1 ActiveEditor abstract void insertAtCaret(java.lang.String)
+1 ActiveEditor abstract void openPath(java.nio.file.Path)
+1 ActiveEditor abstract void replaceSelection(java.lang.String)
+1 ActiveEditor abstract void setText(java.lang.String)
+1 ActiveEditor default boolean isEncrypted()
+1 Plugin abstract void start(com.editora.plugin.PluginContext)
+1 Plugin default void stop()
+1 PluginApi field int VERSION
+1 PluginApi static boolean supports(int)
+1 PluginContext abstract com.editora.plugin.ActiveEditor activeEditor()
+1 PluginContext abstract java.nio.file.Path configDir()
+1 PluginContext abstract java.nio.file.Path dataDir()
+1 PluginContext abstract java.nio.file.Path pluginDir()
+1 PluginContext abstract void addEditorMenuItem(java.lang.String, java.util.function.Consumer)
+1 PluginContext abstract void addStatusBarSegment(java.lang.String, java.lang.String)
+1 PluginContext abstract void bindKey(java.lang.String, java.lang.String)
+1 PluginContext abstract void log(java.lang.String)
+1 PluginContext abstract void openUrl(java.lang.String)
+1 PluginContext abstract void registerCommand(java.lang.String, java.lang.String, java.lang.Runnable)
+1 PluginContext abstract void registerToolWindow(java.lang.String, java.lang.String, com.editora.plugin.ToolWindowSide, javafx.scene.layout.Region, java.lang.String, java.util.function.Supplier, boolean)
+1 PluginContext abstract void setStatus(java.lang.String)
+1 PluginContext default void registerToolWindow(java.lang.String, java.lang.String, com.editora.plugin.ToolWindowSide, javafx.scene.layout.Region, java.lang.String)
+1 PluginContext default void registerToolWindow(java.lang.String, java.lang.String, com.editora.plugin.ToolWindowSide, javafx.scene.layout.Region, java.lang.String, java.util.function.Supplier)
+1 ToolWindowSide constant com.editora.plugin.ToolWindowSide BOTTOM
+1 ToolWindowSide constant com.editora.plugin.ToolWindowSide LEFT
+1 ToolWindowSide constant com.editora.plugin.ToolWindowSide RIGHT
+1 ToolWindowSide static [Lcom.editora.plugin.ToolWindowSide; values()
+1 ToolWindowSide static com.editora.plugin.ToolWindowSide valueOf(java.lang.String)

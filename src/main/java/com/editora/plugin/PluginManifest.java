@@ -29,7 +29,7 @@ public class PluginManifest {
     /** Chord → command id (a plugin command id, or a built-in). Applied via the shared keymap. */
     public Map<String, String> keymap = new LinkedHashMap<>();
     /**
-     * Chords for one keymap only: keymap id ({@code emacs}, {@code cua}, {@code vscode}, {@code intellij}) →
+     * Chords for one keymap only: keymap id ({@code emacs}, {@code cua}, {@code vscode}, {@code intellij}, {@code sublime}) →
      * chord → command id. While that keymap is active its entry is used <em>instead of</em> {@link #keymap};
      * a keymap with no entry here gets {@link #keymap}. Chords mean different things in different keymaps
      * ({@code C-c} copies in CUA, starts a prefix in Emacs), so one flat map could not suit them all.

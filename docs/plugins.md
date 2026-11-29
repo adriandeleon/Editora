@@ -129,8 +129,13 @@ plugin thread is still running.
 **Failures.** A plugin whose `main` class is missing or not a `Plugin`, or whose `start` throws, is reported
 in the Message Log and on its Settings row, and shows in Doctor → Plugins. What a failing `start` had added
 (commands, chords, tool windows, menu items, status segments) is taken back, and its `stop` is called so it
-can release what it opened. A command, menu item or status segment that throws is reported with the plugin's
-name.
+can release what it opened, and its context is closed: a worker it started that calls the context later
+changes nothing. Its chords stay off when the keymap is rebuilt, and Doctor does not count it as running. A
+command, menu item or status segment that throws is reported with the plugin's name.
+
+**Class loader.** `start`, `stop`, commands, menu items and status segments run with the plugin's own class
+loader as the thread's context class loader, so `ServiceLoader`, JDBC drivers and Jackson modules find the
+plugin's `lib/` jars and `META-INF/services`.
 
 | Method | Adds |
 | --- | --- |
@@ -138,18 +143,30 @@ name.
 | `bindKey(chord, commandId)` | A keybinding: a bare id is the plugin's own command, a dotted one a built-in. Kept across keymap switches and keybinding edits. |
 | `registerToolWindow(id, title, side, content, commandId)` | A dockable tool window (`LEFT`/`RIGHT`/`BOTTOM`), using the default plugin (jigsaw) stripe icon. Its stripe is gated on an open editor buffer (hidden on a non-buffer tab like Welcome). |
 | `registerToolWindow(id, title, side, content, commandId, icon)` | Same, with a custom stripe icon: `icon` is a `Supplier<javafx.scene.Node>` (e.g. an `SVGPath` with the `toolbar-icon` style class, themed for light/dark). Called per window/repaint, so it must return a fresh node each time; `null` (or a null result) falls back to the jigsaw. Also buffer-gated. |
-| `registerToolWindow(id, title, side, content, commandId, icon, needsBuffer)` | Full form. `needsBuffer = true` (the default of the other overloads) gates the stripe on an open editor buffer — for a tool window that acts on the active editor. Pass `false` for a self-contained tool window (scratchpad, calculator, color picker, …) that should stay available regardless of the active tab. |
+| `registerToolWindow(id, title, side, content, commandId, icon, needsBuffer)` | Full form. The tool window registers its own toggle command; a `null` or blank `commandId` uses `id`. Don't register a command of your own under that id: the toggle replaces it. `needsBuffer = true` (the default of the other overloads) gates the stripe on an open editor buffer — for a tool window that acts on the active editor. Pass `false` for a self-contained tool window (scratchpad, calculator, color picker, …) that should stay available regardless of the active tab. |
 | `addEditorMenuItem(label, action)` | An editor right-click item; the action gets an `ActiveEditor`. |
-| `addStatusBarSegment(label, commandId)` | A clickable (and keyboard-reachable) status-bar segment; its tooltip names the plugin. |
-| `activeEditor()` | A facade over the buffer that is active **when it is called** (`filePath`/`text`/`selectedText`/`caretLine`/`replaceSelection`/`insertAtCaret`/`setText`/`openPath`). It stays on that buffer: a formatter that finishes on a worker writes into the file it started on, never into whatever tab is in front by then; once that tab is closed it reads as empty and ignores writes. Ask for it again for the current tab. `setText` replaces the whole buffer (undoable) — for whole-file transforms like formatting. `caretLine` counts from the top of the file in a narrowed buffer too. |
-| `pluginDir()` / `dataDir()` / `configDir()` | Paths (a writable per-plugin `data/` is created on demand). `data/` survives an update of the plugin: the rest of the folder is replaced, `data/` is carried over, and a file the user already has wins over one of the same name shipped in the archive. Removing the plugin deletes it. |
+| `addStatusBarSegment(label, commandId)` | A clickable (and keyboard-reachable) status-bar segment; its tooltip names the plugin. A `null` `commandId` makes a label that runs nothing. |
+| `activeEditor()` | A facade over the buffer that is active **when it is called** (`filePath`/`text`/`selectedText`/`caretLine`/`replaceSelection`/`insertAtCaret`/`setText`/`openPath`). It stays on that buffer: a formatter that finishes on a worker writes into the file it started on, never into whatever tab is in front by then; once that tab is closed it reads as empty and ignores writes. Ask for it again for the current tab. `setText` replaces the whole buffer (undoable) — for whole-file transforms like formatting. On the FX thread, for a file up to about half a million characters, it is applied before it returns; for a bigger or narrowed file it is worked out on another thread and applied a moment later, and if the user types in between, their edit wins, the replacement is dropped and the user is told. `caretLine` counts from the top of the file in a narrowed buffer too. `filePath` can be on a remote (SSH) file system: compare `path.getFileSystem()` with `FileSystems.getDefault()` before `toFile()` or running a process there. |
+| `pluginDir()` / `dataDir()` / `configDir()` | Paths (a writable per-plugin `data/`, made at launch, so it exists when `start` runs). `data/` survives an update of the plugin: the rest of the folder is replaced, `data/` is carried over, and a file the user already has wins over one of the same name shipped in the archive. Removing the plugin deletes it. |
 | `log(msg)` / `setStatus(msg)` | Debug log / status echo. |
 | `openUrl(url)` | Opens a web address in the browser (through the same checks as a link in a document). |
 
-A Java plugin may use Editora's **exported** API (`com.editora.plugin` and the public parts of
-`command` / `ui` / `editor` / `config`) plus the JDK and JavaFX. Bundle any other dependencies inside your
-jar (or `lib/`). One bad plugin never blocks the others — a failure is isolated, logged, and shown on the
-Settings page.
+**The supported API is `Plugin`, `PluginContext`, `ActiveEditor` and `ToolWindowSide`.** Other public types
+in `com.editora.plugin` (`PluginManager`, `PluginInstaller`, `PluginRegistry`, …) and in the other exported
+packages (`command`, `ui`, `editor`, `config`) can be reached, because the module exports them, but they are
+Editora's internals: they change without notice, and reaching around the facade (for example to a tab's
+`EditorBuffer`) skips its read-only, undo and encryption guards. Splitting the API into a package of its own
+is on the TODO list.
+
+**Dependencies.** Bundle what your plugin uses inside its jar (or `lib/`). A plugin's loader looks in the
+plugin's own jars first and in Editora's after (`PluginClassLoader`), so a plugin that bundles its own Jackson,
+Gson or commons library runs with that copy, whatever version Editora ships: Editora updating a library does
+not break it. The JDK, JavaFX and `com.editora.*` (which holds the API) always come from Editora, so the types
+the two sides pass each other are the same classes. A library the plugin does not bundle comes from Editora's
+copy, which can change in any release: bundle it to be safe. The JDK modules are the ones the packaged app links, not the
+whole JDK: check `bin/java --list-modules` in an installed Editora before relying on one (`java.compiler`,
+`jdk.zipfs` and `javafx.web`, for example, may not be there). One bad plugin never blocks the others: a
+failure is isolated, logged, and shown on the Settings page.
 
 Generate the Javadoc for the plugin API with `./mvnw -Papidocs javadoc:javadoc` (output under
 `target/reports/apidocs`). That run also doclint-validates the API's references/HTML, so a broken `@link`
@@ -165,7 +182,20 @@ Editora's whole build. `./mvnw package` builds the same jar as `target/editora-<
 
 `PluginApi.VERSION` is the API's level, and a plugin names the one it needs as `apiVersion` in `plugin.json`. The
 level goes up by one when the API gains something; nothing in these types is removed or changed incompatibly
-without staying, deprecated, for at least one minor release first. Other exported packages (`com.editora.ui`,
+without staying, deprecated, for at least one minor release first.
+
+**A plugin survives Editora's releases while its API level is there.** Nothing about a plugin depends on
+Editora's own version: it loads, its consent stays, and Browse offers it on any release whose `PluginApi.VERSION`
+is the plugin's `apiVersion` or higher. Three tests hold Editora to that:
+
+- `PluginApiCompatibilityTest` (guard) compares the API, member by member, with
+  `src/test/resources/com/editora/plugin/plugin-api.txt`. A member removed or changed fails it. A member added
+  fails it until `PluginApi.VERSION` goes up and the member is listed at the new level. `Plugin`, which plugins
+  implement, may only gain `default` methods.
+- `PublishedPluginsLinkTest` loads every plugin the registry published, as released (the archives under
+  `src/test/resources/com/editora/plugin/published/`), and checks that each method, field and class its code
+  refers to outside its own jars (the API, JavaFX, the JDK) still resolves.
+- `PluginRealJarTest` checks that a plugin runs with the library copies it bundles. Other exported packages (`com.editora.ui`,
 `.editor`, `.config`, `.command`) are reachable from a plugin, as the class loader below allows, but they are not
 the API: they change without notice.
 
@@ -174,9 +204,9 @@ The jar is not on Maven Central yet; it is a release asset.
 ### How loading works (and why it's jlink-safe)
 
 The packaged installers are a **sealed jlink image with no module path at runtime**. Plugins are therefore
-loaded by a child `URLClassLoader(jarUrls, appClassLoader)` — the parent is the app module's loader, so the
-child can resolve Editora's exported types and the baked-in JDK/JavaFX modules via normal parent
-delegation. There is **no `ServiceLoader`, no `ModuleLayer`** — compile your plugin on a plain **classpath**
+loaded by a child `PluginClassLoader(jarUrls, appClassLoader)` (a `URLClassLoader`) whose parent is the app
+module's loader: the JDK, JavaFX and Editora's types come from there, anything else from the plugin's jars first
+(see Dependencies above). There is **no `ServiceLoader`, no `ModuleLayer`** — compile your plugin on a plain **classpath**
 (not the module path). This is identical in `mvn javafx:run` and in the installed `.app`/`.msi`/`.deb`.
 
 ### Retired plugins
@@ -232,17 +262,22 @@ downgrade. Remote installs require a matching SHA-256.
 **Consent at enable.** Because enabling a plugin arms its code on the next launch, Editora shows a
 **capability-disclosure confirm** before any plugin is enabled (after a Browse/file install, and when a
 plugin's checkbox is ticked): its **main class and every jar** its loader reads, each **external command** with
-its title, its exact argv (quoted, part by part) and where it runs, each **chord** in the active keymap's notation
-with the command it replaces (or removes), and the snippets and templates it adds. Manifest strings are
-escaped (line breaks, tabs, control and bidi characters are shown, not obeyed) and capped, the list scrolls
+its title, its exact argv (quoted, part by part, never cut) and where it runs, each **chord** in the active
+keymap's notation with the command it replaces (or removes), the group of multi-key shortcuts it hides
+(`C-c C-h` over `C-c C-h p`) or the shorter chord that keeps it from ever firing (`C-c C-e` behind `C-c` =
+Copy), the flat `keymap` that applies to every keymap without an entry of its own, and the snippets and
+templates it adds. Manifest strings are escaped (line breaks, tabs, control and bidi characters are shown,
+not obeyed), and names and titles are capped, the list scrolls
 inside a fixed-height box, and *Cancel* is the default button. A plugin whose `plugin.json` could not be read
 cannot be ticked at all — there is nothing to disclose. The registry URL is configurable, and a
 **non-default registry** is flagged with its host in Settings and in the install question.
 
 **Consent is bound to what was shown.** `plugins.json` stores, with each enabled plugin, a fingerprint of
-that disclosure (main class, jar names, commands, keymaps — not the name or version). A plugin whose
-capabilities differ from what the user agreed to — an update that adds code or a command, or something else put
-into the folder of a plugin removed by hand — does not load; its row says "Changed since you enabled it", and
+that disclosure (main class, jar names, commands, keymaps — not the name, the version or the jars' bytes). A
+plugin whose capabilities differ from what the user agreed to — an update that adds code or a command, or a
+different plugin put into the folder of one removed by hand — does not load (a jar replaced in place, under the
+same name, is not caught: that takes write access to the config folder, which could edit `plugins.json` as
+well); its row says "Changed since you enabled it", and
 ticking it shows the new disclosure. Entries of plugins whose folder is gone are dropped at launch, so a
 stale consent cannot arm whatever appears under that name later. (Plugins enabled before fingerprints
 existed adopt the one of what is installed at the first launch after the upgrade.)
@@ -271,7 +306,7 @@ Pages). Each entry points at a plugin **`.zip`** whose top level is the plugin f
       "homepage": "https://github.com/you/editora-plugins",
       "download": "https://github.com/you/editora-plugins/releases/download/example-v1.0.0/example.zip",
       "sha256": "<lowercase-hex sha-256 of example.zip>",
-      "minEditoraVersion": "0.22.0"
+      "apiVersion": 1
     }
   ]
 }
@@ -287,9 +322,11 @@ To publish a plugin:
 The live registry — a complete, working `index.json` (signed) plus every plugin's source — is
 [adriandeleon/editora-plugins](https://github.com/adriandeleon/editora-plugins) (Editora's baked-in
 default); use it as the template for your own.
-`download` + the registry URL must be **HTTPS**; entries needing a newer Editora than yours are shown greyed
-but not installable (`minEditoraVersion`: the oldest Editora release the plugin was built and tested
-against, or blank). An optional `"deprecated": "<reason>"` marks an entry Browse should warn about (its
+`download` + the registry URL must be **HTTPS**; an entry whose `apiVersion` (the plugin API level it needs, 1
+when omitted) is above this Editora's `PluginApi.VERSION` is shown greyed, "Needs plugin API N", and not
+installable. Editora's own version is not compared: `minEditoraVersion` is read only by Editoras from before
+`apiVersion` and may stay in the index for them (set it to the oldest release that has the API the plugin needs,
+never above the latest release, or those Editoras cannot install it). An optional `"deprecated": "<reason>"` marks an entry Browse should warn about (its
 feature is built in now, it is unmaintained); it can still be installed. An index whose `schemaVersion` is
 newer than this Editora reads is refused. Each entry's `id` and `version` must match the `plugin.json` inside
 its archive.

@@ -149,9 +149,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Remote C, C++ and Rust programs built elsewhere.** Attach to Remote Program… asks for the folder the program was
   built in on that machine, and a launch.json `cppdbg` configuration's `sourceFileMap` is honoured, on GDB and on
   CodeLLDB: breakpoints set in your copy of the sources bind, and stops open the files here.
+- **Plugins survive Editora's releases while their API is there.** Browse offers a plugin by the plugin API level it
+  needs (`apiVersion`), not by Editora's version: every entry of the official registry, marked as needing
+  Editora 1.0.0, can be installed again. A plugin's own jars now come before Editora's when it loads a class
+  (the JDK, JavaFX and Editora's own types excepted), so a plugin that bundles a library Editora also uses keeps
+  its copy when Editora updates that library. A guard test keeps the API compatible member by member, and every
+  plugin the registry published, as released, is checked to still link.
+- **Plugins from the keyboard.** *Plugins: Enable Plugin…*, *Plugins: Disable Plugin…* and *Plugins: Remove
+  Plugin…* pick an installed plugin and do what its Settings row does (KBD-01, Pauta 6.2.0).
 
 ### Security
 
+- **Import Configuration no longer changes security settings or plugin consent.** Preferences are ticked by default,
+  and they copied every key of the zip's `settings.json`, so a shared zip could turn plugins on, switch off the
+  registry signature check, point the registry elsewhere or turn off MCP approvals. Those keys (`pluginSupport`,
+  `pluginRequireSignature`, `pluginRegistryUrl`, `mcpSupport`, `mcpEditsNeedApproval`, `mcpCommandsNeedApproval`,
+  `mcpAllowedCommands`, `claudeIdeTrial`, and any `trust` key) now keep their value here, and the dialog says so.
+  Imported plugins stay on but without the zip's consents, so each asks again before it runs; the plugin installer's
+  `.pending-*`, `.installing-*` and `.remove-*` entries are never imported, and a plugin's local `data/` is kept when
+  the zip has none for it.
 - **More language servers wait for trust.** An audit of what each server runs found five that ran a folder's own code
   on open: Ruby LSP loads any `ruby_lsp/**/addon.rb` in the folder and a `.ruby-lsp` bundle it ships (Ruby now always
   waits), the Groovy server resolves a Gradle or Maven build (it was not held back at all), rust-analyzer found crates
@@ -176,6 +192,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server, tinymist and the java-debug plugin are checked against the SHA-256 their publisher lists (GitHub's
   release digest, HashiCorp's `SHA256SUMS`, Open VSX), and Eclipse JDT LS against a pinned one; a download that
   does not match is not installed.
+- **The plugin consent dialog shows everything a plugin binds and runs.** A declared command's arguments are
+  never cut (a long `bash -c` line hid what it ran after 160 characters), the flat `keymap` that applies to every
+  other keymap is listed when the active one has its own, and a chord that hides a group of multi-key shortcuts or
+  can never fire behind a shorter one says so, in the dialog and in the status bar.
 
 ### Changed
 
@@ -313,6 +333,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Attaching to a Python on another machine.** Debug: Attach (and a launch.json `debugpy` attach with a `connect`
   host) to a Python under `debugpy --listen` on another machine or in a container connected to this machine whatever
   host was given, so it never reached it. It now connects to that host.
+- **Plugins: edits and failures behave.** `ActiveEditor.setText` is applied before it returns on the FX thread
+  (it waited for an off-thread diff, so the plugin's next edit came first and the replacement was dropped
+  silently); on a big file a dropped replacement is now told. A plugin whose start failed no longer gets its
+  chords back at the next keymap change, its context stops working, and Doctor neither counts it as running nor
+  misses a plugin changed since it was enabled. `dataDir()` exists when `start` runs. Plugin code runs with its
+  own context class loader. A load error's details are shown on the row, not only in a tooltip; each row's
+  Restart Now names its plugin; a second install while one runs is refused with a word.
+- **Plugin installs and the registry, hardened.** A registry or download server that sends its headers and then
+  nothing ends in the usual "took too long" message instead of leaving Browse or Install waiting for ever. One
+  failed listing of the plugins folder at launch no longer forgets every plugin's enable-state and consent. Removing
+  a running plugin linked in from its source folder is refused, and an old removal mark deletes only the link, not
+  the source's `plugin.json`. Installing a plugin again drops an older removal or waiting update of it, which had
+  undone the install at the next start. An old install a failed update set aside is put back, data and all, instead
+  of being swept. Two windows no longer install or remove at once. Registry and download addresses are logged and
+  shown without their user name, password, query or fragment. Version numbers too long for an `int` compare by
+  value. Plugin ids must be portable ASCII folder names (no Windows device names such as `con`, no trailing dot).
+  The former `markdown-toc` plugin is retired like `gpg-tools`: an installed copy is removed at startup, since
+  **Markdown: Insert/Update Table of Contents** is built in. `scripts/PluginSigningTool.java keygen` creates the
+  private key owner-only before writing it.
 
 ## [0.29.0] - 2026-11-25
 

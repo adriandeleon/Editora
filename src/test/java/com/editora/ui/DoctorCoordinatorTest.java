@@ -66,7 +66,8 @@ class DoctorCoordinatorTest {
         DoctorCheck summary = rows.getFirst();
         assertEquals("plugins", summary.id());
         assertEquals(DoctorStatus.OK, summary.status());
-        assertEquals(tr("doctor.plugins.summary", 3L, plugins.descriptors().size()), summary.detail());
+        // good + slow: the crash failed to start, so it does not run (it used to be counted).
+        assertEquals(tr("doctor.plugins.summary", 2L, plugins.descriptors().size()), summary.detail());
 
         assertEquals(
                 List.of("plugin:broken", "plugin:crash", "plugin:slow"),
@@ -91,5 +92,36 @@ class DoctorCoordinatorTest {
                 .findFirst()
                 .orElseThrow();
         assertEquals(DoctorStatus.MISSING, broken.status(), "a load error is a problem whatever ran");
+    }
+
+    @Test
+    void anEnabledPluginChangedSinceConsentGetsARow(@TempDir Path dir) throws Exception {
+        Assumptions.assumeFalse(PluginManager.disabledForSession());
+        plugin(dir, "moved", "{ \"id\": \"moved\", \"name\": \"Moved\" }");
+        plugin(dir, "fine", "{ \"id\": \"fine\", \"name\": \"Fine\" }");
+        com.editora.config.PluginStore store = new com.editora.config.PluginStore();
+        PluginManager plugins = new PluginManager(dir, store::allows);
+        plugins.discover();
+        store.enable("moved", "what it was when the user agreed");
+        store.enable(
+                "fine",
+                plugins.descriptors().stream()
+                        .filter(d -> d.id().equals("fine"))
+                        .findFirst()
+                        .orElseThrow()
+                        .digest());
+        Settings s = new Settings();
+        s.setPluginSupport(true);
+
+        List<DoctorCheck> rows = DoctorCoordinator.pluginRows(s, plugins, store).stream()
+                .map(DoctorService.CheckSpec::placeholder)
+                .toList();
+        DoctorCheck moved = rows.stream()
+                .filter(r -> r.id().equals("plugin:moved"))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no row for the changed plugin: " + rows));
+        assertEquals(DoctorStatus.MISSING, moved.status());
+        assertEquals(List.of(tr("settings.plugins.changedPill")), moved.tipArgs());
+        assertTrue(rows.stream().noneMatch(r -> r.id().equals("plugin:fine")), "unchanged: no row");
     }
 }

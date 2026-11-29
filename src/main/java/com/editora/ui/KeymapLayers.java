@@ -172,7 +172,7 @@ final class KeymapLayers {
             return out;
         }
         for (PluginDescriptor d : plugins.launchSet()) {
-            if (d.enabled() && d.loadError() == null) {
+            if (d.enabled() && d.loadError() == null && !plugins.startFailed(d.id())) {
                 Map<String, String> chords = new LinkedHashMap<>(d.manifest().qualifiedKeymapFor(keymapId));
                 chords.putAll(plugins.codeBindings(d.id()));
                 if (!chords.isEmpty()) {

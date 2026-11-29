@@ -34,7 +34,7 @@ yourself, click **Reload Plugins**, and tick it (behind the same dialog).
 
 Browse marks each registry entry: **Install**, **Installed**, **Update
 available** (with the version you have), **Newer version installed**,
-**Requires Editora ≥** a version (greyed, not installable), or **Deprecated**
+**Needs plugin API** *N* (greyed, not installable until Editora is updated), or **Deprecated**
 with the registry's reason. Before downloading, Editora asks whether to
 **Install**, **Update** (old → new version), **Reinstall** or **Downgrade**,
 comparing versions the semver way: `1.10` is newer than `1.9`, `rc10` newer than
@@ -62,11 +62,21 @@ name and, when it has saved data, saying that the data goes too. Its `plugin.jso
 last, so a folder that cannot be fully deleted is still listed and can be
 removed again.
 
+From the keyboard, **Plugins: Enable Plugin…**, **Plugins: Disable Plugin…**
+and **Plugins: Remove Plugin…** in the command palette pick a plugin and do
+what its row's checkbox and **Remove** do.
+
 Export Configuration leaves out the data plugins saved unless you tick
 **Include the data plugins saved** (it is asked only when a plugin has saved
 data). A plugin's data folder can hold tokens, keys or notes, so leave it off
 for an export you will share. The installer's staging folders are never
 exported.
+
+### After an Editora update
+
+Installed plugins keep working when Editora updates: their folders, settings and your consent stay as they
+were. A plugin stops loading only if it needs a newer plugin API than your Editora has; its row then says
+"needs plugin API N", and updating Editora brings it back.
 
 ### When changes take effect
 
@@ -96,7 +106,7 @@ Each row in **Installed Plugins** says what a restart will change, with a
   plugin with its checkbox, version, id, **Remove**, any pending restart, and
   any problem. A plugin whose `plugin.json` cannot be read is listed with the
   reason (and the line and column where reading stopped, when known) and cannot
-  be ticked; the parser's own text is in the tooltip. Rows are greyed while
+  be ticked; the parser's own text is shown under it. Rows are greyed while
   **Enable plugins** is off.
 - **Browse & Install**: **Browse plugins…**, **Install from file…**, the
   **Registry URL**, and **Require a signed registry**.
@@ -163,14 +173,19 @@ The dialog lists:
 
 - whether the plugin runs executable code: its **main class** and **every jar**
   it loads;
-- each **external command**, with its title, its exact arguments and the
-  folder it runs in;
+- each **external command**, with its title, its exact arguments (never
+  shortened) and the folder it runs in;
 - each **chord** it binds, in your keymap's notation, with the command it
-  replaces or the shortcut it removes, including chords for other keymaps;
+  replaces or the shortcut it removes, including chords for other keymaps and
+  the ones that apply to every keymap without chords of its own. A chord that
+  hides a group of multi-key shortcuts (such as `C-c C-h` hiding `C-c C-h p`)
+  or that can never fire because a shorter chord runs first (such as
+  `C-c C-e` when `C-c` is Copy) says so;
 - whether it adds snippets or file templates.
 
 Text from the manifest is escaped (line breaks, tabs, control and
-bidirectional characters are shown, not obeyed) and shortened when long, the
+bidirectional characters are shown, not obeyed), names and titles are
+shortened when long, the
 list scrolls inside a fixed-height box, and **Cancel** is the default button.
 
 ## What a plugin can do
@@ -207,7 +222,9 @@ and `snippets/` / `templates/` directories. The simplest plugins are purely
 richer ones implement the `Plugin` interface against the exported
 `com.editora.plugin` API.
 
-The manifest's `id`, if given, must be the folder's name. Its `keymap` binds
+The manifest's `id`, if given, must be the folder's name: ASCII letters,
+digits, `-`, `_` and `.`, starting with a letter or digit, not ending in a dot,
+and not a Windows device name such as `con` or `com1`. Its `keymap` binds
 chords in every keymap; `keymaps` gives the chords for one keymap only
 (`emacs`, `cua`, `vscode`, `intellij` or `sublime`), used **in place of**
 `keymap` while that keymap is active:
@@ -253,9 +270,13 @@ entry's `id` and `version` must match the `plugin.json` inside its archive.
 
 A registry plugin whose feature moved into Editora is retired: an installed copy
 is removed at startup and its id is never listed, installed or loaded again.
-The GnuPG plugin (`gpg-tools`) is retired, since
-[encrypted files](/docs/encrypted-files) are built in; its gpg path and last
-recipient are kept.
+Retired so far:
+
+- the GnuPG plugin (`gpg-tools`), since
+  [encrypted files](/docs/encrypted-files) are built in; its gpg path and last
+  recipient are kept;
+- the Markdown TOC plugin (`markdown-toc`), since **Markdown: Insert/Update Table
+  of Contents** (`markdown.toc`) is built in; it had nothing to keep.
 
 ## Troubleshooting
 
@@ -274,7 +295,10 @@ named in the Message Log.
 Your own key bindings win over a plugin's, so a binding of yours on the same
 chord shadows it. A plugin can also give chords for one keymap only (see
 [Writing a plugin](#writing-a-plugin)), which do nothing in another keymap.
-The command is still in the palette either way.
+A multi-key chord whose first key runs a command in your keymap never fires:
+`C-c C-e` does nothing in a keymap where `C-c` is Copy. The consent dialog
+and the status bar say so when the plugin binds it. The command is still in
+the palette either way.
 
 ### If a plugin breaks startup
 

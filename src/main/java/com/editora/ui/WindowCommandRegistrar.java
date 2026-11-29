@@ -1146,6 +1146,18 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("view.togglePlugins", host.pluginCoordinator()::toggleSupport));
         host.registry().register(Command.of("plugins.browse", host.pluginCoordinator()::browse));
         host.registry().register(Command.of("plugins.installFromDisk", host.pluginCoordinator()::installFromDisk));
+        host.registry()
+                .register(Command.of(
+                        "plugins.enablePlugin",
+                        () -> host.pluginCoordinator().pickInstalled(PluginCoordinator.InstalledAction.ENABLE)));
+        host.registry()
+                .register(Command.of(
+                        "plugins.disablePlugin",
+                        () -> host.pluginCoordinator().pickInstalled(PluginCoordinator.InstalledAction.DISABLE)));
+        host.registry()
+                .register(Command.of(
+                        "plugins.removePlugin",
+                        () -> host.pluginCoordinator().pickInstalled(PluginCoordinator.InstalledAction.REMOVE)));
         host.registry().register(Command.of("workspace.manageTrust", host::showTrustedFolders));
         host.registry().register(Command.of("workspace.revokeTrust", host::revokeTrustForActiveRoot));
         host.lspCoordinator().xmlTrust().broadcast = () -> {

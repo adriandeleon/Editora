@@ -363,6 +363,8 @@ final class SettingsPluginsPage {
             if (pill != PluginRowState.Pill.CHANGED && restart != null) {
                 Button restartNow = new Button(tr("settings.restart.now"));
                 restartNow.getStyleClass().add("settings-link-button");
+                // Several rows can wait for a restart: each button says which plugin it is on.
+                restartNow.setAccessibleText(tr("settings.plugins.restartNamed", name));
                 restartNow.setOnAction(e -> restart.run());
                 pillRow.getChildren().add(restartNow);
             }
@@ -382,6 +384,15 @@ final class SettingsPluginsPage {
             UiZoom.maxWidth(err, 420);
             UiZoom.padding(err, 0, 0, 0, 20);
             entry.getChildren().add(err);
+            if (detail != null && !detail.isBlank()) {
+                // The parser's or the exception's own text, shown, not only in a tooltip the keyboard never opens.
+                Label more = new Label(PluginDisclosure.clean(detail, 400));
+                more.getStyleClass().add("settings-hint");
+                more.setWrapText(true);
+                UiZoom.maxWidth(more, 420);
+                UiZoom.padding(more, 0, 0, 0, 20);
+                entry.getChildren().add(more);
+            }
         }
         return entry;
     }

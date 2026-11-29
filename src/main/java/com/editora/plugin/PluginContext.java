@@ -47,7 +47,8 @@ public interface PluginContext {
      * ({@code needsBuffer = true}); use {@link #registerToolWindow(String, String, ToolWindowSide, Region,
      * String, Supplier, boolean)} to opt out.
      */
-    default void registerToolWindow(String id, String title, ToolWindowSide side, Region content, String commandId) {
+    default void registerToolWindow(
+            String id, String title, ToolWindowSide side, Region content, @Nullable String commandId) {
         registerToolWindow(id, title, side, content, commandId, null);
     }
 
@@ -65,13 +66,17 @@ public interface PluginContext {
             String title,
             ToolWindowSide side,
             Region content,
-            String commandId,
+            @Nullable String commandId,
             @Nullable Supplier<Node> icon) {
         registerToolWindow(id, title, side, content, commandId, icon, true);
     }
 
     /**
-     * Full form. {@code needsBuffer} controls whether the tool window's stripe button is gated on an open
+     * Full form. The tool window registers its own toggle command, {@code commandId} in this plugin's namespace;
+     * {@code null} or blank uses {@code id}. Do not register a command of your own under that id: the toggle
+     * replaces it.
+     *
+     * <p>{@code needsBuffer} controls whether the tool window's stripe button is gated on an open
      * editor buffer:
      *
      * <ul>
@@ -87,15 +92,18 @@ public interface PluginContext {
             String title,
             ToolWindowSide side,
             Region content,
-            String commandId,
+            @Nullable String commandId,
             @Nullable Supplier<Node> icon,
             boolean needsBuffer);
 
     /** Adds an item to the editor's right-click menu; the action receives the {@link ActiveEditor}. */
     void addEditorMenuItem(String label, Consumer<ActiveEditor> action);
 
-    /** Adds a clickable status-bar segment that runs {@code commandId} when clicked. */
-    void addStatusBarSegment(String label, String commandId);
+    /**
+     * Adds a clickable status-bar segment that runs {@code commandId} when clicked (a bare id is this plugin's
+     * own command, a dotted one a built-in's); {@code null} or blank: a label that runs nothing.
+     */
+    void addStatusBarSegment(String label, @Nullable String commandId);
 
     /**
      * A facade over the buffer that is active in this window <em>now</em>. It stays bound to that buffer: keep

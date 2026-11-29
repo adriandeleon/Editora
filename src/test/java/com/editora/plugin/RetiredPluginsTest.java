@@ -68,4 +68,30 @@ class RetiredPluginsTest {
         assertTrue(RetiredPlugins.isRetired(" GPG-Tools "));
         assertFalse(RetiredPlugins.isRetired("hash-tools"));
     }
+
+    /** The Markdown TOC plugin moved into core ({@code markdown.toc}): it goes too, with nothing to carry over. */
+    @Test
+    void theMarkdownTocPluginIsRetiredWithNothingCarriedOver(@TempDir Path plugins) throws Exception {
+        Path dir = Files.createDirectories(plugins.resolve("markdown-toc"));
+        Files.writeString(
+                dir.resolve("plugin.json"),
+                "{\"id\":\"markdown-toc\",\"name\":\"Markdown TOC\",\"version\":\"1.0.0\",\"main\":\"x.Y\"}");
+        assertTrue(RetiredPlugins.isRetired("markdown-toc"));
+        PluginManager manager = new PluginManager(plugins, id -> true);
+        manager.discover();
+        assertTrue(manager.descriptors().stream().noneMatch(p -> "markdown-toc".equals(p.id())));
+
+        List<RetiredPlugins.GpgToolsSettings> carried = new ArrayList<>();
+        assertEquals(List.of("Markdown TOC"), RetiredPlugins.retire(plugins, carried::add));
+        assertFalse(Files.exists(dir));
+        assertEquals(List.of(), carried, "the GnuPG hand-over is for the GnuPG plugin only");
+        assertEquals(List.of("Markdown TOC"), RetiredPlugins.takeNotice());
+
+        PluginInstaller installer = new PluginInstaller(new PluginManager(plugins, id -> false));
+        PluginInstaller.Staging s = installer.stageBytes(
+                com.editora.io.TestArchives.zip("plugin.json", "{\"id\":\"markdown-toc\",\"version\":\"1.0.0\"}"),
+                null);
+        assertEquals(PluginProblem.Kind.RETIRED, s.problem().kind(), "and never installed again");
+        installer.shutdown();
+    }
 }

@@ -109,9 +109,9 @@ class NarrowedWholeBufferWritersFxTest {
         EditorBuffer b = openNarrowed("plugin.txt", DOC, 1, 2);
         Object coordinator = FxTestSupport.field(fx.controller, "pluginCoordinator");
         var ctor = Class.forName("com.editora.ui.PluginCoordinator$ActiveEditorImpl")
-                .getDeclaredConstructor(PluginCoordinator.class, EditorBuffer.class);
+                .getDeclaredConstructor(PluginCoordinator.class, EditorBuffer.class, String.class);
         ctor.setAccessible(true);
-        ActiveEditor editor = (ActiveEditor) ctor.newInstance(coordinator, b); // what activeEditor() binds to
+        ActiveEditor editor = (ActiveEditor) ctor.newInstance(coordinator, b, "Probe"); // what activeEditor() binds to
         FxTestSupport.runOnFx(() -> {
             String text = editor.text();
             assertEquals(DOC, text, "ActiveEditor.text() is the whole file");

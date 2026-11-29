@@ -29,6 +29,23 @@ A backlog of planned features and improvements. Unordered within each section.
 - [ ] Stream registry downloads to a temp file (one copy in memory, not four); share one registry client
       per WindowManager.
 
+### Second review (2026-11-28)
+
+- [x] Fix pass: setText applied at once, closed contexts, failed-start chords, data dir at launch, context class
+      loader, whole argv and flat keymap and chord-prefix conflicts in the consent dialog, stalled downloads,
+      scan failure keeps consents, symlink removal, stale markers, aside restore, URL redaction, id rules,
+      markdown-toc retired, config import keeps security settings and drops consents, palette pickers, Doctor
+      changed row.
+- [x] Plugins survive releases: Browse gates on `apiVersion`, child-first `PluginClassLoader`, API snapshot guard
+      (`plugin-api.txt`), published plugins link test.
+- [ ] A hanging `start()` freezes window build: a watchdog or an async start contract.
+- [ ] Registry: `minEditoraVersion` 1.0.0 on every entry (only Editoras before `apiVersion` still read it), example rebuilt with free
+      chords, `deprecated` on text-tools / encode-tools / word-count, `needsBuffer=false` for scratchpad,
+      calculator, regex-tester and color-picker, SHA-pinned actions. Needs adl's re-sign.
+- [ ] One example plugin copy (`examples/` and `plugins/` both tracked; `plugins/` binaries are stale).
+- [ ] Browse: the whole description and the homepage of an entry; Update from the installed row.
+- [ ] Config import: program-path settings (`agentCommand`, `*DebugPath`, `terminalShell`, …) still import.
+
 ## Controller decomposition
 
 - [x] Extract exports, editing, templates, settings, run configurations, navigation, previews, Git actions,
