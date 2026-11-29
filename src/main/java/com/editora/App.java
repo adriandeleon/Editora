@@ -395,7 +395,8 @@ public class App extends Application {
             }
             // In a NEW window: had this launch not been forwarded it would have started its own process, and
             // so its own window. Reusing the process is the point of the handoff; reusing the window was not,
-            // and it silently took over whatever the user was working in.
+            // and it silently took over whatever the user was working in. Two exceptions, decided there: a
+            // window that has the file open already, and the open project window whose folder holds the files.
             windows.openExternalLaunchInNewWindow(targets, zenFlag(args), expertFlag(args), simpleFlag(args), newFile);
         } catch (RuntimeException e) {
             LOG.log(Level.WARNING, "Could not apply a forwarded launch", e);
@@ -526,6 +527,10 @@ public class App extends Application {
         // `editora mcp` serves the MCP tools over standard input and output, relaying to the running editor's
         // endpoint, so an agent is set up once (`claude mcp add editora -- editora mcp`) and survives restarts.
         // Like `http`: first argument only, no window, no hand-off, nothing but JSON-RPC on standard output.
+        // `editora hook`: what Claude Code's hooks run, so Editora sees a terminal session's changes. Never blocks it.
+        if (args.length > 0 && com.editora.mcp.McpHook.COMMAND.equals(args[0])) {
+            System.exit(com.editora.mcp.McpHook.main(List.of(args).subList(1, args.length)));
+        }
         if (args.length > 0 && McpStdio.COMMAND.equals(args[0])) {
             System.exit(McpStdio.main(List.of(args).subList(1, args.length)));
         }

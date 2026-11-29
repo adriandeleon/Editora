@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.junit.jupiter.api.Tag;
@@ -88,6 +89,59 @@ class NoticeCoverageTest {
                 missing.isEmpty(),
                 "these runtime dependencies are declared in pom.xml but NOTICE does not mention them by their "
                         + "groupId:artifactId — add an entry (name, licence, URL) for each: " + missing);
+    }
+
+    /** The pom declares the licence LICENSE grants, so tools reading Maven metadata (SBOMs, scanners) see it. */
+    @Test
+    void thePomDeclaresTheMitLicence() throws Exception {
+        Document pom = DocumentBuilderFactory.newInstance()
+                .newDocumentBuilder()
+                .parse(REPO.resolve("pom.xml").toFile());
+        NodeList licences = pom.getElementsByTagName("license");
+        assertTrue(licences.getLength() == 1, "one <license> in pom.xml");
+        assertTrue("MIT".equals(child((Element) licences.item(0), "name")), "<license><name>MIT</name>");
+        assertTrue(Files.readString(REPO.resolve("LICENSE")).startsWith("MIT License"), "LICENSE is MIT");
+    }
+
+    /**
+     * Nothing Editora ships may carry a licence an MIT program cannot bundle: a strong copyleft without an
+     * exception or an alternative (plain GPL, AGPL), source-available or non-commercial terms. Compatibility was
+     * checked by hand only (the r/java review, 2026-11-28); this makes a new entry state how it is compatible.
+     * A NOTICE paragraph that names the GPL must also name its exception, its alternative ("OR", "dual") or the
+     * library's linking permission.
+     */
+    @Test
+    void noShippedLicenceIsIncompatibleWithMit() throws IOException {
+        String notice = Files.readString(REPO.resolve("NOTICE"));
+        List<String> problems = new ArrayList<>();
+        for (String paragraph : notice.split("\\n\\s*\\n")) {
+            String flat = paragraph.replaceAll("\\s+", " ");
+            for (String banned : List.of(
+                    "AGPL",
+                    "Affero",
+                    "SSPL",
+                    "Server Side Public",
+                    "Commons Clause",
+                    "BUSL",
+                    "Business Source",
+                    "NonCommercial",
+                    "Non-Commercial",
+                    "CC BY-NC",
+                    "CC BY-SA")) {
+                if (flat.contains(banned)) {
+                    problems.add(banned + " in: " + flat);
+                }
+            }
+            boolean gpl =
+                    flat.replace("LGPL", "").matches(".*\\bGPL\\b.*") || flat.contains("GNU General Public License");
+            if (gpl
+                    && !flat.toLowerCase(Locale.ROOT).contains("exception")
+                    && !flat.contains(" OR ")
+                    && !flat.toLowerCase(Locale.ROOT).contains("dual")) {
+                problems.add("GPL without an exception or alternative in: " + flat);
+            }
+        }
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
     @Test

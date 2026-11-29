@@ -241,4 +241,23 @@ class AcpJsonTest {
         assertEquals("cancelled", cancelled.get("outcome").get("outcome").asText());
         assertNull(cancelled.get("outcome").get("optionId"));
     }
+
+    @Test
+    void aSessionGivesTheAgentEditorasServerToStartOverStdio() {
+        com.fasterxml.jackson.databind.ObjectMapper m = new com.fasterxml.jackson.databind.ObjectMapper();
+        var server = new AcpJson.McpServer("editora", "/opt/editora/bin/Editora", java.util.List.of("mcp"));
+        var p = AcpJson.newSessionParams(m, "/r", java.util.List.of(server));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "editora", p.at("/mcpServers/0/name").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "/opt/editora/bin/Editora", p.at("/mcpServers/0/command").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "mcp", p.at("/mcpServers/0/args/0").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(p.at("/mcpServers/0/env").isArray(), "ACP wants env, even empty");
+        var r = AcpJson.resumeSessionParams(m, "s1", "/r", java.util.List.of(server));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "editora", r.at("/mcpServers/0/name").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                0, AcpJson.newSessionParams(m, "/r").get("mcpServers").size());
+    }
 }

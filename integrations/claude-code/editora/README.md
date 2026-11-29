@@ -43,5 +43,7 @@ offered twice.
 | `.claude-plugin/plugin.json` | The plugin, and its `editora_bin` setting |
 | `.mcp.json` | `editora mcp` as a stdio MCP server |
 | `skills/*/SKILL.md` | The two skills |
+| `hooks/hooks.json` | `editora hook` before each Edit, Write, MultiEdit and NotebookEdit, and when a turn ends, so Editora's **Agent: Review Changes** shows what this session changed and can revert it. Quiet, and exits 0, when Editora is not running. |
+| `.claude-plugin/icon.png` | The plugin's icon |
 
 The folder above this one is laid out as a marketplace root, ready to become a repository of its own.

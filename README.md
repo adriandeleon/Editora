@@ -216,7 +216,7 @@ To write your own, start with [`docs/plugins.md`](docs/plugins.md) and
 
 ## How it's built
 
-Editora is written with [Claude Code](https://claude.com/claude-code): 3,916 of its 4,170 commits (94%, as of
+Editora is written with [Claude Code](https://claude.com/claude-code): 3,951 of its 4,189 commits (94%, as of
 November 2026) are co-authored by Claude. The instructions it works under are in the repository, in
 [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md), and the [architecture docs](docs/README.md) it keeps up to date.
 What keeps the code honest is enforced by the build, not promised:
@@ -232,8 +232,10 @@ What keeps the code honest is enforced by the build, not promised:
   opens, and a frame-budget test runs in CI.
 - **Changes reach `master` through pull requests and CI**, release version bumps aside.
 
-What it has not fixed yet: some classes are far too large (`MainController`, `EditorBuffer` and `DapManager` are 6,000
-to 7,400 lines), and splitting them is the next cleanup.
+What it has not fixed yet: some classes are still too large. The size cap is 7,000 lines, and `MapSurface` (6,912) and
+`LspCoordinator` (6,064) sit just under it; 22 source files are over 3,000 lines. The three largest
+(`MainController`, `EditorBuffer`, `DapManager`) were split below 3,800 lines in November 2026, and the next
+cleanup does the same for these.
 
 ## Contributing
 
@@ -243,8 +245,9 @@ extension cookbook and the build, test and release guides. Coding agents start a
 [`AGENTS.md`](AGENTS.md). Run `./mvnw spotless:apply` before committing and `./mvnw verify` before
 pushing. A feature-organized sample corpus for manual testing is under [`samples/`](samples/README.md).
 
-User-facing documentation lives in the [website repository](https://github.com/adriandeleon/editora-website),
-not here.
+The user guide lives in [`user-docs/`](user-docs/README.md): the website copies it, and release builds ship it for
+Help ▸ Documentation. Feature pages and news live in the
+[website repository](https://github.com/adriandeleon/editora-website).
 
 ## Releases
 

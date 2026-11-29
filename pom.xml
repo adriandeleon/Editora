@@ -10,6 +10,22 @@
     <packaging>jar</packaging>
 
     <name>Editora</name>
+    <description>A keyboard-driven, cross-platform programmer's text editor built with JDK 25 and JavaFX.</description>
+    <url>https://editora-project.dev</url>
+
+    <licenses>
+        <license>
+            <name>MIT</name>
+            <url>https://opensource.org/license/mit</url>
+            <distribution>repo</distribution>
+            <comments>Third-party components keep their own licences: see NOTICE.</comments>
+        </license>
+    </licenses>
+
+    <scm>
+        <url>https://github.com/adriandeleon/Editora</url>
+        <connection>scm:git:https://github.com/adriandeleon/Editora.git</connection>
+    </scm>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

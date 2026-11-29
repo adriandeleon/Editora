@@ -164,6 +164,8 @@ final class McpTools {
                     ObjectNode o = arr.addObject();
                     o.put("line", d.line());
                     o.put("col", d.col());
+                    o.put("endLine", d.endLine());
+                    o.put("endCol", d.endCol());
                     o.put("severity", d.severity());
                     o.put("message", d.message());
                     o.put("origin", d.origin());
@@ -396,6 +398,15 @@ final class McpTools {
 
     // --- review comments --------------------------------------------------------------------------
 
+    /** A hook's event ({@code /hook}): {@code event}, {@code session}, {@code path} from its JSON body. */
+    void hookEvent(JsonNode body) {
+        String event = body.path("event").asText("");
+        if (!event.isEmpty()) {
+            bridge.agentHookEvent(
+                    event, body.hasNonNull("session") ? body.get("session").asText() : null, text(body, "path"));
+        }
+    }
+
     /** The reviews' JSON resource. */
     static final String REVIEWS_URI = "editora://reviews";
 
@@ -610,6 +621,8 @@ final class McpTools {
             ObjectNode o = m.createObjectNode();
             o.put("line", d.line());
             o.put("col", d.col());
+            o.put("endLine", d.endLine());
+            o.put("endCol", d.endCol());
             o.put("severity", d.severity());
             o.put("message", d.message());
             o.put("origin", d.origin());
@@ -713,6 +726,9 @@ final class McpTools {
         if (!o.reason().isEmpty()) {
             r.put("reason", o.reason());
         }
+        if (o.finalText() != null) {
+            r.put("final_text", o.finalText()); // the user changed the proposal before accepting it: this is the buffer
+        }
         return textResult(r);
     }
 
@@ -728,6 +744,11 @@ final class McpTools {
                 bridge.proposeEdit(path, oldText, newText, replaceAll, whole, null, agentName(params));
         return switch (o.outcome()) {
             case "accepted" -> textResult(m.createObjectNode().put("applied", true));
+            case "accepted_with_changes" ->
+                textResult(m.createObjectNode()
+                        .put("applied", true)
+                        .put("changed_by_user", true)
+                        .put("final_text", o.finalText() == null ? "" : o.finalText()));
             case "rejected" ->
                 errorResult("The user rejected the edit" + (o.reason().isEmpty() ? "." : ": " + o.reason()));
             case "timeout" -> errorResult("The user did not answer the proposed edit in time; nothing was changed.");
