@@ -161,7 +161,7 @@ digest of each file's diff. The viewed read pages through every file (`gh --pagi
 On the working-tree side of a diff: hover, go to definition, find references (LSP), and "Show in
 Map". Read-only sides can use the same LSP through a temporary document where the server allows it.
 *Status:* built for the file side (`DiffCodeIntel`): hover over the diff; definition, references and Reveal in Map
-from the file at the same place. Not built: the read-only side (a temporary document), and the unified view.
+from the file at the same place. Then the revision side's unchanged lines and the unified view, mapped to the file's lines. Not built: a changed revision line (a temporary document per server).
 
 **17. Review order and walkthrough (M)**
 Group files (source, tests, config, generated, lockfiles collapsed), order by dependency, and an

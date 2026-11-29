@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -75,6 +76,79 @@ class DiffCodeIntelFxTest {
             assertEquals(file.toRealPath(), b.getPath().toRealPath());
             assertEquals(3, onFx(() -> b.getArea().getCurrentParagraph()), "at the same line");
             assertEquals(1, onFx(() -> b.getArea().getCaretColumn()));
+        } finally {
+            fx.dispose();
+        }
+    }
+
+    @Test
+    void theRevisionSidesUnchangedLinesAndTheUnifiedViewNameTheFilesLine(@TempDir Path dir) throws Exception {
+        GitTestRepo repo = GitTestRepo.init(dir);
+        repo.write("letters.txt", "a\nb\nc\nd\n");
+        repo.commitAll("init");
+        repo.write("letters.txt", "a\nnew\nb\nC\nd\n"); // one line added, one changed
+        FxWindowFixture fx = FxWindowFixture.create();
+        try {
+            GitCoordinator git = FxTestSupport.field(fx.controller, "git");
+            GitStatus status = new GitStatus(true, "main", null, 0, 0, List.of());
+            FxTestSupport.runOnFx(
+                    () -> git.applyState(new GitService.RepoState(repo.root, status, Map.of(), Map.of())));
+            DiffCoordinator diff = FxTestSupport.field(fx.controller, "diffCoordinator");
+            FxTestSupport.runOnFx(() -> diff.diffGitPanelFile("letters.txt", false));
+            Await.until(() -> onFx(() -> new DiffOpsHost(fx.controller).activeDiffPane()) != null, "the diff opened");
+            DiffViewerPane pane = onFx(() -> new DiffOpsHost(fx.controller).activeDiffPane());
+            Await.until(() -> onFx(() -> FxTestSupport.field(pane, "leftArea") != null), "the sides are built");
+            org.fxmisc.richtext.CodeArea left = onFx(() -> FxTestSupport.field(pane, "leftArea"));
+            int[] leftNos = onFx(() -> FxTestSupport.field(pane, "leftLineNos"));
+            int rowOfB = -1;
+            int rowOfC = -1;
+            for (int r = 0; r < leftNos.length; r++) {
+                if (leftNos[r] == 2) rowOfB = r;
+                if (leftNos[r] == 3) rowOfC = r;
+            }
+            int b = rowOfB;
+            int c = rowOfC;
+            FxTestSupport.runOnFx(() -> {
+                left.requestFocus();
+                left.moveTo(b, 0); // "b": unchanged, the file's line 3 (after "new")
+            });
+            Await.until(() -> onFx(left::isFocused), "the revision side has the keyboard");
+            DiffCodeIntel.At at = onFx(() -> fx.controller.diffIntel.at());
+            assertEquals(2, at.line(), "the file's own line of an unchanged revision line (0-based)");
+
+            FxTestSupport.runOnFx(() -> left.moveTo(c, 0)); // "c": changed, the file has "C" there
+            assertNull(onFx(() -> fx.controller.diffIntel.at()));
+            assertTrue(onFx(() -> fx.controller.diffIntel.fromFile(() -> {})), "handled: it says so");
+            assertEquals(
+                    tr("status.diff.lineNotInFile"),
+                    onFx(() -> FxTestSupport.<javafx.scene.control.Label>field(
+                                    FxTestSupport.<StatusBar>field(fx.controller, "statusBar"), "echo")
+                            .getText()));
+
+            FxTestSupport.runOnFx(pane::toggleViewMode);
+            Await.until(
+                    () -> onFx(() -> FxTestSupport.field(pane, "unifiedArea") != null), "the unified view is built");
+            org.fxmisc.richtext.CodeArea unified = onFx(() -> FxTestSupport.field(pane, "unifiedArea"));
+            List<com.editora.diff.DiffModels.UnifiedRow> rows = onFx(() -> FxTestSupport.field(pane, "unifiedRows"));
+            int added = -1;
+            int removed = -1;
+            for (int r = 0; r < rows.size(); r++) {
+                if (rows.get(r).type() == com.editora.diff.DiffModels.UnifiedType.ADD
+                        && "new".equals(rows.get(r).text())) added = r;
+                if (rows.get(r).type() == com.editora.diff.DiffModels.UnifiedType.REMOVE) removed = r;
+            }
+            int add = added;
+            int rem = removed;
+            FxTestSupport.runOnFx(() -> {
+                unified.requestFocus();
+                unified.moveTo(add, 1);
+            });
+            Await.until(() -> onFx(unified::isFocused), "the unified view has the keyboard");
+            DiffCodeIntel.At u = onFx(() -> fx.controller.diffIntel.at());
+            assertEquals(1, u.line(), "an added line is the file's line");
+            assertEquals(1, u.column());
+            FxTestSupport.runOnFx(() -> unified.moveTo(rem, 0));
+            assertNull(onFx(() -> fx.controller.diffIntel.at()), "a removed line is not in the file");
         } finally {
             fx.dispose();
         }
