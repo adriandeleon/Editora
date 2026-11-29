@@ -313,6 +313,11 @@ final class PluginCoordinator {
         return tr("status.plugins.disabled");
     }
 
+    /** {@code plugin} started in this window, with its loader: {@link #disposePlugins} stops it. */
+    void recordStarted(Plugin plugin, @Nullable ClassLoader loader) {
+        startedPlugins.add(new Started(plugin, loader));
+    }
+
     /** Stops this window's plugins (window close). Each {@code stop()} is isolated. */
     void disposePlugins() {
         applied.forEach(c -> c.closed = true); // a plugin's worker calling its context now finds it closed
@@ -487,7 +492,7 @@ final class PluginCoordinator {
                                         PluginDescriptor.LoadProblem.Kind.SLOW_START, List.of(String.valueOf(ms)), ""));
                         host.setStatus(tr("status.plugins.slowStart", d.displayName(), ms));
                     }
-                    startedPlugins.add(new Started(plugin, d.classLoader()));
+                    recordStarted(plugin, d.classLoader());
                 }
                 // Declarative: snippet/template source dirs (per-window registries), added once the plugin is
                 // known to run — the registries cannot take one back, so a failed start added them for good.

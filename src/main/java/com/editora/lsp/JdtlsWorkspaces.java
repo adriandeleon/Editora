@@ -55,8 +55,8 @@ final class JdtlsWorkspaces {
      * per-window, so two windows opening files under the same Java root would otherwise fork two jdtls against
      * <b>one</b> Eclipse workspace — whose {@code .metadata/.lock} admits a single process, wedging the second
      * at {@code initialize} until its 60 s timeout, and every retry the same way (#668). Static so the claim
-     * spans windows; released when the owning session drops. In-process only — a second Editora <i>process</i>
-     * can still collide (rare, pre-existing).
+     * spans windows; released when the owning session drops. Another Editora <i>process</i> is seen through the
+     * Eclipse lock instead ({@link #lockedElsewhere}), when the claim is made off the FX thread.
      */
     static final Set<String> claimedJdtlsWorkspaces = ConcurrentHashMap.newKeySet();
 
@@ -97,6 +97,12 @@ final class JdtlsWorkspaces {
             if (!claimedJdtlsWorkspaces.add(candidate)) {
                 continue;
             }
+            if (lockedElsewhere(base.resolve(candidate))) {
+                // A second Editora process (--new-instance, another window's process) runs jdtls on this one: a
+                // second jdtls on it would wait at initialize for the Eclipse lock until it timed out.
+                claimedJdtlsWorkspaces.remove(candidate);
+                continue;
+            }
             Path marker = failedWorkspaceMarker(base, candidate);
             if (!Files.exists(marker)) {
                 return candidate;
@@ -114,6 +120,25 @@ final class JdtlsWorkspaces {
         String unique = baseName + "-x" + Long.toHexString(System.nanoTime());
         claimedJdtlsWorkspaces.add(unique);
         return unique;
+    }
+
+    /**
+     * Whether a jdtls of another process holds {@code workspace}'s Eclipse lock ({@code .metadata/.lock}). A
+     * workspace with no lock file, or one whose lock is free, is not. The lock is only tested, never kept.
+     */
+    static boolean lockedElsewhere(Path workspace) {
+        Path lockFile = workspace.resolve(".metadata/.lock");
+        if (!Files.isRegularFile(lockFile)) {
+            return false;
+        }
+        try (var channel = FileChannel.open(lockFile, StandardOpenOption.WRITE);
+                var lock = channel.tryLock()) {
+            return lock == null;
+        } catch (OverlappingFileLockException e) {
+            return true; // held through another channel of this JVM
+        } catch (IOException e) {
+            return false; // unreadable: let jdtls report what it finds
+        }
     }
 
     static Path failedWorkspaceMarker(Path base, @Nullable String name) {

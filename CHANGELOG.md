@@ -229,6 +229,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The former `markdown-toc` plugin is retired like `gpg-tools`: an installed copy is removed at startup, since
   **Markdown: Insert/Update Table of Contents** is built in. `scripts/PluginSigningTool.java keygen` creates the
   private key owner-only before writing it.
+- **Java in a second Editora on the same project starts.** An editor started with `--new-instance` on the same
+  config folder started jdtls on the workspace the first one was using, and it waited a minute for the Eclipse lock
+  before failing. It now uses a workspace of its own.
 - **Java null analysis no longer floods JSpecify projects.** In a `@NullMarked` project every JDK value
   (`Path.of`, `System.out`) was an "unchecked conversion" warning, and overriding an unannotated library method
   such as `Application.start(Stage)` an "illegal redefinition"; 19 warnings in one file of a NullAway project.

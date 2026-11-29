@@ -119,7 +119,6 @@ class QuitAllWindowsFxTest {
 
     private static void addStartedPlugin(MainController controller, Plugin plugin) {
         PluginCoordinator coordinator = FxTestSupport.field(controller, "pluginCoordinator");
-        List<Plugin> started = FxTestSupport.field(coordinator, "startedPlugins");
-        started.add(plugin);
+        coordinator.recordStarted(plugin, null);
     }
 }
