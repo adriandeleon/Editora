@@ -27,6 +27,7 @@ rather than rewriting history.
 | [0016](0016-deployments.md) | Deployments: a local project copied to a host and run there, chosen per run configuration | Accepted |
 | [0017](0017-encrypted-files.md) | Encrypted files: the gpg CLI, encryption as a property of the file, sensitive buffers | Accepted |
 | [0018](0018-jvm-debug-adapter.md) | Editora's own in-process JDI debug adapter for JVM languages java-debug cannot map (Groovy first) | Accepted |
+| [0019](0019-vim-mode.md) | Vim mode: a native engine in front of the keymap, Neovim as the cached test oracle | Accepted |
 
 ## Writing a new one
 

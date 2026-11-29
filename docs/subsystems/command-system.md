@@ -133,13 +133,14 @@ resolver and never strand functionality (every command is palette-reachable).
 
 ### An unknown keymap name falls back
 
-`Settings.keymap` is user-editable text, so it can name something that is not bundled (`"vim"`, a
+`Settings.keymap` is user-editable text, so it can name something that is not bundled (`"helix"`, a
 typo, a keymap a newer build provides, `null`). `KeymapManager.resolveName(name)` maps any such value
 to `KeymapManager.DEFAULT` (`emacs`), and `loadNamed` applies it — so every call site (startup,
 `WindowManager.reloadSharedKeymap`, the keybinding editor's `baseBindings`) is covered without its own
 check. The setting itself is **not** rewritten. `takeUnknownName()` hands the bad name out exactly
 once per value; `WindowManager.reportUnknownKeymap` turns it into a `status.keymap.unknown` error in
-the status bar and message log. `activeName()` is the keymap actually in use.
+the status bar and message log. `activeName()` is the keymap actually in use. (A `"vim"` written before Vim mode existed
+was turned into Vim mode over VS Code by the v192→193 settings migration; Vim is a [mode](vim.md), not a keymap.)
 
 ### Per-OS `.mac` variants
 
@@ -364,6 +365,15 @@ a bare text field so `C-g` still closes the find bar. The decision is the pure
 the configured chords by installing `TextInputKeymap.installShared(field)` (the shared keymap is
 registered by `WindowManager`'s constructor). A field that does not install it still keeps JavaFX's
 built-in editing keys.
+
+### A modal layer (Vim mode)
+
+`setModalKeys(ModalKeys)` installs a layer that is offered every key **before** the keymap, while no prefix or
+prefix argument is pending: `pressed(event)` for a press and `typed(event)` for a character. A key it takes is
+consumed. A press it takes swallows its paired `KEY_TYPED` (`consumedPress`), and a macro being recorded gets the
+key (or, for a character, the text) just as it would from the focused control. It is the one thing asked about a
+replayed (`SYNTHETIC`) event, so a macro recorded in Vim's normal mode replays as Vim keys; for those it leaves
+`consumedPress` alone. `ui/VimSupport` is the only layer; see [Vim mode](vim.md).
 
 ### `setPreDispatch` hook
 

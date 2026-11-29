@@ -69,6 +69,27 @@ final class VimSupport implements ModalKeys {
     private @Nullable CodeArea styledArea;
 
     private NavigationHistory.@Nullable Location jumpOrigin;
+    /** The pattern {@code hlsearch} shows, or null; its matches are found again when the text changes. */
+    private @Nullable Pattern highlighted;
+
+    private boolean highlightStale;
+    private boolean highlightHidden;
+    /** The matches last handed to the search overlay (tests). */
+    List<int[]> painted = List.of();
+    /** Watches the highlighted area's text while there is a highlight (and only then). */
+    private org.reactfx.@Nullable Subscription editWatch;
+
+    /** Starts watching {@code h}'s text for edits under the highlight, or stops (null). */
+    private void watchEdits(@Nullable Host h) {
+        org.reactfx.Subscription old = editWatch;
+        if (old != null) {
+            old.unsubscribe();
+            editWatch = null;
+        }
+        if (h != null) {
+            editWatch = h.area.plainTextChanges().subscribe(change -> h.edited());
+        }
+    }
 
     VimSupport(MainController mc) {
         this.mc = mc;
@@ -162,6 +183,10 @@ final class VimSupport implements ModalKeys {
     private void run(Host h, String key) {
         jumpOrigin = null;
         engine.key(h, key);
+        if (highlightStale && highlighted != null && !engine.mode().typing()) {
+            highlightStale = false;
+            h.paintHighlight(); // after a change (or leaving insert mode): the matches where they are now
+        }
         NavigationHistory.Location origin = jumpOrigin;
         if (origin != null) {
             jumpOrigin = null;
@@ -196,7 +221,7 @@ final class VimSupport implements ModalKeys {
             case ESCAPE -> VimKeys.ESC;
             case ENTER -> VimKeys.CR;
             case BACK_SPACE -> VimKeys.BS;
-            case TAB -> event.isShiftDown() ? null : VimKeys.TAB;
+            case TAB -> event.isShiftDown() ? "<S-Tab>" : VimKeys.TAB; // normal mode takes it, so it does not outdent
             case DELETE -> VimKeys.DEL;
             case LEFT -> VimKeys.LEFT;
             case RIGHT -> VimKeys.RIGHT;
@@ -234,11 +259,12 @@ final class VimSupport implements ModalKeys {
         if (area == null) {
             return null;
         }
-        refreshCtrlKeys();
         Host h = host;
         if (h == null || attached != buffer || attachedArea != area) {
             if (attachedArea != null && attachedArea != area) {
                 setCaretStyle(attachedArea, null);
+                watchEdits(null);
+                highlighted = null;
             }
             attached = buffer;
             attachedArea = area;
@@ -268,6 +294,8 @@ final class VimSupport implements ModalKeys {
                 engine.reset(h);
                 setCaretStyle(h.area, null);
             }
+            watchEdits(null);
+            highlighted = null;
             host = null;
             attached = null;
             attachedArea = null;
@@ -286,6 +314,8 @@ final class VimSupport implements ModalKeys {
         if (old != null) {
             setCaretStyle(old, null);
         }
+        watchEdits(null);
+        highlighted = null;
         host = null;
         attached = null;
         attachedArea = null;
@@ -600,7 +630,18 @@ final class VimSupport implements ModalKeys {
 
         @Override
         public void highlight(@Nullable Pattern pattern) {
+            highlighted = pattern;
+            watchEdits(pattern == null ? null : this);
+            highlightStale = false;
+            paintHighlight();
+        }
+
+        /** Finds every match of the highlighted pattern and hands them to the search overlay. */
+        void paintHighlight() {
+            Pattern pattern = highlighted;
+            highlightHidden = false;
             if (pattern == null || area.getLength() > HIGHLIGHT_LIMIT_CHARS) {
+                painted = List.of();
                 buffer.clearSearchMatches();
                 return;
             }
@@ -621,10 +662,22 @@ final class VimSupport implements ModalKeys {
                 }
                 pairs.add(new int[] {m.start(), m.end()});
             }
+            painted = pairs;
             if (pairs.isEmpty()) {
                 buffer.clearSearchMatches();
             } else {
                 buffer.setSearchMatches(SearchMatches.ofPairs(pairs), active);
+            }
+        }
+
+        /** The document changed under the highlight: hide it while typing, find the matches again after a command. */
+        void edited() {
+            highlightStale = true;
+            if (engine.mode() == VimMode.INSERT || engine.mode() == VimMode.REPLACE) {
+                if (!highlightHidden) {
+                    highlightHidden = true;
+                    buffer.clearSearchMatches();
+                }
             }
         }
 

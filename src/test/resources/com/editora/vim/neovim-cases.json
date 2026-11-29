@@ -338,5 +338,10 @@
   {"name": "misc Gm'gg''x", "text": "|a\nb\nc", "keys": "Gm'gg''x", "expect": "a\nb\n|", "mode": "n"},
   {"name": "misc jx``", "text": "|ab\ncd", "keys": "jx``", "expect": "ab\n|d", "mode": "n"},
   {"name": "misc yyjVp", "text": "|a\nb", "keys": "yyjVp", "expect": "a\n|a", "mode": "n"},
-  {"name": "misc v<Esc>u", "text": "|ab", "keys": "v<Esc>u", "expect": "|ab", "mode": "n"}
+  {"name": "misc v<Esc>u", "text": "|ab", "keys": "v<Esc>u", "expect": "|ab", "mode": "n"},
+  {"name": "obj ciw on an empty line", "text": "a\n|\nb", "keys": "ciwX<Esc>", "expect": "a\n|X\nb", "mode": "n"},
+  {"name": "obj diw on an empty line", "text": "a\n|\nb", "keys": "diw", "expect": "a\n|\nb", "mode": "n"},
+  {"name": "obj daw on an empty line", "text": "a\n|\nb", "keys": "daw", "expect": "|a", "mode": "n", "differs": "Vim takes the next line and its word; Editora finds no word on an empty line and does nothing", "editora": "a\n|\nb"},
+  {"name": "obj yiw on an empty line", "text": "a\n|\nb", "keys": "yiwP", "expect": "a\n|\nb", "mode": "n"},
+  {"name": "vis viw on an empty line", "text": "a\n|\nb", "keys": "viwd", "expect": "a\n|b", "mode": "n"}
 ]

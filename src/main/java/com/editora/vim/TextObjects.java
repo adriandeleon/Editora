@@ -26,7 +26,8 @@ final class TextObjects {
         String text = b.line(line);
         int base = b.lineStart(line);
         if (text.isEmpty()) {
-            return null;
+            // An empty line is an empty word: ciw types there, diw and yiw change nothing.
+            return around ? null : VimRange.chars(base, base);
         }
         int col = Math.min(offset - base, text.length() - 1);
         int start = runStart(text, col, big);

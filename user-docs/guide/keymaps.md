@@ -21,7 +21,8 @@ Editora ships five complete keymaps, selectable in **Settings → Keymaps** or w
 
 None of them is modal: they're different chord-to-command
 maps over the same command ids, so switching changes accelerators without
-stranding any feature. Switching is **live, with no restart**, and every chord
+stranding any feature. For Vim's modal editing, turn on
+[Vim mode](/docs/vim) over any of them. Switching is **live, with no restart**, and every chord
 hint updates with it: the menu bar, right-click menus and drop-downs, toolbar
 and button tooltips, the command palette, tool-window tooltips, and the Welcome
 shortcuts. Hints are written in the notation of the
@@ -268,7 +269,9 @@ own.
 - The [Keybindings](/keybindings) page shows each keymap's bindings grouped by
   area, with a tab per keymap.
 
-## Limitations
+## Vim mode
 
-Modal **Vim** is deferred: the flat chord-to-command resolver can't
-express a normal/insert/visual state machine yet.
+[Vim mode](/docs/vim) is not a sixth keymap but a layer over the one you
+choose: Vim takes the keys it needs, and the keymap's chords do everything else.
+**Settings → Keymaps → Vim** turns it on and says which Control keys go to Vim
+and which to the keymap.

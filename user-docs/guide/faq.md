@@ -152,9 +152,9 @@ is already here, and [Emacs heritage](/features/emacs-heritage) lists what
 carried over and what deliberately didn't.
 
 If it isn't, pick CUA, Sublime Text, VS Code or IntelliJ IDEA in
-**Settings → Keymaps** and you'll never meet a `C-x` chord. There's no Elisp
-and no modal editing, and every command is discoverable by name in the palette
-rather than something you have to know in advance.
+**Settings → Keymaps** and you'll never meet a `C-x` chord. There's no Elisp, and every command is
+discoverable by name in the palette rather than something you have to know in
+advance. For modal editing, turn on [Vim mode](/docs/vim).
 
 ## How does it compare to VS Code or IntelliJ?
 

@@ -192,6 +192,28 @@ class VimModeFxTest {
         assertFalse(text(b).contains("11"), "given to Editora, Ctrl+A does what the keymap says: " + text(b));
     }
 
+    /** Regression (smoke test 2026-11-29): the search highlight stayed where the matches were before an edit. */
+    @Test
+    void theSearchHighlightFollowsEdits() throws Exception {
+        EditorBuffer b = e.open("hl.txt", "x foo\nfoo\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> area.moveTo(0));
+        keys(area, "/foo<CR>");
+        assertEquals("[[2, 5], [6, 9]]", painted());
+        keys(area, "ggOnew<Esc>");
+        assertEquals("new\nx foo\nfoo\n", text(b));
+        assertEquals("[[6, 9], [10, 13]]", painted(), "found again after the insert");
+        keys(area, ":noh<CR>");
+        assertEquals("[]", painted());
+    }
+
+    private String painted() throws Exception {
+        return FxTestSupport.callOnFx(() -> controller.vim.painted.stream()
+                .map(java.util.Arrays::toString)
+                .toList()
+                .toString());
+    }
+
     // --- helpers ---
 
     /** Fires each key of {@code notation} at {@code area} as the keyboard would: a press, then its character. */

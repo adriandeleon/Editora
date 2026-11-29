@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode.** Vim's modal editing over any keymap: normal, insert, replace and visual (character, line, block)
+  modes; counts, registers and the system clipboard; operators with motions and text objects (`ciw`, `dap`, `yi(`,
+  `dit`); `.`; `q` / `@` macros; marks; `/`, `?`, `*`, `n` with Vim's pattern syntax; and the `:` command line
+  with ranges, `:s`, `:g`, `:d`, `:m`, `:t`, `:sort`, `:normal`, `:set`, `:w` and `:q`. It is checked against
+  Neovim on 345 recorded cases. The keymap's chords keep working for everything Vim does not take, and Settings →
+  Keymaps → Vim says which Control keys go to Vim and which to the keymap. Undo is the editor's own, and insert mode
+  keeps auto-indent, closing brackets, snippets and completion. A block caret in normal mode, and the mode in the
+  status bar. Turn it on in Settings, with **Keymap: Toggle Vim Mode**, or with the Welcome page's **Vim** choice.
+
 - **Claude Desktop extension.** `integrations/claude-desktop` packs as an `editora.mcpb` that Claude Desktop installs
   with a double-click, giving its chats Editora's MCP tools through `editora mcp`.
 - **Pick your keymap on first launch.** A fresh install's Welcome page asks which keys your fingers know, with a

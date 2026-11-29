@@ -211,27 +211,34 @@ public final class VimEngine {
         return used;
     }
 
-    /** Text the editor typed in insert mode (the engine did not see the keys); recorded for {@code .} and counts. */
+    /**
+     * Text the editor typed in insert mode (the engine did not see the keys); recorded for {@code .} and counts. On the
+     * typing path: one list add per character, the event's own string when it is one character.
+     */
     public void typed(String text) {
-        text.codePoints().forEach(cp -> {
-            String key = new String(Character.toChars(cp));
-            insertKeys.add(key);
-            if (changeKeys != null) {
-                changeKeys.add(key);
-            }
-            if (recordingRegister != 0 && !replaying) {
-                macroKeys.add(key);
-            }
-        });
+        if (text.length() == 1 || (text.length() == 2 && Character.isSurrogatePair(text.charAt(0), text.charAt(1)))) {
+            typedKey(text);
+            return;
+        }
+        text.codePoints().forEach(cp -> typedKey(new String(Character.toChars(cp))));
     }
+
+    /**
+     * Keys an insert session remembers for {@code .} and a count. An insert left open for hours would otherwise keep
+     * every key; past this, {@code .} repeats the first so many.
+     */
+    static final int MAX_INSERT_KEYS = 20_000;
 
     /** A non-printable key the editor handled in insert mode ({@code <BS>}, {@code <CR>}, {@code <Tab>}, …). */
     public void typedKey(String key) {
-        insertKeys.add(key);
-        if (changeKeys != null) {
-            changeKeys.add(key);
+        if (insertKeys.size() < MAX_INSERT_KEYS) {
+            insertKeys.add(key);
+            List<String> change = changeKeys;
+            if (change != null) {
+                change.add(key);
+            }
         }
-        if (recordingRegister != 0 && !replaying) {
+        if (recordingRegister != 0 && !replaying && macroKeys.size() < MAX_INSERT_KEYS * 5) {
             macroKeys.add(key);
         }
     }
@@ -1284,6 +1291,9 @@ public final class VimEngine {
             }
             range = rangeOf(b, caret, t);
         }
+        if (range.kind() == VimRange.Kind.CHAR && range.start() == range.end() && !op.equals("c")) {
+            return; // nothing to act on: Vim leaves the registers (and the text) alone
+        }
         boolean change = !op.equals("y");
         if (change && !host.editable()) {
             host.message("error.readOnly", true);
@@ -2134,9 +2144,12 @@ public final class VimEngine {
     }
 
     private void recordKey(String key) {
-        insertKeys.add(key);
-        if (changeKeys != null) {
-            changeKeys.add(key);
+        if (insertKeys.size() < MAX_INSERT_KEYS) {
+            insertKeys.add(key);
+            List<String> change = changeKeys;
+            if (change != null) {
+                change.add(key);
+            }
         }
     }
 
