@@ -84,6 +84,10 @@ final class DebugSession {
      */
     long stops;
 
+    /** What the adapter says of its long operation under way ({@code progressStart}…), null when none is. */
+    @Nullable
+    String adapterProgress;
+
     /** One more answer to come. */
     void stepPending() {
         if (stepsPending++ == 0) {

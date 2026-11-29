@@ -360,6 +360,46 @@ class DebugUiFlowFxTest {
     }
 
     /**
+     * The adapter's {@code invalidated} event: the variables shown are asked for again and their new value shown; its
+     * progress events are said on the status line while they last. Both are declared at {@code initialize}.
+     */
+    @Test
+    void anInvalidatedEventRefreshesTheValuesAndProgressIsSaid() throws Exception {
+        Path util = file("util.py", UTIL);
+        open(util);
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
+            FakeDebugAdapter.Session session = connect(adapter, util);
+            assertEquals(Boolean.TRUE, session.initializeArgs.getSupportsInvalidatedEvent());
+            assertEquals(Boolean.TRUE, session.initializeArgs.getSupportsProgressReporting());
+            session.variables.put(
+                    FakeDebugAdapter.Session.LOCALS, List.of(FakeDebugAdapter.Session.variable("x", "1", 0)));
+            stopAt(session, util, 2);
+            TreeItem<DebugPanel.VarRow> x = awaitRow("Locals", "x");
+            assertEquals("1", FxTestSupport.callOnFx(() -> x.getValue().value()));
+
+            session.variables.put(
+                    FakeDebugAdapter.Session.LOCALS, List.of(FakeDebugAdapter.Session.variable("x", "2", 0)));
+            session.invalidated("variables");
+            await(
+                    "the new value",
+                    () -> row("Locals", "x") != null
+                            && "2".equals(row("Locals", "x").getValue().value()));
+
+            // No areas named is all of them: the stack is asked for again too.
+            long stacks = session.requests.stream().filter("stackTrace"::equals).count();
+            session.invalidated();
+            await(
+                    "the stack again",
+                    () -> session.requests.stream().filter("stackTrace"::equals).count() > stacks);
+
+            session.progressStart("p1", "Loading symbols", 40.0);
+            await("said", () -> "Loading symbols (40%)".equals(status()));
+            session.progressEnd("p1");
+            session.awaitDelivered();
+        }
+    }
+
+    /**
      * An adapter that reports no counts, or ignores {@code start}/{@code count}, sends every element. The tree
      * still takes a page of them, not 60,000 rows.
      */

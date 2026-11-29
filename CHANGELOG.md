@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The debugger follows the adapter's progress and refreshes.** When the debug adapter says the values shown went
+  stale (its `invalidated` event, which js-debug, debugpy, Delve and CodeLLDB send after a change of their own),
+  the Call Stack, Threads and Variables are asked for again. Its long operations (loading symbols, building,
+  attaching) show on the status line with the loading bar while they last.
 - **Vim mode's `:s` takes the `c` flag.** Each match is selected in turn and the status bar asks `replace with …
   (y/n/a/q/l/^E/^Y)?`, as Vim does. Each replacement is its own undo step.
 - **Vim mode works with several carets.** A normal-mode command (`x`, `dw`, `ciw`, `.`, a count or a register) runs
