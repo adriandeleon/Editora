@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A plugin API you can compile against, with a version.** Each release attaches `Editora-<version>-plugin-api.jar`:
+  the five types of `com.editora.plugin` a plugin uses, needing only JavaFX beside them. `PluginApi.VERSION` is the
+  API's level; a plugin names the one it needs as `apiVersion` in `plugin.json`, and an older Editora lists it with
+  "needs plugin API N" instead of failing at the first missing method.
 - **Claude Code's IDE connection, filled in.** Claude Code is told what you select as you select it; a file it
   creates shows as a new file in the Proposed tab; answering in Claude Code closes that tab; diagnostics carry
   their ranges; and each window's terminals connect `claude` to that window.

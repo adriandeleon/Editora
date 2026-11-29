@@ -626,6 +626,38 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- The plugin API on its own (com.editora.plugin's Plugin, PluginContext, ActiveEditor, ToolWindowSide and
+                 PluginApi): target/editora-<version>-plugin-api.jar, attached to each release, for plugin authors to
+                 compile against instead of Editora's whole build (docs/plugins.md). PluginApiJarTest keeps these
+                 types free of the rest of Editora, so the jar needs only JavaFX beside it. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.5.0</version>
+                <executions>
+                    <execution>
+                        <id>plugin-api</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>jar</goal>
+                        </goals>
+                        <configuration>
+                            <classifier>plugin-api</classifier>
+                            <archive>
+                                <addMavenDescriptor>false</addMavenDescriptor>
+                            </archive>
+                            <includes>
+                                <include>com/editora/plugin/Plugin.class</include>
+                                <include>com/editora/plugin/PluginContext.class</include>
+                                <include>com/editora/plugin/PluginContext$*.class</include>
+                                <include>com/editora/plugin/ActiveEditor.class</include>
+                                <include>com/editora/plugin/ToolWindowSide.class</include>
+                                <include>com/editora/plugin/PluginApi.class</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
