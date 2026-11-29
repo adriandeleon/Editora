@@ -1668,15 +1668,40 @@ public class SharedConfig {
     public void setReviewViewed(String repoKey, String path, @Nullable String digest) {
         Map<String, Map<String, String>> all = reviewStore.getViewed();
         Map<String, String> files = new LinkedHashMap<>(all.getOrDefault(repoKey, Map.of()));
-        if (digest == null) {
-            files.remove(path);
-        } else {
+        files.remove(path); // marked again: it goes to the end, the newest
+        if (digest != null) {
             files.put(path, digest);
+        }
+        // A mark is a reminder, never pruned otherwise: every file ever marked in every review stayed in the file.
+        for (var it = files.keySet().iterator(); files.size() > MAX_VIEWED_PER_REPO && it.hasNext(); ) {
+            it.next();
+            it.remove(); // the oldest marks go first
         }
         if (files.isEmpty()) {
             all.remove(repoKey);
         } else {
             all.put(repoKey, files);
+        }
+        saveReviews();
+    }
+
+    /** The most viewed marks kept per repository; the oldest go past it. */
+    static final int MAX_VIEWED_PER_REPO = 5_000;
+
+    /** The line comments drafted on the pull request at {@code prUrl} and not sent; null when none are kept. */
+    public @Nullable StoredPrDrafts prDrafts(String prUrl) {
+        return reviewStore.getPrDrafts().get(prUrl);
+    }
+
+    /** Keeps {@code drafts} for the pull request at {@code prUrl} (null or empty: forgets them) and writes the file. */
+    public void setPrDrafts(String prUrl, @Nullable StoredPrDrafts drafts) {
+        Map<String, StoredPrDrafts> all = reviewStore.getPrDrafts();
+        if (drafts == null || drafts.isEmpty()) {
+            if (all.remove(prUrl) == null) {
+                return;
+            }
+        } else if (drafts.equals(all.put(prUrl, drafts))) {
+            return;
         }
         saveReviews();
     }

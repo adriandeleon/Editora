@@ -124,4 +124,19 @@ class ReviewStoreTest {
         assertEquals(1, once.size(), "a mark set later is a new map: a view in hand does not change under its reader");
         assertEquals(2, a.reviewViewed("/repo").size());
     }
+    /** Review 2026-11-29 (38): viewed marks were never pruned; the oldest go past a limit per repository. */
+    @Test
+    void theOldestViewedMarksGoPastTheLimit() throws Exception {
+        a = open(dir);
+        for (int i = 0; i <= SharedConfig.MAX_VIEWED_PER_REPO; i++) {
+            a.setReviewViewed("/repo", "f" + i, "d");
+        }
+        Map<String, String> kept = a.reviewViewed("/repo");
+        assertEquals(SharedConfig.MAX_VIEWED_PER_REPO, kept.size());
+        assertTrue(!kept.containsKey("f0") && kept.containsKey("f" + SharedConfig.MAX_VIEWED_PER_REPO));
+        a.setReviewViewed("/repo", "f1", "d2"); // marked again: the newest now
+        a.setReviewViewed("/repo", "new", "d");
+        assertTrue(a.reviewViewed("/repo").containsKey("f1")
+                && !a.reviewViewed("/repo").containsKey("f2"));
+    }
 }

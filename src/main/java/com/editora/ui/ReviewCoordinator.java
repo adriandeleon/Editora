@@ -265,11 +265,12 @@ final class ReviewCoordinator {
         int base = lineBase(buffer);
         int paragraphs = buffer.getArea().getParagraphs().size();
         Map<Integer, List<ReviewThread>> byLine = new TreeMap<>();
+        ReviewAnchors.Lines lines = ReviewAnchors.Lines.of(text); // one scan of the text for every thread
         for (ReviewThread t : ReviewThreads.openOn(all, place.path())) {
             if (t.side() != ReviewThread.Side.NEW) {
                 continue;
             }
-            int line = ReviewAnchors.locate(t, text).endLine() - base;
+            int line = ReviewAnchors.locate(t, lines).endLine() - base;
             if (line >= 0 && line < paragraphs) {
                 byLine.computeIfAbsent(line, k -> new ArrayList<>()).add(t);
             }
@@ -432,9 +433,10 @@ final class ReviewCoordinator {
             return Set.of();
         }
         Set<Integer> lines = new HashSet<>();
+        ReviewAnchors.Lines index = ReviewAnchors.Lines.of(text);
         for (ReviewThread t : ReviewThreads.openOn(storage.threads(place.repoKey()), place.path())) {
             if (t.side() == ReviewThread.Side.NEW) {
-                lines.add(ReviewAnchors.locate(t, text).endLine());
+                lines.add(ReviewAnchors.locate(t, index).endLine());
             }
         }
         return lines;

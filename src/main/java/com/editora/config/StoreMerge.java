@@ -98,6 +98,9 @@ public final class StoreMerge {
             // project's .editora/reviews.json) adding to one repository both keep what they added.
             case REVIEWS ->
                 path -> path.size() == 2 && "byRepo".equals(path.get(0))
+                                || path.size() == 3
+                                        && "prDrafts".equals(path.get(0))
+                                        && ("drafts".equals(path.get(2)) || "earlier".equals(path.get(2)))
                         ? List.of("id")
                         : path.size() == 4
                                         && "byRepo".equals(path.get(0))

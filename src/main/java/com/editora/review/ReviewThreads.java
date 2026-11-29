@@ -143,9 +143,11 @@ public final class ReviewThreads {
     /** Each thread re-anchored where its lines are in {@code text} now (for those on {@code path}'s new side). */
     public static List<ReviewThread> reanchored(List<ReviewThread> threads, String path, String text) {
         List<ReviewThread> out = new ArrayList<>(threads.size());
+        ReviewAnchors.Lines lines = null;
         for (ReviewThread th : threads) {
             if (th.path().equals(path) && th.side() == ReviewThread.Side.NEW) {
-                ReviewAnchors.Located at = ReviewAnchors.locate(th, text);
+                lines = lines == null ? ReviewAnchors.Lines.of(text) : lines;
+                ReviewAnchors.Located at = ReviewAnchors.locate(th, lines);
                 out.add(at.moved() ? withAnchor(th, at.anchor()) : th);
             } else {
                 out.add(th);

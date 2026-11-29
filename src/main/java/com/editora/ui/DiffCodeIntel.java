@@ -3,7 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 
 import javafx.animation.PauseTransition;
 import javafx.util.Duration;
@@ -105,8 +105,8 @@ final class DiffCodeIntel {
             }
             lent(
                     rev,
-                    done -> mc.lspCoordinator.popups.showHoverOfLent(
-                            rev.area(), rev.document(), rev.line(), rev.column(), done));
+                    (done, expired) -> mc.lspCoordinator.popups.showHoverOfLent(
+                            rev.area(), rev.document(), rev.line(), rev.column(), done, expired));
             return true;
         }
         EditorBuffer open = mc.openBufferFor(at.file());
@@ -141,16 +141,23 @@ final class DiffCodeIntel {
         }
         lent(
                 rev,
-                done -> mc.lspManager.definition(
+                (done, expired) -> mc.lspManager.definition(
                         rev.document(),
                         rev.line(),
                         rev.column(),
                         targets -> {
+                            boolean late = expired.getAsBoolean();
                             done.run();
-                            goTo(rev, targets);
+                            if (!late) { // an answer after the loan ended moves no caret long after the ask
+                                goTo(rev, targets);
+                            }
                         },
                         why -> {
+                            boolean late = expired.getAsBoolean();
                             done.run();
+                            if (late) {
+                                return;
+                            }
                             mc.setError(
                                     "timeout".equals(why)
                                             ? tr("status.lsp.navigationTimedOut")
@@ -172,6 +179,9 @@ final class DiffCodeIntel {
             if (rev.pane().revealRevisionLine(t.line(), t.character())) {
                 mc.setStatus(tr("status.diff.inRevision", t.line() + 1));
             }
+        } else if (file != null && RevisionDocument.is(file)) {
+            // Another diff's revision (or one the server spelled past recognition): no file to open.
+            mc.setStatus(tr("status.lsp.noDefinition"));
         } else if (file != null) {
             mc.lspCoordinator.navigation.openTarget(rev.file(), t);
         } else if (t.classFileUri() != null) {
@@ -182,10 +192,20 @@ final class DiffCodeIntel {
 
     /** Whether the server's {@code target} is the revision's {@code document} (as it spells the URI back). */
     static boolean sameDocument(Path target, Path document) {
-        return target.equals(document)
+        if (target.equals(document)
                 || target.toAbsolutePath()
                         .normalize()
-                        .equals(document.toAbsolutePath().normalize());
+                        .equals(document.toAbsolutePath().normalize())) {
+            return true;
+        }
+        // A server may spell the URI back respelled: links resolved (macOS /var → /private/var), a drive letter's case.
+        // The name carries the revision's digest, so the same revision name is the same document.
+        Path a = target.getFileName();
+        Path b = document.getFileName();
+        return a != null
+                && b != null
+                && RevisionDocument.is(target)
+                && a.toString().equalsIgnoreCase(b.toString());
     }
 
     /**
@@ -194,23 +214,30 @@ final class DiffCodeIntel {
      * leaves the document open on the server. The file is opened in a background tab first when no tab has it, which
      * starts its server; a server that is not running yet is said.
      */
-    private void lent(RevisionAt rev, Consumer<Runnable> ask) {
+    private void lent(RevisionAt rev, java.util.function.BiConsumer<Runnable, BooleanSupplier> ask) {
+        if (!mc.config.getSettings().isLspSupport()) {
+            mc.setStatus(tr("status.diff.revisionLspOff")); // no tab opened for a server that will not start
+            return;
+        }
         String language = LanguageRegistry.forFileName(String.valueOf(rev.file().getFileName()));
         if (!RevisionDocument.fits(rev.text(), language, mc.config.getSettings().getLargeFileThreshold())) {
             mc.setStatus(tr("status.diff.revisionTooLarge"));
             return;
         }
         if (mc.openBufferFor(rev.file()) != null) {
-            lendNow(rev, ask);
+            lendNow(rev, ask, false);
         } else {
-            mc.openBackgroundBufferAsync(rev.file(), b -> lendNow(rev, ask));
+            mc.openBackgroundBufferAsync(rev.file(), b -> lendNow(rev, ask, true));
         }
     }
 
-    private void lendNow(RevisionAt rev, Consumer<Runnable> ask) {
+    private void lendNow(RevisionAt rev, java.util.function.BiConsumer<Runnable, BooleanSupplier> ask, boolean opened) {
         Runnable loan = mc.lspManager.lendDocument(rev.document(), rev.text());
         if (loan == null) {
-            mc.setStatus(tr("status.diff.revisionNoServer", rev.file().getFileName()));
+            // Just opened, the file's server is only starting: say so, rather than that there is none.
+            mc.setStatus(tr(
+                    opened ? "status.diff.revisionServerStarting" : "status.diff.revisionNoServer",
+                    rev.file().getFileName()));
             return;
         }
         AtomicBoolean ended = new AtomicBoolean();
@@ -224,7 +251,7 @@ final class DiffCodeIntel {
         wait.setOnFinished(e -> end.run());
         wait.play();
         try {
-            ask.accept(end);
+            ask.accept(end, ended::get);
         } catch (RuntimeException e) {
             end.run();
             throw e;

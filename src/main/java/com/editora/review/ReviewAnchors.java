@@ -47,8 +47,26 @@ public final class ReviewAnchors {
 
     /** Where {@code thread}'s lines are in {@code text}, or its last known lines, outdated. */
     public static Located locate(ReviewThread thread, String text) {
+        return locate(thread, text, lineStarts(text));
+    }
+
+    /**
+     * The lines of a text, found once for many threads: {@link #locate(ReviewThread, Lines)} asks no scan of its own
+     * (a save of a file with many threads scanned the whole text once per thread, on the FX thread).
+     */
+    public record Lines(String text, int[] starts) {
+        public static Lines of(String text) {
+            return new Lines(text, lineStarts(text));
+        }
+    }
+
+    /** As {@link #locate(ReviewThread, String)}, against {@code lines} found once. */
+    public static Located locate(ReviewThread thread, Lines lines) {
+        return locate(thread, lines.text(), lines.starts());
+    }
+
+    private static Located locate(ReviewThread thread, String text, int[] starts) {
         TextAnchor a = thread.anchor();
-        int[] starts = lineStarts(text);
         int savedStart = a.line() < starts.length ? starts[a.line()] + Math.max(0, a.column()) : -1;
         int[] found = NoteAnchors.relocate(
                 text, savedStart, savedStart + a.length(), a.selectedText(), a.prefix(), a.suffix(), a.length());

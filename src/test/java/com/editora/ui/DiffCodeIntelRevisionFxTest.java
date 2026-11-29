@@ -300,4 +300,46 @@ class DiffCodeIntelRevisionFxTest {
         Await.until(() -> onFx(unified::getCurrentParagraph) == two, "the caret on the revision's line 2");
         Await.until(() -> count(closed(), docUri) == 1, "the revision's document closed");
     }
+    /** Review 2026-11-29 (34): a hover answered after its loan had ended still showed, long after it was asked. */
+    @Test
+    void aHoverAnsweredAfterItsLoanEndedShowsNothing() throws Exception {
+        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file, REVISION));
+        CompletableFuture<Hover> late = new CompletableFuture<>();
+        fake().hoverFuture = late;
+        FxTestSupport.runOnFx(() -> fx.controller.diffIntel.answerWait = Duration.millis(200));
+        diffOnRevisionLine("App.java", 3, 22);
+        assertTrue(onFx(() -> fx.controller.diffIntel.hover()));
+        Await.until(() -> count(closed(), docUri) == 1, "the loan ended with no answer");
+        late.complete(new Hover(new MarkupContent("markdown", "**too late**")));
+        FxTestSupport.runOnFx(() -> {});
+        FxTestSupport.runOnFx(() -> {});
+        LspPopups popups = onFx(() -> fx.controller.lspCoordinator.popups);
+        assertNull(onFx(() -> FxTestSupport.field(popups, "hoverPopup")), "no popup for an answer that came too late");
+    }
+
+    /** Review 2026-11-29 (31): with LSP off a revision question opened a tab and said the server was not running. */
+    @Test
+    void withLanguageServersOffItSaysSoAndLendsNothing() throws Exception {
+        diffOnRevisionLine("App.java", 3, 22);
+        int before = fake().opened.size();
+        FxTestSupport.runOnFx(() -> FxTestSupport.<ConfigManager>field(fx.controller, "config")
+                .getSettings()
+                .setLspSupport(false));
+        assertTrue(onFx(() -> fx.controller.diffIntel.hover()));
+        assertEquals(tr("status.diff.revisionLspOff"), status());
+        assertEquals(before, fake().opened.size());
+    }
+
+    /**
+     * Review 2026-11-29 (30): only a Git version of the file is lent as a revision of it; compared with another file
+     * or the clipboard, the other side resolved its imports against the wrong folder.
+     */
+    @Test
+    void onlyAVersionOfTheFileIsAskedAboutAsARevision() throws Exception {
+        DiffViewerPane pane = diffOnRevisionLine("App.java", 3, 22);
+        assertNotNull(onFx(pane::revisionText), "a Git diff's other side is a version of the file");
+        FxTestSupport.runOnFx(() -> pane.setRevisionOfFile(false));
+        assertNull(onFx(pane::revisionText));
+        assertNull(onFx(() -> fx.controller.diffIntel.revisionAt()), "nothing to lend");
+    }
 }

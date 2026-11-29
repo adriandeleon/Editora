@@ -227,6 +227,13 @@ public final class DiffViewerPane implements TabContent {
         this.localFile = file;
     }
 
+    /** Whether the other side is a version of the local file (a Git blob), so it can be asked about as one. */
+    private boolean revisionOfFile;
+
+    public void setRevisionOfFile(boolean revision) {
+        this.revisionOfFile = revision;
+    }
+
     public java.nio.file.@Nullable Path localFile() {
         return localFile;
     }
@@ -335,7 +342,7 @@ public final class DiffViewerPane implements TabContent {
 
     /** The revision's text: the side that is not the local file; null when the diff has no local file. */
     public @Nullable String revisionText() {
-        if (localFile == null || editableSide == EditableSide.NONE) {
+        if (localFile == null || editableSide == EditableSide.NONE || !revisionOfFile) {
             return null;
         }
         return editableSide == EditableSide.LEFT ? rightText : leftText;
@@ -2736,8 +2743,39 @@ public final class DiffViewerPane implements TabContent {
                 ? area.getSelection().getEnd()
                 : Math.max(area.getSelection().getStart(), area.getSelection().getEnd() - 1);
         int to = area.offsetToPosition(end, TwoDimensional.Bias.Backward).getMajor();
-        int[] lines = sourceLines(nos, from, to);
+        // A pull request's patch lays its hunks back to back: a range must stay in one, or GitHub refuses the review.
+        int[] lines = hunkLines(nos, sideCollapsed, from, to);
         return lines == null ? null : new int[] {area == leftArea ? 1 : 0, lines[0] + 1, lines[1] + 1};
+    }
+
+    /**
+     * As {@link #sourceLines}, kept inside the hunk of the last line: walking up from it, the range stops where the
+     * numbering jumps (the next hunk of a patch) other than after a fold row, which stands for the lines it hides.
+     * A whole-file diff numbers each side without gaps, so there it is {@code sourceLines}. Pure.
+     */
+    static int @Nullable [] hunkLines(int[] nos, boolean[] collapsed, int from, int to) {
+        int last = -1;
+        for (int i = Math.min(to, nos.length - 1); i >= Math.max(0, from); i--) {
+            if (nos[i] > 0) {
+                last = i;
+                break;
+            }
+        }
+        if (last < 0) {
+            return null;
+        }
+        int first = last;
+        for (int i = last - 1; i >= Math.max(0, from); i--) {
+            if (nos[i] <= 0) {
+                continue; // a filler row: the other side's line
+            }
+            boolean fold = i < collapsed.length && collapsed[i];
+            if (!fold && nos[i] + 1 != nos[first]) {
+                break; // another hunk
+            }
+            first = i;
+        }
+        return new int[] {nos[first] - 1, nos[last] - 1};
     }
 
     /**

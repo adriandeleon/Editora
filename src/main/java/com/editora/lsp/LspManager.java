@@ -87,6 +87,18 @@ import org.jspecify.annotations.Nullable;
  */
 public final class LspManager {
 
+    /**
+     * What the name of a diff revision's temporary document carries ({@code Foo__editora_revision_1a2b3c4d.java}): a
+     * document lent for a question, never a file, whose diagnostics are nobody's (see {@code ui/RevisionDocument}).
+     */
+    public static final String REVISION_DOCUMENT_MARK = "__editora_revision";
+
+    /** Whether {@code file} names a diff revision's temporary document. */
+    public static boolean isRevisionDocument(@Nullable Path file) {
+        Path name = file == null ? null : file.getFileName();
+        return name != null && name.toString().contains(REVISION_DOCUMENT_MARK);
+    }
+
     private static final Logger LOG = Logger.getLogger(LspManager.class.getName());
 
     /**

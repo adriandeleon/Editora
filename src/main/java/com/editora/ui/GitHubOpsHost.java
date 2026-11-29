@@ -24,6 +24,11 @@ final class GitHubOpsHost implements GitHubCoordinator.WindowOps {
     }
 
     @Override
+    public com.editora.config.SharedConfig sharedConfig() {
+        return mc.config.shared();
+    }
+
+    @Override
     public void reloadAllFromDiskSilently() {
         mc.reloadAllFromDiskSilently();
     }

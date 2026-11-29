@@ -28,8 +28,8 @@ mouse move, scroll or keystroke. The viewed-files paging (`a72bbf0f0`) is right.
 
 ## Fix first
 
-All Highs and Mediums marked **Fixed** are fixed in this pull request, each with a regression test. Deferred ones say
-why.
+Every finding is fixed in this pull request, each with a regression test, except 32 and 35, which are kept as they
+are by design (the row says why). 36 needed no test of its own (it is 1's listener).
 
 1. **1, 2, 3, 6**: the project file store. Threads were lost between windows, over a pull or branch switch, and over
    a file Git left conflict markers in. One design change: route `.editora/reviews.json` through the store machinery
@@ -60,27 +60,27 @@ why.
 | 17 | Medium | **Diff intel: two diffs of one file share one revision document.** The document name depended only on the file, so a loan held for one revision was shared by a question about another: the server answered from the first revision's text. | `ui/RevisionDocument.java:44-51`; `lsp/LspManager.java:1700-1705` | test | **Fixed**: the name carries a digest of the text |
 | 18 | Medium | **Big PRs: every viewed tick re-read every page.** Each mark was followed by a full `--paginate` read (15 pages for 1,500 files) on the mutation lane, ahead of a Submit. Local review tabs copied the repository's whole viewed map once per file per refresh (O(n²)). | `ui/GitHubCoordinator.java:970-985`; `config/SharedConfig.java:1623-1625` | code | **Fixed**: the mark shows at once (`State.withMark`), one read after the last of a run; `reviewViewed` returns a view |
 | 19 | Medium | **Closed PR diff panes stay in the review's state.** Open All on a 1,000-file PR kept every pane reachable, each refreshed on every draft and threads read. | `ui/PrInlineReview.java:130, 160-161` | test | **Fixed**: a disposed pane leaves the state (`LineHook.disposed`) |
-| 20 | Medium | **Outdated PR threads cannot be read.** GitHub gives them `line: null`; they are counted in the summary but placed on no line, so they cannot be read, answered or resolved in Editora. | `github/PrThreads.java:155-160`; `ui/PrInlineReview.java:136` | probe | Deferred: needs a list of unplaced threads in the review tab (UI design) |
-| 21 | Medium | **A range across two hunks is sent as one comment.** In a PR patch diff the hunks sit back to back; a selection from one into the next gives `start_line`/`line` in different hunks, which GitHub refuses with the whole review. | `ui/DiffViewerPane.java:2645-2660`; `ui/DiffCoordinator.java:895-896` | probe | Deferred: nothing is lost (the form keeps the body and drafts and shows gh's message); a clamp needs the hunk breaks in the pane |
-| 22 | Low-med | **A viewed answer rebuilds the whole PR tab.** `setViewed` re-renders the description and replaces the focused CheckBox, so the keyboard loses its place after each tick. | `ui/PrReviewPane.java:143-146, 233-256` | code | Open |
-| 23 | Low | **A timed-out POST may have landed.** A review or reply killed at the 120 s timeout is shown as a plain failure and invites a resend, which can post twice. | `github/GitHubService.java:59` | code | Open |
-| 24 | Low | **Shutdown kills an in-flight submit.** `runningMutations` counts only `gh pr checkout`. The close sweep asks first, since the drafts are unsent. | `github/GitHubService.java:1400-1407` | code | Open |
-| 25 | Low | **Thread reads, resolve and viewed failures drop gh's reason**, so rate limits, SSO and offline look alike; a failed `loadViewed` is silent. | `ui/PrInlineReview.java:123, 358`; `ui/GitHubCoordinator.java:956-960` | code | Open (reply fixed in 12) |
-| 26 | Low | **Thread marks of an unpinned tab may be misplaced**: the head moved while the tab loaded, and the marks use the new head's lines. | `ui/GitHubCoordinator.java:825-829` | code | Open |
-| 27 | Low | **PR drafts live in memory only**: a crash loses them (a normal quit asks). | `ui/PrInlineReview.java` class Javadoc | code | Open (by design; could be kept per PR like viewed marks) |
-| 28 | Low | **`goTo` knows the revision document only by normalized path**: a server that answers with a symlink-resolved or re-cased URI (`/private/var`) makes Editora open the phantom file. | `ui/DiffCodeIntel.java:167, 181-186` | code | Open |
-| 29 | Low | **The revision name breaks meaningful suffixes**: `foo_test.go`, `x_windows.go`, `index.d.ts` lose what the suffix means to their server. | `ui/RevisionDocument.java:44-45` | code | Open |
-| 30 | Low | **The "revision" side is not always a revision**: compare with a file, the clipboard or a deployed copy lends that text as a sibling of the local file. | `ui/DiffCoordinator.java:1031-1072, 1298-1308` | code | Open |
-| 31 | Low | **Cold start and LSP off**: the first revision request in a cold project opens a background tab and says "not running"; with LSP off it opens a tab too. | `ui/DiffCodeIntel.java:200-204`; `ui/WindowCommandRegistrar.java:2841-2844` | code | Open |
-| 32 | Low | **Each revision request sends the whole revision** (didOpen/didClose up to the large-source limit), and gopls flags duplicate declarations on the real file for the length of the loan. | `ui/RevisionDocument.java:22-24` | code | Open |
-| 33 | Low | **Build-error capture runs before the revision filter**: a Java debug build during a loan can record "already defined" for the phantom file. | `lsp/LspDiagnostics.java:210-212`; `ui/LspCoordinator.java:1657` | code | Open (lsp layer) |
-| 34 | Low | **Hover requests have no deadline** after the loan closes; a late answer still shows. | `lsp/LspAssists.java:354` | code | Open |
-| 35 | Low | **A new comment is anchored on unsaved text.** The anchor is captured from the buffer, not the disk; a buffer then closed without saving leaves a thread whose text was never on disk (it reads as outdated). | `ui/ReviewCoordinator.java:403-404` | code | Open (documented behavior is "found again from the text") |
+| 20 | Medium | **Outdated PR threads cannot be read.** GitHub gives them `line: null`; they are counted in the summary but placed on no line, so they cannot be read, answered or resolved in Editora. | `github/PrThreads.java:155-160`; `ui/PrInlineReview.java:136` | probe | **Fixed**: the review tab lists them, with where they were, to read, answer and resolve (`unplaced`, `unplacedCard`) |
+| 21 | Medium | **A range across two hunks is sent as one comment.** In a PR patch diff the hunks sit back to back; a selection from one into the next gives `start_line`/`line` in different hunks, which GitHub refuses with the whole review. | `ui/DiffViewerPane.java:2645-2660`; `ui/DiffCoordinator.java:895-896` | probe | **Fixed**: the range stays in the hunk of its last line (`hunkLines`; a fold row is no break) |
+| 22 | Low-med | **A viewed answer rebuilds the whole PR tab.** `setViewed` re-renders the description and replaces the focused CheckBox, so the keyboard loses its place after each tick. | `ui/PrReviewPane.java:143-146, 233-256` | code | **Fixed**: the box that had the keyboard gets it back after the rebuild |
+| 23 | Low | **A timed-out POST may have landed.** A review or reply killed at the 120 s timeout is shown as a plain failure and invites a resend, which can post twice. | `github/GitHubService.java:59` | code | **Fixed**: a timed-out reply or review says it may have been sent and reads the threads again; the text and drafts stay |
+| 24 | Low | **Shutdown kills an in-flight submit.** `runningMutations` counts only `gh pr checkout`. The close sweep asks first, since the drafts are unsent. | `github/GitHubService.java:1400-1407` | code | **Fixed**: every gh call on the mutation lane counts, so a window closing lets it finish |
+| 25 | Low | **Thread reads, resolve and viewed failures drop gh's reason**, so rate limits, SSO and offline look alike; a failed `loadViewed` is silent. | `ui/PrInlineReview.java:123, 358`; `ui/GitHubCoordinator.java:956-960` | code | **Fixed**: every failure carries gh's reason (`withReason`); a failed viewed read is said |
+| 26 | Low | **Thread marks of an unpinned tab may be misplaced**: the head moved while the tab loaded, and the marks use the new head's lines. | `ui/GitHubCoordinator.java:825-829` | code | **Fixed**: an unpinned tab marks no thread on a line and lists them all in the tab |
+| 27 | Low | **PR drafts live in memory only**: a crash loses them (a normal quit asks). | `ui/PrInlineReview.java` class Javadoc | code | **Fixed**: drafts are kept per pull request in `reviews.json` (schema 3, `prDrafts`); on their head they come back as drafts, on another they are shown and never sent; closing the tab (asked first) forgets them |
+| 28 | Low | **`goTo` knows the revision document only by normalized path**: a server that answers with a symlink-resolved or re-cased URI (`/private/var`) makes Editora open the phantom file. | `ui/DiffCodeIntel.java:167, 181-186` | code | **Fixed**: a revision name (it carries the text's digest) is the same document however its folder is spelled; a revision document is never opened as a file |
+| 29 | Low | **The revision name breaks meaningful suffixes**: `foo_test.go`, `x_windows.go`, `index.d.ts` lose what the suffix means to their server. | `ui/RevisionDocument.java:44-45` | code | **Fixed**: the mark goes before `.d.ts` and before Go's `_test`, GOOS and GOARCH tokens |
+| 30 | Low | **The "revision" side is not always a revision**: compare with a file, the clipboard or a deployed copy lends that text as a sibling of the local file. | `ui/DiffCoordinator.java:1031-1072, 1298-1308` | code | **Fixed**: only a Git blob of the file is lent as its revision (`RevisionSide`) |
+| 31 | Low | **Cold start and LSP off**: the first revision request in a cold project opens a background tab and says "not running"; with LSP off it opens a tab too. | `ui/DiffCodeIntel.java:200-204`; `ui/WindowCommandRegistrar.java:2841-2844` | code | **Fixed**: with LSP off it says so and opens nothing; just opened, it says the server is starting |
+| 32 | Low | **Each revision request sends the whole revision** (didOpen/didClose up to the large-source limit), and gopls flags duplicate declarations on the real file for the length of the loan. | `ui/RevisionDocument.java:22-24` | code | No change, by design: `didOpen` takes the whole text, the loan is only made on a command, and keeping it open longer would keep gopls's duplicate-declaration diagnostics on the real file longer |
+| 33 | Low | **Build-error capture runs before the revision filter**: a Java debug build during a loan can record "already defined" for the phantom file. | `lsp/LspDiagnostics.java:210-212`; `ui/LspCoordinator.java:1657` | code | **Fixed**: build-error capture skips revision documents (`LspManager.isRevisionDocument`) |
+| 34 | Low | **Hover requests have no deadline** after the loan closes; a late answer still shows. | `lsp/LspAssists.java:354` | code | **Fixed**: an answer after the loan ended shows nothing and moves no caret |
+| 35 | Low | **A new comment is anchored on unsaved text.** The anchor is captured from the buffer, not the disk; a buffer then closed without saving leaves a thread whose text was never on disk (it reads as outdated). | `ui/ReviewCoordinator.java:403-404` | code | No change, by design: a comment is anchored on the text you see, as a note is; closed unsaved, the thread reads as outdated and keeps its comments |
 | 36 | Low | **Markers of other windows were stale** until their next change (private store). | `ui/ReviewCoordinator.java:343-356` | code | **Fixed** with 1: every window is told |
-| 37 | Low | **Save and open re-locate every thread with its own line scan** (`lineStarts` per thread): O(threads × text) on the FX thread at save. | `review/ReviewAnchors.java:49-66` | code | Open (fine for tens of threads per file) |
-| 38 | Low | **The viewed map is never pruned**: every file ever marked in every repository stays in `reviews.json`. | `config/SharedConfig.java:1628-1642` | code | Open |
-| 39 | Low | **The fix prompt fences lines with three backticks**, which a line containing three backticks breaks. | `review/ReviewText.java:171-175` | code | Open |
-| 40 | Low | **The project file is written owner-only (0600)** by the atomic writer's temp file. Git tracks only the executable bit, so commits are unaffected; a shared folder is not. | `config/ConfigWriter.java:581` | code | Open |
+| 37 | Low | **Save and open re-locate every thread with its own line scan** (`lineStarts` per thread): O(threads × text) on the FX thread at save. | `review/ReviewAnchors.java:49-66` | code | **Fixed**: one line index per text (`ReviewAnchors.Lines`) for every thread |
+| 38 | Low | **The viewed map is never pruned**: every file ever marked in every repository stays in `reviews.json`. | `config/SharedConfig.java:1628-1642` | code | **Fixed**: at most 5,000 marks per repository, the oldest go first |
+| 39 | Low | **The fix prompt fences lines with three backticks**, which a line containing three backticks breaks. | `review/ReviewText.java:171-175` | code | **Fixed**: the fence is longer than any backtick run in the lines (`AgentPromptBlocks.fence`) |
+| 40 | Low | **The project file is written owner-only (0600)** by the atomic writer's temp file. Git tracks only the executable bit, so commits are unaffected; a shared folder is not. | `config/ConfigWriter.java:581` | code | **Fixed**: the file keeps its mode across writes; a new one is rw-r--r-- |
 
 ## Not reviewed here
 
@@ -92,10 +92,12 @@ why.
 
 ## Test gaps closed
 
-Each fixed finding has a test that fails without its fix: `ReviewCoordinatorFxTest` (1, 2, 3, 7, 8, 9),
-`ReviewStoreTest` (6, 18), `StoreMergeSchemasTest` (6), `ReviewThreadsTest`/`ReviewKeysTest` (9),
-`PrInlineReviewFxTest` (5, 12, 13, 19), `GitHubUiDecisionsTest` (4), `PrInlineCallsTest` (11), `PrViewedTest` (18),
-`DiffCodeIntelFxTest` (14), `RevisionDocumentTest` (15, 16, 17).
+Each fixed finding has a test that fails without its fix: `ReviewCoordinatorFxTest` (1, 2, 3, 7, 8, 9, 40),
+`ReviewStoreTest` (6, 18, 38), `StoreMergeSchemasTest` (6), `ReviewThreadsTest`/`ReviewKeysTest` (9),
+`ReviewAnchorsTest` (37), `ReviewTextTest` (39), `PrInlineReviewFxTest` (5, 12, 13, 19, 20, 23, 25, 26, 27),
+`PrReviewPaneFxTest` (22), `GitHubMutationAtCloseFxTest` (24), `GitHubUiDecisionsTest` (4), `PrInlineCallsTest`
+(11), `PrViewedTest` (18), `DiffCodeIntelFxTest` (14), `DiffCodeIntelRevisionFxTest` (30, 31, 34),
+`RevisionDocumentTest` (15, 16, 17, 21, 28, 29, 33).
 
-Still untested: the timeout path of a submit (23), a server respelling a URI (28), a cold server or LSP off (31),
-outdated PR threads shown (20), a range across hunks (21).
+The submit's timeout path (23) is covered by the reply's: the review form calls the same `timedOut` branch with no
+fake of `gh pr review` to drive it.

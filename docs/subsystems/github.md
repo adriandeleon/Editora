@@ -164,20 +164,31 @@ Single-thread lanes, so one slow call cannot hold up the rest:
 ## Line comments (inline review)
 
 `ui/PrInlineReview` keeps one `State` per review tab (`ReviewKey`): the head commit and address it is pinned to (the
-detail on screen), the drafts (`github/PrLineDraft`, in memory only), the threads read from GitHub, and the file
-diffs opened from the tab.
+detail on screen), the drafts (`github/PrLineDraft`), the threads read from GitHub, and the file diffs opened from the
+tab. The drafts are also kept in `reviews.json` (`ReviewStore.prDrafts`, schema 3, by the pull request's address) on
+every change (`keep`), and looked for at the first pin (`restore`): on the head they were written on they are drafts
+again, on another one they are `earlierDrafts`, listed in the tab and never sent. `closed` (the tab's close asked
+first) forgets them, and detaches the tab's diffs (`setLineHook(null)`); a disposed diff pane leaves `panes`
+(`LineHook.disposed`).
 
-- **Threads:** `github/PrThreads.read` is one `gh api graphql` call (`reviewThreads`, first 100, 50 comments each).
+- **Threads:** `github/PrThreads.read` is one `gh api graphql --paginate` call (`reviewThreads` 100 a page with
+  `$endCursor` and its one `pageInfo`; 100 comments each), parsed page after page; `owner`/`name` go with `-f`.
   `reply` (`addPullRequestReviewThreadReply`, the body on stdin through `-F body=@-`) and `resolve`
   (`resolveReviewThread` / `unresolveReviewThread`) are run by `GitHubService.prThreads`, and the threads are read
-  again after each. A thread GitHub no longer places on the diff (`line` null) is outdated and not marked.
+  again after each. A thread GitHub no longer places on the diff (`line` null) is outdated: `unplaced` lists it, with
+  its `originalLine`, in the review tab (`PrReviewPane.setReviewState`'s third supplier), with the card's reply and
+  resolve. An unpinned tab (`head` blank) lists every thread there instead of marking lines that may be another
+  head's. A reply that fails stays in `unsentReplies`; a timed-out one (`Result.timedOut`) says it may have been sent
+  and reads the threads again; every failure carries gh's reason (`withReason`).
 - **Marks:** `openFileDiff` opens the file through `DiffCoordinator.openPatchFileDiff(…, configure)`, which hands
   the pane to `PrInlineReview.attachDiff`: a `DiffViewerPane.LineHook` marks the lines of both sides that carry a
   thread or a draft (side by side only) and opens the line's card there (`lineAnchor`).
 - **Drafts:** Add Review Comment in such a diff goes to the hook (`ReviewCoordinator.startThread`, using
   `focusedLines`), which opens the draft dialog. `submitReviewForm` from the tab sends the drafts in the pinned
   call's `comments` (`PrReviewArgs.invocation(…, drafts)`: path, side, line, and `start_line`/`start_side` for a
-  range); without a pinned call (`canCarryDrafts`) it refuses. A sent review clears the drafts and reads the threads.
+  range); without a pinned call (`canCarryDrafts`) it refuses. A sent review clears the drafts it sent (not one written
+  meanwhile) and reads the threads. `focusedLines` keeps a range in the hunk of its last line (`hunkLines`). A Refresh
+  whose head moved waits while drafts exist (`keepsForDrafts`).
 - **Closing:** `PrReviewPane.hasUnsavedChanges` is true while drafts wait; `saveBeforeClose` is false, so the close
   question's **Keep Drafts** keeps the tab open and **Don't Save** drops them.
 

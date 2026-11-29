@@ -263,9 +263,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   waits while drafts are on the shown one (they would land on other lines, or GitHub would refuse the review). A
   reply that cannot be sent stays in the card, with gh's reason. Drafts written while a review was being sent stay.
   The diffs of a closed review tab stop taking line comments. A repository named `2048` or `null` is read.
+  Outdated conversations (on lines no longer in the diff) are listed in the review tab, to read, answer and resolve.
+  A comment range stays inside one hunk. Unsent drafts are kept, so a crash no longer loses them: on the same head
+  they come back as drafts, on a newer one they are shown and never sent. A reply or review that timed out says it
+  may have been sent; every failure says gh's reason; closing a window lets a send in flight finish; a Viewed tick
+  keeps the keyboard on its box.
 - **Code intelligence in diffs.** A folded run of unchanged lines is no line of the file; a column on a line compared
   ignoring whitespace is mapped to the file's own spelling; a diff older than the edited buffer says to refresh rather
-  than ask about another line; two diffs of one file against different revisions no longer share a document.
+  than ask about another line; two diffs of one file against different revisions no longer share a document. Only a
+  Git version of the file is asked about as its revision; Go test and platform files and `.d.ts` files keep their
+  meaning; with language servers off it says so; an answer that comes after its question timed out shows nothing.
 
 - **Debugger views and protocol edges.**
   - **Stops:**

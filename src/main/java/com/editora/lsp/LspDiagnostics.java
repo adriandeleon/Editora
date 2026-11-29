@@ -207,7 +207,8 @@ final class LspDiagnostics {
                 && (sourceUri == null || !Objects.equals(params.getVersion(), source.documentVersion(sourceUri)))) {
             return; // ranges from an older server snapshot must never replace current diagnostics
         }
-        if (!m.builds.buildCaptures.isEmpty()) {
+        if (!m.builds.buildCaptures.isEmpty() && !LspManager.isRevisionDocument(file)) {
+            // A diff revision lent for a question: its "already defined" is no build's error.
             m.builds.captureBuildErrors(source, file, DiagnosticMapper.map(params.getDiagnostics()));
         }
         // Looked at here, on the reader thread, for every file not open: the FX thread then answers from memory.

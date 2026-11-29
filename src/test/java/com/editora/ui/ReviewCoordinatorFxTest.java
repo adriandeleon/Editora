@@ -816,4 +816,23 @@ class ReviewCoordinatorFxTest {
         fx(b::widen);
         assertEquals(TEXT.replace("int b = 2;", "int b = 20;"), FxTestSupport.callOnFx(b::getContent));
     }
+    /** Review 2026-11-29 (40): the project file came out owner-only (0600), the atomic writer's temp file's mode. */
+    @Test
+    void theProjectFileKeepsTheUsualPermissions() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                repo.getFileSystem().supportedFileAttributeViews().contains("posix"));
+        settings.setReviewsInProject(true);
+        EditorBuffer b = open(TEXT);
+        comment(coordinator, b, 1, "Shared.");
+        Path file = ProjectReviewFile.file(repo);
+        assertEquals(
+                "rw-r--r--",
+                java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+        Files.setPosixFilePermissions(file, java.nio.file.attribute.PosixFilePermissions.fromString("rw-rw-r--"));
+        comment(coordinator, b, 2, "Again.");
+        assertEquals(
+                "rw-rw-r--",
+                java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file)),
+                "a mode set by hand stays");
+    }
 }

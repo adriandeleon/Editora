@@ -1250,9 +1250,17 @@ public final class GitHubService {
         submitCall(exec, () -> {
             String[] args = invocation.args().toArray(new String[0]);
             long startNanos = System.nanoTime();
-            ProcessRunner.Result r = invocation.stdin() == null
-                    ? ghSilent(dir, timeout, null, args)
-                    : ProcessRunner.run(dir, timeout, argv(commandFor(dir), args), GH_ENV, invocation.stdin());
+            // A review, a reply, a resolve or a viewed mark: closing the window lets it finish rather than kill gh
+            // halfway (shutdown), as a checkout is.
+            runningMutations.incrementAndGet();
+            ProcessRunner.Result r;
+            try {
+                r = invocation.stdin() == null
+                        ? ghSilent(dir, timeout, null, args)
+                        : ProcessRunner.run(dir, timeout, argv(commandFor(dir), args), GH_ENV, invocation.stdin());
+            } finally {
+                runningMutations.decrementAndGet();
+            }
             record(r, r.out(), startNanos, dir, args);
             Platform.runLater(() -> onResult.accept(r));
         });

@@ -280,4 +280,33 @@ class PrReviewPaneFxTest {
             }
         }
     }
+    /** Review 2026-11-29 (22): a Viewed tick rebuilt the tab, and the keyboard lost its place on the box. */
+    @Test
+    void aViewedBoxKeepsTheKeyboardAcrossTheRebuildItsAnswerMakes() throws Exception {
+        Clicks clicks = new Clicks();
+        PrReviewPane pane = pane(clicks);
+        javafx.stage.Stage[] stage = new javafx.stage.Stage[1];
+        FxTestSupport.runOnFx(() -> {
+            pane.update(detail(""), patches(3));
+            pane.setViewedActions((path, v) -> {}, () -> {});
+            pane.setViewed(new com.editora.github.PrViewed.State("PR_1", java.util.Map.of(), ""));
+            stage[0] = new javafx.stage.Stage();
+            stage[0].setScene(new javafx.scene.Scene(pane, 800, 600));
+            stage[0].show();
+        });
+        try {
+            FxTestSupport.runOnFx(() -> pane.lookupAll(".pr-review-viewed").stream()
+                    .filter(n -> "src/file1.txt".equals(n.getUserData()))
+                    .findFirst()
+                    .orElseThrow()
+                    .requestFocus());
+            FxTestSupport.runOnFx(() -> pane.setViewed(
+                    new com.editora.github.PrViewed.State("PR_1", java.util.Map.of("src/file1.txt", "VIEWED"), "")));
+            Object focused =
+                    FxTestSupport.callOnFx(() -> pane.getScene().getFocusOwner().getUserData());
+            assertEquals("src/file1.txt", focused, "the same file's box has the keyboard again");
+        } finally {
+            FxTestSupport.runOnFx(() -> stage[0].close());
+        }
+    }
 }

@@ -62,4 +62,18 @@ class ReviewTextTest {
         assertFalse(plain.contains("Severity"));
         assertFalse(plain.contains("suggested replacement"));
     }
+    /** Review 2026-11-29 (39): lines holding a fence of their own closed the prompt's three-backtick block early. */
+    @Test
+    void theFixPromptsFenceIsLongerThanAnyInTheLines() {
+        ReviewThreads ops = new ReviewThreads(() -> 1L);
+        ReviewThread t = ops.start(
+                        List.of(),
+                        ReviewThreads.Start.onFile("README.md", ReviewAnchors.capture("x", 0, 0)),
+                        ReviewAuthor.user(),
+                        "Fix the sample.",
+                        null)
+                .get(0);
+        String p = ReviewText.fixPrompt("/r/README.md", 1, 3, t, "```java\nint x;\n```");
+        assertTrue(p.contains("````\n```java\nint x;\n```\n````"), p);
+    }
 }

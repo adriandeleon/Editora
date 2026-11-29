@@ -36,6 +36,7 @@ import javafx.util.StringConverter;
 import com.editora.command.KeymapManager;
 import com.editora.command.TextInputKeymap;
 import com.editora.config.Settings;
+import com.editora.config.SharedConfig;
 import com.editora.diff.PatchParser;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.TabContent;
@@ -96,6 +97,11 @@ final class GitHubCoordinator {
 
         /** This window's active keymap (for installing caret navigation on the create-PR form fields). */
         KeymapManager keymap();
+
+        /** The app's shared config (where a pull request's unsent drafts are kept); null for a test's host. */
+        default @Nullable SharedConfig sharedConfig() {
+            return null;
+        }
 
         /** (Slice 2) Sets whether the GitHub tool-window stripe button is available (repo is a GitHub repo). */
         void setGitHubWindowAvailable(boolean available);
@@ -169,6 +175,11 @@ final class GitHubCoordinator {
         @Override
         public boolean confirm(Confirm.Question question) {
             return Confirm.ask(host.window(), question);
+        }
+
+        @Override
+        public @Nullable SharedConfig shared() {
+            return ops.sharedConfig();
         }
     });
 
@@ -966,6 +977,8 @@ final class GitHubCoordinator {
         service.prThreads(key.dir(), call, r -> {
             if (r.exit() == 0) {
                 pane.setViewed(PrViewed.parse(r.out()));
+            } else {
+                host.setStatus(PrInlineReview.withReason(tr("status.github.viewedReadFailed"), r));
             }
         });
     }
@@ -985,7 +998,7 @@ final class GitHubCoordinator {
         marksInFlight.merge(key, 1, Integer::sum);
         service.prThreads(key.dir(), call, r -> {
             if (r.exit() != 0 || PrThreads.failed(r.out())) {
-                host.setStatus(tr("status.github.viewedFailed", path));
+                host.setStatus(PrInlineReview.withReason(tr("status.github.viewedFailed", path), r));
             }
             if (marksInFlight.merge(key, -1, Integer::sum) <= 0) {
                 marksInFlight.remove(key);
@@ -2173,6 +2186,12 @@ final class GitHubCoordinator {
                                 inline.submitted(state, drafts); // the drafts sent are threads on GitHub now
                             }
                             host.setStatus(tr("status.github.reviewed", number));
+                        } else if (r.timedOut()) {
+                            // Killed at its timeout, the review may be on GitHub: a resend could post it twice.
+                            formFailed(submission, tr("status.github.reviewMaybeSent"), r.message());
+                            if (state != null) {
+                                inline.loadThreads(state); // its line comments show if it landed
+                            }
                         } else {
                             formFailed(submission, tr("status.github.reviewFailed"), r.message());
                         }

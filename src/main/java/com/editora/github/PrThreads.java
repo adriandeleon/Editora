@@ -45,7 +45,13 @@ public final class PrThreads {
             int line,
             boolean resolved,
             boolean outdated,
-            List<Comment> comments) {
+            List<Comment> comments,
+            int originalLine) {
+
+        /** Whether GitHub places this thread on a line of the diff (an outdated one may have none). */
+        public boolean placed() {
+            return line > 0;
+        }
 
         /** Whether this thread is marked on {@code line} of {@code path}'s {@code left} side. */
         public boolean on(String filePath, boolean leftSide, int fileLine) {
@@ -184,7 +190,8 @@ public final class PrThreads {
                     line,
                     n.path("isResolved").asBoolean(false),
                     outdated,
-                    comments));
+                    comments,
+                    n.path("originalLine").asInt(0)));
         }
     }
 

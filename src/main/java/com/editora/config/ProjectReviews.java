@@ -3,6 +3,8 @@ package com.editora.config;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -230,7 +232,13 @@ public final class ProjectReviews {
                 shared.storeBaseline(file, bytes(baseline), firstRaw == null ? null : firstRaw.clone());
             }
             JsonNode[] merged = new JsonNode[1];
+            Set<PosixFilePermission> perms = permissionsOf(file);
             boolean wrote = shared.writeReviewsStore(file, bytes(mine), m -> merged[0] = m);
+            if (wrote && perms != null) {
+                // The atomic write's temp file is owner-only: a file meant to be shared keeps what it had (a new one
+                // gets the usual rw-r--r--), not 0600.
+                Files.setPosixFilePermissions(file, perms);
+            }
             List<ReviewThread> written = mine;
             if (merged[0] != null) {
                 written = ProjectReviewFile.threadsOf(merged[0]);
@@ -255,6 +263,20 @@ public final class ProjectReviews {
             });
             return wrote ? null : ConfigWriter.UNCHANGED;
         });
+    }
+
+    /** {@code file}'s POSIX permissions, rw-r--r-- when it is new; null where there are none (Windows). */
+    static @Nullable Set<PosixFilePermission> permissionsOf(Path file) {
+        if (!file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            return null;
+        }
+        try {
+            return Files.exists(file)
+                    ? Files.getPosixFilePermissions(file)
+                    : PosixFilePermissions.fromString("rw-r--r--");
+        } catch (IOException | UnsupportedOperationException e) {
+            return null;
+        }
     }
 
     /** {@code mine} (changed from {@code base}) with what changed from {@code base} to {@code theirs} kept. */
