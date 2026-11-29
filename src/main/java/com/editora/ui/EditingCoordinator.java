@@ -57,6 +57,7 @@ import com.editora.editops.LineTransforms;
 import com.editora.editops.NumberAtCaret;
 import com.editora.editops.PythonDefun;
 import com.editora.editops.Rectangle;
+import com.editora.editops.Reindent;
 import com.editora.editops.SexpNav;
 import com.editora.editops.SmartSelectStack;
 import com.editora.editops.StringCase;
@@ -2533,6 +2534,56 @@ final class EditingCoordinator {
                     Filler.Mode.forLanguage(b.getLanguage()),
                     b.getTabSize());
         });
+    }
+
+    /**
+     * Edit: Reindent Lines: the current line, or every line the selection touches, indented as typing them would
+     * have indented them ({@link Reindent}; Vim mode's {@code =}). Not for Python or plain text, whose indentation
+     * the lines above cannot tell.
+     */
+    void reindentLines() {
+        if (!activeEditable()) {
+            return;
+        }
+        EditorBuffer buffer = host.activeBuffer();
+        if (buffer == null) {
+            return;
+        }
+        String language = buffer.getLanguage();
+        if (!Reindent.supports(language)) {
+            host.setStatus(tr("status.reindentNotAvailable", language == null ? "text" : language));
+            return;
+        }
+        CodeArea a = buffer.getFocusedArea();
+        boolean selected = a.getSelection().getLength() > 0;
+        int first = a.offsetToPosition(a.getSelection().getStart(), TwoDimensional.Bias.Forward)
+                .getMajor();
+        int last = a.offsetToPosition(a.getSelection().getEnd(), TwoDimensional.Bias.Forward)
+                .getMajor();
+        if (selected && last > first && a.getSelection().getEnd() == a.getAbsolutePosition(last, 0)) {
+            last--; // a selection of whole lines ends at the next line's start: that line is not in it
+        }
+        int start = a.getAbsolutePosition(first, 0);
+        int end = a.getAbsolutePosition(last, a.getParagraphLength(last));
+        List<String> lines = new ArrayList<>(last - first + 1);
+        for (int l = first; l <= last; l++) {
+            lines.add(a.getParagraph(l).getText());
+        }
+        List<String> after = new ArrayList<>();
+        for (int l = last + 1; l < a.getParagraphs().size() && after.size() < 40; l++) {
+            after.add(a.getParagraph(l).getText());
+        }
+        String above = a.getText(Math.max(0, start - 32_000), start);
+        String out = Reindent.lines(above, lines, after, language, buffer.indentUnit(), buffer.getTabSize());
+        if (!out.equals(a.getText(start, end))) {
+            a.replaceText(start, end, out); // one edit: one undo step
+        }
+        if (selected) {
+            a.selectRange(start, start + out.length());
+        } else {
+            String line = a.getParagraph(first).getText();
+            a.moveTo(start + (line.length() - line.stripLeading().length()));
+        }
     }
 
     /** Shared applier for the fill commands (guarded by {@link #activeEditable()}). */

@@ -2079,7 +2079,7 @@ public final class VimEngine {
                 String command = switch (op) {
                     case "gc" -> "edit.toggleComment";
                     case "gq" -> "edit.fillRegion";
-                    default -> "edit.indentRegion";
+                    default -> "edit.reindentLines"; // =: as typing the lines would indent them
                 };
                 host.setSelection(b.lineStart(first), b.lineEnd(last), b.lineEnd(last));
                 if (!host.run(command)) {

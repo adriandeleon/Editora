@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Edit: Reindent Lines, and Vim mode's `=`.** The line, or every line of the selection, is indented the way typing
+  it would have been: as Enter indents after the line above, with closing `}`, `end`, `fi` or `</tag>` lined up with
+  its opener, as one undo step. Vim mode's `=`, `==` and `gg=G` run it. Python and plain text are left alone.
 - **Vim mode's `:s` takes the `c` flag.** Each match is selected in turn and the status bar asks `replace with …
   (y/n/a/q/l/^E/^Y)?`, as Vim does. Each replacement is its own undo step.
 - **Vim mode works with several carets.** A normal-mode command (`x`, `dw`, `ciw`, `.`, a count or a register) runs
