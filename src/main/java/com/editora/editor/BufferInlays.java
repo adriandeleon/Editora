@@ -39,6 +39,77 @@ final class BufferInlays {
         this.b = b;
     }
 
+    /** 0-based line → its hints that say something when hovered or go somewhere when Ctrl/Cmd-clicked. */
+    private Map<Integer, List<EditorBuffer.InlayHint>> richHintsByLine = Map.of();
+
+    private EditorBuffer.@Nullable InlayHintNavigator hintNavigator;
+
+    void setInlayHintNavigator(EditorBuffer.@Nullable InlayHintNavigator navigator) {
+        this.hintNavigator = navigator;
+    }
+
+    private static final String INLAY_HINT_STYLE = "inlay-hint";
+
+    /** The tooltip of the hint under the pointer, shown while it is there. */
+    private javafx.scene.control.@Nullable Tooltip hintTip;
+
+    private EditorBuffer.@Nullable InlayHint hoveredHint;
+
+    /**
+     * The hint the pointer is over, of those with a tooltip or a target, or null: the node under the point styled
+     * as a hint, matched on its line by its label (the drawn nodes are the labels). Pure but for the scene lookup.
+     */
+    private EditorBuffer.@Nullable InlayHint hintAt(CodeArea a, MouseEvent e) {
+        if (richHintsByLine.isEmpty()) {
+            return null;
+        }
+        List<EditorBuffer.InlayHint> onLine = richHintsByLine.get(lensLineAt(a, e));
+        if (onLine == null) {
+            return null;
+        }
+        Node node = labelAt(a, e.getSceneX(), e.getSceneY(), INLAY_HINT_STYLE);
+        String text = node instanceof javafx.scene.text.Text t
+                ? t.getText()
+                : node instanceof javafx.scene.control.Labeled l ? l.getText() : null;
+        if (text == null) {
+            return null;
+        }
+        return hintLabelled(onLine, text);
+    }
+
+    /** The hint of {@code onLine} drawn as {@code text} (its label, padding and all), or null. Pure. */
+    static EditorBuffer.@Nullable InlayHint hintLabelled(List<EditorBuffer.InlayHint> onLine, String text) {
+        for (EditorBuffer.InlayHint h : onLine) {
+            if (h.label().equals(text) || h.label().strip().equals(text.strip())) {
+                return h;
+            }
+        }
+        return null;
+    }
+
+    private void hoverHint(CodeArea a, MouseEvent e, EditorBuffer.@Nullable InlayHint hint) {
+        if (hint == hoveredHint) {
+            return;
+        }
+        hoveredHint = hint;
+        if (hintTip != null) {
+            hintTip.hide();
+        }
+        if (hint == null || hint.tooltip() == null) {
+            return;
+        }
+        if (hintTip == null) {
+            hintTip = new javafx.scene.control.Tooltip();
+            hintTip.setWrapText(true);
+            hintTip.setMaxWidth(560);
+        }
+        hintTip.setText(
+                hint.target() != null
+                        ? hint.tooltip() + "\n" + com.editora.i18n.Messages.tr("inlay.hint.goTo")
+                        : hint.tooltip());
+        hintTip.show(a, e.getScreenX() + 12, e.getScreenY() + 16);
+    }
+
     /** 0-based line → the hints on it. Read live by the areas' inlay factory. */
     private Map<Integer, List<Inlay>> inlayHintsByLine = Map.of();
 
@@ -54,6 +125,7 @@ final class BufferInlays {
      */
     void setInlayHints(java.util.@Nullable List<EditorBuffer.InlayHint> hints) {
         if (b.largeFile || hints == null || hints.isEmpty()) {
+            richHintsByLine = Map.of();
             if (!inlayHintsByLine.isEmpty()) {
                 inlayHintsByLine = Map.of();
                 refreshInlayAreas();
@@ -61,9 +133,14 @@ final class BufferInlays {
             return;
         }
         Map<Integer, List<Inlay>> byLine = new HashMap<>();
+        Map<Integer, List<EditorBuffer.InlayHint>> rich = new HashMap<>();
         for (EditorBuffer.InlayHint h : hints) {
             byLine.computeIfAbsent(h.line(), k -> new ArrayList<>()).add(new Inlay(h.col(), h.label(), "inlay-hint"));
+            if (h.tooltip() != null || h.target() != null) {
+                rich.computeIfAbsent(h.line(), k -> new ArrayList<>()).add(h);
+            }
         }
+        richHintsByLine = rich.isEmpty() ? Map.of() : rich;
         if (byLine.equals(inlayHintsByLine)) {
             return; // the server answered what is shown (each typing pause asks again): re-laying the lines out is
             // waste
@@ -251,6 +328,16 @@ final class BufferInlays {
             if (e.getButton() != MouseButton.PRIMARY || !e.isStillSincePress()) {
                 return;
             }
+            EditorBuffer.InlayHintNavigator go = hintNavigator;
+            if (e.isShortcutDown() && go != null) {
+                EditorBuffer.InlayHint hint = hintAt(a, e);
+                java.nio.file.Path target = hint == null ? null : hint.target();
+                if (hint != null && target != null) {
+                    e.consume(); // the hint's type or parameter, as Ctrl/Cmd-click on a name goes to its definition
+                    go.open(target, hint.targetLine(), hint.targetCol());
+                    return;
+                }
+            }
             if (reviewLensAt(a, e) != null) {
                 e.consume();
                 activateReviewLens(lensLineAt(a, e));
@@ -262,8 +349,12 @@ final class BufferInlays {
         a.addEventFilter(MouseEvent.MOUSE_MOVED, e -> {
             Node review = reviewLensAt(a, e);
             hoverLens(a, review != null ? review : lensAt(a, e));
+            hoverHint(a, e, hintAt(a, e));
         });
-        a.addEventFilter(MouseEvent.MOUSE_EXITED, e -> hoverLens(a, null));
+        a.addEventFilter(MouseEvent.MOUSE_EXITED, e -> {
+            hoverLens(a, null);
+            hoverHint(a, e, null);
+        });
     }
 
     /**

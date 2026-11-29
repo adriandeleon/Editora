@@ -178,13 +178,24 @@ final class LspInlineHints {
                             }
                             String label = inlayLabel(h);
                             if (!label.isBlank()) {
+                                org.eclipse.lsp4j.Location at = inlayTarget(h);
+                                Path target = at == null || at.getUri() == null
+                                        ? null
+                                        : s.uris().toPath(at.getUri());
+                                var start = at == null || target == null
+                                        ? null
+                                        : at.getRange().getStart();
                                 out.add(new InlayHintSpan(
                                         h.getPosition().getLine(),
                                         h.getPosition().getCharacter(),
                                         label,
                                         isParameterHint(h.getKind(), label),
                                         Boolean.TRUE.equals(h.getPaddingLeft()),
-                                        Boolean.TRUE.equals(h.getPaddingRight())));
+                                        Boolean.TRUE.equals(h.getPaddingRight()),
+                                        inlayTooltip(h),
+                                        target,
+                                        start == null ? 0 : start.getLine(),
+                                        start == null ? 0 : start.getCharacter()));
                             }
                         }
                     }
@@ -211,6 +222,52 @@ final class LspInlineHints {
         }
         String l = label == null ? "" : label.strip();
         return !l.startsWith(":") && (l.endsWith(":") || l.endsWith("="));
+    }
+
+    /**
+     * Pure: what a hint says when hovered — its own tooltip, else its label parts' (rust-analyzer and
+     * typescript explain a type there), as plain text; null when it has none.
+     */
+    static @Nullable String inlayTooltip(InlayHint h) {
+        String own = tooltipText(h.getTooltip());
+        if (own != null) {
+            return own;
+        }
+        if (h.getLabel() != null && h.getLabel().isRight() && h.getLabel().getRight() != null) {
+            StringBuilder sb = new StringBuilder();
+            for (var part : h.getLabel().getRight()) {
+                String t = part == null ? null : tooltipText(part.getTooltip());
+                if (t != null) {
+                    sb.append(sb.isEmpty() ? "" : "\n").append(t);
+                }
+            }
+            return sb.isEmpty() ? null : sb.toString();
+        }
+        return null;
+    }
+
+    private static @Nullable String tooltipText(
+            org.eclipse.lsp4j.jsonrpc.messages.@Nullable Either<String, org.eclipse.lsp4j.MarkupContent> tooltip) {
+        if (tooltip == null) {
+            return null;
+        }
+        String text = tooltip.isLeft()
+                ? tooltip.getLeft()
+                : tooltip.getRight() == null ? null : tooltip.getRight().getValue();
+        return text == null || text.isBlank() ? null : text.strip();
+    }
+
+    /** Pure: where Ctrl/Cmd-click on a hint goes: its first label part that names a location, else null. */
+    static org.eclipse.lsp4j.@Nullable Location inlayTarget(InlayHint h) {
+        if (h.getLabel() == null || !h.getLabel().isRight() || h.getLabel().getRight() == null) {
+            return null;
+        }
+        for (var part : h.getLabel().getRight()) {
+            if (part != null && part.getLocation() != null && part.getLocation().getRange() != null) {
+                return part.getLocation();
+            }
+        }
+        return null;
     }
 
     /** Pure: an inlay hint's display label — the plain string, or its label parts joined. */
