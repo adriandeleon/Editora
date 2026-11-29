@@ -229,13 +229,19 @@ final class JsSessions {
      * running unless it was waiting for this debugger.
      */
     void startJsAttach(
-            String host, int port, String name, @Nullable Path cwd, List<String> skipFiles, boolean continueOnAttach) {
+            String host,
+            int port,
+            String name,
+            @Nullable Path cwd,
+            List<String> skipFiles,
+            boolean continueOnAttach,
+            @Nullable Map<String, Object> configured) {
         DapServerRegistry.DapServerSpec spec = DapServerRegistry.specFor("javascript");
         String type = spec == null ? "pwa-node" : spec.launchType();
         startJsRequest(
                 cwd,
-                () -> LaunchConfig.nodeAttach(type, name, host, port, skipFiles, continueOnAttach),
-                () -> startJsAttach(host, port, name, cwd, skipFiles, continueOnAttach));
+                () -> LaunchConfig.nodeAttach(type, name, host, port, skipFiles, continueOnAttach, configured),
+                () -> startJsAttach(host, port, name, cwd, skipFiles, continueOnAttach, configured));
     }
 
     /** Starts js-debug and sends it the request {@code body} makes; {@code restart} repeats it. */

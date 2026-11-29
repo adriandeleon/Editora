@@ -300,7 +300,11 @@ public final class LaunchJson {
         };
     }
 
-    /** {@code body} with its {@code osKey} part laid over it (and none of the three parts left in). */
+    /**
+     * {@code body} with its {@code osKey} part laid over it (and none of the three parts left in). As VS Code's
+     * mixin, an object in both is merged, key by key, rather than replaced: {@code "env": {"A": "1"}} with
+     * {@code "windows": {"env": {"B": "2"}}} is both variables on Windows, not only {@code B}.
+     */
     public static Map<String, Object> forPlatform(Map<String, Object> body, String osKey) {
         Map<String, Object> out = new LinkedHashMap<>(body);
         Object own = out.get(osKey);
@@ -308,10 +312,57 @@ public final class LaunchJson {
         out.remove("osx");
         out.remove("windows");
         if (own instanceof Map<?, ?> m) {
-            for (var e : m.entrySet()) {
-                out.put(String.valueOf(e.getKey()), e.getValue());
+            mixIn(out, m);
+        }
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void mixIn(Map<String, Object> into, Map<?, ?> from) {
+        for (var e : from.entrySet()) {
+            String key = String.valueOf(e.getKey());
+            if (e.getValue() instanceof Map<?, ?> m && into.get(key) instanceof Map<?, ?> existing) {
+                Map<String, Object> merged = new LinkedHashMap<>((Map<String, Object>) existing);
+                mixIn(merged, m);
+                into.put(key, merged);
+            } else {
+                into.put(key, e.getValue());
             }
         }
+    }
+
+    /**
+     * {@code body} with the variables of its {@code envFile} ({@code .env} syntax, against {@code workspace} when
+     * relative) put in its {@code env}, which wins where both name one, and {@code envFile} taken out: as VS Code
+     * does for every adapter, so it holds for those that do not read the file themselves (Delve, netcoredbg, GDB, a
+     * cppdbg configuration run on GDB). {@code body} itself when it names none.
+     *
+     * @throws LaunchJsonException the file cannot be read
+     */
+    public static Map<String, Object> withEnvFile(
+            Map<String, Object> body, Path workspace, Function<String, @Nullable String> inherited)
+            throws LaunchJsonException {
+        if (!(body.get("envFile") instanceof String name) || name.isBlank()) {
+            return body;
+        }
+        Path file = Path.of(name);
+        if (!file.isAbsolute()) {
+            file = workspace.resolve(file).normalize();
+        }
+        String text;
+        try {
+            text = java.nio.file.Files.readString(file);
+        } catch (java.io.IOException | RuntimeException e) {
+            throw new LaunchJsonException("envFile " + file + " cannot be read: " + e.getMessage());
+        }
+        Map<String, Object> env = new LinkedHashMap<>();
+        com.editora.run.EnvVars.parseDotEnv(text, inherited).forEach(env::put);
+        if (body.get("env") instanceof Map<?, ?> given) {
+            given.forEach((k, v) -> env.put(String.valueOf(k), v));
+        }
+        Map<String, Object> out = new LinkedHashMap<>(body);
+        out.remove("envFile");
+        out.put("env", env);
         return out;
     }
 
@@ -511,6 +562,54 @@ public final class LaunchJson {
             }
         }
         return null;
+    }
+
+    /**
+     * A {@code tasks.json} task as what runs it: the command line ({@link #taskArgv}), the folder its
+     * {@code options.cwd} names (null: the workspace's), and the variables its {@code options.env} adds.
+     */
+    public record TaskCommand(List<String> argv, @Nullable String cwd, Map<String, String> env) {
+
+        /** The folder the task runs in: {@code options.cwd}, against {@code workspace} when relative. */
+        public Path cwdIn(Path workspace) {
+            if (cwd == null || cwd.isBlank()) {
+                return workspace;
+            }
+            Path p = Path.of(cwd);
+            return p.isAbsolute() ? p : workspace.resolve(p).normalize();
+        }
+    }
+
+    /**
+     * {@code task} as a {@link TaskCommand}; null when it is not a shell or process command ({@link #taskArgv}).
+     * Before, only the command and arguments were read: a task with {@code "options": {"cwd": …}} built in the
+     * workspace instead.
+     */
+    public static @Nullable TaskCommand taskCommand(Map<String, Object> task, boolean windows) {
+        List<String> argv = taskArgv(task, windows);
+        if (argv == null) {
+            return null;
+        }
+        String cwd = null;
+        Map<String, String> env = new LinkedHashMap<>();
+        if (task.get("options") instanceof Map<?, ?> options) {
+            if (options.get("cwd") instanceof String c && !c.isBlank()) {
+                cwd = c;
+            }
+            if (options.get("env") instanceof Map<?, ?> e) {
+                e.forEach((k, v) -> {
+                    if (v != null) {
+                        env.put(String.valueOf(k), String.valueOf(v));
+                    }
+                });
+            }
+        }
+        return new TaskCommand(argv, cwd, Map.copyOf(env));
+    }
+
+    /** Whether {@code task} is a background one ({@code isBackground}): a watcher or a server, which never ends. */
+    public static boolean isBackgroundTask(Map<String, Object> task) {
+        return Boolean.TRUE.equals(task.get("isBackground")) || "true".equals(String.valueOf(task.get("isBackground")));
     }
 
     /**

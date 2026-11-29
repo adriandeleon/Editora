@@ -3,6 +3,7 @@ package com.editora.dap;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -129,8 +130,8 @@ final class SessionEvents {
         }
         DapManager.LOG.info(
                 () -> "ElixirLS's debug adapter died while it booted; starting it again:\n" + stderr.text());
+        dap.bootRetrying = true; // before the end is published: its follow-ups wait for the start again
         endSession(epoch);
-        dap.bootRetrying = true;
         again.run();
         return true;
     }
@@ -323,13 +324,37 @@ final class SessionEvents {
         if (!dap.remoteEntryPending) {
             return false;
         }
-        DapModels.StackFrameInfo top = frames == null || frames.isEmpty() ? null : frames.getFirst();
-        if ("breakpoint".equals(reason) || (top != null && top.file() != null)) {
-            dap.remoteEntryPending = false; // the program's own code: shown from now on
+        boolean pass = remoteEntryHold(reason, frames, dap.remoteEntryPasses);
+        if (!pass) {
+            dap.remoteEntryPending = false; // the program's own stops, shown from now on
             return false;
         }
+        dap.remoteEntryPasses--;
         c.resume(threadId);
         return true;
+    }
+
+    /** The debug server's holds passed over at most: GDB's one {@code attach} stop, CodeLLDB's SIGTRAP (twice). */
+    static final int REMOTE_ENTRY_PASSES = 3;
+
+    /**
+     * Whether a stop of a remote attach is the debug server's hold before the first instruction, to pass over: a
+     * stop for {@code attach}, {@code entry}, or a signal or exception (CodeLLDB's SIGTRAP), with a known stack
+     * whose top has no source, while {@code passesLeft} &gt; 0. Never a Pause (the user's), a breakpoint, a step or a
+     * stop whose stack is unknown: before, every stop in code without a source was resumed until one had a source, so
+     * Pause never worked on a program without debug information and a crash (SIGSEGV) looped stop → resume until
+     * the program died. Pure.
+     */
+    static boolean remoteEntryHold(
+            @Nullable String reason, @Nullable List<DapModels.StackFrameInfo> frames, int passesLeft) {
+        if (passesLeft <= 0
+                || frames == null
+                || frames.isEmpty()
+                || frames.getFirst().file() != null) {
+            return false;
+        }
+        return reason != null
+                && Set.of("attach", "entry", "exception", "signal").contains(reason);
     }
 
     /**

@@ -271,6 +271,9 @@ public final class DapManager {
      */
     volatile boolean remoteEntryPending;
 
+    /** How many of those holds are still passed over (FX thread): they come before the program runs. */
+    int remoteEntryPasses;
+
     /**
      * GDB records the program's run ({@code record full}): it can go back over what it recorded. Only a GDB session
      * records; a new session starts without.
@@ -333,6 +336,14 @@ public final class DapManager {
 
     /** The current external session is that start again: it is not started a third time. */
     boolean bootRetried;
+
+    /**
+     * Whether the session that just ended is about to start again because its adapter died booting: what follows
+     * its end (a launch.json postDebugTask, its serverReadyAction) belongs to the start again (FX thread).
+     */
+    public boolean isBootRetrying() {
+        return bootRetrying;
+    }
 
     public DapManager(LspManager lsp) {
         this(lsp, new DapSettings());
@@ -1394,7 +1405,12 @@ public final class DapManager {
 
     /** See {@link PythonSessions#startPythonAttach}. */
     public void startPythonAttach(Path anchor, String host, int port) {
-        pythonSessions.startPythonAttach(anchor, host, port);
+        pythonSessions.startPythonAttach(anchor, host, port, null);
+    }
+
+    /** See {@link PythonSessions#startPythonAttach(Path, String, int, Map)}: a launch.json attach configuration. */
+    public void startPythonAttach(Path anchor, String host, int port, @Nullable Map<String, Object> configured) {
+        pythonSessions.startPythonAttach(anchor, host, port, configured);
     }
 
     /** See {@link PythonSessions#startPythonChild}. */
@@ -1521,7 +1537,19 @@ public final class DapManager {
     /** See {@link JsSessions#startJsAttach}. */
     public void startJsAttach(
             String host, int port, String name, @Nullable Path cwd, List<String> skipFiles, boolean continueOnAttach) {
-        jsSessions.startJsAttach(host, port, name, cwd, skipFiles, continueOnAttach);
+        jsSessions.startJsAttach(host, port, name, cwd, skipFiles, continueOnAttach, null);
+    }
+
+    /** As above, with a launch.json attach configuration laid over Editora's request ({@code configured} wins). */
+    public void startJsAttach(
+            String host,
+            int port,
+            String name,
+            @Nullable Path cwd,
+            List<String> skipFiles,
+            boolean continueOnAttach,
+            @Nullable Map<String, Object> configured) {
+        jsSessions.startJsAttach(host, port, name, cwd, skipFiles, continueOnAttach, configured);
     }
 
     /**
