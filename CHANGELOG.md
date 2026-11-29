@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file at a place or a web page (`window/showDocument`: rust-analyzer's Open Docs, the TypeScript server's Go to
   Source Definition). A rename, move or delete in the Project tree is told to the servers that keep their project
   model by it (`didRenameFiles`, `didDeleteFiles`).
+- **Vim mode's `:s` takes the `c` flag.** Each match is selected in turn and the status bar asks `replace with …
+  (y/n/a/q/l/^E/^Y)?`, as Vim does. Each replacement is its own undo step.
 - **Vim mode works with several carets.** A normal-mode command (`x`, `dw`, `ciw`, `.`, a count or a register) runs
   at every caret as one undo step; `A`, `o` and `cw` type at every caret, and `Esc` keeps them all. Visual mode, `:`,
   search and undo run once, at the primary caret.
