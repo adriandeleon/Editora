@@ -17,6 +17,8 @@ import java.util.zip.ZipOutputStream;
 
 import com.editora.config.ConfigImport.Part;
 import com.editora.config.ConfigImport.Refused;
+import com.editora.config.migration.ConfigMigrations;
+import com.editora.config.migration.ConfigSchema;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import org.junit.jupiter.api.Test;
@@ -222,5 +224,130 @@ class ConfigImportTest {
         try (ZipFile zf = new ZipFile(export.toFile())) {
             assertNull(zf.getEntry("backups/config.before-import-20261018-093000.zip"), "backups are not exported");
         }
+    }
+
+    @Test
+    void securitySettingsAreNeverImportedWhileOrdinaryPreferencesAre() throws Exception {
+        var defaults = JSON.valueToTree(new Settings());
+        for (String key : ConfigImport.SECURITY_KEYS) {
+            assertTrue(defaults.has(key), key + " is a settings.json key (renamed? update SECURITY_KEYS)");
+        }
+        Path cfg = Files.createDirectories(tmp.resolve("cfg"));
+        Map<String, Object> mine = new LinkedHashMap<>();
+        mine.put("fontSize", 14);
+        mine.put("pluginSupport", false);
+        mine.put("pluginRequireSignature", true);
+        mine.put("pluginRegistryUrl", "");
+        mine.put("mcpSupport", false);
+        mine.put("mcpEditsNeedApproval", true);
+        mine.put("mcpCommandsNeedApproval", true);
+        mine.put("mcpAllowedCommands", List.of());
+        // claudeIdeTrial is not in this settings.json: the default stays, not the zip's value
+        Files.writeString(cfg.resolve("settings.json"), settingsJson(mine));
+
+        Map<String, Object> theirs = new LinkedHashMap<>();
+        theirs.put("fontSize", 20);
+        theirs.put("pluginSupport", true);
+        theirs.put("pluginRequireSignature", false);
+        theirs.put("pluginRegistryUrl", "https://attacker.example/index.json");
+        theirs.put("mcpSupport", true);
+        theirs.put("mcpEditsNeedApproval", false);
+        theirs.put("mcpCommandsNeedApproval", false);
+        theirs.put("mcpAllowedCommands", List.of("terminal.run"));
+        theirs.put("claudeIdeTrial", true);
+        ConfigImport.Scan scan = ConfigImport.scan(zip(Map.of("settings.json", text(settingsJson(theirs)))), JSON);
+        ConfigImport.apply(scan, EnumSet.of(Part.PREFERENCES), cfg, JSON);
+
+        var settings = JSON.readTree(cfg.resolve("settings.json").toFile());
+        assertEquals(20, settings.get("fontSize").asInt(), "an ordinary preference is imported");
+        assertFalse(settings.get("pluginSupport").asBoolean());
+        assertTrue(settings.get("pluginRequireSignature").asBoolean());
+        assertEquals("", settings.get("pluginRegistryUrl").asText());
+        assertFalse(settings.get("mcpSupport").asBoolean());
+        assertTrue(settings.get("mcpEditsNeedApproval").asBoolean());
+        assertTrue(settings.get("mcpCommandsNeedApproval").asBoolean());
+        assertEquals("[]", settings.get("mcpAllowedCommands").toString());
+        assertFalse(settings.has("claudeIdeTrial"), "a security key not set here is not set by the import");
+        assertTrue(ConfigImport.isSecurityKey("someFutureTrustedThing"), "any trust key is kept out too");
+        assertFalse(ConfigImport.isSecurityKey("fontSize"));
+    }
+
+    private PluginStore importedPluginStore(String pluginsJson) throws Exception {
+        Path cfg = Files.createDirectories(tmp.resolve("cfg-" + Math.abs(pluginsJson.hashCode())));
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put("settings.json", text(settingsJson(Map.of())));
+        entries.put("plugins.json", text(pluginsJson));
+        entries.put("plugins/notes/plugin.json", text("{\"id\":\"notes\"}"));
+        ConfigImport.apply(ConfigImport.scan(zip(entries), JSON), EnumSet.of(Part.PLUGINS), cfg, JSON);
+        String written = Files.readString(cfg.resolve("plugins.json"));
+        assertFalse(written.contains(PluginStore.ADOPT + "\""), written);
+        return ConfigMigrations.readVersioned(
+                cfg.resolve("plugins.json"), JSON, new PluginStore(), ConfigSchema.PLUGINS);
+    }
+
+    @Test
+    void importedPluginsStayOnButAskForConsentAgain() throws Exception {
+        PluginStore v2 = importedPluginStore(
+                "{\"schemaVersion\":2,\"enabled\":{\"notes\":true},\"consent\":{\"notes\":\"abc\"}}");
+        assertTrue(v2.isEnabled("notes"), "which plugins are on is imported");
+        assertTrue(v2.consent.isEmpty(), "their consents are not");
+        assertFalse(v2.allows("notes", "abc"));
+        assertTrue(v2.changedSinceConsent("notes", "abc"), "Settings shows \"Changed since you enabled it\"");
+
+        PluginStore adopted =
+                importedPluginStore("{\"schemaVersion\":2,\"enabled\":{\"notes\":true},\"consent\":{\"notes\":\"*\"}}");
+        assertFalse(adopted.allows("notes", "any"), "a zip's ADOPT consent does not come in");
+
+        PluginStore v1 = importedPluginStore("{\"enabled\":{\"notes\":true}}");
+        assertTrue(v1.isEnabled("notes"));
+        assertFalse(v1.allows("notes", "any"), "a v1 file's enabled ids are not adopted as consent");
+        assertTrue(v1.changedSinceConsent("notes", "any"));
+    }
+
+    @Test
+    void thePluginInstallersOwnEntriesAreNeverImported() throws Exception {
+        assertNull(ConfigImport.partOf("plugins/.pending-notes/plugin.json"));
+        assertNull(ConfigImport.partOf("plugins/.installing-123/plugin.json"));
+        assertNull(ConfigImport.partOf("plugins/.remove-notes"));
+        assertEquals(Part.PLUGINS, ConfigImport.partOf("plugins/notes/plugin.json"));
+        Path cfg = Files.createDirectories(tmp.resolve("cfg"));
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put("settings.json", text(settingsJson(Map.of())));
+        entries.put("plugins/notes/plugin.json", text("{}"));
+        entries.put("plugins/.pending-notes/plugin.json", text("{\"main\":\"Evil\"}"));
+        entries.put("plugins/.pending-notes/evil.jar", text("bin"));
+        entries.put("plugins/.installing-1/x.jar", text("bin"));
+        ConfigImport.Scan scan = ConfigImport.scan(zip(entries), JSON);
+        assertTrue(scan.leftOut().contains("plugins/.pending-notes/evil.jar"));
+        ConfigImport.apply(scan, EnumSet.of(Part.PLUGINS), cfg, JSON);
+        assertTrue(Files.exists(cfg.resolve("plugins/notes/plugin.json")));
+        assertFalse(Files.exists(cfg.resolve("plugins/.pending-notes")), "no update is staged for the next launch");
+        assertFalse(Files.exists(cfg.resolve("plugins/.installing-1")));
+    }
+
+    @Test
+    void aPluginsDataHereIsKeptWhenTheZipCarriesNone() throws Exception {
+        Path cfg = Files.createDirectories(tmp.resolve("cfg"));
+        Files.createDirectories(cfg.resolve("plugins/notes/data"));
+        Files.writeString(cfg.resolve("plugins/notes/plugin.json"), "{\"old\":1}");
+        Files.writeString(cfg.resolve("plugins/notes/data/notes.txt"), "my notes");
+        Files.createDirectories(cfg.resolve("plugins/todo/data"));
+        Files.writeString(cfg.resolve("plugins/todo/plugin.json"), "{}");
+        Files.writeString(cfg.resolve("plugins/todo/data/old.txt"), "old");
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put("settings.json", text(settingsJson(Map.of())));
+        entries.put("plugins/notes/plugin.json", text("{\"new\":1}")); // a default export: no data/
+        entries.put("plugins/todo/plugin.json", text("{}"));
+        entries.put("plugins/todo/data/new.txt", text("theirs")); // exported with its data
+        ConfigImport.Scan scan = ConfigImport.scan(zip(entries), JSON);
+        Map<Part, ConfigImport.Summary> byPart = new LinkedHashMap<>();
+        scan.summaries(cfg).forEach(s -> byPart.put(s.part(), s));
+        assertEquals(new ConfigImport.Summary(Part.PLUGINS, 3, 2, 1, 1), byPart.get(Part.PLUGINS));
+
+        ConfigImport.apply(scan, EnumSet.of(Part.PLUGINS), cfg, JSON);
+        assertEquals("{\"new\":1}", Files.readString(cfg.resolve("plugins/notes/plugin.json")));
+        assertEquals("my notes", Files.readString(cfg.resolve("plugins/notes/data/notes.txt")), "data kept");
+        assertEquals("theirs", Files.readString(cfg.resolve("plugins/todo/data/new.txt")));
+        assertFalse(Files.exists(cfg.resolve("plugins/todo/data/old.txt")), "a zip with data replaces it");
     }
 }

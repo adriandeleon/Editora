@@ -178,6 +178,12 @@ class ConfigImportFxTest {
             assertEquals(
                     tr("dialog.importConfig.files", 3, 1, 2, 0),
                     ConfigImportFlow.describe(new ConfigImport.Summary(Part.SNIPPETS, 3, 1, 2, 0)));
+            String preferences = ConfigImportFlow.describe(new ConfigImport.Summary(Part.PREFERENCES, 1, 1, 0, 0));
+            assertTrue(
+                    preferences.contains(tr("dialog.importConfig.securityNote")),
+                    "the dialog says security settings stay as they are: " + preferences);
+            assertTrue(ConfigImportFlow.describe(new ConfigImport.Summary(Part.PLUGINS, 4, 0, 4, 0))
+                    .contains(tr("dialog.importConfig.pluginsNote")));
         });
     }
 
