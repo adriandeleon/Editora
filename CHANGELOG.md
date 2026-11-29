@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode moves through tool windows.** In a tool window's list, tree or table (Project, Structure, Bookmarks,
+  Problems, the Git log…), `j`/`k` move a row (with a count), `h`/`l` collapse and expand a tree, `gg`/`G`/`5G` go to a
+  row, `Ctrl-D`/`Ctrl-U` move a page, `o` opens and `/` goes to the filter field. Each key does what the matching
+  arrow key or Enter does there; every other key stays the tool window's.
 - **Agent proposals as MCP tasks.** An MCP client that supports tasks (MCP 2025-11-25, or the 2026-07-28 tasks
   extension) gets `propose_edit`, and `edit_buffer` while edits need approval, back as a task at once, and asks for
   your answer later: the proposal waits up to 30 minutes instead of 4, and cancelling the task closes its tab. The

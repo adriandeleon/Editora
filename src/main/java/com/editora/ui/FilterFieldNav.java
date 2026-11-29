@@ -21,6 +21,7 @@ final class FilterFieldNav {
     private FilterFieldNav() {}
 
     static void install(TextField field, TreeView<?> tree, Runnable onEnter) {
+        tree.getProperties().put(VimToolWindows.FILTER_FIELD, field); // Vim mode's / searches with it
         field.setOnKeyPressed(e -> {
             switch (e.getCode()) {
                 case DOWN -> {
@@ -80,6 +81,7 @@ final class FilterFieldNav {
      * activates the selected (or first) row.
      */
     static void install(TextField field, ListView<?> list, Runnable onEnter) {
+        list.getProperties().put(VimToolWindows.FILTER_FIELD, field); // Vim mode's / searches with it
         field.setOnKeyPressed(e -> {
             switch (e.getCode()) {
                 case DOWN -> {

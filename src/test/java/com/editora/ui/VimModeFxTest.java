@@ -236,6 +236,88 @@ class VimModeFxTest {
     }
 
     @Test
+    void aToolWindowListMovesWithVimsKeys() throws Exception {
+        javafx.scene.control.ListView<String> list = new javafx.scene.control.ListView<>(
+                javafx.collections.FXCollections.observableArrayList("a", "b", "c", "d", "e", "f"));
+        java.util.List<String> opened = new java.util.ArrayList<>();
+        list.setOnKeyPressed(k -> {
+            if (k.getCode() == KeyCode.ENTER) {
+                opened.add(list.getSelectionModel().getSelectedItem());
+            }
+        });
+        javafx.scene.layout.Pane parent = (javafx.scene.layout.Pane) controller.statusBar.getParent();
+        FxTestSupport.runOnFx(() -> {
+            parent.getChildren().add(list);
+            list.requestFocus();
+            list.getSelectionModel().select(0);
+            list.getFocusModel().focus(0);
+        });
+        e.pulses(3);
+        try {
+            keys(list, "j");
+            assertEquals(1, selected(list), "j: down");
+            keys(list, "3j");
+            assertEquals(4, selected(list), "a count");
+            keys(list, "k");
+            assertEquals(3, selected(list));
+            keys(list, "G");
+            assertEquals(5, selected(list), "G: the last row");
+            keys(list, "g");
+            assertEquals(tr("vim.mode.normal") + "  g", vimStatus(), "the half-typed g shows");
+            keys(list, "g");
+            assertEquals(0, selected(list), "gg: the first");
+            keys(list, "3G");
+            assertEquals(2, selected(list), "3G: row 3");
+            keys(list, "o");
+            assertEquals(java.util.List.of("c"), opened, "o opens, as Enter does");
+            setVim(false);
+            keys(list, "j");
+            assertEquals(2, selected(list), "Vim mode off: j is not Vim's");
+        } finally {
+            FxTestSupport.runOnFx(() -> parent.getChildren().remove(list));
+        }
+    }
+
+    @Test
+    void aToolWindowTreeOpensAndClosesWithHAndLAndSlashFilters() throws Exception {
+        javafx.scene.control.TreeItem<String> root = new javafx.scene.control.TreeItem<>("root");
+        javafx.scene.control.TreeItem<String> dir = new javafx.scene.control.TreeItem<>("dir");
+        dir.getChildren().add(new javafx.scene.control.TreeItem<>("file"));
+        root.getChildren().add(dir);
+        root.setExpanded(true);
+        javafx.scene.control.TreeView<String> tree = new javafx.scene.control.TreeView<>(root);
+        TextField filter = new TextField();
+        FilterFieldNav.install(filter, tree, () -> {});
+        javafx.scene.layout.Pane parent = (javafx.scene.layout.Pane) controller.statusBar.getParent();
+        FxTestSupport.runOnFx(() -> {
+            parent.getChildren().addAll(filter, tree);
+            tree.requestFocus();
+            tree.getSelectionModel().select(0);
+            tree.getFocusModel().focus(0);
+        });
+        e.pulses(3);
+        try {
+            keys(tree, "j");
+            assertEquals(
+                    "dir",
+                    FxTestSupport.callOnFx(
+                            () -> tree.getSelectionModel().getSelectedItem().getValue()));
+            keys(tree, "l");
+            assertTrue(FxTestSupport.callOnFx(dir::isExpanded), "l expands");
+            keys(tree, "h");
+            assertFalse(FxTestSupport.callOnFx(dir::isExpanded), "h collapses");
+            keys(tree, "/");
+            assertTrue(FxTestSupport.callOnFx(filter::isFocused), "/ goes to the tool window's filter");
+        } finally {
+            FxTestSupport.runOnFx(() -> parent.getChildren().removeAll(filter, tree));
+        }
+    }
+
+    private static int selected(javafx.scene.control.ListView<?> list) throws Exception {
+        return FxTestSupport.callOnFx(() -> list.getSelectionModel().getSelectedIndex());
+    }
+
+    @Test
     void anEditoraMacroRecordedInNormalModeReplaysAsVimKeys() throws Exception {
         EditorBuffer b = e.open("macro.txt", "abcdef\n");
         CodeArea area = b.getFocusedArea();
