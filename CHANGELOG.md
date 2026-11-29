@@ -9,8 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Code intelligence across the whole diff.** Hover, Go to Definition, Find References and Reveal in Map now also
-  work on the revision side's unchanged lines and in the unified view, wherever the line is your file's.
 - **Review files in dependency order, generated files tucked away.** A review of several files lists, within the
   source and the tests, a file another file uses before the file that uses it; lock files and built output are
   hidden behind **Show N generated files**.
@@ -30,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Vitest, GoogleTest, Catch2, doctest, RSpec, Minitest, PHPUnit and ExUnit; `samples/build-tools/` adds sbt,
   Mill, Leiningen and Babashka; `samples/run/` a lone Kotlin program and script. `samples/README.md` lists what
   to try in each.
+- **Code intelligence across the whole diff.** Hover, Go to Definition, Find References and Reveal in Map now also
+  work on the revision side's unchanged lines and in the unified view, wherever the line is your file's.
 - **Test results and debug state for agents.** MCP `test_results` reads the last test run (counts and each failure
   with its message and stack trace) and `debug_state` the paused session's call stack and the variables you have
   expanded.
