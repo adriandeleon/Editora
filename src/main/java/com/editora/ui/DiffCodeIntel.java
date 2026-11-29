@@ -8,10 +8,12 @@ import org.fxmisc.richtext.CodeArea;
 import static com.editora.i18n.Messages.tr;
 
 /**
- * Code intelligence on the file side of a diff (a working-tree change, a file against HEAD or a revision): while the
- * keyboard is on that side, Show Hover answers there, over the diff, and Go to Definition, Find References and Reveal
- * in Map open the file at the same place and act from it. The other side is a revision with no buffer of its own,
- * so the commands do there what they do anywhere else. FX thread.
+ * Code intelligence in a diff of a file (a working-tree change, a file against HEAD or a revision). It answers where
+ * the caret is on a line of the file: on the file's side, on the revision side's unchanged lines (the same lines of
+ * the file), and on the unified view's context and file lines. There Show Hover answers over the diff, and Go to
+ * Definition, Find References and Reveal in Map open the file at the same place and act from it. On a line the file
+ * does not have, it says so. A diff of two revisions has no file: the commands do there what they do anywhere else.
+ * FX thread.
  */
 final class DiffCodeIntel {
 
@@ -29,18 +31,31 @@ final class DiffCodeIntel {
     At at() {
         DiffViewerPane pane = new DiffOpsHost(mc).activeDiffPane();
         Path file = pane == null ? null : pane.localFile();
-        CodeArea area = pane == null ? null : pane.localArea();
+        CodeArea area = pane == null ? null : pane.caretArea(); // either side, or the unified view
         int[] caret = pane == null ? null : pane.localCaret();
         return pane == null || file == null || area == null || caret == null
                 ? null
                 : new At(pane, file, area, caret[0], caret[1]);
     }
 
+    /**
+     * The keyboard is in a diff of a file, on a line the file does not have (a changed line of the revision side, a
+     * removed line in the unified view): says so, and the command does nothing else (true). False elsewhere.
+     */
+    private boolean onALineNotInTheFile() {
+        DiffViewerPane pane = new DiffOpsHost(mc).activeDiffPane();
+        if (pane == null || pane.localFile() == null || pane.caretArea() == null) {
+            return false;
+        }
+        mc.setStatus(tr("status.diff.lineNotInFile"));
+        return true;
+    }
+
     /** {@code lsp.hover} in a diff: the file's hover at the caret, over the diff. False when not in one. */
     boolean hover() {
         At at = at();
         if (at == null) {
-            return false;
+            return onALineNotInTheFile();
         }
         EditorBuffer open = mc.openBufferFor(at.file());
         if (open != null) {
@@ -63,7 +78,7 @@ final class DiffCodeIntel {
     boolean fromFile(Runnable then) {
         At at = at();
         if (at == null) {
-            return false;
+            return onALineNotInTheFile();
         }
         mc.setStatus(tr("status.diff.fromFile", at.file().getFileName()));
         mc.fileWorkflows.openThen(at.file(), () -> {
