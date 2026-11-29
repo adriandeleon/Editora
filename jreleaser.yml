@@ -134,7 +134,8 @@ distributions:
 # Attach every other artifact gathered from the build matrix (downloaded under ./artifacts): native installers
 # (the Intel .dmg, .deb, .rpm; the Apple Silicon .dmg and the .msi come from the distributions above), the portable Linux builds (.AppImage single-file + .tar.gz extract-and-install),
 # the experimental Native Image archives (only while release.yml's native-experimental job is on; it is
-# disabled, so that glob matches nothing), and per-platform runnable fat jars. All are named
+# disabled, so that glob matches nothing), per-platform runnable fat jars and the plugin API jar
+# (Editora-<version>-plugin-api.jar, from linux-x64). All are named
 # per target in CI, so names are unique across OS/arch. Each Linux download has its OpenPGP signature
 # beside it (release.yml, sign-linux), and editora-signing-key.asc, the key that made them, is attached
 # too.

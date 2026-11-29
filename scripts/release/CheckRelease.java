@@ -78,6 +78,9 @@ public final class CheckRelease {
 
     static final String SIGNING_KEY = "editora-signing-key.asc";
 
+    /** The plugin API jar plugin authors compile against (pom.xml, execution plugin-api). */
+    static final String PLUGIN_API = "Editora-%s-plugin-api.jar";
+
     /** Best-effort archives from the native-experimental matrix: reported, never required. */
     static final Map<String, String> OPTIONAL = ordered(
             "linux-x64", "tar.gz",
@@ -159,6 +162,9 @@ public final class CheckRelease {
                 }
             }
         });
+        // The plugin API jar, staged once by linux-x64 (so signed by sign-linux like the other Linux jars).
+        names.add(PLUGIN_API.formatted(version));
+        names.add(PLUGIN_API.formatted(version) + ".asc");
         names.add(SIGNING_KEY);
         return names;
     }

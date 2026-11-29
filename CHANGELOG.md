@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A plugin API you can compile against, with a version.** Each release attaches `Editora-<version>-plugin-api.jar`:
+  the five types of `com.editora.plugin` a plugin uses, needing only JavaFX beside them. `PluginApi.VERSION` is the
+  API's level; a plugin names the one it needs as `apiVersion` in `plugin.json`, and an older Editora lists it with
+  "needs plugin API N" instead of failing at the first missing method.
 - **The AI Agent gets Editora's tools.** While the MCP server is on, a new AI Agent session also gets Editora's MCP
   tools (open files, approvable edits, diagnostics, review comments and more); Settings → AI Agent turns it off.
 - **Review files in dependency order, generated files tucked away.** A review of several files lists, within the
