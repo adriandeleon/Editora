@@ -182,6 +182,58 @@ final class ExceptionBreakpointCommands {
         picker.show(host.window());
     }
 
+    /**
+     * Debug: Exception Filter Condition — a condition on one of the adapter's own exception filters, for those it says
+     * take one ({@code supportsCondition}: js-debug's Caught and Uncaught Exceptions). The adapter evaluates it when an
+     * exception is thrown and stops only when it holds; what it may name is the adapter's ({@code conditionDescription}:
+     * js-debug's {@code error}). Blank clears it. Not an exception breakpoint's condition, which Editora evaluates in
+     * the frame that threw.
+     */
+    void editFilterCondition() {
+        String language = d.exceptionLanguage();
+        if (language == null) {
+            host.setStatus(tr("status.debug.exceptionsNoLanguage"));
+            return;
+        }
+        List<DapModels.ExceptionFilterOption> conditional = d.dap().exceptionFilterOptions(language).stream()
+                .filter(DapModels.ExceptionFilterOption::supportsCondition)
+                .toList();
+        if (conditional.isEmpty()) {
+            // Only a live session knows: an adapter says which of its filters take a condition when it starts.
+            host.setStatus(tr("status.debug.exceptionConditionsNone", DebugCoordinator.debugAdapterLabel(language)));
+            return;
+        }
+        if (conditional.size() == 1) {
+            askFilterCondition(language, conditional.getFirst());
+            return;
+        }
+        QuickOpen<DapModels.ExceptionFilterOption> picker = new QuickOpen<>(
+                tr("command.debug.exceptionFilterCondition"),
+                tr("debug.exceptionCondition.pick", DebugCoordinator.debugAdapterLabel(language)),
+                () -> conditional,
+                o -> d.exceptionRow(language, o),
+                DapModels.ExceptionFilterOption::filter,
+                o -> {
+                    if (o != null) {
+                        askFilterCondition(language, o);
+                    }
+                });
+        picker.setOverlayHost(host.overlayHost());
+        picker.show(host.window());
+    }
+
+    private void askFilterCondition(String language, DapModels.ExceptionFilterOption option) {
+        String current = d.dap().exceptionConditionsFor(language).getOrDefault(option.filter(), "");
+        String label = option.conditionDescription().isBlank()
+                ? tr("debug.exceptionCondition.label")
+                : tr("debug.exceptionCondition.labelWith", option.conditionDescription());
+        host.promptText(
+                tr("debug.exceptionCondition.title", ExceptionFilterCatalog.displayLabel(option)),
+                label,
+                current,
+                text -> d.setExceptionFilterCondition(language, option.filter(), text == null ? "" : text));
+    }
+
     /** A row of the Exception Breakpoints picker: an adapter filter, an exception breakpoint, or Add. */
     sealed interface ExceptionRow {
         record Filter(DapModels.ExceptionFilterOption option) implements ExceptionRow {}

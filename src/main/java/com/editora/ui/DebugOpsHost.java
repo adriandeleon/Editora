@@ -255,6 +255,17 @@ final class DebugOpsHost implements DebugCoordinator.Ops {
     }
 
     @Override
+    public Map<String, Map<String, String>> debugExceptionConditions() {
+        return mc.config.getWorkspaceState().getDebugExceptionConditions();
+    }
+
+    @Override
+    public void persistDebugExceptionConditions(Map<String, Map<String, String>> conditions) {
+        mc.config.getWorkspaceState().setDebugExceptionConditions(conditions);
+        mc.config.save();
+    }
+
+    @Override
     public List<String> debugAttachTargets() {
         return mc.config.getWorkspaceState().getDebugAttachTargets();
     }

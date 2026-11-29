@@ -227,6 +227,7 @@ key under Settings → Keymaps:
 | Turn a group's breakpoints on or off | `debug.toggleBreakpointGroup` | (palette) | — |
 | [Export or import breakpoints](#exporting-and-importing-breakpoints) | `debug.exportBreakpoints`, `debug.importBreakpoints` | (palette) | — |
 | Choose exception breakpoints | `debug.toggleExceptionBreakpoints` | (palette) | — |
+| Give an exception filter a [condition the debugger checks](#exception-filter-conditions) | `debug.exceptionFilterCondition` | (palette) | — |
 | Stop on an exception [of a type you name](#exception-breakpoints-by-type) | `debug.addExceptionBreakpoint` | (palette) | — |
 | Show the [exception card](#exception-card) again | `debug.showException` | (palette) | — |
 | Debug the current file on its own, as **Debug File** does | `debug.debugFile` | (palette) | — |
@@ -1133,6 +1134,27 @@ on; choosing one turns it on or off, also during a session.
 Go has none to choose: Delve stops on a panic by itself. Lua's debugger stops
 on an uncaught error by itself too. Elixir and PowerShell have none, and Bash
 has no exceptions.
+
+#### Exception filter conditions
+
+Some debuggers take a condition on their own exception filters: the
+JavaScript debugger's Caught and Uncaught Exceptions, for one.
+**Debug: Exception Filter Condition…** (`debug.exceptionFilterCondition`)
+offers the filters of the running session's debugger that take one and asks
+for the condition, which the debugger checks when an exception is thrown: it
+stops only when the condition holds. What a condition may name is the
+debugger's own; the JavaScript debugger calls the exception `error`, as in
+`error.name === "TypeError"` or `error.message.includes("timeout")`. The prompt
+says what the debugger told Editora about it. Giving a condition to a filter
+that is off turns the filter on; a blank condition clears it. The Exception
+Breakpoints list shows each filter's condition after its name, and the
+conditions are kept with the project.
+
+This is not the condition of an
+[exception breakpoint by type](#exception-breakpoints-by-type), which Editora
+evaluates in the frame that threw, for every debugger. A filter condition is
+the debugger's, so only debuggers that offer one have them, and only once a
+session has started can Editora tell which of its filters take one.
 
 **Debug: Break on Caught Exceptions** stops wherever an exception is thrown,
 even one the program catches. **Debug: Break on Uncaught Exceptions** stops on
