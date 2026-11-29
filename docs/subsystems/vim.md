@@ -89,6 +89,11 @@ pill, the Welcome button, the guide). Back to [the docs index](../README.md). Us
   its right-hand side is fed. A mapping that maps to itself stops at `MAX_MAP_DEPTH`.
 - **Insert mappings.** Typing is the editor's, so `inoremap jk <Esc>` works when the last key arrives:
   `insertTyped` takes the `k` and removes the `j` already typed, after checking it is still there.
+- **`<expr>` mappings** keep the expression as their one right-hand-side element. `VimEngine.expand` evaluates it
+  with [`VimExpr`](../../src/main/java/com/editora/vim/VimExpr.java) against `exprEnv` (`v:count` from the pending
+  count, options, `mode()`, `getline()` …) and feeds the value as keys. A `\<Key>` in a string is one private-use
+  character, so `len()` and indexing count it as one key, as Vim's do. `:let g:x = expr` fills the variables it
+  reads.
 - **Command-line mappings** go through `mapped` like normal mode's, except while `Ctrl-R` waits for a register
   name. The command line keeps a caret as `cmdTail`, the count of characters after it, so text pre-filled at the
   end (`:'<,'>`, `:.,.+2`) needs nothing. `VimSupport` lets a Control chord through to the command line when a
@@ -177,7 +182,7 @@ options and mappings, so a field's mode never disturbs the editor's.
 
 ## Not done
 
-Easymotion and sneak, `<expr>` mappings and Vimscript, `=` in Python and plain text, per-caret registers, and in
+Easymotion and sneak, Vimscript beyond expressions (functions, lists), `=` in Python and plain text, per-caret registers, and in
 text fields block selections, the search highlight and file commands. The evaluation that planned v1–v3 is kept
 outside the repository (`docs/vim-mode-evaluation.md` in the author's checkout); the backlog is the list above and
 [TODO.md](../../TODO.md).

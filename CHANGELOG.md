@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode reads `<expr>` mappings and `let`.** `nnoremap <expr> j v:count ? 'j' : 'gj'` and its kind work. The
+  expression's value is the keys. Numbers, strings, `?:`, comparisons, `v:count`, options, `g:` variables, `mode()`,
+  `getline()`, `expand()` and other common functions are read; Vimscript functions of your own are not.
 - **Vim mode's command line has mappings and a caret.** `cmap`, `cnoremap`, `cunmap` and `cmapclear` (and `map!` /
   `noremap!` for insert mode and the command line) work in the vimrc and at `:`, so `cnoremap <C-a> <Home>` does. `Left`,
   `Right`, `Home`, `End`, `Ctrl-B`, `Ctrl-E` and `Delete` move and edit at a caret, and `Ctrl-P` / `Ctrl-N` go through

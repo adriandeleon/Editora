@@ -1346,6 +1346,12 @@ final class VimSupport implements ModalKeys {
         Map<String, String> prefetched;
 
         @Override
+        public @Nullable String fileName() {
+            Path p = buffer.getPath();
+            return p == null ? null : p.toString();
+        }
+
+        @Override
         public @Nullable String readFile(String path) {
             Map<String, String> read = prefetched;
             if (read != null) {

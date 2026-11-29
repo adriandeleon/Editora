@@ -395,5 +395,18 @@
   {"name": "noremap bang cmdline and insert", "text": "|a b", "keys": ":noremap! qq X<CR>:s/a/qq/<CR>Aqq<Esc>", "expect": "X b|X", "mode": "n"},
   {"name": "cunmap", "text": "|a a", "keys": ":cnoremap ;; s/a/X/<CR>:cunmap ;;<CR>:s/;;/Y/<CR>x", "expect": "| a", "mode": "n"},
   {"name": "cnoremap in a search", "text": "|x a aa", "keys": ":cnoremap <lt>C-a> <lt>Home><CR>/a<C-a>a<CR>", "expect": "x a |aa", "mode": "n"},
-  {"name": "cmapclear", "text": "|a a", "keys": ":cnoremap ;; s/a/X/<CR>:cmapclear<CR>:s/;;/Y/e<CR>x", "expect": "| a", "mode": "n"}
+  {"name": "cmapclear", "text": "|a a", "keys": ":cnoremap ;; s/a/X/<CR>:cmapclear<CR>:s/;;/Y/e<CR>x", "expect": "| a", "mode": "n"},
+  {"name": "expr map v:count", "text": "|a\nb\nc\nd", "keys": ":nnoremap <lt>expr> x v:count ? 'dd' : 'x'<CR>x2x", "expect": "|c\nd", "mode": "n"},
+  {"name": "expr map col", "text": "ab|c", "keys": ":nnoremap <lt>expr> Q col('.') == 1 ? '$' : '0'<CR>Qx", "expect": "|bc", "mode": "n"},
+  {"name": "expr map getline match", "text": "|ab\ncd\nxb", "keys": ":nnoremap <lt>expr> Q getline('.') =~ 'b' ? 'dd' : 'x'<CR>QQQ", "expect": "|\nxb", "mode": "n"},
+  {"name": "expr map g variable", "text": "|one two", "keys": ":let g:act = 'dw'<CR>:nnoremap <lt>expr> Q g:act<CR>Q", "expect": "|two", "mode": "n"},
+  {"name": "expr map concat", "text": "|one two three", "keys": ":nnoremap <lt>expr> Q 'd' . '2' .. 'w'<CR>Q", "expect": "|three", "mode": "n"},
+  {"name": "expr map key notation", "text": "|ab", "keys": ":nnoremap <lt>expr> Q \"iX\\<lt>Esc>\"<CR>Q", "expect": "|Xab", "mode": "n"},
+  {"name": "expr map toupper", "text": "|ab", "keys": ":nnoremap <lt>expr> Q 'i' . toupper('z') . \"\\<lt>Esc>\"<CR>Q", "expect": "|Zab", "mode": "n"},
+  {"name": "expr map ternary nesting", "text": "|abc", "keys": ":nnoremap <lt>expr> Q 1 ? (0 ? 'x' : 'l') : 'h'<CR>Qx", "expect": "a|c", "mode": "n"},
+  {"name": "expr map searchforward", "text": "|a a a a", "keys": ":nnoremap <lt>expr> n 'Nn'[v:searchforward]<CR>/a<CR>?a<CR>nx", "expect": "a | a a", "mode": "n"},
+  {"name": "expr cmap getcmdtype", "text": "|a a", "keys": ":cnoremap <lt>expr> %% getcmdtype() == ':' ? 's/a/X/' : '%%'<CR>:%%<CR>", "expect": "|X a", "mode": "n"},
+  {"name": "expr map arithmetic", "text": "|a b c d e", "keys": ":nnoremap <lt>expr> Q (1 + 2) * 2 - 4 . 'w'<CR>Qx", "expect": "a b | d e", "mode": "n"},
+  {"name": "expr imap mode", "text": "|b", "keys": ":inoremap <lt>expr> jk mode() ==# 'i' ? \"\\<lt>Esc>\" : 'jk'<CR>iajkx", "expect": "|b", "mode": "n"},
+  {"name": "expr map a literal lt", "text": "|b", "keys": ":nnoremap <lt>expr> Q 'i<lt>' . \"\\<lt>Esc>\"<CR>Q", "expect": "|<b", "mode": "n"}
 ]

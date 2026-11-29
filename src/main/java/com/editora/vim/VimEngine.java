@@ -447,12 +447,21 @@ public final class VimEngine {
             host.message("error.recursiveMapping", true);
             return;
         }
+        List<String> rhs = m.rhs();
+        if (m.expr()) {
+            try {
+                rhs = VimKeys.parse(VimExpr.keys(m.rhs().getFirst(), exprEnv(host)));
+            } catch (VimExpr.ExprException | ClassCastException e) {
+                host.message("error.badExpression", true, String.valueOf(e.getMessage()));
+                return;
+            }
+        }
         mapDepth++;
         if (m.noremap()) {
             mappingsOff++;
         }
         try {
-            for (String k : m.rhs()) {
+            for (String k : rhs) {
                 mapped(host, k);
             }
         } finally {
@@ -2526,6 +2535,149 @@ public final class VimEngine {
         } finally {
             close.run();
         }
+    }
+
+    /** {@code g:} variables, as {@code :let} sets them. */
+    private final Map<String, Object> variables = new HashMap<>();
+
+    void setVariable(String name, Object value) {
+        variables.put(name, value);
+    }
+
+    /** The count typed before the keys of a mapping ({@code v:count}): 0 without one. */
+    private long typedCount() {
+        long n = 0;
+        for (String k : pending) {
+            if (k.length() == 1 && Character.isDigit(k.charAt(0))) {
+                n = Math.min(n * 10 + (k.charAt(0) - '0'), MAX_COUNT);
+            } else if (!k.equals("\"") && n > 0) {
+                break;
+            }
+        }
+        return n;
+    }
+
+    /** What an {@code <expr>} mapping's expression reads here: the engine's state and {@code host}'s document. */
+    VimExpr.Env exprEnv(VimHost host) {
+        return new VimExpr.Env() {
+            @Override
+            public @Nullable Object variable(String name) {
+                return switch (name) {
+                    case "v:count" -> typedCount();
+                    case "v:count1" -> Math.max(1, typedCount());
+                    case "v:searchforward" -> lastSearchForward ? 1L : 0L;
+                    case "v:register" -> {
+                        int q = pending.indexOf("\"");
+                        yield q >= 0 && q + 1 < pending.size() ? pending.get(q + 1) : "\"";
+                    }
+                    case "v:version" -> null;
+                    default -> variables.get(name);
+                };
+            }
+
+            @Override
+            public @Nullable Object option(String name) {
+                return switch (name) {
+                    case "ignorecase", "ic" -> options.ignoreCase ? 1L : 0L;
+                    case "smartcase", "scs" -> options.smartCase ? 1L : 0L;
+                    case "hlsearch", "hls" -> options.hlsearch ? 1L : 0L;
+                    case "incsearch", "is" -> options.incsearch ? 1L : 0L;
+                    case "wrapscan", "ws" -> options.wrapscan ? 1L : 0L;
+                    case "timeoutlen", "tm" -> (long) options.timeoutLen;
+                    case "tabstop", "ts", "shiftwidth", "sw" -> (long) host.tabWidth();
+                    default -> {
+                        Boolean b = host.option(name);
+                        yield b == null ? null : b ? 1L : 0L;
+                    }
+                };
+            }
+
+            @Override
+            public @Nullable Object call(String name, List<Object> args) {
+                VimBuffer b = host.buffer();
+                int caret = Math.min(host.caret(), b.length());
+                int line = b.lineOf(caret);
+                String a = args.isEmpty() ? "" : VimExpr.asString(args.getFirst());
+                return switch (name) {
+                    case "mode" ->
+                        switch (mode) {
+                            case INSERT -> "i";
+                            case REPLACE -> "R";
+                            case VISUAL -> "v";
+                            case VISUAL_LINE -> "V";
+                            case VISUAL_BLOCK -> "\u0016";
+                            case COMMAND_LINE -> "c";
+                            default -> operatorPending() ? "no" : "n";
+                        };
+                    case "line" -> a.equals("$") ? (long) b.lineCount() : (long) line + 1;
+                    case "col" ->
+                        a.equals("$") ? (long) b.line(line).length() + 1 : (long) (caret - b.lineStart(line)) + 1;
+                    case "getline" -> {
+                        long n = a.equals(".") ? line + 1 : a.equals("$") ? b.lineCount() : VimExpr.asNumber(a);
+                        yield n >= 1 && n <= b.lineCount() ? b.line((int) n - 1) : "";
+                    }
+                    case "getcmdtype" -> mode == VimMode.COMMAND_LINE ? String.valueOf(cmdKind) : "";
+                    case "getcmdline" -> mode == VimMode.COMMAND_LINE ? cmdText.toString() : "";
+                    case "getcmdpos" -> (long) (cmdText.length() - cmdTail) + 1;
+                    case "pumvisible" -> 0L;
+                    case "has" -> VimConfig.condition("has('" + a + "')") ? 1L : 0L;
+                    case "exists" ->
+                        a.startsWith("&")
+                                ? (option(a.substring(1)) != null ? 1L : 0L)
+                                : variables.containsKey(a.contains(":") ? a : "g:" + a) ? 1L : 0L;
+                    case "expand" -> expand(host, a);
+                    default -> VimExpr.builtin(name, args);
+                };
+            }
+        };
+    }
+
+    /** {@code expand('%')}, {@code '%:p'}, {@code '%:t'}, {@code '%:h'}, {@code '%:e'}, {@code '%:r'}, {@code '<cword>'}. */
+    private static String expand(VimHost host, String what) {
+        if (what.equals("<cword>") || what.equals("<cWORD>")) {
+            VimBuffer b = host.buffer();
+            int line = b.lineOf(host.caret());
+            String text = b.line(line);
+            int col = Math.min(host.caret() - b.lineStart(line), Math.max(0, text.length() - 1));
+            boolean big = what.equals("<cWORD>");
+            int s0 = col;
+            while (s0 > 0 && Scan.cls(text.charAt(s0 - 1), big) == 2 - (big ? 1 : 0)) {
+                s0--;
+            }
+            int e0 = col;
+            while (e0 < text.length() && Scan.cls(text.charAt(e0), big) == 2 - (big ? 1 : 0)) {
+                e0++;
+            }
+            return text.substring(s0, e0);
+        }
+        if (!what.startsWith("%")) {
+            return what;
+        }
+        String file = host.fileName();
+        if (file == null) {
+            return "";
+        }
+        java.nio.file.Path path = java.nio.file.Path.of(file);
+        String out = file;
+        for (String mod : what.substring(1).split(":")) {
+            out = switch (mod) {
+                case "p" -> path.toAbsolutePath().toString();
+                case "t" ->
+                    path.getFileName() == null ? out : path.getFileName().toString();
+                case "h" -> path.getParent() == null ? "." : path.getParent().toString();
+                case "e" -> {
+                    int dot = out.lastIndexOf('.');
+                    yield dot < 0 ? "" : out.substring(dot + 1);
+                }
+                case "r" -> {
+                    int dot = out.lastIndexOf('.');
+                    yield dot < 0 ? out : out.substring(0, dot);
+                }
+                default -> out;
+            };
+            path = java.nio.file.Path.of(out.isEmpty() ? "." : out);
+        }
+        return out;
     }
 
     /** {@code :s///c} asking about a match, or null. */

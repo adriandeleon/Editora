@@ -1796,7 +1796,8 @@ A backlog of planned features and improvements. Unordered within each section.
       Then `:s///c`.
       Then `=`, through the new Edit: Reindent Lines.
       Then `cmap`, with a caret on the command line.
-      *Next: easymotion/sneak, `<expr>` mappings.*
+      Then `<expr>` mappings, with an expression evaluator.
+      *Next: easymotion/sneak.*
 - [x] Standard accelerator commands — `edit.selectAll` / `edit.duplicateLine` / `edit.moveLineUp` /
       `edit.moveLineDown`, bound in the CUA/Sublime/VSCode/IntelliJ keymaps
 
