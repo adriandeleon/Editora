@@ -48,6 +48,7 @@ class ConfigMigrationsBranchesTest {
                 ConfigMigrations::remoteImagesToPolicy,
                 ConfigMigrations::extendedWindowOn,
                 ConfigMigrations::keymapChosenForExistingInstalls,
+                ConfigMigrations::vimKeymapToVimMode,
                 ConfigMigrations::remoteExecutionOn,
                 ConfigMigrations::spellSkipJsonLinesLikeJson,
                 ConfigMigrations::clampTerminalScrollback,
@@ -219,6 +220,19 @@ class ConfigMigrationsBranchesTest {
         ObjectNode fresh = json("{\"keymapChosen\": false}");
         ConfigMigrations.keymapChosenForExistingInstalls(fresh);
         assertEquals("{\"keymapChosen\":false}", fresh.toString(), "a stored value is the user's state");
+    }
+
+    /** v193→194: a hand-written "keymap": "vim" is Vim mode over VS Code; any other keymap is left alone. */
+    @Test
+    void aVimKeymapBecomesVimModeOverVsCode() throws Exception {
+        ObjectNode old = json("{\"keymap\": \"Vim\"}");
+        ConfigMigrations.vimKeymapToVimMode(old);
+        assertEquals("{\"keymap\":\"vscode\",\"vimMode\":true}", old.toString());
+        ConfigMigrations.vimKeymapToVimMode(old); // safe to repeat
+        assertEquals("{\"keymap\":\"vscode\",\"vimMode\":true}", old.toString());
+        ObjectNode other = json("{\"keymap\": \"intellij\"}");
+        ConfigMigrations.vimKeymapToVimMode(other);
+        assertEquals("{\"keymap\":\"intellij\"}", other.toString());
     }
 
     @Test

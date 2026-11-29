@@ -46,6 +46,8 @@ architecture and contributor guidance; the exhaustive historical notes are prese
 
 - [subsystems/command-system.md](subsystems/command-system.md) — `Command`/`CommandRegistry`,
   the five keymaps + per-OS variants, `KeyDispatcher`, the keybinding editor.
+- [subsystems/vim.md](subsystems/vim.md) — Vim mode: the pure engine, the key layer in front of the
+  keymap, one undo history, the Neovim-recorded test cases.
 - [subsystems/config-and-migrations.md](subsystems/config-and-migrations.md) — the config dir,
   `SharedConfig`/`ConfigManager`, `ConfigWriter`, and schema versioning + migrations.
 - [subsystems/crash-recovery.md](subsystems/crash-recovery.md) — recovery copies of unsaved buffers,

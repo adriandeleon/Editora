@@ -126,6 +126,9 @@ final class SettingsReapply {
         if (w.prefixHint != null) {
             w.prefixHint.refresh(); // a prefix's keys listed while the keymap switched under it
         }
+        if (w.vim != null) {
+            w.vim.settingsChanged(); // Vim mode switched on or off, or a Control chord given to the other side
+        }
         if (w.toolWindows != null) {
             w.toolWindows.refreshTooltips();
         }

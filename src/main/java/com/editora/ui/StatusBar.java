@@ -125,6 +125,11 @@ public final class StatusBar extends HBox {
     private final Label syncProblem = segment("sync.setup", tr("statusbar.tip.syncProblem"));
     /** MCP server running indicator; clickable → copy the connection command. Hidden when the server is off. */
     private final Label mcp = segment("mcp.copyEndpoint", tr("statusbar.tip.mcp"));
+    /**
+     * Vim mode's line: the mode ({@code NORMAL}, {@code INSERT}, …), the half-typed command and a {@code q}
+     * recording, or the {@code :} command line being typed. Shown only while Vim mode is on; clickable → Settings.
+     */
+    private final Label vim = segment("vim.settings", tr("statusbar.tip.vim"));
     /** "● REC" indicator shown only while a keyboard macro is being recorded; clickable → stop recording. */
     private final Label macroRec = segment("macro.stopRecording", tr("statusbar.tip.macroRec"));
     /** Remote-file indicator (⇅ SFTP); shown only for a remote buffer, clickable → manage connections. Its
@@ -290,6 +295,10 @@ public final class StatusBar extends HBox {
         mcp.setVisible(false); // shown only while the MCP server is running
         mcp.setManaged(false);
 
+        vim.getStyleClass().add("status-vim");
+        vim.setVisible(false); // shown only while Vim mode is on
+        vim.setManaged(false);
+
         macroRec.getStyleClass().add("status-macro-rec");
         macroRec.setText(tr("statusbar.macroRec"));
         macroRec.setVisible(false); // shown only while a macro is being recorded
@@ -319,6 +328,7 @@ public final class StatusBar extends HBox {
         HBox.setHgrow(spacer, Priority.ALWAYS);
         getChildren()
                 .addAll(
+                        vim,
                         echo,
                         unreadErrors,
                         spacer,
@@ -923,6 +933,23 @@ public final class StatusBar extends HBox {
         boolean show = mcpRunning && !simpleMode;
         mcp.setVisible(show);
         mcp.setManaged(show);
+    }
+
+    /** Shows Vim mode's line ({@code null} hides the segment: Vim mode is off). */
+    public void setVim(@Nullable String text) {
+        boolean show = text != null;
+        if (text != null && !text.equals(vim.getText())) {
+            vim.setText(text);
+        }
+        if (vim.isVisible() != show) {
+            vim.setVisible(show);
+            vim.setManaged(show);
+        }
+    }
+
+    /** The Vim segment's text (tests). */
+    String vimText() {
+        return vim.isVisible() ? vim.getText() : "";
     }
 
     /** Shows/hides the "● REC" macro-recording indicator (shown only while a macro is being recorded). */

@@ -1075,6 +1075,21 @@ public final class ConfigMigrations {
     }
 
     /**
+     * v193→194: a settings file whose {@code keymap} is {@code "vim"} (edited by hand, before there was a Vim mode;
+     * until now it fell back to Emacs with an error) gets Vim mode, over the VS Code keymap. Safe to repeat: after
+     * the first run the keymap is no longer {@code "vim"}.
+     */
+    static JsonNode vimKeymapToVimMode(JsonNode input) {
+        if (input instanceof ObjectNode o
+                && o.path("keymap").isTextual()
+                && o.get("keymap").asText().strip().equalsIgnoreCase("vim")) {
+            o.put("keymap", "vscode");
+            o.put("vimMode", true);
+        }
+        return input;
+    }
+
+    /**
      * v190→191: asks before an MCP agent's edits apply, for an existing install too ({@code mcpEditsNeedApproval} on).
      * The setting was off by default and every file stores it, so a stored false cannot be told from a choice; the
      * safer answer is the one an agent cannot undo, and the switch turns it back off. (The new

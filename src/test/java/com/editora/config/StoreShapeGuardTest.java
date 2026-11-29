@@ -67,7 +67,7 @@ class StoreShapeGuardTest {
         ROOTS.put(ConfigSchema.TRUST, TrustStore.class);
         ROOTS.put(ConfigSchema.HTTP_HISTORY, HttpResponseHistory.Stored.class);
 
-        PINNED.put(ConfigSchema.SETTINGS, "193:89ec98cb48778874");
+        PINNED.put(ConfigSchema.SETTINGS, "194:5ebc94b64b4c6882");
         PINNED.put(ConfigSchema.WORKSPACE, "38:1d89655d73bb5a65");
         PINNED.put(ConfigSchema.BOOKMARKS, "2:c932fc9b729bab63");
         PINNED.put(ConfigSchema.BREAKPOINTS, "11:611592304befb22b");

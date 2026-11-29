@@ -3820,6 +3820,13 @@
     -fx-background-color: -state-accent-hover;
 }
 
+/* Vim mode's line: the mode, the half-typed command, or the : command line (VimSupport). Bold, so the mode reads at a
+   glance, as Vim's own -- INSERT -- does. */
+.status-bar .status-vim {
+    -fx-font-weight: bold;
+    -fx-text-fill: -color-accent-fg;
+}
+
 /* "● REC" macro-recording indicator (shown only while recording). */
 .status-bar .status-macro-rec {
     -fx-text-fill: -state-red;

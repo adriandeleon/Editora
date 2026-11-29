@@ -78,6 +78,11 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public void chooseVimControlKey() {
+        mc.vim.chooseControlKey();
+    }
+
+    @Override
     public CommandRegistry registry() {
         return mc.registry;
     }
