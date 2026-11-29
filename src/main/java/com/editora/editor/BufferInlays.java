@@ -99,7 +99,7 @@ final class BufferInlays {
             return;
         }
         if (hintTip == null) {
-            hintTip = new javafx.scene.control.Tooltip();
+            hintTip = ControlNames.tooltip(); // the app's tooltip, its delays and look
             hintTip.setWrapText(true);
             hintTip.setMaxWidth(560);
         }
