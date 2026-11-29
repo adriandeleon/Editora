@@ -58,6 +58,7 @@ final class DiffGitButtonCommands {
         mc.registry.register(
                 Command.of("diff.exportPatch", () -> mc.diffCoordinator.withActiveDiff(DiffViewerPane::exportPatch)));
         mc.registry.register(Command.of("diff.reviewWalkthrough", () -> ReviewWalkthrough.ask(mc)));
+        mc.registry.register(Command.of("diff.reviewWalkthroughAi", () -> ReviewWalkthrough.askAi(mc)));
 
         // What an agent changed, turn by turn: reviewed in one tab, or put back at once. With several turns kept,
         // a picker asks which (the newest first).
