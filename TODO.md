@@ -1794,7 +1794,8 @@ A backlog of planned features and improvements. Unordered within each section.
       Vim's motions in tool-window lists and trees.
       Then normal mode at several carets.
       Then `:s///c`.
-      *Next: easymotion/sneak, `<expr>` mappings, `cmap`, `=`.*
+      Then `=`, through the new Edit: Reindent Lines.
+      *Next: easymotion/sneak, `<expr>` mappings, `cmap`.*
 - [x] Standard accelerator commands — `edit.selectAll` / `edit.duplicateLine` / `edit.moveLineUp` /
       `edit.moveLineDown`, bound in the CUA/Sublime/VSCode/IntelliJ keymaps
 

@@ -3617,6 +3617,7 @@ final class WindowCommandRegistrar {
         // Emacs fill commands: re-wrap paragraphs to the fill column (M-q / fill-region / set-fill-column).
         host.registry().register(Command.of("edit.fillParagraph", host.editing()::fillParagraph));
         host.registry().register(Command.of("edit.fillRegion", host.editing()::fillRegion));
+        host.registry().register(Command.of("edit.reindentLines", host.editing()::reindentLines));
         host.registry().register(Command.of("edit.setFillColumn", host.editing()::setFillColumn));
         // String manipulation (the String-Manipulation-plugin family): case-style conversions on the
         // selection/token at the caret + whole-line sorts/filters, all also reachable via one picker.
