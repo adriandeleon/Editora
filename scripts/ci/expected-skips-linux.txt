@@ -9,6 +9,7 @@ com.editora.lsp.JavaProjectEditingProbeTest
 com.editora.lsp.JdtlsClientSettingsProbeTest
 com.editora.lsp.JdtlsCompactSourceProbeTest
 com.editora.lsp.JdtlsCrossFileRenameProbeFxTest
+com.editora.lsp.JdtlsNullAnalysisProbeTest
 com.editora.lsp.JdtlsDynamicRegistrationProbeTest
 com.editora.lsp.JdtlsExtensionContractProbeTest
 com.editora.lsp.JdtlsInlayRangeProbeTest

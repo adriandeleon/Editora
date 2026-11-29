@@ -229,6 +229,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The former `markdown-toc` plugin is retired like `gpg-tools`: an installed copy is removed at startup, since
   **Markdown: Insert/Update Table of Contents** is built in. `scripts/PluginSigningTool.java keygen` creates the
   private key owner-only before writing it.
+- **Java null analysis no longer floods JSpecify projects.** In a `@NullMarked` project every JDK value
+  (`Path.of`, `System.out`) was an "unchecked conversion" warning, and overriding an unannotated library method
+  such as `Application.start(Stage)` an "illegal redefinition"; 19 warnings in one file of a NullAway project.
+  Real misuse is still reported.
 - **The SSH library's messages reach the debug log.** SLF4J, through which MINA SSHD, JediTerm and pty4j log, had
   no provider, so an SFTP handshake failure left no trace; its warnings and errors now go to the debug log.
 - **Reproducible application jar.** Building a release tag again with `SOURCE_DATE_EPOCH` set gives the same jar:
