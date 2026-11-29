@@ -93,8 +93,66 @@ replacement, `&` is the match, `\1` a group, and `\r` a line break. A search
 may carry an offset (`/foo/e`, `/foo/+1`).
 
 `:set` knows `ignorecase`, `smartcase`, `hlsearch`, `incsearch`, `wrapscan`,
-`clipboard`, `number` and `wrap` (the last two are Editora's line numbers and
-word wrap).
+`clipboard`, `timeoutlen`, `surround`, `number` and `wrap` (the last two are
+Editora's line numbers and word wrap).
+
+`:registers` lists the registers that hold something; pick one to put it after
+the caret. `:marks` lists the marks; pick one to jump to it. Marks keep their
+line and column as Vim's do: lines added or deleted above a mark move it, and a
+mark goes with its line when the line is deleted.
+
+## Your vimrc
+
+Vim mode reads `vimrc` in Editora's configuration folder (`~/.editora/vimrc`).
+**Keymap: Edit Vim Mode's vimrc** (`vim.editVimrc`) opens it, and writes a
+starting one with examples the first time. It is read when Vim mode starts and
+again when you switch tabs after saving it; **Keymap: Reload Vim Mode's
+vimrc** reads it at once, and so does `:source $MYVIMRC`.
+
+```vim
+let mapleader = "\<Space>"
+nnoremap <leader>w :w<CR>
+nnoremap <leader>p <Action>(palette.show)
+nnoremap <leader>f <Cmd>nav.gotoFile<CR>
+inoremap jk <Esc>
+set ignorecase smartcase
+source ~/.vimrc
+```
+
+- **Mappings:** `map`, `noremap`, and their `n`, `v`, `x`, `o` and `i` forms,
+  `unmap` and `mapclear` in the same forms, `<leader>`, `<Nop>`, and
+  `<silent>`, `<buffer>` and `<nowait>`, which are accepted and do nothing more.
+  A key that starts a longer mapping waits for the rest, up to `timeoutlen`
+  (a second), and the hint at the bottom of the window lists what can follow:
+  press `<Space>` and wait to see your leader mappings.
+- **Editora's commands:** `<Action>(id)`, as in IdeaVim, or `<Cmd>id<CR>`. The
+  [Commands](/commands) page lists every command with its id.
+- **One file for every editor:** lines Vim mode cannot use are skipped and
+  counted once, in the message log; plugin and display lines (`Plug`,
+  `syntax`, `colorscheme`, `autocmd`, …) are passed over quietly. Lines inside
+  `if has('editora')` (or IdeaVim's `has('ide')`) are read and other `if`
+  blocks are not, so `if has('nvim')` sections stay Neovim's.
+
+## Surround and windows
+
+vim-surround's commands are built in (`:set nosurround` turns them off):
+
+| Keys | Does |
+| --- | --- |
+| `ysiw)` | Surround a word with `(` `)`; `ys` takes any motion or text object |
+| `yss]` | Surround the line's text |
+| `cs"'` | Change the surrounding `"` to `'` |
+| `cst<em>` | Change the surrounding tag to `<em>` |
+| `ds(` | Delete the surrounding parentheses, and the spaces inside them |
+| `S"` in visual mode | Surround the selection (on lines of their own in `V`) |
+
+`(`, `[` and `{` surround with a space inside, `)`, `]`, `}` (or `b`, `r`,
+`B`) without; `<` or `t` asks for a tag.
+
+`Ctrl+W` followed by `s` or `v` splits the editor, `w`, `p` or `h j k l`
+moves to the other half, `q` or `c` closes the split, and `o` keeps only this
+one. `Ctrl+W` is Editora's in normal mode until you give it to Vim in
+**Settings → Keymaps → Vim**.
 
 ## Control keys
 
@@ -102,25 +160,21 @@ Some Control keys mean one thing to Vim and another to your keymap: `Ctrl+D`
 scrolls in Vim and adds the next match in VS Code, `Ctrl+P` moves up in Vim and
 opens files in most editors. **Settings → Keymaps → Vim** lists every Control
 key Vim mode knows, for normal mode and for insert mode, and lets you give each
-one to Vim or to Editora. A key given to Editora does whatever the keymap above
-binds it to.
+one to Vim or to Editora; **Keymap: Set Vim Control Key…** (`vim.setControlKey`)
+does the same from the palette. A key given to Editora does whatever the keymap
+above binds it to.
 
 The defaults give Vim the keys its users reach for without thinking:
 scrolling, redo, the jump list, increment and decrement, block selection, and,
 in insert mode, deleting the word or the line before the caret. They leave
 Editora copy (`Ctrl+C`), the command palette and files (`Ctrl+P`), `Ctrl+G`,
-`Ctrl+N`, `Ctrl+H`, and normal mode's `Ctrl+W`, which Vim mode has no window
-commands for yet.
-Alt and ⌘ chords always stay Editora's.
+`Ctrl+N`, `Ctrl+H`, and normal mode's `Ctrl+W`. Alt and ⌘ chords always stay
+Editora's.
 
 ## What is not there yet
 
-- A configuration file (a `.vimrc`), mappings, and a leader key.
-- Plugins' commands: surround (`ys`, `cs`, `ds`), easymotion and sneak, and
-  `Ctrl+W` window commands.
-- `=` (reindent), the `c` flag of `:s`, `:registers` and `:marks`.
+- Easymotion and sneak (map a key to `<Action>(nav.aceJump)` for Editora's own
+  jump), and Vimscript functions and `<expr>` mappings.
+- `=` (reindent), the `c` flag of `:s`, and command-line mappings (`cmap`).
 - Normal mode across several carets, and Vim in text fields and tool windows.
-- Vimscript and Neovim plugins, which are out of scope.
-
-Marks remember a line and a column, so an edit above a mark leaves it where
-the line used to be, unlike in Vim.
+- Neovim's Lua plugins, which are out of scope.

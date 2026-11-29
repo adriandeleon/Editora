@@ -848,7 +848,6 @@ public final class VimEngine {
         return true;
     }
 
-    /** Parses the keys typed so far: a {@link Command}, {@link #NEED_MORE} or {@link #INVALID}. */
     /** What a surround command read after its motion or target: the keys naming the surrounding ({@code ")"}). */
     private List<String> surroundSpec = List.of();
     /** What {@code ds} / {@code cs} take away: the target key. */
@@ -970,6 +969,7 @@ public final class VimEngine {
         return new Command(register, count, count > 0, null, name, -1, Command.Kind.ACTION);
     }
 
+    /** Parses the keys typed so far: a {@link Command}, {@link #NEED_MORE} or {@link #INVALID}. */
     private Object parseCore(List<String> keys, boolean visual) {
         int i = 0;
         char register = '"';

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode: your vimrc, surround and windows.** Vim mode reads `~/.editora/vimrc`: `let mapleader`, `set`, the
+  whole `map` family (normal, visual, operator-pending, insert, `noremap`, `unmap`, `mapclear`), `source ~/.vimrc`,
+  and `if has('editora')` blocks; a mapping can run any Editora command (`<Action>(id)` or `<Cmd>id<CR>`), and
+  `inoremap jk <Esc>` works. Press the leader and wait: the hint lists what follows. vim-surround's `ys`, `cs`, `ds`
+  and visual `S` are built in; `Ctrl-W` splits and moves between views; marks follow lines as they come and go;
+  `:registers` and `:marks` pick. **Keymap: Edit Vim Mode's vimrc** and **Keymap: Set Vim Control Key…** are in
+  the palette.
+
 - **The AI Agent gets Editora's tools.** While the MCP server is on, a new AI Agent session also gets Editora's MCP
   tools (open files, approvable edits, diagnostics, review comments and more); Settings → AI Agent turns it off.
 - **Review files in dependency order, generated files tucked away.** A review of several files lists, within the
