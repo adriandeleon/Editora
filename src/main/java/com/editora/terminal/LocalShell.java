@@ -156,26 +156,19 @@ public final class LocalShell {
     }
 
     /**
-     * Variables a window adds for the programs its terminals start: {@code CLAUDE_CODE_SSE_PORT} and
-     * {@code ENABLE_IDE_INTEGRATION} while the window's Claude Code IDE trial runs, so a {@code claude} started there
-     * connects to it. The last window to start one wins.
-     */
-    private static volatile Map<String, String> extraEnvironment = Map.of();
-
-    public static void setExtraEnvironment(Map<String, String> extra) {
-        extraEnvironment = Map.copyOf(extra);
-    }
-
-    public static Map<String, String> extraEnvironment() {
-        return extraEnvironment;
-    }
-
-    /**
      * Environment for the child: Editora's user environment (the augmented PATH, the user's locale), plus the
      * terminal identity a shell and its prompt look for.
      */
     public static Map<String, String> environment() {
-        Map<String, String> overrides = new HashMap<>(extraEnvironment);
+        return environment(Map.of());
+    }
+
+    /**
+     * As {@link #environment()}, with {@code extra} too: what the window that opens the terminal adds for its
+     * programs, such as {@code CLAUDE_CODE_SSE_PORT} so a {@code claude} started there connects to that window.
+     */
+    public static Map<String, String> environment(Map<String, String> extra) {
+        Map<String, String> overrides = new HashMap<>(extra == null ? Map.of() : extra);
         overrides.put("TERM", TERM);
         // Signals to shells and prompt frameworks that a full-featured terminal is present.
         overrides.put("COLORTERM", "truecolor");
@@ -265,9 +258,21 @@ public final class LocalShell {
     public static LocalPtyConnector start(
             List<String> command, String directory, int columns, int rows, @Nullable Path integration)
             throws IOException {
+        return start(command, directory, columns, rows, integration, Map.of());
+    }
+
+    /** As above, with {@code extra} over the environment (see {@link #environment(Map)}). */
+    public static LocalPtyConnector start(
+            List<String> command,
+            String directory,
+            int columns,
+            int rows,
+            @Nullable Path integration,
+            Map<String, String> extra)
+            throws IOException {
         BlockingSites.enter("LocalShell.start");
         List<String> login = command == null || command.isEmpty() ? shellCommand() : command;
-        Map<String, String> env = environment();
+        Map<String, String> env = environment(extra);
         List<String> argv = integrated(login, integration, env);
         PtyProcess process = new PtyProcessBuilder(argv.toArray(String[]::new))
                 .setEnvironment(env)

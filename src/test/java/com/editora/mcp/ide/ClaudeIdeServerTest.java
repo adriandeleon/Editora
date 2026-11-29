@@ -282,6 +282,34 @@ class ClaudeIdeServerTest {
     }
 
     @Test
+    void closeTabClosesTheProposalAndADiffClosedThatWayAnswersTabClosed() throws Exception {
+        java.util.List<String> closed = new java.util.ArrayList<>();
+        McpBridge bridge = bridge(java.util.Map.of(
+                "closeProposals",
+                        a -> {
+                            closed.add(String.valueOf(a[0]));
+                            return 2;
+                        },
+                "reviewProposal", a -> new McpBridge.ProposalOutcome(a.length == 5 ? "closed" : "refused", "")));
+        ClaudeIdeTools tools = new ClaudeIdeTools(m, bridge, List::of);
+        assertEquals(
+                "TAB_CLOSED",
+                tools.call("close_tab", m.readTree("{\"tab_name\":\"t1\"}"))
+                        .at("/content/0/text")
+                        .asText());
+        assertEquals(
+                "CLOSED_2_DIFF_TABS",
+                tools.call("closeAllDiffTabs", m.readTree("{}"))
+                        .at("/content/0/text")
+                        .asText());
+        assertEquals(List.of("t1", "null"), closed);
+        var diff = tools.call(
+                "openDiff",
+                m.readTree("{\"new_file_path\":\"/r/New.java\",\"new_file_contents\":\"x\",\"tab_name\":\"t2\"}"));
+        assertEquals("TAB_CLOSED", diff.at("/content/0/text").asText(), "answered in Claude Code's own prompt");
+    }
+
+    @Test
     void theLockFolderFollowsClaudesConfigFolder() {
         assertEquals(Path.of("/c/ide"), ClaudeIdeServer.ideDir("/c", Path.of("/home/u")));
         assertEquals(Path.of("/home/u/.claude/ide"), ClaudeIdeServer.ideDir(null, Path.of("/home/u")));

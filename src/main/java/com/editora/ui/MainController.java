@@ -590,6 +590,17 @@ public class MainController implements McpBridge {
     }
 
     @Override
+    public ProposalOutcome reviewProposal(
+            @Nullable String path, String newText, @Nullable String why, String agent, @Nullable String tag) {
+        return mcpBridge.reviewProposal(path, newText, why, agent, tag);
+    }
+
+    @Override
+    public int closeProposals(@Nullable String tag) {
+        return mcpBridge.closeProposals(tag);
+    }
+
+    @Override
     public List<Location> navigate(@Nullable String path, int line, int column, boolean references) {
         return mcpBridge.navigate(path, line, column, references);
     }

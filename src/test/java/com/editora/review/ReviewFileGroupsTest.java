@@ -40,6 +40,51 @@ class ReviewFileGroupsTest {
     }
 
     @Test
+    void whatAFileUsesComesBeforeItWithinItsKind() {
+        List<String> paths = List.of("src/App.java", "README.md", "src/Service.java", "src/Store.java");
+        List<String> texts =
+                List.of("class App { Service s; }", "App and Service", "class Service { Store st; }", "class Store {}");
+        // Store is used by Service, Service by App; the README stays in its own group, after the source.
+        assertEquals(List.of(3, 2, 0, 1), ReviewFileGroups.order(paths, texts));
+    }
+
+    @Test
+    void unrelatedFilesAndCyclesKeepTheirOrder() {
+        List<String> paths = List.of("src/Alpha.java", "src/Beta.java", "src/Gamma.java");
+        assertEquals(
+                List.of(0, 1, 2),
+                ReviewFileGroups.order(paths, List.of("class Alpha {}", "class Beta {}", "class Gamma {}")));
+        assertEquals(
+                List.of(1, 0, 2),
+                ReviewFileGroups.order(paths, List.of("Beta", "Alpha", "class Gamma {}")),
+                "Alpha and Beta use each other: one is read before the other, and Gamma stays where it was");
+        assertEquals(
+                List.of(0, 1),
+                ReviewFileGroups.order(List.of("working.txt", "new.txt"), List.of("new working", "brand new")),
+                "plain text that names another file is prose, not a dependency");
+    }
+
+    @Test
+    void aNameCountsOnlyAsAWholeWordOfThreeOrMoreCharacters() {
+        assertTrue(ReviewFileGroups.mentions("new Store()", "Store"));
+        assertTrue(!ReviewFileGroups.mentions("new StoreFactory()", "Store"));
+        assertTrue(!ReviewFileGroups.mentions("my_Store", "Store"));
+        List<String> paths = List.of("src/Main.go", "src/io.go");
+        assertEquals(List.of(0, 1), ReviewFileGroups.order(paths, List.of("io.Read()", "package io")), "too short");
+    }
+
+    @Test
+    void aBigReviewKeepsThePlainOrder() {
+        List<String> paths = new java.util.ArrayList<>();
+        List<String> texts = new java.util.ArrayList<>();
+        for (int i = ReviewFileGroups.DEPENDENCY_MAX_FILES; i >= 0; i--) {
+            paths.add("src/F" + i + ".java");
+            texts.add("F" + (i - 1));
+        }
+        assertEquals(ReviewFileGroups.order(paths), ReviewFileGroups.order(paths, texts));
+    }
+
+    @Test
     void theWalkthroughAsksForASummaryRiskAndOrderAndSaysWhatWasLeftOut() {
         String p = ReviewFileGroups.walkthroughPrompt(List.of("--- a\n+++ b\n@@ -1 +1 @@\n-x\n+y\n"), 2);
         assertTrue(p.startsWith("Walk me through this change set"), p);

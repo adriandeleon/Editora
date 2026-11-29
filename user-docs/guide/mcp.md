@@ -294,13 +294,16 @@ together with the MCP server switch:
   random token, and only you can read it. Closing the window or turning the
   setting off removes the file.
 - In Claude Code, run `/ide` and pick Editora. A `claude` started in one of
-  Editora's terminals finds the window by itself.
-- When Claude Code proposes a change, the file opens as a **Proposed** diff
-  tab. **Accept** lets Claude Code write the change, and your open file shows
-  it; **Reject** turns it down.
-- **Claude Code: Send Selection** sends the selected lines to Claude Code as an
-  @-mention. Claude Code can also ask for the open files, the selection, the
-  diagnostics and the dirty state, and it can open and save files.
+  Editora's terminals connects to that terminal's window by itself.
+- When Claude Code asks your permission for an edit, the change opens in
+  Editora as a **Proposed** diff tab. **Accept** lets Claude Code write the
+  change, and your open file shows it; **Reject** turns it down. A file Claude
+  Code is creating shows as new. If you answer in Claude Code instead, the tab
+  closes. In auto mode Claude Code does not ask, so no diff opens.
+- What you select is sent to Claude Code as you select it, so it knows what
+  "this" means. **Claude Code: Send Selection** sends the selected lines as an
+  @-mention. Claude Code can also ask for the open files, the diagnostics (with
+  their ranges) and the dirty state, and it can open and save files.
 
 Anthropic does not document this connection. Editora follows the plugins'
 behavior as others have described it, so a Claude Code update can break it.

@@ -19,7 +19,6 @@ import com.editora.editor.UiZoom;
 import com.editora.mcp.McpConnectCommand;
 import com.editora.mcp.McpServer;
 import com.editora.mcp.ide.ClaudeIdeServer;
-import com.editora.terminal.LocalShell;
 import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
 
@@ -124,11 +123,6 @@ final class WindowMcpSupport {
                         }
                         claudeIde = server;
                         refreshClaudeIde(); // the project may have been set while the server was starting
-                        LocalShell.setExtraEnvironment(Map.of(
-                                "CLAUDE_CODE_SSE_PORT",
-                                String.valueOf(server.port()),
-                                "ENABLE_IDE_INTEGRATION",
-                                "true"));
                         mc.setStatus(tr("status.claudeIde.started", server.port()));
                     });
                 } catch (IOException | RuntimeException e) {
@@ -140,6 +134,69 @@ final class WindowMcpSupport {
         } else if (!on && claudeIde != null) {
             stopClaudeIde();
         }
+    }
+
+    /**
+     * What this window's terminals add to their environment: Claude Code's IDE port while this window's connection
+     * runs, so a {@code claude} started in one connects to this window (each window to its own). FX thread.
+     */
+    Map<String, String> terminalEnvironment() {
+        var server = claudeIde;
+        return server == null
+                ? Map.of()
+                : Map.of("CLAUDE_CODE_SSE_PORT", String.valueOf(server.port()), "ENABLE_IDE_INTEGRATION", "true");
+    }
+
+    // --- what you select, told to a connected Claude Code -----------------------------------------------
+
+    private @Nullable EditorBuffer selectionBuffer;
+    private org.fxmisc.richtext.@Nullable CodeArea selectionArea;
+    private @Nullable String lastSelection;
+
+    /** Sends the selection once the caret has rested a moment: typing or dragging sends one message, not hundreds. */
+    private final javafx.animation.PauseTransition selectionPause =
+            new javafx.animation.PauseTransition(javafx.util.Duration.millis(250));
+
+    {
+        selectionPause.setOnFinished(e -> sendSelection());
+    }
+
+    private final javafx.beans.InvalidationListener selectionMoved = o -> {
+        if (claudeIde != null) {
+            selectionPause.playFromStart();
+        }
+    };
+
+    /** The active buffer changed: follow its caret and selection (FX thread; {@code b} may be null). */
+    void followSelection(@Nullable EditorBuffer b) {
+        if (selectionArea != null) {
+            selectionArea.caretPositionProperty().removeListener(selectionMoved);
+            selectionArea.selectionProperty().removeListener(selectionMoved);
+        }
+        selectionBuffer = b;
+        selectionArea = b == null ? null : b.getArea();
+        if (selectionArea != null) {
+            selectionArea.caretPositionProperty().addListener(selectionMoved);
+            selectionArea.selectionProperty().addListener(selectionMoved);
+        }
+        selectionMoved.invalidated(null); // a new tab is a new place
+    }
+
+    /** {@code selection_changed} to a connected Claude Code, when the selection differs from the last one sent. */
+    private void sendSelection() {
+        var server = claudeIde;
+        EditorBuffer b = selectionBuffer;
+        if (server == null || !server.connected() || b == null || b.getPath() == null || b.isDisposed()) {
+            return;
+        }
+        com.editora.mcp.McpBridge.Selection s = WindowMcpBridge.selectionOf(b);
+        String key =
+                s.path() + ":" + s.selStartLine() + ":" + s.selStartCol() + ":" + s.selEndLine() + ":" + s.selEndCol();
+        if (key.equals(lastSelection)) {
+            return;
+        }
+        lastSelection = key;
+        Thread.ofVirtual().name("claude-ide-selection").start(() -> server.selectionChanged(s));
     }
 
     /** The window's folders as Claude Code's lock file names them: its project's root, or none. */
@@ -167,10 +224,6 @@ final class WindowMcpSupport {
         claudeIde = null;
         if (server == null) {
             return;
-        }
-        String port = String.valueOf(server.port());
-        if (port.equals(LocalShell.extraEnvironment().get("CLAUDE_CODE_SSE_PORT"))) {
-            LocalShell.setExtraEnvironment(Map.of());
         }
         Thread.ofVirtual().name("claude-ide-stop").start(server::close);
     }

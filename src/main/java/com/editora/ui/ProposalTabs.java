@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -9,7 +10,6 @@ import javafx.scene.control.Tab;
 
 import com.editora.config.Settings;
 import com.editora.diff.DiffModels.DiffModel;
-import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -24,7 +24,8 @@ final class ProposalTabs {
 
     /** The proposal tab for {@code buffer}: its text {@code before} and {@code after} the edit, read-only. */
     static ProposalPane build(
-            EditorBuffer buffer,
+            String name,
+            @Nullable Path file,
             String before,
             String after,
             DiffModel model,
@@ -32,8 +33,7 @@ final class ProposalTabs {
             String agent,
             CompletableFuture<ProposalPane.Decision> decided,
             Settings settings) {
-        String name = buffer.getTitle();
-        String path = buffer.getPath() == null ? null : buffer.getPath().toString();
+        String path = file == null ? null : file.toString();
         DiffViewerPane diff = new DiffViewerPane(
                 tr("mcp.proposal.title", name),
                 tr("mcp.proposal.before"),
