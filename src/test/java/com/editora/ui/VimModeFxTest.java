@@ -125,6 +125,25 @@ class VimModeFxTest {
     }
 
     @Test
+    void equalsReindentsAsTypingWouldHave() throws Exception {
+        EditorBuffer b = e.open("Re.java", "class A {\nvoid f() {\n  x();\n      }\n}\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> area.moveTo(0));
+        keys(area, "gg=G");
+        assertEquals("class A {\n    void f() {\n        x();\n    }\n}\n", text(b));
+        assertEquals(VimMode.NORMAL, mode());
+        keys(area, "u");
+        assertEquals("class A {\nvoid f() {\n  x();\n      }\n}\n", text(b), "one undo step");
+        keys(area, "ggjj==");
+        assertEquals("class A {\nvoid f() {\n    x();\n      }\n}\n", text(b), "== reindents one line");
+        EditorBuffer py = e.open("re.py", "if x:\n  y\n");
+        CodeArea pyArea = py.getFocusedArea();
+        FxTestSupport.runOnFx(() -> pyArea.moveTo(0));
+        keys(pyArea, "=j");
+        assertEquals("if x:\n  y\n", text(py), "Python's indentation is its meaning: left alone");
+    }
+
+    @Test
     void theCaretIsABlockInNormalModeOnly() throws Exception {
         EditorBuffer b = e.open("caret.txt", "abc\n");
         CodeArea area = b.getFocusedArea();

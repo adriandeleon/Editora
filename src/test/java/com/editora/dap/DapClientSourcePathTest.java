@@ -31,7 +31,7 @@ class DapClientSourcePathTest {
 
     @Test
     void anOrdinaryPathIsKept() {
-        Path main = Path.of("/work/app/Main.java").toAbsolutePath(); // as this OS writes it: C:\work\… on Windows
+        Path main = Path.of("/work/app/Main.java").toAbsolutePath(); // absolute on this OS (a drive on Windows)
         assertEquals(main, DapClient.sourcePath(source(main.toString())));
     }
 
