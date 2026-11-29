@@ -38,6 +38,7 @@ import com.sun.jdi.InvalidStackFrameException;
 import com.sun.jdi.LocalVariable;
 import com.sun.jdi.Location;
 import com.sun.jdi.Method;
+import com.sun.jdi.ObjectCollectedException;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.PrimitiveValue;
 import com.sun.jdi.ReferenceType;
@@ -57,8 +58,6 @@ import com.sun.jdi.event.EventSet;
 import com.sun.jdi.event.ExceptionEvent;
 import com.sun.jdi.event.MethodExitEvent;
 import com.sun.jdi.event.StepEvent;
-import com.sun.jdi.event.VMDeathEvent;
-import com.sun.jdi.event.VMDisconnectEvent;
 import com.sun.jdi.event.VMStartEvent;
 import com.sun.jdi.request.BreakpointRequest;
 import com.sun.jdi.request.ClassPrepareRequest;
@@ -176,7 +175,8 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
     private volatile @Nullable VirtualMachine vm;
     private volatile @Nullable Process process; // only when the adapter started the program itself
     private volatile boolean disposed;
-    private volatile boolean terminatedSent;
+    private final java.util.concurrent.atomic.AtomicBoolean terminatedSent =
+            new java.util.concurrent.atomic.AtomicBoolean();
     private volatile String language = "";
     private volatile List<String> stepFilters = JvmSourceMap.stepFilters("");
     private volatile List<Path> sourceRoots = List.of();
@@ -575,7 +575,13 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         VirtualMachine machine = vm;
         if (machine != null) {
             try {
-                machine.exit(1);
+                if (attached) {
+                    // The connection closed before a queued detach ran: the attached JVM is someone else's,
+                    // and goes on without a debugger, never exited.
+                    machine.dispose();
+                } else {
+                    machine.exit(1);
+                }
             } catch (RuntimeException e) {
                 LOG.log(Level.FINEST, "already gone", e);
             }
@@ -588,10 +594,9 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
     }
 
     private void sendTerminated() {
-        if (terminatedSent) {
-            return;
+        if (!terminatedSent.compareAndSet(false, true)) {
+            return; // endProgram on the JDI thread and the event loop's end can both get here
         }
-        terminatedSent = true;
         IDebugProtocolClient c = client;
         if (c == null) {
             return;
@@ -613,18 +618,44 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
 
     // --- events ------------------------------------------------------------------------------------
 
+    /**
+     * A stop one event of a set asks for. {@code rank} orders the events of one set that stop at once (a step that
+     * lands on a breakpoint's line): the breakpoint is the stop shown, then an exception, then the step.
+     */
+    private record Stop(
+            ThreadReference thread, String reason, @Nullable String text, int rank) {}
+
     private void eventLoop() {
         VirtualMachine machine = vm();
         try {
             while (!disposed) {
                 EventSet set = machine.eventQueue().remove();
-                boolean resume = true;
+                Stop stop = null;
+                boolean hold = false;
+                boolean stepEnded = false;
                 for (Event event : set) {
-                    if (!handle(event)) {
-                        resume = false;
+                    stepEnded |= event instanceof StepEvent;
+                    hold |= event instanceof VMStartEvent; // suspended until configurationDone resumes it
+                    Stop s = handle(event);
+                    if (s != null && (stop == null || s.rank() < stop.rank())) {
+                        stop = s;
                     }
                 }
-                if (resume) {
+                if (stop != null) {
+                    // One stop per set, whatever else it holds; any stop ends a step under way — a step that a
+                    // breakpoint or an exception cut short would otherwise stop the next Continue a line on. Only
+                    // the step's own end keeps what its method returned.
+                    boolean keepReturn = stepEnded;
+                    onJdi(() -> cancelSteps(keepReturn));
+                    if (set.suspendPolicy() != EventRequest.SUSPEND_ALL) {
+                        // An exception is looked at with only its thread stopped (the runtime throws many that are
+                        // no stop); one the user asked for stops the whole program, as a breakpoint does.
+                        machine.suspend();
+                        vmSuspends.incrementAndGet();
+                    }
+                    heldSets.add(set); // each held set's suspension is undone by the next resume
+                    stopped(stop.thread(), stop.reason(), stop.text());
+                } else if (!hold) {
                     set.resume();
                 }
             }
@@ -637,45 +668,52 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         }
     }
 
-    /** Handles one event on the event thread; false when the program stays stopped. */
-    private boolean handle(Event event) {
-        if (event instanceof VMStartEvent) {
-            return false; // suspended until configurationDone resumes it
-        }
-        if (event instanceof VMDeathEvent || event instanceof VMDisconnectEvent) {
-            return true;
-        }
+    /** Handles one event on the event thread: the stop it asks for, or null when it asks for none. */
+    private @Nullable Stop handle(Event event) {
         if (event instanceof ClassPrepareEvent prepared) {
             onJdi(() -> bindPrepared(prepared.referenceType()));
-            return true; // resumed once bound: onJdi waits
+            return null; // resumed once bound: onJdi waits
         }
         if (event instanceof BreakpointEvent hit) {
-            endStepWatch(); // a step stopped short: what its method returns later is not this stop's
-            stopped(hit.thread(), StoppedEventArgumentsReason.BREAKPOINT, null);
-            return false;
+            return new Stop(hit.thread(), StoppedEventArgumentsReason.BREAKPOINT, null, 0);
         }
         if (event instanceof MethodExitEvent exit) {
             noteReturn(exit);
-            return true;
+            return null;
         }
         if (event instanceof StepEvent step) {
-            onJdi(() -> {
-                vm().eventRequestManager().deleteEventRequest(step.request());
-                clearReturnWatch();
-            });
-            stopped(step.thread(), StoppedEventArgumentsReason.STEP, null);
-            return false;
+            return new Stop(step.thread(), StoppedEventArgumentsReason.STEP, null, 2);
         }
-        if (event instanceof ExceptionEvent thrown) {
-            String text = exceptionText(thrown.exception());
-            if (shouldStopOn(thrown)) {
-                endStepWatch();
-                stopped(thrown.thread(), StoppedEventArgumentsReason.EXCEPTION, text);
-                return false;
+        if (event instanceof ExceptionEvent thrown && shouldStopOn(thrown)) {
+            return new Stop(
+                    thrown.thread(), StoppedEventArgumentsReason.EXCEPTION, exceptionText(thrown.exception()), 1);
+        }
+        return null;
+    }
+
+    /** Event sets that stopped the program and are still suspended: the next resume resumes each. */
+    private final List<EventSet> heldSets = java.util.Collections.synchronizedList(new ArrayList<>());
+
+    /** Suspensions of the whole VM made here ({@link #pause}, an exception's stop) the next resume undoes. */
+    private final AtomicInteger vmSuspends = new AtomicInteger();
+
+    /**
+     * Ends every step under way (the step's request and its return watch). {@code keepReturn}: the stop is the
+     * step's own end, whose method's return value is shown; any other stop forgets it. JDI thread.
+     */
+    private void cancelSteps(boolean keepReturn) {
+        EventRequestManager erm = vm().eventRequestManager();
+        for (StepRequest old : new ArrayList<>(erm.stepRequests())) {
+            try {
+                erm.deleteEventRequest(old);
+            } catch (RuntimeException e) {
+                LOG.log(Level.FINEST, "step already gone", e);
             }
-            return true;
         }
-        return true;
+        clearReturnWatch();
+        if (!keepReturn) {
+            setLastReturn(null);
+        }
     }
 
     /** Keeps the return value of the watched method when {@code exit} is its own exit (not a recursive call's). */
@@ -688,20 +726,34 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
             if (exit.thread().frameCount() == watch.depth()) {
                 boolean none = "void".equals(exit.method().returnTypeName())
                         || exit.method().isConstructor();
-                lastReturn = none
-                        ? null
-                        : new ReturnValue(exit.thread(), exit.method().name(), exit.returnValue());
+                Value value = none ? null : exit.returnValue();
+                if (value instanceof ObjectReference object) {
+                    // The thread runs on to the step's end: an object only the return held could be collected
+                    // before it is shown. Kept until the value is forgotten (setLastReturn).
+                    object.disableCollection();
+                }
+                setLastReturn(
+                        none
+                                ? null
+                                : new ReturnValue(exit.thread(), exit.method().name(), value));
             }
         } catch (IncompatibleThreadStateException | RuntimeException e) {
             LOG.log(Level.FINEST, "return value unreadable", e);
         }
     }
 
-    /** At a stop that is not the step's own: no return value, and no watch left to find one later. Event thread. */
-    private void endStepWatch() {
-        lastReturn = null;
-        if (returnWatch != null) {
-            onJdi(this::clearReturnWatch);
+    /** Replaces the return value shown; the one it replaces may be garbage-collected again. */
+    private void setLastReturn(@Nullable ReturnValue value) {
+        ReturnValue old = lastReturn;
+        lastReturn = value;
+        if (old != null
+                && old.value() instanceof ObjectReference object
+                && (value == null || !object.equals(value.value()))) {
+            try {
+                object.enableCollection();
+            } catch (RuntimeException e) {
+                LOG.log(Level.FINEST, "return value already gone", e);
+            }
         }
     }
 
@@ -917,6 +969,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
             prepareWatches.put(name, watch);
         }
         packages.remove(file); // read again: an edit may have moved the file to another package
+        programTypes.clear(); // a class of a file that now has a breakpoint is the program's (isProgram)
         for (ReferenceType type : vm.allClasses()) {
             if (compiledFrom(type, file)) {
                 bind(type, now);
@@ -962,6 +1015,9 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
             }
             try {
                 for (Location at : type.locationsOfLine(bp.line())) {
+                    if (bp.requests().stream().anyMatch(r -> r.location().equals(at))) {
+                        continue; // bound already: a class prepared while the breakpoints were being set
+                    }
                     BreakpointRequest request = erm.createBreakpointRequest(at);
                     request.setSuspendPolicy(EventRequest.SUSPEND_ALL);
                     request.enable();
@@ -1062,7 +1118,9 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
                     if (stopOnUncaught || stopOnCaught) {
                         // Both kinds from JDI: which one an exception is depends on who catches it (shouldStopOn).
                         exceptionRequest = erm.createExceptionRequest(null, true, true);
-                        exceptionRequest.setSuspendPolicy(EventRequest.SUSPEND_ALL);
+                        // Only the throwing thread while it is looked at: the runtime throws and catches many that
+                        // are no stop (class loading, Groovy's dispatch). A stop suspends the rest (eventLoop).
+                        exceptionRequest.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
                         exceptionRequest.enable();
                     }
                     return new SetExceptionBreakpointsResponse();
@@ -1104,6 +1162,8 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         return CompletableFuture.runAsync(
                 () -> {
                     vm().suspend();
+                    vmSuspends.incrementAndGet(); // undone by the next resume, with the sets held
+                    cancelSteps(false); // a step paused before it ended would stop the next Continue a line on
                     ThreadReference thread = threadsById.get(args.getThreadId());
                     if (thread == null) {
                         thread = vm().allThreads().stream()
@@ -1133,7 +1193,7 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
             }
         }
         clearReturnWatch();
-        lastReturn = null;
+        setLastReturn(null);
         if (depth != StepRequest.STEP_INTO) {
             watchReturn(erm, thread); // a step that leaves the method shows what it returned
         }
@@ -1147,12 +1207,38 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
         resume();
     }
 
+    /**
+     * Resumes the program: every event set that stopped it and every suspension made here, each once. Two
+     * threads that hit a breakpoint at once leave two sets, each a suspension of the whole VM; one
+     * {@code vm.resume()} would undo only one of them and leave the program frozen while the client shows it
+     * running. With nothing held (the VM's start, which configurationDone resumes), the VM itself is resumed.
+     */
     private void resume() {
         handles.clear();
         if (returnWatch == null) {
-            lastReturn = null; // a step keeps its watch's value until it stops; any other run forgets it
+            setLastReturn(null); // a step keeps its watch's value until it stops; any other run forgets it
         }
-        vm().resume();
+        List<EventSet> held;
+        synchronized (heldSets) {
+            held = new ArrayList<>(heldSets);
+            heldSets.clear();
+        }
+        int suspends = vmSuspends.getAndSet(0);
+        if (held.isEmpty() && suspends == 0) {
+            vm().resume();
+            return;
+        }
+        for (EventSet set : held) {
+            try {
+                set.resume();
+            } catch (VMDisconnectedException e) {
+                LOG.log(Level.FINEST, "program ended", e);
+                return;
+            }
+        }
+        for (int i = 0; i < suspends; i++) {
+            vm().resume();
+        }
     }
 
     /**
@@ -1188,8 +1274,12 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
                     if (machine != null) {
                         for (ThreadReference t : machine.allThreads()) {
                             Thread d = new Thread();
+                            try {
+                                d.setName(t.name());
+                            } catch (ObjectCollectedException e) {
+                                continue; // ended since the list was read: one row less, not a failed request
+                            }
                             d.setId(threadId(t));
-                            d.setName(t.name());
                             out.add(d);
                         }
                     }
@@ -1250,8 +1340,11 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
             r.setStackFrames(out.toArray(new StackFrame[0]));
             r.setTotalFrames(total);
             return r;
-        } catch (IncompatibleThreadStateException e) {
+        } catch (IncompatibleThreadStateException | IllegalThreadStateException e) {
             throw failure("The thread is not stopped");
+        } catch (ObjectCollectedException e) {
+            r.setStackFrames(new StackFrame[0]); // the thread ended
+            return r;
         }
     }
 
@@ -1351,8 +1444,10 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
                     }
                 }
             }
-        } catch (IncompatibleThreadStateException | InvalidStackFrameException e) {
+        } catch (IncompatibleThreadStateException | InvalidStackFrameException | IllegalThreadStateException e) {
             throw failure("The program is running");
+        } catch (ObjectCollectedException e) {
+            throw failure("The object was garbage-collected");
         }
         VariablesResponse r = new VariablesResponse();
         r.setVariables(out.toArray(new Variable[0]));
@@ -1362,7 +1457,12 @@ public final class JvmDebugAdapter implements IDebugProtocolServer {
     private Variable variable(String name, @Nullable Value value) {
         Variable v = new Variable();
         v.setName(name);
-        v.setValue(display(value));
+        try {
+            v.setValue(display(value));
+        } catch (ObjectCollectedException e) {
+            v.setValue("(garbage-collected)"); // this row only: the rest of the request still answers
+            return v;
+        }
         v.setType(value == null ? null : value.type().name());
         v.setVariablesReference(
                 value instanceof ObjectReference object && expandable(object) ? handle(new ObjectHandle(object)) : 0);
