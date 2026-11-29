@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
  * Pure builders for the Anthropic Messages API requests + the feature prompts (commit message /
- * explain / rewrite). JSON is mapped by hand (Jackson tree API), so no {@code module-info opens};
+ * explain / rewrite / review walkthrough). JSON is mapped by hand (Jackson tree API), so no {@code module-info opens};
  * everything here is side-effect-free and unit-tested. {@link AiClient} sends the request.
  */
 public final class AiRequests {
@@ -81,6 +81,22 @@ public final class AiRequests {
     public static String rewriteUser(String language, String instruction, String code) {
         return "Instruction: " + instruction + "\n\nRewrite this "
                 + (language == null || language.isEmpty() ? "code" : language) + ":\n\n" + truncate(code);
+    }
+
+    /** The system prompt for a review walkthrough: a reviewer briefing a colleague before they read a change set. */
+    public static String reviewWalkthroughSystem() {
+        return "You are a senior engineer briefing a colleague before they review a change set. Read the unified"
+                + " diffs and answer in Markdown with short sections: what the change does as a whole, the spots"
+                + " most likely to be wrong (name the file and line), and the order to read the files in, with why."
+                + " Be concrete and concise; do not rewrite the code.";
+    }
+
+    /**
+     * The user turn for a review walkthrough: {@code walkthroughPrompt} (the request plus each file's diff, already
+     * bounded by the caller) with the same input cap as every other request.
+     */
+    public static String reviewWalkthroughUser(String walkthroughPrompt) {
+        return truncate(walkthroughPrompt);
     }
 
     /** The request body for {@code provider}'s dialect (one system prompt + one user turn, streamed). */
