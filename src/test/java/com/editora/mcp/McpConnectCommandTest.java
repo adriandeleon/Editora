@@ -93,7 +93,8 @@ class McpConnectCommandTest {
         org.junit.jupiter.api.Assertions.assertTrue(McpConnectCommand.isJava("C:\\jdk\\bin\\javaw.exe", true));
         org.junit.jupiter.api.Assertions.assertFalse(McpConnectCommand.isJava("/opt/editora/bin/Editora", false));
         // This test runs on java, as a development build does: the relay is the same java with this run's path.
-        java.util.List<String> cmd = McpConnectCommand.relayCommand(java.nio.file.Path.of("/tmp/not-default"));
+        java.nio.file.Path dir = java.nio.file.Path.of("/tmp/not-default");
+        java.util.List<String> cmd = McpConnectCommand.relayCommand(dir);
         org.junit.jupiter.api.Assertions.assertTrue(
                 McpConnectCommand.isJava(cmd.get(0), com.editora.Os.isWindows()), cmd.toString());
         org.junit.jupiter.api.Assertions.assertTrue(
@@ -101,12 +102,8 @@ class McpConnectCommandTest {
                 cmd.toString());
         int mcp = cmd.indexOf("mcp");
         org.junit.jupiter.api.Assertions.assertTrue(mcp > 0, cmd.toString());
-        // The relay is given the folder as an absolute path: on Windows, /tmp/not-default is D:\tmp\not-default.
-        String dir = java.nio.file.Path.of("/tmp/not-default")
-                .toAbsolutePath()
-                .normalize()
-                .toString();
         org.junit.jupiter.api.Assertions.assertEquals(
-                java.util.List.of("--config-dir", dir), cmd.subList(mcp + 1, cmd.size()));
+                // the directory as an absolute path: on Windows "/tmp/not-default" is D:\tmp\not-default
+                java.util.List.of("--config-dir", dir.toAbsolutePath().toString()), cmd.subList(mcp + 1, cmd.size()));
     }
 }

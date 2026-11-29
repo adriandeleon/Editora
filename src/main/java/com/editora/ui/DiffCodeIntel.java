@@ -1,9 +1,18 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.lsp.LspManager;
+import com.editora.text.LanguageRegistry;
 import org.fxmisc.richtext.CodeArea;
+import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
 
@@ -11,13 +20,24 @@ import static com.editora.i18n.Messages.tr;
  * Code intelligence in a diff of a file (a working-tree change, a file against HEAD or a revision). It answers where
  * the caret is on a line of the file: on the file's side, on the revision side's unchanged lines (the same lines of
  * the file), and on the unified view's context and file lines. There Show Hover answers over the diff, and Go to
- * Definition, Find References and Reveal in Map open the file at the same place and act from it. On a line the file
- * does not have, it says so. A diff of two revisions has no file: the commands do there what they do anywhere else.
- * FX thread.
+ * Definition, Find References and Reveal in Map open the file at the same place and act from it.
+ *
+ * <p>On a line the file does not have (a changed line of the revision side, a removed line in the unified view) Show
+ * Hover and Go to Definition ask the file's language server about the revision itself: its whole text is lent to the
+ * server as a temporary document ({@link RevisionDocument}) for that one request and closed when the answer comes, or
+ * after {@link #ANSWER_WAIT} without one. A definition in the revision moves the diff's caret there; one elsewhere opens
+ * as usual. Find References and Reveal in Map say the line is not in the file. A diff of two revisions has no file: the
+ * commands do there what they do anywhere else. FX thread; the server is asked off it.
  */
 final class DiffCodeIntel {
 
+    /** How long a revision's document stays lent without an answer before it is closed anyway. */
+    static final Duration ANSWER_WAIT = Duration.seconds(15);
+
     private final MainController mc;
+
+    /** {@link #ANSWER_WAIT}; shortened by a test, which does not wait 15 seconds for a server that never answers. */
+    Duration answerWait = ANSWER_WAIT;
 
     DiffCodeIntel(MainController mc) {
         this.mc = mc;
@@ -26,8 +46,15 @@ final class DiffCodeIntel {
     /** Where the keyboard is in a diff's file side: the pane, the file and its 0-based line and column. */
     record At(DiffViewerPane pane, Path file, CodeArea area, int line, int column) {}
 
+    /**
+     * Where the keyboard is on a line of a diff's revision the file does not have: the revision's {@code text}, lent as
+     * {@code document}, and its 0-based line and column.
+     */
+    record RevisionAt(
+            DiffViewerPane pane, Path file, CodeArea area, Path document, String text, int line, int column) {}
+
     /** The caret on the active diff's file side, or null when the keyboard is not there. */
-    @org.jspecify.annotations.Nullable
+    @Nullable
     At at() {
         DiffViewerPane pane = new DiffOpsHost(mc).activeDiffPane();
         Path file = pane == null ? null : pane.localFile();
@@ -36,6 +63,23 @@ final class DiffCodeIntel {
         return pane == null || file == null || area == null || caret == null
                 ? null
                 : new At(pane, file, area, caret[0], caret[1]);
+    }
+
+    /**
+     * The caret on a line of the active diff's revision the file does not have, or null: not there, or the file has
+     * no language server to ask ({@link RevisionDocument#documentFor}).
+     */
+    @Nullable
+    RevisionAt revisionAt() {
+        DiffViewerPane pane = new DiffOpsHost(mc).activeDiffPane();
+        Path file = pane == null ? null : pane.localFile();
+        CodeArea area = pane == null ? null : pane.caretArea();
+        int[] caret = pane == null ? null : pane.revisionCaret();
+        String text = pane == null ? null : pane.revisionText();
+        Path document = file == null ? null : RevisionDocument.documentFor(file);
+        return pane == null || file == null || area == null || caret == null || text == null || document == null
+                ? null
+                : new RevisionAt(pane, file, area, document, text, caret[0], caret[1]);
     }
 
     /**
@@ -51,11 +95,19 @@ final class DiffCodeIntel {
         return true;
     }
 
-    /** {@code lsp.hover} in a diff: the file's hover at the caret, over the diff. False when not in one. */
+    /** {@code lsp.hover} in a diff: the file's or the revision's hover at the caret, over the diff. False elsewhere. */
     boolean hover() {
         At at = at();
         if (at == null) {
-            return onALineNotInTheFile();
+            RevisionAt rev = revisionAt();
+            if (rev == null) {
+                return onALineNotInTheFile();
+            }
+            lent(
+                    rev,
+                    done -> mc.lspCoordinator.popups.showHoverOfLent(
+                            rev.area(), rev.document(), rev.line(), rev.column(), done));
+            return true;
         }
         EditorBuffer open = mc.openBufferFor(at.file());
         if (open != null) {
@@ -72,8 +124,114 @@ final class DiffCodeIntel {
     }
 
     /**
-     * {@code lsp.gotoDefinition}, {@code lsp.findReferences} and {@code projectMap.revealActiveFile} in a diff: opens
-     * the file at the caret's place and runs {@code then} from there. False when not in a diff's file side.
+     * {@code lsp.gotoDefinition} in a diff: from the file at the caret's place ({@link #fromFile}), or, on a line of
+     * the revision the file does not have, the revision's own definition: in the revision the diff's caret moves
+     * there, elsewhere it opens. False when not in a diff's file.
+     */
+    boolean definition(Runnable fromFile) {
+        if (at() != null) {
+            return fromFile(fromFile);
+        }
+        RevisionAt rev = revisionAt();
+        if (rev == null) {
+            return onALineNotInTheFile();
+        }
+        lent(
+                rev,
+                done -> mc.lspManager.definition(
+                        rev.document(),
+                        rev.line(),
+                        rev.column(),
+                        targets -> {
+                            done.run();
+                            goTo(rev, targets);
+                        },
+                        why -> {
+                            done.run();
+                            mc.setError(
+                                    "timeout".equals(why)
+                                            ? tr("status.lsp.navigationTimedOut")
+                                            : tr("status.lsp.navigationFailed", why));
+                        }));
+        return true;
+    }
+
+    /** Goes to the first of a revision's definition targets: in the revision itself, a workspace file, a library. */
+    private void goTo(RevisionAt rev, List<LspManager.Target> targets) {
+        if (targets.isEmpty()) {
+            mc.setStatus(tr("status.lsp.noDefinition"));
+            return;
+        }
+        LspManager.Target t = targets.getFirst();
+        Path file = t.file();
+        if (file != null && sameDocument(file, rev.document())) {
+            // A place in the revision: never opened as a file (it is none), the diff's caret goes there.
+            if (rev.pane().revealRevisionLine(t.line(), t.character())) {
+                mc.setStatus(tr("status.diff.inRevision", t.line() + 1));
+            }
+        } else if (file != null) {
+            mc.lspCoordinator.navigation.openTarget(rev.file(), t);
+        } else if (t.classFileUri() != null) {
+            // A library class (jdt://): read through the file's own session, which the lent revision shares.
+            mc.lspCoordinator.navigation.openLibraryFrame(rev.file(), t.classFileUri(), t.line());
+        }
+    }
+
+    /** Whether the server's {@code target} is the revision's {@code document} (as it spells the URI back). */
+    static boolean sameDocument(Path target, Path document) {
+        return target.equals(document)
+                || target.toAbsolutePath()
+                        .normalize()
+                        .equals(document.toAbsolutePath().normalize());
+    }
+
+    /**
+     * Lends {@code rev}'s revision to the file's running server and asks it {@code ask}, handing it the end of the
+     * loan, which {@code ask} runs once answered. The loan ends after {@link #ANSWER_WAIT} in any case, so no answer
+     * leaves the document open on the server. The file is opened in a background tab first when no tab has it, which
+     * starts its server; a server that is not running yet is said.
+     */
+    private void lent(RevisionAt rev, Consumer<Runnable> ask) {
+        String language = LanguageRegistry.forFileName(String.valueOf(rev.file().getFileName()));
+        if (!RevisionDocument.fits(rev.text(), language, mc.config.getSettings().getLargeFileThreshold())) {
+            mc.setStatus(tr("status.diff.revisionTooLarge"));
+            return;
+        }
+        if (mc.openBufferFor(rev.file()) != null) {
+            lendNow(rev, ask);
+        } else {
+            mc.openBackgroundBufferAsync(rev.file(), b -> lendNow(rev, ask));
+        }
+    }
+
+    private void lendNow(RevisionAt rev, Consumer<Runnable> ask) {
+        Runnable loan = mc.lspManager.lendDocument(rev.document(), rev.text());
+        if (loan == null) {
+            mc.setStatus(tr("status.diff.revisionNoServer", rev.file().getFileName()));
+            return;
+        }
+        AtomicBoolean ended = new AtomicBoolean();
+        PauseTransition wait = new PauseTransition(answerWait);
+        Runnable end = () -> {
+            if (ended.compareAndSet(false, true)) {
+                wait.stop();
+                loan.run(); // didClose: the revision's document is never left open on the server
+            }
+        };
+        wait.setOnFinished(e -> end.run());
+        wait.play();
+        try {
+            ask.accept(end);
+        } catch (RuntimeException e) {
+            end.run();
+            throw e;
+        }
+    }
+
+    /**
+     * {@code lsp.findReferences} and {@code projectMap.revealActiveFile} in a diff (and {@code lsp.gotoDefinition} on
+     * the file's lines): opens the file at the caret's place and runs {@code then} from there. False when not in a
+     * diff's file side.
      */
     boolean fromFile(Runnable then) {
         At at = at();

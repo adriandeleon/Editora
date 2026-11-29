@@ -93,9 +93,20 @@ side, side by side:
 
 They use your usual shortcuts, and work wherever the caret is on a line of
 your file: on its side, on the other side's unchanged lines (they are the same
-lines), and in the unified view on unchanged and added lines. On a line your
-file does not have, such as a changed line of the revision or a removed line,
-the status bar says so. In a diff of two revisions there is no file, and the
+lines), and in the unified view on unchanged and added lines.
+
+On a line your file does not have, such as a changed line of the revision or a
+removed line in the unified view, **Show Hover** and **Go to Definition** ask
+about the revision itself. Editora gives the revision's text to your file's
+language server as a temporary document, beside the file but never written to
+disk, asks the one question, and closes it again. A definition inside the
+revision moves the diff's caret there; a definition elsewhere opens as usual.
+The file's language server has to be running (open the file once if it is
+not), and a revision too large for it is not sent. Most servers answer for
+such a document. gopls reads it as part of the file's package, so for a moment
+it reports the revision's declarations as declared twice. rust-analyzer gives
+no answer, because the document is not part of the crate. **Find References** and **Reveal in Map** say that the line
+is not in your file. In a diff of two revisions there is no file, and the
 commands work as they do anywhere else.
 
 ## Folder comparisons

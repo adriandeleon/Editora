@@ -2839,8 +2839,8 @@ final class WindowCommandRegistrar {
                                             host.settingsWindow().syncAll();
                                         })));
         host.registry().register(Command.of("lsp.gotoDefinition", () -> {
-            if (host.diffIntel().fromFile(() -> host.registry().run("lsp.gotoDefinition"))) {
-                return; // from a diff's file side: from the file, at the same place
+            if (host.diffIntel().definition(() -> host.registry().run("lsp.gotoDefinition"))) {
+                return; // in a diff of a file: from the file at the same place, or the revision's own
             }
             // A server's answer first; without one (LSP off, no server for the file, nothing found) an HTML
             // page's href/src opens its file, else the server-free symbol index answers for
