@@ -256,7 +256,12 @@ public final class PinManager implements LineMarks.Carrier {
             boolean moved = result.moved();
             byLine = result.marks();
             if (moved) {
-                fireChanged();
+                editDriven = true;
+                try {
+                    fireChanged();
+                } finally {
+                    editDriven = false;
+                }
             }
         }
     }
@@ -292,6 +297,14 @@ public final class PinManager implements LineMarks.Carrier {
         } finally {
             swapping = false;
         }
+    }
+
+    /** Whether the change being reported is lines shifted by an edit (typing), not a pin added or removed. */
+    private boolean editDriven;
+
+    /** See {@link #editDriven}: read by the change listener while it runs. */
+    public boolean isEditDriven() {
+        return editDriven;
     }
 
     private void fireChanged() {

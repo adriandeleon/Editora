@@ -66,6 +66,22 @@ public final class FrameFiles {
         return done;
     }
 
+    /**
+     * The longest a stop's display waits for its frames' looks: a file on a remote host whose connection hangs answers
+     * only at the transport's timeout, and every later stop's display waited behind it. A file not looked at yet is
+     * taken to be there ({@link #isFile} on the FX thread), so the stop is shown and its look finishes on its own.
+     */
+    static final long LOOK_WAIT_MILLIS = 1_500;
+
+    /** {@link #warmAsync}, done at the latest after {@code millis} whether or not every look has answered. */
+    public static CompletableFuture<Void> warmWithin(
+            @org.jspecify.annotations.Nullable List<DapModels.StackFrameInfo> frames, long millis) {
+        return warmAsync(frames).completeOnTimeout(null, millis, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    /** How a file is looked at. TEST SEAM: a test makes a look hang, as one over a dead connection does. */
+    static java.util.function.Predicate<Path> look = Files::isRegularFile;
+
     /** The distinct files of {@code frames} not looked at in the last {@link #FRESH_NANOS}. */
     static Set<Path> toLook(@org.jspecify.annotations.Nullable List<DapModels.StackFrameInfo> frames) {
         if (frames == null || frames.isEmpty()) {
@@ -102,7 +118,7 @@ public final class FrameFiles {
         BlockingSites.enter("FrameFiles.look");
         boolean is;
         try {
-            is = Files.isRegularFile(file);
+            is = look.test(file);
         } catch (RuntimeException e) {
             is = false; // a remote file whose connection is gone
         }

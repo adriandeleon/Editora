@@ -39,7 +39,29 @@ final class TriggeredBreakpoints {
     /** Where the breakpoint with id {@code id} is ("Main.java:12"), or null when there is none. */
     @Nullable
     String labelOf(String id) {
-        return labels(entries()).apply(id);
+        return labels().apply(id);
+    }
+
+    /**
+     * Every breakpoint's place by id, made once per FX pulse (and again after a breakpoint changed): each waiting
+     * breakpoint's glyph asks for its trigger's label as the gutter paints, and each ask listed every breakpoint of
+     * every tab and closed file anew (FX thread).
+     */
+    private @Nullable Function<String, @Nullable String> labels;
+
+    private Function<String, @Nullable String> labels() {
+        Function<String, @Nullable String> known = labels;
+        if (known == null) {
+            known = labels(entries());
+            labels = known;
+            javafx.application.Platform.runLater(this::invalidate); // good for this pulse's paints only
+        }
+        return known;
+    }
+
+    /** A breakpoint changed: the next label is looked up afresh. */
+    void invalidate() {
+        labels = null;
     }
 
     /** The ids of every breakpoint of the window's files. */

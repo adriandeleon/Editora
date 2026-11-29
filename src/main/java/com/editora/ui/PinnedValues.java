@@ -66,11 +66,37 @@ final class PinnedValues {
             persist(buffer);
         }
         pins.setOnChanged(() -> {
+            if (pins.isEditDriven()) {
+                // Lines shifted by typing: saved (a copy of every breakpoint and pin) and evaluated again (up to
+                // 40 evaluate requests) once typing pauses, not at every keystroke that moves a line.
+                settle(buffer);
+                return;
+            }
             persist(buffer);
             if (frameId >= 0) {
                 refresh(frameId); // a pin added or removed while paused shows at once
             }
         });
+    }
+
+    /** How long typing has to pause before shifted pins are saved and evaluated again. */
+    static final javafx.util.Duration SETTLE = javafx.util.Duration.millis(300);
+
+    private final java.util.Map<EditorBuffer, javafx.animation.PauseTransition> settling =
+            new java.util.WeakHashMap<>();
+
+    private void settle(EditorBuffer buffer) {
+        javafx.animation.PauseTransition wait = settling.computeIfAbsent(buffer, b -> {
+            javafx.animation.PauseTransition t = new javafx.animation.PauseTransition(SETTLE);
+            t.setOnFinished(e -> {
+                persist(b);
+                if (frameId >= 0) {
+                    refresh(frameId);
+                }
+            });
+            return t;
+        });
+        wait.playFromStart();
     }
 
     private void persist(EditorBuffer buffer) {

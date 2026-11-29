@@ -198,6 +198,11 @@ public final class InlineValueScope {
         if (CONTROL.contains(first)) {
             return false;
         }
+        if (DECLARES.contains(first) && !"async".equals(first)) {
+            // def work(n) (Ruby), def f(x) do (Elixir), function f(x) (Lua), def f(x: Int) = (Scala): a function's
+            // header ends in neither { nor :, and without this every method was top-level code.
+            return true;
+        }
         char last = code.charAt(code.length() - 1);
         if (last == '{' || last == ':') {
             return true; // a function, method, class or lambda body starts here

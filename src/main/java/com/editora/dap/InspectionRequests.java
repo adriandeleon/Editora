@@ -129,10 +129,11 @@ final class InspectionRequests {
             cb.accept(List.of());
             return;
         }
+        int stops = dap.stopCount;
         c.stackPage(threadId, true, 0, DapClient.FIRST_FRAMES).whenComplete((page, e) -> {
             List<DapModels.StackFrameInfo> frames = page == null ? null : page.frames();
             dap.fxAfterLooks(frames, () -> {
-                if (dap.client == c) {
+                if (current(c, stops)) {
                     dap.shownStack = page == null ? DapModels.StackPage.EMPTY : page;
                     cb.accept(dap.javaLaunch.originalFrames(frames));
                 }
@@ -169,15 +170,25 @@ final class InspectionRequests {
                 });
     }
 
+    /**
+     * Whether a reply to a request made at stop {@code stops} of {@code c} is still the one shown: neither the session
+     * nor the stop changed. A Locals reply waits up to the value budget ({@link LazyValues}) for its toString calls, so
+     * while stepping it could land after the next stop's and paint the earlier stop's values over it (FX thread).
+     */
+    private boolean current(DapClient c, int stops) {
+        return dap.client == c && dap.stopCount == stops;
+    }
+
     void scopes(int frameId, Consumer<List<DapModels.ScopeInfo>> cb) {
         DapClient c = dap.client;
         if (c == null) {
             cb.accept(List.of());
             return;
         }
+        int stops = dap.stopCount;
         c.scopes(frameId)
                 .whenComplete((scopes, e) -> dap.fx(() -> {
-                    if (dap.client == c) {
+                    if (current(c, stops)) {
                         cb.accept(scopes == null ? List.of() : scopes);
                     }
                 }));
@@ -190,13 +201,14 @@ final class InspectionRequests {
             cb.accept(List.of());
             return;
         }
+        int stops = dap.stopCount;
         // One request per stop however many views ask (the tree and the inline values both read Locals: B207).
         dap.lazyValues
                 .reply(ref + "/" + filter + "/" + start + "/" + count, () -> c.variables(ref, filter, start, count))
                 .thenCompose(vars -> dap.lazyValues.resolveAll(vars, child -> c.variables(child, null, 0, 0)))
                 .thenCompose(vars -> repairStrings(c, vars))
                 .whenComplete((vars, e) -> dap.fx(() -> {
-                    if (dap.client == c) {
+                    if (current(c, stops)) {
                         cb.accept(vars == null ? List.of() : vars);
                     }
                 }));
@@ -357,6 +369,16 @@ final class InspectionRequests {
         DapClient c = dap.client;
         if (c == null) {
             return; // no session: nothing was set
+        }
+        if (!c.supportsSetVariable()) {
+            // Not offered by this adapter (the spec sends setVariable only when supportsSetVariable says so): the
+            // assignment is evaluated where there is a frame to evaluate it in, else it is said.
+            if (assignTo != null && frameId >= 0) {
+                assign(c, name, SetValueText.assignment(assignTo, value), frameId, cb);
+            } else {
+                dap.listener.onError(tr("debug.setValue.notOffered", name));
+            }
+            return;
         }
         c.setVariable(ref, name, value)
                 .whenComplete((r, e) -> dap.fx(() -> {

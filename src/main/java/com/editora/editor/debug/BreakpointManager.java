@@ -564,6 +564,37 @@ public final class BreakpointManager implements LineMarks.Carrier {
                 .values());
     }
 
+    /** An edit made a breakpoint with an id (a trigger) go or come back since {@link #takeIdsChangedByEdit}. */
+    private boolean idsChangedByEdit;
+
+    /**
+     * Whether an edit dropped or revived a breakpoint others can wait for (one with an id) since this was last asked;
+     * asking clears it. {@link #anyWithId} is read after the edit: when the last trigger's line was deleted it said no,
+     * and the breakpoints waiting for it were never told it was gone.
+     */
+    public boolean takeIdsChangedByEdit() {
+        boolean changed = idsChangedByEdit;
+        idsChangedByEdit = false;
+        return changed;
+    }
+
+    private static boolean idsDiffer(
+            NavigableMap<Integer, Breakpoint> before, NavigableMap<Integer, Breakpoint> after) {
+        Set<String> was = new HashSet<>();
+        before.values().forEach(bp -> {
+            if (!bp.id().isEmpty()) {
+                was.add(bp.id());
+            }
+        });
+        Set<String> now = new HashSet<>();
+        after.values().forEach(bp -> {
+            if (!bp.id().isEmpty()) {
+                now.add(bp.id());
+            }
+        });
+        return !was.equals(now);
+    }
+
     /**
      * Whether any breakpoint has an {@link Breakpoint#id()} — only one another waits for is given one — without
      * copying them (as {@link #snapshot()} does). While narrowed, those outside the region are not looked at: true.
@@ -745,6 +776,9 @@ public final class BreakpointManager implements LineMarks.Carrier {
         NavigableMap<Integer, Breakpoint> revived = revive(result.marks(), changes, undoing);
         if (revived != null) {
             result = new LineMarkTracker.Result<>(revived, true, result.retexted());
+        }
+        if (result.moved() && idsDiffer(byLine, result.marks())) {
+            idsChangedByEdit = true; // a trigger came or went by this edit: those waiting for it are told
         }
         if (result.moved()) {
             // Both the vacated and the new lines need their gutter markers repainted: the document edit
