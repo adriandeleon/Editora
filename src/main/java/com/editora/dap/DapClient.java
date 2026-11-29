@@ -1161,7 +1161,31 @@ public final class DapClient implements IDebugProtocolClient {
     @Override
     public void stopped(StoppedEventArguments args) {
         Integer tid = args.getThreadId();
-        int threadId = tid == null ? 0 : tid;
+        if (tid == null) {
+            // threadId is optional: a stop that names none is of the thread that stopped last, else of the first the
+            // adapter lists. As thread 0 its stack failed and Continue and the steps named a thread there is not.
+            int last = lastStoppedThread;
+            if (last > 0) {
+                stoppedOn(last, args);
+            } else {
+                threads()
+                        .handle((list, e) -> list == null || list.isEmpty()
+                                ? 0
+                                : list.getFirst().id())
+                        .thenAccept(first -> stoppedOn(first, args));
+            }
+            return;
+        }
+        stoppedOn(tid, args);
+    }
+
+    /** The thread the last stop that named one was of (0: none yet). */
+    private volatile int lastStoppedThread;
+
+    private void stoppedOn(int threadId, StoppedEventArguments args) {
+        if (threadId > 0) {
+            lastStoppedThread = threadId;
+        }
         // Kept for exceptionInfo(): the only description of an exception stop some adapters ever give.
         String text = args.getText() != null && !args.getText().isBlank() ? args.getText() : args.getDescription();
         if (text == null || text.isBlank()) {
@@ -1618,6 +1642,9 @@ public final class DapClient implements IDebugProtocolClient {
             child.memberBreakpoints = memberBreakpoints;
             child.terminateOnDisconnect = terminateOnDisconnect; // js-debug's program runs in the child sessions
             children.add(child);
+            if (mainChild == null) {
+                mainChild = child; // the first the adapter asked for: the program's, however many come and go
+            }
         }
         if (disposed) { // the session ended while this was queued
             children.remove(child);
@@ -1673,7 +1700,9 @@ public final class DapClient implements IDebugProtocolClient {
             public void onStopped(int threadId, String reason, boolean allThreadsStopped) {
                 focus = child; // inspection and stepping now address the session that stopped
                 threadOwners.put(threadId, child);
-                host.onStopped(threadId, reason, allThreadsStopped);
+                // A child's "all threads" are its own: beside other live children, the program's are not all stopped
+                // (the Threads view showed the others' running threads as paused).
+                host.onStopped(threadId, reason, allThreadsStopped && isOnlyChild(child));
             }
 
             @Override
@@ -1774,8 +1803,15 @@ public final class DapClient implements IDebugProtocolClient {
 
     /** Whether {@code child} debugs the program the session launched: the first child the adapter asked for. */
     private boolean isMainChild(DapClient child) {
-        return children.isEmpty() || children.get(0) == child;
+        DapClient main = mainChild;
+        return main == null || main == child;
     }
+
+    /**
+     * The first child session the adapter asked for, kept after it ends: before, the first child still listed was
+     * taken, so once the program's own child had ended a worker's exit code was reported as the program's.
+     */
+    private volatile @Nullable DapClient mainChild;
 
     /**
      * A child session ended. The others keep running; when it was the last one the debuggee is gone, so the
@@ -2294,7 +2330,22 @@ public final class DapClient implements IDebugProtocolClient {
 
     /** As {@link #sourcePath(Source)}, for an adapter that names files by {@code paths}. */
     static @Nullable Path sourcePath(Source source, DapPaths paths) {
-        return source == null || source.getPath() == null ? null : paths.fromAdapter(source.getPath());
+        String raw = source == null ? null : source.getPath();
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        if (raw.startsWith("file:")) {
+            // A file URI some adapters send where a path belongs: its path, decoded (C:/a%20b.c on Windows).
+            try {
+                return Path.of(java.net.URI.create(raw));
+            } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException e) {
+                return null;
+            }
+        }
+        Path p = paths.fromAdapter(raw);
+        // A pseudo-path (<node_internals>/events.js, jdt://…, eval-1.js) is no file of this machine: as a relative
+        // path it was looked up against Editora's own working folder.
+        return p == null || (paths == DapPaths.LOCAL && !p.isAbsolute()) ? null : p;
     }
 
     public CompletableFuture<List<DapModels.ScopeInfo>> scopes(int frameId) {
@@ -2430,6 +2481,12 @@ public final class DapClient implements IDebugProtocolClient {
                                 r.getType(),
                                 count(r.getNamedVariables()),
                                 count(r.getIndexedVariables())));
+    }
+
+    /** Whether the adapter sets a variable ({@code setVariable}): asked before Set Value is sent. */
+    public boolean supportsSetVariable() {
+        Capabilities caps = target().capabilities;
+        return caps != null && Boolean.TRUE.equals(caps.getSupportsSetVariable());
     }
 
     /** Whether the adapter assigns to an expression ({@code setExpression}: a watch's Set Value). */
@@ -3237,6 +3294,20 @@ public final class DapClient implements IDebugProtocolClient {
         if (c != null && c.getSupportsStepBack() != null) {
             stepBackAnnounced = c.getSupportsStepBack();
         }
+        if (c != null) {
+            // The spec lets an adapter change any capability later (its exception filters, setExpression, …):
+            // each one it names now replaces what initialize said; the rest stay.
+            Capabilities before = capabilities;
+            capabilities = before == null ? c : mergedCapabilities(before, c);
+        }
+    }
+
+    /** {@code before} with every capability {@code later} names laid over it. Pure. */
+    static Capabilities mergedCapabilities(Capabilities before, Capabilities later) {
+        com.google.gson.Gson gson = new com.google.gson.Gson();
+        com.google.gson.JsonObject merged = gson.toJsonTree(before).getAsJsonObject();
+        gson.toJsonTree(later).getAsJsonObject().entrySet().forEach(e -> merged.add(e.getKey(), e.getValue()));
+        return gson.fromJson(merged, Capabilities.class);
     }
 
     /**

@@ -259,6 +259,9 @@ final class SessionEvents {
                     return;
                 }
                 dap.stopCount++;
+                if (event) {
+                    dap.threadNames.clear(); // a thread may have been renamed since (a pool's worker): asked again
+                }
                 dap.stepInFlight = false;
                 dap.currentThreadId = threadId;
                 dap.lazyValues.newStop("pause".equals(dap.stoppedThreads.get(threadId))); // B202

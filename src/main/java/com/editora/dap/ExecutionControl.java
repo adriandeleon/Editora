@@ -38,14 +38,24 @@ final class ExecutionControl {
         int threadId = dap.currentThreadId;
         dap.stepInFlight = false;
         dap.tempTripResumed = dap.tempBreakpointFile != null; // a Run to Cursor trip goes on from here
-        dap.stoppedThreads.remove(threadId);
+        String stoppedFor = dap.stoppedThreads.remove(threadId);
+        boolean wasAllSuspended = dap.allSuspended;
         boolean wholeProgram = dap.allSuspended && dap.javaDebugSession();
         dap.allSuspended = false;
         dap.resumedSinceSuspendAll.clear();
         (wholeProgram ? c.resumeAll(threadId) : c.resume(threadId))
                 .whenComplete((all, e) -> dap.fx(() -> {
-                    if (e == null && dap.isCurrent(epoch, c)) {
+                    if (!dap.isCurrent(epoch, c)) {
+                        return;
+                    }
+                    if (e == null) {
                         afterThreadResumed(epoch, c, all == null || all);
+                    } else if (dap.state == DapManager.State.RUNNING) {
+                        // Refused (the adapter thinks the thread is not stopped, or it timed out): the program is
+                        // still where it stopped, which is shown again instead of a Running it is not.
+                        dap.listener.onError(DapManager.msg(e));
+                        dap.sessionEvents.onStopped(
+                                epoch, threadId, stoppedFor == null ? "" : stoppedFor, wasAllSuspended);
                     }
                 }));
         dap.setState(DapManager.State.RUNNING);

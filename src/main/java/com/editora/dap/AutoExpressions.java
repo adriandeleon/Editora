@@ -195,6 +195,12 @@ public final class AutoExpressions {
                 }
                 String first = firstPart(chain);
                 boolean member = !first.equals(chain);
+                if (member && callsWithoutParens(language)) {
+                    // user.save, queue.pop, it.next: a call in Ruby, Scala and Groovy, run at every stop once Autos is
+                    // open. Only the receiver's own name is shown there.
+                    chain = first;
+                    member = false;
+                }
                 if (KEYWORDS.contains(first) && !(member && (first.equals("self") || first.equals("this")))) {
                     continue; // a keyword; but self.count and this.total are values
                 }
@@ -205,6 +211,13 @@ public final class AutoExpressions {
             }
         }
         return List.copyOf(out);
+    }
+
+    /** Languages where {@code a.b} may call a method {@code b} with no parentheses. */
+    private static final Set<String> PARENLESS_CALLS = Set.of("ruby", "scala", "groovy", "crystal", "elixir");
+
+    static boolean callsWithoutParens(@Nullable String language) {
+        return language != null && PARENLESS_CALLS.contains(language.toLowerCase(java.util.Locale.ROOT));
     }
 
     /** {@code chain} without its last link ({@code a.b.c} → {@code a.b}), or null for a lone name. */

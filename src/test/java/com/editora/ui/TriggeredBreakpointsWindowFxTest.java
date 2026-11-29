@@ -229,6 +229,51 @@ class TriggeredBreakpointsWindowFxTest {
         FxTestSupport.runOnFx(() -> b.toggleBreakpoint(3));
     }
 
+    /**
+     * The last trigger's line deleted (an edit, not a toggle) in one file: the breakpoint of another file that waited
+     * for it waits for none and is sent. The edit left no breakpoint with an id in the trigger's file, so it was
+     * never looked at and the other file's breakpoint waited for good.
+     */
+    @Test
+    void deletingTheLastTriggersLineSendsTheBreakpointThatWaitedForIt() throws Exception {
+        Path cut = Files.writeString(script.resolveSibling("cut.rb"), "a = 1\nb = 2\nc = 3\n");
+        EditorBuffer gate = openScript();
+        FxTestSupport.runOnFx(() -> fx.controller.fileWorkflows.openPath(cut));
+        await(
+                "cut.rb in front",
+                () -> call(() -> fx.controller.activeBuffer() != null
+                        && cut.equals(fx.controller.activeBuffer().getPath())));
+        EditorBuffer c = FxTestSupport.callOnFx(fx.controller::activeBuffer);
+        FxTestSupport.runOnFx(() -> c.toggleBreakpoint(0)); // the trigger: "a = 1"
+        BreakpointsPicker.Entry trigger = call(() ->
+                BreakpointsPicker.lineEntries(FxTestSupport.field(debug, "host"), FxTestSupport.field(debug, "ops"))
+                        .stream()
+                        .filter(e -> e.line() == 0 && cut.equals(e.file()))
+                        .findFirst()
+                        .orElseThrow());
+        FxTestSupport.runOnFx(() -> {
+            gate.toggleBreakpoint(3); // "y = x", in gate.rb, waits for cut.rb's
+            debug.caretBreakpoints.linkTriggered(gate, 3, trigger);
+        });
+        FakeDebugAdapter.Session session = start();
+        await("only the trigger is sent", () -> List.of(1).equals(sentLines(session, cut)));
+        List<Integer> before = sentLines(session);
+        assertTrue(before == null || before.isEmpty(), "gate.rb's waits: " + before);
+
+        FxTestSupport.runOnFx(() -> c.getFocusedArea().deleteText(0, "a = 1\n".length()));
+        await("the waiting one sent once its trigger is gone", () -> List.of(4).equals(sentLines(session)));
+
+        FxTestSupport.runOnFx(manager::stop);
+        await("ended", () -> !call(manager::isActive));
+        FxTestSupport.runOnFx(() -> {
+            gate.toggleBreakpoint(3);
+            c.getFocusedArea().undo(); // the line back, and its breakpoint with it
+            if (c.getBreakpointManager().get(0) != null) {
+                c.toggleBreakpoint(0);
+            }
+        });
+    }
+
     private EditorBuffer openScript() throws Exception {
         FxTestSupport.runOnFx(() -> fx.controller.fileWorkflows.openPath(script));
         await(
