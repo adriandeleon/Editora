@@ -256,7 +256,7 @@ public class KeyDispatcher {
             event.consume();
             return;
         }
-        if (layer != null && macro != MacroCapture.REPLAYING && pendingSelfInsert == 0 && layer.typed(event)) {
+        if (layer != null && pendingSelfInsert == 0 && layer.typed(event)) { // a replay returned above
             event.consume();
             if (macro == MacroCapture.RECORDING && isRecordableText(event.getCharacter())) {
                 macroCapture().text(event.getCharacter(), event.getTarget()); // replayed, Vim reads it again
