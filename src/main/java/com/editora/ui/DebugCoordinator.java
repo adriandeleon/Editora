@@ -2694,6 +2694,12 @@ final class DebugCoordinator {
             }
 
             @Override
+            public void onOutput(String text, String category, DapModels.@Nullable OutputDetail detail) {
+                panel().appendOutput(text, category, detail);
+                followUps.output(text, category);
+            }
+
+            @Override
             public void onProgramInput(boolean available) {
                 panel().setProgramInput(available);
             }
@@ -3022,6 +3028,14 @@ final class DebugCoordinator {
             @Override
             public void evaluate(String expr, int frameId, Consumer<ConsoleEvaluation> cb) {
                 dap().evaluate(expr, frameId, "repl", cb);
+            }
+
+            @Override
+            public void consoleVariables(
+                    DapModels.@Nullable VariablesSource source,
+                    int ref,
+                    Consumer<@Nullable List<DapModels.VariableInfo>> cb) {
+                dap().consoleVariables(source, ref, cb);
             }
 
             @Override

@@ -403,6 +403,40 @@ class DebugUiFlowFxTest {
     }
 
     /**
+     * An output event's value, group and source line reach the console: the value opens with the fields the
+     * session that sent it answers, the group indents what it holds, and the line is a link after the text.
+     */
+    @Test
+    void structuredOutputOpensInTheConsole() throws Exception {
+        Path util = file("util.py", UTIL);
+        open(util);
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
+            FakeDebugAdapter.Session session = connect(adapter, util);
+            session.variables.put(
+                    50,
+                    List.of(
+                            FakeDebugAdapter.Session.variable("a", "1", 0),
+                            FakeDebugAdapter.Session.variable("b", "[2]", 51)));
+            session.output("Batch\n", "stdout", 0, org.eclipse.lsp4j.debug.OutputEventArgumentsGroup.START, util, 2);
+            session.output("obj {a: 1, b: [2]}\n", "stdout", 50, null, util, 3);
+            session.output("", "stdout", 0, org.eclipse.lsp4j.debug.OutputEventArgumentsGroup.END, null, 0);
+            session.output("done\n", "stdout");
+            session.awaitDelivered();
+            await("the structure shown", () -> console().contains("done"));
+            assertTrue(console().contains("▾ Batch  util.py:2\n  ▸ obj {a: 1, b: [2]}  util.py:3\ndone"), console());
+
+            FxTestSupport.runOnFx(() -> {
+                DebugConsoleTree tree = FxTestSupport.field(panel, "consoleTree");
+                CodeArea area = FxTestSupport.field(panel, "console");
+                int line = List.of(area.getText().split("\n")).indexOf("  ▸ obj {a: 1, b: [2]}  util.py:3");
+                assertTrue(tree.activateLine(line));
+            });
+            await("its fields from the session", () -> console().contains("      a: 1\n    ▸ b: [2]"));
+            assertEquals(50, session.variableRequests.getLast().getVariablesReference());
+        }
+    }
+
+    /**
      * The adapter's {@code invalidated} event: the variables shown are asked for again and their new value shown; its
      * progress events are said on the status line while they last. Both are declared at {@code initialize}.
      */

@@ -17,7 +17,9 @@ class DapOutputPumpTest {
 
     private final List<String> delivered = new ArrayList<>();
     private final DapOutputPump pump = new DapOutputPump(
-            fxQueue::add, (epoch, text, category) -> delivered.add(epoch + "|" + category + "|" + text));
+            fxQueue::add,
+            (epoch, text, category, detail) ->
+                    delivered.add(epoch + "|" + category + "|" + text + (detail == null ? "" : "|detail")));
 
     private void pulse() {
         Runnable next = fxQueue.poll();
@@ -135,5 +137,21 @@ class DapOutputPumpTest {
         pump.offer(1, "", "stdout");
         pump.offer(1, null, "stdout");
         assertTrue(fxQueue.isEmpty());
+    }
+
+    /** A value, group or source line belongs to its own event: joined to its neighbours, it would be lost. */
+    @Test
+    void anEventWithDetailIsDeliveredOnItsOwn() {
+        DapModels.OutputDetail value = new DapModels.OutputDetail(7, null, null, 0, ref -> null);
+        DapModels.OutputDetail end = new DapModels.OutputDetail(0, DapModels.OutputGroup.END, null, 0, null);
+        pump.offer(1, "a\n", "stdout");
+        pump.offer(1, "obj\n", "stdout", value);
+        pump.offer(1, "b\n", "stdout");
+        pump.offer(1, "", "stdout", end);
+        pump.offer(1, "", "stdout", value); // no text and no group: nothing to show
+
+        pulse();
+
+        assertEquals(List.of("1|stdout|a\n", "1|stdout|obj\n|detail", "1|stdout|b\n", "1|stdout||detail"), delivered);
     }
 }
