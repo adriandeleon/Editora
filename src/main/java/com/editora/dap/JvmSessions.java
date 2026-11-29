@@ -91,6 +91,9 @@ final class JvmSessions {
                     attach.put("cwd", root.toString());
                 }
                 if (file != null) {
+                    addSourceSets(attach, file); // a frame in any of the build's files finds it
+                }
+                if (file != null) {
                     attach.put("sourceFiles", List.of(file.toString()));
                 }
                 int adapterPort = JvmDebugServer.start(new JvmDebugAdapter());
@@ -130,16 +133,133 @@ final class JvmSessions {
 
     /** The folder an attached program's sources are looked up under: the file's build root, else its folder. */
     private static @Nullable Path jvmSourceRoot(Path file) {
+        Path root = buildRoot(file);
+        return root != null ? root : file.toAbsolutePath().getParent();
+    }
+
+    private static final List<String> BUILD_MARKERS = List.of(
+            "settings.gradle.kts",
+            "settings.gradle",
+            "build.gradle.kts",
+            "build.gradle",
+            "pom.xml",
+            "build.sbt",
+            "deps.edn",
+            "project.clj");
+
+    /** The nearest folder above {@code file} with a build file (Gradle, Maven, sbt, Clojure), or null. */
+    static @Nullable Path buildRoot(Path file) {
         Path dir = file.toAbsolutePath().getParent();
         for (Path p = dir; p != null; p = p.getParent()) {
-            for (String marker :
-                    List.of("settings.gradle.kts", "settings.gradle", "build.gradle.kts", "build.gradle", "pom.xml")) {
+            for (String marker : BUILD_MARKERS) {
                 if (Files.isRegularFile(p.resolve(marker))) {
                     return p;
                 }
             }
         }
-        return dir;
+        return null;
+    }
+
+    /** Language folders of a source set ({@code src/main/kotlin}) whose files a class's source path is under. */
+    private static final java.util.Set<String> SOURCE_SET_LANGUAGES =
+            java.util.Set.of("java", "kotlin", "groovy", "scala", "clojure", "resources");
+
+    /** Folders never walked for source sets: build output, tools' own, dependencies. */
+    private static final java.util.Set<String> NOT_SOURCES = java.util.Set.of(
+            "build",
+            "target",
+            "out",
+            "bin",
+            "node_modules",
+            ".git",
+            ".gradle",
+            ".idea",
+            ".bsp",
+            ".metals",
+            ".bloop",
+            ".cpcache",
+            ".shadow-cljs",
+            ".editora");
+
+    /** At most this many folders are looked at, and this many roots kept: a huge tree costs a bounded walk. */
+    static final int MAX_WALKED = 5_000;
+
+    static final int MAX_ROOTS = 64;
+
+    /**
+     * The source folders of the build at {@code root}, each module's: {@code src/<set>/<language>} (Gradle and
+     * Maven: {@code src/main/kotlin}, {@code src/test/groovy}) and a bare {@code src} (Clojure, a plain layout).
+     * JDI names a class's source by its package path ({@code com/acme/Util.kt}), which is found only under such a
+     * folder; without them an attach, or a Kotlin program in a multi-file build, showed no source for any file
+     * but the launched one and those with breakpoints, and an uncaught exception that passed only through such
+     * files was the runtime's, no stop. Empty for no root.
+     */
+    static List<String> sourceSetRoots(@Nullable Path root) {
+        if (root == null || !Files.isDirectory(root)) {
+            return List.of();
+        }
+        List<String> out = new java.util.ArrayList<>();
+        int[] walked = {0};
+        try {
+            Files.walkFileTree(
+                    root,
+                    java.util.EnumSet.noneOf(java.nio.file.FileVisitOption.class),
+                    6,
+                    new java.nio.file.SimpleFileVisitor<>() {
+                        @Override
+                        public java.nio.file.FileVisitResult preVisitDirectory(
+                                Path dir, java.nio.file.attribute.BasicFileAttributes attrs) {
+                            if (++walked[0] > MAX_WALKED || out.size() >= MAX_ROOTS) {
+                                return java.nio.file.FileVisitResult.TERMINATE;
+                            }
+                            Path name = dir.getFileName();
+                            if (!dir.equals(root) && name != null && NOT_SOURCES.contains(name.toString())) {
+                                return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+                            }
+                            Path parent = dir.getParent();
+                            Path grand = parent == null ? null : parent.getParent();
+                            if (name != null && "src".equals(name.toString())) {
+                                out.add(dir.toString()); // Clojure's src/, and src/<package> layouts
+                                return java.nio.file.FileVisitResult.CONTINUE;
+                            }
+                            if (name != null
+                                    && grand != null
+                                    && grand.getFileName() != null
+                                    && "src".equals(grand.getFileName().toString())
+                                    && SOURCE_SET_LANGUAGES.contains(name.toString())) {
+                                out.add(dir.toString());
+                                return java.nio.file.FileVisitResult.SKIP_SUBTREE; // packages below: no more roots
+                            }
+                            return java.nio.file.FileVisitResult.CONTINUE;
+                        }
+
+                        @Override
+                        public java.nio.file.FileVisitResult visitFileFailed(Path file, IOException e) {
+                            return java.nio.file.FileVisitResult.CONTINUE; // an unreadable folder: skipped
+                        }
+                    });
+        } catch (IOException e) {
+            // what was found so far is still right
+        }
+        return List.copyOf(out);
+    }
+
+    /** {@code launch}'s source roots with the build's source sets of {@code file} after them. */
+    static void addSourceSets(Map<String, Object> launch, Path file) {
+        List<String> sets = sourceSetRoots(buildRoot(file));
+        if (sets.isEmpty()) {
+            return;
+        }
+        List<String> roots = new java.util.ArrayList<>();
+        if (launch.get("sourceRoots") instanceof List<?> given) {
+            given.forEach(r -> roots.add(String.valueOf(r)));
+        }
+        for (String set : sets) {
+            if (!roots.contains(set)) {
+                roots.add(set);
+            }
+        }
+        launch.put("sourceRoots", List.copyOf(roots));
     }
 
     /**
@@ -233,6 +353,7 @@ final class JvmSessions {
         launch.put("env", programEnv);
         launch.put("language", language);
         launch.put("sourceFiles", List.of(file.toString())); // its frames find it whatever folder it sits in
+        addSourceSets(launch, file); // and the build's other files theirs
         dap.sessionEvents.onOutput(epoch, RunService.commandLine(argv) + "\n", DapManager.COMMAND_CATEGORY);
         int port = JvmDebugServer.start(new JvmDebugAdapter());
         DapClient c = new DapClient(dap.sessionHost(epoch));

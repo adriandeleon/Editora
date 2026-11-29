@@ -322,18 +322,18 @@ class JvmDebugAdapterMoreTest {
             StackFrame main = stack.get(2);
             assertEquals("'count' is not a variable here", refusal(s.server(), main.getId(), "count"));
 
-            // A pause for a thread the adapter does not know stops the main thread; it needs its own continue.
+            // A step on a thread that does not exist is refused.
+            NextArguments next = new NextArguments();
+            next.setThreadId(999_999);
+            assertThrows(ExecutionException.class, () -> s.server().next(next).get(WAIT, TimeUnit.SECONDS));
+            // A pause for a thread the adapter does not know stops the main thread. One Continue then runs the
+            // program on: the pause's suspension and the exception's stop are both undone.
             PauseArguments pause = new PauseArguments();
             pause.setThreadId(999_999);
             s.server().pause(pause).get(WAIT, TimeUnit.SECONDS);
             StoppedEventArguments paused = nextStop(s);
             assertEquals("pause", paused.getReason());
             resume(s.server(), paused.getThreadId());
-            // A step on a thread that does not exist is refused.
-            NextArguments next = new NextArguments();
-            next.setThreadId(999_999);
-            assertThrows(ExecutionException.class, () -> s.server().next(next).get(WAIT, TimeUnit.SECONDS));
-            resume(s.server(), thrown.getThreadId());
 
             // 2. The RuntimeException that wraps it is the same failure on its way out: no stop. The breakpoint is.
             StoppedEventArguments hit = nextStop(s);

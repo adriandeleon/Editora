@@ -226,6 +226,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Kotlin, Groovy, Clojure and Scala CLI debugging: Continue, steps and attach behave.** A Pause while stopped no
+  longer leaves the program frozen after Continue; a step that a breakpoint or an exception cuts short is over, so
+  the next Continue runs to the next breakpoint instead of stopping a line on; a step onto a breakpoint's line is
+  one stop; closing the window during an attach leaves the attached JVM running instead of exiting it; frames in a
+  Gradle or Maven build's other files (`src/main/kotlin`, `src/test/groovy`, …) show their source, and an uncaught
+  exception that passes only through them stops; the runtime's own exceptions are looked at without stopping the
+  whole program, which made scripts start slowly under the debugger.
 - **A cancelled MCP subscription stays quiet through the `editora mcp` relay.** After an agent cancelled a
   subscription, an event the editor had already sent could still reach it; on Windows a closed stream still hands
   over what it has buffered. Found by the Windows test lane, along with three tests that assumed Unix paths.
