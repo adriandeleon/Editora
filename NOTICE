@@ -77,7 +77,8 @@ elixir-editors/elixir-tmbundle (Syntaxes/Elixir.tmLanguage, commit 43c8cd9),
 under the Apache License, Version 2.0; it is vendored unmodified. The EEx
 grammars (eex.tmLanguage.json, html-eex.tmLanguage.json) are that bundle's
 Syntaxes/EEx.tmLanguage and "HTML (EEx).tmLanguage" (commit 2b5739d),
-converted from property lists to JSON and otherwise unmodified; the Elixir
+converted from property lists to JSON; the only change is one rule added to
+the first, for Elixir 1.14's multi-line <%!-- ... --%> comments. The Elixir
 grammar's ~L and ~H sigils include the first.
 
     https://github.com/elixir-editors/elixir-tmbundle

@@ -227,7 +227,36 @@ public enum SpellMode {
                 default -> {}
             }
         }
+        skipMultiLineTags(text, "<%", "%>", skip, lines, starts);
+        skipMultiLineTags(text, "{{", "}}", skip, lines, starts);
+        skipMultiLineTags(text, "{%", "%}", skip, lines, starts);
         return new Skips(lines, skip, read);
+    }
+
+    /** A template tag longer than this is not looked for across lines (an opener nothing closes nearby). */
+    private static final int MAX_TAG = 20_000;
+
+    /**
+     * Skips each template tag from {@code open} to {@code close} that spans lines ({@code <%= render(\n conn, itm)
+     * %>}, ERB's and EEx's alike): its continuation lines were read as prose, so every name in them was a misspelling.
+     * {@link #HTML_NOT_PROSE} covers a tag on one line. A comment tag ({@code <%#}) stays prose. Linear in the text.
+     */
+    private static void skipMultiLineTags(
+            String text, String open, String close, Map<Integer, int[]> skip, BitSet lines, int[] starts) {
+        int at = text.indexOf(open);
+        while (at >= 0) {
+            int from = at + open.length();
+            int end = text.indexOf(close, from);
+            if (end < 0) {
+                return;
+            }
+            boolean comment = "<%".equals(open) && from < text.length() && text.charAt(from) == '#';
+            int to = end + close.length();
+            if (!comment && end - at <= MAX_TAG && text.lastIndexOf('\n', end) > at) {
+                addColumns(skip, lines, starts, text.length(), at, to);
+            }
+            at = text.indexOf(open, to);
+        }
     }
 
     /** Line {@code i}'s start offset, for every line of {@code text}. */

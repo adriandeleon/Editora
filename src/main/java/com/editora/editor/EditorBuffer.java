@@ -3512,6 +3512,11 @@ public class EditorBuffer implements TabContent {
         return lsp.canPlaceLspEdits(edits);
     }
 
+    /** How many of {@code edits} {@link #applyLspEdits} would skip (they overlap, or start past the document). */
+    public int unplaceableLspEdits(List<LspTextEdit> edits) {
+        return lsp.unplaceableLspEdits(edits);
+    }
+
     static void toggleStyleClass(Node node, String styleClass, boolean on) {
         if (on) {
             if (!node.getStyleClass().contains(styleClass)) {

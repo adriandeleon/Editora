@@ -1583,6 +1583,30 @@ class LspCoordinatorCommandsFxTest {
         assertEquals("class A {\n  void go() {}\n}\n", FxTestSupport.callOnFx(b::getContent));
     }
 
+    /**
+     * An insert at a replace's start is applied with it, whatever their order in the array; edits that do overlap are
+     * skipped and the status says so, rather than "formatted" over a half-formatted file (core editor review
+     * 2026-11-29, finding 16).
+     */
+    @Test
+    void formatAppliesAnInsertAtAReplacesStartAndSaysWhatItSkipped() throws Exception {
+        EditorBuffer b = fx.open("A.java", SOURCE);
+        fx.server().formattingResponse = List.of(
+                new TextEdit(new Range(new Position(1, 0), new Position(1, 4)), "  "),
+                new TextEdit(new Range(new Position(1, 0), new Position(1, 0)), "// x\n"));
+        fx.run(() -> fx.coordinator.formatDocument());
+        assertEquals("class A {\n// x\n  void go() {}\n}\n", FxTestSupport.callOnFx(b::getContent));
+        assertEquals(tr("status.lsp.formatted"), fx.host.lastStatus());
+
+        EditorBuffer c = fx.open("B.java", SOURCE);
+        fx.server().formattingResponse = List.of(
+                new TextEdit(new Range(new Position(1, 0), new Position(1, 4)), "  "),
+                new TextEdit(new Range(new Position(1, 2), new Position(1, 6)), "x"));
+        fx.run(() -> fx.coordinator.formatDocument());
+        assertEquals(tr("status.lsp.formattedSkipped", 1), fx.host.lastStatus());
+        assertEquals("class A {\n  void go() {}\n}\n", FxTestSupport.callOnFx(c::getContent), "the first one applied");
+    }
+
     // --- references that fail ------------------------------------------------------
 
     @Test

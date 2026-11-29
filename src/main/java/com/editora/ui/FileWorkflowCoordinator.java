@@ -3029,7 +3029,8 @@ final class FileWorkflowCoordinator {
             return new SavePayload(
                     content, new SaveEncoding.Plan(mixedSource.bytes(), null, null), SaveNotes.keptBytes(mixedSource));
         }
-        EditorConfigProperties p = in.scope().saveRules(rules); // the project's trim/final newline under .editorconfig
+        // the project's trim/final newline under .editorconfig
+        EditorConfigProperties p = in.scope().saveRules(rules, in.language());
         String text = EditorConfigTransform.transform(content, p);
         if (LineEndings.labelOf(p.endOfLine()) == null) {
             // No end_of_line rule: write the file's own line ending back. The document only ever holds '\n',

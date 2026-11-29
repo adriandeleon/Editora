@@ -157,11 +157,17 @@ final class SubstituteConfirm {
     /** Replaces the match asked about; the next search starts after what replaced it. */
     private void replace(VimHost host) {
         VimBuffer b = host.buffer();
+        if (!host.editable() || matchLine < 0 || matchLine >= b.lineCount()) {
+            return; // read-only now, or the line is gone
+        }
         String text = b.line(matchLine);
         Matcher m = pattern.matcher(text);
-        if (!m.find(matchStart)) {
+        if (!m.find(Math.min(matchStart, text.length()))) {
             return;
         }
+        // Where the match is now: the line may have changed under the question (a paste, a format, the other view).
+        matchStart = m.start();
+        matchEnd = m.end();
         StringBuilder sb = new StringBuilder();
         m.appendReplacement(sb, javaReplacement);
         String with = sb.substring(m.start());

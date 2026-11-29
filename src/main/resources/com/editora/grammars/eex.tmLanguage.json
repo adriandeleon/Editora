@@ -6,6 +6,16 @@
   "name": "EEx",
   "patterns": [
     {
+      "begin": "<%!--",
+      "captures": {
+        "0": {
+          "name": "punctuation.definition.comment.eex"
+        }
+      },
+      "end": "--%>",
+      "name": "comment.block.elixir"
+    },
+    {
       "begin": "<%+#",
       "captures": {
         "0": {

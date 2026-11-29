@@ -86,25 +86,33 @@ public class FindReplaceBar extends HBox {
 
     private record SearchKey(long version, SearchMatcher.Query query) {}
 
-    /** One daemon thread, shared by every window's bar and gone after 30 s idle. */
-    private static final ExecutorService SEARCH_POOL =
+    /**
+     * This window's bar's one daemon thread, gone after 30 s idle. It was one thread for every window, so a long
+     * Replace All in one window held up Find in all the others. A bar's searches and replaces still run in order.
+     */
+    private final ExecutorService searchPool =
             new ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), task -> {
                 Thread thread = new Thread(task, "find-search");
                 thread.setDaemon(true);
                 return thread;
             });
 
+    /** The thread this bar searches on (tests). */
+    ExecutorService searchPool() {
+        return searchPool;
+    }
+
     /**
-     * Every search, Replace and Replace All runs on {@link #SEARCH_POOL} over a snapshot of the text and lands
+     * Every search, Replace and Replace All runs on {@link #searchPool} over a snapshot of the text and lands
      * on the FX thread (PERF-01, Pauta 6.2.0: no searching of any size there; a search of a 45 MB buffer took a
      * third of a second, again after every edit made with the bar open). The latest request wins; a result is
      * applied only to the document version it was found in.
      */
     private int pageSize = SearchMatcher.DEFAULT_PAGE;
 
-    private LatestOnly searcher = new LatestOnly(SEARCH_POOL, Platform::runLater);
+    private LatestOnly searcher = new LatestOnly(searchPool, Platform::runLater);
     /** Replace and Replace All's work: separate from {@link #searcher}, so a search never drops an edit. */
-    private LatestOnly replacer = new LatestOnly(SEARCH_POOL, Platform::runLater);
+    private LatestOnly replacer = new LatestOnly(searchPool, Platform::runLater);
     /** True while a Replace or Replace All is being worked out: a second press starts nothing. */
     private boolean replacing;
     /** How many times Replace All works its edits out again when the document changed before they landed. */

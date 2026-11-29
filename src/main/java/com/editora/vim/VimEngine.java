@@ -183,7 +183,9 @@ public final class VimEngine {
     public void attach(Object key) {
         state = buffers.computeIfAbsent(key, k -> new BufferState());
         pending.clear();
+        confirm = null; // a :s///c question belongs to the document it was asked in
         mapPending.clear();
+        mapWait++; // and a mapping's wait to the keys typed there
         insertMapPending.clear();
         insertAwaitingRegister = false;
         oneShotNormal = false;
@@ -198,6 +200,12 @@ public final class VimEngine {
             exitVisual(host, false);
         }
         pending.clear();
+        confirm = null;
+        // A half-typed mapping and its timeout go too: Vim off within `timeoutlen` of a leader key ran the mapping
+        // against the buffer when the wait ran out.
+        mapPending.clear();
+        insertMapPending.clear();
+        mapWait++;
         closeChange();
         mode = VimMode.NORMAL;
         host.stateChanged();

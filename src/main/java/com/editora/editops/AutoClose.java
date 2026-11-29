@@ -96,6 +96,46 @@ public final class AutoClose {
     /** As {@link #decide(char, String, char, boolean, String, boolean)} outside any literal. */
     public static Decision decide(
             char typed, String lineBeforeCaret, char next, boolean hasSelection, String language) {
+        Decision d = decideFor(typed, lineBeforeCaret, next, hasSelection, language);
+        if (d.action() == Action.SKIP_OVER
+                && (typed == '"' || typed == '\'')
+                && !insideString(lineBeforeCaret, typed)) {
+            // The quote after the caret opens a string, it does not close the one being typed: `foo(|"bar")` + `"`
+            // stepped over it. Typed in, as VS Code does.
+            return Decision.NONE;
+        }
+        return d;
+    }
+
+    /**
+     * Whether the caret sits in a string of {@code quote}s on its line: an odd number of unescaped ones precede it,
+     * a triple quote ({@code """}, Python's and Kotlin's) counting as one and the single quotes inside it as text.
+     */
+    static boolean insideString(String lineBeforeCaret, char quote) {
+        boolean single = false;
+        boolean triple = false;
+        int n = lineBeforeCaret.length();
+        for (int i = 0; i < n; i++) {
+            char c = lineBeforeCaret.charAt(i);
+            if (c == '\\') {
+                i++; // the next character is escaped
+            } else if (c == quote) {
+                if (!single
+                        && i + 2 < n
+                        && lineBeforeCaret.charAt(i + 1) == quote
+                        && lineBeforeCaret.charAt(i + 2) == quote) {
+                    triple = !triple;
+                    i += 2;
+                } else if (!triple) {
+                    single = !single;
+                }
+            }
+        }
+        return single || triple;
+    }
+
+    private static Decision decideFor(
+            char typed, String lineBeforeCaret, char next, boolean hasSelection, String language) {
         char prev = lineBeforeCaret.isEmpty() ? 0 : lineBeforeCaret.charAt(lineBeforeCaret.length() - 1);
         if ("clojure".equals(language) && (typed == '\'' || typed == '`')) {
             return Decision.NONE;

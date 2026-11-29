@@ -93,7 +93,7 @@ With Vim never turned on, the hooks are inert:
 - Escape, Ctrl-[ and list type-ahead go the v0.29.0 route.
 
 The one cost that exists whatever the setting is the popup listener growth (12). Turning Vim **on and then off** did
-not restore everything: findings 2 and 5 (fixed here), and 13.
+not restore everything: findings 2, 5 and 13. All three are fixed here, along with 12.
 
 ## Fixed in this pass
 
@@ -116,7 +116,52 @@ Findings 1–11, each with a regression test that fails before the fix:
 11. Regex replacements read `\n` and `\t` as a newline and a tab in the Find bar, Query Replace and Replace in Files
     (`FindReplaceBarFxTest`, `MultiFileSearchTest`, `QueryReplaceTest`).
 
-Lows 12–27 are left as they are, recorded here.
+Then, at adl's request, the rest:
+
+12. A window is watched once, however often it is shown (`VimTextFields.firstWatch`; `VimModeFxTest`).
+13. `VimEngine.reset` and `attach` drop a half-typed mapping, its timeout and any `:s///c` question. Vim off also
+    takes down the which-key card (`VimEngineTest`).
+14. The project's trim-on-save leaves Markdown alone, so hard breaks are kept. An `.editorconfig` rule for `*.md`
+    still applies (`ProjectScopeFxTest`).
+15. **Retracted.** EditorConfig's `insert_final_newline = false` is meant to "ensure it doesn't" end with a newline.
+    Removing only one of `"a\n\n\n"`'s newlines would leave it ending with one, so removing them all is the spec's
+    behaviour. No change.
+16. An insert at a replace's start sorts before it (by start, then end; a stable sort keeps array order otherwise), so
+    both apply. Edits that do overlap are still skipped, and Format Document now says how many
+    (`status.lsp.formattedSkipped`, all six catalogs; `LspCoordinatorCommandsFxTest`).
+17. The shared undo budget takes from a document holding more than its fair share first (the budget over the number
+    of documents), LRU among those. A grouped edit cut by the history limit is no longer half undone: the half is put
+    back and Undo reports nothing to undo (`UndoQueueBudgetTest`, `CompletionUndoHorizonFxTest`). One assertion of
+    `theLeastRecentlyEditedDocumentGivesUpItsOldestEntriesFirst` changed with this, on purpose: the active document,
+    at 900 of 1000, now gives up its own oldest step instead of taking the idle one down to one.
+18. The export's policy adds `frame-src 'none'; form-action 'none'`. Raw `<meta>` tags and `javascript:`/`vbscript:`
+    attribute URLs are defused in the rendered body (`MarkdownHtmlExportTest`).
+19. A quote steps over the next one only when an odd number of unescaped quotes precede the caret on its line, that
+    is, when it closes the string being typed (`AutoCloseTest`).
+20. A rectangle's left edge pads only past the line's end, never after a split surrogate pair (`RectangleTest`).
+21. Ordered lists keep their run across blank lines to a sibling item or an item's own indented paragraph. Enter, the
+    renumber after a move and the lazy-numbering check all see a loose list as one (`MarkdownLinesTest`).
+22. A selection holding one end of an existing bold or italic run extends the run over it (`MarkdownInlineTest`).
+23. EEx's grammar gains a `<%!-- … --%>` comment rule (noted in `NOTICE`; `ElixirTemplatesGrammarTest`). The HTML
+    spell scan skips template tags that span lines (`<% %>`, `{{ }}`, `{% %}`) with a linear scan (`SpellModeTest`).
+    tm4e's registry and rule-factory loggers report errors only (`GrammarRegistryTest`). `x.txt.eex` as an HTML
+    template is left as it is: it matches `.erb` and `.j2`.
+24. A combining mark, and a letter past the BMP, count as word characters for whole word, literally and by regex
+    (`SearchMatcherTest`). The `ß`/`SS` difference between the modes stays. Literal search uses full case folding,
+    and Java's regex can't, so each mode is consistent with itself and its replace.
+25. The guide's Multiple cursors section says what stands aside with more than one caret, and that overlapping
+    selections merge.
+26. The vimrc's stamp, its text and the files it `source`s are read off the FX thread and applied on it, with a
+    newer-read guard (`VimModeFxTest`). A `:source` or `:r` typed at the command line still reads where it runs.
+27. The perf budgets and the A/B probe repeat a frozen copy of v0.29.0's `EditorBuffer.java`
+    (`src/perf/fixtures/`), so refactors no longer shift the series. `perf-ab.sh` passes it as `-Dprobe.fixture`
+    (`PerfFixtureTest`, a guard).
+
+The two found in passing are fixed too:
+- **Vim `:s///c`:** the question goes with its document on `attach`. `replace` refuses a read-only document, finds
+  the match where it now is, and stops when the line is gone (`VimEngineTest`).
+- **`SEARCH_POOL`:** each window's Find bar has its own thread, still serial within the bar
+  (`FindReplaceBarFxTest`).
 
 ## Decisions for adl
 
@@ -124,4 +169,7 @@ Lows 12–27 are left as they are, recorded here.
   `<`/`&`/an identifier) is possible if char literals matter more.
 - **Regex `\n` (11):** VS Code's rule was chosen: `\n` and `\t` only, other `\x` as Java has it (`\\`, `\$`). This is
   documented in the guide.
-- **Vim `:s///c` (out of scope):** fix in the next Vim pass, before Vim leaves alpha.
+- **Undo budget (17):** fair share first was chosen over pure LRU; LRU alone let one document's reformats empty
+  every other tab's history.
+- **Loose lists (21):** blank lines continue a list only to a sibling item of the same kind or an indented
+  continuation line, as CommonMark reads it.

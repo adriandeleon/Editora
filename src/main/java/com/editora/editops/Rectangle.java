@@ -144,9 +144,14 @@ public final class Rectangle {
         return split ? (rightEdge ? c + 1 : c - 1) : c;
     }
 
-    /** The part of {@code line} before column {@code col}, padded with spaces out to that column. */
+    /**
+     * The part of {@code line} before column {@code col}, padded with spaces out to that column when the line ends
+     * before it. A column inside a surrogate pair cuts before the pair and is not padded: the pair belongs to the
+     * rectangle, and the pad put a phantom space where its first half was.
+     */
     private static String head(String line, int col) {
-        return pad(line.substring(0, cut(line, col, false)), col);
+        String head = line.substring(0, cut(line, col, false));
+        return col > line.length() ? pad(head, col) : head;
     }
 
     private static String pad(String s, int width) {

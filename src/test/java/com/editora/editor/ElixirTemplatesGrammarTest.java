@@ -57,6 +57,18 @@ class ElixirTemplatesGrammarTest {
         assertTrue(has(t, "items", "source.elixir"), t.toString());
     }
 
+    /**
+     * Elixir 1.14's multi-line {@code <%!-- … --%>} comment is a comment in EEx too, as in HEEx: its lines were
+     * coloured as Elixir operators and HTML (core editor review 2026-11-29, finding 23).
+     */
+    @Test
+    void aMultiLineEexCommentIsAComment() {
+        List<String> t = tokens("page.html.eex", "<%!-- first\n<p>still comment</p>\n--%>\n<p>after</p>");
+        assertTrue(has(t, "<p>still comment</p>", "comment.block"), t.toString());
+        assertTrue(has(t, "p", "entity.name.tag"), "the tag after it is HTML again: " + t);
+        assertTrue(t.stream().noneMatch(s -> s.startsWith("<p>still") && !s.contains("comment")), t.toString());
+    }
+
     @Test
     void aHeexTemplateColoursItsAssignsComponentsAndAttributes() {
         List<String> t = tokens(

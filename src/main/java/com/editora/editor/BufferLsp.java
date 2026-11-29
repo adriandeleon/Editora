@@ -275,6 +275,16 @@ final class BufferLsp {
         }
         return b.isEditable() && !b.isNarrowed() && applyLspEditsNow(edits, false, true);
     }
+    /** How many of {@code edits} {@link #applyLspEdits} would skip; all of them when it would apply none. */
+    int unplaceableLspEdits(List<LspTextEdit> edits) {
+        if (edits == null || edits.isEmpty()) {
+            return 0;
+        }
+        if (!b.isEditable() || b.isNarrowed()) {
+            return edits.size();
+        }
+        return LspEditPlacement.unplaceable(b.focusedArea != null ? b.focusedArea : b.area, edits);
+    }
     /** Whether {@link #applyLspEditsAtomically} would apply {@code edits}; changes nothing. */
     boolean canPlaceLspEdits(List<LspTextEdit> edits) {
         if (edits == null || edits.isEmpty()) {

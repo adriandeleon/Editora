@@ -1,6 +1,7 @@
 package com.editora.editor.lsp;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import com.editora.editor.EditorBuffer;
@@ -53,7 +54,11 @@ public final class LspEditPlacement {
                 }
             }
         }
-        asc.sort((x, y) -> Integer.compare(editOffset(a, x), editOffset(a, y)));
+        // By start, then end: an insert at a replace's start goes before it (the spec allows that pair), where the
+        // replace first made the insert look like an overlap and Format dropped it. The sort is stable, so inserts at
+        // one position keep their array order, as the spec says.
+        asc.sort(Comparator.comparingInt((LspTextEdit e) -> editOffset(a, e))
+                .thenComparingInt(e -> editEndOffset(a, e)));
         int last = 0;
         for (LspTextEdit e : asc) {
             try {
@@ -149,6 +154,20 @@ public final class LspEditPlacement {
         } catch (RuntimeException ex) {
             return 0;
         }
+    }
+
+    private static int editEndOffset(CodeArea a, LspTextEdit e) {
+        try {
+            return offset(a, e.endLine(), e.endCol());
+        } catch (RuntimeException ex) {
+            return 0;
+        }
+    }
+
+    /** How many of {@code edits} the lenient {@link #apply} would skip (overlapping, or past the document). */
+    public static int unplaceable(CodeArea a, List<LspTextEdit> edits) {
+        Placement p = place(a, edits, false);
+        return p == null ? edits.size() : edits.size() - p.ranges().size();
     }
 
     /**

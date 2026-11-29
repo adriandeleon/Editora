@@ -24,6 +24,45 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GrammarRegistryTest {
 
+    /**
+     * HEEx's first load warned six times about the Sass, Stylus and PostCSS grammars it embeds and Editora does not
+     * bundle; tm4e's registry and rule factory now report errors only (core editor review 2026-11-29, finding 23).
+     */
+    @Test
+    void anEmbeddedGrammarThatIsNotBundledLogsNoWarnings() {
+        GrammarRegistry.shared();
+        List<java.util.logging.LogRecord> logged = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.logging.Handler capture = new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord r) {
+                logged.add(r);
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        java.util.logging.Logger registry =
+                java.util.logging.Logger.getLogger("org.eclipse.tm4e.core.registry.Registry");
+        java.util.logging.Logger rules =
+                java.util.logging.Logger.getLogger("org.eclipse.tm4e.core.internal.rule.RuleFactory");
+        registry.addHandler(capture);
+        rules.addHandler(capture);
+        try {
+            assertEquals(java.util.logging.Level.SEVERE, registry.getLevel());
+            assertEquals(java.util.logging.Level.SEVERE, rules.getLevel());
+            registry.warning("No grammar source for scope [source.sass]"); // what tm4e says, at its level
+            assertTrue(logged.isEmpty(), "a warning is not published");
+            registry.severe("a real failure");
+            assertEquals(1, logged.size(), "an error still is");
+        } finally {
+            registry.removeHandler(capture);
+            rules.removeHandler(capture);
+        }
+    }
+
     @Test
     void forLanguageNameResolvesBundledLanguages() {
         assertNotNull(GrammarRegistry.shared().forLanguageName("java"));

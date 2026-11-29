@@ -160,7 +160,7 @@ run_one() { # <dir> <label> <rep> <mode> [arg]
     # shellcheck disable=SC2086 # PERF_JAVA_OPTS is a list of flags
     "${PIN[@]}" timeout "$TIMEOUT" java -XX:ActiveProcessorCount="$CPUS" -Xmx2g "$(probe_heap "$mode")" -XX:+UseG1GC \
         --enable-native-access=ALL-UNNAMED -Dglass.platform=Headless -Dprism.order=sw -Djava.awt.headless=true \
-        -Dprobe.work="$work" -Dprobe.src="$NEW_DIR/src/main/java/com/editora" ${PERF_JAVA_OPTS:-} \
+        -Dprobe.work="$work" -Dprobe.src="$NEW_DIR/src/main/java/com/editora" -Dprobe.fixture="$NEW_DIR/src/perf/fixtures/EditorBuffer-v0.29.0.java.txt" ${PERF_JAVA_OPTS:-} \
         -cp "$dir/target/perfprobe/classes:$(classpath "$dir")" com.editora.ui.PerfProbe "$mode" ${arg:+"$arg"} \
         >"$log" 2>"$work/stderr.log" || status=$?
     if [ $status -ne 0 ] || ! grep -q '^PROBE done' "$log"; then

@@ -438,6 +438,27 @@ class VimModeFxTest {
                 "and not the :vim-normal look");
     }
 
+    /**
+     * A window is watched once, however often it is shown: each show of a popup added another scene listener, Vim
+     * mode on or off (core editor review 2026-11-29, finding 12).
+     */
+    @Test
+    void aPopupShownAgainIsNotWatchedAgain() throws Exception {
+        setVim(false);
+        boolean[] seen = FxTestSupport.callOnFx(() -> {
+            javafx.stage.Popup popup = new javafx.stage.Popup();
+            javafx.stage.Window owner = controller.statusBar.getScene().getWindow();
+            for (int i = 0; i < 3; i++) {
+                popup.show(owner);
+                popup.hide();
+            }
+            // the app's watcher saw it on the first show; a later look is not a first one
+            return new boolean[] {VimTextFields.firstWatch(popup), VimTextFields.firstWatch(new javafx.stage.Popup())};
+        });
+        assertFalse(seen[0], "already watched");
+        assertTrue(seen[1], "a new window is");
+    }
+
     @Test
     void visualBlockInsertTypesOnEveryLineThenLeavesOneCaret() throws Exception {
         EditorBuffer b = e.open("block.txt", "a\nb\nc\n");
@@ -524,7 +545,7 @@ class VimModeFxTest {
             EditorBuffer b = e.open("map.txt", "one two\n");
             CodeArea area = b.getFocusedArea();
             FxTestSupport.runOnFx(() -> area.moveTo(0));
-            e.run("vim.reloadVimrc");
+            reloadVimrc();
             keys(area, " ");
             assertEquals(tr("vim.mode.normal") + "  <Space>", vimStatus(), "the leader waits");
             java.util.List<String> rows = FxTestSupport.callOnFx(() -> {
@@ -541,7 +562,40 @@ class VimModeFxTest {
             assertEquals(VimMode.NORMAL, mode());
         } finally {
             java.nio.file.Files.deleteIfExists(vimrc);
-            e.run("vim.reloadVimrc");
+            reloadVimrc();
+        }
+    }
+
+    /** Runs Reload Vimrc and waits for the read, which happens off the FX thread, to be applied. */
+    private void reloadVimrc() throws Exception {
+        long before = FxTestSupport.callOnFx(() -> controller.vim.vimrcLoads);
+        e.run("vim.reloadVimrc");
+        FxTestSupport.awaitFxCondition(() -> controller.vim.vimrcLoads > before, "the vimrc applied");
+    }
+
+    /**
+     * The vimrc's stamp, text and sourced files are read off the FX thread: it was read there on the first key after
+     * every tab switch (core editor review 2026-11-29, finding 26).
+     */
+    @Test
+    void theVimrcIsReadOffTheFxThread() throws Exception {
+        java.util.List<String> sites = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.List<Boolean> onFx = new java.util.concurrent.CopyOnWriteArrayList<>();
+        com.editora.perf.OffFx.runnerForTest((name, task) -> {
+            sites.add(name);
+            Thread.ofVirtual().start(() -> {
+                onFx.add(javafx.application.Platform.isFxApplicationThread());
+                task.run();
+            });
+        });
+        try {
+            EditorBuffer b = e.open("rc.txt", "x\n");
+            FxTestSupport.runOnFx(() -> b.getFocusedArea().requestFocus());
+            reloadVimrc();
+            assertTrue(sites.contains(VimSupport.VIMRC_SITE), sites.toString());
+            assertFalse(onFx.contains(Boolean.TRUE));
+        } finally {
+            com.editora.perf.OffFx.runnerForTest(null);
         }
     }
 

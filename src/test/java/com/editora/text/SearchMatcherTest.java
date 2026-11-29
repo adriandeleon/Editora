@@ -204,4 +204,22 @@ class SearchMatcherTest {
         assertEquals(0, out.get(0)[0]);
         assertEquals(8, out.get(1)[0]);
     }
+
+    /**
+     * A combining mark belongs to its letter's word: whole-word {@code cafe} matched inside a decomposed
+     * {@code café}, literally and by regex alike (core editor review 2026-11-29, finding 24). A letter past the BMP
+     * is a word character too.
+     */
+    @Test
+    void aCombiningMarkIsPartOfItsWord() {
+        String text = "cafe\u0301 and cafe";
+        for (boolean regex : new boolean[] {false, true}) {
+            List<int[]> m = SearchMatcher.matches(text, "cafe", false, regex, true);
+            assertEquals(1, m.size(), "regex " + regex);
+            assertEquals(text.lastIndexOf("cafe"), m.get(0)[0]);
+        }
+        String astral = "x\uD835\uDC00y x";
+        assertEquals(1, SearchMatcher.matches(astral, "x", false, false, true).size(), "𝐀 is a letter");
+        assertEquals(1, SearchMatcher.matches(astral, "x", false, true, true).size());
+    }
 }

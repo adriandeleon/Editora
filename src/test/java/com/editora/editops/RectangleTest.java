@@ -222,4 +222,21 @@ class RectangleTest {
                 apply(afterKill, Rectangle.yank(afterKill, at(afterKill, 0, 4), killed)),
                 "the rectangle keeps its shape across the move");
     }
+
+    /**
+     * An edge that splits a surrogate pair takes the whole character, and no phantom space appears where its first
+     * half was (core editor review 2026-11-29, finding 20).
+     */
+    @Test
+    void anEdgeInsideASurrogatePairAddsNoSpace() {
+        String text = "a\uD83D\uDE00bc\nwxyz";
+        Rectangle.Bounds cols = new Rectangle.Bounds(0, 0, 2, 3);
+        assertEquals("aXbc\nwxyz", apply(text, Rectangle.replace(text, cols, "X")));
+        assertEquals("a  \uD83D\uDE00bc\nwxyz", apply(text, Rectangle.open(text, new Rectangle.Bounds(0, 0, 2, 4))));
+        assertEquals("a\nwx", apply("a\nwx", Rectangle.open("a\nwx", new Rectangle.Bounds(0, 0, 3, 3))), "zero width");
+        assertEquals(
+                "a  X\nwxyz",
+                apply("a\nwxyz", Rectangle.replace("a\nwxyz", new Rectangle.Bounds(0, 0, 3, 3), "X")),
+                "a short line is still padded out to the column");
+    }
 }
