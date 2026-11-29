@@ -76,7 +76,9 @@ class StyleColourGuardTest {
                         + "|client-error|cancelled|truncated|deprecated|guide-long|amend|operation-banner|branch-gone"
                         + "|literal|unused|mutual|preview-missing|needs-push|bell|lost|restart|untrusted|about-update"
                         + "|version-major|encoding-assumed|pr-review-notice|body-note|forced|encryption-pill-amber"
-                        + "|doctor-remote-note|ink-probe-amber"));
+                        + "|doctor-remote-note|ink-probe-amber"
+                        // a feature still in Alpha (Settings → Plugins): early, not stable yet
+                        + "|alpha-pill"));
         MEANINGS.put(
                 "-state-green", // verified: found, added, passing, running
                 Pattern.compile("added|adds|inserted|hunk-new|diff-right|success|-ok\\b|problem-counter-ok|passed"

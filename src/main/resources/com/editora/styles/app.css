@@ -6047,10 +6047,10 @@
     -fx-background-color: -color-accent-subtle;
     -fx-text-fill: -color-accent-fg;
 }
-/* Alpha is earlier than beta: the warning colours set it apart. */
+/* Alpha is earlier than beta, a caution: the amber state tokens set it apart (ICON-07). */
 .settings-alpha-pill {
-    -fx-background-color: -color-warning-subtle;
-    -fx-text-fill: -color-warning-fg;
+    -fx-background-color: -state-amber-bg;
+    -fx-text-fill: -state-amber;
 }
 
 /* Snippet/Template body code editor in Settings: frame it like the form's text fields. */
