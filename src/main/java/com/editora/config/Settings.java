@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 192;
+    public static final int SCHEMA_VERSION = 193;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -149,6 +149,16 @@ public class Settings {
      * for every install that already existed, whose keymap was in use.
      */
     private boolean keymapChosen = false;
+    /**
+     * Vim mode: Vim's modal editing over the active keymap, whose chords stay in force for everything Vim does not
+     * take (see {@code com.editora.vim}). Off by default.
+     */
+    private boolean vimMode = false;
+    /**
+     * Who gets each Control chord Vim knows, where the user changed the default: {@code "n:C-d" → "vim"} or
+     * {@code "editora"} ({@code n} normal and visual, {@code i} insert). See {@code VimCtrlKeys}.
+     */
+    private Map<String, String> vimCtrlKeys = new LinkedHashMap<>();
     /** UI language code (e.g. {@code "es"}); empty = auto (system language if bundled, else English). */
     private String uiLanguage = "";
 
@@ -1373,6 +1383,30 @@ public class Settings {
 
     public void setKeymapChosen(boolean keymapChosen) {
         this.keymapChosen = keymapChosen;
+    }
+
+    public boolean isVimMode() {
+        return vimMode;
+    }
+
+    public void setVimMode(boolean vimMode) {
+        this.vimMode = vimMode;
+    }
+
+    public Map<String, String> getVimCtrlKeys() {
+        return vimCtrlKeys == null ? Map.of() : Map.copyOf(vimCtrlKeys);
+    }
+
+    public void setVimCtrlKeys(Map<String, String> vimCtrlKeys) {
+        Map<String, String> kept = new LinkedHashMap<>();
+        if (vimCtrlKeys != null) {
+            vimCtrlKeys.forEach((chord, owner) -> {
+                if (chord != null && ("vim".equals(owner) || "editora".equals(owner))) {
+                    kept.put(chord, owner);
+                }
+            });
+        }
+        this.vimCtrlKeys = kept;
     }
 
     public String getUiLanguage() {

@@ -35,6 +35,8 @@ public class KeyDispatcher {
     private final Consumer<String> statusListener;
     /** The keyboard-macro machinery, if any: told what to record, asked when to stand aside. */
     private @Nullable MacroCapture capture;
+    /** A modal layer (Vim mode) offered every key before the keymap, or null. */
+    private @Nullable ModalKeys modal;
 
     private String pending = "";
     /** True when the last KEY_PRESSED was consumed, so its paired KEY_TYPED is swallowed too. */
@@ -115,6 +117,11 @@ public class KeyDispatcher {
      */
     public void setMacroCapture(MacroCapture capture) {
         this.capture = capture;
+    }
+
+    /** Installs the modal layer (see {@link ModalKeys}); null removes it. */
+    public void setModalKeys(@Nullable ModalKeys modal) {
+        this.modal = modal;
     }
 
     public void install(Scene scene) {
@@ -233,7 +240,11 @@ public class KeyDispatcher {
      */
     void handleTyped(KeyEvent event) {
         int macro = macroMode();
+        ModalKeys layer = modal;
         if (macro == MacroCapture.SYNTHETIC) {
+            if (layer != null && layer.typed(event)) {
+                event.consume(); // a replayed character Vim's normal mode reads as a command
+            }
             return; // a replayed character: leave consumedPress for the replay chord's own KEY_TYPED
         }
         if (macro == MacroCapture.REPLAYING) {
@@ -243,6 +254,13 @@ public class KeyDispatcher {
         if (consumedPress) {
             consumedPress = false;
             event.consume();
+            return;
+        }
+        if (layer != null && macro != MacroCapture.REPLAYING && pendingSelfInsert == 0 && layer.typed(event)) {
+            event.consume();
+            if (macro == MacroCapture.RECORDING && isRecordableText(event.getCharacter())) {
+                macroCapture().text(event.getCharacter(), event.getTarget()); // replayed, Vim reads it again
+            }
             return;
         }
         // Prefix-argument self-insert (C-u 40 -): the press left a repeat count for this character. Insert it
@@ -294,6 +312,24 @@ public class KeyDispatcher {
 
     void handle(KeyEvent event) {
         int macro = macroMode();
+        ModalKeys layer = modal;
+        if (layer != null
+                && macro != MacroCapture.REPLAYING
+                && pending.isEmpty()
+                && !prefixArg.isActive()
+                && layer.pressed(event)) {
+            // The modal layer (Vim's normal mode) took the key. A replayed key leaves consumedPress alone: see
+            // MacroCapture.SYNTHETIC.
+            event.consume();
+            if (macro != MacroCapture.SYNTHETIC) {
+                consumedPress = true;
+                if (macro == MacroCapture.RECORDING) {
+                    macroCapture().keySeen();
+                    macroCapture().key(event, event.getTarget());
+                }
+            }
+            return;
+        }
         if (macro == MacroCapture.SYNTHETIC) {
             return; // a replayed key goes straight to its target; see MacroCapture.SYNTHETIC
         }

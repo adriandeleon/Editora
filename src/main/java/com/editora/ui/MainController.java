@@ -262,6 +262,8 @@ public class MainController implements McpBridge {
     KeymapManager keymap;
     /** Keyboard macros (record/replay/save/run); see {@link MacroCoordinator}. Created in {@link #init}. */
     MacroCoordinator macroCoordinator;
+    /** Vim mode in this window (the modal layer the key dispatcher asks first); see {@link VimSupport}. */
+    VimSupport vim;
 
     CommandPalette palette;
     FindReplaceBar findBar;
@@ -783,6 +785,7 @@ public class MainController implements McpBridge {
         topBox.getChildren().add(findBar);
         this.statusBar = new StatusBar(this::activeBuffer, registry, config::getSettings);
         statusBar.setOnOpenDoctor(welcome::showDoctor); // the message log's "Open Doctor"
+        this.vim = new VimSupport(this);
         statusBar.setOnHttpEnvironmentClicked(
                 () -> httpClient.showEnvironmentMenu(activeBuffer(), statusBar.httpEnvSegmentNode(), Side.TOP));
         this.breadcrumb = new FileBreadcrumb(fileWorkflows::openPath, this::windowProjectRoot);

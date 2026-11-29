@@ -679,6 +679,9 @@ public final class WelcomePane extends Region implements TabContent {
 
     // --- First-run keymap ---
 
+    /** What the keymap card hands its chooser for the Vim button: Vim mode over the VS Code keymap. */
+    static final String VIM_CHOICE = "vim";
+
     /**
      * Which keys the user's fingers know, asked once: a button per keymap and a link that keeps the active one. The
      * default keymap is Emacs, and a newcomer from IntelliJ or VS Code met C-x C-f on this page before finding the
@@ -705,6 +708,18 @@ public final class WelcomePane extends Region implements TabContent {
             }
             choices.getChildren().add(choice);
         }
+        // Vim is not a keymap but a mode over one: the button turns it on over VS Code's chords.
+        Button vim = new Button(tr("welcome.keymapCard.vimButton"));
+        vim.getStyleClass().add("welcome-keymap-choice");
+        vim.setUserData(VIM_CHOICE);
+        vim.setOnAction(e -> {
+            if (keymapChoose != null) {
+                keymapChoose.accept(VIM_CHOICE);
+            }
+            refresh();
+        });
+        LazyTooltip.install(vim, () -> tr("welcome.keymapCard.vim"));
+        choices.getChildren().add(vim);
         String active = keymap == null ? KeymapManager.DEFAULT : keymap.activeName();
         Hyperlink keep = new Hyperlink(tr("welcome.keymapCard.keep", KeymapManager.displayName(active)));
         keep.getStyleClass().add("welcome-link");

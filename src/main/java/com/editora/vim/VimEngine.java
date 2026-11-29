@@ -1043,7 +1043,7 @@ public final class VimEngine {
                     : forward ? nextMatch(p, all, at) : previousMatch(p, all, at);
             if (found < 0) {
                 if (!options.wrapscan) {
-                    host.message("error.searchHitEdge", true, forward ? "BOTTOM" : "TOP", pattern);
+                    host.message(forward ? "error.searchHitBottom" : "error.searchHitTop", true, pattern);
                     return null;
                 }
                 found = forward ? nextMatch(p, all, -1) : previousMatch(p, all, all.length() + 1);
@@ -1418,7 +1418,9 @@ public final class VimEngine {
                     case BLOCK -> b.lineStart(r.firstLine()) + blockCols(b, r, r.firstLine(), tw)[0];
                 };
                 host.setCaret(clampNormal(b, target));
-                host.message("info.yanked", false, linesIn(text, r.kind()));
+                if (linesIn(text, r.kind()) >= 3) {
+                    host.message("info.yanked", false, linesIn(text, r.kind()));
+                }
             }
             case "d" -> {
                 delete(host, r, reg);
@@ -1442,7 +1444,9 @@ public final class VimEngine {
                 replaceLines(b, first, last, line -> VimEdits.shift(line, levels, host.indentUnit(), tw));
                 host.setCaret(Motions.firstNonBlank(b, first));
                 int shifted = last - first + 1;
-                host.message("info.shifted", false, shifted, levels > 0 ? ">" : "<", Math.abs(levels));
+                if (shifted >= 3) {
+                    host.message("info.shifted", false, shifted);
+                }
             }
             case "g~", "gu", "gU" -> {
                 VimEdits.CaseOp caseOp = op.equals("gu")

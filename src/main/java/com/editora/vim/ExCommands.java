@@ -747,7 +747,10 @@ final class ExCommands {
         if (canonical.equals("clipboard")) {
             if (query || assigned == null) {
                 host.message(
-                        "info.option", false, "clipboard", engine.registers().unnamedPlus() ? "unnamedplus" : "");
+                        "info.optionValue",
+                        false,
+                        "clipboard",
+                        engine.registers().unnamedPlus() ? "unnamedplus" : "");
                 return;
             }
             engine.registers().setUnnamedPlus(assigned.contains("unnamed"));
@@ -766,7 +769,7 @@ final class ExCommands {
             default -> Boolean.TRUE.equals(host.option(canonical));
         };
         if (query) {
-            host.message("info.option", false, canonical, current ? "on" : "off");
+            host.message(current ? "info.optionOn" : "info.optionOff", false, canonical);
             return;
         }
         boolean on = toggle ? !current : value;

@@ -1,0 +1,257 @@
+package com.editora.ui;
+
+import java.util.Map;
+
+import javafx.event.Event;
+import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+
+import com.editora.config.ConfigManager;
+import com.editora.editor.EditorBuffer;
+import com.editora.i18n.Messages;
+import com.editora.vim.VimKeys;
+import com.editora.vim.VimMode;
+import org.fxmisc.richtext.CodeArea;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+
+import static com.editora.i18n.Messages.tr;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Vim mode in a real window: keys fired at the editor travel through the scene's key dispatcher, as typed ones do,
+ * so the layer, the keymap and the editor's own typing all take their part.
+ */
+@Tag("fx")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class VimModeFxTest {
+
+    private EditingFx e;
+    private MainController controller;
+
+    @BeforeAll
+    void setUp() throws Exception {
+        Messages.init("en");
+        e = EditingFx.create();
+        controller = e.fx.controller;
+    }
+
+    @AfterAll
+    void tearDown() throws Exception {
+        if (e != null) {
+            e.dispose();
+        }
+    }
+
+    @BeforeEach
+    void vimOn() throws Exception {
+        setVim(true);
+    }
+
+    @AfterEach
+    void vimOff() throws Exception {
+        setVim(false);
+    }
+
+    private void setVim(boolean on) throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            ConfigManager config = FxTestSupport.field(controller, "config");
+            config.getSettings().setVimMode(on);
+            config.getSettings().setVimCtrlKeys(Map.of());
+            controller.onSettingsApplied(config.getSettings());
+        });
+        e.pulses(4);
+    }
+
+    @Test
+    void normalModeEditsAndTheStatusBarShowsTheMode() throws Exception {
+        EditorBuffer b = e.open("normal.txt", "one two three\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> area.moveTo(0));
+        keys(area, "wdw");
+        assertEquals("one three\n", text(b));
+        assertEquals(tr("vim.mode.normal"), vimStatus());
+        keys(area, "d");
+        assertEquals(tr("vim.mode.normal") + "  d", vimStatus(), "the half-typed command shows");
+        keys(area, "<Esc>");
+        assertEquals("one three\n", text(b));
+    }
+
+    @Test
+    void insertModeTypesThroughTheEditorAndDotRepeatsIt() throws Exception {
+        EditorBuffer b = e.open("insert.txt", "a\nb\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> area.moveTo(0));
+        keys(area, "A;");
+        assertEquals(VimMode.INSERT, mode());
+        assertEquals(tr("vim.mode.insert"), vimStatus());
+        keys(area, "<Esc>j.");
+        assertEquals("a;\nb;\n", text(b));
+        keys(area, "u");
+        assertEquals("a;\nb\n", text(b), "u undoes one change");
+    }
+
+    @Test
+    void theCommandLineRunsInTheStatusBar() throws Exception {
+        EditorBuffer b = e.open("cmd.txt", "foo foo\nfoo\n");
+        CodeArea area = b.getFocusedArea();
+        keys(area, ":%s/foo/bar/g");
+        assertEquals(":%s/foo/bar/g", vimStatus());
+        keys(area, "<CR>");
+        assertEquals("bar bar\nbar\n", text(b));
+        assertEquals(VimMode.NORMAL, mode());
+    }
+
+    @Test
+    void theCaretIsABlockInNormalModeOnly() throws Exception {
+        EditorBuffer b = e.open("caret.txt", "abc\n");
+        CodeArea area = b.getFocusedArea();
+        keys(area, "l");
+        assertTrue(
+                caretStyle(area).contains("-fx-stroke-width"),
+                "normal mode: a block, was [" + caretStyle(area) + "] mode " + mode() + " status " + vimStatus());
+        keys(area, "i");
+        assertEquals("", caretStyle(area), "insert mode: the editor's own caret");
+        keys(area, "<Esc>");
+        setVim(false);
+        assertEquals("", caretStyle(area), "Vim mode off: the editor's own caret");
+    }
+
+    @Test
+    void offTheKeysTypeAsUsual() throws Exception {
+        setVim(false);
+        EditorBuffer b = e.open("off.txt", "\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> area.moveTo(0));
+        keys(area, "dw");
+        assertEquals("dw\n", text(b));
+        assertEquals("", vimStatus(), "no Vim segment");
+    }
+
+    @Test
+    void aTextFieldKeepsItsKeys() throws Exception {
+        EditorBuffer b = e.open("field.txt", "text\n");
+        TextField field = new TextField();
+        FxTestSupport.runOnFx(() -> {
+            CodeArea area = b.getFocusedArea();
+            javafx.scene.layout.Pane parent = (javafx.scene.layout.Pane) controller.statusBar.getParent();
+            parent.getChildren().add(field);
+            field.requestFocus();
+            area.getScene();
+        });
+        e.pulses(3);
+        FxTestSupport.runOnFx(() -> {
+            Event.fireEvent(field, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.X, false, false, false, false));
+            Event.fireEvent(
+                    field, new KeyEvent(KeyEvent.KEY_TYPED, "x", "", KeyCode.UNDEFINED, false, false, false, false));
+        });
+        e.pulses(3);
+        assertEquals("text\n", text(b), "x in a field is not Vim's x");
+        assertEquals("x", FxTestSupport.callOnFx(field::getText));
+        FxTestSupport.runOnFx(() ->
+                ((javafx.scene.layout.Pane) field.getParent()).getChildren().remove(field));
+    }
+
+    @Test
+    void anEditoraMacroRecordedInNormalModeReplaysAsVimKeys() throws Exception {
+        EditorBuffer b = e.open("macro.txt", "abcdef\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> {
+            area.requestFocus();
+            area.moveTo(0);
+        });
+        e.run("macro.startRecording");
+        keys(area, "x");
+        e.run("macro.stopRecording");
+        assertEquals("bcdef\n", text(b));
+        e.run("macro.replayLast");
+        assertTrue(e.await(() -> "cdef\n".equals(area.getText())), "replayed x deletes, not types: " + text(b));
+    }
+
+    @Test
+    void aControlChordGivenToEditoraIsNotVims() throws Exception {
+        EditorBuffer b = e.open("ctrl.txt", "x 9\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> area.moveTo(0));
+        keys(area, "<C-a>");
+        assertEquals("x 10\n", text(b), "Ctrl+A is Vim's increment by default");
+        FxTestSupport.runOnFx(() -> {
+            ConfigManager config = FxTestSupport.field(controller, "config");
+            config.getSettings().setVimCtrlKeys(Map.of("n:C-a", "editora"));
+            controller.onSettingsApplied(config.getSettings());
+        });
+        keys(area, "<C-a>");
+        assertFalse(text(b).contains("11"), "given to Editora, Ctrl+A does what the keymap says: " + text(b));
+    }
+
+    // --- helpers ---
+
+    /** Fires each key of {@code notation} at {@code area} as the keyboard would: a press, then its character. */
+    private void keys(CodeArea area, String notation) throws Exception {
+        for (String key : VimKeys.parse(notation)) {
+            FxTestSupport.runOnFx(() -> fire(area, key));
+            e.pulses(2);
+        }
+        e.pulses(4);
+    }
+
+    private static void fire(CodeArea area, String key) {
+        KeyCode code;
+        String ch = null;
+        boolean ctrl = false;
+        boolean shift = false;
+        switch (key) {
+            case VimKeys.ESC -> code = KeyCode.ESCAPE;
+            case VimKeys.CR -> {
+                code = KeyCode.ENTER;
+                ch = "\r";
+            }
+            case VimKeys.BS -> code = KeyCode.BACK_SPACE;
+            default -> {
+                if (key.startsWith("<C-")) {
+                    ctrl = true;
+                    code = KeyCode.getKeyCode(String.valueOf(Character.toUpperCase(key.charAt(3))));
+                } else {
+                    char c = key.charAt(0);
+                    shift = Character.isUpperCase(c) || "%:$;".indexOf(c) >= 0;
+                    KeyCode letter = Character.isLetterOrDigit(c)
+                            ? KeyCode.getKeyCode(String.valueOf(Character.toUpperCase(c)))
+                            : null;
+                    code = letter != null ? letter : KeyCode.UNDEFINED;
+                    ch = key;
+                }
+            }
+        }
+        Event.fireEvent(area, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, ctrl, false, false));
+        if (ch != null) {
+            Event.fireEvent(
+                    area, new KeyEvent(KeyEvent.KEY_TYPED, ch, "", KeyCode.UNDEFINED, shift, ctrl, false, false));
+        }
+        Event.fireEvent(area, new KeyEvent(KeyEvent.KEY_RELEASED, "", "", code, shift, ctrl, false, false));
+    }
+
+    private static String text(EditorBuffer b) throws Exception {
+        return FxTestSupport.callOnFx(() -> b.getArea().getText());
+    }
+
+    private String vimStatus() throws Exception {
+        return FxTestSupport.callOnFx(() -> controller.statusBar.vimText());
+    }
+
+    private VimMode mode() throws Exception {
+        return FxTestSupport.callOnFx(() -> controller.vim.engine().mode());
+    }
+
+    private static String caretStyle(CodeArea area) throws Exception {
+        return FxTestSupport.callOnFx(
+                () -> area.getCaretSelectionBind().getUnderlyingCaret().getStyle());
+    }
+}

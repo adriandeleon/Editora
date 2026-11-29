@@ -3494,6 +3494,13 @@ public class EditorBuffer implements TabContent {
         return hugeFile;
     }
 
+    /** The width of one column of the editor font, in pixels (Vim mode's block caret). */
+    public double columnAdvance() {
+        return columnAdvanceProbe.of(fontFamily, fontSize);
+    }
+
+    private final ColumnAdvance columnAdvanceProbe = new ColumnAdvance();
+
     public boolean isLargeFile() {
         return largeFile;
     }

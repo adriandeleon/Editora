@@ -477,7 +477,11 @@ public enum ConfigSchema {
                     // v191→192: + updateCheckAsked (off: a fresh install's Welcome page asks before anything goes to
                     // GitHub). An existing install has checked all along, so a file without the key gets it on. Safe
                     // to repeat: a stored value is kept.
-                    Map.entry(191, (Migration) ConfigMigrations::updateCheckAskedForExistingInstalls)),
+                    Map.entry(191, (Migration) ConfigMigrations::updateCheckAskedForExistingInstalls),
+                    // v192→193: + vimMode (off) — Vim's modal editing over the active keymap; + vimCtrlKeys (empty)
+                    // — who gets each Control chord Vim knows, where the user changed it. A hand-written
+                    // "keymap": "vim" (an unknown keymap until now) becomes Vim mode over VS Code. Safe to repeat.
+                    Map.entry(192, (Migration) ConfigMigrations::vimKeymapToVimMode)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

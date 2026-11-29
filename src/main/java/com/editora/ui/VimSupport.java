@@ -1,0 +1,698 @@
+package com.editora.ui;
+
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javafx.event.EventTarget;
+import javafx.scene.Node;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+
+import com.editora.command.KeyDispatcher;
+import com.editora.command.ModalKeys;
+import com.editora.config.Settings;
+import com.editora.editor.EditorBuffer;
+import com.editora.text.SearchMatches;
+import com.editora.vim.VimBuffer;
+import com.editora.vim.VimCtrlKeys;
+import com.editora.vim.VimEngine;
+import com.editora.vim.VimHost;
+import com.editora.vim.VimKeys;
+import com.editora.vim.VimMode;
+import com.editora.vim.VimOptions;
+import com.editora.vim.VimRegisters;
+import org.fxmisc.richtext.CodeArea;
+import org.fxmisc.richtext.model.TwoDimensional;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.i18n.Messages.tr;
+
+/**
+ * Vim mode in one window: the {@link ModalKeys} layer {@link KeyDispatcher} asks first, and the {@link VimHost} that
+ * lets the engine drive the active editor. Keys reach the engine only while Vim mode is on and the keyboard is in the
+ * active buffer's text; the terminal, text fields, tool windows and other editors keep their keys.
+ *
+ * <p>Printable keys are read as characters ({@code KEY_TYPED}), so {@code $ % { }} work wherever the layout puts
+ * them; Escape, Enter, Backspace, the arrows and the Control chords Vim owns ({@link VimCtrlKeys}) as presses. In
+ * insert mode the engine stands aside: the editor types (with its auto-indent, auto-close, snippets and completion)
+ * and the engine is only told what was typed, so {@code .} and counts can repeat it.
+ */
+final class VimSupport implements ModalKeys {
+
+    /** Registers are shared by every window, as in one Vim. */
+    private static final VimRegisters REGISTERS = new VimRegisters();
+    /** So are {@code :set} options. */
+    private static final VimOptions OPTIONS = new VimOptions();
+
+    /** Above this many characters, {@code hlsearch} highlights nothing (finding every match would stall typing). */
+    static final int HIGHLIGHT_LIMIT_CHARS = 8 * 1024 * 1024;
+    /** At most this many matches are highlighted. */
+    static final int HIGHLIGHT_LIMIT_MATCHES = 20_000;
+
+    private final MainController mc;
+    private final VimEngine engine = new VimEngine(REGISTERS, OPTIONS);
+    private @Nullable EditorBuffer attached;
+    private @Nullable CodeArea attachedArea;
+    private @Nullable Host host;
+    private VimCtrlKeys ctrl = new VimCtrlKeys(Map.of());
+    private Map<String, String> ctrlSource = Map.of();
+    private @Nullable String caretStyle;
+    /** The area whose caret {@link #caretStyle} was put on. */
+    private @Nullable CodeArea styledArea;
+
+    private NavigationHistory.@Nullable Location jumpOrigin;
+
+    VimSupport(MainController mc) {
+        this.mc = mc;
+        REGISTERS.setClipboard(VimSupport::readClipboard, VimSupport::writeClipboard);
+        if (mc.editorArea != null) {
+            mc.editorArea.activeTabProperty().addListener((obs, was, now) -> activeBufferChanged());
+        }
+        settingsChanged();
+    }
+
+    private Settings settings() {
+        return mc.config.getSettings();
+    }
+
+    boolean enabled() {
+        return settings().isVimMode();
+    }
+
+    /** The engine (tests). */
+    VimEngine engine() {
+        return engine;
+    }
+
+    // --- keys --------------------------------------------------------------------------------------------------
+
+    @Override
+    public boolean pressed(KeyEvent event) {
+        if (!enabled()) {
+            return false;
+        }
+        Host h = hostFor(event.getTarget());
+        if (h == null) {
+            return false;
+        }
+        String key = keyOf(event);
+        if (key == null) {
+            return false;
+        }
+        VimMode mode = engine.mode();
+        String token = KeyDispatcher.chord(event);
+        boolean ctrlChord = key.startsWith("<C-") || (key.equals(VimKeys.ESC) && event.isControlDown());
+        boolean take;
+        if (mode == VimMode.INSERT || mode == VimMode.REPLACE) {
+            if (key.equals(VimKeys.ESC) && !event.isControlDown()) {
+                take = !popupOwnsEscape(h.area);
+            } else if (ctrlChord) {
+                take = token != null && ctrl.vimOwns(VimCtrlKeys.Group.INSERT, token);
+            } else if (mode == VimMode.REPLACE && key.equals(VimKeys.BS)) {
+                take = true;
+            } else {
+                // Left to the editor (Backspace, Enter, Tab, arrows…); told to the engine so . can repeat it.
+                engine.typedKey(key);
+                return false;
+            }
+        } else if (mode == VimMode.COMMAND_LINE) {
+            take = !ctrlChord || (token != null && VimCtrlKeys.commandLineOwns(token));
+        } else {
+            take = !ctrlChord || (token != null && ctrl.vimOwns(VimCtrlKeys.Group.NORMAL, token));
+        }
+        if (!take) {
+            return false;
+        }
+        run(h, key);
+        return true;
+    }
+
+    @Override
+    public boolean typed(KeyEvent event) {
+        if (!enabled()) {
+            return false;
+        }
+        String ch = event.getCharacter();
+        if (ch == null || ch.isEmpty() || ch.charAt(0) < 0x20 || ch.charAt(0) == 0x7f) {
+            return false; // a control character: its key press was the key
+        }
+        if (event.isMetaDown() || (event.isControlDown() && !event.isAltDown())) {
+            return false; // a shortcut's by-product, not typing (Ctrl+Alt is AltGr)
+        }
+        Host h = hostFor(event.getTarget());
+        if (h == null) {
+            return false;
+        }
+        if (!engine.wantsTyping()) {
+            engine.typed(ch); // insert mode: the editor types it
+            return false;
+        }
+        ch.codePoints().forEach(cp -> run(h, new String(Character.toChars(cp))));
+        return true;
+    }
+
+    private void run(Host h, String key) {
+        jumpOrigin = null;
+        engine.key(h, key);
+        NavigationHistory.Location origin = jumpOrigin;
+        if (origin != null) {
+            jumpOrigin = null;
+            NavigationHistory.Location dest = mc.navigation.captureCurrent();
+            if (dest != null) {
+                mc.navigation.recordJump(origin, dest);
+            }
+        }
+        h.area.requestFollowCaret();
+    }
+
+    /** The key a press is to Vim, in its notation; null for a key Vim reads as a character or not at all. */
+    static @Nullable String keyOf(KeyEvent event) {
+        KeyCode code = event.getCode();
+        if (code == null || code.isModifierKey()) {
+            return null;
+        }
+        boolean ctrl = event.isControlDown();
+        if (event.isAltDown() || event.isMetaDown()) {
+            return null; // Alt and Cmd chords stay Editora's (and Ctrl+Alt is AltGr typing)
+        }
+        if (ctrl) {
+            if (code.isLetterKey()) {
+                return VimKeys.ctrl(Character.toLowerCase(code.getName().charAt(0)));
+            }
+            if (code == KeyCode.OPEN_BRACKET) {
+                return VimKeys.ESC;
+            }
+            return null;
+        }
+        return switch (code) {
+            case ESCAPE -> VimKeys.ESC;
+            case ENTER -> VimKeys.CR;
+            case BACK_SPACE -> VimKeys.BS;
+            case TAB -> event.isShiftDown() ? null : VimKeys.TAB;
+            case DELETE -> VimKeys.DEL;
+            case LEFT -> VimKeys.LEFT;
+            case RIGHT -> VimKeys.RIGHT;
+            case UP -> VimKeys.UP;
+            case DOWN -> VimKeys.DOWN;
+            case HOME -> VimKeys.HOME;
+            case END -> VimKeys.END;
+            case PAGE_UP -> VimKeys.ctrl('b');
+            case PAGE_DOWN -> VimKeys.ctrl('f');
+            default -> null;
+        };
+    }
+
+    /** Whether a list floating over the editor (completion, quick fixes) takes Escape itself. */
+    private static boolean popupOwnsEscape(CodeArea area) {
+        Object chords = area.getProperties().get(KeyDispatcher.OWNED_CHORDS);
+        return chords instanceof Map<?, ?> map && map.containsKey("escape");
+    }
+
+    // --- which editor --------------------------------------------------------------------------------------------
+
+    /** The host for the active buffer, when {@code target} is in one of its text views; else null. */
+    private @Nullable Host hostFor(@Nullable EventTarget target) {
+        EditorBuffer buffer = mc.activeBuffer();
+        if (buffer == null || !(target instanceof Node node)) {
+            return null;
+        }
+        CodeArea area = null;
+        for (Node n = node; n != null; n = n.getParent()) {
+            if (n == buffer.getArea() || n == buffer.getSplitView()) {
+                area = (CodeArea) n;
+                break;
+            }
+        }
+        if (area == null) {
+            return null;
+        }
+        refreshCtrlKeys();
+        Host h = host;
+        if (h == null || attached != buffer || attachedArea != area) {
+            if (attachedArea != null && attachedArea != area) {
+                setCaretStyle(attachedArea, null);
+            }
+            attached = buffer;
+            attachedArea = area;
+            h = new Host(buffer, area);
+            host = h;
+            engine.attach(buffer);
+        }
+        return h;
+    }
+
+    private void refreshCtrlKeys() {
+        Map<String, String> overrides = settings().getVimCtrlKeys();
+        if (!overrides.equals(ctrlSource)) {
+            ctrlSource = overrides;
+            ctrl = new VimCtrlKeys(overrides);
+        }
+    }
+
+    // --- what shows the mode -------------------------------------------------------------------------------------
+
+    /** Settings changed (Vim mode on or off, a chord's owner): the status bar and the caret follow. */
+    void settingsChanged() {
+        refreshCtrlKeys();
+        if (!enabled()) {
+            Host h = host;
+            if (h != null) {
+                engine.reset(h);
+                setCaretStyle(h.area, null);
+            }
+            host = null;
+            attached = null;
+            attachedArea = null;
+            mc.statusBar.setVim(null);
+            return;
+        }
+        refreshIndicators();
+    }
+
+    /** The active tab changed: drop the old buffer, show the mode for the new one. */
+    void activeBufferChanged() {
+        if (!enabled()) {
+            return;
+        }
+        CodeArea old = attachedArea;
+        if (old != null) {
+            setCaretStyle(old, null);
+        }
+        host = null;
+        attached = null;
+        attachedArea = null;
+        EditorBuffer b = mc.activeBuffer();
+        if (b != null) {
+            hostFor(b.getFocusedArea());
+        }
+        refreshIndicators();
+    }
+
+    private void refreshIndicators() {
+        if (!enabled()) {
+            return;
+        }
+        mc.statusBar.setVim(statusText(engine));
+        CodeArea area = attachedArea;
+        if (area == null) {
+            EditorBuffer b = mc.activeBuffer();
+            area = b == null ? null : b.getFocusedArea();
+        }
+        if (area != null) {
+            EditorBuffer b = attached != null ? attached : mc.activeBuffer();
+            setCaretStyle(area, engine.mode() == VimMode.NORMAL && b != null ? blockCaretStyle(b) : null);
+        }
+    }
+
+    /** What the status bar's Vim segment says: the mode, the half-typed command, a recording; or the command line. */
+    static String statusText(VimEngine engine) {
+        VimMode mode = engine.mode();
+        if (mode == VimMode.COMMAND_LINE) {
+            return engine.commandLine();
+        }
+        String label = switch (mode) {
+            case INSERT -> tr("vim.mode.insert");
+            case REPLACE -> tr("vim.mode.replace");
+            case VISUAL -> tr("vim.mode.visual");
+            case VISUAL_LINE -> tr("vim.mode.visualLine");
+            case VISUAL_BLOCK -> tr("vim.mode.visualBlock");
+            default -> engine.oneShotNormal() ? tr("vim.mode.insertNormal") : tr("vim.mode.normal");
+        };
+        StringBuilder out = new StringBuilder(label);
+        String pending = engine.pendingKeys();
+        if (!pending.isEmpty()) {
+            out.append("  ").append(pending);
+        }
+        if (engine.recordingRegister() != 0) {
+            out.append("  ").append(tr("vim.recording", String.valueOf(engine.recordingRegister())));
+        }
+        return out.toString();
+    }
+
+    /** The caret drawn as a block one character wide over the character it is on. */
+    private static String blockCaretStyle(EditorBuffer buffer) {
+        double w = Math.max(2, buffer.columnAdvance());
+        return String.format(
+                java.util.Locale.ROOT,
+                "-fx-stroke-width: %.2f; -fx-translate-x: %.2f; -fx-stroke-line-cap: butt; -fx-opacity: 0.6;",
+                w,
+                w / 2);
+    }
+
+    /** Puts the block caret on {@code area} ({@code style}), or takes it off (null). One area wears it at a time. */
+    private void setCaretStyle(CodeArea area, @Nullable String style) {
+        if (style == null) {
+            styleCaret(area, "");
+            if (area == styledArea) {
+                styledArea = null;
+                caretStyle = null;
+            }
+            return;
+        }
+        if (area == styledArea && style.equals(caretStyle)) {
+            return; // per key in normal mode: nothing to restyle
+        }
+        CodeArea previous = styledArea;
+        if (previous != null && previous != area) {
+            styleCaret(previous, "");
+        }
+        styleCaret(area, style);
+        styledArea = area;
+        caretStyle = style;
+    }
+
+    private static void styleCaret(CodeArea area, String style) {
+        Node caret = area.getCaretSelectionBind().getUnderlyingCaret();
+        if (!style.equals(caret.getStyle())) {
+            caret.setStyle(style);
+        }
+        area.pseudoClassStateChanged(BLOCK_CARET, !style.isEmpty());
+    }
+
+    private static final javafx.css.PseudoClass BLOCK_CARET = javafx.css.PseudoClass.getPseudoClass("vim-normal");
+
+    // --- the clipboard -------------------------------------------------------------------------------------------
+
+    private static String readClipboard() {
+        String s = Clipboard.getSystemClipboard().getString();
+        return s == null ? "" : s;
+    }
+
+    private static void writeClipboard(String text) {
+        ClipboardContent content = new ClipboardContent();
+        content.putString(text);
+        Clipboard.getSystemClipboard().setContent(content);
+    }
+
+    // --- the editor, as the engine drives it ---------------------------------------------------------------------
+
+    /** The document of one text view: the engine's {@link VimBuffer}. */
+    static final class AreaBuffer implements VimBuffer {
+        private final CodeArea area;
+
+        AreaBuffer(CodeArea area) {
+            this.area = area;
+        }
+
+        @Override
+        public int length() {
+            return area.getLength();
+        }
+
+        @Override
+        public int lineCount() {
+            return area.getParagraphs().size();
+        }
+
+        @Override
+        public String line(int line) {
+            return area.getParagraph(line).getText();
+        }
+
+        @Override
+        public int lineStart(int line) {
+            return area.getAbsolutePosition(line, 0);
+        }
+
+        @Override
+        public int lineOf(int offset) {
+            return area.offsetToPosition(Math.clamp(offset, 0, area.getLength()), TwoDimensional.Bias.Forward)
+                    .getMajor();
+        }
+
+        @Override
+        public String text(int start, int end) {
+            return area.getText(start, end);
+        }
+
+        @Override
+        public void replace(int start, int end, String text) {
+            area.replaceText(start, end, text);
+        }
+    }
+
+    final class Host implements VimHost {
+        final EditorBuffer buffer;
+        final CodeArea area;
+        private final AreaBuffer text;
+
+        Host(EditorBuffer buffer, CodeArea area) {
+            this.buffer = buffer;
+            this.area = area;
+            this.text = new AreaBuffer(area);
+        }
+
+        @Override
+        public VimBuffer buffer() {
+            return text;
+        }
+
+        @Override
+        public int caret() {
+            return area.getCaretPosition();
+        }
+
+        @Override
+        public void setCaret(int offset) {
+            if (buffer.hasMultipleCarets()) {
+                buffer.collapseCarets();
+            }
+            area.moveTo(Math.clamp(offset, 0, area.getLength()));
+        }
+
+        @Override
+        public void setSelection(int start, int end, int caret) {
+            if (buffer.hasMultipleCarets()) {
+                buffer.collapseCarets();
+            }
+            boolean backward = caret <= start && end > start;
+            area.selectRange(backward ? end : start, backward ? start : end);
+        }
+
+        @Override
+        public void setBlockSelection(List<int[]> ranges, int caret) {
+            int primary = ranges.getFirst()[0];
+            for (int[] r : ranges) {
+                if (caret >= r[0] && caret <= r[1]) {
+                    primary = r[0];
+                }
+            }
+            buffer.placeOccurrenceCarets(ranges, primary);
+        }
+
+        @Override
+        public void setCarets(int[] offsets) {
+            List<int[]> ranges = new ArrayList<>(offsets.length);
+            for (int o : offsets) {
+                ranges.add(new int[] {o, o});
+            }
+            buffer.placeOccurrenceCarets(ranges, offsets[0]);
+        }
+
+        @Override
+        public boolean editable() {
+            return buffer.isEditable() && area.isEditable();
+        }
+
+        @Override
+        public boolean run(String commandId) {
+            if (mc.registry.get(commandId).isEmpty()) {
+                return false;
+            }
+            mc.registry.run(commandId);
+            return true;
+        }
+
+        @Override
+        public Runnable beginChange() {
+            return buffer.beginUndoSpan();
+        }
+
+        @Override
+        public String clipboard() {
+            return readClipboard();
+        }
+
+        @Override
+        public void setClipboard(String value) {
+            writeClipboard(value);
+        }
+
+        @Override
+        public int firstVisibleLine() {
+            try {
+                return area.firstVisibleParToAllParIndex();
+            } catch (RuntimeException e) {
+                return area.getCurrentParagraph(); // before the first layout
+            }
+        }
+
+        @Override
+        public int lastVisibleLine() {
+            try {
+                return area.lastVisibleParToAllParIndex();
+            } catch (RuntimeException e) {
+                return area.getCurrentParagraph();
+            }
+        }
+
+        @Override
+        public void scrollTo(int line, Scroll where) {
+            int l = Math.clamp(line, 0, Math.max(area.getParagraphs().size() - 1, 0));
+            switch (where) {
+                case TOP -> area.showParagraphAtTop(l);
+                case BOTTOM -> area.showParagraphAtBottom(l);
+                case CENTER -> {
+                    int visible = Math.max(1, lastVisibleLine() - firstVisibleLine());
+                    area.showParagraphAtTop(Math.max(0, l - visible / 2));
+                }
+            }
+        }
+
+        @Override
+        public void scrollBy(int lines) {
+            int first = firstVisibleLine();
+            int last = lastVisibleLine();
+            int count = area.getParagraphs().size();
+            int top = Math.clamp(first + lines, 0, Math.max(count - 1, 0));
+            area.showParagraphAtTop(top);
+            // Like Vim, keep the caret on screen: Ctrl-E past it takes it along.
+            int caretLine = area.getCurrentParagraph();
+            int bottom = Math.min(count - 1, top + (last - first));
+            if (caretLine < top || caretLine > bottom) {
+                int target = caretLine < top ? top : bottom;
+                area.moveTo(area.getAbsolutePosition(target, 0));
+            }
+        }
+
+        @Override
+        public int tabWidth() {
+            return Math.max(1, buffer.getTabSize());
+        }
+
+        @Override
+        public String indentUnit() {
+            return buffer.indentUnit();
+        }
+
+        @Override
+        public void openLine(boolean below) {
+            buffer.lineCommand(below ? EditorBuffer.LineCommand.INSERT_BELOW : EditorBuffer.LineCommand.INSERT_ABOVE);
+        }
+
+        @Override
+        public void message(String key, boolean error, Object... args) {
+            String text = tr("vim." + key, args);
+            if (error) {
+                mc.setError(text);
+            } else {
+                mc.setStatus(text);
+            }
+        }
+
+        @Override
+        public void highlight(@Nullable Pattern pattern) {
+            if (pattern == null || area.getLength() > HIGHLIGHT_LIMIT_CHARS) {
+                buffer.clearSearchMatches();
+                return;
+            }
+            String all = area.getText();
+            Matcher m = pattern.matcher(all);
+            List<int[]> pairs = new ArrayList<>();
+            int caret = area.getCaretPosition();
+            int active = 0;
+            while (m.find() && pairs.size() < HIGHLIGHT_LIMIT_MATCHES) {
+                if (m.end() == m.start()) {
+                    if (m.end() >= all.length()) {
+                        break;
+                    }
+                    continue; // an empty match (^, $) highlights nothing
+                }
+                if (m.start() <= caret) {
+                    active = pairs.size();
+                }
+                pairs.add(new int[] {m.start(), m.end()});
+            }
+            if (pairs.isEmpty()) {
+                buffer.clearSearchMatches();
+            } else {
+                buffer.setSearchMatches(SearchMatches.ofPairs(pairs), active);
+            }
+        }
+
+        @Override
+        public void recordJump(int offset) {
+            if (jumpOrigin == null) {
+                jumpOrigin = mc.navigation.captureCurrent();
+            }
+        }
+
+        @Override
+        public void stateChanged() {
+            refreshIndicators();
+        }
+
+        @Override
+        public boolean setOption(String name, boolean value) {
+            Boolean current = option(name);
+            if (current == null) {
+                return false;
+            }
+            if (current != value) {
+                run(name.equals("number") ? "view.toggleLineNumbers" : "view.toggleWordWrap");
+            }
+            return true;
+        }
+
+        @Override
+        public @Nullable Boolean option(String name) {
+            return switch (name) {
+                case "number" -> settings().isShowLineNumbers();
+                case "wrap" -> area.isWrapText();
+                default -> null;
+            };
+        }
+
+        @Override
+        public boolean open(String path) {
+            Path file = resolve(path);
+            if (file == null) {
+                return false;
+            }
+            mc.fileWorkflows.openPath(file);
+            return true;
+        }
+
+        /** A typed path: absolute, from the home folder, or relative to this file's folder or the project. */
+        private @Nullable Path resolve(String path) {
+            try {
+                String p = path.startsWith("~/") ? System.getProperty("user.home") + path.substring(1) : path;
+                Path given = Path.of(p);
+                if (given.isAbsolute()) {
+                    return given;
+                }
+                Path own = buffer.getPath();
+                if (own != null
+                        && own.getParent() != null
+                        && Files.exists(own.getParent().resolve(given))) {
+                    return own.getParent().resolve(given);
+                }
+                Path root = mc.windowProjectRoot();
+                if (root != null && Files.exists(root.resolve(given))) {
+                    return root.resolve(given);
+                }
+                return own != null && own.getParent() != null ? own.getParent().resolve(given) : given.toAbsolutePath();
+            } catch (InvalidPathException e) {
+                return null;
+            }
+        }
+    }
+}

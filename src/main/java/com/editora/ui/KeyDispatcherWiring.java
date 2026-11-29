@@ -31,6 +31,7 @@ final class KeyDispatcherWiring {
         if (mc.macroCoordinator != null) {
             dispatcher.setMacroCapture(mc.macroCoordinator);
         }
+        dispatcher.setModalKeys(mc.vim); // Vim mode sees each key first while it is on
         dispatcher.setPrefixArgumentSupport(
                 id -> "edit.setMark".equals(id)
                         || "edit.copyToRegister".equals(id) // C-u cuts the region instead of repeating

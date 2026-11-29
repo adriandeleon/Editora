@@ -611,6 +611,18 @@ final class WindowCommandRegistrar {
         host.registry().register(Command.of("palette.show", host::onPalette));
         host.registry().register(Command.of("view.settings", host::onSettings));
         host.registry().register(Command.of("keymap.select", host.editorSettings()::chooseKeymap));
+        // Vim mode: Vim's modal editing over the active keymap (VimSupport); its Control chords in Settings.
+        host.registry()
+                .register(Command.of(
+                        "vim.toggle",
+                        () -> host.editorSettings()
+                                .toggleSetting(
+                                        "vim.toggle",
+                                        () -> host.config().getSettings().isVimMode(),
+                                        v -> host.config().getSettings().setVimMode(v),
+                                        host::settingsApplied)));
+        host.registry()
+                .register(Command.of("vim.settings", () -> host.settingsWindow().showKeymaps(host.stage())));
         host.registry().register(Command.of("theme.setAppTheme", host.editorSettings()::chooseAppTheme));
         host.registry().register(Command.of("theme.setEditorTheme", host.editorSettings()::chooseEditorTheme));
         host.registry().register(Command.of("theme.reloadUserThemes", host.editorSettings()::reloadUserThemes));

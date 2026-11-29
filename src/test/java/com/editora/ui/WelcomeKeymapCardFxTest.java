@@ -83,7 +83,9 @@ class WelcomeKeymapCardFxTest {
         List<String> ids = FxTestSupport.callOnFx(() -> pane.lookupAll(".welcome-keymap-choice").stream()
                 .map(n -> (String) n.getUserData())
                 .toList());
-        assertEquals(List.copyOf(KeymapManager.AVAILABLE.keySet()), ids, "one button per keymap, in their order");
+        List<String> expected = new ArrayList<>(KeymapManager.AVAILABLE.keySet());
+        expected.add(WelcomePane.VIM_CHOICE);
+        assertEquals(expected, ids, "one button per keymap, in their order, then Vim");
         FxTestSupport.runOnFx(() -> {
             Node card = pane.lookup(".welcome-keymap-card");
             assertTrue(card != null
