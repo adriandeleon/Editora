@@ -224,6 +224,15 @@ public final class VimEngine {
         if (recordingRegister != 0 && !replaying) {
             macroKeys.add(key);
         }
+        SubstituteConfirm asking = confirm;
+        if (asking != null) {
+            asking.key(host, key); // :s///c's question takes every key, unmapped, as Vim's does
+            if (asking.done()) {
+                confirm = null;
+            }
+            host.stateChanged();
+            return true;
+        }
         boolean used = mapped(host, key);
         host.stateChanged();
         return used;
@@ -2498,6 +2507,27 @@ public final class VimEngine {
         } finally {
             close.run();
         }
+    }
+
+    /** {@code :s///c} asking about a match, or null. */
+    private @Nullable SubstituteConfirm confirm;
+
+    /** Non-zero while {@code :g} runs its command at each line: no question can be asked there. */
+    int globalDepth;
+
+    /** The replacement {@code :s///c} asks about ({@code replace with … ?}), or null when it asks nothing. */
+    public @Nullable String confirmPrompt() {
+        SubstituteConfirm c = confirm;
+        return c == null ? null : c.replacement();
+    }
+
+    /** Starts {@code :s///c}'s questions; false when there is no match to ask about. */
+    boolean startConfirm(VimHost host, SubstituteConfirm session) {
+        if (!session.start(host)) {
+            return false;
+        }
+        confirm = session;
+        return true;
     }
 
     /** Opens an undo span, unless one is already open (a replay, an insert session). */

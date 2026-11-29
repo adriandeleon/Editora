@@ -1793,7 +1793,8 @@ A backlog of planned features and improvements. Unordered within each section.
       `:registers`/`:marks`. Then Vim in text fields (modes in text areas, command-line keys in one-line fields); marked alpha. Then
       Vim's motions in tool-window lists and trees.
       Then normal mode at several carets.
-      *Next: easymotion/sneak, `<expr>` mappings, `cmap`, `=`, `:s///c`.*
+      Then `:s///c`.
+      *Next: easymotion/sneak, `<expr>` mappings, `cmap`, `=`.*
 - [x] Standard accelerator commands — `edit.selectAll` / `edit.duplicateLine` / `edit.moveLineUp` /
       `edit.moveLineDown`, bound in the CUA/Sublime/VSCode/IntelliJ keymaps
 

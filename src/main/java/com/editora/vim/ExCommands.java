@@ -488,8 +488,9 @@ final class ExCommands {
             first = last;
             last = Math.min(b.lineCount() - 1, last + Integer.parseInt(rest) - 1);
         }
-        if (flags.indexOf('c') >= 0) {
-            engine.say(host, "error.notSupported", true, "c flag");
+        boolean confirm = flags.indexOf('c') >= 0 && flags.indexOf('n') < 0;
+        if (confirm && engine.globalDepth > 0) {
+            engine.say(host, "error.notSupported", true, ":g with :s///c");
             return;
         }
         engine.substituteMemory(pattern, replacement, flags);
@@ -503,6 +504,17 @@ final class ExCommands {
         boolean global = flags.indexOf('g') >= 0;
         boolean countOnly = flags.indexOf('n') >= 0;
         String javaReplacement = VimPattern.replacement(replacement);
+        if (confirm) {
+            if (engine.options().hlsearch) {
+                host.highlight(p);
+            }
+            SubstituteConfirm session =
+                    new SubstituteConfirm(engine, p, javaReplacement, replacement, global, first, last);
+            if (!engine.startConfirm(host, session) && flags.indexOf('e') < 0) {
+                engine.say(host, "error.patternNotFound", true, pattern);
+            }
+            return;
+        }
         StringBuilder out = new StringBuilder();
         int substitutions = 0;
         int changedLines = 0;
@@ -625,6 +637,15 @@ final class ExCommands {
             engine.say(host, "info.matches", false, marked.size(), marked.size());
             return;
         }
+        engine.globalDepth++;
+        try {
+            globalAt(engine, host, b, marked, cmd);
+        } finally {
+            engine.globalDepth--;
+        }
+    }
+
+    private static void globalAt(VimEngine engine, VimHost host, VimBuffer b, List<Integer> marked, String cmd) {
         engine.change(host, () -> {
             int shift = 0;
             for (int line : marked) {
