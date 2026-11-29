@@ -125,11 +125,10 @@ public final class ConfiguredCommand {
     }
 
     private static void learned(String raw) {
+        LEARNED.removeIf(ref -> ref.get() == null); // listeners that were collected
         for (var ref : LEARNED) {
             Consumer<String> l = ref.get();
-            if (l == null) {
-                LEARNED.remove(ref);
-            } else {
+            if (l != null) {
                 l.accept(raw);
             }
         }

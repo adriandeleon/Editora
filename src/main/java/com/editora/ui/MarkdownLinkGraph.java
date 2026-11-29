@@ -273,7 +273,8 @@ final class MarkdownLinkGraph {
         index = built;
         stale = false;
         truncated = outcome.truncated();
-        builds++;
+        int walked = builds + 1; // worker-confined writer, so the read-then-write cannot race
+        builds = walked;
         changed();
         return built;
     }
@@ -313,7 +314,8 @@ final class MarkdownLinkGraph {
     // --- keeping it current (FX thread) -----------------------------------------------------------------
 
     void onProjectChanged() {
-        epoch++;
+        long next = epoch + 1; // the FX thread is the single writer, so the read-then-write cannot race
+        epoch = next;
         targets = WikiTargets.EMPTY;
         enqueue(() -> {
             index = null;

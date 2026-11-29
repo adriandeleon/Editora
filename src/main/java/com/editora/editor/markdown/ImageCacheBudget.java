@@ -74,7 +74,7 @@ public final class ImageCacheBudget {
         if (!(w > 0) || !(h > 0)) { // also false for NaN
             return 0;
         }
-        return (long) w * (long) h * 4L;
+        return ((long) w) * ((long) h) * 4L; // each side truncated to whole pixels
     }
 
     /**

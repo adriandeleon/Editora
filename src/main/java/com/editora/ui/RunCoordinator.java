@@ -722,7 +722,7 @@ final class RunCoordinator {
                 "run-config-plan",
                 () -> {
                     ScriptConfigPlan planned = ScriptConfigPlan.of(cfg, root, projectRoot, cwd, remote, elsewhere);
-                    if (planned.npm() != null && cwd != null) {
+                    if (planned.npm() != null) {
                         warmGate(RunTrust.npm(cwd)); // the npm gate's question, looked at here
                     }
                     return planned;

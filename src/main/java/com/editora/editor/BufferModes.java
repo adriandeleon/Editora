@@ -23,7 +23,7 @@ final class BufferModes {
             return;
         }
         b.largeFile = large;
-        b.highlighter.highlightGen++; // discard any in-flight highlight result
+        b.highlighter.nextHighlightGen(); // discard any in-flight highlight result
         b.folds.setHeuristicEnabled(!large); // never schedule a whole-document fold scan for a large file
         b.setMinimapVisible(b.minimapVisible); // re-apply with the large-file guard
         b.spell.applyActive(); // spell checking is off in large-file mode (like highlighting)

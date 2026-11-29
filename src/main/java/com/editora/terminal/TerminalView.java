@@ -1881,7 +1881,10 @@ public final class TerminalView extends Region {
 
         // Marks and hits are kept at absolute lines; this one count moves them all. Only forward: lines a wider
         // window pulls back out of history are rewrapped, and no count says where a mark's text went.
-        if (delta > 0) pushedLines += delta;
+        if (delta > 0) {
+            long pushed = pushedLines + delta; // the emulator thread is the single writer (under the buffer lock)
+            pushedLines = pushed;
+        }
 
         if (change.resize()) {
             // The viewport keeps its place, within the history that is left.

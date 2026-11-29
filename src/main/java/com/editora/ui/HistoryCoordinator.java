@@ -1950,7 +1950,7 @@ final class HistoryCoordinator {
             folderLookLater = later;
         }
         long wait = Math.max(0, FOLDER_LOOK_SPACING_NANOS - (now - lastFolderLookNanos));
-        later.setDuration(Duration.millis(Math.max(1, wait / 1_000_000)));
+        later.setDuration(Duration.millis((double) Math.max(1, wait / 1_000_000)));
         later.playFromStart();
     }
 

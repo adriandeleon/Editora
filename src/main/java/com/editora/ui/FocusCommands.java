@@ -195,7 +195,13 @@ class FocusCommands {
             return null;
         }
         Runnable bound = found.bound();
-        return bound != null ? bound : found.action()::getAsBoolean;
+        if (bound != null) {
+            return bound;
+        }
+        BooleanSupplier action = found.action();
+        return () -> {
+            var _ = action.getAsBoolean(); // whether it acted: a key binding has no one to tell
+        };
     }
 
     /**

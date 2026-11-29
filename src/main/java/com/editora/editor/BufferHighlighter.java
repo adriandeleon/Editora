@@ -51,6 +51,16 @@ final class BufferHighlighter {
     /** Bumped on every highlight request (FX thread only); lets background results discard if stale. Volatile:
      *  read per line by the background tokenize's cancel check. */
     volatile long highlightGen;
+
+    /**
+     * Bumps {@link #highlightGen} and returns the new value, so any pass still in flight drops its result. FX thread
+     * only: it is the single writer, so the read-then-write needs no atomic (the volatile is for the pass's reads).
+     */
+    long nextHighlightGen() {
+        long next = highlightGen + 1;
+        highlightGen = next;
+        return next;
+    }
     /** Passes dispatched whose answer has not come back to the FX thread (FX thread only); a test seam. */
     int passesInFlight;
     /** Per-line grammar end-states and bracket depths of the last applied pass (see {@link HighlightPass});
@@ -223,7 +233,7 @@ final class BufferHighlighter {
         }
         styled = true;
         long version = b.docVersion;
-        long gen = ++highlightGen;
+        long gen = nextHighlightGen();
         DocumentText document = b.documentText(); // O(1); the text is built on the pool (E2)
         StyleSpans<Collection<String>> before = csvApplied;
         int length = b.area.getLength();
@@ -298,7 +308,7 @@ final class BufferHighlighter {
             int[] matched = styled ? null : b.completionActions.braceMatch(); // the live pair is not a leftover
             if (styled) {
                 styled = false;
-                highlightGen++; // a pass still in flight must not style the document after this
+                nextHighlightGen(); // a pass still in flight must not style the document after this
             }
             highlightDirty.applied();
             if (from < to && HighlightPass.anyStyled(b.area.getStyleSpans(from, to), from, matched)) {
@@ -314,7 +324,7 @@ final class BufferHighlighter {
         styled = true;
         List<SemanticToken> overlay = semanticOverlay();
         long version = b.docVersion;
-        long gen = ++highlightGen;
+        long gen = nextHighlightGen();
         // The document is taken in O(1) here and its text built on the pass's thread;
         // everything else the request needs is read now, on the FX thread.
         DocumentText document = b.documentText();

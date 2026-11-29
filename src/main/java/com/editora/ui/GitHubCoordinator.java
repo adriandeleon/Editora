@@ -1575,7 +1575,7 @@ final class GitHubCoordinator {
                     ? pollDelayMillisForTest
                     : ChecksPoll.delaySeconds(checksFailures + 1) * 1000L;
             long gen = checksGen;
-            pollTimer = new PauseTransition(javafx.util.Duration.millis(Math.max(1, millis)));
+            pollTimer = new PauseTransition(javafx.util.Duration.millis((double) Math.max(1, millis)));
             watchFocus();
             pollTimer.setOnFinished(e -> {
                 if (gen != checksGen || !isEnabled()) {
@@ -1619,7 +1619,7 @@ final class GitHubCoordinator {
                 pollDelayMillisForTest >= 0 ? pollDelayMillisForTest : ChecksPoll.delaySeconds(pollAttempt) * 1000;
         long gen = checksGen;
         watchFocus();
-        pollTimer = new PauseTransition(javafx.util.Duration.millis(Math.max(1, millis)));
+        pollTimer = new PauseTransition(javafx.util.Duration.millis((double) Math.max(1, millis)));
         pollTimer.setOnFinished(e -> {
             if (gen != checksGen || !isEnabled()) {
                 return;

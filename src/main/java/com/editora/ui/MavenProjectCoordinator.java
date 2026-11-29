@@ -600,18 +600,16 @@ final class MavenProjectCoordinator {
             return;
         }
         try {
-            if (open != null) {
-                if (!open.isEditable() || open.isTruncatedLoad()) {
-                    host.setError(tr("status.mavenVersions.readOnly"));
-                    return;
-                }
-                if (!NoUndoGuard.allow(open, tr("command.maven.updateVersions"))) {
-                    return;
-                }
-                // One replacement, so the whole update is a single undo step rather than one per artifact —
-                // and the buffer goes dirty, so it is the user who decides to save it.
-                open.replaceWholeDocumentLater(out, applied -> {}); // the span that differs, worked out off FX
+            if (!open.isEditable() || open.isTruncatedLoad()) {
+                host.setError(tr("status.mavenVersions.readOnly"));
+                return;
             }
+            if (!NoUndoGuard.allow(open, tr("command.maven.updateVersions"))) {
+                return;
+            }
+            // One replacement, so the whole update is a single undo step rather than one per artifact —
+            // and the buffer goes dirty, so it is the user who decides to save it.
+            open.replaceWholeDocumentLater(out, applied -> {}); // the span that differs, worked out off FX
             host.setStatus(tr("status.mavenVersions.updated", count));
         } catch (Exception e) {
             host.setError(tr("status.mavenProject.pomEditFailed", String.valueOf(e.getMessage())));
@@ -723,6 +721,7 @@ final class MavenProjectCoordinator {
         if (found != null && found.isEmpty()) {
             return null; // no Maven project here — the New Maven Project entry lives elsewhere
         }
+        Optional<Path> knownPom = found == null ? Optional.empty() : found; // empty: not known yet, a row asks
         Menu menu = new Menu(tr("menu.maven"), Icons.maven());
         menu.getItems()
                 .addAll(
@@ -730,19 +729,19 @@ final class MavenProjectCoordinator {
                                 item(
                                         "command.maven.updateVersions",
                                         Icons.refresh(),
-                                        () -> withPom(context, found, this::updateVersions)),
+                                        () -> withPom(context, knownPom, this::updateVersions)),
                                 "maven.updateVersions"),
                         MenuChords.tag(
                                 item(
                                         "command.maven.showActions",
                                         Icons.run(),
-                                        () -> withPom(context, found, pom -> ops.showActionsAt(pom.getParent()))),
+                                        () -> withPom(context, knownPom, pom -> ops.showActionsAt(pom.getParent()))),
                                 "maven.showActions"),
                         MenuChords.tag(
                                 item(
                                         "command.maven.runCustom",
                                         Icons.terminal(),
-                                        () -> withPom(context, found, pom -> ops.runCustomAt(pom.getParent()))),
+                                        () -> withPom(context, knownPom, pom -> ops.runCustomAt(pom.getParent()))),
                                 "maven.runCustom"));
         if (found == null) {
             pendingMavenMenus.put(context, menu);
@@ -772,9 +771,9 @@ final class MavenProjectCoordinator {
         });
     }
 
-    /** Runs {@code action} with the pom a menu row acts on: known, or looked at off the FX thread first. */
-    private void withPom(Path context, @Nullable Optional<Path> found, Consumer<Path> action) {
-        if (found != null && found.isPresent()) {
+    /** Runs {@code action} with the pom a menu row acts on: known, or (empty) looked at off the FX thread first. */
+    private void withPom(Path context, Optional<Path> found, Consumer<Path> action) {
+        if (found.isPresent()) {
             action.accept(found.get());
             return;
         }

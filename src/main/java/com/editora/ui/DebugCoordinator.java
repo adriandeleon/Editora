@@ -600,7 +600,8 @@ final class DebugCoordinator {
                 return switch (method.getName()) {
                     case "equals" -> proxy == args[0];
                     case "hashCode" -> System.identityHashCode(proxy);
-                    default -> type.getSimpleName() + " of " + session;
+                    default ->
+                        type.getSimpleName() + " of session@" + Integer.toHexString(System.identityHashCode(session));
                 };
             }
             return inSession(session, () -> {

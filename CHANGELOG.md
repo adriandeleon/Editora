@@ -199,6 +199,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Notes and Bookmarks filters work in a Turkish locale.** They lower-cased with the default locale, so `"INDEX"`
+  became `"ındex"` and typing "index" never matched it. Found when Error Prone's checks were turned on in the build.
 - **Java in a second Editora on the same project starts.** An editor started with `--new-instance` on the same
   config folder started jdtls on the workspace the first one was using, and it waited a minute for the Eclipse lock
   before failing. It now uses a workspace of its own.

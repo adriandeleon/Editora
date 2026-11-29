@@ -149,10 +149,9 @@ public final class LogMatcher {
         return slow >= MAX_SLOW;
     }
 
-    /** Thrown from inside the matcher when the line's time is up; shared, without a stack trace. */
+    /** Thrown from inside the matcher when the line's time is up; without a stack trace, so it is cheap to make. */
     private static final class TooSlow extends RuntimeException {
         private static final long serialVersionUID = 1L;
-        static final TooSlow INSTANCE = new TooSlow();
 
         private TooSlow() {
             super("pattern too slow", null, false, false);
@@ -183,7 +182,7 @@ public final class LogMatcher {
         @Override
         public char charAt(int index) {
             if ((++reads & CHECK_MASK) == 0 && System.nanoTime() > deadline) {
-                throw TooSlow.INSTANCE;
+                throw new TooSlow();
             }
             return text.charAt(index);
         }
