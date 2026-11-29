@@ -2411,7 +2411,6 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         }
     }
 
-    /** The thread shown in the dropdown, or -1. */
     /** The listed frame selected, by its place in the stack (0: the top); 0 when none is. */
     int selectedFrameIndex() {
         DapModels.StackFrameInfo f = stack.getSelectionModel().getSelectedItem();
@@ -2430,6 +2429,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         }
     }
 
+    /** The thread shown in the dropdown, or -1. */
     int selectedThreadId() {
         DapModels.ThreadInfo t = threads.getValue();
         return t == null ? -1 : t.id();
