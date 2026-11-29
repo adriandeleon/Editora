@@ -7,10 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
-
-import javafx.application.Platform;
 
 import com.editora.config.Settings;
 import com.editora.dap.BrowserLaunch;
@@ -179,9 +178,12 @@ final class BrowserDebugLaunch {
         if (file == null) {
             return;
         }
+        Runnable[] page = new Runnable[1];
+        Runnable bound = d.untilStopped(() -> page[0].run()); // served later: this session's, none after a Stop
         d.ops.servePage(b, served -> {
             if (served != null) {
-                openInBrowser(served.url(), served.root(), file);
+                page[0] = () -> openInBrowser(served.url(), served.root(), file);
+                bound.run();
             }
         });
     }
@@ -196,6 +198,7 @@ final class BrowserDebugLaunch {
         d.host.setStatus(tr("status.debug.findingBrowser"));
         String chosen = d.host.settings().getDebugBrowser();
         String preview = d.host.settings().getHtmlPreviewBrowser();
+        Consumer<Runnable> back = d.laterUntilStopped(); // the launch is this session's, not the one focused by then
         Thread.ofVirtual().name("editora-debug-browser").start(() -> {
             List<String> found;
             try {
@@ -205,7 +208,7 @@ final class BrowserDebugLaunch {
             }
             String id = BrowserLaunch.pick(found, chosen, preview);
             String exe = id == null ? null : browserExecutable.apply(id);
-            Platform.runLater(() -> launchBrowser(url, servedRoot, pageFile, chosen, id, exe));
+            back.accept(() -> launchBrowser(url, servedRoot, pageFile, chosen, id, exe));
         });
     }
 

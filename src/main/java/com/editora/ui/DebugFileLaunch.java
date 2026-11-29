@@ -135,8 +135,17 @@ final class DebugFileLaunch {
                 // Both at once beside a session that has started; one still getting ready (a build, a test run's
                 // JVM) is replaced or kept, as before.
                 boolean both = active && !preparing;
+                DebugSession asked = d.s();
                 Retarget answer = askRetarget(
                         DebugRetargetPrompt.question(both, phase.retargetKey, label, path.getFileName()), both);
+                // The question waits in a nested event loop: another session that stopped meanwhile took the focus.
+                // The answer is about the session asked about, so the launch is that one's again.
+                if (d.s() != asked) {
+                    if (!d.sessions.all().contains(asked)) {
+                        return false; // closed while asked: nothing to stop or start beside
+                    }
+                    d.focusSession(asked);
+                }
                 switch (answer) {
                     case BOTH -> {
                         d.openSession(); // the launch asked for is the new session's

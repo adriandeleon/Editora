@@ -138,13 +138,16 @@ final class ElixirDebugLaunch {
      * answers {@code initialize} once it has booted. Nothing waits when no server is starting, nor longer than {@link
      * #SERVER_START_WAIT}.
      */
-    private void afterServerStarts(Runnable start) {
+    private void afterServerStarts(Runnable unbound) {
+        // The wait lasts up to two minutes: its start is this session's, and none after a Stop.
+        Runnable start = d.untilStopped(unbound);
         whenStarted(
                 () -> d.lspManager.isStarting("elixir"),
                 System.nanoTime() + SERVER_START_WAIT.toNanos(),
                 System::nanoTime,
                 again -> {
-                    PauseTransition pause = new PauseTransition(SERVER_START_POLL);
+                    PauseTransition pause = new PauseTransition(SERVER_START_POLL); // bound: its start is
+                    // untilStopped (above), and the look in between is of the window's language server
                     pause.setOnFinished(e -> again.run());
                     pause.play();
                 },

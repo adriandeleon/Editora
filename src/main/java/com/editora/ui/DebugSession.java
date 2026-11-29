@@ -78,6 +78,12 @@ final class DebugSession {
 
     long stepsPendingSince;
 
+    /**
+     * How many times Stop ended this session's launches (FX thread): a launch that waited (a language server's start,
+     * a look for browsers) before it starts nothing when the count moved meanwhile.
+     */
+    long stops;
+
     /** One more answer to come. */
     void stepPending() {
         if (stepsPending++ == 0) {

@@ -149,6 +149,9 @@ final class LaunchFollowUps {
      * {@code killOnServerStop}, then the {@code postDebugTask} runs, then {@code then} (a restart's launch again).
      */
     void ended(LaunchFollowUp f, @Nullable Runnable then) {
+        if (d.closing()) {
+            return; // the window is going: its sessions end with it, and a task started now would outlive it
+        }
         ServerReadyAction ready = f.serverReady;
         DebugSession child = f.child;
         if (ready != null

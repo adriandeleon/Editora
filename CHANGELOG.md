@@ -247,6 +247,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Several debug sessions: what one asked for stays in it.** With two sessions open:
+  - A launch that waits before it starts (an Elixir launch waiting for its language server, a web page waiting for
+    the browser lookup, a core dump being read) starts in its own session even if another session stopped and took
+    the focus meanwhile, and Stop during the wait cancels it.
+  - "Stop and debug this file?" stops the session it asked about, not one that took the focus while the question was
+    open.
+  - The toolbar's Pause and Restart and the status bar's loading bar follow the session shown.
+  - A Maven Debug Test run keeps attaching its later JVMs while another session is focused.
+  - A table window no longer goes stale when another session steps.
+  - The agent's `debug_state` reports the live stop while Debug History shows an earlier one.
+  - Closing the window no longer starts a postDebugTask.
 - **Kotlin, Groovy, Clojure and Scala CLI debugging: Continue, steps and attach behave.** A Pause while stopped no
   longer leaves the program frozen after Continue; a step that a breakpoint or an exception cuts short is over, so
   the next Continue runs to the next breakpoint instead of stopping a line on; a step onto a breakpoint's line is

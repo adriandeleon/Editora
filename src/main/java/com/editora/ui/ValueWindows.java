@@ -28,6 +28,15 @@ final class ValueWindows {
     /** The View as Table windows open: one per collection asked for. */
     final List<DebugTableWindow> tableWindows = new ArrayList<>();
 
+    /** The session each table window was opened in: only its state changes reach the window. */
+    private final java.util.Map<DebugTableWindow, DebugSession> tableOwners = new java.util.WeakHashMap<>();
+
+    /** The session {@code window} was opened in, or null. */
+    @Nullable
+    DebugSession ownerOf(DebugTableWindow window) {
+        return tableOwners.get(window);
+    }
+
     /**
      * View as Table: opens a window showing the collection {@code ref} (named {@code name}, given by {@code
      * expression}) as a table of its elements and their fields ({@link DebugTableWindow}).
@@ -89,6 +98,7 @@ final class ValueWindows {
         });
         tableWindows.removeIf(w -> !w.isShowing());
         tableWindows.add(window);
+        tableOwners.put(window, session);
         return window;
     }
 

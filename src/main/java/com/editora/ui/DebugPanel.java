@@ -510,13 +510,16 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             String state, List<DapModels.StackFrameInfo> frames, int selectedFrameId, List<VarLine> variables) {}
 
     Snapshot snapshot(int maxRows) {
+        // While Debug History shows an earlier stop, the panel's stack and tree are that stop's: the live ones, which
+        // the state describes, are aside (allFrames, liveRoot), and are what is said.
+        boolean history = viewing != null;
+        TreeItem<VarRow> root = history ? liveRoot : variables.getRoot();
         List<VarLine> lines = new ArrayList<>();
-        for (TreeItem<VarRow> scope : variables.getRoot() == null
-                ? List.<TreeItem<VarRow>>of()
-                : variables.getRoot().getChildren()) {
+        for (TreeItem<VarRow> scope : root == null ? List.<TreeItem<VarRow>>of() : root.getChildren()) {
             walk(scope, 0, lines, maxRows);
         }
-        return new Snapshot(lastState.name(), List.copyOf(stack.getItems()), selectedFrameId, lines);
+        List<DapModels.StackFrameInfo> frames = history ? allFrames : stack.getItems();
+        return new Snapshot(lastState.name(), List.copyOf(frames), selectedFrameId, lines);
     }
 
     private static void walk(TreeItem<VarRow> item, int depth, List<VarLine> out, int maxRows) {
