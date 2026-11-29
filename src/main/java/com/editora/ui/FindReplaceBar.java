@@ -1023,7 +1023,7 @@ public class FindReplaceBar extends HBox {
                 Matcher matcher = p == null ? null : p.matcher(fullText);
                 if (matcher != null && matcher.find(start) && matcher.start() == start && matcher.end() == end) {
                     StringBuffer replacedPrefix = new StringBuffer();
-                    matcher.appendReplacement(replacedPrefix, replacement);
+                    matcher.appendReplacement(replacedPrefix, SearchMatcher.regexReplacement(replacement));
                     expanded = replacedPrefix.substring(start);
                 }
             }
@@ -1185,12 +1185,13 @@ public class FindReplaceBar extends HBox {
             // String, so offsets are exact.
             Matcher m = p.matcher(SearchMatcher.budgetedSequence(text));
             StringBuffer scratch = new StringBuffer();
+            String javaReplacement = SearchMatcher.regexReplacement(replacement); // \n and \t: a newline, a tab
             int lastEnd = 0;
             while (m.find()) {
                 // appendReplacement writes text[lastEnd, m.start()) followed by the expansion, so the
                 // expansion begins that many characters into what it just appended.
                 int insertStart = scratch.length() + (m.start() - lastEnd);
-                m.appendReplacement(scratch, replacement);
+                m.appendReplacement(scratch, javaReplacement);
                 lastEnd = m.end();
                 if (!inScope(m.start(), m.end())) {
                     continue;

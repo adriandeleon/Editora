@@ -266,9 +266,11 @@ following the region as you edit; a single-line selection seeds the query
 instead.
 
 Replace understands **regex capture groups**: search `(\w+)_(\w+)` and replace
-with `$2-$1`. A replacement naming a group the pattern doesn't have reports the
-error and leaves the buffer untouched. In literal (non-regex) mode `$` is
-inserted verbatim. **Alt+Enter** puts a cursor on every match at once (see
+with `$2-$1`. In regex mode `\n` and `\t` in the replacement insert a newline and
+a tab, and `\\` and `\$` a backslash and a dollar sign. A replacement naming a
+group the pattern doesn't have reports the error and leaves the buffer
+untouched. In literal (non-regex) mode `$` and `\` are inserted verbatim.
+**Alt+Enter** puts a cursor on every match at once (see
 [Multiple cursors](/docs/editing#multiple-cursors)).
 
 Open the bar in replace mode with `Ctrl+H` in the CUA, Sublime and VS Code

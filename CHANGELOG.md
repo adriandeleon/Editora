@@ -252,6 +252,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Core editor review (2026-11-29).**
+  - **Export to HTML** no longer writes a file that is not a picture into the page. A Markdown file naming any local
+    file as an image (a private key, say) exported it as a base64 "image".
+  - **Format on save:** typing while the actions on save wait for the server is left as typed. It was folded into
+    the actions' single undo step and saved for you.
+  - **A format reply after Narrow** is refused, as workspace edits already were. Its whole-document positions were
+    written into the narrowed region.
+  - **Turning Vim mode off** in the middle of a multi-caret insert no longer leaves an undo step open, which made one
+    Undo take back everything typed afterwards. Off right after on, the block caret goes too.
+  - **Several carets:** selections that grow into each other merge into one, as in VS Code. Add Next Occurrence keeps
+    going after it wraps round.
+  - **Regex replace:** `\n` and `\t` in the replacement insert a newline and a tab in the Find bar, Query Replace and
+    Replace in Files.
+  - **Query Replace** offers the same next match as the Find bar after a skip, when the query can overlap itself.
+  - **Enter** after a `* operand` line in code no longer starts a comment line. In Rust, `'` does not auto-pair, so a
+    lifetime is not doubled.
 - **Debugger views and protocol edges.**
   - **Stops:**
     - A stop is shown even when a file of its stack sits on a remote host whose connection hangs.

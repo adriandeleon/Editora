@@ -175,6 +175,27 @@ class FindReplaceBarFxTest {
         assertEquals("bar-foo", h.content());
     }
 
+    /** {@code \n} and {@code \t} in a regex replacement are a newline and a tab (core editor review, finding 11). */
+    @Test
+    void aRegexReplacementWritesNewlinesAndTabs() throws Exception {
+        Harness h = harness("a, b, c");
+        FxTestSupport.runOnFx(() -> {
+            h.query(", ", ",\\n\\t");
+            h.toggle("regex", true);
+            h.bar.replaceAllMatches();
+        });
+        assertEquals("a,\n\tb,\n\tc", h.content());
+
+        Harness one = harness("a, b");
+        FxTestSupport.runOnFx(() -> {
+            one.query(", ", "\\\\n\\n");
+            one.toggle("regex", true);
+            one.area().selectRange(1, 3);
+            one.bar.replaceCurrentMatch();
+        });
+        assertEquals("a\\n\nb", one.content(), "an escaped backslash stays one");
+    }
+
     @Test
     void replaceCurrentEvaluatesLookbehindAgainstTheWholeDocument() throws Exception {
         Harness h = harness("prefix foo");

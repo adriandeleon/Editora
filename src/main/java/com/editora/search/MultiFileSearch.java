@@ -103,6 +103,7 @@ public final class MultiFileSearch {
             return new ReplaceResult(text, 0);
         }
         String repl = replacement == null ? "" : replacement;
+        String regexRepl = SearchMatcher.regexReplacement(repl); // \n and \t: a newline and a tab
         Pattern regex = !q.regex()
                 ? null
                 : unicodeClasses
@@ -126,7 +127,7 @@ public final class MultiFileSearch {
                 if (ms.isEmpty()) {
                     out.append(content);
                 } else if (regex != null) {
-                    out.append(regex.matcher(content).replaceAll(repl)); // honors $1/${name} on this line
+                    out.append(regex.matcher(content).replaceAll(regexRepl)); // honors $1/${name} on this line
                     count += ms.size();
                 } else {
                     int last = 0;

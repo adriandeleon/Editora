@@ -256,7 +256,8 @@ final class BufferLsp {
      * commit. Column positions beyond a line's length are clamped (the LSP spec's rule), and the position one
      * past the last line, column 0, is the document end. An edit that <em>starts</em> further out than that
      * is skipped, not clamped — no valid edit begins there, so the server computed against a stale
-     * revision, and clamping would apply the edit at a wrong place (#667). Inert when not editable.
+     * revision, and clamping would apply the edit at a wrong place (#667). Inert when not editable, or narrowed
+     * (the positions address the whole document, the area only the region).
      */
     void applyLspEdits(List<LspTextEdit> edits) {
         applyLspEdits(edits, false);
@@ -272,7 +273,7 @@ final class BufferLsp {
         if (edits == null || edits.isEmpty()) {
             return true;
         }
-        return b.isEditable() && applyLspEditsNow(edits, false, true);
+        return b.isEditable() && !b.isNarrowed() && applyLspEditsNow(edits, false, true);
     }
     /** Whether {@link #applyLspEditsAtomically} would apply {@code edits}; changes nothing. */
     boolean canPlaceLspEdits(List<LspTextEdit> edits) {
@@ -280,6 +281,7 @@ final class BufferLsp {
             return true;
         }
         return b.isEditable()
+                && !b.isNarrowed()
                 && LspEditPlacement.place(b.focusedArea != null ? b.focusedArea : b.area, edits, true) != null;
     }
     /**
@@ -291,10 +293,15 @@ final class BufferLsp {
         if (preserveCaret) b.snippetSession.withExternalEdits(() -> applyLspEditsNow(edits, true, false));
         else applyLspEditsNow(edits, false, false);
     }
-    /** Returns whether the edits were placed; lenient mode always answers true. */
+    /** Returns whether the edits were placed; lenient mode answers true unless the buffer is narrowed. */
     private boolean applyLspEditsNow(List<LspTextEdit> edits, boolean preserveCaret, boolean strict) {
         if (edits == null || edits.isEmpty() || !b.isEditable()) {
             return !strict;
+        }
+        if (b.isNarrowed()) {
+            // A server's positions address the whole document; the area holds only the region. A format reply
+            // that lands after Narrow wrote them into the region (workspace edits already refused it).
+            return false;
         }
         return LspEditPlacement.apply(b.focusedArea != null ? b.focusedArea : b.area, edits, preserveCaret, strict);
     }

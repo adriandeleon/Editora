@@ -13,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The exported page's options: coloured code, embedded images, and A's new syntax in the page. */
@@ -74,6 +75,34 @@ class MarkdownHtmlExportOptionsTest {
         assertTrue(embedded.contains("src=\"data:image/svg+xml;base64,"), embedded);
         assertTrue(embedded.contains("src=\"missing.png\""), "what cannot be read stays a link: " + embedded);
         assertTrue(embedded.contains("alt=\"a\""));
+    }
+
+    /**
+     * A file that is not a picture is never written into the page: a README naming {@code ~/.ssh/id_ed25519} as an
+     * image exported the key as "image/png" (core editor review 2026-11-29, finding 1).
+     */
+    @Test
+    void aFileThatIsNotAnImageIsNeverEmbedded() throws Exception {
+        Path secret = dir.resolve("id_ed25519");
+        Files.writeString(secret, "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjE=\n");
+        Files.writeString(dir.resolve("notes.svg"), "not really a drawing");
+        String md = "![k](id_ed25519) ![a](" + secret.toAbsolutePath() + ") ![u](" + secret.toUri() + ") "
+                + "![s](notes.svg)\n";
+
+        String embedded = MarkdownHtmlExport.toHtml(md, "t", false, options(false, true, dir));
+        assertFalse(embedded.contains("data:"), "nothing embedded: " + embedded);
+        assertFalse(embedded.contains(Base64.getEncoder().encodeToString(Files.readAllBytes(secret))), embedded);
+        assertTrue(embedded.contains("src=\"id_ed25519\""), "it keeps its address: " + embedded);
+
+        assertEquals("image/png", MarkdownHtmlExport.mediaType(PNG, "x"));
+        assertNull(MarkdownHtmlExport.mediaType("hello".getBytes(java.nio.charset.StandardCharsets.UTF_8), "x.png"));
+        assertNull(MarkdownHtmlExport.mediaType("plain".getBytes(java.nio.charset.StandardCharsets.UTF_8), "x.svg"));
+        assertEquals(
+                "image/svg+xml",
+                MarkdownHtmlExport.mediaType(
+                        "<?xml version=\"1.0\"?>\n<!-- drawn -->\n<svg/>"
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        "y"));
     }
 
     @Test

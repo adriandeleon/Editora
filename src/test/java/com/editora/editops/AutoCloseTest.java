@@ -177,4 +177,27 @@ class AutoCloseTest {
         assertEquals(Action.INSERT_PAIR, act('[', 'a', ';', false), "before a separator");
         assertEquals(Action.WRAP_SELECTION, act('(', ' ', 'f', true), "a selection is still wrapped");
     }
+
+    /**
+     * Rust's {@code '} is a lifetime far more often than a char literal: it never pairs (VS Code's Rust rules), so
+     * {@code fn f<'a>} and {@code &'static} come out as typed (core editor review 2026-11-29, finding 9).
+     */
+    @Test
+    void aRustQuoteIsALifetimeAndDoesNotPair() {
+        assertEquals(
+                Action.NONE, AutoClose.decide('\'', "fn f<", '>', false, "rust").action());
+        assertEquals(
+                Action.NONE,
+                AutoClose.decide('\'', "let s: &", (char) 0, false, "rust").action());
+        assertEquals(
+                Action.NONE,
+                AutoClose.decide('\'', "let c = ", (char) 0, false, "rust").action());
+        assertEquals(
+                Action.INSERT_PAIR,
+                AutoClose.decide('"', "let s = ", (char) 0, false, "rust").action());
+        assertEquals(
+                Action.WRAP_SELECTION,
+                AutoClose.decide('\'', "x", 'y', true, "rust").action(),
+                "a selection is still wrapped");
+    }
 }

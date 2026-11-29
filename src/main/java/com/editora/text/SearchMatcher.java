@@ -388,6 +388,34 @@ public final class SearchMatcher {
     }
 
     /**
+     * A regex replacement as {@link java.util.regex.Matcher#appendReplacement} should read it: {@code \n} and
+     * {@code \t} become a newline and a tab, as in VS Code, IntelliJ and Sublime; every other escape ({@code \\},
+     * {@code \$}) and group reference ({@code $1}, {@code ${name}}) is left for the JDK. The JDK alone reads
+     * {@code \n} as the letter {@code n}, so {@code ,\n} wrote {@code ,n}. The same string back when it holds no
+     * backslash.
+     */
+    public static String regexReplacement(@Nullable String replacement) {
+        if (replacement == null || replacement.indexOf('\\') < 0) {
+            return replacement == null ? "" : replacement;
+        }
+        StringBuilder out = new StringBuilder(replacement.length());
+        for (int i = 0; i < replacement.length(); i++) {
+            char c = replacement.charAt(i);
+            if (c != '\\' || i + 1 >= replacement.length()) {
+                out.append(c);
+                continue;
+            }
+            char next = replacement.charAt(++i);
+            switch (next) {
+                case 'n' -> out.append('\n');
+                case 't' -> out.append('\t');
+                default -> out.append(c).append(next); // \\, \$ and the rest: the JDK's own escapes
+            }
+        }
+        return out.toString();
+    }
+
+    /**
      * Compiles the regex query for a <b>whole-document</b> search (the find bar, Replace All, Query Replace),
      * or {@code null} on a bad pattern: {@code ^} and {@code $} anchor at every line rather than only at the
      * document's two ends.

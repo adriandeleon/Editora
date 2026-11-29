@@ -100,6 +100,10 @@ public final class AutoClose {
         if ("clojure".equals(language) && (typed == '\'' || typed == '`')) {
             return Decision.NONE;
         }
+        if ("rust".equals(language) && typed == '\'' && !hasSelection) {
+            // A lifetime (`<'a>`, `&'static`) far more often than a char literal: VS Code's Rust rules never pair it.
+            return next == typed ? new Decision(Action.SKIP_OVER, typed) : Decision.NONE;
+        }
         if ("dart".equals(language) && !hasSelection) {
             return dart(typed, lineBeforeCaret, prev, next);
         }

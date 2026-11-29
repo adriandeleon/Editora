@@ -680,10 +680,18 @@ final class VimSupport implements ModalKeys {
     void settingsChanged() {
         refreshCtrlKeys();
         if (!enabled()) {
+            // An insert at several carets keeps its undo span open until Escape: off mid-insert, every later edit
+            // joined it, so one Ctrl+Z took back everything typed since.
+            closeCaretsSpan();
+            caretKeys.clear();
             Host h = host;
             if (h != null) {
                 engine.reset(h);
                 setCaretStyle(h.area, null);
+            }
+            CodeArea styled = styledArea; // styled with no host attached when Vim came on and no key followed
+            if (styled != null) {
+                setCaretStyle(styled, null);
             }
             watchEdits(null);
             highlighted = null;
@@ -706,6 +714,8 @@ final class VimSupport implements ModalKeys {
         if (old != null) {
             setCaretStyle(old, null);
         }
+        closeCaretsSpan(); // the span belongs to the buffer left behind
+        caretKeys.clear();
         watchEdits(null);
         highlighted = null;
         host = null;
