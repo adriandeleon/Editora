@@ -35,4 +35,13 @@ class VimSupportKeysTest {
         assertNull(VimSupport.keyOf(press(KeyCode.DIGIT7, false, true, true, false)), "AltGr types a character");
         assertNull(VimSupport.keyOf(press(KeyCode.SHIFT, true, false, false, false)), "a modifier alone");
     }
+
+    @Test
+    void caretsAlreadyPlacedMoveWithAnEditBeforeThem() {
+        java.util.List<int[]> carets = java.util.List.of(new int[] {10}, new int[] {3}, new int[] {5});
+        VimSupport.shiftCarets(carets, new org.fxmisc.richtext.model.PlainTextChange(2, "ab", "xyz"));
+        assertEquals(11, carets.get(0)[0], "after the edit: by its length change");
+        assertEquals(2, carets.get(1)[0], "inside what was removed: to where it was");
+        assertEquals(6, carets.get(2)[0]);
+    }
 }

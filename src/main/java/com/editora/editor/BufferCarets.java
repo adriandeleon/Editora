@@ -120,6 +120,15 @@ final class BufferCarets {
      * primary), for "select all occurrences" / "select all matches". Capped at
      * {@link EditorBuffer#MAX_OCCURRENCE_CARETS}. Returns the number of carets placed; 0 when {@code ranges} is empty.
      */
+    /** Every caret's selection as {@code {anchor, caret}}, the primary's first; one row without extra carets. */
+    List<int[]> caretSelections() {
+        CodeArea a = b.getFocusedArea();
+        MultiCarets carets = activeCarets();
+        return carets != null && carets.hasExtras()
+                ? carets.selections()
+                : List.of(new int[] {a.getAnchor(), a.getCaretPosition()});
+    }
+
     int placeOccurrenceCarets(List<int[]> ranges, int anchorStart) {
         if (ranges == null || ranges.isEmpty()) {
             return 0;

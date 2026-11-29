@@ -1792,7 +1792,8 @@ A backlog of planned features and improvements. Unordered within each section.
       (docs/subsystems/vim.md). Then a vimrc with mappings and a leader key, surround, `Ctrl-W`, marks that follow edits,
       `:registers`/`:marks`. Then Vim in text fields (modes in text areas, command-line keys in one-line fields); marked alpha. Then
       Vim's motions in tool-window lists and trees.
-      *Next: easymotion/sneak, `<expr>` mappings, `cmap`, `=`, `:s///c`, normal mode with several carets.*
+      Then normal mode at several carets.
+      *Next: easymotion/sneak, `<expr>` mappings, `cmap`, `=`, `:s///c`.*
 - [x] Standard accelerator commands — `edit.selectAll` / `edit.duplicateLine` / `edit.moveLineUp` /
       `edit.moveLineDown`, bound in the CUA/Sublime/VSCode/IntelliJ keymaps
 

@@ -318,6 +318,61 @@ class VimModeFxTest {
     }
 
     @Test
+    void aCommandRunsAtEveryCaretAsOneUndoStep() throws Exception {
+        EditorBuffer b = e.open("carets.txt", "one\ntwo\nthree\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> {
+            area.requestFocus();
+            b.placeOccurrenceCarets(java.util.List.of(new int[] {0, 0}, new int[] {4, 4}, new int[] {8, 8}), 0);
+        });
+        e.pulses(3);
+        keys(area, "x");
+        assertEquals("ne\nwo\nhree\n", text(b), "x at each caret");
+        assertEquals(3, carets(b), "and the carets stay");
+        keys(area, "A;");
+        assertEquals(VimMode.INSERT, mode());
+        keys(area, "<Esc>");
+        assertEquals("ne;\nwo;\nhree;\n", text(b), "A types at every caret");
+        assertEquals(VimMode.NORMAL, mode());
+        assertEquals(3, carets(b), "Escape keeps the carets");
+        keys(area, "u");
+        assertEquals("ne\nwo\nhree\n", text(b), "one undo step for A; at all three");
+        keys(area, "u");
+        assertEquals("one\ntwo\nthree\n", text(b));
+        FxTestSupport.runOnFx(() ->
+                b.placeOccurrenceCarets(java.util.List.of(new int[] {0, 0}, new int[] {4, 4}, new int[] {8, 8}), 0));
+        e.pulses(2);
+        keys(area, "d");
+        assertEquals(tr("vim.mode.normal") + "  d", vimStatus(), "the half-typed command shows");
+        keys(area, "w");
+        assertEquals("\n\n\n", text(b), "dw at each caret: a command typed in two keys");
+        keys(area, "u");
+        FxTestSupport.runOnFx(() -> b.placeOccurrenceCarets(java.util.List.of(new int[] {0, 0}, new int[] {4, 4}), 0));
+        e.pulses(2);
+        keys(area, "v");
+        assertEquals(1, carets(b), "visual mode is about the window: one caret");
+        assertEquals(VimMode.VISUAL, mode());
+        keys(area, "<Esc>");
+    }
+
+    @Test
+    void visualBlockInsertTypesOnEveryLineThenLeavesOneCaret() throws Exception {
+        EditorBuffer b = e.open("block.txt", "a\nb\nc\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> {
+            area.requestFocus();
+            area.moveTo(0);
+        });
+        keys(area, "<C-v>jjI-<Esc>");
+        assertEquals("-a\n-b\n-c\n", text(b));
+        assertEquals(1, carets(b), "as Vim's: one caret after the block's Escape");
+    }
+
+    private static int carets(EditorBuffer b) throws Exception {
+        return FxTestSupport.callOnFx(() -> b.caretSelections().size());
+    }
+
+    @Test
     void anEditoraMacroRecordedInNormalModeReplaysAsVimKeys() throws Exception {
         EditorBuffer b = e.open("macro.txt", "abcdef\n");
         CodeArea area = b.getFocusedArea();

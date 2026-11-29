@@ -57,6 +57,26 @@ class VimEngineTest {
     // --- motions -------------------------------------------------------------------------------------------------
 
     @Test
+    void classifyTellsAWholeCommandFromAHalfTypedOneWithoutRunningIt() {
+        VimEngine e = new VimEngine(new VimRegisters(), new VimOptions());
+        assertEquals(VimEngine.Typed.MORE, e.classify(List.of("d")));
+        assertEquals(VimEngine.Typed.MORE, e.classify(List.of("2", "\"", "a")));
+        assertEquals(VimEngine.Typed.EACH_CARET, e.classify(List.of("d", "w")));
+        assertEquals(VimEngine.Typed.EACH_CARET, e.classify(List.of("2", "\"", "a", "y", "y")));
+        assertEquals(VimEngine.Typed.EACH_CARET, e.classify(List.of("y", "s", "i", "w", ")")), "surround");
+        assertEquals(VimEngine.Typed.EACH_CARET, e.classify(List.of(".")));
+        assertEquals(VimEngine.Typed.ONCE, e.classify(List.of("v")));
+        assertEquals(VimEngine.Typed.ONCE, e.classify(List.of(":")));
+        assertEquals(VimEngine.Typed.ONCE, e.classify(List.of("u")));
+        assertEquals(VimEngine.Typed.INVALID, e.classify(List.of("d", VimKeys.ESC)));
+        VimMappings maps = new VimMappings();
+        maps.map(java.util.EnumSet.of(VimMappings.MapMode.NORMAL), ",dd", "dd", true, "t");
+        e.setMappings(maps);
+        assertEquals(VimEngine.Typed.MORE, e.classify(List.of(",")), "a mapping's start waits");
+        assertEquals(VimEngine.Typed.EACH_CARET, e.classify(List.of(",", "d", "d")));
+    }
+
+    @Test
     void wordMotionsFollowVimsCharacterClasses() {
         assertEquals("foo.|bar baz", vim("|foo.bar baz", "ww"));
         assertEquals("foo.bar |baz", vim("|foo.bar baz", "W"));
