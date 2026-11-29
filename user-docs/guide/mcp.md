@@ -88,6 +88,11 @@ waits for your answer, up to 4 minutes.
   told it timed out. A proposal from Claude Code's IDE connection waits up to
   30 minutes, since Claude Code waits on its side for as long as its prompt is
   up; Edit works there too, and Claude Code writes the text you accepted.
+- An agent whose MCP client supports **tasks** (MCP 2025-11-25, or the
+  2026-07-28 tasks extension) gets an answer at once, a task, and asks for
+  your decision later; such a proposal waits up to 30 minutes, since no
+  request is held open meanwhile. If the agent cancels the task, the tab
+  closes and nothing changes. A client without tasks waits as above.
 - If you type in the file while the proposal is open, Accept applies nothing
   and the agent is told to read the file again: your typing is never
   overwritten.

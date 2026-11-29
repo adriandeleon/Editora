@@ -66,6 +66,18 @@ public final class McpStdio {
     /** A tool call may wait on the editor (a save, a search across the project); the editor bounds its own work. */
     private static final Duration REQUEST_TIMEOUT = Duration.ofMinutes(5);
 
+    /**
+     * How long a legacy {@code tasks/result} may take: it waits for the task's end, and a proposal made as a task waits
+     * up to {@link McpBridge#TASK_PROPOSAL_WAIT_MILLIS} for the user.
+     */
+    static final Duration TASK_RESULT_TIMEOUT =
+            Duration.ofMillis(McpBridge.TASK_PROPOSAL_WAIT_MILLIS).plusMinutes(5);
+
+    /** How long the relay waits for the editor's answer to {@code method}. Pure. */
+    static Duration timeout(String method) {
+        return method.equals("tasks/result") ? TASK_RESULT_TIMEOUT : REQUEST_TIMEOUT;
+    }
+
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
 
     /** How long the relay waits before looking for the editor again, to reopen a notification stream. */
@@ -92,6 +104,12 @@ public final class McpStdio {
         /** One JSON-RPC message, with the protocol headers it needs. */
         Reply post(Endpoint endpoint, byte[] body, Map<String, String> headers)
                 throws IOException, InterruptedException;
+
+        /** As {@link #post(Endpoint, byte[], Map)}, waiting up to {@code timeout} for the answer. */
+        default Reply post(Endpoint endpoint, byte[] body, Map<String, String> headers, Duration timeout)
+                throws IOException, InterruptedException {
+            return post(endpoint, body, headers);
+        }
 
         /** A legacy client's GET event stream. */
         default Reply get(Endpoint endpoint, Map<String, String> headers) throws IOException, InterruptedException {
@@ -322,7 +340,7 @@ public final class McpStdio {
             }
             Reply reply;
             try {
-                reply = transport.post(endpoint, body, headers);
+                reply = transport.post(endpoint, body, headers, timeout(method));
             } catch (IOException e) {
                 why = Unavailable.NOT_RUNNING;
                 break;
@@ -771,8 +789,14 @@ public final class McpStdio {
             @Override
             public Reply post(Endpoint endpoint, byte[] body, Map<String, String> headers)
                     throws IOException, InterruptedException {
+                return post(endpoint, body, headers, REQUEST_TIMEOUT);
+            }
+
+            @Override
+            public Reply post(Endpoint endpoint, byte[] body, Map<String, String> headers, Duration timeout)
+                    throws IOException, InterruptedException {
                 HttpRequest.Builder b = HttpRequest.newBuilder(endpoint.url())
-                        .timeout(REQUEST_TIMEOUT)
+                        .timeout(timeout)
                         .header("Content-Type", "application/json")
                         .header("Accept", "application/json, text/event-stream")
                         .header("Authorization", "Bearer " + endpoint.token())

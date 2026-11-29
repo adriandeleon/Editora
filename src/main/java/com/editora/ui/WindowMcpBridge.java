@@ -527,7 +527,10 @@ final class WindowMcpBridge implements McpBridge {
         }
     }
 
-    /** How long a proposed edit waits for the user before the tool answers {@code timeout} (within the relay's 5 min). */
+    /**
+     * How long a proposed edit waits for the user before the tool answers {@code timeout} (within the relay's 5 min). A
+     * proposal made in an MCP task waits {@link McpBridge#TASK_PROPOSAL_WAIT_MILLIS} (as {@link #reviewWaitMillis}).
+     */
     static final long PROPOSAL_WAIT_MILLIS = 240_000;
 
     /** {@link #PROPOSAL_WAIT_MILLIS}, shorter in tests. */
@@ -694,13 +697,16 @@ final class WindowMcpBridge implements McpBridge {
         }
         ProposalPane.Decision d;
         try {
-            d = decided.get(apply ? proposalWaitMillis : reviewWaitMillis, TimeUnit.MILLISECONDS);
+            d = decided.get(
+                    apply && !McpBridge.inTask() ? proposalWaitMillis : reviewWaitMillis, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             decided.complete(ProposalPane.Decision.timeout()); // closes the tab: the answer came too late
             return new ProposalOutcome("timeout", "The user did not answer in time; nothing was changed.");
         } catch (InterruptedException e) {
+            // The agent cancelled the call (an MCP task's tasks/cancel): its tab goes, and nothing changes.
+            decided.complete(ProposalPane.Decision.agentClosed());
             Thread.currentThread().interrupt();
-            return new ProposalOutcome("refused", "Interrupted while waiting for the user.");
+            return new ProposalOutcome("closed", "");
         } catch (ExecutionException e) {
             return new ProposalOutcome("refused", String.valueOf(e.getCause()));
         }

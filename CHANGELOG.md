@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Agent proposals as MCP tasks.** An MCP client that supports tasks (MCP 2025-11-25, or the 2026-07-28 tasks
+  extension) gets `propose_edit`, and `edit_buffer` while edits need approval, back as a task at once, and asks for
+  your answer later: the proposal waits up to 30 minutes instead of 4, and cancelling the task closes its tab. The
+  `editora mcp` relay waits as long for a task's result.
 - **Vim mode in text fields, and Vim mode is marked alpha.** A text area for writing (the commit message, a pull
   request's or note's body, the agent's prompt) has Vim's modes. It starts in insert mode, and `Esc` gives normal mode,
   with a light tint; a second `Esc` is the dialog's again. One-line fields (Find, the palette, prompts) get the command
