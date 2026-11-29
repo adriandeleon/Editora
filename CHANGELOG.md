@@ -169,6 +169,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`editora FILE` opens a project's file in that project's window.** A file inside the folder of an open
+  project, handed to the running editor from a terminal or file manager, opened in a new window with no project and
+  asked to trust the folder again. It now joins the project's window; other files still get a window of their own.
 - **Debugging Elixir no longer fails now and then with "The Elixir debugger exited before the program started".**
   ElixirLS's debug adapter redirects the VM's output before the server that sends it is running, setting the group
   leader of every process it lists; one that exits meanwhile (Mix leaves a few finishing as the adapter starts)
