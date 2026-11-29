@@ -188,6 +188,18 @@ class GitHubUiDecisionsTest {
     }
 
     /**
+     * Review 2026-11-29: a refresh to a new head re-pinned the review while its drafts kept the old head's line
+     * numbers, so they went out against the new commit (on other lines, or refused with the whole review).
+     */
+    @Test
+    void aRefreshToANewHeadWaitsWhileDraftsAreOnTheShownOne() {
+        assertTrue(GitHubCoordinator.keepsForDrafts(head("def"), head("abc"), 2), "new head, drafts: keep");
+        assertFalse(GitHubCoordinator.keepsForDrafts(head("def"), head("abc"), 0), "no drafts: the new head shows");
+        assertFalse(GitHubCoordinator.keepsForDrafts(head("abc"), head("abc"), 2), "same head: refresh threads");
+        assertFalse(GitHubCoordinator.keepsForDrafts(null, head("abc"), 2), "no details: keepsShownReview decides");
+    }
+
+    /**
      * R4-G3: the head is asked for again once the diff has arrived; a push between the detail and the diff pairs
      * the diff of one head with another, and the tab's review is then not pinned.
      */

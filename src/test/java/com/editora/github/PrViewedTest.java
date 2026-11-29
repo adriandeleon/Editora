@@ -1,6 +1,7 @@
 package com.editora.github;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -87,5 +88,16 @@ class PrViewedTest {
         assertEquals("diverged", PrViewed.compareStatus(json));
         assertEquals(1, PrFilesParser.parse(PrViewed.compareFiles(json)).files().size());
         assertEquals("", PrViewed.compareStatus("nope"));
+    }
+    /** Review 2026-11-29: a tick shows at once, and GitHub is asked again only after the last of a run of marks. */
+    @Test
+    void aMarkIsShownAtOnceAsTheMutationWillMakeIt() {
+        PrViewed.State s = new PrViewed.State("PR_1", Map.of("a", "UNVIEWED", "b", "VIEWED"), "abc");
+        PrViewed.State marked = s.withMark("a", true).withMark("b", false).withMark("c", true);
+        assertTrue(marked.viewed("a") && marked.viewed("c"));
+        assertFalse(marked.viewed("b"));
+        assertEquals("PR_1", marked.prId());
+        assertEquals("abc", marked.lastReviewedOid());
+        assertFalse(s.viewed("a"), "the state it came from is left as it was");
     }
 }

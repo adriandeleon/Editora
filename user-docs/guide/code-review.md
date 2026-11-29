@@ -65,6 +65,10 @@ says so, and **Apply Suggestion** is refused, since the lines it would replace
 are not there. If the lines come back, an undo or a revert, so does the
 thread.
 
+A file you rename or move in the Project tool window takes its threads with it,
+and so does a folder. **Save As** makes a copy with no threads of its own: the
+original keeps them.
+
 ## In a diff
 
 In a side-by-side diff whose side is your file as it is on disk (a file
@@ -166,3 +170,12 @@ computer. Turn on **Settings → Git → Keep review comments in the project** t
 keep each repository's threads in its own `.editora/reviews.json` instead,
 which you can commit and share. Threads already written stay where they were
 written.
+
+Every window shares one copy of a repository's threads. When the file changes
+on disk (a pull, a branch switch, a teammate's commit), your changes are merged
+into it thread by thread and comment by comment, so neither side's are lost. If
+the file cannot be read, for example because a merge left conflict markers in
+it, or a newer Editora wrote it, Editora never writes over it: the status bar
+says why, your new comments are kept in memory, and they are added to the file
+once it can be read again (the next time you open one of the repository's
+files).

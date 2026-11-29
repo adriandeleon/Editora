@@ -62,6 +62,8 @@ class PrInlineReviewFxTest {
     private final List<GhInvocation> calls = new ArrayList<>();
     private final Deque<String> answers = new ArrayDeque<>();
     private final List<String> statuses = new ArrayList<>();
+    /** The exit code every scripted gh call ends with. */
+    private int exit;
 
     @BeforeAll
     void boot() throws Exception {
@@ -86,6 +88,7 @@ class PrInlineReviewFxTest {
         calls.clear();
         answers.clear();
         statuses.clear();
+        exit = 0;
         inline = FxTestSupport.callOnFx(() -> new PrInlineReview(new PrInlineReview.Host() {
             @Override
             public OverlayHost overlayHost() {
@@ -101,7 +104,7 @@ class PrInlineReviewFxTest {
             public void gh(Path dir, GhInvocation call, Consumer<ProcessRunner.Result> done) {
                 calls.add(call);
                 String out = answers.isEmpty() ? "{\"data\":{}}" : answers.poll();
-                done.accept(new ProcessRunner.Result(0, out, "", false, false));
+                done.accept(new ProcessRunner.Result(exit, out, exit == 0 ? "" : "HTTP 502", false, false));
             }
 
             @Override
@@ -242,10 +245,80 @@ class PrInlineReviewFxTest {
             s.drafts.add(PrLineDraft.create("src/A.java", false, 2, 2, "Nit."));
         });
         assertEquals(1, FxTestSupport.callOnFx(() -> inline.drafts(s)).size());
-        FxTestSupport.runOnFx(() -> inline.submitted(s));
+        FxTestSupport.runOnFx(() -> inline.submitted(s, inline.drafts(s)));
         assertTrue(s.drafts.isEmpty());
         assertTrue(calls.get(calls.size() - 1).args().contains("graphql"), "read again: they are threads now");
         assertFalse(PrInlineReview.summary(s).contains("1"), PrInlineReview.summary(s));
+    }
+
+    @Test
+    void aDraftWrittenWhileTheReviewWasOnItsWayIsNotClearedWithTheSentOnes() throws Exception {
+        PrInlineReview.State s = state();
+        FxTestSupport.runOnFx(() -> s.drafts.add(PrLineDraft.create("src/A.java", false, 2, 2, "Nit.")));
+        List<PrLineDraft> sent = FxTestSupport.callOnFx(() -> inline.drafts(s));
+        FxTestSupport.runOnFx(() -> {
+            s.drafts.add(PrLineDraft.create("src/A.java", false, 3, 3, "Written after Submit."));
+            inline.submitted(s, sent);
+        });
+        assertEquals(1, s.drafts.size(), "only what was sent is on GitHub");
+        assertEquals("Written after Submit.", s.drafts.get(0).body());
+    }
+
+    @Test
+    void aClosedReviewTabsDiffsNoLongerTakeLineComments() throws Exception {
+        DiffViewerPane pane = pane();
+        PrInlineReview.State s = state();
+        GitHubCoordinator.ReviewKey key = new GitHubCoordinator.ReviewKey(Path.of("/repo"), 7);
+        FxTestSupport.runOnFx(() -> inline.attachDiff(s, pane, "src/A.java"));
+        assertNotNull(pane.lineHook());
+        FxTestSupport.runOnFx(() -> inline.closed(key));
+        assertEquals(null, pane.lineHook(), "a draft there would wait for a Submit no tab can make");
+        assertEquals(null, FxTestSupport.callOnFx(() -> inline.existing(key)));
+    }
+
+    /** Opens line 2's card, once the pane's rows have a place on screen to put it. */
+    private void openCard(DiffViewerPane pane) throws InterruptedException {
+        Await.until(
+                () -> {
+                    try {
+                        FxTestSupport.runOnFx(() -> {
+                            if (!overlay.isShowing()) {
+                                root.layout();
+                                pane.lineHook().open(false, 2);
+                            }
+                        });
+                        return FxTestSupport.callOnFx(overlay::isShowing);
+                    } catch (Exception e) {
+                        return false;
+                    }
+                },
+                "line 2's card opened");
+    }
+
+    @Test
+    void aReplyThatCouldNotBeSentIsInTheCardAgainWithGhsReason() throws Exception {
+        DiffViewerPane pane = pane();
+        PrInlineReview.State s = state();
+        answers.add(THREADS);
+        FxTestSupport.runOnFx(() -> {
+            inline.attachDiff(s, pane, "src/A.java");
+            inline.loadThreads(s);
+        });
+        openCard(pane);
+        exit = 1; // offline, rate-limited, SSO
+        FxTestSupport.runOnFx(() -> {
+            ((TextArea) card().lookup(".text-area")).setText("A long, careful answer.");
+            button(tr("review.card.reply")).fire();
+        });
+        assertTrue(
+                statuses.get(statuses.size() - 1).startsWith(tr("status.github.replyFailed"))
+                        && statuses.get(statuses.size() - 1).contains("HTTP 502"),
+                statuses.toString());
+        openCard(pane);
+        assertEquals(
+                "A long, careful answer.",
+                FxTestSupport.callOnFx(() -> ((TextArea) card().lookup(".text-area")).getText()),
+                "the text typed is not lost with the failed send");
     }
 
     @Test
@@ -259,5 +332,15 @@ class PrInlineReviewFxTest {
         assertTrue(tab.hasUnsavedChanges());
         assertFalse(tab.saveBeforeClose(), "Keep Drafts keeps the tab open");
         assertEquals("Keep Drafts", tr(tab.closeSaveActionKey()));
+    }
+    /** Review 2026-11-29: closed PR diff panes stayed in the review's state, each refreshed on every change. */
+    @Test
+    void aDisposedDiffPaneLeavesTheReviewsState() throws Exception {
+        DiffViewerPane pane = pane();
+        PrInlineReview.State s = state();
+        FxTestSupport.runOnFx(() -> inline.attachDiff(s, pane, "src/A.java"));
+        assertEquals(1, s.panes.size());
+        FxTestSupport.runOnFx(pane::dispose);
+        assertTrue(s.panes.isEmpty(), "its tab closed: nothing holds it for its marks");
     }
 }

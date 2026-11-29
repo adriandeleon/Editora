@@ -252,6 +252,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Review comments are no longer lost or put on the wrong lines** (review of 2026-11-29). Threads kept in the
+  project are one copy for every window, so a second window no longer writes away the first's threads; a
+  `.editora/reviews.json` changed on disk (a pull, a branch switch) is merged with thread by thread rather than
+  written over; one that cannot be read (Git conflict markers) or was written by a newer Editora is never written
+  over, and gets your new comments once it is fixed. Two Editora processes adding to one repository's threads in
+  `reviews.json` keep both. A renamed file's threads follow it; a Save As copy no longer shows, or moves, the
+  original's threads; a narrowed buffer comments on the caret's line and Apply Suggestion edits the thread's lines.
+- **Pull request line comments.** Every review thread is read, not the first 100. A refresh to a new head commit
+  waits while drafts are on the shown one (they would land on other lines, or GitHub would refuse the review). A
+  reply that cannot be sent stays in the card, with gh's reason. Drafts written while a review was being sent stay.
+  The diffs of a closed review tab stop taking line comments. A repository named `2048` or `null` is read.
+- **Code intelligence in diffs.** A folded run of unchanged lines is no line of the file; a column on a line compared
+  ignoring whitespace is mapped to the file's own spelling; a diff older than the edited buffer says to refresh rather
+  than ask about another line; two diffs of one file against different revisions no longer share a document.
+
 - **Debugger views and protocol edges.**
   - **Stops:**
     - A stop is shown even when a file of its stack sits on a remote host whose connection hangs.

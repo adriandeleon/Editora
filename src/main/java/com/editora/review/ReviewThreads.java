@@ -154,6 +154,21 @@ public final class ReviewThreads {
         return out;
     }
 
+    /**
+     * The threads with their paths moved from {@code from} to {@code to}: a renamed file's threads, or (for a
+     * renamed folder) the threads of every file under it. The order, anchors and stamps are kept.
+     */
+    public static List<ReviewThread> renamed(List<ReviewThread> threads, String from, String to) {
+        List<ReviewThread> out = new ArrayList<>(threads.size());
+        String under = from + "/";
+        for (ReviewThread th : threads) {
+            String p = th.path();
+            String moved = p.equals(from) ? to : p.startsWith(under) ? to + "/" + p.substring(under.length()) : null;
+            out.add(moved == null ? th : withPath(th, moved));
+        }
+        return out;
+    }
+
     /** The threads {@code keep} accepts, in order. */
     public static List<ReviewThread> filter(List<ReviewThread> threads, Predicate<ReviewThread> keep) {
         return threads.stream().filter(keep).toList();
@@ -198,6 +213,22 @@ public final class ReviewThreads {
                 comments,
                 th.createdAt(),
                 updatedAt);
+    }
+
+    private static ReviewThread withPath(ReviewThread th, String path) {
+        return new ReviewThread(
+                th.id(),
+                path,
+                th.side(),
+                th.baseRevision(),
+                th.anchor(),
+                th.state(),
+                th.stateNote(),
+                th.severity(),
+                th.category(),
+                th.comments(),
+                th.createdAt(),
+                th.updatedAt());
     }
 
     private static ReviewThread withAnchor(ReviewThread th, TextAnchor anchor) {

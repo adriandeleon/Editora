@@ -116,9 +116,27 @@ Four MCP tools and a resource reach the window's review threads through `McpBrid
 
 With `Settings.reviewsInProject` (schema 187, Settings → Git) the threads of a repository live in its
 `.editora/reviews.json` (`config/ProjectReviewFile`, the same `ReviewStore` shape under the key `.`) instead of the
-config folder. `ui/ReviewStorage` picks the place: reads come from memory, a repository's file is loaded off the FX
-thread when a file of it opens or a thread starts there (`findPlace`, `whenLoaded`), and writes go to one writer
-thread in order. Turning the setting on or off does not move threads already written.
+config folder. `ui/ReviewStorage` picks the place: reads come from memory, a repository's file is read off the FX
+thread when a file of it opens or a thread starts there (`findPlace`, `whenLoaded`). Turning the setting on or off
+does not move threads already written.
+
+The memory is `config/ProjectReviews`, one per app (`SharedConfig.projectReviews`), not one per window: two windows
+used to keep their own copies, and the later write dropped the other's threads. Writes go through the config writer
+and `StoreSync` as `reviews.json`'s do (flushed at quit, retried, reported), with `StoreMerge.keysFor(REVIEWS)`
+telling threads and comments apart by id. The first write gives `StoreSync` the bytes the first read saw
+(`storeBaseline`), so a file changed on disk since (a pull, a branch switch) is merged with, and the merge comes back
+into memory. A later read replaces the memory only when every change made here has landed (`Repo.written`) and none
+was made since the read started (`version`). `ProjectReviewFile.readChecked` reports a file that cannot be parsed or
+is from a newer schema; such a file is never written (`Repo.problem`, checked again on the writer thread), the
+listeners say why (`status.review.projectFileUnreadable`), and once a read finds it readable the threads changed
+meanwhile are merged into it. `ProjectReviews.Listener` also tells every window when a repository's threads changed,
+in either store, so their markers follow.
+
+Renames: `WindowProjectActions.migrateFileState` calls `ReviewCoordinator.pathRenamed` (threads on the file, or under
+a folder, get the new path: `ReviewThreads.renamed`), and `FileWorkflowHost.bufferPathChanged` calls
+`bufferPathChanged`, so a Save As copy finds its own threads instead of saving the original's. While a buffer is
+narrowed its area's paragraphs start at `narrowFirstLine()`: `lineBase` and `areaLines` map between them and the
+file's lines; a filtered log view takes no comments or suggestions.
 
 ## Not built yet
 

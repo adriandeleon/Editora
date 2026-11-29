@@ -3,6 +3,7 @@ package com.editora.config;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import com.editora.review.ReviewAnchors;
 import com.editora.review.ReviewThreads;
@@ -82,5 +83,45 @@ class ReviewStoreTest {
         b.awaitWrites();
         String json = Files.readString(dir.resolve("reviews.json"));
         assertTrue(json.contains("FROM-A") && json.contains("FROM-B"), json);
+    }
+    /**
+     * Review 2026-11-29: {@code reviews.json}'s thread lists had no identity to merge by, so two processes adding to
+     * one repository (or replying to one thread) kept only the later writer's list.
+     */
+    @Test
+    void twoProcessesAddingToOneRepositoryOrThreadKeepBoth() throws Exception {
+        a = open(dir);
+        List<ReviewThread> first = started(List.of(), "a.txt", "FIRST");
+        a.setReviewThreads("/repo", first);
+        a.awaitWrites();
+        b = open(dir); // started after: it read FIRST
+        assertEquals(1, b.reviewThreads("/repo").size());
+        a.setReviewThreads("/repo", started(a.reviewThreads("/repo"), "c.txt", "FROM-A"));
+        a.awaitWrites();
+        b.setReviewThreads("/repo", started(b.reviewThreads("/repo"), "b.txt", "FROM-B"));
+        b.awaitWrites();
+        String json = Files.readString(dir.resolve("reviews.json"));
+        assertTrue(json.contains("FIRST") && json.contains("FROM-A") && json.contains("FROM-B"), json);
+
+        String id = first.get(0).id();
+        ReviewThreads clock = ReviewThreads.now();
+        a.setReviewThreads("/repo", clock.reply(a.reviewThreads("/repo"), id, ReviewAuthor.user(), "REPLY-A", null));
+        a.awaitWrites();
+        b.setReviewThreads("/repo", clock.reply(b.reviewThreads("/repo"), id, ReviewAuthor.user(), "REPLY-B", null));
+        b.awaitWrites();
+        json = Files.readString(dir.resolve("reviews.json"));
+        assertTrue(json.contains("REPLY-A") && json.contains("REPLY-B"), json);
+    }
+    /** Review 2026-11-29: each file of a review tab asked for its mark copied the repository's whole viewed map. */
+    @Test
+    void theViewedMarksAreReadWithoutCopyingThem() throws Exception {
+        a = open(dir);
+        a.setReviewViewed("/repo", "a.txt", "1:a/1:b");
+        Map<String, String> once = a.reviewViewed("/repo");
+        assertTrue(once.getClass().getName().contains("Unmodifiable"), "a read-only view: " + once.getClass());
+        assertEquals("1:a/1:b", once.get("a.txt"));
+        a.setReviewViewed("/repo", "b.txt", "2:c/2:d");
+        assertEquals(1, once.size(), "a mark set later is a new map: a view in hand does not change under its reader");
+        assertEquals(2, a.reviewViewed("/repo").size());
     }
 }

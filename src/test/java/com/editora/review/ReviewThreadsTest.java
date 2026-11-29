@@ -127,4 +127,25 @@ class ReviewThreadsTest {
         assertSame(threads.get(2), moved.get(2), "another file");
         assertEquals(1, ReviewThreads.openOn(moved, "src/B.java").size());
     }
+    /** Review 2026-11-29: a renamed file's threads, or a renamed folder's files' threads, follow it. */
+    @Test
+    void renamedMovesAFilesThreadsAndAFoldersFilesThreads() {
+        ReviewThreads clock = new ReviewThreads(() -> 1L);
+        TextAnchor anchor = ReviewAnchors.capture("a\n", 0, 0);
+        List<ReviewThread> threads = List.of();
+        for (String path : List.of("src/A.java", "src/Ab.java", "src/sub/C.java", "other/A.java")) {
+            threads = clock.start(threads, ReviewThreads.Start.onFile(path, anchor), ReviewAuthor.user(), path, null);
+        }
+        assertEquals(
+                List.of("src/B.java", "src/Ab.java", "src/sub/C.java", "other/A.java"),
+                ReviewThreads.renamed(threads, "src/A.java", "src/B.java").stream()
+                        .map(ReviewThread::path)
+                        .toList());
+        List<ReviewThread> folder = ReviewThreads.renamed(threads, "src", "lib");
+        assertEquals(
+                List.of("lib/A.java", "lib/Ab.java", "lib/sub/C.java", "other/A.java"),
+                folder.stream().map(ReviewThread::path).toList());
+        assertEquals(threads.get(0).id(), folder.get(0).id());
+        assertSame(threads.get(3), folder.get(3), "a thread elsewhere is left as it is");
+    }
 }

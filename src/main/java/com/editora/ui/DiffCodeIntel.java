@@ -76,7 +76,7 @@ final class DiffCodeIntel {
         CodeArea area = pane == null ? null : pane.caretArea();
         int[] caret = pane == null ? null : pane.revisionCaret();
         String text = pane == null ? null : pane.revisionText();
-        Path document = file == null ? null : RevisionDocument.documentFor(file);
+        Path document = file == null || text == null ? null : RevisionDocument.documentFor(file, text);
         return pane == null || file == null || area == null || caret == null || text == null || document == null
                 ? null
                 : new RevisionAt(pane, file, area, document, text, caret[0], caret[1]);
@@ -110,6 +110,9 @@ final class DiffCodeIntel {
             return true;
         }
         EditorBuffer open = mc.openBufferFor(at.file());
+        if (open != null && staleAgainst(at, open)) {
+            return true;
+        }
         if (open != null) {
             mc.lspCoordinator.popups.showHoverIn(at.area(), open, at.line(), at.column());
         } else {
@@ -229,6 +232,41 @@ final class DiffCodeIntel {
     }
 
     /**
+     * Whether the diff's file side no longer matches {@code open}, the file's buffer, on the caret's line (the file was
+     * edited after the diff was made, or a result is being edited in the diff): then the line would be asked of
+     * another line of the file, so the status says to refresh the diff and nothing is asked.
+     */
+    private boolean staleAgainst(At at, EditorBuffer open) {
+        String shown = at.pane().localText();
+        if (shown == null || sameLine(shown, open.getContent(), at.line())) {
+            return false;
+        }
+        mc.setStatus(tr("status.diff.outOfDate"));
+        return true;
+    }
+
+    /** Whether line {@code line} (0-based) of {@code a} and of {@code b} is the same text (both lack it: true). Pure. */
+    static boolean sameLine(String a, String b, int line) {
+        String x = lineOf(a, line);
+        String y = lineOf(b, line);
+        return x == null ? y == null : x.equals(y);
+    }
+
+    private static @Nullable String lineOf(String text, int line) {
+        int start = 0;
+        for (int i = 0; i < line; i++) {
+            int nl = text.indexOf('\n', start);
+            if (nl < 0) {
+                return null;
+            }
+            start = nl + 1;
+        }
+        int end = text.indexOf('\n', start);
+        String l = end < 0 ? text.substring(start) : text.substring(start, end);
+        return l.endsWith("\r") ? l.substring(0, l.length() - 1) : l;
+    }
+
+    /**
      * {@code lsp.findReferences} and {@code projectMap.revealActiveFile} in a diff (and {@code lsp.gotoDefinition} on
      * the file's lines): opens the file at the caret's place and runs {@code then} from there. False when not in a
      * diff's file side.
@@ -237,6 +275,10 @@ final class DiffCodeIntel {
         At at = at();
         if (at == null) {
             return onALineNotInTheFile();
+        }
+        EditorBuffer open = mc.openBufferFor(at.file());
+        if (open != null && staleAgainst(at, open)) {
+            return true;
         }
         mc.setStatus(tr("status.diff.fromFile", at.file().getFileName()));
         mc.fileWorkflows.openThen(at.file(), () -> {

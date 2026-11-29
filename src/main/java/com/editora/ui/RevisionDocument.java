@@ -51,6 +51,27 @@ final class RevisionDocument {
         return file.resolveSibling(renamed);
     }
 
+    /**
+     * As {@link #documentFor(Path)}, for the revision text {@code text}: the name also carries a short digest of the
+     * text ({@code Foo__editora_revision_1a2b3c4d.java}), so two diffs of one file against different revisions never
+     * share a document. They did: a loan already open for one revision was shared by a question about the other, so the
+     * server answered it from the first revision's text, at the second's line and column.
+     */
+    static @Nullable Path documentFor(Path file, String text) {
+        Path base = documentFor(file);
+        if (base == null) {
+            return null;
+        }
+        String name = String.valueOf(base.getFileName());
+        int at = name.indexOf(MARK) + MARK.length();
+        return base.resolveSibling(name.substring(0, at) + "_" + digest(text) + name.substring(at));
+    }
+
+    /** Eight hex digits of {@code text}'s hash. Pure. */
+    static String digest(String text) {
+        return String.format("%08x", text.hashCode());
+    }
+
     /** Whether {@code path} names a revision document (its server's diagnostics for it are no one's problems). */
     static boolean is(@Nullable Path path) {
         Path name = path == null ? null : path.getFileName();

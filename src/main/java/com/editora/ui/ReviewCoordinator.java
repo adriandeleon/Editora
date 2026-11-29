@@ -105,7 +105,18 @@ final class ReviewCoordinator {
         this.host = host;
         this.shared = shared;
         this.ops = ops;
-        this.storage = new ReviewStorage(shared, () -> host.settings().isReviewsInProject());
+        this.storage =
+                new ReviewStorage(shared, () -> host.settings().isReviewsInProject(), new ReviewStorage.Changes() {
+                    @Override
+                    public void changed(String repoKey) {
+                        refresh(repoKey); // another window, or the file on disk, changed them
+                    }
+
+                    @Override
+                    public void unsaved(Path file, String problem) {
+                        host.setStatus(tr("status.review.projectFileUnreadable", file, problem));
+                    }
+                });
     }
 
     // --- buffers -----------------------------------------------------------------------------------
@@ -152,7 +163,7 @@ final class ReviewCoordinator {
     }
 
     /** What a project file held, read off the FX thread. */
-    private record Found(Place place, @Nullable List<ReviewThread> projectThreads) {}
+    private record Found(Place place, ProjectReviewFile.@Nullable Read projectThreads) {}
 
     /**
      * Finds {@code file}'s place among the repositories with threads, off the FX thread, and runs {@code then} with
@@ -164,6 +175,11 @@ final class ReviewCoordinator {
         List<String> repoKeys = storage.repoKeys();
         if (!project && repoKeys.isEmpty()) {
             return;
+        }
+        // A change made here after the read starts wins over it: every repository's version is taken now.
+        Map<String, Long> versions = new java.util.HashMap<>();
+        if (project) {
+            repoKeys.forEach(k -> versions.put(k, storage.version(k)));
         }
         OffFx.then(
                 "review-place",
@@ -178,7 +194,7 @@ final class ReviewCoordinator {
                         return null;
                     }
                     Place p = new Place(root, ReviewKeys.repoKey(root), rel);
-                    return new Found(p, ProjectReviewFile.read(root));
+                    return new Found(p, storage.read(root));
                 },
                 found -> {
                     Found f = found.value();
@@ -186,7 +202,8 @@ final class ReviewCoordinator {
                         return;
                     }
                     if (f.projectThreads() != null) {
-                        storage.loaded(f.place().repoKey(), f.place().root(), f.projectThreads());
+                        String key = f.place().repoKey();
+                        storage.loaded(key, f.place().root(), f.projectThreads(), versions.getOrDefault(key, -1L));
                     }
                     then.accept(f.place());
                 });
@@ -198,9 +215,11 @@ final class ReviewCoordinator {
             then.run();
             return;
         }
-        OffFx.then("review-load", () -> ProjectReviewFile.read(place.root()), read -> {
-            List<ReviewThread> loaded = read.value();
-            storage.loaded(place.repoKey(), place.root(), loaded == null ? List.of() : loaded);
+        long version = storage.version(place.repoKey());
+        OffFx.then("review-load", () -> storage.read(place.root()), read -> {
+            ProjectReviewFile.Read loaded = read.value();
+            storage.loaded(
+                    place.repoKey(), place.root(), loaded == null ? ProjectReviewFile.Read.none() : loaded, version);
             then.run();
         });
     }
@@ -238,13 +257,22 @@ final class ReviewCoordinator {
                 activeBufferChanged();
             }
         }
+        if (buffer.isLogFiltered()) {
+            buffer.setReviewLenses(null); // the area shows only the matching lines: no file line is a paragraph
+            return;
+        }
+        // The area's paragraphs are the file's lines from `base` on (all of them unless the buffer is narrowed).
+        int base = lineBase(buffer);
+        int paragraphs = buffer.getArea().getParagraphs().size();
         Map<Integer, List<ReviewThread>> byLine = new TreeMap<>();
         for (ReviewThread t : ReviewThreads.openOn(all, place.path())) {
             if (t.side() != ReviewThread.Side.NEW) {
                 continue;
             }
-            ReviewAnchors.Located at = ReviewAnchors.locate(t, text);
-            byLine.computeIfAbsent(at.endLine(), k -> new ArrayList<>()).add(t);
+            int line = ReviewAnchors.locate(t, text).endLine() - base;
+            if (line >= 0 && line < paragraphs) {
+                byLine.computeIfAbsent(line, k -> new ArrayList<>()).add(t);
+            }
         }
         List<EditorBuffer.ReviewLens> lenses = new ArrayList<>();
         byLine.forEach((line, onLine) -> {
@@ -260,6 +288,104 @@ final class ReviewCoordinator {
             }
         });
         buffer.setReviewLenses(lenses);
+    }
+
+    /** The file line the buffer's first paragraph is: the region's first line while narrowed, else 0. */
+    static int lineBase(EditorBuffer buffer) {
+        return buffer.isNarrowed() ? buffer.narrowFirstLine() : 0;
+    }
+
+    /**
+     * {@code at}'s lines as paragraphs of {@code buffer}'s area ({@code {first, last}}), or null when they are not all
+     * in it (narrowed to another region).
+     */
+    static int @Nullable [] areaLines(EditorBuffer buffer, ReviewAnchors.Located at) {
+        int base = lineBase(buffer);
+        int first = at.startLine() - base;
+        int last = at.endLine() - base;
+        int paragraphs = buffer.getArea().getParagraphs().size();
+        return first < 0 || last >= paragraphs ? null : new int[] {first, last};
+    }
+
+    /**
+     * Save As (or a rename) re-pointed {@code buffer} at another file: it shows that file's threads, and a later save
+     * moves those, not the ones of the file it was. (A Save As copy starts with none; the original keeps its own.)
+     */
+    void bufferPathChanged(EditorBuffer buffer) {
+        if (places.remove(buffer) != null) {
+            buffer.setReviewLenses(null);
+        }
+        restore(buffer);
+    }
+
+    /**
+     * The Project tree renamed or moved {@code old} (a file, or a folder) to {@code target}: the threads on it, or on
+     * files under it, follow it to the new path, and the open buffers find them there.
+     */
+    void pathRenamed(Path old, Path target) {
+        boolean project = storage.inProject();
+        List<String> repoKeys = storage.repoKeys();
+        if (!project && repoKeys.isEmpty()) {
+            return;
+        }
+        String sep = old.getFileSystem().getSeparator();
+        OffFx.then(
+                "review-rename",
+                () -> {
+                    String from = RenamedFileState.formerCanonicalKey(old, true); // after the move: it is gone
+                    String to = com.editora.config.PathKeys.canonicalKey(target);
+                    List<String> keys = new ArrayList<>(repoKeys);
+                    Path above = project ? ProjectReviewFile.rootAbove(target) : null;
+                    if (above != null && !keys.contains(ReviewKeys.repoKey(above))) {
+                        keys.add(ReviewKeys.repoKey(above));
+                    }
+                    List<String[]> moves = new ArrayList<>();
+                    for (String key : keys) {
+                        String a = from == null ? null : ReviewKeys.relativeKey(key, from, sep);
+                        String b = ReviewKeys.relativeKey(key, to, sep);
+                        if (a != null && b != null && !a.equals(b)) {
+                            moves.add(new String[] {key, a, b});
+                        }
+                    }
+                    return moves;
+                },
+                done -> {
+                    List<String[]> moves = done.value();
+                    if (moves == null) {
+                        return;
+                    }
+                    for (String[] m : moves) {
+                        Place repo = new Place(Path.of(m[0]), m[0], m[1]);
+                        whenLoaded(repo, () -> {
+                            List<ReviewThread> all = storage.threads(m[0]);
+                            List<ReviewThread> moved = ReviewThreads.renamed(all, m[1], m[2]);
+                            if (!moved.equals(all)) {
+                                storage.set(m[0], repo.root(), moved);
+                            }
+                            replace(m[0]);
+                        });
+                    }
+                });
+    }
+
+    /** The open buffers of {@code repoKey} look for their place again (their paths changed). */
+    private void replace(String repoKey) {
+        host.forEachBuffer(b -> {
+            Place p = places.get(b);
+            if (p != null && p.repoKey().equals(repoKey)) {
+                places.remove(b);
+                b.setReviewLenses(null);
+                restore(b);
+            }
+        });
+        diffTargets.forEach((pane, target) -> {
+            Place p = diffPlaces.get(pane);
+            if (p != null && p.repoKey().equals(repoKey)) {
+                diffPlaces.remove(pane);
+                pane.refreshReviewMarks();
+            }
+        });
+        activeBufferChanged();
     }
 
     // --- diffs ------------------------------------------------------------------------------------
@@ -393,13 +519,20 @@ final class ReviewCoordinator {
             host.setStatus(tr("status.review.needsFile"));
             return;
         }
+        if (buffer.isLogFiltered()) {
+            host.setStatus(tr("status.review.logFiltered"));
+            return;
+        }
         CodeArea area = buffer.getFocusedArea();
-        int first = area.offsetToPosition(area.getSelection().getStart(), TwoDimensional.Bias.Forward)
-                .getMajor();
+        int base = lineBase(buffer); // paragraphs are region lines while narrowed; the anchor is on file lines
+        int first = base
+                + area.offsetToPosition(area.getSelection().getStart(), TwoDimensional.Bias.Forward)
+                        .getMajor();
         int end = area.getSelection().getLength() == 0
                 ? area.getSelection().getEnd()
                 : Math.max(area.getSelection().getStart(), area.getSelection().getEnd() - 1);
-        int last = area.offsetToPosition(end, TwoDimensional.Bias.Backward).getMajor();
+        int last =
+                base + area.offsetToPosition(end, TwoDimensional.Bias.Backward).getMajor();
         String text = buffer.getContent();
         TextAnchor anchor = ReviewAnchors.capture(text, first, last);
         ops.inRepositoryOf(file, root -> {
@@ -475,11 +608,12 @@ final class ReviewCoordinator {
             return null;
         }
         int caret = buffer.getFocusedArea().getCurrentParagraph();
+        int fileCaret = lineBase(buffer) + caret;
         String text = buffer.getContent();
         ReviewThread onLine = null;
         for (ReviewThread t : ReviewThreads.openOn(storage.threads(place.repoKey()), place.path())) {
             ReviewAnchors.Located at = ReviewAnchors.locate(t, text);
-            if (caret >= at.startLine() && caret <= at.endLine()) {
+            if (fileCaret >= at.startLine() && fileCaret <= at.endLine()) {
                 return t;
             }
         }
@@ -521,7 +655,13 @@ final class ReviewCoordinator {
         }
         ReviewAnchors.Located at = ReviewAnchors.locate(t, buffer.getContent());
         CodeArea area = buffer.getFocusedArea();
-        double[] anchor = lineAnchor.find(area, at.startLine(), at.endLine());
+        int[] lines = areaLines(buffer, at);
+        if (lines == null) {
+            host.setStatus(tr("status.review.outsideRegion"));
+            return;
+        }
+        int startLine = lines[0];
+        double[] anchor = lineAnchor.find(area, startLine, lines[1]);
         if (anchor == null && pulses <= 0) {
             // The lines never got a place on screen (a window still settling): the card opens at the editor's top
             // rather than not at all, which left a click on a thread with nothing to show for it.
@@ -533,9 +673,9 @@ final class ReviewCoordinator {
         }
         if (anchor == null) {
             if (pulses == SCROLL_PULSES) {
-                buffer.getFoldManager().unfoldContaining(at.startLine());
-                area.moveTo(at.startLine(), 0);
-                buffer.jumps().reveal(area, at.startLine(), false);
+                buffer.getFoldManager().unfoldContaining(startLine);
+                area.moveTo(startLine, 0);
+                buffer.jumps().reveal(area, startLine, false);
             }
             area.layout();
             Platform.runLater(() -> showThread(buffer, threadId, pulses - 1));
@@ -640,9 +780,15 @@ final class ReviewCoordinator {
             host.setStatus(tr("status.review.outdated"));
             return;
         }
+        int[] lines = buffer.isLogFiltered() ? null : areaLines(buffer, at);
+        if (lines == null) {
+            // Narrowed away from the lines, or a filtered log: the area's paragraphs are not the file's lines.
+            host.setStatus(tr(buffer.isLogFiltered() ? "status.review.logFiltered" : "status.review.outsideRegion"));
+            return;
+        }
         CodeArea area = buffer.getArea();
-        int from = area.getAbsolutePosition(at.startLine(), 0);
-        int to = area.getAbsolutePosition(at.endLine(), area.getParagraphLength(at.endLine()));
+        int from = area.getAbsolutePosition(lines[0], 0);
+        int to = area.getAbsolutePosition(lines[1], area.getParagraphLength(lines[1]));
         area.replaceText(from, to, suggestion);
         change(place, threads.resolve(storage.threads(place.repoKey()), t.id(), tr("review.note.applied")));
         host.setStatus(tr("status.review.applied"));
@@ -920,9 +1066,14 @@ final class ReviewCoordinator {
         return storage.isLoaded(place.repoKey());
     }
 
-    /** {@code place}'s project file as the caller read it off the FX thread. */
+    /**
+     * {@code place}'s project file as the caller read it off the FX thread ({@link ProjectReviewFile#read}): kept only
+     * when it is the first read (a later one is the store's own).
+     */
     void loaded(Place place, List<ReviewThread> read) {
-        storage.loaded(place.repoKey(), place.root(), read);
+        if (!storage.isLoaded(place.repoKey())) {
+            storage.loaded(place.repoKey(), place.root(), new ProjectReviewFile.Read(read, null, null), -1L);
+        }
     }
 
     /** Whether threads are kept in the project (the caller reads a project file before {@link #loaded}). */

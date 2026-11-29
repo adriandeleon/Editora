@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jspecify.annotations.Nullable;
@@ -18,10 +19,13 @@ public final class PrThreads {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    /** How many threads, and comments per thread, one read brings (GitHub's page size limit is 100). */
+    /**
+     * How many threads one page brings (GitHub's page size limit is 100; {@code gh --paginate} reads every page), and
+     * how many comments of each thread are read.
+     */
     static final int MAX_THREADS = 100;
 
-    static final int MAX_COMMENTS = 50;
+    static final int MAX_COMMENTS = 100;
 
     private PrThreads() {}
 
@@ -49,8 +53,10 @@ public final class PrThreads {
         }
     }
 
-    private static final String QUERY = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,"
-            + "name:$name){pullRequest(number:$number){reviewThreads(first:" + MAX_THREADS + "){nodes{id isResolved"
+    // The one pageInfo is the threads': gh --paginate follows the first it finds, so the comments carry none.
+    private static final String QUERY = "query($owner:String!,$name:String!,$number:Int!,$endCursor:String){"
+            + "repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:" + MAX_THREADS
+            + ",after:$endCursor){pageInfo{hasNextPage endCursor} nodes{id isResolved"
             + " isOutdated path line startLine originalLine originalStartLine diffSide comments(first:" + MAX_COMMENTS
             + "){nodes{author{login} body createdAt url}}}}}}}";
 
@@ -73,11 +79,13 @@ public final class PrThreads {
                 List.of(
                         "api",
                         "graphql",
+                        "--paginate", // every page of threads, not the first 100
                         "--hostname",
                         t.host(),
-                        "-F",
+                        // -f, not -F: -F types a value, so a repository named "2048" or "null" was no String
+                        "-f",
                         "owner=" + ownerName[0],
-                        "-F",
+                        "-f",
                         "name=" + ownerName[1],
                         "-F",
                         "number=" + number,
@@ -132,17 +140,27 @@ public final class PrThreads {
         if (json == null || json.isBlank()) {
             return out;
         }
-        JsonNode root;
-        try {
-            root = MAPPER.readTree(json);
-        } catch (IOException e) {
+        // gh --paginate prints one answer per page, back to back; a page cut short keeps the threads read before it.
+        try (JsonParser parser = MAPPER.getFactory().createParser(json)) {
+            while (parser.nextToken() != null) {
+                JsonNode root = MAPPER.readTree(parser);
+                if (root != null) {
+                    addThreads(
+                            root.path("data")
+                                    .path("repository")
+                                    .path("pullRequest")
+                                    .path("reviewThreads")
+                                    .path("nodes"),
+                            out);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
             return out;
         }
-        JsonNode nodes = root.path("data")
-                .path("repository")
-                .path("pullRequest")
-                .path("reviewThreads")
-                .path("nodes");
+        return out;
+    }
+
+    private static void addThreads(JsonNode nodes, List<Thread> out) {
         for (JsonNode n : nodes) {
             List<Comment> comments = new ArrayList<>();
             for (JsonNode c : n.path("comments").path("nodes")) {
@@ -168,7 +186,6 @@ public final class PrThreads {
                     outdated,
                     comments));
         }
-        return out;
     }
 
     /** Whether a mutation's answer reports an error ({@code errors} in the body). */

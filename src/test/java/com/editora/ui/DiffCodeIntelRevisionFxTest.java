@@ -172,7 +172,7 @@ class DiffCodeIntelRevisionFxTest {
 
     @Test
     void hoverOnAChangedRevisionLineAsksTheServerAboutTheRevisionAndClosesItAgain() throws Exception {
-        Path document = RevisionDocument.documentFor(file);
+        Path document = RevisionDocument.documentFor(file, REVISION);
         assertNotNull(document);
         String docUri = LspTestHooks.uri(document);
         fake().hoverResponse = new Hover(new MarkupContent("markdown", "**int one()**"));
@@ -198,7 +198,7 @@ class DiffCodeIntelRevisionFxTest {
 
     @Test
     void aFailedOrUnansweredHoverStillClosesTheDocument() throws Exception {
-        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file));
+        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file, REVISION));
         fake().failEverything = true;
         diffOnRevisionLine("App.java", 3, 22);
         assertTrue(onFx(() -> fx.controller.diffIntel.hover()));
@@ -214,7 +214,7 @@ class DiffCodeIntelRevisionFxTest {
 
     @Test
     void aDefinitionInTheRevisionMovesTheDiffsCaretThere() throws Exception {
-        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file));
+        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file, REVISION));
         fake().definitionHandler =
                 p -> List.of(new Location(docUri, new Range(new Position(1, 6), new Position(1, 9))));
         DiffViewerPane pane = diffOnRevisionLine("App.java", 3, 22);
@@ -236,7 +236,7 @@ class DiffCodeIntelRevisionFxTest {
     @Test
     void aDefinitionInAnotherFileOpensIt() throws Exception {
         Path other = repo.root.resolve("Other.java");
-        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file));
+        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file, REVISION));
         fake().definitionHandler =
                 p -> List.of(new Location(LspTestHooks.uri(other), new Range(new Position(0, 6), new Position(0, 11))));
         diffOnRevisionLine("App.java", 3, 22);
@@ -273,7 +273,7 @@ class DiffCodeIntelRevisionFxTest {
 
     @Test
     void theUnifiedViewsRemovedLineIsTheRevisionsAndADefinitionLandsOnItsRow() throws Exception {
-        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file));
+        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file, REVISION));
         fake().definitionHandler =
                 p -> List.of(new Location(docUri, new Range(new Position(1, 6), new Position(1, 9))));
         DiffViewerPane pane = diffOnRevisionLine("App.java", 3, 0);
