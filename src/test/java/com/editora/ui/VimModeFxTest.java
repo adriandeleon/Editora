@@ -111,6 +111,20 @@ class VimModeFxTest {
     }
 
     @Test
+    void substituteConfirmAsksOnTheStatusBar() throws Exception {
+        EditorBuffer b = e.open("confirm.txt", "foo foo\nfoo\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> area.moveTo(0));
+        keys(area, ":%s/foo/bar/gc<CR>");
+        assertEquals(tr("vim.prompt.substitute", "bar"), vimStatus());
+        assertEquals("foo", FxTestSupport.callOnFx(area::getSelectedText), "the match asked about is selected");
+        keys(area, "yny");
+        assertEquals("bar foo\nbar\n", text(b));
+        assertEquals(tr("vim.mode.normal"), vimStatus(), "every match answered");
+        assertEquals("", FxTestSupport.callOnFx(area::getSelectedText));
+    }
+
+    @Test
     void theCaretIsABlockInNormalModeOnly() throws Exception {
         EditorBuffer b = e.open("caret.txt", "abc\n");
         CodeArea area = b.getFocusedArea();

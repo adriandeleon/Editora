@@ -57,6 +57,20 @@ class VimEngineTest {
     // --- motions -------------------------------------------------------------------------------------------------
 
     @Test
+    void substituteConfirmAsksAndCannotRunUnderGlobal() {
+        Run r = run("|a a\nb", ":s/a/X/gc<CR>");
+        assertEquals("X", r.engine().confirmPrompt(), "the question names the replacement");
+        type(r.engine(), r.host(), "n");
+        assertEquals("a |a\nb", r.host().marked(), "on to the next match");
+        type(r.engine(), r.host(), "y");
+        assertEquals(null, r.engine().confirmPrompt(), "the last match answered: done");
+        assertEquals("|a X\nb", r.host().marked());
+        Run g = run("|a\na", ":g/a/s//b/c<CR>");
+        assertEquals("error.notSupported", g.host().lastMessage, "no question can be asked at each :g line");
+        assertEquals("a\na", g.host().buffer.toString(), "nothing replaced");
+    }
+
+    @Test
     void classifyTellsAWholeCommandFromAHalfTypedOneWithoutRunningIt() {
         VimEngine e = new VimEngine(new VimRegisters(), new VimOptions());
         assertEquals(VimEngine.Typed.MORE, e.classify(List.of("d")));

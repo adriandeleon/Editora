@@ -364,5 +364,19 @@
   {"name": "marks follow a line inserted above", "text": "a\n|b\nc", "keys": "maggOnew<Esc>'ax", "expect": "new\na\n|\nc", "mode": "n"},
   {"name": "marks follow text inserted before", "text": "ab|cd", "keys": "magg0ixy<Esc>`ax", "expect": "xy|bcd", "mode": "n"},
   {"name": "marks follow a deleted line above", "text": "a\nb\n|c", "keys": "maggdd'ax", "expect": "b\n|", "mode": "n"},
-  {"name": "marks backtick-dot after a change", "text": "|a\nb\nc", "keys": "jx2G`.x", "expect": "a\n|\nc", "mode": "n"}
+  {"name": "marks backtick-dot after a change", "text": "|a\nb\nc", "keys": "jx2G`.x", "expect": "a\n|\nc", "mode": "n"},
+  {"name": "ex :s c y n y q", "text": "|a a a\nb a\na", "keys": ":%s/a/X/gc<CR>ynyq", "expect": "X a X\nb |a\na", "mode": "n"},
+  {"name": "ex :s c n y a", "text": "|a a a\nb a\na", "keys": ":%s/a/X/gc<CR>nya", "expect": "a X X\nb X\n|X", "mode": "n"},
+  {"name": "ex :s c all y", "text": "|a a a\nb a\na", "keys": ":%s/a/X/gc<CR>yyyyy", "expect": "X X X\nb X\n|X", "mode": "n"},
+  {"name": "ex :s c all n", "text": "|a a a\nb a\na", "keys": ":%s/a/X/gc<CR>nnnnn", "expect": "a a a\nb a\n|a", "mode": "n"},
+  {"name": "ex :s c l", "text": "|a a a\nb a\na", "keys": ":%s/a/X/gc<CR>nl", "expect": "|a X a\nb a\na", "mode": "n"},
+  {"name": "ex :s c escape", "text": "|a a a\nb a\na", "keys": ":%s/a/X/gc<CR>y<Esc>", "expect": "X |a a\nb a\na", "mode": "n"},
+  {"name": "ex :s c without g", "text": "|a a a\nb a\na", "keys": ":%s/a/X/c<CR>yny", "expect": "X a a\nb a\n|X", "mode": "n"},
+  {"name": "ex :s c undo is one step", "text": "|a a a\nb a\na", "keys": ":%s/a/X/gc<CR>yyyyyu", "expect": "X X X\nb X\n|a", "mode": "n"},
+  {"name": "ex :s c line break", "text": "|a,b,c", "keys": ":s/,/\\r/gc<CR>yy", "expect": "a\nb\n|c", "mode": "n"},
+  {"name": "ex :s c range", "text": "a\n|a a\na\na", "keys": ":.,+1s/a/X/gc<CR>yya", "expect": "a\nX X\n|X\na", "mode": "n"},
+  {"name": "ex :s c grow", "text": "|aa\naa", "keys": ":%s/a/aa/gc<CR>yyyy", "expect": "aaaa\n|aaaa", "mode": "n"},
+  {"name": "ex :s c ignorecase flag", "text": "|A a\nb", "keys": ":s/a/x/gic<CR>yy", "expect": "|x x\nb", "mode": "n"},
+  {"name": "ex :s c no match", "text": "|abc", "keys": ":s/z/y/c<CR>x", "expect": "|bc", "mode": "n"},
+  {"name": "ex :s c then dot-free x", "text": "|a a a\nb a\na", "keys": ":%s/a/X/gc<CR>yqx", "expect": "X | a\nb a\na", "mode": "n"}
 ]

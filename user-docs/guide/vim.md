@@ -84,7 +84,7 @@ register. A range comes first, as in Vim: `%`, `.`, `$`, line numbers, `'a`,
 | --- | --- |
 | `:w`, `:wa`, `:q`, `:wq`, `:x`, `:qa`, `ZZ`, `ZQ` | Save, save all, close the tab, quit (unsaved files are asked about, as in Editora) |
 | `:e file`, `:e!`, `:enew`, `:sp`, `:vs` | Open a file, revert, a new file, split the editor |
-| `:s/pat/rep/flags`, `:&`, `:&&`, `&` | Substitute, with the `g`, `i`, `I`, `n`, `e` and `&` flags |
+| `:s/pat/rep/flags`, `:&`, `:&&`, `&` | Substitute, with the `g`, `c`, `i`, `I`, `n`, `e` and `&` flags |
 | `:g/pat/cmd`, `:v/pat/cmd` | Run a command on every line that matches (or does not) |
 | `:d`, `:y`, `:m`, `:t` / `:co`, `:j`, `:>`, `:<`, `:pu` | Line commands |
 | `:sort`, `:sort n`, `:sort u`, `:sort!` | Sort lines |
@@ -96,6 +96,12 @@ Patterns use Vim's syntax, translated for Java: `\(…\)` groups, `\|`, `\+`,
 `\=`, `\{n,m}`, `\<` and `\>`, `\v` for "very magic", `\c` and `\C`. In a
 replacement, `&` is the match, `\1` a group, and `\r` a line break. A search
 may carry an offset (`/foo/e`, `/foo/+1`).
+
+With the `c` flag, `:s` asks about each match in turn. The match is selected,
+and the status bar asks `replace with … (y/n/a/q/l/^E/^Y)?`: `y` replaces it,
+`n` leaves it, `a` replaces it and all the rest, `l` replaces it and stops, and
+`q` or `Esc` stops. `Ctrl+E` and `Ctrl+Y` scroll. Each replacement is its own
+undo step, as in Vim. It cannot run inside `:g`.
 
 `:set` knows `ignorecase`, `smartcase`, `hlsearch`, `incsearch`, `wrapscan`,
 `clipboard`, `timeoutlen`, `surround`, `number` and `wrap` (the last two are
@@ -231,7 +237,7 @@ Editora's.
 
 - Easymotion and sneak (map a key to `<Action>(nav.aceJump)` for Editora's own
   jump), and Vimscript functions and `<expr>` mappings.
-- `=` (reindent), the `c` flag of `:s`, and command-line mappings (`cmap`).
+- `=` (reindent) and command-line mappings (`cmap`).
 - In text fields: block selections (a field has one selection), the search
   highlight, and `:` commands that act on files.
 - Neovim's Lua plugins, which are out of scope.
