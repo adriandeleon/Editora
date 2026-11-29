@@ -87,4 +87,20 @@ class ClaudeCodePluginTest {
         }
         assertEquals(2, skills);
     }
+
+    @Test
+    void thePluginsHooksRunEditoraHookWithoutAShell() throws Exception {
+        JsonNode hooks = m.readTree(PLUGIN.resolve("hooks/hooks.json").toFile()).get("hooks");
+        JsonNode pre = hooks.at("/PreToolUse/0");
+        for (String tool : java.util.List.of("Edit", "Write", "MultiEdit", "NotebookEdit")) {
+            assertTrue(pre.get("matcher").asText().contains(tool), tool);
+        }
+        for (JsonNode h : java.util.List.of(pre.at("/hooks/0"), hooks.at("/Stop/0/hooks/0"))) {
+            assertEquals(
+                    "${user_config.editora_bin}", h.get("command").asText(), "exec form: the value is never re-parsed");
+            assertEquals("hook", h.at("/args/0").asText());
+            assertTrue(h.get("timeout").asInt() <= 10, "never holds Claude Code up for long");
+        }
+        assertEquals(McpHook.COMMAND, "hook");
+    }
 }

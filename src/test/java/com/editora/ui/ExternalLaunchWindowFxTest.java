@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.config.Project;
 import com.editora.editor.EditorBuffer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -109,6 +110,51 @@ class ExternalLaunchWindowFxTest {
         } finally {
             fx.dispose();
         }
+    }
+
+    /**
+     * {@code editora src/App.java} from a terminal in a project that is open: the file joins that project's window,
+     * as {@code code FILE} and {@code idea FILE} do, instead of a "No Project" window that asks to trust the folder
+     * again (the r/java review, 2026-11-28). A file outside it still gets a window of its own.
+     */
+    @Test
+    void aForwardedFileInsideAnOpenProjectJoinsThatProjectsWindow() throws Exception {
+        Path dir = Files.createTempDirectory("editora-external-window");
+        Path root = Files.createDirectories(dir.resolve("proj"));
+        Path inside =
+                Files.writeString(Files.createDirectories(root.resolve("src")).resolve("App.java"), "class App {}\n");
+        Path outside = Files.writeString(dir.resolve("elsewhere.txt"), "x\n");
+
+        FxWindowFixture fx = FxWindowFixture.create(dir, false, false, false, List.of(), true, c -> {});
+        try {
+            Project project = fx.shared.projects().createOrGet("proj", root);
+            FxTestSupport.runOnFx(() -> fx.windowManager.openOrFocus(project));
+            FxTestSupport.drainFx();
+            int before = windowCount(fx);
+
+            deliver(fx, inside);
+            FxTestSupport.drainFx();
+
+            assertEquals(before, windowCount(fx), "no new window for a file of an open project");
+            assertTrue(
+                    FxTestSupport.callOnFx(() -> controllerFor(fx, project.id()).hasFileOpen(inside)),
+                    "the file is open in the project's window");
+
+            deliver(fx, outside);
+            assertEquals(before + 1, windowCount(fx), "a file outside every project still gets its own window");
+        } finally {
+            fx.dispose();
+        }
+    }
+
+    private static MainController controllerFor(FxWindowFixture fx, String key) {
+        List<?> windows = FxTestSupport.field(fx.windowManager, "windows");
+        for (Object h : windows) {
+            if (key.equals(FxTestSupport.call(h, "key", new Class<?>[] {}))) {
+                return FxTestSupport.field(h, "controller");
+            }
+        }
+        throw new AssertionError("no window " + key);
     }
 
     private static MainController lastController(FxWindowFixture fx) {

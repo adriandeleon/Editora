@@ -222,7 +222,7 @@ class ConfigMigrationsBranchesTest {
         assertEquals("{\"keymapChosen\":false}", fresh.toString(), "a stored value is the user's state");
     }
 
-    /** v192→193: a hand-written "keymap": "vim" is Vim mode over VS Code; any other keymap is left alone. */
+    /** v193→194: a hand-written "keymap": "vim" is Vim mode over VS Code; any other keymap is left alone. */
     @Test
     void aVimKeymapBecomesVimModeOverVsCode() throws Exception {
         ObjectNode old = json("{\"keymap\": \"Vim\"}");

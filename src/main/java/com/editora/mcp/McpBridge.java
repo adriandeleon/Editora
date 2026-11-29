@@ -41,7 +41,12 @@ public interface McpBridge {
     record BufferContent(@Nullable String path, String title, String language, boolean dirty, String text) {}
 
     /** A flattened LSP diagnostic (1-based line/col for human/agent consumption). */
-    record Diagnostic(int line, int col, String severity, String message, String origin) {}
+    record Diagnostic(int line, int col, int endLine, int endCol, String severity, String message, String origin) {
+        /** A diagnostic at one place (its end where it starts). */
+        public Diagnostic(int line, int col, String severity, String message, String origin) {
+            this(line, col, line, col, severity, message, origin);
+        }
+    }
 
     /** One find-in-files hit (1-based line/col). */
     record SearchMatch(String file, int line, int col, String lineText) {}
@@ -83,11 +88,17 @@ public interface McpBridge {
             List<GitFileState> files) {}
 
     /**
-     * What the user decided about a proposed edit: {@code accepted} (applied, undoable), {@code rejected} (with the
+     * What the user decided about a proposed edit: {@code accepted} (applied, undoable), {@code accepted_with_changes}
+     * (the user changed the proposal before accepting: {@code finalText} is what was applied), {@code rejected} (with the
      * user's {@code reason}, may be empty), {@code timeout} (no answer in time; nothing applied), or {@code refused}
      * (the proposal could not be made or applied; {@code reason} says why).
      */
-    record ProposalOutcome(String outcome, String reason) {}
+    record ProposalOutcome(
+            String outcome, String reason, @Nullable String finalText) {
+        public ProposalOutcome(String outcome, String reason) {
+            this(outcome, reason, null);
+        }
+    }
 
     /**
      * Shows the user an edit of the open buffer for {@code path} (the active one when null) as a diff to accept or
@@ -112,6 +123,21 @@ public interface McpBridge {
      */
     default ProposalOutcome reviewProposal(@Nullable String path, String newText, @Nullable String why, String agent) {
         return new ProposalOutcome("refused", "Proposed edits are not available.");
+    }
+
+    /**
+     * As {@link #reviewProposal(String, String, String, String)}, named {@code tag} so {@link #closeProposals} can
+     * close it; a file that is not open (or does not exist yet) is shown from disk when it is in the project. The
+     * outcome is {@code closed} when the agent closed it.
+     */
+    default ProposalOutcome reviewProposal(
+            @Nullable String path, String newText, @Nullable String why, String agent, @Nullable String tag) {
+        return reviewProposal(path, newText, why, agent);
+    }
+
+    /** Closes the proposals still waiting that are named {@code tag} (every one for null); how many. */
+    default int closeProposals(@Nullable String tag) {
+        return 0;
     }
 
     /** Whether the user wants every agent edit proposed for approval (the {@code mcpEditsNeedApproval} setting). */
@@ -206,6 +232,13 @@ public interface McpBridge {
     default DebugState debugState() {
         throw new IllegalStateException("The debugger is not available.");
     }
+
+    /**
+     * A Claude Code hook in a terminal session ({@code editora hook}): {@code pre} before it writes {@code path}, so
+     * the file as it is now joins that session's change set; {@code stop} when its turn ends. {@code session} keeps
+     * concurrent sessions apart. Default: ignored.
+     */
+    default void agentHookEvent(String event, @Nullable String session, @Nullable String path) {}
 
     /** One comment of a review thread, as an agent reads it. {@code authorKind}: {@code user}, {@code agent}, {@code github}. */
     record ReviewCommentInfo(

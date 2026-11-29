@@ -1075,7 +1075,7 @@ public final class ConfigMigrations {
     }
 
     /**
-     * v192→193: a settings file whose {@code keymap} is {@code "vim"} (edited by hand, before there was a Vim mode;
+     * v193→194: a settings file whose {@code keymap} is {@code "vim"} (edited by hand, before there was a Vim mode;
      * until now it fell back to Emacs with an error) gets Vim mode, over the VS Code keymap. Safe to repeat: after
      * the first run the keymap is no longer {@code "vim"}.
      */

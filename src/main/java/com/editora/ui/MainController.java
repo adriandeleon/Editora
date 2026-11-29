@@ -587,8 +587,24 @@ public class MainController implements McpBridge {
     }
 
     @Override
+    public void agentHookEvent(String event, @Nullable String session, @Nullable String path) {
+        mcpBridge.agentHookEvent(event, session, path);
+    }
+
+    @Override
     public ProposalOutcome reviewProposal(@Nullable String path, String newText, @Nullable String why, String agent) {
         return mcpBridge.reviewProposal(path, newText, why, agent);
+    }
+
+    @Override
+    public ProposalOutcome reviewProposal(
+            @Nullable String path, String newText, @Nullable String why, String agent, @Nullable String tag) {
+        return mcpBridge.reviewProposal(path, newText, why, agent, tag);
+    }
+
+    @Override
+    public int closeProposals(@Nullable String tag) {
+        return mcpBridge.closeProposals(tag);
     }
 
     @Override
@@ -1179,6 +1195,7 @@ public class MainController implements McpBridge {
                 new HistoryCoordinator(coordinatorHost, diffCoordinator, new HistoryOpsHost(this), config.shared());
         noUndoGuard = new NoUndoGuard(historyCoordinator::recordSafetyCopy, coordinatorHost::setStatus);
         // Before an agent turn first changes an open file, File History keeps it as it was, named for the turn.
+        diffCoordinator.setAgentReviewed(agentChanges::markReviewed); // a review opened: what you have seen
         agentChanges.setOnFirstWrite((turn, file, text) -> {
             String label = tr("agent.changes.historyLabel", AgentChangeSets.name(turn));
             Runnable record = () -> historyCoordinator.recordAgentTurn(file, text, label);

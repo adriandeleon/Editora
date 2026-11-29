@@ -140,7 +140,7 @@ to `KeymapManager.DEFAULT` (`emacs`), and `loadNamed` applies it — so every ca
 check. The setting itself is **not** rewritten. `takeUnknownName()` hands the bad name out exactly
 once per value; `WindowManager.reportUnknownKeymap` turns it into a `status.keymap.unknown` error in
 the status bar and message log. `activeName()` is the keymap actually in use. (A `"vim"` written before Vim mode existed
-was turned into Vim mode over VS Code by the v192→193 settings migration; Vim is a [mode](vim.md), not a keymap.)
+was turned into Vim mode over VS Code by the v193→194 settings migration; Vim is a [mode](vim.md), not a keymap.)
 
 ### Per-OS `.mac` variants
 

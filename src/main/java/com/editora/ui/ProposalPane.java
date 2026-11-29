@@ -7,6 +7,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -22,13 +23,32 @@ import static com.editora.i18n.Messages.tr;
 /**
  * An agent's proposed edit of one buffer (the MCP {@code propose_edit} tool), as a tab: a bar that names the agent and
  * the file, the agent's reason, a field for the user's own reason, Accept and Reject, over a read-only diff of the
- * buffer's text before and after. The decision completes {@link #decided()} once; the tab is closed then (by its
+ * buffer's text before and after. Edit swaps the diff for an editor of the proposed text, so the user can change it
+ * before Accept. The decision completes {@link #decided()} once; the tab is closed then (by its
  * opener). Closing the tab is a rejection without a reason.
  */
 final class ProposalPane implements TabContent {
 
     /** What the user decided: {@code accepted}, or rejected with a {@code reason} (may be empty), or no answer in time. */
-    record Decision(boolean accepted, boolean timedOut, String reason) {
+    record Decision(
+            boolean accepted,
+            boolean timedOut,
+            String reason,
+            boolean closedByAgent,
+            @Nullable String edited) {
+        Decision(boolean accepted, boolean timedOut, String reason) {
+            this(accepted, timedOut, reason, false, null);
+        }
+
+        Decision(boolean accepted, boolean timedOut, String reason, boolean closedByAgent) {
+            this(accepted, timedOut, reason, closedByAgent, null);
+        }
+
+        /** Accepted as the user changed it: {@code text} instead of what the agent proposed. */
+        static Decision acceptEdited(String text) {
+            return new Decision(true, false, "", false, text);
+        }
+
         static Decision accept() {
             return new Decision(true, false, "");
         }
@@ -40,6 +60,11 @@ final class ProposalPane implements TabContent {
         static Decision timeout() {
             return new Decision(false, true, "");
         }
+
+        /** The agent closed the proposal itself (it was answered elsewhere, such as in Claude Code's own prompt). */
+        static Decision agentClosed() {
+            return new Decision(false, false, "", true);
+        }
     }
 
     private final BorderPane root = new BorderPane();
@@ -49,13 +74,19 @@ final class ProposalPane implements TabContent {
     private final TextField reasonField = new TextField();
     private final Button acceptButton = new Button(tr("mcp.proposal.accept"));
     private final Button rejectButton = new Button(tr("mcp.proposal.reject"));
+    private final Button editButton = new Button(tr("mcp.proposal.edit"));
+    private final String proposed;
+    private final TextArea editor = new TextArea();
+    private final Label editedNote = new Label(tr("mcp.proposal.editedNote"));
 
     ProposalPane(
             String fileName,
             String agent,
             @Nullable String why,
             DiffViewerPane diff,
+            String proposed,
             CompletableFuture<Decision> decided) {
+        this.proposed = proposed;
         this.title = tr("mcp.proposal.title", fileName);
         this.diff = diff;
         this.decided = decided;
@@ -78,7 +109,20 @@ final class ProposalPane implements TabContent {
         acceptButton.setDefaultButton(false);
         acceptButton.setOnAction(e -> accept());
         rejectButton.setOnAction(e -> reject());
-        HBox actions = UiZoom.spacing(new HBox(reasonField, rejectButton, acceptButton), 6);
+        editButton.setOnAction(e -> setEditing(!editing()));
+        editor.getStyleClass().add("proposal-editor");
+        editor.setAccessibleText(tr("mcp.proposal.editorName"));
+        editor.setText(proposed);
+        editedNote.getStyleClass().add("proposal-banner-text");
+        editedNote.setWrapText(true);
+        editedNote.setVisible(false);
+        editedNote.setManaged(false);
+        editor.textProperty().addListener((o, was, now) -> {
+            editedNote.setVisible(edited() != null);
+            editedNote.setManaged(edited() != null);
+        });
+        text.getChildren().add(editedNote);
+        HBox actions = UiZoom.spacing(new HBox(reasonField, editButton, rejectButton, acceptButton), 6);
         actions.setAlignment(Pos.CENTER_LEFT);
         VBox bar = UiZoom.spacing(new VBox(text, actions), 6);
         bar.getStyleClass().add("proposal-banner");
@@ -89,12 +133,43 @@ final class ProposalPane implements TabContent {
             acceptButton.setDisable(true);
             rejectButton.setDisable(true);
             reasonField.setDisable(true);
+            editButton.setDisable(true);
+            editor.setEditable(false);
         }));
     }
 
-    /** Applies the edit: the window's bridge does, once it hears this. */
+    /** Applies the edit (as changed in the editor, when it was): the window's bridge does, once it hears this. */
     void accept() {
-        decided.complete(Decision.accept());
+        String changed = edited();
+        decided.complete(changed == null ? Decision.accept() : Decision.acceptEdited(changed));
+    }
+
+    /** Whether the proposed text is shown in the editor instead of the diff. */
+    boolean editing() {
+        return root.getCenter() == editor;
+    }
+
+    /**
+     * Shows the proposed text in an editor (so it can be changed before Accept), or the diff again. The diff shows
+     * the agent's proposal; a note above says when Accept applies your changed text instead.
+     */
+    void setEditing(boolean on) {
+        root.setCenter(on ? editor : diff.node());
+        editButton.setText(tr(on ? "mcp.proposal.showDiff" : "mcp.proposal.edit"));
+        if (on) {
+            editor.requestFocus();
+        }
+    }
+
+    /** The text as changed in the editor, or null when it is the agent's proposal unchanged. */
+    @Nullable
+    String edited() {
+        String now = editor.getText();
+        return now.equals(proposed) ? null : now;
+    }
+
+    TextArea editor() {
+        return editor;
     }
 
     /** Turns the edit down, with what the reason field says. */

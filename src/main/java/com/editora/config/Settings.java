@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 193;
+    public static final int SCHEMA_VERSION = 194;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -799,6 +799,8 @@ public class Settings {
      *  &quot;…&quot;]" header (not shown as if the user typed it) so the agent knows the active buffer
      *  without asking: on by default. */
     private boolean agentIncludeContext = true;
+    /** The AI Agent panel's agent gets Editora's own MCP tools (while the MCP server is on). On. */
+    private boolean agentEditoraTools = true;
     /** AI actions via an API provider or Codex (commit-message generation, explain/rewrite): off by default. */
     private boolean aiSupport = false;
     /** AI action model id; blank = provider default (claude-opus-4-8 for Anthropic, Codex default for Codex). */
@@ -1876,6 +1878,14 @@ public class Settings {
 
     public boolean isAgentIncludeContext() {
         return agentIncludeContext;
+    }
+
+    public boolean isAgentEditoraTools() {
+        return agentEditoraTools;
+    }
+
+    public void setAgentEditoraTools(boolean agentEditoraTools) {
+        this.agentEditoraTools = agentEditoraTools;
     }
 
     public void setAgentIncludeContext(boolean agentIncludeContext) {
