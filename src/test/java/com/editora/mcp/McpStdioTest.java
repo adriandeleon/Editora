@@ -564,6 +564,38 @@ class McpStdioTest {
         assertEquals(n, server.streamCountForTest());
     }
 
+    @Test
+    void nothingOfACancelledSubscriptionReachesTheClientEvenWhenTheStreamStillHasEvents() throws Exception {
+        writeEndpoint("http://127.0.0.1:4242/mcp", "t");
+        PipedOutputStream editor = new PipedOutputStream();
+        java.util.concurrent.CountDownLatch cancelled = new java.util.concurrent.CountDownLatch(1);
+        // A stream whose close does not stop it, as a Windows socket still hands over events it has buffered.
+        PipedInputStream events = new PipedInputStream(editor, 1 << 16) {
+            @Override
+            public void close() {
+                cancelled.countDown();
+            }
+        };
+        McpStdio.Transport transport =
+                (endpoint, body, headers) -> new McpStdio.Reply(200, "text/event-stream", events);
+        try (Relay relay = new Relay(transport)) {
+            relay.send(listen("sub-1", "file:///x"));
+            editor.write(("data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/subscriptions/acknowledged\","
+                            + "\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":\"sub-1\"}}}\n\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            editor.flush();
+            assertEquals("sub-1", subscriptionOf(relay.next()));
+            relay.send(
+                    "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":\"sub-1\"}}");
+            assertTrue(cancelled.await(30, TimeUnit.SECONDS), "the relay closes the stream it cancels");
+            editor.write(("data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/resources/list_changed\","
+                            + "\"params\":{\"_meta\":{\"io.modelcontextprotocol/subscriptionId\":\"sub-1\"}}}\n\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            editor.close();
+            assertNull(relay.nextOrNull(500), "cancelled: the event still in the stream is not passed on");
+        }
+    }
+
     private void writeEndpoint(String url, String token) throws IOException {
         Files.writeString(
                 dir.resolve(McpStdio.ENDPOINT_FILE),

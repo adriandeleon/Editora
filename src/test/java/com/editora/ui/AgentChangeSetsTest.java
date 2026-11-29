@@ -121,7 +121,7 @@ class AgentChangeSetsTest {
         assertNull(s1.before().get(b));
         assertEquals(1, sets.endTerminalTurn("s2").fileCount());
         assertNull(sets.endTerminalTurn("s1"), "already ended");
-        assertEquals(java.util.List.of("/r/A.java a0", "/r/B.java b0"), heard, "a created file has no text to keep");
+        assertEquals(java.util.List.of(a + " a0", b + " b0"), heard, "a created file has no text to keep");
         sets.beforeTerminalWrite("Claude Code (terminal)", "s1", a, "a1");
         assertEquals("a1", sets.endTerminalTurn("s1").before().get(a), "after a stop, a new turn");
     }
