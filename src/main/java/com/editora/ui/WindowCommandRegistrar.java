@@ -419,6 +419,9 @@ final class WindowCommandRegistrar {
         /** Re-applies the settings to every window, as the Settings window does after one of its rows changes. */
         void settingsApplied();
 
+        /** Gives one of Vim mode's Control keys to Vim or to the keymap, from a picker. */
+        void chooseVimControlKey();
+
         void nextBuffer();
 
         void previousBuffer();
@@ -614,15 +617,16 @@ final class WindowCommandRegistrar {
         // Vim mode: Vim's modal editing over the active keymap (VimSupport); its Control chords in Settings.
         host.registry()
                 .register(Command.of(
-                        "vim.toggle",
+                        "vim.toggleVimMode",
                         () -> host.editorSettings()
                                 .toggleSetting(
-                                        "vim.toggle",
+                                        "vim.toggleVimMode",
                                         () -> host.config().getSettings().isVimMode(),
                                         v -> host.config().getSettings().setVimMode(v),
                                         host::settingsApplied)));
         host.registry()
                 .register(Command.of("vim.settings", () -> host.settingsWindow().showKeymaps(host.stage())));
+        host.registry().register(Command.of("vim.setControlKey", host::chooseVimControlKey));
         host.registry().register(Command.of("theme.setAppTheme", host.editorSettings()::chooseAppTheme));
         host.registry().register(Command.of("theme.setEditorTheme", host.editorSettings()::chooseEditorTheme));
         host.registry().register(Command.of("theme.reloadUserThemes", host.editorSettings()::reloadUserThemes));
