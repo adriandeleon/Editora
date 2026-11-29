@@ -395,7 +395,8 @@ public class App extends Application {
             }
             // In a NEW window: had this launch not been forwarded it would have started its own process, and
             // so its own window. Reusing the process is the point of the handoff; reusing the window was not,
-            // and it silently took over whatever the user was working in.
+            // and it silently took over whatever the user was working in. Two exceptions, decided there: a
+            // window that has the file open already, and the open project window whose folder holds the files.
             windows.openExternalLaunchInNewWindow(targets, zenFlag(args), expertFlag(args), simpleFlag(args), newFile);
         } catch (RuntimeException e) {
             LOG.log(Level.WARNING, "Could not apply a forwarded launch", e);
