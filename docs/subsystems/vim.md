@@ -109,6 +109,20 @@ pill, the Welcome button, the guide). Back to [the docs index](../README.md). Us
   deleted line takes it, and edits within a line leave its column alone. Neovim cases check this.
 - **`:registers` and `:marks`** hand rows to `VimHost.pick` (a `QuickOpen` in the editor).
 
+## `:s///c`
+
+[`vim/SubstituteConfirm`](../../src/main/java/com/editora/vim/SubstituteConfirm.java) is one `:s` with the `c` flag
+being asked about. While it is open, `VimEngine.key` gives it every key ahead of the mappings, as Vim's prompt reads
+keys.
+
+- It finds a match line by line, selects it, and `VimEngine.confirmPrompt()` puts the question on the status bar.
+- Each replacement is its own undo step (`engine.change`), as Neovim shows (`yyyyyu` undoes only the last).
+- The caret ends on the last line changed, or on the match asked about after `q`.
+- `:g` sets `globalDepth`, and `:s///c` refuses to start under it: `:g` runs its command at each line inside one
+  call.
+- The Neovim cases `ex :s c …` pin the answers. Vim's own handling of an empty match at a line's end in confirm
+  mode is left unpinned.
+
 ## Several carets
 
 The engine has one caret. With several, `VimSupport` runs each normal-mode command at each of them (`atCarets`):
@@ -159,7 +173,7 @@ options and mappings, so a field's mode never disturbs the editor's.
 
 ## Not done
 
-Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=`, `:s///c`, per-caret registers, and in
+Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=`, per-caret registers, and in
 text fields block selections, the search highlight and file commands. The evaluation that planned v1–v3 is kept
 outside the repository (`docs/vim-mode-evaluation.md` in the author's checkout); the backlog is the list above and
 [TODO.md](../../TODO.md).

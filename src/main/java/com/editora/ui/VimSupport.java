@@ -743,6 +743,10 @@ final class VimSupport implements ModalKeys {
 
     /** What the status bar's Vim segment says: the mode, the half-typed command, a recording; or the command line. */
     static String statusText(VimEngine engine) {
+        String replacing = engine.confirmPrompt();
+        if (replacing != null) {
+            return tr("vim.prompt.substitute", replacing); // :s///c asks about the selected match
+        }
         VimMode mode = engine.mode();
         if (mode == VimMode.COMMAND_LINE) {
             return engine.commandLine();
