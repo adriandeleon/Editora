@@ -18,6 +18,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -126,9 +130,43 @@ public final class PluginRegistry {
      * As {@link #readCapped(java.io.InputStream, long)}, and also aborts once {@code deadline} (null: none) has
      * passed since the read began. The JDK's request timeout ends when the headers arrive; a server that then
      * sends a byte every few seconds kept Browse "Fetching…" for minutes.
+     *
+     * <p>The deadline holds while a read is blocked too: a watchdog closes {@code in} when it passes, so a server
+     * that sends its headers and then nothing at all ends in the same timeout instead of holding the single
+     * worker — and with it every later Browse or install — for ever.
      */
     public static byte[] readCapped(InputStream in, long max, @Nullable Duration deadline) throws IOException {
-        long end = deadline == null ? Long.MAX_VALUE : System.nanoTime() + deadline.toNanos();
+        if (deadline == null) {
+            return readCappedUntil(in, max, Long.MAX_VALUE, null, null);
+        }
+        long end = System.nanoTime() + deadline.toNanos();
+        AtomicBoolean expired = new AtomicBoolean();
+        ScheduledFuture<?> watchdog = Watchdog.TIMER.schedule(
+                () -> {
+                    expired.set(true);
+                    try {
+                        in.close(); // wakes a read blocked on a stalled server: it throws, or ends the stream
+                    } catch (IOException | RuntimeException ignored) {
+                        // closing is all it can do
+                    }
+                },
+                Math.max(1, deadline.toNanos()),
+                TimeUnit.NANOSECONDS);
+        try {
+            return readCappedUntil(in, max, end, deadline, expired);
+        } catch (IOException e) {
+            if (expired.get() && !(e instanceof TooLargeException)) {
+                throw deadlinePassed(deadline);
+            }
+            throw e;
+        } finally {
+            watchdog.cancel(false);
+        }
+    }
+
+    private static byte[] readCappedUntil(
+            InputStream in, long max, long end, @Nullable Duration deadline, @Nullable AtomicBoolean expired)
+            throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         long total = 0;
@@ -140,10 +178,33 @@ public final class PluginRegistry {
             }
             out.write(buf, 0, n);
             if (deadline != null && System.nanoTime() - end > 0) {
-                throw new IOException(PluginProblem.DEADLINE + deadline.toSeconds() + " s");
+                throw deadlinePassed(deadline);
             }
         }
+        if (deadline != null && expired != null && expired.get()) {
+            throw deadlinePassed(deadline); // the watchdog's close ended the stream: what came is not all of it
+        }
         return out.toByteArray();
+    }
+
+    private static IOException deadlinePassed(Duration deadline) {
+        long ms = deadline.toMillis();
+        return new IOException(PluginProblem.DEADLINE + (ms < 1000 ? ms + " ms" : deadline.toSeconds() + " s"));
+    }
+
+    /** One daemon timer for every capped read's deadline; built by the first read that has one. */
+    private static final class Watchdog {
+        static final ScheduledThreadPoolExecutor TIMER = timer();
+
+        private static ScheduledThreadPoolExecutor timer() {
+            ScheduledThreadPoolExecutor t = new ScheduledThreadPoolExecutor(1, r -> {
+                Thread th = new Thread(r, "plugin-read-deadline");
+                th.setDaemon(true);
+                return th;
+            });
+            t.setRemoveOnCancelPolicy(true); // a read that ends in time leaves nothing queued
+            return t;
+        }
     }
 
     /** Whether {@code url} is a usable HTTPS registry URL. Pure — unit-tested. */
@@ -244,7 +305,7 @@ public final class PluginRegistry {
             boolean signed = verifyIndexSignature(url, body);
             return new Result(List.copyOf(idx.plugins), null, signed, null);
         } catch (Exception e) {
-            LOG.log(Level.WARNING, "Failed to fetch plugin registry " + url, e);
+            LOG.log(Level.WARNING, "Failed to fetch plugin registry " + PluginProblem.redactUrl(url), e);
             return Result.failed(PluginProblem.network(url, e));
         }
     }

@@ -1,5 +1,6 @@
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -41,13 +42,17 @@ public class PluginSigningTool {
         KeyPair kp = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         Base64.Encoder b64 = Base64.getEncoder();
         Files.writeString(Path.of(pubOut), b64.encodeToString(kp.getPublic().getEncoded()) + "\n");
-        Files.writeString(Path.of(privOut), b64.encodeToString(kp.getPrivate().getEncoded()) + "\n");
+        Path priv = Path.of(privOut);
+        // Created owner-only before the key is written: writing first and chmod-ing after left the key
+        // readable under the default umask for a moment, and for good if the chmod then failed.
+        Files.deleteIfExists(priv);
         try {
-            Files.setPosixFilePermissions(Path.of(privOut),
-                    java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
-        } catch (UnsupportedOperationException ignored) {
-            // non-POSIX FS (Windows); the caller must protect the file themselves
+            Files.createFile(priv, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        } catch (UnsupportedOperationException notPosix) {
+            // non-POSIX FS (Windows): the file inherits its folder's ACL; the caller must protect it themselves
+            Files.createFile(priv);
         }
+        Files.writeString(priv, b64.encodeToString(kp.getPrivate().getEncoded()) + "\n");
         System.out.println("Wrote public key  -> " + pubOut + "  (bundle this in the app + registry)");
         System.out.println("Wrote private key -> " + privOut + "  (KEEP SECRET — never commit)");
     }

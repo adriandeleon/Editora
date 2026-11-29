@@ -1246,11 +1246,11 @@ final class PluginCoordinator {
      * for removal at the next start. Off the FX thread.
      */
     static Removal remove(Path pluginsDir, PluginDescriptor plugin, boolean running) {
+        if (PluginInstaller.removableDir(pluginsDir, plugin) == null) {
+            return Removal.NOT_REMOVABLE; // running or not: a linked-in plugin under development included
+        }
         if (running) {
             return PluginInstaller.markForRemoval(pluginsDir, plugin.id()) ? Removal.DONE : Removal.FAILED;
-        }
-        if (PluginInstaller.removableDir(pluginsDir, plugin) == null) {
-            return Removal.NOT_REMOVABLE;
         }
         return PluginInstaller.deleteInstalled(pluginsDir, plugin) ? Removal.DONE : Removal.FAILED;
     }

@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -23,8 +25,9 @@ import org.jspecify.annotations.Nullable;
  * startup an installed copy is removed, after what it remembered that the built-in feature can use is carried
  * over.
  *
- * <p>Today: {@code gpg-tools} (GnuPG), replaced by built-in encrypted files. Its {@code data/gpg.properties}
- * held an explicit gpg path and the last recipient.
+ * <p>Today: {@code gpg-tools} (GnuPG), replaced by built-in encrypted files — its {@code data/gpg.properties}
+ * held an explicit gpg path and the last recipient — and {@code markdown-toc} (Markdown TOC), replaced by the
+ * built-in {@code markdown.toc} command, with nothing to carry over.
  */
 public final class RetiredPlugins {
 
@@ -32,11 +35,24 @@ public final class RetiredPlugins {
 
     private RetiredPlugins() {}
 
-    /** Retired plugin id → the name the plugin had. */
-    static final Map<String, String> RETIRED = Map.of("gpg-tools", "GnuPG");
-
     /** The GnuPG plugin's id. */
     public static final String GPG_TOOLS = "gpg-tools";
+
+    /** The GnuPG plugin's name, as {@link #retire} and {@link #takeNotice} report it. */
+    public static final String GPG_TOOLS_NAME = "GnuPG";
+
+    /** The Markdown table-of-contents plugin's id (the {@code markdown.toc} command replaced it). */
+    public static final String MARKDOWN_TOC = "markdown-toc";
+
+    /** Retired plugin id → the name the plugin had (in this order, so a notice naming several is stable). */
+    static final Map<String, String> RETIRED = retired();
+
+    private static Map<String, String> retired() {
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put(GPG_TOOLS, GPG_TOOLS_NAME);
+        m.put(MARKDOWN_TOC, "Markdown TOC");
+        return Collections.unmodifiableMap(m);
+    }
 
     /** Whether {@code id} is a plugin that is now built in (compared without case). */
     public static boolean isRetired(String id) {

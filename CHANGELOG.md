@@ -185,6 +185,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   misses a plugin changed since it was enabled. `dataDir()` exists when `start` runs. Plugin code runs with its
   own context class loader. A load error's details are shown on the row, not only in a tooltip; each row's
   Restart Now names its plugin; a second install while one runs is refused with a word.
+- **Plugin installs and the registry, hardened.** A registry or download server that sends its headers and then
+  nothing ends in the usual "took too long" message instead of leaving Browse or Install waiting for ever. One
+  failed listing of the plugins folder at launch no longer forgets every plugin's enable-state and consent. Removing
+  a running plugin linked in from its source folder is refused, and an old removal mark deletes only the link, not
+  the source's `plugin.json`. Installing a plugin again drops an older removal or waiting update of it, which had
+  undone the install at the next start. An old install a failed update set aside is put back, data and all, instead
+  of being swept. Two windows no longer install or remove at once. Registry and download addresses are logged and
+  shown without their user name, password, query or fragment. Version numbers too long for an `int` compare by
+  value. Plugin ids must be portable ASCII folder names (no Windows device names such as `con`, no trailing dot).
+  The former `markdown-toc` plugin is retired like `gpg-tools`: an installed copy is removed at startup, since
+  **Markdown: Insert/Update Table of Contents** is built in. `scripts/PluginSigningTool.java keygen` creates the
+  private key owner-only before writing it.
 - **Debugging Elixir no longer fails now and then with "The Elixir debugger exited before the program started".**
   ElixirLS's debug adapter redirects the VM's output before the server that sends it is running, setting the group
   leader of every process it lists; one that exits meanwhile (Mix leaves a few finishing as the adapter starts)

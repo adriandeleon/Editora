@@ -2,6 +2,7 @@ package com.editora.plugin;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -127,11 +128,14 @@ public final class PluginManager {
         List<PluginDescriptor> found = new ArrayList<>();
         Map<String, String> updates = new LinkedHashMap<>();
         Set<String> removals = new HashSet<>();
+        boolean failed = false;
         if (Files.isDirectory(pluginsDir)) {
             List<Path> entries = new ArrayList<>();
             try (Stream<Path> s = Files.list(pluginsDir)) {
                 s.sorted().forEach(entries::add);
-            } catch (IOException e) {
+            } catch (IOException | UncheckedIOException e) {
+                failed = true;
+                entries.clear(); // a part of a listing is not what is there either
                 LOG.log(Level.WARNING, "Failed to list plugins dir " + pluginsDir, e);
             }
             for (Path dir : entries) {
@@ -169,6 +173,7 @@ public final class PluginManager {
             }
         }
         foundAssetDirs = Set.copyOf(assetDirs);
+        scanFailed = failed;
         descriptors = List.copyOf(found);
         pendingUpdates = Map.copyOf(updates);
         pendingRemovals = Set.copyOf(removals);
@@ -207,6 +212,17 @@ public final class PluginManager {
     /** Whether the launch discover made {@code d}'s {@code data/} folder (so it exists, and no disk is touched). */
     public boolean dataDirMade(PluginDescriptor d) {
         return launchDataDirs.contains(d.dir().resolve("data"));
+    }
+
+    private volatile boolean scanFailed;
+
+    /**
+     * Whether the last {@link #discover} could not list the plugins folder (a permission or disk error): what it
+     * found is then not what is installed, and nothing may be forgotten for not being found — the launch used to
+     * drop every plugin's enable-state and consent after one failed listing.
+     */
+    public boolean lastScanFailed() {
+        return scanFailed;
     }
 
     /** The folders of a plugin that hold declarative assets, which {@link #assetDir} answers for. */

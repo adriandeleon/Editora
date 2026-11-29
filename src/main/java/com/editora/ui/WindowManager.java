@@ -255,7 +255,7 @@ public class WindowManager {
      * set. The consent factors the master gate and {@code --disable-plugins}, so no untrusted code loads unless
      * plugins are enabled, and a plugin loads only with the capabilities the user enabled it with; the Settings
      * page still lists all of them. Then the store is brought in line with what is on disk ({@link
-     * com.editora.config.PluginStore#reconcile}). Safe off the FX thread: the launch runs it on the
+     * com.editora.config.PluginStore#reconcile}), unless the folder could not be listed. Safe off the FX thread: the launch runs it on the
      * config-prefetch thread, before any window exists.
      */
     public static PluginManager discoverPlugins(SharedConfig shared) {
@@ -266,6 +266,9 @@ public class WindowManager {
                         && !PluginManager.disabledForSession()
                         && shared.getPluginStore().allows(id, digest));
         manager.discover();
+        if (manager.lastScanFailed()) {
+            return manager; // an unreadable plugins folder lists nothing: forgetting every consent for it is wrong
+        }
         Map<String, String> present = new HashMap<>();
         for (PluginDescriptor d : manager.descriptors()) {
             present.put(d.id(), d.loadError() == null ? d.digest() : null);

@@ -216,7 +216,9 @@ and `snippets/` / `templates/` directories. The simplest plugins are purely
 richer ones implement the `Plugin` interface against the exported
 `com.editora.plugin` API.
 
-The manifest's `id`, if given, must be the folder's name. Its `keymap` binds
+The manifest's `id`, if given, must be the folder's name: ASCII letters,
+digits, `-`, `_` and `.`, starting with a letter or digit, not ending in a dot,
+and not a Windows device name such as `con` or `com1`. Its `keymap` binds
 chords in every keymap; `keymaps` gives the chords for one keymap only
 (`emacs`, `cua`, `vscode`, `intellij` or `sublime`), used **in place of**
 `keymap` while that keymap is active:
@@ -262,9 +264,13 @@ entry's `id` and `version` must match the `plugin.json` inside its archive.
 
 A registry plugin whose feature moved into Editora is retired: an installed copy
 is removed at startup and its id is never listed, installed or loaded again.
-The GnuPG plugin (`gpg-tools`) is retired, since
-[encrypted files](/docs/encrypted-files) are built in; its gpg path and last
-recipient are kept.
+Retired so far:
+
+- the GnuPG plugin (`gpg-tools`), since
+  [encrypted files](/docs/encrypted-files) are built in; its gpg path and last
+  recipient are kept;
+- the Markdown TOC plugin (`markdown-toc`), since **Markdown: Insert/Update Table
+  of Contents** (`markdown.toc`) is built in; it had nothing to keep.
 
 ## Troubleshooting
 
