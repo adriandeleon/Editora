@@ -1790,8 +1790,9 @@ A backlog of planned features and improvements. Unordered within each section.
 - [x] Vim mode — modal editing over any keymap (`com.editora.vim`, `ui/VimSupport`): modes, operators × motions ×
       text objects, counts, registers, `.`, `q`/`@`, marks, search, the `:` command line; checked against Neovim
       (docs/subsystems/vim.md). Then a vimrc with mappings and a leader key, surround, `Ctrl-W`, marks that follow edits,
-      `:registers`/`:marks`. *Next: easymotion/sneak, `<expr>` mappings, `cmap`, `=`, `:s///c`, Vim in text fields
-      and tool windows, normal mode with several carets.*
+      `:registers`/`:marks`. Then Vim in text fields (modes in text areas, command-line keys in one-line fields); marked alpha.
+      *Next: easymotion/sneak, `<expr>` mappings, `cmap`, `=`, `:s///c`, Vim in tool windows, normal mode with
+      several carets.*
 - [x] Standard accelerator commands — `edit.selectAll` / `edit.duplicateLine` / `edit.moveLineUp` /
       `edit.moveLineDown`, bound in the CUA/Sublime/VSCode/IntelliJ keymaps
 

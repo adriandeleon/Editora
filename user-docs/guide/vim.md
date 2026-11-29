@@ -11,23 +11,27 @@ operators with motions and text objects, counts, registers, `.`, macros and the
 take, such as the command palette, Find in Files and tool windows, keeps the
 keymap's chords.
 
+**Vim mode is alpha.** It is new: it is checked against Neovim, but it has
+rough edges and gaps (listed at the end of this page). Please report what
+breaks or behaves unlike Vim.
+
 ## Turning it on
 
 - On the Welcome page's first-run card, choose **Vim**. That turns Vim mode on
   over the VS Code keymap.
 - Or turn on **Settings → Keymaps → Vim → Vim mode**, over whichever keymap is
   selected above it.
-- Or run **Keymap: Toggle Vim Mode** (`vim.toggleVimMode`) from the palette.
+- Or run **Keymap: Toggle Vim Mode (Alpha)** (`vim.toggleVimMode`) from the palette.
 
 While it is on, the left end of the status bar shows the mode (`NORMAL`,
 `INSERT`, `VISUAL`, …), the command you are halfway through typing, and
 `recording @a` while `q` records. In normal mode the caret is a block over the
 character it is on. Click the mode to open Vim's settings.
 
-Vim mode works in the text of the active editor, in both halves of a split.
-The terminal, the Find bar and other text fields, tool windows and Project Map
-cards keep their own keys. A read-only document can be moved around in but
-not changed.
+Vim mode works in the text of the active editor, in both halves of a split,
+and in Editora's own text fields (see [Text fields](#text-fields)). The
+terminal, tool windows and Project Map cards keep their own keys. A read-only
+document can be moved around in but not changed.
 
 ## What it does
 
@@ -154,6 +158,24 @@ moves to the other half, `q` or `c` closes the split, and `o` keeps only this
 one. `Ctrl+W` is Editora's in normal mode until you give it to Vim in
 **Settings → Keymaps → Vim**.
 
+## Text fields
+
+A text box for writing, such as the commit message, a pull request's or a
+note's body, or the agent's prompt, has Vim's modes too. It starts in insert
+mode, so you can type straight away. `Esc` gives normal mode, where the text
+gets a light tint, and the status bar shows the mode while the box has the
+keyboard. With nothing half-typed, a second `Esc` does what it does without
+Vim (closes the dialog), and `Tab` still moves to the next control. `u` is the
+box's own undo. Registers, options and your vimrc's mappings are the editor's.
+Commands that act on files, such as `:w`, do nothing there.
+
+A one-line field, such as Find, the command palette or a prompt, has no
+modes. It gets the editing keys of Vim's command line: `Ctrl+W` deletes the
+word before the caret, `Ctrl+U` everything before it, `Ctrl+H` one character,
+and `Ctrl+R` followed by a register name puts that register in. Each works
+only while the insert-mode table below gives that key to Vim. Every other key
+types, as usual.
+
 ## Control keys
 
 Some Control keys mean one thing to Vim and another to your keymap: `Ctrl+D`
@@ -176,5 +198,7 @@ Editora's.
 - Easymotion and sneak (map a key to `<Action>(nav.aceJump)` for Editora's own
   jump), and Vimscript functions and `<expr>` mappings.
 - `=` (reindent), the `c` flag of `:s`, and command-line mappings (`cmap`).
-- Normal mode across several carets, and Vim in text fields and tool windows.
+- Normal mode across several carets, and Vim in tool windows (lists and trees).
+- In text fields: block selections (a field has one selection), the search
+  highlight, and `:` commands that act on files.
 - Neovim's Lua plugins, which are out of scope.

@@ -56,6 +56,8 @@ final class VimSupport implements ModalKeys {
     private static final VimOptions OPTIONS = new VimOptions();
     /** And mappings, read from the vimrc. */
     private static final VimMappings MAPPINGS = new VimMappings();
+    /** Vim in Editora's own text fields, one for the app (one field has the keyboard at a time). */
+    static final VimTextFields FIELDS = new VimTextFields(REGISTERS, OPTIONS, MAPPINGS);
     /** The vimrc's modification time when it was last read (-1: not read; 0: there is none). */
     private static long vimrcStamp = -1;
 
@@ -108,7 +110,67 @@ final class VimSupport implements ModalKeys {
         if (mc.editorArea != null) {
             mc.editorArea.activeTabProperty().addListener((obs, was, now) -> activeBufferChanged());
         }
+        if (mc.stage != null) {
+            watchScene(mc.stage.getScene());
+            mc.stage.sceneProperty().addListener((obs, was, now) -> watchScene(now));
+        }
+        connectFields();
+        FIELDS.installOnWindows();
         settingsChanged();
+    }
+
+    /** This window's scene: its dispatcher hands text fields' keys here, and its focus shows their mode. */
+    private void watchScene(javafx.scene.@Nullable Scene scene) {
+        if (scene == null || scene.getProperties().containsKey(VimTextFields.DISPATCHED)) {
+            return;
+        }
+        scene.getProperties().put(VimTextFields.DISPATCHED, Boolean.TRUE);
+        scene.focusOwnerProperty().addListener((obs, was, now) -> focusMoved(now));
+    }
+
+    /** The text fields' messages and mode go to this window. */
+    private void connectFields() {
+        FIELDS.connect(this);
+    }
+
+    /** Who has each Control key (the text fields read it too). */
+    VimCtrlKeys ctrlKeys() {
+        refreshCtrlKeys();
+        return ctrl;
+    }
+
+    /** A text field's Vim message, on this window's status line. */
+    void fieldMessage(String text, boolean error) {
+        if (error) {
+            mc.setError(text);
+        } else {
+            mc.setStatus(text);
+        }
+    }
+
+    /** A text field's mode changed: the status bar follows. */
+    void fieldStateChanged() {
+        refreshIndicators();
+    }
+
+    /** The focus moved in this window: into a text field, its mode shows; back in the editor, the editor's. */
+    private void focusMoved(@Nullable Node now) {
+        if (!enabled()) {
+            return;
+        }
+        if (VimTextFields.fieldOf(now) != null) {
+            connectFields();
+            FIELDS.focusMoved(now);
+        }
+        refreshIndicators();
+    }
+
+    /** Whether this window's keyboard is in a text area Vim's modes are in. */
+    private boolean inModalField() {
+        javafx.scene.Scene scene = mc.stage == null ? null : mc.stage.getScene();
+        Node focus = scene == null ? null : scene.getFocusOwner();
+        javafx.scene.control.TextInputControl field = VimTextFields.fieldOf(focus);
+        return field != null && field == FIELDS.attached();
     }
 
     private Settings settings() {
@@ -133,6 +195,11 @@ final class VimSupport implements ModalKeys {
         }
         Host h = hostFor(event.getTarget());
         if (h == null) {
+            javafx.scene.control.TextInputControl field = VimTextFields.fieldOf(event.getTarget());
+            if (field != null) {
+                connectFields();
+                return FIELDS.pressed(field, event);
+            }
             return false;
         }
         String key = keyOf(event);
@@ -181,7 +248,8 @@ final class VimSupport implements ModalKeys {
         }
         Host h = hostFor(event.getTarget());
         if (h == null) {
-            return false;
+            javafx.scene.control.TextInputControl field = VimTextFields.fieldOf(event.getTarget());
+            return field != null && FIELDS.typed(field, event);
         }
         if (!engine.wantsTyping()) {
             // Insert mode: the editor types it, unless it completes an insert mapping (inoremap jk <Esc>).
@@ -459,6 +527,7 @@ final class VimSupport implements ModalKeys {
             attached = null;
             attachedArea = null;
             mc.statusBar.setVim(null);
+            FIELDS.detach();
             return;
         }
         refreshIndicators();
@@ -487,6 +556,10 @@ final class VimSupport implements ModalKeys {
 
     private void refreshIndicators() {
         if (!enabled()) {
+            return;
+        }
+        if (inModalField()) {
+            mc.statusBar.setVim(statusText(FIELDS.engine()));
             return;
         }
         mc.statusBar.setVim(statusText(engine));
@@ -630,12 +703,12 @@ final class VimSupport implements ModalKeys {
 
     // --- the clipboard -------------------------------------------------------------------------------------------
 
-    private static String readClipboard() {
+    static String readClipboard() {
         String s = Clipboard.getSystemClipboard().getString();
         return s == null ? "" : s;
     }
 
-    private static void writeClipboard(String text) {
+    static void writeClipboard(String text) {
         ClipboardContent content = new ClipboardContent();
         content.putString(text);
         Clipboard.getSystemClipboard().setContent(content);
