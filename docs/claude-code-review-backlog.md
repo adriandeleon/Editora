@@ -1,9 +1,9 @@
 # Backlog: Claude Code integration and first-class code review
 
 Status: 2026-11-29. Decisions D1–D6 answered. All 18 items are built and merged (the last ones: #1875, #1876,
-#1879, #1880, #1881, #1884, #1885). What is left: MCP Tasks for long `propose_edit` waits (item 5), the
-walkthrough through AI Actions (item 17), the plugin's own marketplace repository (D5, waits for adl), and whether
-the IDE protocol trial (item 3) stays behind `claudeIdeTrial`. None of it is in a release yet: 0.29.0 predates
+#1879, #1880, #1881, #1884, #1885). What is left: MCP Tasks for long `propose_edit` waits (item 5), the plugin's
+own marketplace repository (D5, waits for adl), and whether the IDE protocol trial (item 3) stays behind
+`claudeIdeTrial`. None of it is in a release yet: 0.29.0 predates
 `editora mcp`. See [code review](subsystems/code-review.md).
 
 **Goal.** Editora becomes the place where you review code, whoever wrote it: you, a teammate's pull
@@ -178,7 +178,8 @@ optional AI walkthrough through AI Actions: summary, risky spots, suggested orde
 *Status:* built: grouping by kind in every `PatchReviewPane` (`ReviewFileGroups`), generated files dimmed, and the
 walkthrough through the AI Agent (`diff.reviewWalkthrough`); within source and tests, dependency order (a file
 another file names comes first, depth first; `ReviewFileGroups.order(paths, texts)`); generated files hidden behind
-one "Show N generated files" toggle. Not built: the walkthrough through AI Actions instead of the agent.
+one "Show N generated files" toggle; and the walkthrough through AI Actions (`diff.reviewWalkthroughAi`, streamed
+into a `walkthrough.md` preview; `diff.reviewWalkthrough` falls back to it when the agent is off).
 
 **18. More read tools for agents (M)** — needs 2
 `lsp_definition`, `lsp_references`, `lsp_hover`, `workspace_symbols`, `test_results`,

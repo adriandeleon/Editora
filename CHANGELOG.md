@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "needs plugin API N" instead of failing at the first missing method.
 - **The AI Agent gets Editora's tools.** While the MCP server is on, a new AI Agent session also gets Editora's MCP
   tools (open files, approvable edits, diagnostics, review comments and more); Settings → AI Agent turns it off.
+- **A review walkthrough from AI Actions.** **Diff: Review Walkthrough with AI Actions** streams a walkthrough of the
+  review tab (what the change does, where it is risky, the order to read it) into a new `walkthrough.md` preview,
+  like **AI: Explain Selection**; **Diff: Ask Agent for a Review Walkthrough** uses AI Actions when the AI Agent is
+  off.
 - **Review files in dependency order, generated files tucked away.** A review of several files lists, within the
   source and the tests, a file another file uses before the file that uses it; lock files and built output are
   hidden behind **Show N generated files**.
