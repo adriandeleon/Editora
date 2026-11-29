@@ -50,6 +50,11 @@ class AgentInboxFxTest {
 
     private static final class Ops implements AgentCoordinator.Ops {
         @Override
+        public boolean trustForAgent(Path root) {
+            return true;
+        }
+
+        @Override
         public Path projectRoot() {
             return null;
         }

@@ -350,6 +350,11 @@ class AgentFileWriteFxTest {
         }
 
         @Override
+        public boolean trustForAgent(Path root) {
+            return true;
+        }
+
+        @Override
         public Path projectRoot() {
             return null;
         }

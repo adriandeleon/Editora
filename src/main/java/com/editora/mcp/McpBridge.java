@@ -101,6 +101,19 @@ public interface McpBridge {
         return IN_TASK.isBound() && IN_TASK.get();
     }
 
+    /** The tool call the calling thread runs, which the client may cancel ({@link McpCall}); unbound otherwise. */
+    ScopedValue<McpCall> CALL = ScopedValue.newInstance();
+
+    /**
+     * The point of no return of the calling thread's tool call, asked just before it changes what the user approved
+     * (an accepted proposal, a command the user let run): true to go on, after which the client can no longer cancel
+     * it; false when the client cancelled it first, and nothing may change. A thread that runs no cancellable call
+     * goes on unless it was interrupted.
+     */
+    static boolean commit() {
+        return CALL.isBound() ? CALL.get().commit() : !Thread.currentThread().isInterrupted();
+    }
+
     /**
      * What the user decided about a proposed edit: {@code accepted} (applied, undoable), {@code accepted_with_changes}
      * (the user changed the proposal before accepting: {@code finalText} is what was applied), {@code rejected} (with the

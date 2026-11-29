@@ -417,7 +417,7 @@ final class TodoCoordinator {
 
     /** One-off TODO scan for the MCP bridge — same scope/patterns as {@link #runScan} but delivering the
      *  raw {@link TodoService.Outcome} to {@code cb} (no panel/status side-effects). Empty when the feature
-     *  is off. FX-thread call; {@code cb} fires on the FX thread. */
+     *  is off. An encrypted buffer is left out. FX-thread call; {@code cb} fires on the FX thread. */
     void scanForMcp(Consumer<TodoService.Outcome> cb) {
         Settings s = host.settings();
         if (!s.isTodoHighlight()) {
@@ -428,7 +428,10 @@ final class TodoCoordinator {
         Map<Path, String> open = new HashMap<>();
         host.forEachBuffer(b -> {
             if (b.getPath() != null) {
-                open.put(b.getPath().toAbsolutePath().normalize(), b.getContent());
+                // An encrypted buffer's text stays in Editora (ADR 0017): it is scanned as empty, so neither its
+                // decrypted lines nor the file on disk reach the client (MCP review 2026-11-29, finding 7).
+                open.put(
+                        b.getPath().toAbsolutePath().normalize(), b.encryption().isEncrypted() ? "" : b.getContent());
             }
         });
         service.setRespectGitignore(s.isSearchRespectGitignore());

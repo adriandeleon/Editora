@@ -97,8 +97,9 @@ final class McpTasks implements AutoCloseable {
         @Nullable
         String error;
 
+        /** The call behind it: cancelled with the task, unless the user's answer has been acted on already. */
         @Nullable
-        Thread thread;
+        McpCall call;
 
         final CompletableFuture<Void> done = new CompletableFuture<>();
 
@@ -136,18 +137,18 @@ final class McpTasks implements AutoCloseable {
      * {@link McpBridge#IN_TASK} bound, and returns it at once.
      */
     Task start(Supplier<ObjectNode> work, @Nullable Long requestedTtl) {
-        Task t;
+        Task task;
+        Thread thread;
         synchronized (this) {
             long now = clock.getAsLong();
             forgetExpired(now);
             makeRoom();
-            t = new Task(UUID.randomUUID().toString(), now, ttl(requestedTtl));
+            Task t = new Task(UUID.randomUUID().toString(), now, ttl(requestedTtl));
+            thread = Thread.ofVirtual().name("mcp-task").unstarted(() -> run(t, work));
+            // The call exists before the task can be seen: a cancel at once interrupts it (it ran regardless).
+            t.call = new McpCall(thread);
             tasks.put(t.id, t);
-        }
-        Task task = t;
-        Thread thread = Thread.ofVirtual().name("mcp-task").unstarted(() -> run(task, work));
-        synchronized (this) {
-            task.thread = thread;
+            task = t;
         }
         thread.start();
         return task;
@@ -156,21 +157,34 @@ final class McpTasks implements AutoCloseable {
     private void run(Task t, Supplier<ObjectNode> work) {
         ObjectNode result = null;
         String error = null;
+        McpCall call = callOf(t);
         try {
-            result = ScopedValue.where(McpBridge.IN_TASK, Boolean.TRUE).call(work::get);
+            result = ScopedValue.where(McpBridge.IN_TASK, Boolean.TRUE)
+                    .where(McpBridge.CALL, call)
+                    .call(work::get);
         } catch (RuntimeException e) {
             error = String.valueOf(e.getMessage());
-        }
-        synchronized (this) {
-            t.thread = null;
-            if (t.status == Status.WORKING) {
-                t.result = result;
-                t.error = error;
-                t.status = error != null ? Status.FAILED : Status.COMPLETED;
-                t.updatedAt = clock.getAsLong();
+        } finally {
+            // An Error as well: the task ends (failed), and tasks/result is answered rather than waiting for good.
+            if (result == null && error == null) {
+                error = "The tool failed.";
             }
+            call.finish();
+            synchronized (this) {
+                t.call = null;
+                if (t.status == Status.WORKING) {
+                    t.result = result;
+                    t.error = result == null ? error : null;
+                    t.status = result == null ? Status.FAILED : Status.COMPLETED;
+                    t.updatedAt = clock.getAsLong();
+                }
+            }
+            t.done.complete(null);
         }
-        t.done.complete(null);
+    }
+
+    private synchronized McpCall callOf(Task t) {
+        return java.util.Objects.requireNonNull(t.call);
     }
 
     /** The task {@code id}, or null when there is none (never was, or forgotten). */
@@ -187,21 +201,15 @@ final class McpTasks implements AutoCloseable {
 
     /**
      * Cancels task {@code t}: it is {@code cancelled} at once, and its work is interrupted (a proposal's tab closes).
-     * False when it had already ended.
+     * False when it had already ended, or when the user's answer is being acted on (an accepted edit is applied, and
+     * the task ends with that outcome, which is what its result says).
      */
-    boolean cancel(Task t) {
-        Thread thread;
-        synchronized (this) {
-            if (t.status.terminal()) {
-                return false;
-            }
-            t.status = Status.CANCELLED;
-            t.updatedAt = clock.getAsLong();
-            thread = t.thread;
+    synchronized boolean cancel(Task t) {
+        if (t.status.terminal() || t.call == null || !t.call.cancel()) {
+            return false;
         }
-        if (thread != null) {
-            thread.interrupt();
-        }
+        t.status = Status.CANCELLED;
+        t.updatedAt = clock.getAsLong();
         return true;
     }
 
@@ -228,9 +236,8 @@ final class McpTasks implements AutoCloseable {
             Task t = it.next();
             if (now - t.createdAt > t.ttl) {
                 it.remove();
-                if (!t.status.terminal() && t.thread != null) {
+                if (!t.status.terminal() && t.call != null && t.call.cancel()) {
                     t.status = Status.CANCELLED;
-                    t.thread.interrupt();
                 }
             }
         }
@@ -244,9 +251,8 @@ final class McpTasks implements AutoCloseable {
                     .findFirst()
                     .orElse(tasks.values().iterator().next());
             tasks.remove(victim.id);
-            if (!victim.status.terminal() && victim.thread != null) {
+            if (!victim.status.terminal() && victim.call != null && victim.call.cancel()) {
                 victim.status = Status.CANCELLED;
-                victim.thread.interrupt();
             }
         }
     }

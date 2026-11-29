@@ -49,6 +49,10 @@ class McpTasksTest {
         volatile CompletableFuture<McpBridge.ProposalOutcome> answer = new CompletableFuture<>();
         volatile CompletableFuture<Boolean> asked = new CompletableFuture<>();
         volatile boolean interrupted;
+        /** Held before an accepted outcome is "applied", once the call has committed; null: not held. */
+        volatile java.util.concurrent.CountDownLatch applying;
+
+        final CompletableFuture<Boolean> committed = new CompletableFuture<>();
 
         @Override
         public ProposalOutcome proposeEdit(
@@ -61,7 +65,19 @@ class McpTasksTest {
                 String agent) {
             asked.complete(McpBridge.inTask());
             try {
-                return answer.get(30, TimeUnit.SECONDS);
+                ProposalOutcome o = answer.get(30, TimeUnit.SECONDS);
+                if (o.outcome().startsWith("accepted")) {
+                    boolean go = McpBridge.commit(); // what WindowMcpBridge asks before it applies an accepted edit
+                    committed.complete(go);
+                    if (!go) {
+                        return new ProposalOutcome("closed", "");
+                    }
+                    var held = applying;
+                    if (held != null) {
+                        held.await(30, TimeUnit.SECONDS); // the FX thread applying it, busy for a moment
+                    }
+                }
+                return o;
             } catch (InterruptedException e) {
                 interrupted = true;
                 return new ProposalOutcome("closed", "");
@@ -399,5 +415,77 @@ class McpTasksTest {
         assertTrue(McpStdio.timeout("tasks/result").toMillis() > McpBridge.TASK_PROPOSAL_WAIT_MILLIS);
         assertEquals(Duration.ofMinutes(5), McpStdio.timeout("tools/call"));
         assertEquals(Duration.ofMinutes(5), McpStdio.timeout("tasks/get"));
+    }
+    // --- MCP review 2026-11-29 ---------------------------------------------------------------------------
+
+    /**
+     * Finding 3: a cancel that came after the user's Accept interrupted the apply: the edit landed, and the task said
+     * "cancelled; nothing was changed". Once the call has committed, the cancel is refused and the result is the truth.
+     */
+    @Test
+    void aCancelAfterTheUsersAcceptIsRefusedAndTheResultSaysWhatHappened() throws Exception {
+        bridge.applying = new java.util.concurrent.CountDownLatch(1);
+        String id = legacy(1, "tools/call", PROPOSE + ",\"task\":{}")
+                .at("/result/task/taskId")
+                .asText();
+        bridge.asked.get(10, TimeUnit.SECONDS);
+        bridge.answer.complete(new McpBridge.ProposalOutcome("accepted", ""));
+        assertTrue(bridge.committed.get(10, TimeUnit.SECONDS), "the accepted edit goes on");
+        JsonNode cancel = legacy(2, "tasks/cancel", "\"taskId\":\"" + id + "\"");
+        assertTrue(cancel.has("error"), "too late to cancel: " + cancel);
+        bridge.applying.countDown();
+        JsonNode r = legacy(3, "tasks/result", "\"taskId\":\"" + id + "\"").get("result");
+        assertEquals("accepted", payloadOutcome(r), r.toString());
+        assertFalse(bridge.interrupted, "the apply was not interrupted");
+    }
+
+    /**
+     * Finding 5: {@code notifications/cancelled} for a plain (not task) call was acknowledged and ignored, so the
+     * proposal kept waiting for the user, and an Accept then applied an edit nobody waited for.
+     */
+    @Test
+    void aCancelledPlainCallStopsWaitingForTheUser() throws Exception {
+        CompletableFuture<JsonNode> call = CompletableFuture.supplyAsync(() -> {
+            try {
+                return legacy(7, "tools/call", PROPOSE);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        bridge.asked.get(10, TimeUnit.SECONDS);
+        assertEquals(1, server.plainCallCountForTest());
+        assertTrue(post(
+                        "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\","
+                                + "\"params\":{\"requestId\":8,\"reason\":\"another call\"}}",
+                        Map.of())
+                .isNull());
+        assertFalse(bridge.interrupted, "a cancel of another id stops nothing");
+        post(
+                "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\","
+                        + "\"params\":{\"requestId\":7,\"reason\":\"user pressed Esc\"}}",
+                Map.of());
+        Await.until(() -> bridge.interrupted, "the proposal was interrupted (its tab closes)");
+        assertTrue(call.get(10, TimeUnit.SECONDS).has("result"), "the call still answers, with nothing changed");
+        Await.until(() -> server.plainCallCountForTest() == 0, "the call is forgotten");
+    }
+
+    /** A client-posted JSON-RPC response is acknowledged with 202, not answered as an unknown method. */
+    @Test
+    void aResponseTheClientPostsIsAcknowledged() throws Exception {
+        assertTrue(
+                post("{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{}}", Map.of()).isNull());
+    }
+
+    /** Finding 13 (low): a task whose work threw an Error stayed working, and tasks/result waited for good. */
+    @Test
+    void aTaskWhoseWorkThrowsAnErrorFails() throws Exception {
+        McpTasks store = new McpTasks(m, System::currentTimeMillis);
+        McpTasks.Task t = store.start(
+                () -> {
+                    throw new AssertionError("boom");
+                },
+                null);
+        t.done.get(10, TimeUnit.SECONDS);
+        assertEquals("failed", store.legacyJson(t).get("status").asText());
     }
 }

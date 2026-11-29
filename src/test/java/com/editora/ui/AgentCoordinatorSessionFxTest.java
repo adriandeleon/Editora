@@ -44,6 +44,7 @@ import com.editora.agent.FakeAcpAgent;
 import com.editora.config.AgentSessionHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -352,6 +353,48 @@ class AgentCoordinatorSessionFxTest {
             assertTrue(
                     rig.transcript().stream().anyMatch(l -> l.startsWith("✗ Agent process")),
                     rig.transcript().toString());
+        }
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 2: a session still starting when the user picked New Session (or turned AI off,
+     * or closed the window) was adopted when it came up, and the prompt ran in it, unseen. It is stopped instead.
+     */
+    @Test
+    void aSessionGivenUpWhileItStartsIsStoppedAndItsPromptNeverRuns(@TempDir Path root) throws Exception {
+        try (Rig rig = new Rig(root, "slownew")) {
+            rig.send("hello #echo");
+            Await.until(() -> !rig.agents().isEmpty(), "the agent started");
+            FxTestSupport.runOnFx(rig.coordinator::newSession);
+            Files.createFile(root.resolve(FakeAcpAgent.GATE)); // now its session comes up
+            Await.until(() -> rig.agents().isEmpty(), "the agent given up is stopped once its session comes up");
+            FxTestSupport.drainFx();
+            assertNull(FxTestSupport.field(rig.coordinator, "client"), "no session was adopted");
+            assertTrue(
+                    rig.transcript().stream().noneMatch(l -> l.contains("PROMPT[[")),
+                    "the prompt never reached an agent: " + rig.transcript());
+        }
+    }
+
+    /** MCP review 2026-11-29, finding 12: the agent started in an untrusted project folder without a word. */
+    @Test
+    void anAgentStartsInAProjectFolderOnlyOnceItIsTrusted(@TempDir Path root) throws Exception {
+        try (Rig rig = new Rig(root, "ok")) {
+            rig.ops.trusts = false;
+            FxTestSupport.runOnFx(() -> rig.coordinator.sendPrompt("hello #echo"));
+            FxTestSupport.drainFx();
+            assertEquals(List.of(root), rig.ops.trustAsked, "asked about the project folder");
+            assertEquals(tr("status.agent.untrusted", root.toString()), rig.host.lastStatus());
+            assertTrue(rig.agents().isEmpty(), "no agent started");
+            assertEquals(List.of(), rig.transcript(), "the prompt was not sent");
+
+            rig.ops.trusts = true; // trusted when asked again
+            rig.prompt("hello #echo");
+            assertTrue(
+                    rig.transcript().stream().anyMatch(l -> l.contains("PROMPT[[hello #echo]]")),
+                    rig.transcript().toString());
+            rig.prompt("again #echo");
+            assertEquals(2, rig.ops.trustAsked.size(), "a running session is not asked about again");
         }
     }
 
@@ -822,9 +865,19 @@ class AgentCoordinatorSessionFxTest {
         final List<Boolean> opened = new CopyOnWriteArrayList<>();
         final List<Path> openedPaths = new CopyOnWriteArrayList<>();
         final List<Path> backgroundOpened = new CopyOnWriteArrayList<>();
+        /** Whether a folder is trusted (or the user trusts it when asked); the folders asked about. */
+        volatile boolean trusts = true;
+
+        final List<Path> trustAsked = new CopyOnWriteArrayList<>();
 
         Ops(Path root) {
             this.root = root;
+        }
+
+        @Override
+        public boolean trustForAgent(Path folder) {
+            trustAsked.add(folder);
+            return trusts;
         }
 
         @Override
@@ -921,6 +974,14 @@ class AgentCoordinatorSessionFxTest {
                 });
                 return p;
             });
+        }
+
+        /** This rig's agent processes that are running. */
+        List<ProcessHandle> agents() {
+            return ProcessHandle.current()
+                    .descendants()
+                    .filter(p -> !before.contains(p.pid()) && p.isAlive())
+                    .toList();
         }
 
         VBox transcriptBox() {

@@ -182,6 +182,14 @@ final class ProposalPane implements TabContent {
         decided.complete(Decision.reject(""));
     }
 
+    /** The window showing it closes: rejected, saying why, so the agent is not left waiting for a tab that is gone. */
+    void windowClosed() {
+        decided.complete(Decision.reject(WINDOW_CLOSED));
+    }
+
+    /** The reason an agent is given when the proposal's window closed before the user answered. */
+    static final String WINDOW_CLOSED = "The editor window showing the proposal was closed before the user answered.";
+
     CompletableFuture<Decision> decided() {
         return decided;
     }

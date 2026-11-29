@@ -186,6 +186,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **MCP and AI agent review (2026-11-29).** Findings and evidence are in `docs/mcp-agent-review-2026-11-29.md`.
+  - An MCP agent can no longer turn off the asking that guards it. `execute_command` ran
+    `mcp.toggleEditApproval` and `mcp.toggleCommandApproval` like any other command, so an agent could switch
+    edit approval off and then edit and save unseen. These are now refused and left out of `list_commands`, along
+    with turning MCP, the Claude Code connection or the agent's Editora tools on or off, read-only mode, Local
+    History, crash recovery, admin save, remote execution and remote images.
+  - An AI Agent session that was still starting when you picked New Session or another agent, turned AI off, or
+    closed the window no longer comes up afterwards and runs your prompt unseen. It is stopped.
+  - The AI Agent asks you to trust an untrusted project folder before its first prompt there, as language
+    servers and builds do. An agent may run the folder's own hooks as it starts.
+  - Nothing of an encrypted file reaches an MCP agent through `todo_scan`, `get_selection`, the
+    `explain_selection` prompt or Claude Code's selection updates.
+
 - **Import Configuration no longer changes security settings or plugin consent.** Preferences are ticked by default,
   and they copied every key of the zip's `settings.json`, so a shared zip could turn plugins on, switch off the
   registry signature check, point the registry elsewhere or turn off MCP approvals. Those keys (`pluginSupport`,
@@ -251,6 +264,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name to pick a subfolder.
 
 ### Fixed
+
+- **MCP proposals and cancels.**
+  - A cancel that arrives after you click Accept on a proposed edit is refused, and the agent is told the edit
+    was applied. It used to be told nothing changed, though the edit had landed.
+  - An Accept clicked as the wait runs out stands.
+  - A call cancelled while its proposal was being prepared no longer leaves a proposal tab behind.
+  - A plain call the client cancels (`notifications/cancelled`) closes its proposal or command question.
+  - Closing a window rejects its pending proposals, rather than leaving the agent waiting 30 minutes.
+  - A task whose tool fails with an error ends as failed.
+- **A subscribed Git status no longer runs `git status` every second.** The MCP resource watch reads Git status
+  and review threads every 5 seconds.
+- **`editora hook` sees a Write of a file larger than 1 MiB.** Such a turn used to leave that file out of Review
+  Changes and Revert Turn.
+- **Reverting an older agent turn says which later turns it takes back too.**
 
 - **Debugger views and protocol edges.**
   - **Stops:**

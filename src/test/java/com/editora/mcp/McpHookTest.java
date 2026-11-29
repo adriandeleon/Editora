@@ -88,4 +88,25 @@ class McpHookTest {
             server.stop();
         }
     }
+    /**
+     * MCP review 2026-11-29, finding 10: the hook read the first MiB of its input and parsed that, so a Write of a
+     * bigger file was cut in two, failed to parse, and sent nothing. Its file is found however long the content.
+     */
+    @Test
+    void aWriteOfABigFileIsStillSeen() throws Exception {
+        String content = "x".repeat(3 * 1024 * 1024);
+        String input = "{\"session_id\":\"s1\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Write\","
+                + "\"tool_input\":{\"content\":" + json(content) + ",\"file_path\":" + json(NEW) + ",\"n\":[1,{}]},"
+                + "\"transcript_path\":\"/t\"}";
+        var essentials = McpHook.essentials(
+                new java.io.ByteArrayInputStream(input.getBytes(java.nio.charset.StandardCharsets.UTF_8)), m);
+        assertEquals(
+                "{\"session\":\"s1\",\"event\":\"pre\",\"path\":" + json(NEW) + "}",
+                String.valueOf(McpHook.event(essentials, m)));
+        assertEquals(
+                null,
+                McpHook.essentials(
+                        new java.io.ByteArrayInputStream("[1]".getBytes(java.nio.charset.StandardCharsets.UTF_8)), m),
+                "not an object");
+    }
 }

@@ -1708,6 +1708,13 @@ final class DiffCoordinator {
         this.agentReviewed = reviewed;
     }
 
+    /** The later turns that changed one of a turn's files ({@link AgentChangeSets#laterTurnsTouching}). */
+    private Function<AgentChangeSets.Turn, List<Integer>> laterTurns = turn -> List.of();
+
+    void setLaterTurns(Function<AgentChangeSets.Turn, List<Integer>> later) {
+        this.laterTurns = later;
+    }
+
     /**
      * Opens {@code turn}'s changes as one review tab: each file it wrote, as it was before the turn (left) against
      * what it is now (right, editable: a change can be taken back from the left), and Revert Turn above them.
@@ -1812,7 +1819,7 @@ final class DiffCoordinator {
      * delete; the status says how many.
      */
     void revertTurn(AgentChangeSets.Turn turn) {
-        if (!Confirm.ask(host.window(), revertQuestion(turn))) {
+        if (!Confirm.ask(host.window(), revertQuestion(turn, laterTurns.apply(turn)))) {
             return;
         }
         int created = 0;
@@ -1842,13 +1849,21 @@ final class DiffCoordinator {
                         : tr("status.agent.revertedCreated", turn.before().size() - created, created));
     }
 
-    /** The question before a turn is reverted. Pure. */
-    static Confirm.Question revertQuestion(AgentChangeSets.Turn turn) {
-        return new Confirm.Question(
-                tr("agent.changes.revertTitle"),
-                null,
-                tr("agent.changes.revertConfirm", turn.agent(), turn.fileCount()),
-                tr("agent.changes.revertTurn"));
+    /**
+     * The question before a turn is reverted. {@code later}: the turns after it that changed its files, whose changes
+     * go too; the question used not to say so, and picking an older turn quietly took them back (MCP review
+     * 2026-11-29, finding 11). Pure.
+     */
+    static Confirm.Question revertQuestion(AgentChangeSets.Turn turn, List<Integer> later) {
+        String message = tr("agent.changes.revertConfirm", turn.agent(), turn.fileCount());
+        if (!later.isEmpty()) {
+            message += " "
+                    + tr(
+                            "agent.changes.revertLater",
+                            later.size(),
+                            later.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", ")));
+        }
+        return new Confirm.Question(tr("agent.changes.revertTitle"), null, message, tr("agent.changes.revertTurn"));
     }
 
     /** Sets {@code b}'s whole text back to {@code before} as one undoable edit; false when it may not be changed. */

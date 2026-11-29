@@ -93,6 +93,10 @@ final class WindowLifecycle {
                 if (buffer != null) {
                     mc.fileWorkflows.invalidatePendingWrites(buffer);
                     buffer.dispose();
+                } else if (tab.getUserData() instanceof ProposalPane proposal) {
+                    // An agent's proposal: its call answers now, not after its 30-minute wait for a tab nobody can
+                    // see, holding this closed window (MCP review 2026-11-29, finding 6).
+                    proposal.windowClosed();
                 } else {
                     disposeViewerTab(tab); // an image/hex/PDF tab holds a thread + file handle + GPU texture too
                 }

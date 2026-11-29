@@ -24,7 +24,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * <p>Scenarios: {@code ok} (models and modes as catalogs), {@code bare} (a session with neither),
  * {@code configopts} (models and modes as {@code configOptions}), {@code nosession} ({@code session/new}
  * answers without an id), {@code newfail} / {@code resumefail} (the request is refused), {@code exit}
- * (the process ends at once).
+ * (the process ends at once), {@code slownew} ({@code session/new} answers once the test creates
+ * {@link #GATE} in the agent's working folder).
  */
 public final class FakeAcpAgent {
 
@@ -53,6 +54,24 @@ public final class FakeAcpAgent {
             sb.append('"').append(token).append('"');
         }
         return sb.toString();
+    }
+
+    /** The file a {@code slownew} agent waits for, in its working folder, before it answers {@code session/new}. */
+    public static final String GATE = "release-session";
+
+    /** Waits until {@link #GATE} exists in the working folder, watching the folder rather than sleeping. */
+    private static void awaitGate() throws Exception {
+        Path gate = Path.of("").toAbsolutePath().resolve(GATE);
+        try (java.nio.file.WatchService watch = gate.getFileSystem().newWatchService()) {
+            gate.getParent().register(watch, java.nio.file.StandardWatchEventKinds.ENTRY_CREATE);
+            while (!java.nio.file.Files.exists(gate)) {
+                java.nio.file.WatchKey key = watch.poll(1, java.util.concurrent.TimeUnit.SECONDS);
+                if (key != null) {
+                    key.pollEvents();
+                    key.reset();
+                }
+            }
+        }
     }
 
     public static void main(String[] args) throws Exception {
@@ -97,6 +116,9 @@ public final class FakeAcpAgent {
             switch (method) {
                 case "initialize" -> result(id, M.createObjectNode().put("protocolVersion", 1));
                 case "session/new" -> {
+                    if (scenario.equals("slownew")) {
+                        awaitGate(); // an npx adapter that takes its time: the editor may move on meanwhile
+                    }
                     if (scenario.equals("newfail")) {
                         error(id, "not logged in");
                     } else if (scenario.equals("nosession")) {

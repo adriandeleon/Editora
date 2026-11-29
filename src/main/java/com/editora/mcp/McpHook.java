@@ -12,6 +12,8 @@ import java.time.Duration;
 import java.util.List;
 
 import com.editora.config.ConfigManager;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -53,8 +55,7 @@ public final class McpHook {
     /** Reads one hook input from {@code in} and tells the editor, when there is one to tell. */
     static void run(Path configDir, InputStream in, HttpClient http) throws IOException, InterruptedException {
         ObjectMapper m = new ObjectMapper();
-        JsonNode input = m.readTree(in.readNBytes(1 << 20));
-        ObjectNode event = event(input, m);
+        ObjectNode event = event(essentials(in, m), m);
         McpStdio.Endpoint endpoint = McpStdio.readEndpoint(configDir, m);
         if (event == null || endpoint == null) {
             return;
@@ -66,6 +67,44 @@ public final class McpHook {
                 .POST(HttpRequest.BodyPublishers.ofString(event.toString(), StandardCharsets.UTF_8))
                 .build();
         http.send(request, HttpResponse.BodyHandlers.discarding());
+    }
+
+    /**
+     * The parts of a hook input that {@link #event} reads ({@code hook_event_name}, {@code session_id},
+     * {@code tool_name}, and {@code tool_input}'s {@code file_path} / {@code notebook_path}), read as a stream: the
+     * rest, a Write's whole new {@code content} among it, is skipped, not held. Reading the first MiB and parsing
+     * that cut a Write of a bigger file in two, so no {@code pre} was sent and the turn never showed the file it
+     * overwrote (MCP review 2026-11-29, finding 10). Null when the input is not a JSON object.
+     */
+    static @Nullable ObjectNode essentials(InputStream in, ObjectMapper m) throws IOException {
+        ObjectNode out = m.createObjectNode();
+        try (JsonParser p = m.getFactory().createParser(in)) {
+            if (p.nextToken() != JsonToken.START_OBJECT) {
+                return null;
+            }
+            while (p.nextToken() == JsonToken.FIELD_NAME) {
+                String field = p.currentName();
+                JsonToken value = p.nextToken();
+                if (List.of("hook_event_name", "session_id", "tool_name").contains(field)
+                        && value == JsonToken.VALUE_STRING) {
+                    out.put(field, p.getText());
+                } else if (field.equals("tool_input") && value == JsonToken.START_OBJECT) {
+                    ObjectNode input = out.putObject("tool_input");
+                    while (p.nextToken() == JsonToken.FIELD_NAME) {
+                        String name = p.currentName();
+                        JsonToken v = p.nextToken();
+                        if ((name.equals("file_path") || name.equals("notebook_path")) && v == JsonToken.VALUE_STRING) {
+                            input.put(name, p.getText());
+                        } else {
+                            p.skipChildren();
+                        }
+                    }
+                } else {
+                    p.skipChildren();
+                }
+            }
+        }
+        return out;
     }
 
     /** {@code /hook} beside the endpoint's {@code /mcp}. Pure. */
