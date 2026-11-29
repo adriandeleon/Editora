@@ -226,6 +226,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A cancelled MCP subscription stays quiet through the `editora mcp` relay.** After an agent cancelled a
+  subscription, an event the editor had already sent could still reach it; on Windows a closed stream still hands
+  over what it has buffered. Found by the Windows test lane, along with three tests that assumed Unix paths.
 - **Notes and Bookmarks filters work in a Turkish locale.** They lower-cased with the default locale, so `"INDEX"`
   became `"ındex"` and typing "index" never matched it. Found when Error Prone's checks were turned on in the build.
 - **Java in a second Editora on the same project starts.** An editor started with `--new-instance` on the same

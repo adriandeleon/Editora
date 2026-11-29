@@ -20,6 +20,15 @@ class McpHookTest {
 
     private final ObjectMapper m = new ObjectMapper();
 
+    /** An absolute path as this OS writes it ({@code /r/A.java} is not absolute on Windows), and as JSON text. */
+    private static final String A = Path.of("/r/A.java").toAbsolutePath().toString();
+
+    private static final String NEW = Path.of("/r/New.java").toAbsolutePath().toString();
+
+    private String json(String path) throws Exception {
+        return m.writeValueAsString(path);
+    }
+
     private String event(String json) throws Exception {
         var e = McpHook.event(m.readTree(json), m);
         return e == null ? null : e.toString();
@@ -28,13 +37,14 @@ class McpHookTest {
     @Test
     void anEditOrWriteIsPreAndTheEndOfATurnIsStop() throws Exception {
         assertEquals(
-                "{\"session\":\"s1\",\"event\":\"pre\",\"path\":\"/r/A.java\"}",
+                "{\"session\":\"s1\",\"event\":\"pre\",\"path\":" + json(A) + "}",
                 event("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Edit\","
-                        + "\"tool_input\":{\"file_path\":\"/r/A.java\"}}"));
+                        + "\"tool_input\":{\"file_path\":" + json(A) + "}}"));
+        String notebook = Path.of("/r/n.ipynb").toAbsolutePath().toString();
         assertEquals(
-                "{\"event\":\"pre\",\"path\":\"/r/n.ipynb\"}",
+                "{\"event\":\"pre\",\"path\":" + json(notebook) + "}",
                 event("{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"NotebookEdit\","
-                        + "\"tool_input\":{\"notebook_path\":\"/r/n.ipynb\"}}"));
+                        + "\"tool_input\":{\"notebook_path\":" + json(notebook) + "}}"));
         assertEquals(
                 "{\"session\":\"s1\",\"event\":\"stop\"}",
                 event("{\"hook_event_name\":\"Stop\",\"session_id\":\"s1\"}"));
@@ -60,7 +70,7 @@ class McpHookTest {
         };
         HttpClient http = HttpClient.newHttpClient();
         String pre = "{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s9\",\"tool_name\":\"Write\","
-                + "\"tool_input\":{\"file_path\":\"/r/New.java\"}}";
+                + "\"tool_input\":{\"file_path\":" + json(NEW) + "}}";
         McpHook.run(dir, new ByteArrayInputStream(pre.getBytes(StandardCharsets.UTF_8)), http); // no editor: no-op
         assertEquals(List.of(), heard);
 
@@ -73,7 +83,7 @@ class McpHookTest {
                     new ByteArrayInputStream(
                             "{\"hook_event_name\":\"Stop\",\"session_id\":\"s9\"}".getBytes(StandardCharsets.UTF_8)),
                     http);
-            assertEquals(List.of("pre s9 /r/New.java", "stop s9 null"), heard);
+            assertEquals(List.of("pre s9 " + NEW, "stop s9 null"), heard);
         } finally {
             server.stop();
         }

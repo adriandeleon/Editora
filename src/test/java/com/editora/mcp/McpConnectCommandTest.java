@@ -94,7 +94,8 @@ class McpConnectCommandTest {
         org.junit.jupiter.api.Assertions.assertFalse(McpConnectCommand.isJava("/opt/editora/bin/Editora", false));
         // This test runs on java, as a development build does: the relay is the same java with this run's path.
         java.util.List<String> cmd = McpConnectCommand.relayCommand(java.nio.file.Path.of("/tmp/not-default"));
-        org.junit.jupiter.api.Assertions.assertTrue(McpConnectCommand.isJava(cmd.get(0), false), cmd.toString());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                McpConnectCommand.isJava(cmd.get(0), com.editora.Os.isWindows()), cmd.toString());
         org.junit.jupiter.api.Assertions.assertTrue(
                 cmd.contains("com.editora.Launcher") || cmd.contains("com.editora/com.editora.Launcher"),
                 cmd.toString());

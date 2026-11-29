@@ -453,8 +453,15 @@ public final class McpStdio {
      * this relay's own acknowledgement while it doesn't, and when the editor comes back (a new stream, perhaps a
      * new port), notice that what was watched may have changed. Blocks the calling (virtual) thread.
      */
-    private void listen(JsonNode id, JsonNode msg, McpProtocol.Filters filters, Consumer<ObjectNode> emit) {
+    private void listen(JsonNode id, JsonNode msg, McpProtocol.Filters filters, Consumer<ObjectNode> client) {
         Listen l = new Listen(id, filters);
+        // Once cancelled, nothing more of this subscription reaches the client. Closing the stream does not stop a
+        // read that already has events in hand (on Windows a closed socket's buffered events still come through).
+        Consumer<ObjectNode> emit = event -> {
+            if (!l.cancelled) {
+                client.accept(event);
+            }
+        };
         listens.put(id.toString(), l);
         byte[] body = msg.toString().getBytes(StandardCharsets.UTF_8);
         Map<String, String> headers = headers("subscriptions/listen", msg.get("params"), McpProtocol.MODERN);
