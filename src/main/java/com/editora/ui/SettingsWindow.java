@@ -4016,6 +4016,17 @@ public class SettingsWindow {
         return new Card(box, body);
     }
 
+    /** A pill beside a card's title (Vim mode's Alpha), in the Beta pill's style. */
+    void cardPill(Card card, String text) {
+        if (card.box().getChildren().get(0) instanceof Label title) {
+            Label pill = new Label(text);
+            pill.getStyleClass().addAll("settings-beta-pill", "settings-card-pill");
+            HBox heading = UiZoom.spacing(new HBox(title, pill), 8);
+            heading.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+            card.box().getChildren().add(0, heading);
+        }
+    }
+
     /**
      * Appends a row to a card. Mirrors {@link #row}, but the row is registered against its card so the
      * search filter can hide the whole card once every row inside it is filtered out — otherwise a
