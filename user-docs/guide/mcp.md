@@ -78,10 +78,16 @@ buffer now and after, the agent's reason, **Reject** and **Accept**. The agent
 waits for your answer, up to 4 minutes.
 
 - **Accept** applies the edit as one undoable step. Nothing is saved.
+- **Edit** shows the proposed text in an editor instead of the diff, so you can
+  change it first (**Show Diff** goes back; the diff keeps showing the agent's
+  proposal, and a note says your text is the one Accept applies). The agent is
+  told `accepted_with_changes`, with the text as you accepted it.
 - **Reject** sends the agent what you typed in the field next to it, if
   anything, so it can try something else. Closing the tab also rejects.
 - With no answer in 4 minutes the tab closes and nothing changes; the agent is
-  told it timed out.
+  told it timed out. A proposal from Claude Code's IDE connection waits up to
+  30 minutes, since Claude Code waits on its side for as long as its prompt is
+  up; Edit works there too, and Claude Code writes the text you accepted.
 - If you type in the file while the proposal is open, Accept applies nothing
   and the agent is told to read the file again: your typing is never
   overwritten.

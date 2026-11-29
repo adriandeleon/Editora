@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line; a card reads one, replies, resolves or reopens it. **Add Review Comment** on lines of either side drafts a
   comment (a ```` ```suggestion ```` block is a suggested change), and **Submit review…** sends the drafts with the
   review as its line comments, pinned to the commit the tab showed. Closing the tab with drafts asks first.
+- **Change a proposed edit before you accept it.** A Proposed tab's **Edit** shows the agent's text in an editor;
+  Accept applies your version and tells the agent `accepted_with_changes` with the final text. Claude Code's IDE
+  proposals do the same and wait up to 30 minutes instead of 4.
 - **Review findings.** The Review Comments window's **Findings** lists agent findings of every file, the most severe
   first. **Fix with Agent** sends a thread, its lines as they are now and its suggestion to the AI Agent panel, and
   **Copy Fix Prompt** copies the same for Claude Code in a terminal; both also work on the thread at the caret. A
