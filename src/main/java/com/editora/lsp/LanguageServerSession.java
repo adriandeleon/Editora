@@ -3336,6 +3336,9 @@ final class LanguageServerSession implements LanguageClient {
         if (BashShims.isBash(serverId) && diagnostics != null) { // ShellCheck's columns are code points (B2)
             BashShims.diagnosticsToUtf16(diagnostics.getDiagnostics(), shadowOfWire(diagnostics.getUri()));
         }
+        if (JdtlsNullNoise.isJdtls(serverId) && diagnostics != null) {
+            JdtlsNullNoise.drop(diagnostics.getDiagnostics());
+        }
         if (!disposed) {
             onDiagnostics.accept(diagnostics);
         }
