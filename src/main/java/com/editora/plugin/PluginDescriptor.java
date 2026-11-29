@@ -50,6 +50,8 @@ public final class PluginDescriptor {
             ID_MISMATCH,
             /** The plugin's Java code could not be loaded. */
             CODE_NOT_LOADED,
+            /** The plugin needs a newer plugin API than this Editora has; args: its level, this Editora's. */
+            API_TOO_NEW,
             /** Runtime: the {@code main} class is missing from the plugin's jars; args: the class name. */
             MAIN_NOT_FOUND,
             /** Runtime: the {@code main} class is not a {@link Plugin} or cannot be built; args: the class name. */
@@ -73,6 +75,7 @@ public final class PluginDescriptor {
                 case ID_MISMATCH ->
                     "plugin.json says id \"" + args.get(0) + "\" but its folder is \"" + args.get(1) + "\"";
                 case CODE_NOT_LOADED -> "Failed to build class loader: " + detail;
+                case API_TOO_NEW -> "needs plugin API " + args.get(0) + "; this Editora has " + args.get(1);
                 case MAIN_NOT_FOUND -> "Main class not found: " + args.getFirst();
                 case MAIN_NOT_A_PLUGIN -> "Main class is not a plugin: " + args.getFirst();
                 case START_FAILED -> "start() failed: " + detail;

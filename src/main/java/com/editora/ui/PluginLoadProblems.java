@@ -38,6 +38,8 @@ final class PluginLoadProblems {
                         p.args().get(0),
                         p.args().get(1));
             case CODE_NOT_LOADED -> tr("settings.plugins.error.codeNotLoaded");
+            case API_TOO_NEW ->
+                tr("settings.plugins.error.apiTooNew", p.args().get(0), p.args().get(1));
             case MAIN_NOT_FOUND ->
                 tr("settings.plugins.error.mainNotFound", p.args().getFirst());
             case MAIN_NOT_A_PLUGIN ->
