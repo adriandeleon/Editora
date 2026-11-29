@@ -126,11 +126,7 @@ class TerminalToolWindowFxTest {
             assertEquals(3, pids.size());
             fx.dispose();
             for (long pid : pids) {
-                var process = ProcessHandle.of(pid);
-                if (process.isPresent()) {
-                    process.get().onExit().get(10, TimeUnit.SECONDS);
-                }
-                assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false), "shell " + pid + " ended");
+                assertShellEnded(pid);
             }
             Files.deleteIfExists(folder);
         }
@@ -207,9 +203,7 @@ class TerminalToolWindowFxTest {
             FxTestSupport.runOnFx(() -> fx.controller.closeTab(fx.controller.editorArea.selectedTab()));
             // What the shell runs is asked off the FX thread (PERF-01): the tab goes once that answer is back.
             await(() -> !FxTestSupport.callOnFx(terminals::hasTerminals), "the shell's tab went");
-            ProcessHandle.of(pid)
-                    .ifPresent(p -> p.onExit().orTimeout(10, TimeUnit.SECONDS).join());
-            assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false), "shell ended");
+            assertShellEnded(pid);
 
             // Close Others in the editor closes another terminal there too, and a terminal moved there ends with
             // the window like any other shell.
@@ -235,11 +229,20 @@ class TerminalToolWindowFxTest {
             pid = FxTestSupport.callOnFx(() ->
                     terminals.panel().viewsForTest().getFirst().getSession().pid());
             fx.dispose();
-            var process = ProcessHandle.of(pid);
-            if (process.isPresent()) {
-                process.get().onExit().get(10, TimeUnit.SECONDS);
-            }
-            assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false), "shell ended");
+            assertShellEnded(pid);
+        }
+    }
+
+    /**
+     * Waits for shell {@code pid} to end; it has ended once {@link ProcessHandle#onExit} completes. Not {@code
+     * isAlive()} after that: pty4j reaps its shells on a thread of its own, and until it has, the exited shell is a
+     * zombie that {@code isAlive()} still counts as alive (12 of 200 pty4j shells, measured right after their
+     * {@code onExit}). That was "shell ended ==> expected: <false> but was: <true>", passing only on a rerun.
+     */
+    private static void assertShellEnded(long pid) throws Exception {
+        var process = ProcessHandle.of(pid);
+        if (process.isPresent()) {
+            process.get().onExit().get(10, TimeUnit.SECONDS); // a TimeoutException: it did not end
         }
     }
 
