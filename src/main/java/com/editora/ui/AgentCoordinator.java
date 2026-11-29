@@ -121,6 +121,14 @@ final class AgentCoordinator implements AcpClient.Host {
         /** Toggles the AI Agent tool window. */
         void toggleToolWindow();
 
+        /**
+         * Editora's own MCP tools for the agent: {@code editora mcp}, run by the agent, while the MCP server is on
+         * and the {@code agentEditoraTools} setting is; none otherwise.
+         */
+        default List<AcpJson.McpServer> editoraTools() {
+            return List.of();
+        }
+
         /** Where the window keeps what agents changed, turn by turn; null for a host without one (a test's). */
         default @Nullable AgentChangeSets agentChanges() {
             return null;
@@ -618,7 +626,8 @@ final class AgentCoordinator implements AcpClient.Host {
             return CompletableFuture.completedFuture(sid);
         }
         Path cwd = sessionCwd();
-        return openSession(cwd, fresh -> fresh.newSession(cwd));
+        List<AcpJson.McpServer> tools = ops.editoraTools(); // on the FX thread: it reads settings
+        return openSession(cwd, fresh -> fresh.newSession(cwd, tools));
     }
 
     /**
@@ -733,7 +742,8 @@ final class AgentCoordinator implements AcpClient.Host {
         panel().clearTranscript();
         panel().setBusy(true);
         Path cwd = Path.of(entry.cwd());
-        openSession(cwd, fresh -> fresh.resumeSession(entry.sessionId(), cwd))
+        List<AcpJson.McpServer> tools = ops.editoraTools();
+        openSession(cwd, fresh -> fresh.resumeSession(entry.sessionId(), cwd, tools))
                 .whenComplete((sid, error) -> Platform.runLater(() -> {
                     panel().setBusy(false);
                     if (error != null) {

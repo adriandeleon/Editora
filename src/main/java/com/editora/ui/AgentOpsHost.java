@@ -21,6 +21,16 @@ import org.jspecify.annotations.Nullable;
 final class AgentOpsHost implements AgentCoordinator.Ops {
 
     @Override
+    public java.util.List<com.editora.agent.AcpJson.McpServer> editoraTools() {
+        if (!mc.config.getSettings().isAgentEditoraTools() || !mc.mcpSupport.mcpEnabled()) {
+            return java.util.List.of();
+        }
+        java.util.List<String> cmd = com.editora.mcp.McpConnectCommand.relayCommand(mc.config.getConfigDir());
+        return java.util.List.of(new com.editora.agent.AcpJson.McpServer(
+                "editora", cmd.get(0), java.util.List.copyOf(cmd.subList(1, cmd.size()))));
+    }
+
+    @Override
     public AgentChangeSets agentChanges() {
         return mc.agentChanges;
     }

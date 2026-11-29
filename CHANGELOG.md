@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The AI Agent gets Editora's tools.** While the MCP server is on, a new AI Agent session also gets Editora's MCP
+  tools (open files, approvable edits, diagnostics, review comments and more); Settings → AI Agent turns it off.
 - **Claude Desktop extension.** `integrations/claude-desktop` packs as an `editora.mcpb` that Claude Desktop installs
   with a double-click, giving its chats Editora's MCP tools through `editora mcp`.
 - **Pick your keymap on first launch.** A fresh install's Welcome page asks which keys your fingers know, with a

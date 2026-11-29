@@ -382,6 +382,14 @@ final class SettingsAiPages {
                 agentIncludeContextCheck,
                 null,
                 "ai agent acp context cursor line selection file attach prompt");
+        w.switchRow(
+                mainCard,
+                Category.AGENT,
+                "agentEditoraTools",
+                true,
+                Settings::isAgentEditoraTools,
+                Settings::setAgentEditoraTools,
+                "ai agent acp mcp tools editora buffers diagnostics review comments edits");
         // One (untitled) card per agent client, mirroring the Language Servers page: the command row
         // names the client, so a title would just repeat it in every locale.
         for (AgentClientUi a : agentClientUis()) {

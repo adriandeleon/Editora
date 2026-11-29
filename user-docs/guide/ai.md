@@ -87,6 +87,13 @@ command field replaces its default command.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, pointed at the model and local API endpoint set for LM Studio / Bionic on the AI Actions page |
 
+- While the [MCP server](/docs/mcp) is on, each new session also gets
+  **Editora's own tools**: your open files, edits you can undo or approve,
+  diagnostics, search, definitions and references, review comments, test
+  results and debug state. The agent starts Editora's `editora mcp` for them,
+  and asks you before each action as for its other tools. **Settings → AI
+  Agent → Give the agent Editora's tools** turns this off; it applies to the
+  next session.
 - Its file reads see your open buffers' **unsaved** text.
 - Its edits to open files apply as **undoable buffer edits** that you review and
   save.
