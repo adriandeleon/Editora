@@ -310,6 +310,7 @@ again removes it. A multi-line selection of markup is wrapped in one
 | Delete line | `edit.deleteLine` | (palette) | CUA, Sublime Text, VS Code: Ctrl+Shift+K; IntelliJ: Ctrl+Y |
 | Select line | `edit.selectLine` | (palette) | Sublime Text, VS Code: Ctrl+L |
 | Indent / outdent lines | `edit.indentLines` / `edit.outdentLines` | (palette) | Sublime Text, VS Code: Ctrl+] / Ctrl+[ |
+| Reindent lines | `edit.reindentLines` | (palette) | Vim mode: `=` |
 | Select all | `edit.selectAll` | `C-x h` | CUA, Sublime Text, VS Code, IntelliJ: Ctrl+A |
 | Fill paragraph | `edit.fillParagraph` | `M-q` | — |
 | Set fill column | `edit.setFillColumn` | (palette) | — |
@@ -369,6 +370,12 @@ too.
   add the next line.
 - **Indent Lines** / **Outdent Lines** shift the line, or every line of a
   selection, by the file's own indent unit, and the caret stays with its text.
+- **Reindent Lines** indents the line, or every line of a selection, the way
+  typing it would have: as Enter indents after the line above, with a closing
+  `}`, `end`, `fi` or `</tag>` lined up with its opener. Blank lines are emptied.
+  It is one undo step, and it is what Vim mode's `=` runs. It doesn't work in
+  Python or plain text, where the lines above can't tell what the indentation
+  should be.
 
 | Line command | VS Code, Sublime | CUA | IntelliJ |
 | --- | --- | --- | --- |

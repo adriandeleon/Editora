@@ -173,7 +173,7 @@ options and mappings, so a field's mode never disturbs the editor's.
 
 ## Not done
 
-Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=`, per-caret registers, and in
+Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=` in Python and plain text, per-caret registers, and in
 text fields block selections, the search highlight and file commands. The evaluation that planned v1–v3 is kept
 outside the repository (`docs/vim-mode-evaluation.md` in the author's checkout); the backlog is the list above and
 [TODO.md](../../TODO.md).

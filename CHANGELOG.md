@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file at a place or a web page (`window/showDocument`: rust-analyzer's Open Docs, the TypeScript server's Go to
   Source Definition). A rename, move or delete in the Project tree is told to the servers that keep their project
   model by it (`didRenameFiles`, `didDeleteFiles`).
+- **Edit: Reindent Lines, and Vim mode's `=`.** The line, or every line of the selection, is indented the way typing
+  it would have been: as Enter indents after the line above, with closing `}`, `end`, `fi` or `</tag>` lined up with
+  its opener, as one undo step. Vim mode's `=`, `==` and `gg=G` run it. Python and plain text are left alone.
 - **The debugger follows the adapter's progress and refreshes.** When the debug adapter says the values shown went
   stale (its `invalidated` event, which js-debug, debugpy, Delve and CodeLLDB send after a change of their own),
   the Call Stack, Threads and Variables are asked for again. Its long operations (loading symbols, building,
