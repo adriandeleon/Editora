@@ -65,6 +65,15 @@ final class WindowEditCommands {
         b.startAceJumpLine();
     }
 
+    void startAceJumpWord() {
+        EditorBuffer b = mc.activeBuffer();
+        if (b == null) {
+            return;
+        }
+        mc.setStatus(tr("acejump.promptWord"));
+        b.startAceJumpWord();
+    }
+
     /**
      * Rewrites a single source line for a TODO tool-window edit (set priority / mark done / edit description):
      * opens the file so the change is visible, verifies the target line still reads {@code expectedLine}, then

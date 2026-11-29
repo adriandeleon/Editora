@@ -175,9 +175,22 @@ options and mappings, so a field's mode never disturbs the editor's.
   areas, so a console or an editor inside a tool window keeps its keys. Dialogs and popups have no dispatcher, so
   their lists are not reached.
 
+## Sneak and easymotion
+
+- **Sneak** is parsed ahead of the grammar (`parseSneak`), as surround is, while `VimOptions.sneak` is on. Its two
+  characters go to `sneakText`, which `classify` saves and puts back. The command is the motion `sneak` /
+  `sneakBack` with the prefix's register, count and operator (read by parsing the prefix with `l` in the motion's
+  place). `;` and `,` repeat it while `sneakRepeats`, which an `f` or `t` clears.
+- **easymotion** is mappings, `source` `"easymotion"`, from `<leader><leader>` keys to `nav.aceJumpWord`,
+  `nav.aceJumpLine` and `nav.aceJump`. `setEasymotion` puts them in and takes them out. `VimConfig.load` makes them
+  again at its end, with the leader the vimrc set. A `Plug` line naming vim-sneak, vim-easymotion or vim-surround
+  turns the option on.
+- **AceJump under Vim.** While the jump overlay is up it marks the area `editora.ownsKeys`, and `VimSupport` then
+  stands aside, so its labels reach it.
+
 ## Not done
 
-Easymotion and sneak, `<expr>` mappings and Vimscript, `=` in Python and plain text, per-caret registers, and in
+Sneak's label mode, easymotion after an operator, `<expr>` mappings and Vimscript, `=` in Python and plain text, per-caret registers, and in
 text fields block selections, the search highlight and file commands. The evaluation that planned v1–v3 is kept
 outside the repository (`docs/vim-mode-evaluation.md` in the author's checkout); the backlog is the list above and
 [TODO.md](../../TODO.md).

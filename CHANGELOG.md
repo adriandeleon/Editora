@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode has sneak and easymotion.** `:set sneak` (or a vimrc's `Plug 'justinmk/vim-sneak'`) gives vim-sneak's
+  `s`/`S` two-character jumps, `z`/`Z` after an operator, and `;` / `,` to repeat. `:set easymotion` (or its `Plug`
+  line) maps `<leader><leader>w`, `j`, `f` and the rest to Editora's jump labels. Both are off by default.
+- **Go: AceJump Word** labels every visible word at once; type a label to jump there.
 - **Vim mode's command line has mappings and a caret.** `cmap`, `cnoremap`, `cunmap` and `cmapclear` (and `map!` /
   `noremap!` for insert mode and the command line) work in the vimrc and at `:`, so `cnoremap <C-a> <Home>` does. `Left`,
   `Right`, `Home`, `End`, `Ctrl-B`, `Ctrl-E` and `Delete` move and edit at a caret, and `Ctrl-P` / `Ctrl-N` go through
@@ -285,6 +289,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **AceJump works in Vim mode.** A key mapped to `<Action>(nav.aceJump)`, as the Vim guide suggests, opened the
+  labels, but Vim took the label you typed as a command. Vim mode now stands aside while the labels are up.
 - **MCP proposals and cancels.**
   - A cancel that arrives after you click Accept on a proposed edit is refused, and the agent is told the edit
     was applied. It used to be told nothing changed, though the edit had landed.

@@ -138,6 +138,21 @@ final class AceJumpOverlay extends Region implements SecondaryPane.Followed, Tab
             follower.startLine();
             return;
         }
+        startLabeled(this::visibleLineStarts);
+    }
+
+    /** Begins AceJump word-mode (avy-goto-word-0, Vim easymotion's {@code w}): every visible word's start is labeled
+     *  at once; typing a label jumps the caret there. */
+    void startWord() {
+        if (follower != null && follower.area.isFocused()) {
+            follower.startWord();
+            return;
+        }
+        startLabeled(this::visibleWordStarts);
+    }
+
+    /** Labels {@code targets} at once (no char step); one target is jumped to straight away. */
+    private void startLabeled(java.util.function.Supplier<List<Integer>> targets) {
         if (active) {
             return;
         }
@@ -146,7 +161,7 @@ final class AceJumpOverlay extends Region implements SecondaryPane.Followed, Tab
         labelToOffset.clear();
         setVisible(true);
         area.getProperties().put("editora.ownsKeys", Boolean.TRUE);
-        List<Integer> offsets = visibleLineStarts();
+        List<Integer> offsets = targets.get();
         if (offsets.isEmpty()) {
             exit();
             return;
@@ -262,6 +277,42 @@ final class AceJumpOverlay extends Region implements SecondaryPane.Followed, Tab
             }
         } catch (RuntimeException ignored) {
             // viewport mid-layout
+        }
+        return out;
+    }
+
+    /** The start of every word on the visible, unfolded lines (a letter, digit or _ after anything else). */
+    private List<Integer> visibleWordStarts() {
+        List<Integer> out = new ArrayList<>();
+        try {
+            int total = area.getParagraphs().size();
+            int first = Math.max(0, area.firstVisibleParToAllParIndex());
+            int last = Math.min(total - 1, area.lastVisibleParToAllParIndex());
+            for (int p = first; p <= last; p++) {
+                if (area.isFolded(p)) {
+                    continue;
+                }
+                int base = area.getAbsolutePosition(p, 0);
+                for (int col : wordStarts(area.getParagraph(p).getText())) {
+                    out.add(base + col);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // viewport mid-layout
+        }
+        return out;
+    }
+
+    /** The columns where words start in {@code line}. Pure. */
+    static List<Integer> wordStarts(String line) {
+        List<Integer> out = new ArrayList<>();
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            boolean word = Character.isLetterOrDigit(c) || c == '_';
+            char before = i == 0 ? ' ' : line.charAt(i - 1);
+            if (word && !(Character.isLetterOrDigit(before) || before == '_')) {
+                out.add(i);
+            }
         }
         return out;
     }

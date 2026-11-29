@@ -157,6 +157,24 @@ class VimModeFxTest {
     }
 
     @Test
+    void aJumpOverlayTakesItsLabelKeysInVimMode() throws Exception {
+        EditorBuffer b = e.open("jump.txt", "one\ntwo\nthree\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> {
+            area.requestFocus();
+            area.moveTo(0);
+            b.startAceJumpLine(); // as <Action>(nav.aceJumpLine) does from a mapping
+        });
+        e.pulses(4);
+        String second = com.editora.editops.AceLabels.labels(4, com.editora.editops.AceLabels.DEFAULT_ALPHABET)
+                .get(1);
+        keys(area, second);
+        assertEquals("one\ntwo\nthree\n", text(b), "the label is the overlay's, not a Vim command");
+        assertEquals(4, (int) FxTestSupport.callOnFx(area::getCaretPosition), "the caret jumped to the label's line");
+        assertEquals(VimMode.NORMAL, mode());
+    }
+
+    @Test
     void theCaretIsABlockInNormalModeOnly() throws Exception {
         EditorBuffer b = e.open("caret.txt", "abc\n");
         CodeArea area = b.getFocusedArea();
