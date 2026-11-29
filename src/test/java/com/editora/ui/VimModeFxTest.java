@@ -125,6 +125,25 @@ class VimModeFxTest {
     }
 
     @Test
+    void equalsReindentsAsTypingWouldHave() throws Exception {
+        EditorBuffer b = e.open("Re.java", "class A {\nvoid f() {\n  x();\n      }\n}\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> area.moveTo(0));
+        keys(area, "gg=G");
+        assertEquals("class A {\n    void f() {\n        x();\n    }\n}\n", text(b));
+        assertEquals(VimMode.NORMAL, mode());
+        keys(area, "u");
+        assertEquals("class A {\nvoid f() {\n  x();\n      }\n}\n", text(b), "one undo step");
+        keys(area, "ggjj==");
+        assertEquals("class A {\nvoid f() {\n    x();\n      }\n}\n", text(b), "== reindents one line");
+        EditorBuffer py = e.open("re.py", "if x:\n  y\n");
+        CodeArea pyArea = py.getFocusedArea();
+        FxTestSupport.runOnFx(() -> pyArea.moveTo(0));
+        keys(pyArea, "=j");
+        assertEquals("if x:\n  y\n", text(py), "Python's indentation is its meaning: left alone");
+    }
+
+    @Test
     void theCaretIsABlockInNormalModeOnly() throws Exception {
         EditorBuffer b = e.open("caret.txt", "abc\n");
         CodeArea area = b.getFocusedArea();
@@ -367,6 +386,56 @@ class VimModeFxTest {
         assertEquals(1, carets(b), "visual mode is about the window: one caret");
         assertEquals(VimMode.VISUAL, mode());
         keys(area, "<Esc>");
+    }
+
+    /**
+     * Vim off in the middle of an insert at several carets closes its undo span: the span stayed open and every
+     * later edit joined it, so one Ctrl+Z took back the whole session (core editor review 2026-11-29, finding 2).
+     */
+    @Test
+    void vimOffDuringAMultiCaretInsertLeavesUndoGroupingAlone() throws Exception {
+        EditorBuffer b = e.open("span.txt", "one\ntwo\nthree\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> {
+            area.requestFocus();
+            b.placeOccurrenceCarets(java.util.List.of(new int[] {0, 0}, new int[] {4, 4}, new int[] {8, 8}), 0);
+        });
+        e.pulses(3);
+        keys(area, "A;");
+        assertEquals(VimMode.INSERT, mode());
+        setVim(false);
+        FxTestSupport.runOnFx(() -> {
+            b.collapseCarets();
+            area.getUndoManager().preventMerge();
+            area.moveTo(0);
+            area.insertText(0, "x");
+            area.getUndoManager().preventMerge();
+            area.insertText(0, "y");
+            area.getUndoManager().preventMerge();
+        });
+        String before = text(b);
+        FxTestSupport.runOnFx(() -> area.getUndoManager().undo());
+        assertEquals(before.substring(1), text(b), "one undo takes back the last edit only");
+    }
+
+    /**
+     * Vim on and then off again before any key reached the editor: the block caret goes with it (core editor review
+     * 2026-11-29, finding 5).
+     */
+    @Test
+    void vimOffTakesTheBlockCaretOffEvenWhenNoKeyWasTyped() throws Exception {
+        setVim(false);
+        EditorBuffer b = e.open("block-caret.txt", "abc\n");
+        CodeArea area = b.getFocusedArea();
+        e.pulses(2);
+        setVim(true);
+        assertTrue(caretStyle(area).contains("-fx-stroke-width"), "Vim on: a block");
+        setVim(false);
+        assertEquals("", caretStyle(area), "Vim off: the editor's own caret");
+        assertFalse(
+                FxTestSupport.callOnFx(() ->
+                        area.getPseudoClassStates().contains(javafx.css.PseudoClass.getPseudoClass("vim-normal"))),
+                "and not the :vim-normal look");
     }
 
     @Test

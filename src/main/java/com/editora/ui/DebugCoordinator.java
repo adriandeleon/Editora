@@ -906,7 +906,8 @@ final class DebugCoordinator {
         inSession(target, () -> {
             host.forEachBuffer(this::showBreakpointStates);
             updateDebugStatus(dap().state());
-            debugLoading(dap().state() == DapManager.State.STARTING); // the bar is the shown session's
+            debugLoading(
+                    dap().state() == DapManager.State.STARTING || s().adapterProgress != null); // the shown session's
             DapModels.StackFrameInfo frame = s().shownFrame;
             if (dap().state() == DapManager.State.SUSPENDED && frame != null && s().quietStop != s().stopSerial) {
                 s().debugFrameId = frame.id(); // the hover evaluator's frame again
@@ -2553,7 +2554,7 @@ final class DebugCoordinator {
                     panel().setPreparing(true, tr("debugpanel.state.waitingTest"));
                 }
                 boolean starting = state == DapManager.State.STARTING;
-                debugLoading(starting);
+                debugLoading(starting || s().adapterProgress != null); // an adapter operation under way too
                 updateDebugAvailability(); // keep the window available during a session; hide it once it ends
                 if (starting || state == DapManager.State.SUSPENDED) {
                     // A stop shows the window again if it was closed meanwhile — without focus: the
@@ -2747,6 +2748,46 @@ final class DebugCoordinator {
             public void onThreadsChanged() {
                 if (s().panel != null) {
                     s().panel.threadsChanged();
+                }
+            }
+
+            @Override
+            public void onInvalidated(java.util.Set<String> areas, @Nullable Integer threadId) {
+                if (s().panel == null) {
+                    return;
+                }
+                boolean all = areas.contains("all");
+                if (all || areas.contains("threads")) {
+                    s().panel.threadsChanged();
+                }
+                int shownThread = dap().currentThreadId();
+                if (threadId != null && threadId != shownThread) {
+                    return; // another thread's stack or values: not on screen
+                }
+                if (all || areas.contains("stacks")) {
+                    // The stack again (its frames, then the selected one's values), the selected place kept.
+                    int keep = panel().selectedFrameIndex();
+                    dap().selectThread(shownThread, threadFrames -> {
+                        List<DapModels.StackFrameInfo> frames = currentLines(threadFrames);
+                        if (frames.isEmpty() || dap().state() != DapManager.State.SUSPENDED) {
+                            return;
+                        }
+                        DapModels.StackPage page = dap().shownStack();
+                        panel().setCallStack(frames, Math.min(keep, frames.size() - 1), page.depth(), page.more());
+                    });
+                } else if (areas.contains("variables")) {
+                    s().panel.valuesInvalidated();
+                }
+            }
+
+            @Override
+            public void onProgress(@Nullable String text) {
+                s().adapterProgress = text;
+                if (shown()) {
+                    if (text != null) {
+                        host.setStatus(text);
+                    }
+                    debugLoading(text != null || dap().state() == DapManager.State.STARTING);
                 }
             }
 

@@ -115,6 +115,12 @@ final class LspServerPrompts implements LspClientUi {
         openAndGoto.open(file, line, column);
     }
 
+    @Override
+    public boolean openExternal(String serverId, String url) {
+        host.openExternalUrl(url);
+        return true;
+    }
+
     private Alert.AlertType alertType(MessageType type) {
         if (type == null) {
             return Alert.AlertType.INFORMATION;

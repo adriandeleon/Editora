@@ -167,7 +167,9 @@ public final class QueryReplace {
             Optional<Match> m = regexIn(new Paged(doc, base, length), start - base, spec);
             return m.map(found -> new Match(found.start() + base, found.end() + base, found.replacement()));
         }
-        int base = Math.max(0, start - 1); // the character before: a whole word's boundary
+        // The character before only for a whole word's boundary: otherwise the search starts at the offset, so a
+        // query that overlaps itself lines up as the Find bar's does (aa in aaaaa from 2 is [2,4], not [3,5]).
+        int base = spec.wholeWord() ? Math.max(0, start - 1) : start;
         for (long window = FIRST_WINDOW; ; window *= 2) {
             int end = (int) Math.min(length, start + window);
             boolean whole = end == length;
@@ -211,7 +213,7 @@ public final class QueryReplace {
             // the stretch up to the match, never the document.
             StringBuffer scratch = new StringBuffer();
             int gap = m.start();
-            m.appendReplacement(scratch, spec.replacement());
+            m.appendReplacement(scratch, SearchMatcher.regexReplacement(spec.replacement()));
             String expanded = scratch.substring(gap);
             String repl = spec.preserveCase() ? PreserveCase.apply(m.group(), expanded) : expanded;
             return Optional.of(new Match(m.start(), m.end(), repl));
@@ -326,13 +328,14 @@ public final class QueryReplace {
         List<Match> out = new ArrayList<>();
         Matcher m = p.matcher(SearchMatcher.budgetedSequence(text));
         StringBuffer scratch = new StringBuffer();
+        String replacement = SearchMatcher.regexReplacement(spec.replacement()); // \n and \t: a newline, a tab
         int appended = 0; // the matcher's append position: the end of the previous match
         try {
             // find() resumes at the previous match's end, one further after a zero-width match.
             for (boolean found = m.find(from); found; found = m.find()) {
                 int gap = m.start() - appended;
                 scratch.setLength(0);
-                m.appendReplacement(scratch, spec.replacement());
+                m.appendReplacement(scratch, replacement);
                 appended = m.end();
                 String expanded = scratch.substring(gap);
                 String repl = spec.preserveCase() ? PreserveCase.apply(m.group(), expanded) : expanded;

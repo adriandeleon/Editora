@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inlay hints you can hover and follow, and servers that open pages.** Hovering an inlay hint shows what the
+  language server says of it; Ctrl/Cmd-click on one whose type it locates goes to that type. A server may open a
+  file at a place or a web page (`window/showDocument`: rust-analyzer's Open Docs, the TypeScript server's Go to
+  Source Definition). A rename, move or delete in the Project tree is told to the servers that keep their project
+  model by it (`didRenameFiles`, `didDeleteFiles`).
+- **Edit: Reindent Lines, and Vim mode's `=`.** The line, or every line of the selection, is indented the way typing
+  it would have been: as Enter indents after the line above, with closing `}`, `end`, `fi` or `</tag>` lined up with
+  its opener, as one undo step. Vim mode's `=`, `==` and `gg=G` run it. Python and plain text are left alone.
+- **The debugger follows the adapter's progress and refreshes.** When the debug adapter says the values shown went
+  stale (its `invalidated` event, which js-debug, debugpy, Delve and CodeLLDB send after a change of their own),
+  the Call Stack, Threads and Variables are asked for again. Its long operations (loading symbols, building,
+  attaching) show on the status line with the loading bar while they last.
 - **Vim mode's `:s` takes the `c` flag.** Each match is selected in turn and the status bar asks `replace with …
   (y/n/a/q/l/^E/^Y)?`, as Vim does. Each replacement is its own undo step.
 - **Vim mode works with several carets.** A normal-mode command (`x`, `dw`, `ciw`, `.`, a count or a register) runs
@@ -252,6 +264,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Core editor review (2026-11-29).**
+  - **Export to HTML** no longer writes a file that is not a picture into the page. A Markdown file naming any local
+    file as an image (a private key, say) exported it as a base64 "image".
+  - **Format on save:** typing while the actions on save wait for the server is left as typed. It was folded into
+    the actions' single undo step and saved for you.
+  - **A format reply after Narrow** is refused, as workspace edits already were. Its whole-document positions were
+    written into the narrowed region.
+  - **Turning Vim mode off** in the middle of a multi-caret insert no longer leaves an undo step open, which made one
+    Undo take back everything typed afterwards. Off right after on, the block caret goes too.
+  - **Several carets:** selections that grow into each other merge into one, as in VS Code. Add Next Occurrence keeps
+    going after it wraps round.
+  - **Regex replace:** `\n` and `\t` in the replacement insert a newline and a tab in the Find bar, Query Replace and
+    Replace in Files.
+  - **Query Replace** offers the same next match as the Find bar after a skip, when the query can overlap itself.
+  - **Enter** after a `* operand` line in code no longer starts a comment line. In Rust, `'` does not auto-pair, so a
+    lifetime is not doubled.
 - **Review comments are no longer lost or put on the wrong lines** (review of 2026-11-29). Threads kept in the
   project are one copy for every window, so a second window no longer writes away the first's threads; a
   `.editora/reviews.json` changed on disk (a pull, a branch switch) is merged with thread by thread rather than
@@ -273,7 +301,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   than ask about another line; two diffs of one file against different revisions no longer share a document. Only a
   Git version of the file is asked about as its revision; Go test and platform files and `.d.ts` files keep their
   meaning; with language servers off it says so; an answer that comes after its question timed out shows nothing.
-
 - **Debugger views and protocol edges.**
   - **Stops:**
     - A stop is shown even when a file of its stack sits on a remote host whose connection hangs.

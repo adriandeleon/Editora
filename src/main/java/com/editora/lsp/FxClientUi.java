@@ -60,6 +60,17 @@ final class FxClientUi implements LspClientUi {
     }
 
     @Override
+    public boolean openExternal(String serverId, String url) {
+        Platform.runLater(() -> {
+            LspClientUi ui = m.clientUi;
+            if (ui != null && !m.isClosed()) {
+                ui.openExternal(serverId, url);
+            }
+        });
+        return true;
+    }
+
+    @Override
     public CompletableFuture<Object> clientCommand(String serverId, String command, List<Object> arguments) {
         var answer = new CompletableFuture<Object>();
         Platform.runLater(() -> {

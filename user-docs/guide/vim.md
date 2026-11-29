@@ -46,8 +46,9 @@ through Neovim 0.10, and Editora has to end with the same text, caret and mode.
   (`A`–`Z` append), `0`–`9`, `-`, `_` (discard), and `+` / `*` for the system
   clipboard. `:set clipboard=unnamedplus` makes the clipboard the default.
 - **Operators:** `d`, `c`, `y`, `>`, `<`, `g~`, `gu`, `gU`, `gc` (comment,
-  through Editora's Toggle Comment), `gq` (fill, through Fill Region), and the
-  doubled forms (`dd`, `yy`, `cc`, `>>`, `gcc`, `gUU`).
+  through Editora's Toggle Comment), `gq` (fill, through Fill Region), `=`
+  (reindent, through Reindent Lines), and the doubled forms (`dd`, `yy`, `cc`,
+  `>>`, `gcc`, `gUU`, `==`).
 - **Motions:** `h j k l`, `w b e ge` and their WORD forms, `0 ^ $ g_ |`,
   `f F t T ; ,`, `gg G`, `{ }`, `( )`, `%` (and `50%`), `H M L`, `+ - _`,
   marks with `` ` `` and `'`, and searches with `/`, `?`, `n`, `N`, `*`, `#`.
@@ -237,7 +238,7 @@ Editora's.
 
 - Easymotion and sneak (map a key to `<Action>(nav.aceJump)` for Editora's own
   jump), and Vimscript functions and `<expr>` mappings.
-- `=` (reindent) and command-line mappings (`cmap`).
+- Command-line mappings (`cmap`), and `=` in Python and plain text.
 - In text fields: block selections (a field has one selection), the search
   highlight, and `:` commands that act on files.
 - Neovim's Lua plugins, which are out of scope.

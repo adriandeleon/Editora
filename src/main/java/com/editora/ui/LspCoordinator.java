@@ -2823,6 +2823,7 @@ final class LspCoordinator {
                 // Filter first, then position (#823 + #824). Line text is read here — FX thread, same
                 // docVersion — so the argument classified at each hint's column is the one the server saw.
                 buffer.setInlayHints(toInlayHints(InlayHintFilter.filter(spans, mode, buffer::lineText)));
+                buffer.setInlayHintNavigator(ops::openAndGoto); // Ctrl/Cmd-click on a hint: where its part points
             }
         });
     }
@@ -2858,7 +2859,8 @@ final class LspCoordinator {
                 .thenComparingInt(LspManager.InlayHintSpan::col));
         List<EditorBuffer.InlayHint> out = new ArrayList<>(sorted.size());
         for (var s : sorted) {
-            out.add(new EditorBuffer.InlayHint(s.line(), s.col(), s.paddedLabel()));
+            out.add(new EditorBuffer.InlayHint(
+                    s.line(), s.col(), s.paddedLabel(), s.tooltip(), s.target(), s.targetLine(), s.targetCol()));
         }
         return out;
     }
@@ -4428,18 +4430,21 @@ final class LspCoordinator {
             return;
         }
         String saved = buffer.getContent();
+        SaveActionRun run = new SaveActionRun(buffer); // typing meanwhile is the user's: never folded or saved
         Runnable formatThenSave = () -> {
             if (!format || buffer.isDisposed()) {
-                saveIfActionsChanged(buffer, saved);
+                saveIfActionsChanged(buffer, saved, run);
                 return;
             }
             String before = buffer.getContent();
             syncText(buffer, path); // the formatter must see what Organize Imports left
             lspManager.formatDocument(path, formatRequestIndent(buffer), edits -> {
-                if (!edits.isEmpty() && buffer.getContent().equals(before) && !buffer.isDisposed()) {
+                boolean applied = !edits.isEmpty() && buffer.getContent().equals(before) && !buffer.isDisposed();
+                if (applied) {
                     buffer.applyLspEdits(edits);
                 }
-                saveIfActionsChanged(buffer, saved);
+                run.stepDone(applied);
+                saveIfActionsChanged(buffer, saved, run);
             });
         };
         Runnable organizeThenRest = () -> {
@@ -4453,13 +4458,19 @@ final class LspCoordinator {
             CodeArea area = buffer.getArea();
             int last = Math.max(0, area.getParagraphs().size() - 1);
             lspManager.organizeImportsQuietly(
-                    path, last, area.getParagraph(last).length(), outcome -> formatThenSave.run());
+                    path, last, area.getParagraph(last).length(), outcome -> {
+                        run.stepDone(outcome == LspManager.OrganizeOutcome.ORGANIZED);
+                        formatThenSave.run();
+                    });
         };
         if (!cleanup) {
             organizeThenRest.run();
             return;
         }
-        lspManager.cleanUpJava(path, outcome -> organizeThenRest.run());
+        lspManager.cleanUpJava(path, outcome -> {
+            run.stepDone(outcome == LspManager.OrganizeOutcome.ORGANIZED);
+            organizeThenRest.run();
+        });
     }
 
     /**
@@ -4491,9 +4502,15 @@ final class LspCoordinator {
                         })));
     }
 
-    /** Saves {@code buffer} again when the actions on save changed what was saved, and nothing else did. */
-    private void saveIfActionsChanged(EditorBuffer buffer, String saved) {
-        if (buffer.isDisposed() || buffer.getContent().equals(saved) || !buffer.isDirty()) {
+    /**
+     * Saves {@code buffer} again when the actions on save changed what was saved, and nothing else did. When the user
+     * typed meanwhile the history and the file are left as they are: what they typed is theirs to save.
+     */
+    private void saveIfActionsChanged(EditorBuffer buffer, String saved, SaveActionRun run) {
+        if (buffer.isDisposed()
+                || !run.onlyActionsEdited()
+                || buffer.getContent().equals(saved)
+                || !buffer.isDirty()) {
             return;
         }
         SaveActionUndo.foldIntoOneUndo(buffer, saved);

@@ -209,8 +209,11 @@ public final class MarkdownHtmlExport {
                 String dest = image.getDestination();
                 if (dest != null && !dest.startsWith("data:")) {
                     byte[] bytes = PreviewImageLoader.fetchForExport(dest, baseDir);
-                    if (bytes != null && bytes.length > 0 && bytes.length <= MAX_EMBED_BYTES) {
-                        image.setDestination("data:" + mediaType(bytes, dest) + ";base64,"
+                    String type = bytes == null || bytes.length == 0 || bytes.length > MAX_EMBED_BYTES
+                            ? null
+                            : mediaType(bytes, dest);
+                    if (bytes != null && type != null) { // not a picture (a key a README names): keep the address
+                        image.setDestination("data:" + type + ";base64,"
                                 + Base64.getEncoder().encodeToString(bytes));
                     }
                 }
@@ -220,8 +223,12 @@ public final class MarkdownHtmlExport {
         }
     }
 
-    /** The image's media type, from its first bytes (and, for the text format SVG, from what it holds). */
-    static String mediaType(byte[] b, String name) {
+    /**
+     * The image's media type, from its first bytes (and, for the text format SVG, from what it holds), or null when
+     * the bytes are no picture this page can show. Never a guess: any file named as an image used to go into the
+     * page as {@code image/png}, so a Markdown file could export a private key the user then shared.
+     */
+    static @Nullable String mediaType(byte[] b, String name) {
         if (b.length > 3 && (b[0] & 0xff) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
             return "image/png";
         }
@@ -237,10 +244,12 @@ public final class MarkdownHtmlExport {
         if (b.length > 1 && b[0] == 'B' && b[1] == 'M') {
             return "image/bmp";
         }
-        String head = new String(b, 0, Math.min(b.length, 512), StandardCharsets.UTF_8);
-        String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
-        return head.contains("<svg") || lower.endsWith(".svg") ? "image/svg+xml" : "image/png";
+        String head = new String(b, 0, Math.min(b.length, SVG_HEAD), StandardCharsets.UTF_8);
+        return head.contains("<svg") ? "image/svg+xml" : null;
     }
+
+    /** How far into a file its {@code <svg} root is looked for, past an XML prolog, a doctype and comments. */
+    private static final int SVG_HEAD = 4096;
 
     /**
      * The sanitizer of the exported page: commonmark's own, except for {@code data:} URIs, which it lets

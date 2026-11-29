@@ -136,6 +136,19 @@ public final class DapManager {
         /** A thread of the program started or ended: a Threads view lists them again. */
         default void onThreadsChanged() {}
 
+        /**
+         * What the window shows of the stopped program went stale (the adapter's {@code invalidated} event, while
+         * suspended): {@code areas} of {@code all}, {@code stacks}, {@code threads}, {@code variables}; the values the
+         * adapter answered are already forgotten (FX thread).
+         */
+        default void onInvalidated(java.util.Set<String> areas, @Nullable Integer threadId) {}
+
+        /**
+         * The adapter's long operations: {@code text} what to say while one runs ("Loading symbols — 40%"), null once
+         * none does (FX thread).
+         */
+        default void onProgress(@Nullable String text) {}
+
         /** A message from the adapter for the user that is not program output — java-debug reports a
          *  breakpoint condition or logpoint message it could not evaluate this way. */
         default void onNotice(String message, boolean error) {}
@@ -2118,6 +2131,9 @@ public final class DapManager {
     /** Lazy rows resolved during the current stop (B101, B201); forgotten whenever the program runs. */
     final LazyValues lazyValues = new LazyValues();
 
+    /** The adapter's long operations under way ({@link AdapterProgress}); cleared when a session begins. FX thread. */
+    final AdapterProgress progress = new AdapterProgress();
+
     // --- strings java-debug garbles (follow-up 4: emoji arrive as two wrong characters) -------------------
 
     /**
@@ -2380,6 +2396,10 @@ public final class DapManager {
             allSuspended = false;
             resumedSinceSuspendAll.clear();
             threadNames.clear(); // the next session's thread ids are its own
+            if (progress.text() != null) {
+                progress.clear(); // an operation the adapter never ended ends with its session
+                listener.onProgress(null);
+            }
         }
         this.state = s;
         listener.onState(s);
@@ -2529,6 +2549,32 @@ public final class DapManager {
                     if (isCurrent(epoch)) {
                         listener.onThreadsChanged();
                     }
+                });
+            }
+
+            @Override
+            public void onInvalidated(java.util.Set<String> areas, @Nullable Integer threadId) {
+                fx(() -> {
+                    if (isCurrent(epoch) && state == State.SUSPENDED) {
+                        lazyValues.clear(); // the answers held for this stop are what went stale
+                        listener.onInvalidated(areas, threadId);
+                    }
+                });
+            }
+
+            @Override
+            public void onProgress(
+                    String id,
+                    @Nullable String title,
+                    @Nullable String message,
+                    @Nullable Integer percent,
+                    boolean ended) {
+                fx(() -> {
+                    if (!isCurrent(epoch)) {
+                        return;
+                    }
+                    String text = progress.update(id, title, message, percent, ended);
+                    listener.onProgress(text);
                 });
             }
 

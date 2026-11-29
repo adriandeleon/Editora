@@ -605,6 +605,34 @@ public final class FakeDebugAdapter implements AutoCloseable {
             return m;
         }
 
+        /** An {@code invalidated} event for {@code areas} (none: all). */
+        public void invalidated(String... areas) {
+            org.eclipse.lsp4j.debug.InvalidatedEventArguments a =
+                    new org.eclipse.lsp4j.debug.InvalidatedEventArguments();
+            if (areas.length > 0) {
+                a.setAreas(areas);
+            }
+            client.invalidated(a);
+        }
+
+        /** A {@code progressStart} event. */
+        public void progressStart(String id, String title, Double percent) {
+            org.eclipse.lsp4j.debug.ProgressStartEventArguments a =
+                    new org.eclipse.lsp4j.debug.ProgressStartEventArguments();
+            a.setProgressId(id);
+            a.setTitle(title);
+            a.setPercentage(percent);
+            client.progressStart(a);
+        }
+
+        /** A {@code progressEnd} event. */
+        public void progressEnd(String id) {
+            org.eclipse.lsp4j.debug.ProgressEndEventArguments a =
+                    new org.eclipse.lsp4j.debug.ProgressEndEventArguments();
+            a.setProgressId(id);
+            client.progressEnd(a);
+        }
+
         public void output(String text, String category) {
             OutputEventArguments output = new OutputEventArguments();
             output.setOutput(text);

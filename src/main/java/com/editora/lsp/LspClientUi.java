@@ -50,6 +50,14 @@ public interface LspClientUi {
     void openLocation(String serverId, Path file, int line, int column);
 
     /**
+     * Opens web address {@code url} (http or https) in the browser, as {@code window/showDocument} with {@code external}
+     * asks (rust-analyzer's Open Docs, a server's help link). False when nothing opened it.
+     */
+    default boolean openExternal(String serverId, String url) {
+        return false;
+    }
+
+    /**
      * Carries out the client command {@code command} a server asks for (lemminx's {@code xml/executeClientCommand},
      * or a button of its actionable notification); completes with what the server is answered, null by default.
      * {@code arguments} are as the server sent them (raw JSON).

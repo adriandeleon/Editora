@@ -261,4 +261,16 @@ class MultiFileSearchTest {
                 MultiFileSearch.matchesInText("ab", empty, 10, MultiFileSearch.UNICODE_CLASSES)
                         .size());
     }
+
+    /** Replace in Files reads {@code \n} and {@code \t} in a regex replacement as the Find bar does (finding 11). */
+    @Test
+    void aRegexReplacementWritesNewlinesAndTabs() {
+        SearchQuery q = new SearchQuery(", ", false, true, false);
+        assertEquals(
+                "a,\n\tb\n", MultiFileSearch.replaceAll("a, b\n", q, ",\\n\\t").text());
+        assertEquals(
+                "a,\\nb\n",
+                MultiFileSearch.replaceAll("a, b\n", q(", "), ",\\n").text(),
+                "literal");
+    }
 }

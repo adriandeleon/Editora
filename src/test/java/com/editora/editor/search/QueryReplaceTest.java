@@ -206,4 +206,55 @@ class QueryReplaceTest {
         assertTrue(QueryReplace.planRemaining(text, 0, regex("/\\*(.|\\n)*?\\*/", ""))
                 .isEmpty());
     }
+
+    /**
+     * A skip lines the next literal match up as the Find bar does: from the offset, not one character before it.
+     * {@code aa} in {@code aaaaa} after skipping {@code [0,2]} offered {@code [3,5]} (core editor review 2026-11-29,
+     * finding 10).
+     */
+    @Test
+    void aSkipFindsTheNextMatchFromTheOffsetInPiecesToo() {
+        String text = "aaaaa";
+        QueryReplace.Source doc = QueryReplace.Source.of(text::length, text::substring);
+        Match second = found(QueryReplace.nextIn(doc, 2, literal("aa", "b")));
+        assertEquals(List.of(2, 4), List.of(second.start(), second.end()));
+        Match whole = found(QueryReplace.next(text, 2, literal("aa", "b")));
+        assertEquals(List.of(whole.start(), whole.end()), List.of(second.start(), second.end()));
+
+        String spaces = "      x";
+        QueryReplace.Source doc2 = QueryReplace.Source.of(spaces::length, spaces::substring);
+        Match pair = found(QueryReplace.nextIn(doc2, 2, literal("  ", " ")));
+        assertEquals(List.of(2, 4), List.of(pair.start(), pair.end()));
+        // whole word still sees the character before the offset
+        String words = "xfoo foo";
+        QueryReplace.Source doc3 = QueryReplace.Source.of(words::length, words::substring);
+        Match word = found(QueryReplace.nextIn(doc3, 1, new Spec("foo", "b", false, false, true, false)));
+        assertEquals(5, word.start());
+    }
+
+    /**
+     * In regex mode {@code \n} and {@code \t} in the replacement are a newline and a tab, as in VS Code and
+     * IntelliJ; they came out as the letters (core editor review 2026-11-29, finding 11).
+     */
+    @Test
+    void aRegexReplacementWritesNewlinesAndTabs() {
+        assertEquals(
+                ",\n", found(QueryReplace.next("a, b", 0, regex(", ", ",\\n"))).replacement());
+        String text = "a, b";
+        QueryReplace.Source doc = QueryReplace.Source.of(text::length, text::substring);
+        assertEquals(
+                "\t-\n",
+                found(QueryReplace.nextIn(doc, 0, regex(", ", "\\t-\\n"))).replacement());
+        assertEquals(
+                "\\n$", found(QueryReplace.next("x", 0, regex("x", "\\\\n\\$"))).replacement());
+        assertEquals(
+                ",\n",
+                QueryReplace.planRemaining("a, b", 0, regex(", ", ",\\n"))
+                        .getFirst()
+                        .replacement());
+        assertEquals(
+                ",\\n",
+                found(QueryReplace.next("a, b", 0, literal(", ", ",\\n"))).replacement(),
+                "literal");
+    }
 }
