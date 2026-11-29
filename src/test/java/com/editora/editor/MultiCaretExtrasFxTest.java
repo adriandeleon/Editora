@@ -137,6 +137,60 @@ class MultiCaretExtrasFxTest {
         });
     }
 
+    /**
+     * Selections that grow into each other merge, as in VS Code: two carets two apart, Shift+Right three times, then
+     * typing left half of the second selection behind (core editor review 2026-11-29, finding 6).
+     */
+    @Test
+    void selectionsThatOverlapMergeIntoOne() throws Exception {
+        withBuffer("abcdefgh", buffer -> {
+            MultiCarets carets = (MultiCarets) field(buffer.caretOps, "multiCaret");
+            buffer.getArea().moveTo(0);
+            carets.getManager().addCaretAt(2);
+            for (int i = 0; i < 3; i++) {
+                carets.moveHorizontal(1, false, true);
+            }
+            assertEquals("0-5", carets(buffer), "0-3 and 2-5 are one selection");
+            type(buffer, "X");
+            assertEquals("Xfgh", buffer.getContent());
+        });
+        withBuffer("abcdefgh", buffer -> {
+            MultiCarets carets = (MultiCarets) field(buffer.caretOps, "multiCaret");
+            buffer.getArea().moveTo(6);
+            carets.getManager().addCaretAt(4);
+            for (int i = 0; i < 3; i++) {
+                carets.moveHorizontal(-1, false, true);
+            }
+            assertEquals("6-1", carets(buffer), "leftwards: the caret stays at the moving end");
+            carets.deleteChar(false);
+            assertEquals("agh", buffer.getContent());
+        });
+        withBuffer("ab cd ef", buffer -> {
+            MultiCarets carets = (MultiCarets) field(buffer.caretOps, "multiCaret");
+            buffer.getArea().moveTo(0);
+            carets.getManager().addCaretAt(3);
+            carets.moveHorizontal(1, false, true);
+            assertEquals("0-1 3-4", carets(buffer), "apart: both stay");
+        });
+    }
+
+    /**
+     * Add Next Occurrence keeps going after it wraps round: with x3 selected, x4 then x1 then x2 (core editor
+     * review 2026-11-29, finding 7).
+     */
+    @Test
+    void addNextOccurrenceReachesEveryOccurrenceAfterWrapping() throws Exception {
+        withBuffer("x1 x2 x3 x4", buffer -> {
+            buffer.getArea().selectRange(6, 7);
+            buffer.addCaretNextOccurrence();
+            buffer.addCaretNextOccurrence();
+            buffer.addCaretNextOccurrence();
+            assertEquals("6-7 9-10 0-1 3-4", carets(buffer));
+            buffer.addCaretNextOccurrence();
+            assertEquals("6-7 9-10 0-1 3-4", carets(buffer), "every occurrence has a caret");
+        });
+    }
+
     // --- helpers ---
 
     /** The carets as "anchor-caret" pairs, the primary first, then the extras in the order they were added. */

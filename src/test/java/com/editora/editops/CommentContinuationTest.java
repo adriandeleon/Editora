@@ -66,6 +66,21 @@ class CommentContinuationTest {
         assertEquals("  /**\n   */\n  |", enter("  /**\n   */|", "javascript"));
     }
 
+    /**
+     * A {@code * operand} line in code (Google Java Style breaks before the operator) is not a comment body: Enter
+     * after it started a {@code * } line (core editor review 2026-11-29, finding 8).
+     */
+    @Test
+    void aMultiplicationContinuationIsNotACommentBody() {
+        String typed = enter("int a = w\n        * h|", "java");
+        assertEquals(false, typed.contains("h\n        * "), typed);
+        typed = enter("/* one */\n        * h|", "java");
+        assertEquals(false, typed.contains("h\n        * "), "the comment above is closed: " + typed);
+        // still a comment body when the lines above open one
+        assertEquals("/*\n * a\n * b\n * |", enter("/*\n * a\n * b|", "java"));
+        assertEquals("x();\n  /*\n   * a\n   * |", enter("x();\n  /*\n   * a|", "java"));
+    }
+
     @Test
     void codeAndOtherLanguagesAreLeftAlone() {
         assertEquals("const a = 1;\n|", enter("const a = 1;|", "javascript"));

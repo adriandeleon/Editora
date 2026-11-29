@@ -1,6 +1,7 @@
 package com.editora.editor;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -147,22 +148,9 @@ final class MultiCarets {
         CaretLook.then(
                 OCCURRENCE_SITE,
                 area,
-                at -> {
-                    int idx = at.text().indexOf(term, searchFrom);
-                    if (idx < 0) {
-                        idx = at.text().indexOf(term); // wrap around
-                    }
-                    if (idx < 0) {
-                        return null;
-                    }
-                    int end = idx + term.length();
-                    for (int[] taken : all) {
-                        if (taken[0] == idx && taken[1] == end) {
-                            return null; // every occurrence has a caret
-                        }
-                    }
-                    return new int[] {idx, end};
-                },
+                // Wraps round past every occurrence that has a caret: after the wrap only the first was looked at,
+                // so the ones between the document start and the first selection were never reached.
+                at -> CaretPlans.nextOccurrence(at.text(), term, searchFrom, all),
                 next -> {
                     manager.addCaretWithSelection(next[0], next[1]);
                     area.showParagraphInViewport(
@@ -445,16 +433,82 @@ final class MultiCarets {
         if (!byWord) {
             leaveSurrogatePairs(amount > 0);
         }
+        if (select) {
+            mergeOverlapping();
+        }
     }
 
     void moveVertical(boolean down, boolean select) {
         syncAnchors();
         manager.moveVertical(down, select);
+        if (select) {
+            mergeOverlapping();
+        }
     }
 
     void moveLineBoundary(boolean toEnd, boolean select) {
         syncAnchors();
         manager.moveLineBoundary(toEnd, select);
+        if (select) {
+            mergeOverlapping();
+        }
+    }
+
+    /**
+     * Merges selections that a selecting move made overlap into one, as VS Code does: the fork's manager merges only
+     * carets on the same spot, so typing over {@code 0-3} and {@code 2-5} left half of the second behind. The merged
+     * selection keeps the primary's direction when the primary is in it (else the first one's), so the caret stays
+     * at the end that was moving. Nothing is rebuilt when no two overlap.
+     */
+    void mergeOverlapping() {
+        if (!manager.hasExtras()) {
+            return;
+        }
+        List<Extra> extras = extras();
+        int count = extras.size() + 1;
+        int[][] spans = new int[count][]; // {start, end, index}: index -1 is the primary
+        spans[0] = span(area.getAnchor(), area.getCaretPosition(), -1);
+        for (int i = 0; i < extras.size(); i++) {
+            spans[i + 1] = span(extras.get(i).anchor(), extras.get(i).caret(), i);
+        }
+        Arrays.sort(spans, Comparator.comparingInt((int[] a) -> a[0]).thenComparingInt(a -> a[1]));
+        boolean overlap = false;
+        for (int i = 1; i < count && !overlap; i++) {
+            overlap = spans[i][0] < spans[i - 1][1];
+        }
+        if (!overlap) {
+            return;
+        }
+        List<Extra> kept = new ArrayList<>();
+        int i = 0;
+        while (i < count) {
+            int start = spans[i][0];
+            int end = spans[i][1];
+            int lead = spans[i][2];
+            boolean primary = lead == -1;
+            int j = i + 1;
+            for (; j < count && spans[j][0] < end; j++) {
+                end = Math.max(end, spans[j][1]);
+                primary |= spans[j][2] == -1;
+            }
+            boolean forward = primary
+                    ? area.getCaretPosition() >= area.getAnchor()
+                    : extras.get(lead).caret() >= extras.get(lead).anchor();
+            int anchor = forward ? start : end;
+            int caret = forward ? end : start;
+            if (primary) {
+                area.selectRange(anchor, caret);
+            } else {
+                kept.add(new Extra(extras.get(lead).id(), anchor, caret));
+            }
+            i = j;
+        }
+        kept.sort(Comparator.comparingInt(Extra::id));
+        rebuild(kept);
+    }
+
+    private static int[] span(int anchor, int caret, int index) {
+        return new int[] {Math.min(anchor, caret), Math.max(anchor, caret), index};
     }
 
     /** True when {@code pos} falls between the two halves of a surrogate pair. */

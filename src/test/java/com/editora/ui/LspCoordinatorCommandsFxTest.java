@@ -1852,6 +1852,43 @@ class LspCoordinatorCommandsFxTest {
                 "import java.util.List;\n\nclass A {\n    List<String> l;\n}\n", FxTestSupport.callOnFx(b::getContent));
     }
 
+    /**
+     * Typing while the actions on save wait for the server is the user's own: it is neither folded into the actions'
+     * undo step nor saved unasked. The format was dropped, but the user's two steps were undone, redone as one and
+     * written to disk (core editor review 2026-11-29, finding 3).
+     */
+    @Test
+    void typingDuringTheActionsOnSaveIsNeitherFoldedNorSaved() throws Exception {
+        EditorBuffer b = fx.open("A.java", UNTIDY);
+        fx.ops.saves = true;
+        fx.host.settings.setJavaFormatOnSave(true);
+        fx.server().formattingResponse =
+                List.of(new TextEdit(new Range(new Position(4, 0), new Position(4, 2)), "    "));
+        fx.server().beforeFormattingReply = () -> {
+            try {
+                FxTestSupport.runOnFx(() -> {
+                    var area = b.getArea();
+                    area.getUndoManager().preventMerge();
+                    area.appendText("// one");
+                    area.getUndoManager().preventMerge();
+                    area.appendText(" two");
+                    area.getUndoManager().preventMerge();
+                });
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        };
+
+        fx.run(() -> fx.coordinator.afterUserSave(b));
+        fx.settle();
+        fx.server().beforeFormattingReply = null;
+
+        assertEquals(UNTIDY + "// one two", FxTestSupport.callOnFx(b::getContent), "the stale format is dropped");
+        assertTrue(fx.ops.saved.isEmpty(), "what the user typed meanwhile is not saved for them");
+        FxTestSupport.runOnFx(() -> b.getArea().getUndoManager().undo());
+        assertEquals(UNTIDY + "// one", FxTestSupport.callOnFx(b::getContent), "their two steps are still two");
+    }
+
     @Test
     void actionsOnSaveAreOffByDefaultAndAnUnchangedFileIsNotSavedAgain() throws Exception {
         EditorBuffer b = fx.open("A.java", UNTIDY);
