@@ -116,7 +116,8 @@ jobs:
           java scripts/ci/ShardTests.java loads 6
 
       # A test that fails is run again, twice at most. One that then passes is a flake: the build stays
-      # green and the `build` job names it, so it is fixed rather than forgotten.
+      # green and the `build` job names it, so it is fixed rather than forgotten. More than five flakes in one
+      # run fail the `build` job (ReportFlakes --budget): a rerun pass is not a pass.
       # `test`, not `verify`: the coverage floors are for the whole suite, and one shard is a sixth of it.
       #
       # A hang names itself, as on the other lanes (scripts/dump-stuck-jvms.sh): the JVMs' threads are dumped at
@@ -218,7 +219,7 @@ jobs:
           merge-multiple: true
 
       - name: Report flaky tests
-        run: java scripts/ci/ReportFlakes.java target/surefire-reports >> "$GITHUB_STEP_SUMMARY"
+        run: java scripts/ci/ReportFlakes.java --budget 5 target/surefire-reports >> "$GITHUB_STEP_SUMMARY"
 
       - name: Fail when a shard failed
         if: needs.tests.result != 'success'

@@ -40,9 +40,13 @@ class ReportFlakesTest implements AutoCloseable {
     }
 
     private int runMain() {
+        return runMain(dir.path().toString());
+    }
+
+    private int runMain(String... args) {
         var outBytes = new ByteArrayOutputStream();
         var errBytes = new ByteArrayOutputStream();
-        int code = ReportFlakes.run(new String[] {dir.path().toString()}, new PrintStream(outBytes),
+        int code = ReportFlakes.run(args, new PrintStream(outBytes),
                 new PrintStream(errBytes));
         out = outBytes.toString();
         err = errBytes.toString();
@@ -70,5 +74,14 @@ class ReportFlakesTest implements AutoCloseable {
         assertEquals(0, runMain());
         assertContains(out, "None");
         assertEquals("", err);
+    }
+
+    @Test
+    void moreFlakesThanTheBudgetFailTheBuild() throws IOException {
+        write(REPORT); // one flaky test
+        assertEquals(0, runMain("--budget", "1", dir.path().toString()), "at the budget");
+        assertEquals(1, runMain("--budget", "0", dir.path().toString()), "over it");
+        assertContains(err, "::error title=Too many flaky tests::");
+        assertEquals(2, runMain("--budget", "x", dir.path().toString()));
     }
 }

@@ -99,7 +99,12 @@ Java gets code intelligence from Eclipse JDT LS (`jdtls`), runs a compact source
   yet, Editora offers to download Lombok from Maven Central and restarts the
   server with it.
 - **Null analysis.** In a project with JSpecify, `javax.annotation`, Spring or
-  Eclipse null annotations, jdtls checks `@Nullable` and `@NonNull` use.
+  Eclipse null annotations, jdtls checks `@Nullable` and `@NonNull` use:
+  dereferencing a `@Nullable`, or returning null where `@NonNull` is
+  declared. It stays quiet about code the project does not annotate itself: a
+  value from the JDK or a library is not an "unchecked conversion", and
+  overriding an unannotated library method (`Application.start(Stage)`) in a
+  `@NullMarked` package is not an "illegal redefinition", as with NullAway.
 - **A fresh start.** **LSP: Clean Java Workspace and Restart**
   (`lsp.cleanJavaWorkspace`) deletes the project's jdtls index and the
   classpath it worked out, then imports the project again: the cure for a stale

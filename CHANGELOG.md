@@ -16,7 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and visual `S` are built in; `Ctrl-W` splits and moves between views; marks follow lines as they come and go;
   `:registers` and `:marks` pick. **Keymap: Edit Vim Mode's vimrc** and **Keymap: Set Vim Control Key…** are in
   the palette.
-
+- **A plugin API you can compile against, with a version.** Each release attaches `Editora-<version>-plugin-api.jar`:
+  the five types of `com.editora.plugin` a plugin uses, needing only JavaFX beside them. `PluginApi.VERSION` is the
+  API's level; a plugin names the one it needs as `apiVersion` in `plugin.json`, and an older Editora lists it with
+  "needs plugin API N" instead of failing at the first missing method.
 - **The AI Agent gets Editora's tools.** While the MCP server is on, a new AI Agent session also gets Editora's MCP
   tools (open files, approvable edits, diagnostics, review comments and more); Settings → AI Agent turns it off.
 - **Review files in dependency order, generated files tucked away.** A review of several files lists, within the
@@ -203,6 +206,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Java in a second Editora on the same project starts.** An editor started with `--new-instance` on the same
+  config folder started jdtls on the workspace the first one was using, and it waited a minute for the Eclipse lock
+  before failing. It now uses a workspace of its own.
+- **Java null analysis no longer floods JSpecify projects.** In a `@NullMarked` project every JDK value
+  (`Path.of`, `System.out`) was an "unchecked conversion" warning, and overriding an unannotated library method
+  such as `Application.start(Stage)` an "illegal redefinition"; 19 warnings in one file of a NullAway project.
+  Real misuse is still reported.
+- **The SSH library's messages reach the debug log.** SLF4J, through which MINA SSHD, JediTerm and pty4j log, had
+  no provider, so an SFTP handshake failure left no trace; its warnings and errors now go to the debug log.
+- **Reproducible application jar.** Building a release tag again with `SOURCE_DATE_EPOCH` set gives the same jar:
+  entry times, the About dialog's build time and the precompiled stylesheets no longer change from build to build,
+  and the stylesheets no longer carry the build machine's folder.
 - **`editora FILE` opens a project's file in that project's window.** A file inside the folder of an open
   project, handed to the running editor from a terminal or file manager, opened in a new window with no project and
   asked to trust the folder again. It now joins the project's window; other files still get a window of their own.

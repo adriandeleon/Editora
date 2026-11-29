@@ -375,6 +375,20 @@ public final class PluginManager {
                     jars);
         }
         manifest.id = manifest.id.strip();
+        if (!PluginApi.supports(manifest.apiVersion)) {
+            // Built for an API this Editora does not have yet: loading it would fail later, at the first missing
+            // method, with a NoSuchMethodError. Listed with the reason, nothing loaded.
+            return PluginDescriptor.withProblem(
+                    manifest,
+                    dir,
+                    false,
+                    null,
+                    new PluginDescriptor.LoadProblem(
+                            PluginDescriptor.LoadProblem.Kind.API_TOO_NEW,
+                            List.of(String.valueOf(manifest.apiVersion), String.valueOf(PluginApi.VERSION)),
+                            ""),
+                    jars);
+        }
         String digest = PluginDescriptor.digest(manifest, jars);
         boolean enabled = consent.allows(manifest.id, digest);
         ClassLoader loader = null;

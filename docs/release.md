@@ -150,7 +150,7 @@ are host-specific, so each runner builds for itself):
 
 | Target | Runner | Notes |
 | --- | --- | --- |
-| linux x64 | `ubuntu-latest` | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, fat jar |
+| linux x64 | `ubuntu-latest` | `.deb`, `.rpm`, `.AppImage`, `.tar.gz`, fat jar, plugin API jar (`Editora-<version>-plugin-api.jar`, the same for every platform) |
 | linux arm64 | `ubuntu-24.04-arm` | `.tar.gz` and fat jar only (no `.deb`/`.rpm`/`.AppImage`) |
 | macOS x64 | `macos-15-intel` | `.dmg`. The last Intel x86_64 image (good through ~Aug 2027). |
 | macOS arm64 | `macos-15` | `.dmg`. Was `macos-14` until that image's retirement (2026-11-02). |
