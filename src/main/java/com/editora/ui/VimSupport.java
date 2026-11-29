@@ -97,7 +97,7 @@ final class VimSupport implements ModalKeys {
             editWatch = null;
         }
         if (h != null) {
-            editWatch = h.area.plainTextChanges().subscribe(change -> h.edited());
+            editWatch = h.area.plainTextChanges().subscribe(change -> h.edited(change));
         }
     }
 
@@ -428,6 +428,7 @@ final class VimSupport implements ModalKeys {
             h = new Host(buffer, area);
             host = h;
             engine.attach(buffer);
+            watchEdits(h); // marks follow edits, and so does the search highlight
             loadVimrcIfChanged(h, false); // on a tab switch: a vimrc saved since is read again
         }
         return h;
@@ -849,7 +850,6 @@ final class VimSupport implements ModalKeys {
         @Override
         public void highlight(@Nullable Pattern pattern) {
             highlighted = pattern;
-            watchEdits(pattern == null ? null : this);
             highlightStale = false;
             paintHighlight();
         }
@@ -888,8 +888,16 @@ final class VimSupport implements ModalKeys {
             }
         }
 
-        /** The document changed under the highlight: hide it while typing, find the matches again after a command. */
-        void edited() {
+        /** The document changed: marks move with their lines; the highlight hides while typing, is found again after. */
+        void edited(org.fxmisc.richtext.model.PlainTextChange change) {
+            if (engine.watchesEdits()) {
+                int pos = change.getPosition();
+                var at = area.offsetToPosition(pos, TwoDimensional.Bias.Forward);
+                engine.edited(pos, at.getMajor(), at.getMinor(), change.getRemoved(), change.getInserted());
+            }
+            if (highlighted == null) {
+                return;
+            }
             highlightStale = true;
             if (engine.mode() == VimMode.INSERT || engine.mode() == VimMode.REPLACE) {
                 if (!highlightHidden) {
@@ -930,6 +938,56 @@ final class VimSupport implements ModalKeys {
                 case "wrap" -> area.isWrapText();
                 default -> null;
             };
+        }
+
+        @Override
+        public boolean window(String key) {
+            CodeArea split = buffer.getSplitView();
+            return switch (key) {
+                case "s", "S" -> run("view.splitHorizontal");
+                case "v" -> run("view.splitVertical");
+                case "w", "W", "p", "h", "j", "k", "l" -> {
+                    if (split != null) {
+                        (area == split ? buffer.getArea() : split).requestFocus();
+                        yield true;
+                    }
+                    yield run("view.focusNextGroup");
+                }
+                case "q", "c" -> run(split != null ? "view.unsplit" : "buffer.close");
+                case "o" -> {
+                    if (split != null) {
+                        run("view.unsplit");
+                    }
+                    yield run("view.unsplitEditorGroups");
+                }
+                default -> false;
+            };
+        }
+
+        @Override
+        public void pick(String titleKey, List<String[]> rows, java.util.function.IntConsumer chosen) {
+            List<Integer> indices = new ArrayList<>();
+            for (int i = 0; i < rows.size(); i++) {
+                indices.add(i);
+            }
+            QuickOpen<Integer> picker = new QuickOpen<>(
+                    tr("vim." + titleKey),
+                    tr("vim." + titleKey + ".prompt"),
+                    () -> indices,
+                    i -> rows.get(i)[0],
+                    i -> rows.get(i)[1],
+                    i -> {
+                        if (i != null) {
+                            Host h = hostFor(area);
+                            chosen.accept(i);
+                            if (h != null) {
+                                afterKey(h);
+                            }
+                            refreshIndicators();
+                        }
+                    });
+            picker.setOverlayHost(mc.overlayHost);
+            picker.show(mc.stage);
         }
 
         @Override

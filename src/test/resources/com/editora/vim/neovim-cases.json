@@ -360,5 +360,9 @@
   {"name": "map with count", "text": "|a\nb\nc", "keys": ":nnoremap ,d dd<CR>2,d", "expect": "|c", "mode": "n"},
   {"name": "map rhs enters insert", "text": "|b", "keys": ":nnoremap ,i ia<lt>Esc><CR>,i", "expect": "|ab", "mode": "n"},
   {"name": "map then dot", "text": "|a b c d", "keys": ":nnoremap ,d dw<CR>,d.", "expect": "|c d", "mode": "n"},
-  {"name": "map mapclear", "text": "|ab", "keys": ":nnoremap x dd<CR>:mapclear<CR>x", "expect": "|b", "mode": "n"}
+  {"name": "map mapclear", "text": "|ab", "keys": ":nnoremap x dd<CR>:mapclear<CR>x", "expect": "|b", "mode": "n"},
+  {"name": "marks follow a line inserted above", "text": "a\n|b\nc", "keys": "maggOnew<Esc>'ax", "expect": "new\na\n|\nc", "mode": "n"},
+  {"name": "marks follow text inserted before", "text": "ab|cd", "keys": "magg0ixy<Esc>`ax", "expect": "xy|bcd", "mode": "n"},
+  {"name": "marks follow a deleted line above", "text": "a\nb\n|c", "keys": "maggdd'ax", "expect": "b\n|", "mode": "n"},
+  {"name": "marks backtick-dot after a change", "text": "|a\nb\nc", "keys": "jx2G`.x", "expect": "a\n|\nc", "mode": "n"}
 ]

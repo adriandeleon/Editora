@@ -25,6 +25,7 @@ class VimEngineTest {
         FakeVimHost host = new FakeVimHost(marked);
         VimEngine engine = new VimEngine(new VimRegisters(), new VimOptions());
         engine.attach(host);
+        host.buffer.onEdit(e -> engine.edited(e.position(), e.line(), e.col(), e.removed(), e.inserted()));
         type(engine, host, keys);
         return new Run(engine, host);
     }

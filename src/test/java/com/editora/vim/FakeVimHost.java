@@ -232,6 +232,25 @@ final class FakeVimHost implements VimHost {
     @Override
     public void stateChanged() {}
 
+    final List<String> windows = new ArrayList<>();
+    final List<List<String[]>> picks = new ArrayList<>();
+    /** The row a {@link #pick} chooses, or -1 to choose none. */
+    int pickRow = -1;
+
+    @Override
+    public boolean window(String key) {
+        windows.add(key);
+        return true;
+    }
+
+    @Override
+    public void pick(String titleKey, List<String[]> rows, java.util.function.IntConsumer chosen) {
+        picks.add(rows);
+        if (pickRow >= 0) {
+            chosen.accept(pickRow);
+        }
+    }
+
     final List<Runnable> timers = new ArrayList<>();
     final java.util.Map<String, String> files = new java.util.HashMap<>();
 

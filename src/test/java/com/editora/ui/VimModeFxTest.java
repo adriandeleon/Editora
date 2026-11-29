@@ -250,6 +250,24 @@ class VimModeFxTest {
         }
     }
 
+    @Test
+    void ctrlWSplitsAndMovesBetweenTheViewsWhenGivenToVim() throws Exception {
+        FxTestSupport.runOnFx(() -> {
+            ConfigManager config = FxTestSupport.field(controller, "config");
+            config.getSettings().setVimCtrlKeys(Map.of("n:C-w", "vim"));
+            controller.onSettingsApplied(config.getSettings());
+        });
+        EditorBuffer b = e.open("split.txt", "a\nb\n");
+        CodeArea area = b.getFocusedArea();
+        keys(area, "<C-w>v");
+        assertTrue(FxTestSupport.callOnFx(() -> b.getSplitView() != null), "Ctrl-W v splits side by side");
+        CodeArea other = FxTestSupport.callOnFx(b::getSplitView);
+        keys(area, "<C-w>w");
+        assertTrue(FxTestSupport.callOnFx(other::isFocused), "Ctrl-W w moves to the other view");
+        keys(other, "<C-w>q");
+        assertTrue(FxTestSupport.callOnFx(() -> b.getSplitView() == null), "Ctrl-W q closes the split");
+    }
+
     // --- helpers ---
 
     /** Fires each key of {@code notation} at {@code area} as the keyboard would: a press, then its character. */

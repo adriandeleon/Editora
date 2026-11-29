@@ -71,7 +71,10 @@ final class ExCommands {
             new Name("k", 1),
             new Name("only", 2),
             new Name("retab", 3),
-            new Name("help", 1));
+            new Name("help", 1),
+            new Name("registers", 3),
+            new Name("display", 2),
+            new Name("marks", 5));
 
     /** Runs one command line (without its {@code :}). */
     static void execute(VimEngine engine, VimHost host, String line) {
@@ -351,6 +354,47 @@ final class ExCommands {
             }
             case "retab" -> host.run(host.indentUnit().equals("\t") ? "edit.tabify" : "edit.untabify");
             case "help" -> host.run("help.documentation");
+            case "registers", "display" -> {
+                List<java.util.Map.Entry<Character, VimRegisters.Entry>> regs =
+                        engine.registers().list();
+                if (regs.isEmpty()) {
+                    engine.say(host, "info.noRegisters", false);
+                    return;
+                }
+                List<String[]> rows = new ArrayList<>();
+                for (var e : regs) {
+                    rows.add(new String[] {
+                        "\"" + e.getKey(), preview(e.getValue().text())
+                    });
+                }
+                host.pick(
+                        "pick.registers",
+                        rows,
+                        i -> engine.normal(
+                                host, List.of("\"", String.valueOf(regs.get(i).getKey()), "p")));
+            }
+            case "marks" -> {
+                List<Character> names = engine.markNames();
+                if (names.isEmpty()) {
+                    engine.say(host, "info.noMarks", false);
+                    return;
+                }
+                List<String[]> rows = new ArrayList<>();
+                List<Character> shown = new ArrayList<>();
+                for (char c : names) {
+                    int[] pos = engine.mark(host, c);
+                    if (pos != null) {
+                        int l = Math.min(pos[0], b.lineCount() - 1);
+                        rows.add(new String[] {
+                            String.valueOf(c),
+                            (l + 1) + ":" + (pos[1] + 1) + "  "
+                                    + preview(b.line(l).strip())
+                        });
+                        shown.add(c);
+                    }
+                }
+                host.pick("pick.marks", rows, i -> engine.normal(host, List.of("`", String.valueOf(shown.get(i)))));
+            }
             default -> engine.say(host, "error.notEditorCommand", true, text);
         }
     }
@@ -360,6 +404,12 @@ final class ExCommands {
         host.recordJump(host.caret());
         engine.markJump(host);
         engine.caretTo(host, Motions.firstNonBlank(b, Math.clamp(line, 0, b.lineCount() - 1)));
+    }
+
+    /** One line of a register or a mark's line, short: line breaks shown, at most 80 characters. */
+    static String preview(String text) {
+        String one = text.replace("\n", "⏎").replace("\t", "→");
+        return one.length() > 80 ? one.substring(0, 79) + "…" : one;
     }
 
     /** The full name {@code typed} abbreviates, or null. */
@@ -778,6 +828,7 @@ final class ExCommands {
             case "clipboard", "cb" -> "clipboard";
             case "number", "nu" -> "number";
             case "wrap" -> "wrap";
+            case "surround" -> "surround";
             default -> null;
         };
         if (canonical == null) {
@@ -807,6 +858,7 @@ final class ExCommands {
             case "hlsearch" -> o.hlsearch;
             case "incsearch" -> o.incsearch;
             case "wrapscan" -> o.wrapscan;
+            case "surround" -> o.surround;
             default -> Boolean.TRUE.equals(host.option(canonical));
         };
         if (query) {
@@ -825,6 +877,7 @@ final class ExCommands {
             }
             case "incsearch" -> o.incsearch = on;
             case "wrapscan" -> o.wrapscan = on;
+            case "surround" -> o.surround = on;
             default -> {
                 if (!host.setOption(canonical, on)) {
                     engine.say(host, "error.unknownOption", true, name);
