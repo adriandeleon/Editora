@@ -73,7 +73,8 @@ public final class VimCtrlKeys {
             new Chord(Group.INSERT, "C-j", false));
 
     /** The keys the command line always reads (it is modal; nothing else is typed while it is open). */
-    static final Set<String> COMMAND_LINE = Set.of("C-u", "C-w", "C-r", "C-h", "C-c", "C-[", "C-j", "C-m");
+    static final Set<String> COMMAND_LINE =
+            Set.of("C-u", "C-w", "C-r", "C-h", "C-c", "C-[", "C-j", "C-m", "C-b", "C-e", "C-n", "C-p");
 
     private final Map<String, Boolean> owned = new LinkedHashMap<>();
 

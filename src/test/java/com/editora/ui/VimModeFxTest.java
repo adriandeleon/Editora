@@ -144,6 +144,19 @@ class VimModeFxTest {
     }
 
     @Test
+    void aCmapOnAControlKeyAndTheCommandLinesCaret() throws Exception {
+        EditorBuffer b = e.open("cmap.txt", "a a\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> area.moveTo(0));
+        keys(area, ":cnoremap <lt>C-a> <lt>Home><CR>");
+        keys(area, ":/a/X/<C-a>");
+        assertEquals(":\u258F/a/X/", vimStatus(), "Ctrl-A is no command-line key, but a cmap's: the caret moved");
+        keys(area, "s<CR>");
+        assertEquals("X a\n", text(b));
+        keys(area, ":cunmap <lt>C-a><CR>");
+    }
+
+    @Test
     void theCaretIsABlockInNormalModeOnly() throws Exception {
         EditorBuffer b = e.open("caret.txt", "abc\n");
         CodeArea area = b.getFocusedArea();

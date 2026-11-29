@@ -18,12 +18,16 @@ import org.jspecify.annotations.Nullable;
  */
 public final class VimMappings {
 
-    /** The modes a mapping applies in: Vim's {@code n}, {@code x} (visual), {@code o} (operator-pending), {@code i}. */
+    /**
+     * The modes a mapping applies in: Vim's {@code n}, {@code x} (visual), {@code o} (operator-pending), {@code i},
+     * {@code c} (the {@code :} and {@code /} command line).
+     */
     public enum MapMode {
         NORMAL,
         VISUAL,
         OPERATOR,
-        INSERT
+        INSERT,
+        COMMAND_LINE
     }
 
     /** One mapping. */

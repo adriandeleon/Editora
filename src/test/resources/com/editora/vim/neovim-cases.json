@@ -378,5 +378,22 @@
   {"name": "ex :s c grow", "text": "|aa\naa", "keys": ":%s/a/aa/gc<CR>yyyy", "expect": "aaaa\n|aaaa", "mode": "n"},
   {"name": "ex :s c ignorecase flag", "text": "|A a\nb", "keys": ":s/a/x/gic<CR>yy", "expect": "|x x\nb", "mode": "n"},
   {"name": "ex :s c no match", "text": "|abc", "keys": ":s/z/y/c<CR>x", "expect": "|bc", "mode": "n"},
-  {"name": "ex :s c then dot-free x", "text": "|a a a\nb a\na", "keys": ":%s/a/X/gc<CR>yqx", "expect": "X | a\nb a\na", "mode": "n"}
+  {"name": "ex :s c then dot-free x", "text": "|a a a\nb a\na", "keys": ":%s/a/X/gc<CR>yqx", "expect": "X | a\nb a\na", "mode": "n"},
+  {"name": "cmdline caret left and backspace", "text": "|abc abc", "keys": ":s/b/X/<Left><Left><BS>Y<End>g<CR>", "expect": "|abc abc", "mode": "n"},
+  {"name": "cmdline caret home", "text": "|a a", "keys": ":/a/X/g<Home>s<CR>", "expect": "|X X", "mode": "n"},
+  {"name": "cmdline caret ctrl-b ctrl-e", "text": "|a a", "keys": ":X/g<C-b>s/a/<C-e><CR>", "expect": "|X X", "mode": "n"},
+  {"name": "cmdline caret delete", "text": "|aa", "keys": ":s/a/XY/<Left><Left><Del><CR>", "expect": "|Xa", "mode": "n"},
+  {"name": "cmdline caret delete at end", "text": "|aa", "keys": ":s/a/Xy<Del>/<CR>", "expect": "|Xa", "mode": "n"},
+  {"name": "cmdline caret ctrl-u before caret", "text": "|a a", "keys": ":junk/a/X/<Home><Right><Right><Right><Right><C-u>s<CR>", "expect": "|X a", "mode": "n"},
+  {"name": "cmdline caret ctrl-w before caret", "text": "|a b", "keys": ":s/a/X/ junk<Left><Left><Left><Left><Left><C-w><End><CR>", "expect": "|X junk b", "mode": "n"},
+  {"name": "cmdline caret ctrl-r at caret", "text": "|foo bar", "keys": "yiw:s//X/<Left><Left><Left><C-r>0<CR>", "expect": "|X bar", "mode": "n"},
+  {"name": "cmdline ctrl-p history", "text": "|a a\na a", "keys": ":s/a/X/<CR>j:<C-p><CR>", "expect": "X a\n|X a", "mode": "n"},
+  {"name": "cnoremap ctrl-a home", "text": "|a a", "keys": ":cnoremap <lt>C-a> <lt>Home><CR>:/a/X/<C-a>s<CR>", "expect": "|X a", "mode": "n"},
+  {"name": "cnoremap text", "text": "|a a", "keys": ":cnoremap ;; s/a/X/g<CR>:;;<CR>", "expect": "|X X", "mode": "n"},
+  {"name": "cmap recursive", "text": "|a a", "keys": ":cnoremap ;; s/a/X/<CR>:cmap ,, ;;<CR>:,,<CR>", "expect": "|X a", "mode": "n"},
+  {"name": "cnoremap not recursive", "text": "|a a", "keys": ":cnoremap ;; s/a/X/<CR>:cnoremap ,, ;;<CR>:,,<CR>", "expect": "|X a", "mode": "n"},
+  {"name": "noremap bang cmdline and insert", "text": "|a b", "keys": ":noremap! qq X<CR>:s/a/qq/<CR>Aqq<Esc>", "expect": "X b|X", "mode": "n"},
+  {"name": "cunmap", "text": "|a a", "keys": ":cnoremap ;; s/a/X/<CR>:cunmap ;;<CR>:s/;;/Y/<CR>x", "expect": "| a", "mode": "n"},
+  {"name": "cnoremap in a search", "text": "|x a aa", "keys": ":cnoremap <lt>C-a> <lt>Home><CR>/a<C-a>a<CR>", "expect": "x a |aa", "mode": "n"},
+  {"name": "cmapclear", "text": "|a a", "keys": ":cnoremap ;; s/a/X/<CR>:cmapclear<CR>:s/;;/Y/e<CR>x", "expect": "| a", "mode": "n"}
 ]

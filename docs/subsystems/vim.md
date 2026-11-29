@@ -79,8 +79,8 @@ pill, the Welcome button, the guide). Back to [the docs index](../README.md). Us
 
 ## Mappings and the vimrc
 
-- **`VimMappings`** holds the mappings per mode (normal, visual, operator-pending, insert), shared by every
-  window. `<leader>` is replaced when a mapping is defined, as in Vim.
+- **`VimMappings`** holds the mappings per mode (normal, visual, operator-pending, insert, command line),
+  shared by every window. `<leader>` is replaced when a mapping is defined, as in Vim.
 - **`VimEngine.mapped`** sits in front of the grammar. Keys that start a longer mapping wait in `mapPending` until
   the next key or `timeoutlen` (`VimHost.later`). When they can't become a mapping, the longest mapping that starts
   them runs and the rest are looked at again.
@@ -89,6 +89,10 @@ pill, the Welcome button, the guide). Back to [the docs index](../README.md). Us
   its right-hand side is fed. A mapping that maps to itself stops at `MAX_MAP_DEPTH`.
 - **Insert mappings.** Typing is the editor's, so `inoremap jk <Esc>` works when the last key arrives:
   `insertTyped` takes the `k` and removes the `j` already typed, after checking it is still there.
+- **Command-line mappings** go through `mapped` like normal mode's, except while `Ctrl-R` waits for a register
+  name. The command line keeps a caret as `cmdTail`, the count of characters after it, so text pre-filled at the
+  end (`:'<,'>`, `:.,.+2`) needs nothing. `VimSupport` lets a Control chord through to the command line when a
+  `cmap` starts with it, even one the command line doesn't own, and draws the caret as `▏` once it is off the end.
 - **`VimConfig`** reads a vimrc line by line. It handles `set` (with errors held back by `VimEngine.quietly`),
   `let mapleader`, the map family, `source`, and `if has('editora')` blocks. Plugin and display lines are passed
   over quietly, and anything else is returned so the user is told once.
@@ -173,7 +177,7 @@ options and mappings, so a field's mode never disturbs the editor's.
 
 ## Not done
 
-Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=` in Python and plain text, per-caret registers, and in
+Easymotion and sneak, `<expr>` mappings and Vimscript, `=` in Python and plain text, per-caret registers, and in
 text fields block selections, the search highlight and file commands. The evaluation that planned v1–v3 is kept
 outside the repository (`docs/vim-mode-evaluation.md` in the author's checkout); the backlog is the list above and
 [TODO.md](../../TODO.md).

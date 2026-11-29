@@ -232,7 +232,10 @@ final class VimSupport implements ModalKeys {
                 return false;
             }
         } else if (mode == VimMode.COMMAND_LINE) {
-            take = !ctrlChord || (token != null && VimCtrlKeys.commandLineOwns(token));
+            take = !ctrlChord
+                    || (token != null && VimCtrlKeys.commandLineOwns(token))
+                    || engine.mappings().match(VimMappings.MapMode.COMMAND_LINE, List.of(key))
+                            != VimMappings.Match.NONE; // a cmap's own chord (cnoremap <C-a> <Home>)
         } else {
             take = !ctrlChord || (token != null && ctrl.vimOwns(VimCtrlKeys.Group.NORMAL, token));
         }
@@ -843,7 +846,10 @@ final class VimSupport implements ModalKeys {
         }
         VimMode mode = engine.mode();
         if (mode == VimMode.COMMAND_LINE) {
-            return engine.commandLine();
+            String line = engine.commandLine();
+            int caret = engine.commandLineCaret();
+            // The caret shows where it is once it has moved off the end (Left, Home, a cmap's <Home>).
+            return caret < line.length() ? line.substring(0, caret) + "\u258F" + line.substring(caret) : line;
         }
         String label = switch (mode) {
             case INSERT -> tr("vim.mode.insert");
