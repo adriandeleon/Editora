@@ -166,8 +166,9 @@ from the file at the same place. Not built: the read-only side (a temporary docu
 Group files (source, tests, config, generated, lockfiles collapsed), order by dependency, and an
 optional AI walkthrough through AI Actions: summary, risky spots, suggested order.
 *Status:* built: grouping by kind in every `PatchReviewPane` (`ReviewFileGroups`), generated files dimmed, and the
-walkthrough through the AI Agent (`diff.reviewWalkthrough`). Not built: ordering by dependency, collapsing
-generated files, and the walkthrough through AI Actions instead of the agent.
+walkthrough through the AI Agent (`diff.reviewWalkthrough`); within source and tests, dependency order (a file
+another file names comes first, depth first; `ReviewFileGroups.order(paths, texts)`); generated files hidden behind
+one "Show N generated files" toggle. Not built: the walkthrough through AI Actions instead of the agent.
 
 **18. More read tools for agents (M)** — needs 2
 `lsp_definition`, `lsp_references`, `lsp_hover`, `workspace_symbols`, `test_results`,
