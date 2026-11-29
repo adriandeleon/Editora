@@ -82,8 +82,12 @@ final class ClaudeIdeTools {
             case "getDiagnostics" -> diagnostics(args.path("uri").asText(""));
             case "checkDocumentDirty" -> dirty(args.path("filePath").asText(""));
             case "saveDocument" -> save(args.path("filePath").asText(""));
-            case "close_tab" -> text("TAB_CLOSED"); // a proposal's tab closes with its answer
-            case "closeAllDiffTabs" -> text("CLOSED_0_DIFF_TABS");
+            // Claude Code closes a diff it no longer waits on (answered in its own prompt): the proposal goes too.
+            case "close_tab" -> {
+                bridge.closeProposals(args.path("tab_name").asText(""));
+                yield text("TAB_CLOSED");
+            }
+            case "closeAllDiffTabs" -> text("CLOSED_" + bridge.closeProposals(null) + "_DIFF_TABS");
             default -> error("Unknown tool: " + tool);
         };
     }
@@ -104,21 +108,28 @@ final class ClaudeIdeTools {
         if (path.isBlank()) {
             return error("new_file_path is required.");
         }
-        if (!isOpen(path)) {
-            String refused = bridge.openFile(path, 0, 0); // a proposal is of an open buffer
-            if (refused != null) {
-                return error(refused);
-            }
+        if (!isOpen(path) && java.nio.file.Files.isRegularFile(Path.of(path))) {
+            bridge.openFile(
+                    path, 0, 0); // shows Claude Code's write when it lands; refused or not, the diff still opens
         }
         // Claude Code writes the file itself once told FILE_SAVED (with the text it is given back): the proposal
-        // only asks. Applying it here as well wrote the change twice.
-        McpBridge.ProposalOutcome o =
-                bridge.reviewProposal(path, contents, args.path("tab_name").asText(""), "Claude Code");
-        if (!"accepted".equals(o.outcome())) {
+        // only asks. Applying it here as well wrote the change twice. A file that is not open, or one Claude Code is
+        // creating, is shown from disk (empty for a new one). The tab name lets close_tab close it.
+        String tabName = args.path("tab_name").asText("");
+        McpBridge.ProposalOutcome o = bridge.reviewProposal(path, contents, null, "Claude Code", tabName);
+        if ("closed".equals(o.outcome())) {
+            return text("TAB_CLOSED");
+        }
+        if ("refused".equals(o.outcome())) {
+            return error(o.reason());
+        }
+        if (!o.outcome().startsWith("accepted")) {
             return text("DIFF_REJECTED");
         }
         ObjectNode r = text("FILE_SAVED");
-        r.withArray("content").addObject().put("type", "text").put("text", contents);
+        // Claude Code writes the text it is given back: the user's, when they changed the proposal before Accept.
+        String saved = o.finalText() == null ? contents : o.finalText();
+        r.withArray("content").addObject().put("type", "text").put("text", saved);
         return r;
     }
 
@@ -194,7 +205,7 @@ final class ClaudeIdeTools {
                 ObjectNode e = list.addObject().put("message", d.message()).put("severity", d.severity());
                 ObjectNode range = e.putObject("range");
                 range.putObject("start").put("line", d.line() - 1).put("character", d.col() - 1);
-                range.putObject("end").put("line", d.line() - 1).put("character", d.col() - 1);
+                range.putObject("end").put("line", d.endLine() - 1).put("character", d.endCol() - 1);
                 e.put("source", d.origin());
             }
         }

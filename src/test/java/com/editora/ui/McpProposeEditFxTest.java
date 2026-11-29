@@ -130,6 +130,75 @@ class McpProposeEditFxTest {
     }
 
     @Test
+    void editingTheProposalBeforeAcceptAppliesTheUsersText() throws Exception {
+        EditorBuffer b = open("Edited.java");
+        Asked asked = propose(b.getPath().toString(), "int b = 2;", "int b = 20;", null);
+        FxTestSupport.runOnFx(() -> asked.pane().setEditing(true));
+        assertTrue(onFx(asked.pane()::editing));
+        assertEquals(
+                "int a = 1;\nint b = 20;\nint c = 3;\n",
+                onFx(() -> asked.pane().editor().getText()));
+        assertEquals(null, onFx(asked.pane()::edited), "not changed yet");
+        FxTestSupport.runOnFx(() -> {
+            asked.pane().editor().replaceText(0, 0, "// mine\n");
+            asked.pane().setEditing(false); // back to the diff: the change is kept
+            asked.pane().accept();
+        });
+        McpBridge.ProposalOutcome o = asked.answer().get(10, TimeUnit.SECONDS);
+        assertEquals("accepted_with_changes", o.outcome());
+        String mine = "// mine\nint a = 1;\nint b = 20;\nint c = 3;\n";
+        assertEquals(mine, o.finalText());
+        assertEquals(mine, onFx(b::getContent));
+        FxTestSupport.runOnFx(() -> b.getArea().undo());
+        assertEquals(TEXT, onFx(b::getContent), "one undo takes it back");
+    }
+
+    @Test
+    void anEditedReviewIsAnsweredWithTheUsersTextAndLeavesTheBufferAlone() throws Exception {
+        EditorBuffer b = open("EditedReview.java");
+        CompletableFuture<McpBridge.ProposalOutcome> answer = CompletableFuture.supplyAsync(
+                () -> mcp.reviewProposal(b.getPath().toString(), "// new\n" + TEXT, null, "Claude Code"));
+        Await.until(
+                () -> onFx(() -> fx.controller.editorArea.selectedTab() != null
+                        && fx.controller.editorArea.selectedTab().getUserData() instanceof ProposalPane),
+                "the proposal tab opened");
+        ProposalPane pane = (ProposalPane)
+                onFx(() -> fx.controller.editorArea.selectedTab()).getUserData();
+        FxTestSupport.runOnFx(() -> {
+            pane.setEditing(true);
+            pane.editor().setText("// newer\n" + TEXT);
+            pane.accept();
+        });
+        McpBridge.ProposalOutcome o = answer.get(10, TimeUnit.SECONDS);
+        assertEquals("accepted_with_changes", o.outcome());
+        assertEquals("// newer\n" + TEXT, o.finalText());
+        assertEquals(TEXT, onFx(b::getContent), "Claude Code writes it");
+    }
+
+    @Test
+    void aProposalNamedByTheAgentIsClosedByThatNameAndAFileNotOpenNeedsTheProject() throws Exception {
+        EditorBuffer b = open("Tagged.java");
+        CompletableFuture<McpBridge.ProposalOutcome> answer = CompletableFuture.supplyAsync(
+                () -> mcp.reviewProposal(b.getPath().toString(), "// x\n" + TEXT, null, "Claude Code", "edit 1"));
+        Await.until(
+                () -> onFx(() -> fx.controller.editorArea.selectedTab() != null
+                        && fx.controller.editorArea.selectedTab().getUserData() instanceof ProposalPane),
+                "the proposal tab opened");
+        Tab tab = onFx(() -> fx.controller.editorArea.selectedTab());
+        assertEquals(0, mcp.closeProposals("another name"));
+        assertEquals(1, mcp.closeProposals("edit 1"));
+        assertEquals(
+                "closed", answer.get(10, java.util.concurrent.TimeUnit.SECONDS).outcome());
+        Await.until(() -> !onFx(() -> fx.controller.editorArea.contains(tab)), "its tab closed");
+
+        // A window with no project shows no file that is not open in it.
+        McpBridge.ProposalOutcome elsewhere =
+                mcp.reviewProposal(work.resolve("not-open.txt").toString(), "x\n", null, "Claude Code", "edit 2");
+        assertEquals("refused", elsewhere.outcome());
+        assertTrue(elsewhere.reason().contains("no project"), elsewhere.reason());
+    }
+
+    @Test
     void rejectSendsTheReasonAndClosingTheTabRejects() throws Exception {
         EditorBuffer b = open("Reject.java");
         String path = b.getPath().toString();

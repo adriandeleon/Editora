@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -1700,30 +1701,64 @@ final class DiffCoordinator {
 
     // --- what an agent changed ---------------------------------------------------------------------
 
+    /** What a review of agent changes reports as seen, once it opens: each file's text as shown. */
+    private Consumer<Map<Path, String>> agentReviewed = texts -> {};
+
+    void setAgentReviewed(Consumer<Map<Path, String>> reviewed) {
+        this.agentReviewed = reviewed;
+    }
+
     /**
      * Opens {@code turn}'s changes as one review tab: each file it wrote, as it was before the turn (left) against
      * what it is now (right, editable: a change can be taken back from the left), and Revert Turn above them.
      */
     void openAgentChanges(AgentChangeSets.Turn turn) {
-        List<Map.Entry<Path, @Nullable String>> files =
-                new ArrayList<>(turn.before().entrySet());
-        if (files.isEmpty()) {
+        if (turn.before().isEmpty()) {
             host.setStatus(tr("status.agent.noChanges"));
             return;
         }
+        openAgentReview(
+                turn.before(),
+                false,
+                n -> tr("diff.title.agentChanges", turn.agent(), n),
+                review -> review.setAction(tr("agent.changes.revertTurn"), "agent.revertTurn", () -> revertTurn(turn)));
+    }
+
+    /**
+     * Opens what agents changed since you last reviewed their changes ({@link AgentChangeSets#sinceReview}): each
+     * file as you last saw it (or as it was before the agent, if you never reviewed it) against what it is now. Files
+     * that have not changed since are left out; with none left, the status says so.
+     */
+    void openAgentChangesSinceReview(Map<Path, @Nullable String> since) {
+        if (since.isEmpty()) {
+            host.setStatus(tr("status.agent.noChanges"));
+            return;
+        }
+        openAgentReview(since, true, n -> tr("diff.title.agentSinceReview", n), review -> {});
+    }
+
+    private void openAgentReview(
+            Map<Path, @Nullable String> before,
+            boolean sinceReview,
+            java.util.function.IntFunction<String> title,
+            Consumer<PatchReviewPane> decorate) {
+        List<Map.Entry<Path, @Nullable String>> files = new ArrayList<>(before.entrySet());
         List<BuiltDiff> built = new ArrayList<>(Collections.nCopies(files.size(), null));
         AtomicInteger remaining = new AtomicInteger(files.size());
         for (int i = 0; i < files.size(); i++) {
             int index = i;
             Path file = files.get(i).getKey();
-            String before = files.get(i).getValue();
+            String was = files.get(i).getValue();
             String name = file.getFileName() == null
                     ? file.toString()
                     : file.getFileName().toString();
-            DiffSide left = callback -> callback.accept(DiffContent.text(before == null ? "" : before));
+            DiffSide left = callback -> callback.accept(DiffContent.text(was == null ? "" : was));
             buildDiffPane(
                     tr("diff.title.agentFile", name),
-                    tr(before == null ? "diff.side.agentCreated" : "diff.side.beforeAgent"),
+                    tr(
+                            was == null
+                                    ? "diff.side.agentCreated"
+                                    : sinceReview ? "diff.side.lastReviewed" : "diff.side.beforeAgent"),
                     tr("diff.side.working"),
                     name,
                     name,
@@ -1738,23 +1773,33 @@ final class DiffCoordinator {
                             return;
                         }
                         List<PatchReviewPane.Entry> entries = new ArrayList<>();
+                        Map<Path, String> seen = new LinkedHashMap<>();
                         for (int j = 0; j < files.size(); j++) {
                             BuiltDiff diff = built.get(j);
-                            if (diff != null) {
-                                entries.add(new PatchReviewPane.Entry(
-                                        files.get(j).getKey().toString(),
-                                        files.get(j).getValue() == null ? "A" : "M",
-                                        diff.model().added(),
-                                        diff.model().removed(),
-                                        diff.pane()));
+                            if (diff == null) {
+                                continue;
                             }
+                            String now = diff.pane().shownRightText();
+                            String earlier = files.get(j).getValue();
+                            seen.put(files.get(j).getKey(), now);
+                            if (sinceReview && earlier != null && earlier.equals(now)) {
+                                continue; // nothing new in this file since you looked
+                            }
+                            entries.add(new PatchReviewPane.Entry(
+                                    files.get(j).getKey().toString(),
+                                    earlier == null ? "A" : "M",
+                                    diff.model().added(),
+                                    diff.model().removed(),
+                                    diff.pane()));
                         }
+                        agentReviewed.accept(seen);
                         if (entries.isEmpty()) {
+                            host.setStatus(
+                                    tr(sinceReview ? "status.agent.nothingSinceReview" : "status.agent.noChanges"));
                             return;
                         }
-                        PatchReviewPane review = new PatchReviewPane(
-                                tr("diff.title.agentChanges", turn.agent(), entries.size()), entries);
-                        review.setAction(tr("agent.changes.revertTurn"), "agent.revertTurn", () -> revertTurn(turn));
+                        PatchReviewPane review = new PatchReviewPane(title.apply(entries.size()), entries);
+                        decorate.accept(review);
                         ops.addDiffTab(review);
                         host.setStatus(tr("status.diff.reviewOpened", entries.size()));
                     });

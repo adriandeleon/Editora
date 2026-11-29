@@ -101,6 +101,7 @@ public final class McpServer {
         });
         server.setExecutor(pool);
         server.createContext("/mcp", this::handle);
+        server.createContext("/hook", this::hook);
         server.start();
         writeEndpointFile();
         LOG.info("MCP server listening on " + url());
@@ -443,6 +444,38 @@ public final class McpServer {
                     && (host.equals("127.0.0.1") || host.equals("localhost") || host.equals("[::1]"));
         } catch (IllegalArgumentException e) {
             return false;
+        }
+    }
+
+    /**
+     * {@code /hook}: a Claude Code hook's event, sent by {@code editora hook} with the same token. Not MCP and not a
+     * tool, so no agent sees it: it only tells the window what a terminal Claude Code is about to change. 204.
+     */
+    private void hook(HttpExchange ex) throws IOException {
+        try (ex) {
+            if (!originAllowed(ex.getRequestHeaders().getFirst("Origin"))) {
+                sendStatus(ex, 403);
+                return;
+            }
+            if (!authorized(ex)) {
+                sendStatus(ex, 401);
+                return;
+            }
+            if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
+                sendStatus(ex, 405);
+                return;
+            }
+            JsonNode body;
+            try {
+                body = mapper.readTree(readCapped(ex.getRequestBody()));
+            } catch (IOException e) {
+                sendStatus(ex, 400);
+                return;
+            }
+            if (body != null && body.isObject()) {
+                tools.hookEvent(body);
+            }
+            sendStatus(ex, 204);
         }
     }
 

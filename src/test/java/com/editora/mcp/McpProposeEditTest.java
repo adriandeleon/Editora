@@ -63,6 +63,11 @@ class McpProposeEditTest {
         assertEquals("rejected", payload(no).get("outcome").asText());
         assertEquals("Keep the old name.", payload(no).get("reason").asText());
 
+        bridge.proposal = new McpBridge.ProposalOutcome("accepted_with_changes", "", "b2");
+        ObjectNode changed = call("propose_edit", "{\"old_text\":\"a\",\"new_text\":\"b\"}");
+        assertEquals("accepted_with_changes", payload(changed).get("outcome").asText());
+        assertEquals("b2", payload(changed).get("final_text").asText(), "the text the user accepted");
+
         bridge.proposal = new McpBridge.ProposalOutcome("refused", "old_text not found in the buffer.");
         ObjectNode refused = call("propose_edit", "{\"old_text\":\"zz\",\"new_text\":\"b\"}");
         assertTrue(refused.get("isError").asBoolean());
@@ -95,6 +100,12 @@ class McpProposeEditTest {
         assertTrue(no.get("isError").asBoolean());
         assertEquals("The user rejected the edit: No.", no.at("/content/0/text").asText());
         assertEquals(0, bridge.replacements);
+
+        bridge.proposal = new McpBridge.ProposalOutcome("accepted_with_changes", "", "mine");
+        JsonNode mine = payload(call("edit_buffer", "{\"old_text\":\"a\",\"new_text\":\"b\"}"));
+        assertTrue(mine.get("applied").asBoolean());
+        assertTrue(mine.get("changed_by_user").asBoolean());
+        assertEquals("mine", mine.get("final_text").asText());
 
         bridge.proposal = new McpBridge.ProposalOutcome("timeout", "");
         assertTrue(call("edit_buffer", "{\"old_text\":\"a\",\"new_text\":\"b\"}")

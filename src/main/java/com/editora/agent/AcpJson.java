@@ -86,20 +86,47 @@ public final class AcpJson {
 
     /** {@code session/new}: the working directory (absolute) + no client-provided MCP servers. */
     public static ObjectNode newSessionParams(ObjectMapper m, String cwd) {
+        return newSessionParams(m, cwd, List.of());
+    }
+
+    /** An MCP server the client gives the agent: started by the agent as {@code command args} over stdio. */
+    public record McpServer(String name, String command, List<String> args) {}
+
+    /** {@code session/new} with {@code servers} for the agent to start (ACP's stdio {@code McpServer}s). */
+    public static ObjectNode newSessionParams(ObjectMapper m, String cwd, List<McpServer> servers) {
         ObjectNode p = m.createObjectNode();
         p.put("cwd", cwd);
-        p.set("mcpServers", m.createArrayNode());
+        p.set("mcpServers", mcpServers(m, servers));
         return p;
+    }
+
+    private static ArrayNode mcpServers(ObjectMapper m, List<McpServer> servers) {
+        ArrayNode arr = m.createArrayNode();
+        for (McpServer s : servers) {
+            ObjectNode o = arr.addObject();
+            o.put("name", s.name());
+            o.put("command", s.command());
+            ArrayNode args = o.putArray("args");
+            s.args().forEach(args::add);
+            o.putArray("env");
+        }
+        return arr;
     }
 
     /** {@code session/resume}: the session id to reopen, its working directory (absolute), + no
      *  client-provided MCP servers. The adapter finds the on-disk transcript by id, so a fresh process
      *  can resume a session created by an already-exited one. */
     public static ObjectNode resumeSessionParams(ObjectMapper m, String sessionId, String cwd) {
+        return resumeSessionParams(m, sessionId, cwd, List.of());
+    }
+
+    /** {@code session/resume} with {@code servers} for the agent to start. */
+    public static ObjectNode resumeSessionParams(
+            ObjectMapper m, String sessionId, String cwd, List<McpServer> servers) {
         ObjectNode p = m.createObjectNode();
         p.put("sessionId", sessionId);
         p.put("cwd", cwd);
-        p.set("mcpServers", m.createArrayNode());
+        p.set("mcpServers", mcpServers(m, servers));
         return p;
     }
 

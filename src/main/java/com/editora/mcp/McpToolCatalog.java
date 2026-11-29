@@ -182,8 +182,10 @@ final class McpToolCatalog {
                 "propose_edit",
                 "Show the user an edit of an open buffer as a diff, with Accept and Reject, and wait for the"
                         + " answer (up to 4 minutes). The arguments are edit_buffer's, plus an optional reason."
-                        + " The result's outcome is accepted (applied as one undoable edit, not saved), rejected"
-                        + " (with the user's reason when they gave one) or timeout (nothing changed). Use it for a"
+                        + " The result's outcome is accepted (applied as one undoable edit, not saved),"
+                        + " accepted_with_changes (the user changed it first: final_text is the buffer's text now),"
+                        + " rejected (with the user's reason when they gave one) or timeout (nothing changed). Use it"
+                        + " for a"
                         + " change the user should see before it lands; edit_buffer applies at once.",
                 proposeProps,
                 "new_text"));
