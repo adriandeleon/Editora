@@ -2073,7 +2073,11 @@ final class MapCardLinks {
                 // leads ("this is defined there").
                 double[] ends = kind.leads ? edgeEnds(a, b) : edgeEnds(b, a);
                 edge.drawn = ends;
-                g.setLineDashes(via == Via.NAME ? new double[] {6, 5} : null); // by name: dashed
+                if (via == Via.NAME) {
+                    g.setLineDashes(6, 5); // by name: dashed
+                } else {
+                    g.setLineDashes((double[]) null);
+                }
                 g.strokeLine(ends[0], ends[1], ends[2], ends[3]);
                 arrowHead(g, ends);
                 if (shownNow || edge.label.getSkin() == null) { // not on every repaint of a pan or a zoom

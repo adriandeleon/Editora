@@ -982,7 +982,8 @@ public final class ProcessRunner {
                 }
             }
             if (line.size() > 0) {
-                stopAfter.test(line.toString(StandardCharsets.UTF_8));
+                var _ = stopAfter.test(
+                        line.toString(StandardCharsets.UTF_8)); // the last line: nothing after it to stop
             }
         } catch (IOException | RuntimeException ignored) {
             // Stream closed early (process exited or was killed); what was delivered stands.
