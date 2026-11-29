@@ -233,6 +233,27 @@ class McpProposeEditFxTest {
     }
 
     @Test
+    void aProposalInACancelledTaskClosesItsTabAndChangesNothing() throws Exception {
+        EditorBuffer b = open("Cancelled.java");
+        String path = b.getPath().toString();
+        CompletableFuture<McpBridge.ProposalOutcome> answer = new CompletableFuture<>();
+        Thread call = Thread.ofVirtual()
+                .start(() -> answer.complete(ScopedValue.where(McpBridge.IN_TASK, true)
+                        .call(() -> mcp.proposeEdit(
+                                path, "int a = 1;", "int a = 10;", false, false, null, "Claude Code"))));
+        Await.until(
+                () -> onFx(() -> fx.controller.editorArea.selectedTab() != null
+                        && fx.controller.editorArea.selectedTab().getUserData() instanceof ProposalPane),
+                "the proposal tab opened");
+        Tab tab = onFx(() -> fx.controller.editorArea.selectedTab());
+        call.interrupt(); // what tasks/cancel does to the task's thread
+        assertEquals(
+                "closed", answer.get(10, java.util.concurrent.TimeUnit.SECONDS).outcome());
+        Await.until(() -> gone(tab), "the tab closed");
+        assertEquals(TEXT, onFx(b::getContent));
+    }
+
+    @Test
     void noAnswerInTimeChangesNothingAndClosesTheTab() throws Exception {
         EditorBuffer b = open("Late.java");
         fx.controller.mcpBridge.setProposalWaitMillisForTest(300);

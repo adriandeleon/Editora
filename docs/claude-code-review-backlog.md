@@ -1,10 +1,9 @@
 # Backlog: Claude Code integration and first-class code review
 
 Status: 2026-11-29. Decisions D1–D6 answered. All 18 items are built and merged (the last ones: #1875, #1876,
-#1879, #1880, #1881, #1884, #1885). What is left: MCP Tasks for long `propose_edit` waits (item 5), the plugin's
-own marketplace repository (D5, waits for adl), and whether the IDE protocol trial (item 3) stays behind
-`claudeIdeTrial`. None of it is in a release yet: 0.29.0 predates
-`editora mcp`. See [code review](subsystems/code-review.md).
+#1879, #1880, #1881, #1884, #1885; then #1897, #1899, #1900). What is left: the plugin's own marketplace
+repository (D5, waits for adl), and whether the IDE protocol trial (item 3) stays behind `claudeIdeTrial`. None of
+it is in a release yet: 0.29.0 predates `editora mcp`. See [code review](subsystems/code-review.md).
 
 **Goal.** Editora becomes the place where you review code, whoever wrote it: you, a teammate's pull
 request, or Claude Code. Claude can see what you see, propose changes you accept or reject hunk by
@@ -96,7 +95,9 @@ Result editor, and the user accepts, edits or rejects. The tool result reports w
 timeout first, MCP Tasks later. A setting picks "agent writes directly" or "agent proposes".
 *Status:* built (`propose_edit`, `mcpEditsNeedApproval`, and `accepted_with_changes` + `final_text` from the
 proposal tab's Edit; Claude Code's `openDiff` gets FILE_SAVED with the edited text and waits up to 30 minutes).
-Not built: MCP Tasks for `propose_edit` waits past 4 minutes (the HTTP relay's limit).
+MCP Tasks followed: a client that takes tasks (2025-11-25's `params.task`, or the 2026-07-28 extension) gets
+`propose_edit`, and `edit_buffer` under approval, as a task at once; the proposal then waits up to 30 minutes, and
+`tasks/cancel` closes its tab (`McpTasks`).
 
 **6. Review comment model (M)**
 `ReviewComment`: file, side (old/new), line range, anchor (the line texts plus a digest, so a comment

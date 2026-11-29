@@ -506,6 +506,19 @@ final class McpTools {
 
     // --- tools/call -------------------------------------------------------------------------------
 
+    /**
+     * Whether {@code tools/call} with {@code params} may wait for the user: {@code propose_edit} always, and
+     * {@code edit_buffer} while every agent edit needs approval. A modern client that takes tasks gets one for these.
+     */
+    boolean waitsForUser(@Nullable JsonNode params) {
+        String name = params == null ? "" : params.path("name").asText("");
+        return switch (name) {
+            case "propose_edit" -> true;
+            case "edit_buffer" -> bridge.editsNeedApproval();
+            default -> false;
+        };
+    }
+
     /** Dispatches {@code tools/call} params {@code {name, arguments}} → an MCP tool result node. */
     ObjectNode callTool(@Nullable JsonNode params) {
         if (params == null || !params.hasNonNull("name")) {
@@ -752,6 +765,7 @@ final class McpTools {
             case "rejected" ->
                 errorResult("The user rejected the edit" + (o.reason().isEmpty() ? "." : ": " + o.reason()));
             case "timeout" -> errorResult("The user did not answer the proposed edit in time; nothing was changed.");
+            case "closed" -> errorResult("The proposed edit was cancelled; nothing was changed.");
             default -> errorResult(o.reason());
         };
     }

@@ -62,6 +62,9 @@ public final class McpServer {
      *  restarting the server (keeping the same port/token/endpoint file, so a connected agent stays connected). */
     private volatile McpTools tools;
 
+    /** The tool calls running as MCP tasks (a proposal waiting for the user). */
+    private final McpTasks tasks = new McpTasks(mapper, System::currentTimeMillis);
+
     /** The event streams agents hold open, and the watch behind them. */
     private final McpNotifier notifier;
 
@@ -140,6 +143,7 @@ public final class McpServer {
 
     /** Stops the server + its thread pool and removes the endpoint file (idempotent). */
     public synchronized void stop() {
+        tasks.close(); // a proposal still waiting closes its tab
         notifier.closeAll(); // each stream says goodbye (a modern one with its final response) before the socket goes
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
         while (notifier.streamCount() > 0 && System.nanoTime() < deadline) {
@@ -317,6 +321,14 @@ public final class McpServer {
     private ObjectNode dispatch(JsonNode id, String method, @Nullable JsonNode params, boolean modern) {
         McpTools t = tools;
         try {
+            if (method.equals("tools/call")) {
+                ObjectNode asTask = taskCall(id, params, modern, t);
+                if (asTask != null) {
+                    return asTask;
+                }
+            } else if (method.startsWith("tasks/")) {
+                return taskMethod(id, method, params, modern);
+            }
             ObjectNode result = switch (method) {
                 case "initialize" -> t.initializeResult(text(params, "protocolVersion"));
                 case "server/discover" -> t.discoverResult();
@@ -360,6 +372,96 @@ public final class McpServer {
         } catch (RuntimeException e) {
             return JsonRpc.error(mapper, id, JsonRpc.INTERNAL_ERROR, String.valueOf(e.getMessage()));
         }
+    }
+
+    /**
+     * {@code tools/call} as a task, or null to run it as a plain call. Legacy: when the client asks
+     * ({@code params.task}) for a tool that may run as one. Modern: when the client declared the tasks extension and
+     * the call waits for the user ({@link McpTools#waitsForUser}).
+     */
+    private @Nullable ObjectNode taskCall(JsonNode id, @Nullable JsonNode params, boolean modern, McpTools t) {
+        if (modern) {
+            if (!McpTasks.declared(params) || !t.waitsForUser(params)) {
+                return null;
+            }
+            McpTasks.Task task = tasks.start(() -> t.callTool(params), null);
+            ObjectNode r = McpProtocol.modernResult(mapper, "tools/call", tasks.modernCreated(task));
+            r.put("resultType", "task");
+            return JsonRpc.success(mapper, id, r);
+        }
+        JsonNode ask = params == null ? null : params.get("task");
+        if (params == null || ask == null || !ask.isObject()) {
+            return null;
+        }
+        String name = params.path("name").asText("");
+        if (!McpTasks.TOOLS.contains(name)) {
+            return JsonRpc.error(mapper, id, JsonRpc.METHOD_NOT_FOUND, "Tool " + name + " does not run as a task.");
+        }
+        Long ttl = ask.hasNonNull("ttl") && ask.get("ttl").canConvertToLong()
+                ? ask.get("ttl").asLong()
+                : null;
+        return JsonRpc.success(mapper, id, tasks.legacyCreated(tasks.start(() -> t.callTool(params), ttl)));
+    }
+
+    /**
+     * The task methods. Legacy: {@code tasks/get}, {@code tasks/result} (waits until the task ends),
+     * {@code tasks/list}, {@code tasks/cancel}. Modern, from a client that declared the extension: {@code tasks/get}
+     * (the outcome inlined once done), {@code tasks/update} and {@code tasks/cancel} (acknowledged).
+     */
+    private ObjectNode taskMethod(JsonNode id, String method, @Nullable JsonNode params, boolean modern) {
+        if (modern && !McpTasks.declared(params)) {
+            ObjectNode err =
+                    JsonRpc.error(mapper, id, McpTasks.MISSING_CLIENT_CAPABILITY, "Missing required client capability");
+            ((ObjectNode) err.get("error"))
+                    .putObject("data")
+                    .putObject("requiredCapabilities")
+                    .putObject("extensions")
+                    .putObject(McpTasks.EXTENSION);
+            return err;
+        }
+        Set<String> known = modern
+                ? Set.of("tasks/get", "tasks/update", "tasks/cancel")
+                : Set.of("tasks/get", "tasks/result", "tasks/list", "tasks/cancel");
+        if (!known.contains(method)) {
+            return JsonRpc.error(mapper, id, JsonRpc.METHOD_NOT_FOUND, "Method not found: " + method);
+        }
+        if (method.equals("tasks/list")) {
+            ObjectNode r = mapper.createObjectNode();
+            var list = r.putArray("tasks");
+            tasks.list().forEach(task -> list.add(tasks.legacyJson(task)));
+            return JsonRpc.success(mapper, id, r);
+        }
+        String taskId = text(params, "taskId");
+        McpTasks.Task task = tasks.get(taskId);
+        if (task == null) {
+            return JsonRpc.error(mapper, id, JsonRpc.INVALID_PARAMS, "No such task: " + taskId);
+        }
+        ObjectNode result;
+        switch (method) {
+            case "tasks/get" -> result = modern ? tasks.modernJson(task) : tasks.legacyJson(task);
+            case "tasks/update" -> result = mapper.createObjectNode(); // nothing is ever asked of the client
+            case "tasks/cancel" -> {
+                boolean cancelled = tasks.cancel(task);
+                if (!modern && !cancelled) {
+                    return JsonRpc.error(mapper, id, JsonRpc.INVALID_PARAMS, "The task has already ended.");
+                }
+                result = modern ? mapper.createObjectNode() : tasks.legacyJson(task);
+            }
+            default -> { // tasks/result
+                try {
+                    tasks.await(task);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return JsonRpc.error(mapper, id, JsonRpc.INTERNAL_ERROR, "The server is stopping.");
+                }
+                ObjectNode r = tasks.legacyResult(task);
+                if (r == null) {
+                    return JsonRpc.error(mapper, id, JsonRpc.INTERNAL_ERROR, tasks.failure(task));
+                }
+                result = r;
+            }
+        }
+        return JsonRpc.success(mapper, id, modern ? McpProtocol.modernResult(mapper, method, result) : result);
     }
 
     private static @Nullable String text(@Nullable JsonNode params, String field) {
