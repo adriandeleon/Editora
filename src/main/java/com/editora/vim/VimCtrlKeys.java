@@ -39,7 +39,7 @@ public final class VimCtrlKeys {
      * without thinking (scrolling, redo, jumps, increment, block visual, and insert mode's word and line deletes),
      * and leave Editora the chords its keymaps rely on: the palette ({@code C-p}), copy ({@code C-c}), go to line and
      * Emacs's cancel ({@code C-g}), next match ({@code C-n}), replace ({@code C-h}), and window commands
-     * ({@code C-w}, which Vim mode does not have yet).
+     * ({@code C-w}: give it to Vim for its window commands).
      */
     public static final List<Chord> CHORDS = List.of(
             new Chord(Group.NORMAL, "C-r", true),
@@ -61,6 +61,7 @@ public final class VimCtrlKeys {
             new Chord(Group.NORMAL, "C-p", false),
             new Chord(Group.NORMAL, "C-h", false),
             new Chord(Group.NORMAL, "C-j", false),
+            new Chord(Group.NORMAL, "C-w", false),
             new Chord(Group.INSERT, "C-o", true),
             new Chord(Group.INSERT, "C-r", true),
             new Chord(Group.INSERT, "C-w", true),

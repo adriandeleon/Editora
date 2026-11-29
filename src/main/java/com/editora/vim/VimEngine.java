@@ -106,7 +106,8 @@ public final class VimEngine {
     }
 
     static final class BufferState {
-        final Map<Character, int[]> marks = new HashMap<>(); // {line, col}
+        /** Marks as {line, col}, as Vim keeps them; {@link #edited} moves them when lines come and go. */
+        final Map<Character, int[]> marks = new HashMap<>();
 
         @Nullable
         VimMode lastVisualMode;
@@ -129,7 +130,12 @@ public final class VimEngine {
 
     /** The keys of the half-typed command ({@code "2d"}), as Vim's {@code showcmd} shows them. */
     public String pendingKeys() {
-        return VimKeys.render(pending);
+        if (mapPending.isEmpty()) {
+            return VimKeys.render(pending);
+        }
+        List<String> all = new ArrayList<>(pending);
+        all.addAll(mapPending);
+        return VimKeys.render(all);
     }
 
     /** The command line being typed ({@code ":%s/a/b"} or {@code "/foo"}), or empty. */
@@ -177,6 +183,8 @@ public final class VimEngine {
     public void attach(Object key) {
         state = buffers.computeIfAbsent(key, k -> new BufferState());
         pending.clear();
+        mapPending.clear();
+        insertMapPending.clear();
         insertAwaitingRegister = false;
         oneShotNormal = false;
         closeChange();
@@ -202,13 +210,309 @@ public final class VimEngine {
         if (recordingRegister != 0 && !replaying) {
             macroKeys.add(key);
         }
-        boolean used = switch (mode) {
+        boolean used = mapped(host, key);
+        host.stateChanged();
+        return used;
+    }
+
+    /** The key, after the mode's mappings had their say. */
+    private boolean dispatch(VimHost host, String key) {
+        return switch (mode) {
             case INSERT, REPLACE -> insertKey(host, key);
             case COMMAND_LINE -> commandLineKey(host, key);
             default -> normalKey(host, key);
         };
+    }
+
+    // --- mappings ------------------------------------------------------------------------------------------------
+
+    private VimMappings mappings = new VimMappings();
+    /** Keys typed that may yet be (the start of) a mapping's left-hand side. */
+    private final List<String> mapPending = new ArrayList<>();
+    /** Above 0 while a {@code noremap} right-hand side is being fed: its keys are not mapped again. */
+    private int mappingsOff;
+    /** How deep recursive mappings have gone; a mapping that maps to itself stops at {@link #MAX_MAP_DEPTH}. */
+    private int mapDepth;
+
+    static final int MAX_MAP_DEPTH = 100;
+    /** Bumped for each key a timeout waits after, so only the latest wait fires. */
+    private long mapWait;
+    /** Characters typed in insert mode that may yet be an insert-mode mapping ({@code jk}). */
+    private final List<String> insertMapPending = new ArrayList<>();
+
+    /** The mappings this engine applies (shared by every window). */
+    public void setMappings(VimMappings mappings) {
+        this.mappings = mappings;
+        mapPending.clear();
+    }
+
+    public VimMappings mappings() {
+        return mappings;
+    }
+
+    /** The mode whose mappings apply to the next key, or null when none do (insert, command line, a character). */
+    private VimMappings.@Nullable MapMode mapMode() {
+        if (mode == VimMode.INSERT || mode == VimMode.REPLACE || mode == VimMode.COMMAND_LINE) {
+            return null;
+        }
+        if (awaitingCharacter()) {
+            return null; // f, t, r, m, q, @, " read the next key as it is
+        }
+        if (operatorPending()) {
+            return VimMappings.MapMode.OPERATOR;
+        }
+        if (!atCommandStart()) {
+            return null; // the second key of g, z, [ … is read as it is, as in Vim
+        }
+        return mode.visual() ? VimMappings.MapMode.VISUAL : VimMappings.MapMode.NORMAL;
+    }
+
+    /** Whether no command has begun: nothing typed, or only a count and a register name. */
+    private boolean atCommandStart() {
+        int i = 0;
+        boolean started = false;
+        while (i < pending.size()) {
+            String k = pending.get(i);
+            if (k.equals("\"") && i + 1 < pending.size()) {
+                i += 2;
+            } else if (k.length() == 1 && Character.isDigit(k.charAt(0)) && (started || k.charAt(0) != '0')) {
+                started = true;
+                i++;
+            } else {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean awaitingCharacter() {
+        if (pending.isEmpty()) {
+            return false;
+        }
+        String last = pending.getLast();
+        if (last.equals("\"")
+                && (pending.size() == 1 || !pending.get(pending.size() - 2).equals("\""))) {
+            return true;
+        }
+        if (CHAR_MOTIONS.contains(last) || last.equals("r")) {
+            return true;
+        }
+        return !mode.visual() && (last.equals("m") || last.equals("@") || (last.equals("q") && recordingRegister == 0));
+    }
+
+    /** Whether an operator waits for its motion ({@code d}, {@code 2gU}, {@code "ay}). */
+    private boolean operatorPending() {
+        if (pending.isEmpty()) {
+            return false;
+        }
+        StringBuilder rest = new StringBuilder();
+        int i = 0;
+        if (pending.getFirst().equals("\"")) {
+            i = 2;
+        }
+        for (; i < pending.size(); i++) {
+            String k = pending.get(i);
+            if (rest.isEmpty() && k.length() == 1 && Character.isDigit(k.charAt(0))) {
+                continue;
+            }
+            rest.append(k);
+        }
+        for (String op : OPERATORS) {
+            if (rest.toString().startsWith(op)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean mapped(VimHost host, String key) {
+        VimMappings.MapMode mm = mapMode();
+        if (mm == null || mappingsOff > 0 || !mappings.any(mm)) {
+            if (mapPending.isEmpty()) {
+                return dispatch(host, key);
+            }
+            if (mm == null || mappingsOff > 0) {
+                mapPending.add(key);
+                flushMapPending(host, false);
+                return true;
+            }
+        }
+        mapPending.add(key);
+        switch (mappings.match(mm, mapPending)) {
+            case EXACT -> {
+                VimMappings.Mapping m = mappings.get(mm, mapPending);
+                mapPending.clear();
+                if (m != null) {
+                    expand(host, m);
+                }
+            }
+            case AMBIGUOUS, PREFIX -> {
+                long wait = ++mapWait;
+                host.later(options.timeoutLen, () -> mapTimeout(host, wait));
+            }
+            case NONE -> flushMapPending(host, false);
+        }
+        return true;
+    }
+
+    /** The wait for a longer mapping ran out: the keys typed are the shorter mapping, or no mapping at all. */
+    public void mapTimeout(VimHost host, long wait) {
+        if (wait != mapWait || mapPending.isEmpty()) {
+            return;
+        }
+        flushMapPending(host, true);
         host.stateChanged();
-        return used;
+    }
+
+    /**
+     * The keys waiting for a mapping did not become a longer one. The longest start of them that is a mapping runs;
+     * keys before any mapping are taken as they are, and what is left is looked at again.
+     */
+    private void flushMapPending(VimHost host, boolean timedOut) {
+        List<String> keys = new ArrayList<>(mapPending);
+        mapPending.clear();
+        VimMappings.MapMode mm = mapMode();
+        for (int len = keys.size() - (timedOut ? 0 : 1); len > 0 && mm != null && mappingsOff == 0; len--) {
+            VimMappings.Mapping m = mappings.get(mm, keys.subList(0, len));
+            if (m != null) {
+                expand(host, m);
+                for (String k : keys.subList(len, keys.size())) {
+                    mapped(host, k);
+                }
+                return;
+            }
+        }
+        dispatch(host, keys.getFirst());
+        for (String k : keys.subList(1, keys.size())) {
+            mapped(host, k);
+        }
+    }
+
+    /** Runs a mapping's right-hand side: an Editora command, an ex command, or keys (mapped again unless noremap). */
+    private void expand(VimHost host, VimMappings.Mapping m) {
+        String action = m.action();
+        if (action != null) {
+            if (String.join("", m.rhs()).startsWith("<Action>")) {
+                if (!host.run(action)) {
+                    host.message("error.noSuchCommand", true, action);
+                }
+            } else {
+                ExCommands.execute(this, host, action);
+            }
+            return;
+        }
+        if (mapDepth >= MAX_MAP_DEPTH) {
+            host.message("error.recursiveMapping", true);
+            return;
+        }
+        mapDepth++;
+        if (m.noremap()) {
+            mappingsOff++;
+        }
+        try {
+            for (String k : m.rhs()) {
+                mapped(host, k);
+            }
+        } finally {
+            mapDepth--;
+            if (m.noremap()) {
+                mappingsOff--;
+            }
+        }
+    }
+
+    /**
+     * A character about to be typed in insert mode, before the editor types it: true when it completes an
+     * insert-mode mapping ({@code inoremap jk <Esc>}), which then runs, the characters of it already typed taken back
+     * out. Otherwise the editor types it, as without mappings.
+     */
+    public boolean insertTyped(VimHost host, String ch) {
+        if (!mappings.any(VimMappings.MapMode.INSERT) || mode != VimMode.INSERT) {
+            typed(ch);
+            return false;
+        }
+        insertMapPending.add(ch);
+        VimMappings.Match match = mappings.match(VimMappings.MapMode.INSERT, insertMapPending);
+        while (match == VimMappings.Match.NONE && !insertMapPending.isEmpty()) {
+            insertMapPending.removeFirst(); // "jj" with jk mapped: the second j may start it again
+            match = insertMapPending.isEmpty()
+                    ? VimMappings.Match.NONE
+                    : mappings.match(VimMappings.MapMode.INSERT, insertMapPending);
+        }
+        if (match != VimMappings.Match.EXACT) {
+            typed(ch);
+            return false;
+        }
+        VimMappings.Mapping m = mappings.get(VimMappings.MapMode.INSERT, insertMapPending);
+        List<String> before = insertMapPending.subList(0, insertMapPending.size() - 1);
+        String typedBefore = String.join("", before);
+        VimBuffer b = host.buffer();
+        int caret = host.caret();
+        int start = caret - typedBefore.length();
+        if (m == null || start < 0 || !b.text(start, caret).equals(typedBefore)) {
+            insertMapPending.clear(); // the text moved under us (a click, an assist): leave it typed
+            typed(ch);
+            return false;
+        }
+        b.replace(start, caret, "");
+        host.setCaret(start);
+        for (int i = 0; i < before.size(); i++) {
+            dropLastTyped();
+        }
+        insertMapPending.clear();
+        expand(host, m);
+        host.stateChanged();
+        return true;
+    }
+
+    private void dropLastTyped() {
+        if (!insertKeys.isEmpty()) {
+            insertKeys.removeLast();
+        }
+        List<String> change = changeKeys;
+        if (change != null && !change.isEmpty()) {
+            change.removeLast();
+        }
+    }
+
+    /** Collects the errors of a vimrc line instead of showing them, while non-null. */
+    private @Nullable List<String> quiet;
+
+    /** Tells the user something (see {@link VimHost#message}), unless a vimrc is being read: then errors are kept. */
+    void say(VimHost host, String key, boolean error, Object... args) {
+        List<String> q = quiet;
+        if (q != null) {
+            if (error) {
+                q.add(key);
+            }
+            return;
+        }
+        host.message(key, error, args);
+    }
+
+    /** Runs {@code action} with messages held back; the first error it met, or null. */
+    @Nullable
+    String quietly(VimHost host, Runnable action) {
+        List<String> was = quiet;
+        List<String> mine = new ArrayList<>();
+        quiet = mine;
+        try {
+            action.run();
+        } finally {
+            quiet = was;
+        }
+        return mine.isEmpty() ? null : mine.getFirst();
+    }
+
+    /** The keys waiting for a mapping, for a which-key hint; empty when none are. */
+    public List<String> mapPendingKeys() {
+        return List.copyOf(mapPending);
+    }
+
+    /** The mappings that could still follow the waiting keys. */
+    public List<VimMappings.Mapping> mapContinuations() {
+        VimMappings.MapMode mm = mapMode();
+        return mm == null || mapPending.isEmpty() ? List.of() : mappings.continuations(mm, mapPending);
     }
 
     /**
@@ -231,6 +535,9 @@ public final class VimEngine {
 
     /** A non-printable key the editor handled in insert mode ({@code <BS>}, {@code <CR>}, {@code <Tab>}, …). */
     public void typedKey(String key) {
+        if (!VimKeys.printable(key)) {
+            insertMapPending.clear(); // Backspace, Enter, an arrow: a mapping's keys are typed together or not at all
+        }
         if (insertKeys.size() < MAX_INSERT_KEYS) {
             insertKeys.add(key);
             List<String> change = changeKeys;
@@ -398,7 +705,31 @@ public final class VimEngine {
             VimKeys.ctrl('g'),
             "gh",
             "gr",
-            "gR");
+            "gR",
+            "ds",
+            "cs",
+            "<C-w>s",
+            "<C-w>S",
+            "<C-w><C-s>",
+            "<C-w>v",
+            "<C-w><C-v>",
+            "<C-w>w",
+            "<C-w><C-w>",
+            "<C-w>W",
+            "<C-w>p",
+            "<C-w>h",
+            "<C-w>j",
+            "<C-w>k",
+            "<C-w>l",
+            "<C-w><C-h>",
+            "<C-w><C-j>",
+            "<C-w><C-k>",
+            "<C-w><C-l>",
+            "<C-w>q",
+            "<C-w>c",
+            "<C-w>o",
+            "<C-w><C-o>",
+            "<C-w>n");
 
     private static final Set<String> CHAR_ACTIONS = Set.of("r", "m", "@", "q");
 
@@ -517,8 +848,129 @@ public final class VimEngine {
         return true;
     }
 
-    /** Parses the keys typed so far: a {@link Command}, {@link #NEED_MORE} or {@link #INVALID}. */
+    /** What a surround command read after its motion or target: the keys naming the surrounding ({@code ")"}). */
+    private List<String> surroundSpec = List.of();
+    /** What {@code ds} / {@code cs} take away: the target key. */
+    private String surroundTarget = "";
+
+    /** The index after a register name and a count at the front of {@code keys}. */
+    private static int commandStart(List<String> keys) {
+        int i = 0;
+        for (int part = 0; part < 2; part++) {
+            boolean started = false;
+            while (i < keys.size() && digit(keys.get(i), started)) {
+                started = true;
+                i++;
+            }
+            if (part == 0 && i + 1 < keys.size() && keys.get(i).equals("\"")) {
+                i += 2;
+            }
+        }
+        return i;
+    }
+
+    /** Whether the keys name a whole surrounding: one key, or a tag ({@code <em>}, {@code tem>}) up to its {@code >}. */
+    private static boolean surroundComplete(List<String> spec) {
+        if (spec.isEmpty()) {
+            return false;
+        }
+        String first = spec.getFirst();
+        if (first.equals("<") || first.equals("t")) {
+            return spec.size() >= 2 && spec.getLast().equals(">");
+        }
+        return true;
+    }
+
+    /** NEED_MORE while a surrounding is still being typed (a tag before its {@code >}), else INVALID. */
+    private static Object surroundIncomplete(List<String> spec) {
+        return spec.isEmpty() || spec.getFirst().equals("<") || spec.getFirst().equals("t") ? NEED_MORE : INVALID;
+    }
+
+    /**
+     * vim-surround's commands, ahead of the grammar: {@code ys{motion}{c}}, {@code yss{c}}, {@code ds{c}},
+     * {@code cs{old}{new}}, and {@code S{c}} in visual mode. Everything else is {@link #parseCore}.
+     */
     private Object parse(List<String> keys, boolean visual) {
+        int start = commandStart(keys);
+        if (!options.surround || start + 1 > keys.size()) {
+            return parseCore(keys, visual);
+        }
+        String k0 = keys.get(start);
+        if (visual) {
+            if (!k0.equals("S")) {
+                return parseCore(keys, true);
+            }
+            List<String> spec = keys.subList(start + 1, keys.size());
+            if (!surroundComplete(spec)) {
+                return surroundIncomplete(spec);
+            }
+            surroundSpec = List.copyOf(spec);
+            return surroundCommand(keys, start, "vS");
+        }
+        if (start + 2 > keys.size()) {
+            return parseCore(keys, false);
+        }
+        String k1 = keys.get(start + 1);
+        if ((k0.equals("d") || k0.equals("c")) && k1.equals("s")) {
+            List<String> rest = keys.subList(start + 2, keys.size());
+            if (rest.isEmpty()) {
+                return NEED_MORE;
+            }
+            surroundTarget = rest.getFirst();
+            if (k0.equals("d")) {
+                return rest.size() == 1 ? surroundCommand(keys, start, "ds") : INVALID;
+            }
+            List<String> spec = rest.subList(1, rest.size());
+            if (!surroundComplete(spec)) {
+                return surroundIncomplete(spec);
+            }
+            surroundSpec = List.copyOf(spec);
+            return surroundCommand(keys, start, "cs");
+        }
+        if (k0.equals("y") && k1.equals("s")) {
+            // ys + a motion is y + that motion with the surrounding after it; yss is yy.
+            for (int k = start + 3; k <= keys.size(); k++) {
+                List<String> alt = new ArrayList<>(keys.subList(0, start));
+                alt.add("y");
+                List<String> motion = new ArrayList<>(keys.subList(start + 2, k));
+                if (motion.getFirst().equals("s")) {
+                    motion.set(0, "y");
+                }
+                alt.addAll(motion);
+                Object r = parseCore(alt, false);
+                if (r == INVALID) {
+                    return INVALID;
+                }
+                if (r instanceof Command c) {
+                    List<String> spec = keys.subList(k, keys.size());
+                    if (!surroundComplete(spec)) {
+                        return surroundIncomplete(spec);
+                    }
+                    surroundSpec = List.copyOf(spec);
+                    return new Command(c.register(), c.count(), c.hasCount(), "ys", c.name(), c.charArg(), c.kind());
+                }
+            }
+            return NEED_MORE;
+        }
+        return parseCore(keys, false);
+    }
+
+    private Command surroundCommand(List<String> keys, int start, String name) {
+        char register = '"';
+        int count = 0;
+        for (int i = 0; i < start; i++) {
+            String k = keys.get(i);
+            if (k.equals("\"") && i + 1 < start) {
+                register = keys.get(++i).charAt(0);
+            } else if (k.length() == 1 && Character.isDigit(k.charAt(0))) {
+                count = Math.min(count * 10 + (k.charAt(0) - '0'), MAX_COUNT);
+            }
+        }
+        return new Command(register, count, count > 0, null, name, -1, Command.Kind.ACTION);
+    }
+
+    /** Parses the keys typed so far: a {@link Command}, {@link #NEED_MORE} or {@link #INVALID}. */
+    private Object parseCore(List<String> keys, boolean visual) {
         int i = 0;
         char register = '"';
         int count = 0;
@@ -965,14 +1417,87 @@ public final class VimEngine {
                 int line = b.lineOf(off);
                 yield new int[] {line, off - b.lineStart(line)};
             }
-            default -> state.marks.get(mark == '\'' ? '`' : mark);
+            default -> {
+                int[] at = state.marks.get(mark == '\'' ? '`' : mark);
+                if (at == null || at[0] >= b.lineCount()) {
+                    yield null;
+                }
+                yield at.clone();
+            }
         };
     }
 
     private void setMark(VimHost host, char mark, int offset) {
         VimBuffer b = host.buffer();
-        int line = b.lineOf(Math.min(offset, b.length()));
-        state.marks.put(mark, new int[] {line, offset - b.lineStart(line)});
+        int off = Math.clamp(offset, 0, b.length());
+        int line = b.lineOf(off);
+        state.marks.put(mark, new int[] {line, off - b.lineStart(line)});
+    }
+
+    /** Whether anything needs to hear about edits ({@link #edited}): a mark, or a visual selection to reselect. */
+    public boolean watchesEdits() {
+        return !state.marks.isEmpty() || state.lastVisualMode != null;
+    }
+
+    /**
+     * The document changed: {@code removed} characters at {@code position} became {@code inserted} others. Marks after
+     * the change move with their text; a mark in removed text moves to where it was. FX thread, on every edit: a few
+     * map entries.
+     */
+    public void edited(int position, int line, int col, String removed, String inserted) {
+        if (!watchesEdits()) {
+            return;
+        }
+        int delta = inserted.length() - removed.length();
+        state.lastVisualAnchor = shifted(state.lastVisualAnchor, position, removed.length(), delta);
+        state.lastVisualCaret = shifted(state.lastVisualCaret, position, removed.length(), delta);
+        int removedLines = lineBreaks(removed);
+        int insertedLines = lineBreaks(inserted);
+        if (removedLines == 0 && insertedLines == 0) {
+            return; // within a line: Vim's marks keep their column
+        }
+        int endCol = removedLines == 0 ? col + removed.length() : removed.length() - removed.lastIndexOf('\n') - 1;
+        int lastLen = insertedLines == 0 ? col + inserted.length() : inserted.length() - inserted.lastIndexOf('\n') - 1;
+        state.marks.entrySet().removeIf(e -> {
+            int[] m = e.getValue();
+            int endLine = line + removedLines;
+            if (m[0] < line || (m[0] == line && m[1] < col)) {
+                return false; // before the change
+            }
+            if (m[0] > endLine) {
+                m[0] += insertedLines - removedLines; // after it: lines came or went above
+                return false;
+            }
+            if (m[0] == endLine && m[1] >= endCol) {
+                m[1] = lastLen + (m[1] - endCol); // on the change's last line, after it: the line was split or joined
+                m[0] = line + insertedLines;
+                return false;
+            }
+            // In removed text: gone with whole lines (dd), else where the text was.
+            if (col == 0 && endCol == 0 && removedLines > 0 && m[0] < endLine) {
+                return true;
+            }
+            m[0] = line;
+            m[1] = col;
+            return false;
+        });
+    }
+
+    private static int lineBreaks(String text) {
+        int n = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '\n') {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static int shifted(int at, int position, int removed, int delta) {
+        if (at >= position + removed) {
+            return at + delta;
+        }
+        return at > position ? position : at;
     }
 
     /** Moves the caret to a motion's target, as normal mode does. */
@@ -1409,6 +1934,7 @@ public final class VimEngine {
         VimBuffer b = host.buffer();
         int tw = host.tabWidth();
         switch (op) {
+            case "ys" -> surround(host, r, surroundSpec, false);
             case "y" -> {
                 String text = textOf(b, r, tw);
                 registers.yank(reg, text, r.kind());
@@ -1612,6 +2138,25 @@ public final class VimEngine {
         String text = b.line(line);
         int col = caret - b.lineStart(line);
         String n = cmd.name();
+        if (n.startsWith("<C-w>")) {
+            String what = n.substring("<C-w>".length());
+            if (what.startsWith("<C-") && what.length() == 5) {
+                what = what.substring(3, 4); // <C-w><C-v> is <C-w>v
+            }
+            if (!host.window(what)) {
+                host.message("error.notSupported", true, n);
+            }
+            return;
+        }
+        if (n.equals("ds") || n.equals("cs")) {
+            if (editGuard(host)) {
+                startChange(keys, cmd);
+                List<String> spec = n.equals("cs") ? surroundSpec : null;
+                String target = surroundTarget;
+                withChange(host, () -> changeSurround(host, target, spec));
+            }
+            return;
+        }
         switch (n) {
             case "x", "<Del>" -> {
                 if (text.isEmpty()) {
@@ -1718,11 +2263,11 @@ public final class VimEngine {
                     case "A" -> b.lineEnd(line);
                     case "gi" -> {
                         int[] pos = state.marks.get('^');
-                        if (pos == null) {
+                        if (pos == null || pos[0] >= b.lineCount()) {
                             yield caret;
                         }
-                        int l = Math.min(pos[0], b.lineCount() - 1);
-                        yield b.lineStart(l) + Math.min(pos[1], b.line(l).length());
+                        yield b.lineStart(pos[0])
+                                + Math.min(pos[1], b.line(pos[0]).length());
                     }
                     default -> caret;
                 };
@@ -1909,6 +2454,172 @@ public final class VimEngine {
         if (close != null) {
             close.run();
         }
+    }
+
+    // --- surround (vim-surround) ----------------------------------------------------------------------------------
+
+    /**
+     * The opening and closing text a surrounding key stands for: {@code (}, {@code [} and {@code {} pad with a
+     * space, {@code ) b ] r } B > a} do not, a tag ({@code <em>} or {@code tem>}) closes with its name, and any other
+     * punctuation surrounds with itself. Null for a key that names no surrounding.
+     */
+    static String @Nullable [] surroundPair(List<String> spec) {
+        String c = spec.getFirst();
+        if (c.equals("<") || c.equals("t")) {
+            String tag = String.join("", spec.subList(1, spec.size() - 1)).strip();
+            if (tag.isEmpty()) {
+                return null;
+            }
+            String name = tag.split("\\s+")[0];
+            return new String[] {"<" + tag + ">", "</" + name + ">"};
+        }
+        return switch (c) {
+            case "(" -> new String[] {"( ", " )"};
+            case ")", "b" -> new String[] {"(", ")"};
+            case "[" -> new String[] {"[ ", " ]"};
+            case "]", "r" -> new String[] {"[", "]"};
+            case "{" -> new String[] {"{ ", " }"};
+            case "}", "B" -> new String[] {"{", "}"};
+            case ">", "a" -> new String[] {"<", ">"};
+            default ->
+                c.length() == 1 && !Character.isLetterOrDigit(c.charAt(0)) && !c.isBlank() ? new String[] {c, c} : null;
+        };
+    }
+
+    /** {@code ys} and visual {@code S}: puts the surrounding around a range (around lines of their own for V). */
+    private void surround(VimHost host, VimRange r, List<String> spec, boolean ownLines) {
+        String[] pair = surroundPair(spec);
+        if (pair == null) {
+            host.message("error.badArgument", true, VimKeys.render(spec));
+            return;
+        }
+        VimBuffer b = host.buffer();
+        switch (r.kind()) {
+            case CHAR -> {
+                String inner = b.text(r.start(), r.end());
+                b.replace(r.start(), r.end(), pair[0] + inner + pair[1]);
+                host.setCaret(clampNormal(b, r.start()));
+            }
+            case LINE -> {
+                int first = r.firstLine();
+                int last = r.lastLine();
+                if (ownLines) {
+                    String indent = VimEdits.indentOf(b.line(first));
+                    int start = b.lineStart(first);
+                    int end = b.lineEnd(last);
+                    String body = b.text(start, end);
+                    b.replace(start, end, indent + pair[0].strip() + "\n" + body + "\n" + indent + pair[1].strip());
+                    host.setCaret(clampNormal(b, start + indent.length()));
+                } else {
+                    int start = Motions.firstNonBlank(b, first);
+                    int end = b.lineEnd(last);
+                    while (end > start && (b.charAt(end - 1) == ' ' || b.charAt(end - 1) == '\t')) {
+                        end--;
+                    }
+                    String inner = b.text(start, end);
+                    b.replace(start, end, pair[0] + inner + pair[1]);
+                    host.setCaret(clampNormal(b, start));
+                }
+            }
+            case BLOCK -> {
+                int tw = host.tabWidth();
+                for (int l = r.lastLine(); l >= r.firstLine(); l--) {
+                    int[] cols = blockCols(b, r, l, tw);
+                    int start = b.lineStart(l);
+                    String inner = b.line(l).substring(cols[0], cols[1]);
+                    b.replace(start + cols[0], start + cols[1], pair[0] + inner + pair[1]);
+                }
+                host.setCaret(clampNormal(b, b.lineStart(r.firstLine()) + blockCols(b, r, r.firstLine(), tw)[0]));
+            }
+        }
+    }
+
+    /**
+     * {@code ds} ({@code spec} null) and {@code cs}: finds the surrounding {@code target} names around the caret and
+     * takes it away or puts {@code spec}'s in its place. An opening bracket as the target also takes the blanks just
+     * inside it ({@code ds(} on {@code ( a )} leaves {@code a}).
+     */
+    private void changeSurround(VimHost host, String target, @Nullable List<String> spec) {
+        VimBuffer b = host.buffer();
+        int caret = host.caret();
+        String[] pair = spec == null ? new String[] {"", ""} : surroundPair(spec);
+        if (pair == null) {
+            host.message("error.badArgument", true, spec == null ? "" : VimKeys.render(spec));
+            return;
+        }
+        int outerStart;
+        int outerEnd;
+        int innerStart;
+        int innerEnd;
+        boolean trim = false;
+        switch (target) {
+            case "(", ")", "b", "[", "]", "r", "{", "}", "B", "<", ">", "a" -> {
+                char open = switch (target) {
+                    case "(", ")", "b" -> '(';
+                    case "[", "]", "r" -> '[';
+                    case "{", "}", "B" -> '{';
+                    default -> '<';
+                };
+                char close = open == '(' ? ')' : open == '[' ? ']' : open == '{' ? '}' : '>';
+                VimRange around = TextObjects.block(b, caret, 1, open, close, true);
+                if (around == null) {
+                    return;
+                }
+                outerStart = around.start();
+                outerEnd = around.end();
+                innerStart = outerStart + 1;
+                innerEnd = outerEnd - 1;
+                trim = target.equals("(") || target.equals("[") || target.equals("{");
+            }
+            case "t" -> {
+                VimRange around = TextObjects.tag(b, caret, 1, true);
+                VimRange inside = TextObjects.tag(b, caret, 1, false);
+                if (around == null || inside == null) {
+                    return;
+                }
+                outerStart = around.start();
+                outerEnd = around.end();
+                innerStart = inside.start();
+                innerEnd = inside.end();
+            }
+            default -> {
+                if (target.length() != 1 || Character.isLetterOrDigit(target.charAt(0))) {
+                    return;
+                }
+                char q = target.charAt(0);
+                VimRange inside =
+                        "\"'`".indexOf(q) >= 0 ? TextObjects.quote(b, caret, q, false) : sameCharPair(b, caret, q);
+                if (inside == null) {
+                    return;
+                }
+                innerStart = inside.start();
+                innerEnd = inside.end();
+                outerStart = innerStart - 1;
+                outerEnd = innerEnd + 1;
+            }
+        }
+        String inner = b.text(innerStart, innerEnd);
+        if (trim) {
+            inner = inner.strip();
+        }
+        b.replace(outerStart, outerEnd, pair[0] + inner + pair[1]);
+        host.setCaret(clampNormal(b, outerStart));
+    }
+
+    /** The text between the nearest {@code q} at or before the caret and the next one after it, on its line. */
+    private static @Nullable VimRange sameCharPair(VimBuffer b, int caret, char q) {
+        int line = b.lineOf(caret);
+        String text = b.line(line);
+        int col = caret - b.lineStart(line);
+        int open = text.lastIndexOf(q, col);
+        if (open < 0) {
+            return null;
+        }
+        int close = text.indexOf(q, open + 1);
+        if (close < 0) {
+            return null;
+        }
+        return VimRange.chars(b.lineStart(line) + open + 1, b.lineStart(line) + close);
     }
 
     // --- put and join ----------------------------------------------------------------------------------------------
@@ -2134,7 +2845,7 @@ public final class VimEngine {
             recordKey(key);
             return true;
         }
-        if (!replaying) {
+        if (!replaying && mapDepth == 0) {
             return false; // the editor types it
         }
         // Replaying: the engine types.
@@ -2223,6 +2934,7 @@ public final class VimEngine {
     }
 
     private void leaveInsert(VimHost host) {
+        insertMapPending.clear();
         VimBuffer b = host.buffer();
         List<String> typed = List.copyOf(insertKeys);
         boolean wasReplaying = replaying;
@@ -2554,6 +3266,12 @@ public final class VimEngine {
         char reg = cmd.register();
         int count = cmd.count1();
         VimMode was = mode;
+        if (n.equals("vS")) {
+            List<String> spec = surroundSpec;
+            boolean lines = was == VimMode.VISUAL_LINE;
+            visualChange(host, keys, cmd, () -> surround(host, range, spec, lines));
+            return;
+        }
         switch (n) {
             case "<Esc>", "<C-c>" -> exitVisual(host, false);
             case "v", "V", "<C-v>" -> {
@@ -2992,6 +3710,13 @@ public final class VimEngine {
 
     int @Nullable [] mark(VimHost host, char mark) {
         return markPosition(host, mark);
+    }
+
+    /** The marks set in this document, in order ({@code :marks}). */
+    List<Character> markNames() {
+        List<Character> names = new ArrayList<>(state.marks.keySet());
+        names.sort(null);
+        return names;
     }
 
     void markLine(VimHost host, char mark, int line) {

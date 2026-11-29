@@ -76,9 +76,41 @@ How Vim's modal editing is built. Back to [the docs index](../README.md). Users'
   the command line in the status bar, the block caret, a text field left alone, an Editora macro replayed as Vim
   keys, and a Control chord given to Editora.
 
+## Mappings and the vimrc
+
+- **`VimMappings`** holds the mappings per mode (normal, visual, operator-pending, insert), shared by every
+  window. `<leader>` is replaced when a mapping is defined, as in Vim.
+- **`VimEngine.mapped`** sits in front of the grammar. Keys that start a longer mapping wait in `mapPending` until
+  the next key or `timeoutlen` (`VimHost.later`). When they can't become a mapping, the longest mapping that starts
+  them runs and the rest are looked at again.
+- **Where mappings apply.** Only at a command's start (after a count or a register) or for an operator's motion
+  (`omap`), never to the second key of `gg` or to the character after `f` or `r`. `noremap` turns mapping off while
+  its right-hand side is fed. A mapping that maps to itself stops at `MAX_MAP_DEPTH`.
+- **Insert mappings.** Typing is the editor's, so `inoremap jk <Esc>` works when the last key arrives:
+  `insertTyped` takes the `k` and removes the `j` already typed, after checking it is still there.
+- **`VimConfig`** reads a vimrc line by line. It handles `set` (with errors held back by `VimEngine.quietly`),
+  `let mapleader`, the map family, `source`, and `if has('editora')` blocks. Plugin and display lines are passed
+  over quietly, and anything else is returned so the user is told once.
+- **`VimSupport`** reads `<configDir>/vimrc` on attach when its modification time changed. It lists a mapping's
+  continuations in `PrefixKeyHint` (`customPrefix`, its second source besides the keymap).
+
+## Surround, windows, marks
+
+- **Surround** is parsed ahead of the grammar (`parse` wraps `parseCore`):
+  - `ys` + motion is parsed as `y` + motion, and the keys after it are the surrounding.
+  - `ds` and `cs` read a target, and `cs` reads a surrounding after it.
+  - Visual `S` reads a surrounding.
+  - `surroundPair` gives the opening and closing text, and `changeSurround` finds the pair through the text
+    objects.
+- **`Ctrl-W`** commands go to `VimHost.window`, which maps them onto the split view and editor groups.
+- **Marks** are `{line, col}`. `VimSupport` feeds every edit to `VimEngine.edited`, but only while there is a mark
+  or a selection to reselect. Lines inserted or deleted above a mark move it, a split or joined line carries it, a
+  deleted line takes it, and edits within a line leave its column alone. Neovim cases check this.
+- **`:registers` and `:marks`** hand rows to `VimHost.pick` (a `QuickOpen` in the editor).
+
 ## Not done
 
-Mappings and a vimrc, a leader key, surround, easymotion, `Ctrl-W` window commands, `=`, `:s///c`, `:registers`,
-`:marks`, marks that follow edits, Vim in text fields and tool windows, and normal mode with several carets. The
+Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=`, `:s///c`, Vim in text fields and tool windows,
+and normal mode with several carets. The
 evaluation that planned v1–v3 is kept outside the repository (`docs/vim-mode-evaluation.md` in the author's
 checkout); the backlog is the list above and [TODO.md](../../TODO.md).

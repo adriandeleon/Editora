@@ -28,6 +28,7 @@ import com.editora.vim.VimCtrlKeys;
 import com.editora.vim.VimEngine;
 import com.editora.vim.VimHost;
 import com.editora.vim.VimKeys;
+import com.editora.vim.VimMappings;
 import com.editora.vim.VimMode;
 import com.editora.vim.VimOptions;
 import com.editora.vim.VimRegisters;
@@ -53,6 +54,13 @@ final class VimSupport implements ModalKeys {
     private static final VimRegisters REGISTERS = new VimRegisters();
     /** So are {@code :set} options. */
     private static final VimOptions OPTIONS = new VimOptions();
+    /** And mappings, read from the vimrc. */
+    private static final VimMappings MAPPINGS = new VimMappings();
+    /** The vimrc's modification time when it was last read (-1: not read; 0: there is none). */
+    private static long vimrcStamp = -1;
+
+    /** A vimrc larger than this is not read (it is not a vimrc). */
+    static final long VIMRC_MAX_BYTES = 1024 * 1024;
 
     /** Above this many characters, {@code hlsearch} highlights nothing (finding every match would stall typing). */
     static final int HIGHLIGHT_LIMIT_CHARS = 8 * 1024 * 1024;
@@ -89,13 +97,14 @@ final class VimSupport implements ModalKeys {
             editWatch = null;
         }
         if (h != null) {
-            editWatch = h.area.plainTextChanges().subscribe(change -> h.edited());
+            editWatch = h.area.plainTextChanges().subscribe(change -> h.edited(change));
         }
     }
 
     VimSupport(MainController mc) {
         this.mc = mc;
         REGISTERS.setClipboard(VimSupport::readClipboard, VimSupport::writeClipboard);
+        engine.setMappings(MAPPINGS);
         if (mc.editorArea != null) {
             mc.editorArea.activeTabProperty().addListener((obs, was, now) -> activeBufferChanged());
         }
@@ -175,8 +184,12 @@ final class VimSupport implements ModalKeys {
             return false;
         }
         if (!engine.wantsTyping()) {
-            engine.typed(ch); // insert mode: the editor types it
-            return false;
+            // Insert mode: the editor types it, unless it completes an insert mapping (inoremap jk <Esc>).
+            if (!engine.insertTyped(h, ch)) {
+                return false;
+            }
+            afterKey(h);
+            return true;
         }
         ch.codePoints().forEach(cp -> run(h, new String(Character.toChars(cp))));
         return true;
@@ -185,6 +198,11 @@ final class VimSupport implements ModalKeys {
     private void run(Host h, String key) {
         jumpOrigin = null;
         engine.key(h, key);
+        afterKey(h);
+    }
+
+    /** What follows every key the engine took: the jump list, the caret in view, the highlight, the hint. */
+    private void afterKey(Host h) {
         if (highlightStale && highlighted != null && !engine.mode().typing()) {
             highlightStale = false;
             h.paintHighlight(); // after a change (or leaving insert mode): the matches where they are now
@@ -198,6 +216,143 @@ final class VimSupport implements ModalKeys {
             }
         }
         h.area.requestFollowCaret();
+    }
+
+    /** Lists, after the usual delay, the mappings that can follow the keys typed so far (the leader's, say). */
+    private void showMappingHint() {
+        PrefixKeyHint hint = mc.prefixHint;
+        if (hint == null) {
+            return;
+        }
+        List<String> typed = engine.mapPendingKeys();
+        List<VimMappings.Mapping> next = engine.mapContinuations();
+        if (typed.isEmpty() || next.isEmpty()) {
+            hint.customPrefix(null, List.of());
+            return;
+        }
+        hint.customPrefix(keysText(typed), mappingRows(typed.size(), next));
+    }
+
+    /** One row per next key: what its mapping does, or how many mappings lie further on. */
+    List<PrefixKeyHint.Row> mappingRows(int typed, List<VimMappings.Mapping> next) {
+        Map<String, List<VimMappings.Mapping>> byKey = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (VimMappings.Mapping m : next) {
+            byKey.computeIfAbsent(m.lhs().get(typed), k -> new ArrayList<>()).add(m);
+        }
+        List<PrefixKeyHint.Row> rows = new ArrayList<>();
+        byKey.forEach((key, ms) -> {
+            VimMappings.Mapping only = ms.size() == 1 && ms.getFirst().lhs().size() == typed + 1 ? ms.getFirst() : null;
+            String what = only != null ? describe(only) : tr("keyhint.further", ms.size());
+            rows.add(new PrefixKeyHint.Row(keysText(List.of(key)), what, only == null));
+        });
+        return rows;
+    }
+
+    /** What a mapping does, for the hint: its command's title, or its keys. */
+    private String describe(VimMappings.Mapping m) {
+        String id = m.action();
+        if (id != null) {
+            return mc.registry.get(id).map(c -> c.title()).orElse(id);
+        }
+        return VimKeys.render(m.rhs());
+    }
+
+    /** Keys as the hint writes them: a space as {@code <Space>}. */
+    static String keysText(List<String> keys) {
+        StringBuilder out = new StringBuilder();
+        for (String k : keys) {
+            out.append(" ".equals(k) ? "<Space>" : "<".equals(k) ? "<lt>" : k);
+        }
+        return out.toString();
+    }
+
+    // --- the vimrc -----------------------------------------------------------------------------------------------
+
+    /** Vim mode's vimrc: {@code vimrc} in the config folder. */
+    Path vimrcPath() {
+        return mc.config.getConfigDir().resolve("vimrc");
+    }
+
+    /** Reads the vimrc again if it changed since it was read (or was never read). */
+    void loadVimrcIfChanged(Host h, boolean force) {
+        Path path = vimrcPath();
+        long stamp;
+        try {
+            stamp = Files.exists(path) ? Files.getLastModifiedTime(path).toMillis() : 0;
+        } catch (java.io.IOException e) {
+            stamp = 0;
+        }
+        if (!force && stamp == vimrcStamp) {
+            return;
+        }
+        vimrcStamp = stamp;
+        MAPPINGS.reset();
+        if (stamp == 0) {
+            return;
+        }
+        String text = readText(path);
+        if (text == null) {
+            h.message("error.cannotOpen", true, path.toString());
+            return;
+        }
+        List<String> skipped = com.editora.vim.VimConfig.load(engine, h, text, path.toString(), 0);
+        if (!skipped.isEmpty()) {
+            h.message("info.vimrcSkipped", false, skipped.size(), skipped.getFirst());
+        } else if (force) {
+            h.message("info.vimrcRead", false, path.getFileName().toString());
+        }
+    }
+
+    /** Opens the vimrc, writing a starting one first when there is none. */
+    void editVimrc() {
+        Path path = vimrcPath();
+        try {
+            if (!Files.exists(path)) {
+                Files.createDirectories(path.getParent());
+                Files.writeString(path, VIMRC_TEMPLATE);
+            }
+        } catch (java.io.IOException e) {
+            mc.setError(tr("vim.error.cannotOpen", path.toString()));
+            return;
+        }
+        mc.fileWorkflows.openPath(path);
+    }
+
+    /** Reads the vimrc now ({@code vim.reloadVimrc}). */
+    void reloadVimrc() {
+        EditorBuffer b = mc.activeBuffer();
+        Host h = b == null ? null : hostFor(b.getFocusedArea());
+        if (h == null) {
+            vimrcStamp = -1; // read with the next key in an editor
+            return;
+        }
+        loadVimrcIfChanged(h, true);
+        refreshIndicators();
+    }
+
+    /** A new vimrc: what Vim mode reads, and commented-out examples. */
+    static final String VIMRC_TEMPLATE = """
+            " Vim mode's vimrc. Editora reads set, let mapleader, the map commands (nnoremap, inoremap, …),
+            " source, and if has('editora') blocks; it lists the lines it skips once, in the message log.
+            " A mapping can run any Editora command: <Action>(id) or <Cmd>id<CR>.
+            " To read your Vim vimrc too:  source ~/.vimrc
+
+            " let mapleader = "\\<Space>"
+            " nnoremap <leader>w :w<CR>
+            " nnoremap <leader>p <Action>(palette.show)
+            " nnoremap <leader>f <Action>(nav.gotoFile)
+            " inoremap jk <Esc>
+            """;
+
+    private static @Nullable String readText(Path path) {
+        try {
+            if (Files.size(path) > VIMRC_MAX_BYTES) {
+                return null;
+            }
+            return Files.readString(path);
+        } catch (java.io.IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** The key a press is to Vim, in its notation; null for a key Vim reads as a character or not at all. */
@@ -273,6 +428,8 @@ final class VimSupport implements ModalKeys {
             h = new Host(buffer, area);
             host = h;
             engine.attach(buffer);
+            watchEdits(h); // marks follow edits, and so does the search highlight
+            loadVimrcIfChanged(h, false); // on a tab switch: a vimrc saved since is read again
         }
         return h;
     }
@@ -333,6 +490,7 @@ final class VimSupport implements ModalKeys {
             return;
         }
         mc.statusBar.setVim(statusText(engine));
+        showMappingHint(); // also after a mapping's wait timed out
         CodeArea area = attachedArea;
         if (area == null) {
             EditorBuffer b = mc.activeBuffer();
@@ -361,7 +519,7 @@ final class VimSupport implements ModalKeys {
         StringBuilder out = new StringBuilder(label);
         String pending = engine.pendingKeys();
         if (!pending.isEmpty()) {
-            out.append("  ").append(pending);
+            out.append("  ").append(pending.replace(" ", "<Space>")); // a Space leader, readable
         }
         if (engine.recordingRegister() != 0) {
             out.append("  ").append(tr("vim.recording", String.valueOf(engine.recordingRegister())));
@@ -692,7 +850,6 @@ final class VimSupport implements ModalKeys {
         @Override
         public void highlight(@Nullable Pattern pattern) {
             highlighted = pattern;
-            watchEdits(pattern == null ? null : this);
             highlightStale = false;
             paintHighlight();
         }
@@ -731,8 +888,16 @@ final class VimSupport implements ModalKeys {
             }
         }
 
-        /** The document changed under the highlight: hide it while typing, find the matches again after a command. */
-        void edited() {
+        /** The document changed: marks move with their lines; the highlight hides while typing, is found again after. */
+        void edited(org.fxmisc.richtext.model.PlainTextChange change) {
+            if (engine.watchesEdits()) {
+                int pos = change.getPosition();
+                var at = area.offsetToPosition(pos, TwoDimensional.Bias.Forward);
+                engine.edited(pos, at.getMajor(), at.getMinor(), change.getRemoved(), change.getInserted());
+            }
+            if (highlighted == null) {
+                return;
+            }
             highlightStale = true;
             if (engine.mode() == VimMode.INSERT || engine.mode() == VimMode.REPLACE) {
                 if (!highlightHidden) {
@@ -773,6 +938,74 @@ final class VimSupport implements ModalKeys {
                 case "wrap" -> area.isWrapText();
                 default -> null;
             };
+        }
+
+        @Override
+        public boolean window(String key) {
+            CodeArea split = buffer.getSplitView();
+            return switch (key) {
+                case "s", "S" -> run("view.splitHorizontal");
+                case "v" -> run("view.splitVertical");
+                case "w", "W", "p", "h", "j", "k", "l" -> {
+                    if (split != null) {
+                        (area == split ? buffer.getArea() : split).requestFocus();
+                        yield true;
+                    }
+                    yield run("view.focusNextGroup");
+                }
+                case "q", "c" -> run(split != null ? "view.unsplit" : "buffer.close");
+                case "o" -> {
+                    if (split != null) {
+                        run("view.unsplit");
+                    }
+                    yield run("view.unsplitEditorGroups");
+                }
+                default -> false;
+            };
+        }
+
+        @Override
+        public void pick(String titleKey, List<String[]> rows, java.util.function.IntConsumer chosen) {
+            List<Integer> indices = new ArrayList<>();
+            for (int i = 0; i < rows.size(); i++) {
+                indices.add(i);
+            }
+            QuickOpen<Integer> picker = new QuickOpen<>(
+                    tr("vim." + titleKey),
+                    tr("vim." + titleKey + ".prompt"),
+                    () -> indices,
+                    i -> rows.get(i)[0],
+                    i -> rows.get(i)[1],
+                    i -> {
+                        if (i != null) {
+                            Host h = hostFor(area);
+                            chosen.accept(i);
+                            if (h != null) {
+                                afterKey(h);
+                            }
+                            refreshIndicators();
+                        }
+                    });
+            picker.setOverlayHost(mc.overlayHost);
+            picker.show(mc.stage);
+        }
+
+        @Override
+        public void later(int millis, Runnable action) {
+            javafx.animation.PauseTransition pause =
+                    new javafx.animation.PauseTransition(javafx.util.Duration.millis(millis));
+            pause.setOnFinished(e -> action.run());
+            pause.play();
+        }
+
+        @Override
+        public @Nullable String readFile(String path) {
+            Path file = switch (path) {
+                case "%" -> buffer.getPath();
+                case "$MYVIMRC" -> vimrcPath();
+                default -> resolve(path);
+            };
+            return file == null || !Files.isRegularFile(file) ? null : readText(file);
         }
 
         @Override

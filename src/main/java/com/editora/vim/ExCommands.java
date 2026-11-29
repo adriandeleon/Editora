@@ -71,7 +71,10 @@ final class ExCommands {
             new Name("k", 1),
             new Name("only", 2),
             new Name("retab", 3),
-            new Name("help", 1));
+            new Name("help", 1),
+            new Name("registers", 3),
+            new Name("display", 2),
+            new Name("marks", 5));
 
     /** Runs one command line (without its {@code :}). */
     static void execute(VimEngine engine, VimHost host, String line) {
@@ -82,12 +85,15 @@ final class ExCommands {
         if (text.isEmpty() || text.startsWith("\"")) {
             return;
         }
+        if (text.matches("[a-zA-Z]+(\\.[a-zA-Z0-9]+)+") && host.run(text)) {
+            return; // an Editora command id: edit.toggleComment (and <Cmd>edit.format<CR> in a mapping)
+        }
         Parser p = new Parser(engine, host, text);
         int @Nullable [] range;
         try {
             range = p.range();
         } catch (IllegalArgumentException e) {
-            host.message("error.invalidRange", true);
+            engine.say(host, "error.invalidRange", true);
             return;
         }
         p.skipBlanks();
@@ -108,7 +114,7 @@ final class ExCommands {
                 first = last;
                 last = t; // Vim asks "Backwards range given, OK to swap"; swapping is the answer people give
             } else {
-                host.message("error.invalidRange", true);
+                engine.say(host, "error.invalidRange", true);
                 return;
             }
         }
@@ -116,8 +122,33 @@ final class ExCommands {
             if (hasRange) {
                 gotoLine(engine, host, last);
             } else if (!args.isEmpty()) {
-                host.message("error.notEditorCommand", true, text);
+                engine.say(host, "error.notEditorCommand", true, text);
             }
+            return;
+        }
+        if (VimConfig.isMapCommand(name)) {
+            String problem = VimConfig.runMap(engine, host, name, bang, args, ":");
+            if (problem != null) {
+                engine.say(host, "error.badArgument", true, problem);
+            }
+            return;
+        }
+        if (name.equals("let")) {
+            String problem = VimConfig.runLet(engine, args);
+            if (problem != null) {
+                engine.say(host, "error.badArgument", true, problem);
+            }
+            return;
+        }
+        if (name.equals("so") || name.equals("source")) {
+            String path = args.isEmpty() || args.equals("%") ? "%" : args;
+            String content = host.readFile(path);
+            if (content == null) {
+                engine.say(host, "error.cannotOpen", true, path);
+                return;
+            }
+            List<String> skipped = VimConfig.load(engine, host, content, path, 0);
+            engine.say(host, "info.sourced", false, path, skipped.size());
             return;
         }
         if (name.equals("&") || name.equals("&&")) {
@@ -151,14 +182,14 @@ final class ExCommands {
             if (text.indexOf('.') > 0 && !text.contains(" ") && host.run(text)) {
                 return; // :edit.toggleComment — an Editora command id
             }
-            host.message("error.notEditorCommand", true, text);
+            engine.say(host, "error.notEditorCommand", true, text);
             return;
         }
         boolean wholeDefault = !hasRange;
         switch (full) {
             case "write", "update" -> {
                 if (!args.isEmpty()) {
-                    host.message("error.notSupported", true, ":w " + args);
+                    engine.say(host, "error.notSupported", true, ":w " + args);
                     return;
                 }
                 host.run("file.save");
@@ -184,7 +215,7 @@ final class ExCommands {
                     return;
                 }
                 if (!host.open(args)) {
-                    host.message("error.cannotOpen", true, args);
+                    engine.say(host, "error.cannotOpen", true, args);
                 }
             }
             case "enew", "tabnew" -> host.run("file.new");
@@ -238,7 +269,7 @@ final class ExCommands {
                     to = null;
                 }
                 if (to == null) {
-                    host.message("error.invalidRange", true);
+                    engine.say(host, "error.invalidRange", true);
                     return;
                 }
                 moveOrCopy(engine, host, first, last, to[1], full.equals("move"));
@@ -293,7 +324,7 @@ final class ExCommands {
                 char reg = args.isEmpty() ? '"' : args.charAt(0);
                 VimRegisters.Entry entry = engine.registers().get(reg);
                 if (entry == null) {
-                    host.message("error.registerEmpty", true, reg);
+                    engine.say(host, "error.registerEmpty", true, reg);
                     return;
                 }
                 String t = entry.text().endsWith("\n") ? entry.text() : entry.text() + "\n";
@@ -313,17 +344,58 @@ final class ExCommands {
                 if (args.length() == 1 && Character.isLetter(args.charAt(0))) {
                     engine.markLine(host, args.charAt(0), last);
                 } else {
-                    host.message("error.badArgument", true, args);
+                    engine.say(host, "error.badArgument", true, args);
                 }
             }
             case "cmd" -> {
                 if (args.isEmpty() || !host.run(args.strip())) {
-                    host.message("error.noSuchCommand", true, args);
+                    engine.say(host, "error.noSuchCommand", true, args);
                 }
             }
             case "retab" -> host.run(host.indentUnit().equals("\t") ? "edit.tabify" : "edit.untabify");
             case "help" -> host.run("help.documentation");
-            default -> host.message("error.notEditorCommand", true, text);
+            case "registers", "display" -> {
+                List<java.util.Map.Entry<Character, VimRegisters.Entry>> regs =
+                        engine.registers().list();
+                if (regs.isEmpty()) {
+                    engine.say(host, "info.noRegisters", false);
+                    return;
+                }
+                List<String[]> rows = new ArrayList<>();
+                for (var e : regs) {
+                    rows.add(new String[] {
+                        "\"" + e.getKey(), preview(e.getValue().text())
+                    });
+                }
+                host.pick(
+                        "pick.registers",
+                        rows,
+                        i -> engine.normal(
+                                host, List.of("\"", String.valueOf(regs.get(i).getKey()), "p")));
+            }
+            case "marks" -> {
+                List<Character> names = engine.markNames();
+                if (names.isEmpty()) {
+                    engine.say(host, "info.noMarks", false);
+                    return;
+                }
+                List<String[]> rows = new ArrayList<>();
+                List<Character> shown = new ArrayList<>();
+                for (char c : names) {
+                    int[] pos = engine.mark(host, c);
+                    if (pos != null) {
+                        int l = Math.min(pos[0], b.lineCount() - 1);
+                        rows.add(new String[] {
+                            String.valueOf(c),
+                            (l + 1) + ":" + (pos[1] + 1) + "  "
+                                    + preview(b.line(l).strip())
+                        });
+                        shown.add(c);
+                    }
+                }
+                host.pick("pick.marks", rows, i -> engine.normal(host, List.of("`", String.valueOf(shown.get(i)))));
+            }
+            default -> engine.say(host, "error.notEditorCommand", true, text);
         }
     }
 
@@ -332,6 +404,12 @@ final class ExCommands {
         host.recordJump(host.caret());
         engine.markJump(host);
         engine.caretTo(host, Motions.firstNonBlank(b, Math.clamp(line, 0, b.lineCount() - 1)));
+    }
+
+    /** One line of a register or a mark's line, short: line breaks shown, at most 80 characters. */
+    static String preview(String text) {
+        String one = text.replace("\n", "⏎").replace("\t", "→");
+        return one.length() > 80 ? one.substring(0, 79) + "…" : one;
     }
 
     /** The full name {@code typed} abbreviates, or null. */
@@ -373,7 +451,7 @@ final class ExCommands {
             pattern = engine.lastSubstitutePattern();
             replacement = engine.lastSubstituteReplacement();
             if (pattern == null || replacement == null) {
-                host.message("error.noPreviousSubstitute", true);
+                engine.say(host, "error.noPreviousSubstitute", true);
                 return;
             }
             String f = args.strip();
@@ -397,7 +475,7 @@ final class ExCommands {
             if (pattern.isEmpty()) {
                 pattern = engine.lastSearch();
                 if (pattern == null) {
-                    host.message("error.noPreviousPattern", true);
+                    engine.say(host, "error.noPreviousPattern", true);
                     return;
                 }
             }
@@ -411,7 +489,7 @@ final class ExCommands {
             last = Math.min(b.lineCount() - 1, last + Integer.parseInt(rest) - 1);
         }
         if (flags.indexOf('c') >= 0) {
-            host.message("error.notSupported", true, "c flag");
+            engine.say(host, "error.notSupported", true, "c flag");
             return;
         }
         engine.substituteMemory(pattern, replacement, flags);
@@ -419,7 +497,7 @@ final class ExCommands {
         Pattern p = VimPattern.compile(
                 pattern, ignore, flags.indexOf('i') < 0 && flags.indexOf('I') < 0 && engine.options().smartCase, false);
         if (p == null) {
-            host.message("error.badPattern", true, pattern);
+            engine.say(host, "error.badPattern", true, pattern);
             return;
         }
         boolean global = flags.indexOf('g') >= 0;
@@ -459,7 +537,7 @@ final class ExCommands {
         }
         if (substitutions == 0) {
             if (flags.indexOf('e') < 0) {
-                host.message("error.patternNotFound", true, pattern);
+                engine.say(host, "error.patternNotFound", true, pattern);
             }
             return;
         }
@@ -467,7 +545,7 @@ final class ExCommands {
             host.highlight(p);
         }
         if (countOnly) {
-            host.message("info.matches", false, substitutions, changedLines);
+            engine.say(host, "info.matches", false, substitutions, changedLines);
             return;
         }
         int f = first;
@@ -478,7 +556,7 @@ final class ExCommands {
             engine.caretTo(host, Motions.firstNonBlank(b, Math.min(lastLine, b.lineCount() - 1)));
         });
         if (changedLines > 1 || substitutions > 2) {
-            host.message("info.substitutions", false, substitutions, changedLines);
+            engine.say(host, "info.substitutions", false, substitutions, changedLines);
         }
     }
 
@@ -511,14 +589,14 @@ final class ExCommands {
 
     private static void global(VimEngine engine, VimHost host, int first, int last, String args, boolean invert) {
         if (args.isEmpty()) {
-            host.message("error.badArgument", true, args);
+            engine.say(host, "error.badArgument", true, args);
             return;
         }
         char delim = args.charAt(0);
         List<String> parts = split(args.substring(1), delim);
         String pattern = parts.get(0).isEmpty() ? engine.lastSearch() : parts.get(0);
         if (pattern == null) {
-            host.message("error.noPreviousPattern", true);
+            engine.say(host, "error.noPreviousPattern", true);
             return;
         }
         String command = parts.size() > 1
@@ -527,7 +605,7 @@ final class ExCommands {
                 : "";
         Pattern p = VimPattern.compile(pattern, engine.options().ignoreCase, engine.options().smartCase, false);
         if (p == null) {
-            host.message("error.badPattern", true, pattern);
+            engine.say(host, "error.badPattern", true, pattern);
             return;
         }
         VimBuffer b = host.buffer();
@@ -539,12 +617,12 @@ final class ExCommands {
         }
         engine.searched(pattern);
         if (marked.isEmpty()) {
-            host.message("error.patternNotFound", true, pattern);
+            engine.say(host, "error.patternNotFound", true, pattern);
             return;
         }
         String cmd = command.isEmpty() ? "p" : command;
         if (cmd.equals("p") || cmd.equals("print") || cmd.equals("#") || cmd.equals("nu")) {
-            host.message("info.matches", false, marked.size(), marked.size());
+            engine.say(host, "info.matches", false, marked.size(), marked.size());
             return;
         }
         engine.change(host, () -> {
@@ -597,7 +675,7 @@ final class ExCommands {
     private static void moveOrCopy(VimEngine engine, VimHost host, int first, int last, int to, boolean move) {
         VimBuffer b = host.buffer();
         if (move && to >= first && to < last) {
-            host.message("error.moveIntoItself", true);
+            engine.say(host, "error.moveIntoItself", true);
             return;
         }
         StringBuilder sb = new StringBuilder();
@@ -729,6 +807,18 @@ final class ExCommands {
             name = token.substring(2);
             value = Boolean.FALSE;
         }
+        if (name.equals("timeoutlen") || name.equals("tm")) {
+            if (query || assigned == null) {
+                engine.say(host, "info.optionValue", false, "timeoutlen", o.timeoutLen);
+                return;
+            }
+            try {
+                o.timeoutLen = Math.clamp(Integer.parseInt(assigned.strip()), 0, 10_000);
+            } catch (NumberFormatException e) {
+                engine.say(host, "error.badArgument", true, token);
+            }
+            return;
+        }
         String canonical = switch (name) {
             case "ignorecase", "ic" -> "ignorecase";
             case "smartcase", "scs" -> "smartcase";
@@ -738,15 +828,17 @@ final class ExCommands {
             case "clipboard", "cb" -> "clipboard";
             case "number", "nu" -> "number";
             case "wrap" -> "wrap";
+            case "surround" -> "surround";
             default -> null;
         };
         if (canonical == null) {
-            host.message("error.unknownOption", true, name);
+            engine.say(host, "error.unknownOption", true, name);
             return;
         }
         if (canonical.equals("clipboard")) {
             if (query || assigned == null) {
-                host.message(
+                engine.say(
+                        host,
                         "info.optionValue",
                         false,
                         "clipboard",
@@ -757,7 +849,7 @@ final class ExCommands {
             return;
         }
         if (assigned != null) {
-            host.message("error.badArgument", true, token);
+            engine.say(host, "error.badArgument", true, token);
             return;
         }
         boolean current = switch (canonical) {
@@ -766,10 +858,11 @@ final class ExCommands {
             case "hlsearch" -> o.hlsearch;
             case "incsearch" -> o.incsearch;
             case "wrapscan" -> o.wrapscan;
+            case "surround" -> o.surround;
             default -> Boolean.TRUE.equals(host.option(canonical));
         };
         if (query) {
-            host.message(current ? "info.optionOn" : "info.optionOff", false, canonical);
+            engine.say(host, current ? "info.optionOn" : "info.optionOff", false, canonical);
             return;
         }
         boolean on = toggle ? !current : value;
@@ -784,9 +877,10 @@ final class ExCommands {
             }
             case "incsearch" -> o.incsearch = on;
             case "wrapscan" -> o.wrapscan = on;
+            case "surround" -> o.surround = on;
             default -> {
                 if (!host.setOption(canonical, on)) {
-                    host.message("error.unknownOption", true, name);
+                    engine.say(host, "error.unknownOption", true, name);
                 }
             }
         }

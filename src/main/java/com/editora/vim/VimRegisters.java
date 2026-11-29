@@ -135,6 +135,22 @@ public final class VimRegisters {
         return text.endsWith("\n") ? text : text + "\n";
     }
 
+    /** The registers that hold something, in the order {@code :registers} lists them. */
+    public java.util.List<Map.Entry<Character, Entry>> list() {
+        java.util.List<Map.Entry<Character, Entry>> out = new java.util.ArrayList<>();
+        for (char c : "\"0123456789abcdefghijklmnopqrstuvwxyz-.:/".toCharArray()) {
+            Entry e = registers.get(c);
+            if (e != null && !e.text().isEmpty()) {
+                out.add(Map.entry(c, e));
+            }
+        }
+        Entry clip = get('+');
+        if (clip != null) {
+            out.add(Map.entry('+', clip));
+        }
+        return out;
+    }
+
     /** Sets a read-only register the engine keeps: {@code .} (last insert), {@code :} (last command), {@code /}. */
     void setSpecial(char reg, String text) {
         registers.put(reg, new Entry(text, VimRange.Kind.CHAR));

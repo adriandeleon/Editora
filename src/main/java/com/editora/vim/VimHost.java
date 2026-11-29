@@ -97,6 +97,28 @@ public interface VimHost {
         return null;
     }
 
+    /**
+     * A {@code Ctrl-W} window command: {@code s} / {@code v} split, {@code w W p h j k l} move to the other view,
+     * {@code q c} close, {@code o} keep only this one, {@code n} a new file in a split. False when the host has none.
+     */
+    default boolean window(String key) {
+        return false;
+    }
+
+    /**
+     * Shows {@code rows} ({@code label, detail}) under {@code titleKey} (a message key under {@code vim.}) to pick one
+     * from; {@code chosen} hears the index picked. Hosts without a picker show nothing.
+     */
+    default void pick(String titleKey, List<String[]> rows, java.util.function.IntConsumer chosen) {}
+
+    /** Runs {@code action} on this thread after {@code millis} (a mapping's {@code timeoutlen}); hosts without a clock ignore it. */
+    default void later(int millis, Runnable action) {}
+
+    /** The text of a file ({@code :source}), or null when it cannot be read. */
+    default @Nullable String readFile(String path) {
+        return null;
+    }
+
     /** Opens a file ({@code :e path}); false when it cannot. */
     default boolean open(String path) {
         return false;

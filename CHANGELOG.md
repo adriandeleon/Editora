@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode: your vimrc, surround and windows.** Vim mode reads `~/.editora/vimrc`: `let mapleader`, `set`, the
+  whole `map` family (normal, visual, operator-pending, insert, `noremap`, `unmap`, `mapclear`), `source ~/.vimrc`,
+  and `if has('editora')` blocks; a mapping can run any Editora command (`<Action>(id)` or `<Cmd>id<CR>`), and
+  `inoremap jk <Esc>` works. Press the leader and wait: the hint lists what follows. vim-surround's `ys`, `cs`, `ds`
+  and visual `S` are built in; `Ctrl-W` splits and moves between views; marks follow lines as they come and go;
+  `:registers` and `:marks` pick. **Keymap: Edit Vim Mode's vimrc** and **Keymap: Set Vim Control Key…** are in
+  the palette.
 - **A plugin API you can compile against, with a version.** Each release attaches `Editora-<version>-plugin-api.jar`:
   the five types of `com.editora.plugin` a plugin uses, needing only JavaFX beside them. `PluginApi.VERSION` is the
   API's level; a plugin names the one it needs as `apiVersion` in `plugin.json`, and an older Editora lists it with

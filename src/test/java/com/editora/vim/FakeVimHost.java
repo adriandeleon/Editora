@@ -232,6 +232,45 @@ final class FakeVimHost implements VimHost {
     @Override
     public void stateChanged() {}
 
+    final List<String> windows = new ArrayList<>();
+    final List<List<String[]>> picks = new ArrayList<>();
+    /** The row a {@link #pick} chooses, or -1 to choose none. */
+    int pickRow = -1;
+
+    @Override
+    public boolean window(String key) {
+        windows.add(key);
+        return true;
+    }
+
+    @Override
+    public void pick(String titleKey, List<String[]> rows, java.util.function.IntConsumer chosen) {
+        picks.add(rows);
+        if (pickRow >= 0) {
+            chosen.accept(pickRow);
+        }
+    }
+
+    final List<Runnable> timers = new ArrayList<>();
+    final java.util.Map<String, String> files = new java.util.HashMap<>();
+
+    @Override
+    public void later(int millis, Runnable action) {
+        timers.add(action);
+    }
+
+    /** Lets every pending timeout run, as if a second went by. */
+    void fireTimers() {
+        List<Runnable> due = new ArrayList<>(timers);
+        timers.clear();
+        due.forEach(Runnable::run);
+    }
+
+    @Override
+    public @Nullable String readFile(String path) {
+        return files.get(path);
+    }
+
     @Override
     public boolean open(String path) {
         opened = path;

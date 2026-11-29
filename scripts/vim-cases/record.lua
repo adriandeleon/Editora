@@ -14,6 +14,7 @@ local function run_one(input, output)
   local case = vim.json.decode(table.concat(vim.fn.readfile(input), '\n'))
   -- Vim's defaults where Neovim's differ, and the editor's indentation in the tests (4 spaces).
   vim.cmd('mapclear | mapclear! | silent! nunmap Y')
+  vim.o.cpoptions = 'aABceFs_' -- Neovim's default: -l starts with cpo+=<, which reads <Esc> in a map literally
   vim.o.startofline = true
   vim.o.shiftwidth = 4
   vim.o.tabstop = 4
@@ -36,7 +37,8 @@ local function run_one(input, output)
   vim.bo.undolevels = 1000
   local before_lines = vim.split(before, '\n', { plain = true })
   vim.api.nvim_win_set_cursor(0, { #before_lines, #before_lines[#before_lines] })
-  local keys = vim.api.nvim_replace_termcodes(case.keys, true, false, true)
+  -- <lt> is <, as Vim's notation (and the engine's VimKeys.parse) reads it; replace_termcodes leaves it alone.
+  local keys = vim.api.nvim_replace_termcodes(case.keys, true, false, true):gsub('<lt>', '<')
   vim.api.nvim_feedkeys(keys, 'xt', false)
   local mode = vim.api.nvim_get_mode().mode
   local out = vim.api.nvim_buf_get_lines(0, 0, -1, false)
