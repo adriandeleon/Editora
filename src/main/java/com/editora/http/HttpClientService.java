@@ -307,20 +307,25 @@ public final class HttpClientService {
         active.add(handle);
         CapturedResponses responses = captured == null ? new CapturedResponses() : captured;
         exec.submit(() -> {
-            HttpExchange ex;
-            try (Session session = new Session(new CookieManager())) {
-                RunEnvironment.Snapshot env = read(environment);
-                HttpFile.Parsed request = parsed.withWarningsFirst(env.problems());
-                Map<String, String> vars = env.variables();
-                SecretApproval.Grant approval =
-                        SecretApproval.ask(gate, handle::isCancelled, List.of(request), vars, baseDir, responses);
-                beforeRun(handlers, List.of(request), handle);
-                ex = sendOne(handle, request, vars, baseDir, responses, session, approval, handlers);
-                responses.put(request.name(), ex.result());
+            // The result is posted before the run leaves `active`, so whoever sees no run in flight finds its result
+            // already handed to `callbacks`. The other way round, a test that waited for `active` to empty and then
+            // drained the FX thread could look before the result was posted (CI run 46288468313).
+            try {
+                HttpExchange ex;
+                try (Session session = new Session(new CookieManager())) {
+                    RunEnvironment.Snapshot env = read(environment);
+                    HttpFile.Parsed request = parsed.withWarningsFirst(env.problems());
+                    Map<String, String> vars = env.variables();
+                    SecretApproval.Grant approval =
+                            SecretApproval.ask(gate, handle::isCancelled, List.of(request), vars, baseDir, responses);
+                    beforeRun(handlers, List.of(request), handle);
+                    ex = sendOne(handle, request, vars, baseDir, responses, session, approval, handlers);
+                    responses.put(request.name(), ex.result());
+                }
+                handle.deliver(() -> onResult.accept(ex));
             } finally {
                 active.remove(handle);
             }
-            handle.deliver(() -> onResult.accept(ex));
         });
         return handle;
     }
@@ -378,31 +383,33 @@ public final class HttpClientService {
         CapturedResponses captured = responses == null ? new CapturedResponses() : responses;
         exec.submit(() -> {
             List<HttpExchange> out = new ArrayList<>();
-            try (Session session = new Session(new CookieManager())) {
-                RunEnvironment.Snapshot env = read(environment);
-                List<HttpFile.Parsed> requests = parsed.stream()
-                        .map(r -> r.withWarningsFirst(env.problems()))
-                        .toList();
-                Map<String, String> vars = env.variables();
-                SecretApproval.Grant approval =
-                        SecretApproval.ask(gate, handle::isCancelled, requests, vars, baseDir, captured);
-                beforeRun(handlers, requests, handle);
-                for (HttpFile.Parsed req : requests) {
-                    if (onStart != null) {
-                        int index = out.size();
-                        callbacks.execute(() -> onStart.accept(index));
-                    }
-                    HttpExchange ex = sendOne(handle, req, vars, baseDir, captured, session, approval, handlers);
-                    captured.put(req.name(), ex.result());
-                    out.add(ex);
-                    if (handle.isCancelled()) {
-                        break; // the cancelled request is reported; the rest are not started
+            try { // the result is posted before the run leaves `active`, as in run
+                try (Session session = new Session(new CookieManager())) {
+                    RunEnvironment.Snapshot env = read(environment);
+                    List<HttpFile.Parsed> requests = parsed.stream()
+                            .map(r -> r.withWarningsFirst(env.problems()))
+                            .toList();
+                    Map<String, String> vars = env.variables();
+                    SecretApproval.Grant approval =
+                            SecretApproval.ask(gate, handle::isCancelled, requests, vars, baseDir, captured);
+                    beforeRun(handlers, requests, handle);
+                    for (HttpFile.Parsed req : requests) {
+                        if (onStart != null) {
+                            int index = out.size();
+                            callbacks.execute(() -> onStart.accept(index));
+                        }
+                        HttpExchange ex = sendOne(handle, req, vars, baseDir, captured, session, approval, handlers);
+                        captured.put(req.name(), ex.result());
+                        out.add(ex);
+                        if (handle.isCancelled()) {
+                            break; // the cancelled request is reported; the rest are not started
+                        }
                     }
                 }
+                handle.deliver(() -> onResult.accept(out));
             } finally {
                 active.remove(handle);
             }
-            handle.deliver(() -> onResult.accept(out));
         });
         return handle;
     }

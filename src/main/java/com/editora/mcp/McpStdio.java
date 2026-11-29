@@ -273,6 +273,14 @@ public final class McpStdio {
         }
     }
 
+    /**
+     * How many modern subscriptions are still open here. For tests: a cancel the client sent is read on the relay's
+     * own thread, so it has taken effect once its subscription is gone from this count, and not before.
+     */
+    int listenCountForTest() {
+        return listens.size();
+    }
+
     /** Ends the subscriptions and the legacy stream: the client is gone. */
     void close() {
         closed = true;

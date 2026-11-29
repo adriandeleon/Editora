@@ -88,8 +88,20 @@ class PathKeysOffFxTest {
             }
         });
 
-        Path cold = onFx(() -> PathKeys.canonical(viaLink));
+        // The look behind is held until the cold answer is read: the FX call starts it and then reads the cache
+        // again, and a virtual thread that finished in between made the cold answer the resolved one (a rerun pass,
+        // seven times in sixty CI runs). Released, it runs here, off the FX thread.
+        List<Runnable> held = new CopyOnWriteArrayList<>();
+        OffFx.runnerForTest((name, task) -> held.add(task));
+        Path cold;
+        try {
+            cold = onFx(() -> PathKeys.canonical(viaLink));
+        } finally {
+            OffFx.runnerForTest(null);
+        }
         assertEquals(viaLink.toAbsolutePath().normalize(), cold, "never resolved: the plain form meanwhile");
+        assertEquals(1, held.size(), "and its look behind was started");
+        held.forEach(Runnable::run);
         long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         Path landed;
         do {
@@ -105,5 +117,33 @@ class PathKeysOffFxTest {
         assertEquals(List.of(), onFx, "nothing resolved on the FX thread");
 
         assertEquals(file.toRealPath(), PathKeys.canonical(viaLink), "off the FX thread: resolved now");
+    }
+
+    /** The order the CI runs met by chance, made certain: a look behind that lands before the FX call answers. */
+    @Test
+    void aLookBehindThatLandsBeforeTheAnswerIsInIt() throws Exception {
+        Path base = dir.toRealPath();
+        Path real = Files.createDirectories(base.resolve("real"));
+        Path link;
+        try {
+            link = Files.createSymbolicLink(base.resolve("link"), real);
+        } catch (UnsupportedOperationException | IOException | SecurityException noLinks) {
+            Assumptions.abort("no symbolic links here");
+            return;
+        }
+        Path file = Files.writeString(real.resolve("b.txt"), "x");
+        OffFx.runnerForTest((name, task) -> {
+            Thread t = Thread.ofVirtual().name(name).start(task);
+            try {
+                t.join(); // a look behind that is done before the FX thread goes on
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            assertEquals(file.toRealPath(), onFx(() -> PathKeys.canonical(link.resolve("b.txt"))));
+        } finally {
+            OffFx.runnerForTest(null);
+        }
     }
 }
