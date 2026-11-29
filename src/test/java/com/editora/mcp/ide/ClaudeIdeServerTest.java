@@ -163,13 +163,14 @@ class ClaudeIdeServerTest {
     void openDiffIsAProposalOfTheWholeFile(@TempDir Path dir) throws Exception {
         CompletableFuture<String> proposed = new CompletableFuture<>();
         String[] outcome = {"accepted"};
+        String[] finalText = {null};
         int[] saves = {0};
         McpBridge bridge = bridge(Map.of(
                 "listOpenFiles", a -> List.of(new McpBridge.OpenFile("/r/A.java", "A.java", "java", false, true)),
                 "reviewProposal",
                         a -> {
                             proposed.complete(a[0] + "|" + a[1] + "|" + a[3]);
-                            return new McpBridge.ProposalOutcome(outcome[0], "");
+                            return new McpBridge.ProposalOutcome(outcome[0], "", finalText[0]);
                         },
                 "saveBuffer",
                         a -> {
@@ -184,6 +185,11 @@ class ClaudeIdeServerTest {
         assertEquals("x\n", saved.at("/content/1/text").asText());
         assertEquals("/r/A.java|x\n|Claude Code", proposed.get());
         assertEquals(0, saves[0], "Claude Code writes the file itself: Editora neither applies nor saves");
+        outcome[0] = "accepted_with_changes";
+        finalText[0] = "mine\n";
+        var edited = tools.call("openDiff", args);
+        assertEquals("FILE_SAVED", edited.at("/content/0/text").asText());
+        assertEquals("mine\n", edited.at("/content/1/text").asText(), "Claude Code writes the user's text");
         outcome[0] = "rejected";
         assertEquals(
                 "DIFF_REJECTED",

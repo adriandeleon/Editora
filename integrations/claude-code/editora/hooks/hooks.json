@@ -1,0 +1,20 @@
+{
+  "description": "Tells the running Editora what this Claude Code session is about to change, so Agent: Review Changes shows each turn and can revert it. Quiet and harmless when Editora is not running.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "${user_config.editora_bin}", "args": ["hook"], "timeout": 5 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "${user_config.editora_bin}", "args": ["hook"], "timeout": 5 }
+        ]
+      }
+    ]
+  }
+}

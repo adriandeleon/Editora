@@ -166,7 +166,7 @@ running editor does depends on what the launch asked for:
 
 | Launch | Result |
 | --- | --- |
-| Files (`editora notes.md`) | The files open in a new window |
+| Files (`editora notes.md`) | The files open in a new window, or in the window of an open project they belong to |
 | `--project <dir>` | That project's window opens, or comes forward if it is already open; files named with it open as tabs in that window |
 | `--new-file` | The new buffer opens in a new window |
 | `--diff-ui LEFT RIGHT` | The comparison opens in its own window |
@@ -180,6 +180,12 @@ alone: the files do not arrive as tabs in it, and its chrome is not restyled.
 The exception is a file that is **already open**. The window holding it is
 brought forward instead of opening it twice, because two independent buffers
 over one file lose edits: saving one leaves the other stale.
+
+Files inside the folder of a project that is **open in a window** go to that
+window, as they do with `code FILE` or `idea FILE`: running `editora
+src/App.java` from a terminal in your project opens it beside the project's
+other files, with its build, run configurations and trust, instead of in a
+window with no project.
 
 These windows are left out of your saved layout, so a file opened from the file
 manager doesn't come back as an empty window on the next launch.

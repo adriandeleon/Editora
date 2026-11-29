@@ -123,11 +123,13 @@ final class ClaudeIdeTools {
         if ("refused".equals(o.outcome())) {
             return error(o.reason());
         }
-        if (!"accepted".equals(o.outcome())) {
+        if (!o.outcome().startsWith("accepted")) {
             return text("DIFF_REJECTED");
         }
         ObjectNode r = text("FILE_SAVED");
-        r.withArray("content").addObject().put("type", "text").put("text", contents);
+        // Claude Code writes the text it is given back: the user's, when they changed the proposal before Accept.
+        String saved = o.finalText() == null ? contents : o.finalText();
+        r.withArray("content").addObject().put("type", "text").put("text", saved);
         return r;
     }
 

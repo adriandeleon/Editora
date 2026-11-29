@@ -133,6 +133,9 @@ final class WindowMcpBridge implements McpBridge {
             return null;
         }
 
+        /** Says {@code message} in the window's status bar (FX thread). */
+        default void status(String message) {}
+
         /** What agents changed, turn by turn. */
         default @Nullable AgentChangeSets agentChanges() {
             return null;
@@ -530,9 +533,20 @@ final class WindowMcpBridge implements McpBridge {
     /** {@link #PROPOSAL_WAIT_MILLIS}, shorter in tests. */
     private volatile long proposalWaitMillis = PROPOSAL_WAIT_MILLIS;
 
+    /** {@link #IDE_PROPOSAL_WAIT_MILLIS}, shorter in tests. */
+    private volatile long reviewWaitMillis = IDE_PROPOSAL_WAIT_MILLIS;
+
+    /** Both waits, for a test (its reset leaves them at {@link #PROPOSAL_WAIT_MILLIS}: long enough for any test). */
     void setProposalWaitMillisForTest(long millis) {
         proposalWaitMillis = millis;
+        reviewWaitMillis = millis;
     }
+
+    /**
+     * How long a proposal from Claude Code's IDE connection waits: Claude Code waits on its side for as long as its
+     * prompt is up (there is no relay with a 5 minute limit in between), so this only reclaims a forgotten tab.
+     */
+    static final long IDE_PROPOSAL_WAIT_MILLIS = 30 * 60_000;
 
     @Override
     public boolean editsNeedApproval() {
@@ -680,7 +694,7 @@ final class WindowMcpBridge implements McpBridge {
         }
         ProposalPane.Decision d;
         try {
-            d = decided.get(proposalWaitMillis, TimeUnit.MILLISECONDS);
+            d = decided.get(apply ? proposalWaitMillis : reviewWaitMillis, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             decided.complete(ProposalPane.Decision.timeout()); // closes the tab: the answer came too late
             return new ProposalOutcome("timeout", "The user did not answer in time; nothing was changed.");
@@ -696,10 +710,19 @@ final class WindowMcpBridge implements McpBridge {
         if (!d.accepted()) {
             return new ProposalOutcome(d.timedOut() ? "timeout" : "rejected", d.reason());
         }
+        String edited = d.edited() == null ? null : LineEndings.toLf(d.edited());
         if (!apply) {
-            return new ProposalOutcome("accepted", ""); // the agent writes it: applying it here too wrote it twice
+            // The agent writes it (applying it here too wrote it twice): with the user's text, when changed.
+            return edited == null
+                    ? new ProposalOutcome("accepted", "")
+                    : new ProposalOutcome("accepted_with_changes", "", edited);
         }
-        EditorBuffer.PreparedEdit prepared = EditorBuffer.PreparedEdit.between(taken.version(), text, proposed);
+        String result = edited == null ? proposed : edited;
+        if (result.equals(text)) {
+            return new ProposalOutcome(
+                    "accepted_with_changes", "", result); // changed back to what it was: nothing to do
+        }
+        EditorBuffer.PreparedEdit prepared = EditorBuffer.PreparedEdit.between(taken.version(), text, result);
         Applied applied = mcpOnFx(() -> {
             EditorBuffer b = taken.buffer();
             if (b.isDisposed() || b.docVersion() != taken.version()) {
@@ -711,13 +734,16 @@ final class WindowMcpBridge implements McpBridge {
                 return new Applied(verdict.message());
             }
             recordChange(b, text); // an accepted proposal is the MCP agent's change too
-            b.applyPreparedWholeText(prepared, proposed); // one undo step for the span that differs
-            served.served(b, proposed);
+            b.applyPreparedWholeText(prepared, result); // one undo step for the span that differs
+            served.served(b, result);
             return Applied.DONE;
         });
-        return applied.refusal() == null
+        if (applied.refusal() != null) {
+            return new ProposalOutcome("refused", applied.refusal());
+        }
+        return edited == null
                 ? new ProposalOutcome("accepted", "")
-                : new ProposalOutcome("refused", applied.refusal());
+                : new ProposalOutcome("accepted_with_changes", "", result);
     }
 
     // --- code intelligence and Local History (read-only) ---------------------------------------------
@@ -969,6 +995,41 @@ final class WindowMcpBridge implements McpBridge {
             }
             return new DebugState(s.state(), frames, s.selectedFrameId(), vars);
         });
+    }
+
+    /** The largest file a terminal Claude Code's change keeps the text of (a turn holds it in memory). */
+    static final long HOOK_FILE_LIMIT = 16L * 1024 * 1024;
+
+    /**
+     * A terminal Claude Code's hook ({@code editora hook}): before it writes a file, the file as it is on disk now
+     * joins that session's turn (none when it does not exist: it is created); when the turn ends, the window says
+     * how many files it changed. HTTP thread: the file is read here, the turn kept under its own lock.
+     */
+    @Override
+    public void agentHookEvent(String event, @Nullable String session, @Nullable String path) {
+        AgentChangeSets changes = host.agentChanges();
+        if (changes == null) {
+            return;
+        }
+        String key = session == null ? "" : session;
+        if ("pre".equals(event) && path != null && !path.isBlank()) {
+            Path file = Path.of(path).toAbsolutePath().normalize();
+            String text;
+            try {
+                if (Files.isRegularFile(file) && Files.size(file) > HOOK_FILE_LIMIT) {
+                    return; // too large to keep a copy of: left out of the turn
+                }
+                text = Files.isRegularFile(file) ? LineEndings.toLf(Files.readString(file)) : null;
+            } catch (IOException | java.io.UncheckedIOException e) {
+                return; // unreadable, or not text: nothing to compare later
+            }
+            changes.beforeTerminalWrite(tr("agent.changes.terminalAgent"), key, file, text);
+        } else if ("stop".equals(event)) {
+            AgentChangeSets.Turn done = changes.endTerminalTurn(key);
+            if (done != null) {
+                Platform.runLater(() -> host.status(tr("status.agent.turnChanged", done.fileCount())));
+            }
+        }
     }
 
     /** How many times an edit is searched for again when the buffer changed before it was applied. */

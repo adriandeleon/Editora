@@ -39,6 +39,42 @@ class AgentChangeSetsTest {
     }
 
     @Test
+    void sinceReviewComparesWithWhatYouLastSawOrWithBeforeTheAgent() {
+        sets.beginTurn("Claude Code");
+        sets.beforeAgentWrite(a, "a0", false);
+        sets.endTurn();
+        assertEquals(java.util.Map.of(a, "a0"), sets.sinceReview(), "never reviewed: from before the agent");
+
+        sets.markReviewed(java.util.Map.of(a, "a1")); // you looked at a as "a1"
+        sets.beginTurn("Claude Code");
+        sets.beforeAgentWrite(a, "a1", false);
+        sets.beforeAgentWrite(b, null, false); // created after your review
+        sets.endTurn();
+        java.util.Map<Path, String> since = sets.sinceReview();
+        assertEquals(List.of(a, b), List.copyOf(since.keySet()), "in the order first written");
+        assertEquals("a1", since.get(a), "from what you saw");
+        assertNull(since.get(b), "created by the agent");
+    }
+
+    @Test
+    void aReviewedTextIsForgottenWithTheLastTurnThatWroteTheFile() {
+        sets.beginTurn("Claude Code");
+        sets.beforeAgentWrite(a, "a0", false);
+        sets.endTurn();
+        sets.markReviewed(java.util.Map.of(a, "a1"));
+        for (int i = 0; i < AgentChangeSets.KEPT; i++) {
+            sets.beginTurn("Claude Code");
+            sets.beforeAgentWrite(b, "b" + i, false);
+            sets.endTurn();
+        }
+        assertEquals(List.of(b), List.copyOf(sets.sinceReview().keySet()), "a's turn was dropped");
+        sets.beginTurn("Claude Code");
+        sets.beforeAgentWrite(a, "a5", false);
+        sets.endTurn();
+        assertEquals("a5", sets.sinceReview().get(a), "a is new again: from before this turn");
+    }
+
+    @Test
     void aTurnThatWroteNothingIsNotAChangeSet() {
         sets.beginTurn("Claude Code");
         assertNull(sets.endTurn());
@@ -70,6 +106,24 @@ class AgentChangeSetsTest {
         assertEquals(2, heard.size(), heard.toString());
         assertEquals("Turn 1 · Claude Code " + a + " one", heard.get(0)); // the path as this OS writes it
         assertEquals("Turn 2 · MCP agent " + b + " b0", heard.get(1));
+    }
+
+    @Test
+    void aTerminalSessionsWritesAreOneTurnUntilItStops() {
+        java.util.List<String> heard = new java.util.ArrayList<>();
+        sets.setOnFirstWrite((turn, file, text) -> heard.add(file + " " + text));
+        sets.beforeTerminalWrite("Claude Code (terminal)", "s1", a, "a0");
+        sets.beforeTerminalWrite("Claude Code (terminal)", "s2", b, "b0"); // another session: its own turn
+        sets.beforeTerminalWrite("Claude Code (terminal)", "s1", b, null); // created by s1
+        AgentChangeSets.Turn s1 = sets.endTerminalTurn("s1");
+        assertEquals(2, s1.fileCount());
+        assertEquals("a0", s1.before().get(a));
+        assertNull(s1.before().get(b));
+        assertEquals(1, sets.endTerminalTurn("s2").fileCount());
+        assertNull(sets.endTerminalTurn("s1"), "already ended");
+        assertEquals(java.util.List.of("/r/A.java a0", "/r/B.java b0"), heard, "a created file has no text to keep");
+        sets.beforeTerminalWrite("Claude Code (terminal)", "s1", a, "a1");
+        assertEquals("a1", sets.endTerminalTurn("s1").before().get(a), "after a stop, a new turn");
     }
 
     @Test

@@ -48,7 +48,11 @@ final class ProposalTabs {
                 settings.isShowLineNumbers(),
                 path);
         diff.setMutationAllowed(false); // the proposal is a picture of the edit: Accept applies it, not the diff
-        return new ProposalPane(name, agent, why, diff, decided);
+        ProposalPane pane = new ProposalPane(name, agent, why, diff, after, decided);
+        pane.editor()
+                .setStyle("-fx-font-family: \"" + settings.getFontFamily() + "\"; -fx-font-size: "
+                        + settings.getFontSize() + "px;");
+        return pane;
     }
 
     /**

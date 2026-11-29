@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The AI Agent gets Editora's tools.** While the MCP server is on, a new AI Agent session also gets Editora's MCP
+  tools (open files, approvable edits, diagnostics, review comments and more); Settings → AI Agent turns it off.
 - **Review files in dependency order, generated files tucked away.** A review of several files lists, within the
   source and the tests, a file another file uses before the file that uses it; lock files and built output are
   hidden behind **Show N generated files**.
@@ -17,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their ranges; and each window's terminals connect `claude` to that window.
 - **Claude Desktop extension.** `integrations/claude-desktop` packs as an `editora.mcpb` that Claude Desktop installs
   with a double-click, giving its chats Editora's MCP tools through `editora mcp`.
+- **Claude Code in a terminal, reviewed in Editora.** The Claude Code plugin's hooks tell the running Editora before
+  Claude Code writes a file, so each of its turns shows in **Agent: Review Changes** and can be reverted.
 - **Pick your keymap on first launch.** A fresh install's Welcome page asks which keys your fingers know, with a
   button for each of the five keymaps and **Keep Emacs**; it asks once. An existing install is not asked.
 - **Library sources, offered once.** The first time a Maven project imports with library sources off, its Java file
@@ -28,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Vitest, GoogleTest, Catch2, doctest, RSpec, Minitest, PHPUnit and ExUnit; `samples/build-tools/` adds sbt,
   Mill, Leiningen and Babashka; `samples/run/` a lone Kotlin program and script. `samples/README.md` lists what
   to try in each.
+- **Code intelligence across the whole diff.** Hover, Go to Definition, Find References and Reveal in Map now also
+  work on the revision side's unchanged lines and in the unified view, wherever the line is your file's.
 - **Test results and debug state for agents.** MCP `test_results` reads the last test run (counts and each failure
   with its message and stack trace) and `debug_state` the paused session's call stack and the variables you have
   expanded.
@@ -37,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Slash commands for Claude Code.** Editora's MCP server offers prompts, which Claude Code lists as
   `/mcp__editora__review_changes` (review the uncommitted changes and leave findings as review comments),
   `/mcp__editora__fix_open_comments` (fix and resolve the open review threads) and `/mcp__editora__explain_selection`.
+- **Agent changes since your last review.** **Agent: Review Changes Since Last Review** shows only what agents
+  changed after you last opened a review of their changes, each file as you saw it then against now.
 - **A Claude Code plugin for Editora** (`integrations/claude-code`): it sets up `editora mcp` and adds two skills,
   one for reviewing a change and leaving findings as review comments in Editora, one for editing open files
   without losing unsaved changes. Install it with `claude plugin marketplace add ./integrations/claude-code`.
@@ -47,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line; a card reads one, replies, resolves or reopens it. **Add Review Comment** on lines of either side drafts a
   comment (a ```` ```suggestion ```` block is a suggested change), and **Submit review…** sends the drafts with the
   review as its line comments, pinned to the commit the tab showed. Closing the tab with drafts asks first.
+- **Change a proposed edit before you accept it.** A Proposed tab's **Edit** shows the agent's text in an editor;
+  Accept applies your version and tells the agent `accepted_with_changes` with the final text. Claude Code's IDE
+  proposals do the same and wait up to 30 minutes instead of 4.
 - **Review findings.** The Review Comments window's **Findings** lists agent findings of every file, the most severe
   first. **Fix with Agent** sends a thread, its lines as they are now and its suggestion to the AI Agent panel, and
   **Copy Fix Prompt** copies the same for Claude Code in a terminal; both also work on the thread at the caret. A
@@ -178,6 +189,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Java in a second Editora on the same project starts.** An editor started with `--new-instance` on the same
   config folder started jdtls on the workspace the first one was using, and it waited a minute for the Eclipse lock
   before failing. It now uses a workspace of its own.
+- **`editora FILE` opens a project's file in that project's window.** A file inside the folder of an open
+  project, handed to the running editor from a terminal or file manager, opened in a new window with no project and
+  asked to trust the folder again. It now joins the project's window; other files still get a window of their own.
 - **Debugging Elixir no longer fails now and then with "The Elixir debugger exited before the program started".**
   ElixirLS's debug adapter redirects the VM's output before the server that sends it is running, setting the group
   leader of every process it lists; one that exits meanwhile (Mix leaves a few finishing as the adapter starts)

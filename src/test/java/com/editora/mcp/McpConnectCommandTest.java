@@ -86,4 +86,21 @@ class McpConnectCommandTest {
                 "claude mcp add --transport http editora http://127.0.0.1:1/mcp --header \"Authorization: Bearer t\"",
                 McpConnectCommand.http("http://127.0.0.1:1/mcp", "t"));
     }
+
+    @org.junit.jupiter.api.Test
+    void theAgentsRelayIsThisEditorasOwnLauncherOrJava() {
+        org.junit.jupiter.api.Assertions.assertTrue(McpConnectCommand.isJava("/usr/lib/jvm/bin/java", false));
+        org.junit.jupiter.api.Assertions.assertTrue(McpConnectCommand.isJava("C:\\jdk\\bin\\javaw.exe", true));
+        org.junit.jupiter.api.Assertions.assertFalse(McpConnectCommand.isJava("/opt/editora/bin/Editora", false));
+        // This test runs on java, as a development build does: the relay is the same java with this run's path.
+        java.util.List<String> cmd = McpConnectCommand.relayCommand(java.nio.file.Path.of("/tmp/not-default"));
+        org.junit.jupiter.api.Assertions.assertTrue(McpConnectCommand.isJava(cmd.get(0), false), cmd.toString());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                cmd.contains("com.editora.Launcher") || cmd.contains("com.editora/com.editora.Launcher"),
+                cmd.toString());
+        int mcp = cmd.indexOf("mcp");
+        org.junit.jupiter.api.Assertions.assertTrue(mcp > 0, cmd.toString());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                java.util.List.of("--config-dir", "/tmp/not-default"), cmd.subList(mcp + 1, cmd.size()));
+    }
 }
