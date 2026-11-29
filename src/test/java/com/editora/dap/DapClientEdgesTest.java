@@ -50,7 +50,8 @@ class DapClientEdgesTest {
         assertEquals(Path.of("/work/a b.js"), DapClient.sourcePath(source("file:///work/a%20b.js"), DapPaths.LOCAL));
         assertNull(DapClient.sourcePath(source("<node_internals>/events.js"), DapPaths.LOCAL));
         assertNull(DapClient.sourcePath(source("eval-3.js"), DapPaths.LOCAL), "relative: not against our folder");
-        assertEquals(Path.of("/work/Main.java"), DapClient.sourcePath(source("/work/Main.java"), DapPaths.LOCAL));
+        Path main = Path.of("/work/Main.java").toAbsolutePath(); // as this OS writes it: C:\work\… on Windows
+        assertEquals(main, DapClient.sourcePath(source(main.toString()), DapPaths.LOCAL));
     }
 
     @Test
