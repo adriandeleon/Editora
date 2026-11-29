@@ -1,5 +1,7 @@
 package com.editora.lsp;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -263,6 +265,15 @@ final class LspServerSettings {
         nullAnalysis.put("nullable", NULLABLE);
         nullAnalysis.put("nonnullbydefault", NONNULL_BY_DEFAULT);
         java.put("compile", Map.of("nullAnalysis", nullAnalysis));
+        // ...but not ECJ's checks a NullAway build never makes: an unannotated JDK or library value "needs
+        // unchecked conversion" to every @NonNull type, so a @NullMarked project lit up on each Path.of and
+        // System.out, and an override of an unannotated library method (JavaFX's Application.start) was an
+        // "illegal redefinition". Real misuse (dereferencing a @Nullable, returning null) is still reported.
+        Path prefs = JavaProjectSettings.contentAddressed(
+                NULL_NOISE_PREFS.getBytes(StandardCharsets.UTF_8), "jdt-core-null-noise.prefs");
+        if (prefs != null) {
+            java.put("settings", Map.of("url", prefs.toUri().toString()));
+        }
         // Inlay hints are requested only while Settings.inlayHints is on, so the server side can be generous:
         // every parameter name (InlayHintFilter applies Editora's literals/all mode on top — jdtls's own
         // default, "literals", made the "all" mode a no-op), and the inferred types of `var` and lambda
@@ -279,6 +290,14 @@ final class LspServerSettings {
         java.put("configuration", Map.of("updateBuildConfiguration", "automatic"));
         return java;
     }
+
+    /**
+     * The JDT compiler preferences sent as {@code java.settings.url}: the null check that reports the absence of
+     * annotations in the JDK and libraries rather than a mistake in the project's own code. Its sibling, an
+     * override of an unannotated library method, shares a switch with real violations and is dropped by
+     * {@link JdtlsNullNoise} instead.
+     */
+    static final String NULL_NOISE_PREFS = "org.eclipse.jdt.core.compiler.problem.nullUncheckedConversion=ignore\n";
 
     /** vscode-java's {@code java.completion.favoriteStaticMembers} default. */
     static final List<String> FAVORITE_STATICS = List.of(

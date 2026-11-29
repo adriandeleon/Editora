@@ -1,5 +1,7 @@
 package com.editora.lsp;
 
+import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -748,6 +750,15 @@ class LspManagerTest {
             assertEquals(LspServerSettings.NULLABLE, keys.get("java.compile.nullAnalysis.nullable"));
             assertEquals(LspServerSettings.NONNULL, keys.get("java.compile.nullAnalysis.nonnull"));
             assertEquals(LspServerSettings.NONNULL_BY_DEFAULT, keys.get("java.compile.nullAnalysis.nonnullbydefault"));
+            // r/java review: JDK values unannotated for JSpecify are not each an "unchecked conversion" warning.
+            Object url = keys.get("java.settings.url");
+            assertNotNull(url, "java.settings.url carries the JDT null preferences");
+            try {
+                assertTrue(Files.readString(Path.of(URI.create(url.toString())))
+                        .contains("org.eclipse.jdt.core.compiler.problem.nullUncheckedConversion=ignore"));
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
         }
         assertEquals(Boolean.FALSE, flatten("java", init).get("java.autobuild.enabled"), "init keeps autobuild off");
     }
