@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Plugins survive Editora's releases while their API is there.** Browse offers a plugin by the plugin API level it
+  needs (`apiVersion`), not by Editora's version: every entry of the official registry, marked as needing
+  Editora 1.0.0, can be installed again. A plugin's own jars now come before Editora's when it loads a class
+  (the JDK, JavaFX and Editora's own types excepted), so a plugin that bundles a library Editora also uses keeps
+  its copy when Editora updates that library. A guard test keeps the API compatible member by member, and every
+  plugin the registry published, as released, is checked to still link.
 - **Plugins from the keyboard.** *Plugins: Enable Plugin…*, *Plugins: Disable Plugin…* and *Plugins: Remove
   Plugin…* pick an installed plugin and do what its Settings row does (KBD-01, Pauta 6.2.0).
 - **A plugin API you can compile against, with a version.** Each release attaches `Editora-<version>-plugin-api.jar`:

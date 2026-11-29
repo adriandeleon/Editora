@@ -27,6 +27,10 @@ normal parent delegation.
   scenes).
 - Plugins load at **startup only**; enable/disable takes effect next launch (no hot
   classloader/UI unload). Per-window `stop()` on close is the only teardown.
+- Amended 2026-11-29: the loader is `PluginClassLoader`, child-first for everything except the JDK, JavaFX and
+  `com.editora.*`, so a plugin's bundled libraries are not replaced by Editora's (an Editora dependency update
+  no longer breaks a plugin whose API did not change). Only `Plugin`, `PluginContext`, `ActiveEditor`,
+  `ToolWindowSide` and `PluginApi` are the API, versioned by `PluginApi.VERSION`; see plugins.md.
 - Security is consent + integrity + authenticity (capability disclosure, HTTPS-only capped
   downloads, an Ed25519-signed registry index), **not** a sandbox — a plugin runs with full
   trust, like VS Code / IntelliJ.

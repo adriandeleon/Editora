@@ -34,7 +34,7 @@ yourself, click **Reload Plugins**, and tick it (behind the same dialog).
 
 Browse marks each registry entry: **Install**, **Installed**, **Update
 available** (with the version you have), **Newer version installed**,
-**Requires Editora ≥** a version (greyed, not installable), or **Deprecated**
+**Needs plugin API** *N* (greyed, not installable until Editora is updated), or **Deprecated**
 with the registry's reason. Before downloading, Editora asks whether to
 **Install**, **Update** (old → new version), **Reinstall** or **Downgrade**,
 comparing versions the semver way: `1.10` is newer than `1.9`, `rc10` newer than
@@ -71,6 +71,12 @@ Export Configuration leaves out the data plugins saved unless you tick
 data). A plugin's data folder can hold tokens, keys or notes, so leave it off
 for an export you will share. The installer's staging folders are never
 exported.
+
+### After an Editora update
+
+Installed plugins keep working when Editora updates: their folders, settings and your consent stay as they
+were. A plugin stops loading only if it needs a newer plugin API than your Editora has; its row then says
+"needs plugin API N", and updating Editora brings it back.
 
 ### When changes take effect
 

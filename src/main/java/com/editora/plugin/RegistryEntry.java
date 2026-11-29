@@ -25,7 +25,18 @@ public class RegistryEntry {
     public String download = "";
     /** Lowercase-hex SHA-256 of the downloaded zip — mandatory; a mismatch aborts the install. */
     public String sha256 = "";
-    /** Minimum Editora version required, or blank for any. Compared to {@code AppInfo.VERSION}. */
+    /**
+     * The plugin API level the plugin needs ({@link PluginApi}; 1 when the entry names none): Browse offers it when
+     * this Editora's level is the same or newer. This, not Editora's own version, decides, so a plugin keeps
+     * installing on every new release until the API it was built for is gone.
+     */
+    public int apiVersion = 1;
+
+    /**
+     * The oldest Editora the plugin was built for, or blank. Not checked: Editoras from before {@link #apiVersion}
+     * read it, so a registry keeps it for them. Compared to the app's version, it made every plugin uninstallable
+     * on a release numbered below what the registry wrote, while the API it needs had not changed.
+     */
     public String minEditoraVersion = "";
     /**
      * Why the plugin should no longer be installed (its feature is built in now, it is unmaintained), or blank.

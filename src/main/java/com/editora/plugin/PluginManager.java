@@ -471,7 +471,7 @@ public final class PluginManager {
         return PluginDescriptor.withProblem(manifest, dir, enabled, loader, error, jars);
     }
 
-    /** Builds a child loader from the plugin's {@code *.jar} and {@code lib/*.jar}; parent = the app loader. */
+    /** Builds the plugin's loader from its {@code *.jar} and {@code lib/*.jar}; parent = the app loader. */
     private URLClassLoader buildClassLoader(Path dir) {
         List<URL> urls = new ArrayList<>();
         for (String jar : jarNames(dir)) {
@@ -481,7 +481,8 @@ public final class PluginManager {
                 LOG.log(Level.WARNING, "Bad jar URL " + jar, e);
             }
         }
-        URLClassLoader loader = new URLClassLoader(
+        // The plugin's own jars first, Editora's after, the platform and the API always Editora's (PluginClassLoader).
+        URLClassLoader loader = new PluginClassLoader(
                 "plugin:" + dir.getFileName(),
                 urls.toArray(new URL[0]),
                 getClass().getClassLoader());

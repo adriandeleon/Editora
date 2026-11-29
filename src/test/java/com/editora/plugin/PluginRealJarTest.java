@@ -81,6 +81,54 @@ class PluginRealJarTest {
         pm.closeAll();
     }
 
+    /**
+     * A plugin's own copy of a library Editora also ships is the one it runs with, so Editora updating that library
+     * cannot break it. Before, the loader asked Editora first: this plugin got Editora's Jackson {@code ClassUtil},
+     * which has no {@code who()}, and failed with {@code NoSuchMethodError}. A library it does not bundle still comes
+     * from Editora, and the platform and the API always do.
+     */
+    @Test
+    void aPluginRunsWithTheLibraryItBundlesNotEditorasCopy() throws Exception {
+        Path dir = Files.createDirectories(pluginsDir().resolve("bundler"));
+        Files.createDirectories(dir.resolve("lib"));
+        Files.write(
+                dir.resolve("lib/own-jackson.jar"),
+                PluginJars.jar(sandbox, Map.of("com.fasterxml.jackson.databind.util.ClassUtil", """
+                        package com.fasterxml.jackson.databind.util;
+                        public final class ClassUtil { public static String who() { return "the plugin's copy"; } }
+                        """)));
+        Files.write(dir.resolve("bundler.jar"), PluginJars.jar(sandbox, Map.of("demo.Bundler", """
+                package demo;
+                public final class Bundler implements com.editora.plugin.Plugin {
+                  public void start(com.editora.plugin.PluginContext ctx) {
+                    ctx.log(com.fasterxml.jackson.databind.util.ClassUtil.who());
+                    try {
+                      ClassLoader own = Bundler.class.getClassLoader();
+                      Class<?> mapper = Class.forName("com.fasterxml.jackson.databind.ObjectMapper", false, own);
+                      ctx.log(mapper.getClassLoader() == own ? "mapper: own" : "mapper: Editora's");
+                      ctx.log(Class.forName("com.editora.plugin.PluginApi", false, own).getClassLoader() == own
+                          ? "api: own" : "api: Editora's");
+                    } catch (ClassNotFoundException e) {
+                      throw new IllegalStateException(e);
+                    }
+                  }
+                }
+                """)));
+        Files.writeString(dir.resolve("plugin.json"), "{\"id\":\"bundler\",\"main\":\"demo.Bundler\"}");
+
+        PluginManager pm = new PluginManager(pluginsDir(), id -> true);
+        pm.discover();
+        Plugin plugin = pm.instantiate(pm.launchSet().get(0));
+        assertNotNull(plugin);
+        List<String> log = new ArrayList<>();
+        plugin.start(recording(log));
+        assertEquals(List.of("the plugin's copy", "mapper: Editora's", "api: Editora's"), log);
+        assertTrue(PluginClassLoader.parentFirst("javafx.scene.Node"));
+        assertTrue(PluginClassLoader.parentFirst("com.editora.plugin.PluginContext"));
+        assertFalse(PluginClassLoader.parentFirst("com.fasterxml.jackson.databind.ObjectMapper"));
+        pm.closeAll();
+    }
+
     /** E7: a main class the jar does not have is recorded for the Settings row, not only logged. */
     @Test
     void aMainClassMissingFromTheJarIsRecordedAsWhyNothingRuns() throws Exception {

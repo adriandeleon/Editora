@@ -158,12 +158,12 @@ Editora's internals: they change without notice, and reaching around the facade 
 `EditorBuffer`) skips its read-only, undo and encryption guards. Splitting the API into a package of its own
 is on the TODO list.
 
-**Dependencies.** A plugin's loader asks Editora's first (parent-first), so any class Editora itself has
-comes from Editora's copy, even when the plugin bundles its own: a plugin bundling another version of Gson,
-Jackson, RichTextFX, lsp4j or another library Editora ships gets a mix of both and fails with
-`NoSuchMethodError` or `LinkageError`. Don't bundle a library Editora already uses (see
-[dependencies](dependencies.md)); shade it into a package of your own if you need another version. Bundle any
-other dependency inside your jar (or `lib/`). The JDK modules are the ones the packaged app links, not the
+**Dependencies.** Bundle what your plugin uses inside its jar (or `lib/`). A plugin's loader looks in the
+plugin's own jars first and in Editora's after (`PluginClassLoader`), so a plugin that bundles its own Jackson,
+Gson or commons library runs with that copy, whatever version Editora ships: Editora updating a library does
+not break it. The JDK, JavaFX and `com.editora.*` (which holds the API) always come from Editora, so the types
+the two sides pass each other are the same classes. A library the plugin does not bundle comes from Editora's
+copy, which can change in any release: bundle it to be safe. The JDK modules are the ones the packaged app links, not the
 whole JDK: check `bin/java --list-modules` in an installed Editora before relying on one (`java.compiler`,
 `jdk.zipfs` and `javafx.web`, for example, may not be there). One bad plugin never blocks the others: a
 failure is isolated, logged, and shown on the Settings page.
@@ -182,7 +182,20 @@ Editora's whole build. `./mvnw package` builds the same jar as `target/editora-<
 
 `PluginApi.VERSION` is the API's level, and a plugin names the one it needs as `apiVersion` in `plugin.json`. The
 level goes up by one when the API gains something; nothing in these types is removed or changed incompatibly
-without staying, deprecated, for at least one minor release first. Other exported packages (`com.editora.ui`,
+without staying, deprecated, for at least one minor release first.
+
+**A plugin survives Editora's releases while its API level is there.** Nothing about a plugin depends on
+Editora's own version: it loads, its consent stays, and Browse offers it on any release whose `PluginApi.VERSION`
+is the plugin's `apiVersion` or higher. Three tests hold Editora to that:
+
+- `PluginApiCompatibilityTest` (guard) compares the API, member by member, with
+  `src/test/resources/com/editora/plugin/plugin-api.txt`. A member removed or changed fails it. A member added
+  fails it until `PluginApi.VERSION` goes up and the member is listed at the new level. `Plugin`, which plugins
+  implement, may only gain `default` methods.
+- `PublishedPluginsLinkTest` loads every plugin the registry published, as released (the archives under
+  `src/test/resources/com/editora/plugin/published/`), and checks that each method, field and class its code
+  refers to outside its own jars (the API, JavaFX, the JDK) still resolves.
+- `PluginRealJarTest` checks that a plugin runs with the library copies it bundles. Other exported packages (`com.editora.ui`,
 `.editor`, `.config`, `.command`) are reachable from a plugin, as the class loader below allows, but they are not
 the API: they change without notice.
 
@@ -191,9 +204,9 @@ The jar is not on Maven Central yet; it is a release asset.
 ### How loading works (and why it's jlink-safe)
 
 The packaged installers are a **sealed jlink image with no module path at runtime**. Plugins are therefore
-loaded by a child `URLClassLoader(jarUrls, appClassLoader)` — the parent is the app module's loader, so the
-child can resolve Editora's exported types and the baked-in JDK/JavaFX modules via normal parent
-delegation. There is **no `ServiceLoader`, no `ModuleLayer`** — compile your plugin on a plain **classpath**
+loaded by a child `PluginClassLoader(jarUrls, appClassLoader)` (a `URLClassLoader`) whose parent is the app
+module's loader: the JDK, JavaFX and Editora's types come from there, anything else from the plugin's jars first
+(see Dependencies above). There is **no `ServiceLoader`, no `ModuleLayer`** — compile your plugin on a plain **classpath**
 (not the module path). This is identical in `mvn javafx:run` and in the installed `.app`/`.msi`/`.deb`.
 
 ### Retired plugins
@@ -293,7 +306,7 @@ Pages). Each entry points at a plugin **`.zip`** whose top level is the plugin f
       "homepage": "https://github.com/you/editora-plugins",
       "download": "https://github.com/you/editora-plugins/releases/download/example-v1.0.0/example.zip",
       "sha256": "<lowercase-hex sha-256 of example.zip>",
-      "minEditoraVersion": "0.22.0"
+      "apiVersion": 1
     }
   ]
 }
@@ -309,9 +322,11 @@ To publish a plugin:
 The live registry — a complete, working `index.json` (signed) plus every plugin's source — is
 [adriandeleon/editora-plugins](https://github.com/adriandeleon/editora-plugins) (Editora's baked-in
 default); use it as the template for your own.
-`download` + the registry URL must be **HTTPS**; entries needing a newer Editora than yours are shown greyed
-but not installable (`minEditoraVersion`: the oldest Editora release the plugin was built and tested
-against, or blank). An optional `"deprecated": "<reason>"` marks an entry Browse should warn about (its
+`download` + the registry URL must be **HTTPS**; an entry whose `apiVersion` (the plugin API level it needs, 1
+when omitted) is above this Editora's `PluginApi.VERSION` is shown greyed, "Needs plugin API N", and not
+installable. Editora's own version is not compared: `minEditoraVersion` is read only by Editoras from before
+`apiVersion` and may stay in the index for them (set it to the oldest release that has the API the plugin needs,
+never above the latest release, or those Editoras cannot install it). An optional `"deprecated": "<reason>"` marks an entry Browse should warn about (its
 feature is built in now, it is unmaintained); it can still be installed. An index whose `schemaVersion` is
 newer than this Editora reads is refused. Each entry's `id` and `version` must match the `plugin.json` inside
 its archive.

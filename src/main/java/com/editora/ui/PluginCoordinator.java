@@ -27,7 +27,6 @@ import javafx.scene.layout.Region;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
 
-import com.editora.AppInfo;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.command.KeymapManager;
@@ -39,6 +38,7 @@ import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
 import com.editora.plugin.ActiveEditor;
 import com.editora.plugin.Plugin;
+import com.editora.plugin.PluginApi;
 import com.editora.plugin.PluginContext;
 import com.editora.plugin.PluginDescriptor;
 import com.editora.plugin.PluginInstaller;
@@ -231,7 +231,7 @@ final class PluginCoordinator {
                 this::confirmAndInstall);
         this.browsePalette.setPreferredSize(960, 10); // wide — registry rows carry a name + a description
         this.browsePalette.setOverlayHost(host.overlayHost());
-        this.browsePalette.setItemStyleClass(e -> meetsMinEditora(e) ? null : "plugin-browse-unavailable");
+        this.browsePalette.setItemStyleClass(e -> runsHere(e) ? null : "plugin-browse-unavailable");
         // Esc (no choice): Settings comes back if it stepped aside for the picker.
         this.browsePalette.setPreview(e -> {}, this::restoreSettings);
         this.installedPalette = new QuickOpen<>(
@@ -754,8 +754,8 @@ final class PluginCoordinator {
 
     /** Installed / Update available / Reinstall-able / Install / Requires-newer, against the installed copy. */
     private String browseEntryStatus(RegistryEntry e) {
-        if (!meetsMinEditora(e)) {
-            return tr("plugins.status.requiresNewer", e.minEditoraVersion);
+        if (!runsHere(e)) {
+            return tr("plugins.status.needsApi", e.apiVersion, PluginApi.VERSION);
         }
         String installed = installedVersion(e.id);
         if (installed == null) {
@@ -784,13 +784,13 @@ final class PluginCoordinator {
         return null;
     }
 
-    /** Whether this Editora build satisfies the entry's {@code minEditoraVersion} (blank = any). */
-    private static boolean meetsMinEditora(RegistryEntry e) {
-        String min = e.minEditoraVersion;
-        if (min == null || min.isBlank()) {
-            return true;
-        }
-        return PluginInstaller.compareVersions(AppInfo.VERSION, min) >= 0;
+    /**
+     * Whether this Editora runs the entry: its plugin API is the level the plugin needs or newer. Editora's own
+     * version is not looked at ({@link RegistryEntry#minEditoraVersion}), so a release that leaves the API alone
+     * leaves every plugin installable.
+     */
+    static boolean runsHere(RegistryEntry e) {
+        return PluginApi.supports(e.apiVersion);
     }
 
     /**
@@ -808,8 +808,8 @@ final class PluginCoordinator {
             restoreSettings();
             return;
         }
-        if (!meetsMinEditora(e)) {
-            report(tr("plugins.status.requiresNewer", e.minEditoraVersion));
+        if (!runsHere(e)) {
+            report(tr("plugins.status.needsApi", e.apiVersion, PluginApi.VERSION));
             restoreSettings();
             return;
         }
