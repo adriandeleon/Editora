@@ -189,6 +189,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # Reproducible builds: the jar's entry times and the About dialog's build time are the tagged commit's
+      # (pom.xml profile source-date-epoch), so anyone can rebuild the tag and compare the application jar.
+      - name: Pin the build time to the commit
+        shell: bash
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
       - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -545,6 +551,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Reproducible builds: the jar's entry times and the About dialog's build time are the tagged commit's
+      # (pom.xml profile source-date-epoch), so anyone can rebuild the tag and compare the application jar.
+      - name: Pin the build time to the commit
+        shell: bash
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
       - name: Set up GraalVM for JDK 25
         uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90 # v1.6.10

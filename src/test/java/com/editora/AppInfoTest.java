@@ -22,6 +22,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class AppInfoTest {
 
+    /** A reproducible build stores SOURCE_DATE_EPOCH seconds; About shows them as the clock builds' format. */
+    @Test
+    void aReproducibleBuildsEpochSecondsReadAsTheUsualBuildTime() {
+        assertEquals("2026-11-28 20:19:22 UTC", AppInfo.formatBuildTime("1795897162"));
+        assertEquals("2026-11-28 20:19:22 UTC", AppInfo.formatBuildTime("2026-11-28 20:19:22 UTC"), "unchanged");
+        assertEquals("", AppInfo.formatBuildTime(""));
+    }
+
     @Test
     void detectsTheSnapshotSuffix() {
         assertTrue(AppInfo.isSnapshot("0.9.8-SNAPSHOT"));

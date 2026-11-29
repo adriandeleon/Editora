@@ -611,3 +611,11 @@ The [StaticFX experiment](native-image-staticfx.md) adds `-Peditor-probe`, a sta
 using the production `EditorBuffer` on HotSpot and Native Image. It covers generated 100 KiB–10 MiB
 documents, multi-caret undo, syntax/style staleness and viewport geometry. It is not part of the default
 JUnit run; native success does not replace `mvn verify`. See that guide for exact commands and limits.
+
+## Flaky tests in CI
+
+CI runs a failing test again, twice at most (`-Dsurefire.rerunFailingTestsCount=2`). One that then passes is a
+flake: `scripts/ci/ReportFlakes.java` lists each in the job summary and as a warning on the run. The pull-request
+build fails when more than five tests needed a rerun (`--budget 5`): green runs on `master` had 0 to 3 in November
+2026, so more than five means a change made tests racy. The cross-platform lanes in `full-tests.yml` report
+without a budget, as macOS and Windows runners are noisier.

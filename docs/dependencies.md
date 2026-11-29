@@ -143,6 +143,9 @@ needed): RichTextFX & friends, tm4e core, **PDFBox** (`pdfbox`/`pdfbox-io`/`font
   instead of `sshd-common`+`sshd-core`, which split a package across two automatic modules
   (illegal under JPMS). `sshd-sftp` excludes `jcl-over-slf4j` (collides with PDFBox's
   commons-logging under jlink) and slf4j-api is forced to `${slf4j.version}` (2.x, a real module).
+  `slf4j-jdk14` (module `org.slf4j.jul`, required by name so jlink links it) sends SLF4J's messages to
+  java.util.logging and so to the debug log; `App` holds `org.apache.sshd` at WARNING, as SSHD logs each
+  session's key exchange at INFO.
   The descriptor exports **every** package of the jar; `SshdModuleDescriptorTest` compares the two, so
   a version bump that adds or drops a package fails until the file is re-derived.
   **SSHD is on 2.20.0** (CVE-2026-94002, a client-side SFTP memory-exhaustion bug, is fixed there). One

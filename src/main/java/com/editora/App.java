@@ -99,9 +99,14 @@ public class App extends Application {
     // Held in a static field so the JUL logger isn't garbage-collected; SEVERE still surfaces real errors.
     private static final Logger LSP4J_LOG = Logger.getLogger("org.eclipse.lsp4j");
 
+    // MINA SSHD logs every session's key exchange and channel at INFO through SLF4J, which now reaches JUL (the
+    // slf4j-jdk14 provider); its warnings and errors are what a failed SFTP connection needs in the debug log.
+    private static final Logger SSHD_LOG = Logger.getLogger("org.apache.sshd");
+
     static {
         TM4E_LOG.setLevel(Level.SEVERE);
         LSP4J_LOG.setLevel(Level.SEVERE);
+        SSHD_LOG.setLevel(Level.WARNING);
     }
 
     @Override
