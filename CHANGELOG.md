@@ -175,6 +175,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Java in a second Editora on the same project starts.** An editor started with `--new-instance` on the same
+  config folder started jdtls on the workspace the first one was using, and it waited a minute for the Eclipse lock
+  before failing. It now uses a workspace of its own.
 - **Debugging Elixir no longer fails now and then with "The Elixir debugger exited before the program started".**
   ElixirLS's debug adapter redirects the VM's output before the server that sends it is running, setting the group
   leader of every process it lists; one that exits meanwhile (Mix leaves a few finishing as the adapter starts)
