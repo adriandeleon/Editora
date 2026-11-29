@@ -396,6 +396,15 @@ final class McpTools {
 
     // --- review comments --------------------------------------------------------------------------
 
+    /** A hook's event ({@code /hook}): {@code event}, {@code session}, {@code path} from its JSON body. */
+    void hookEvent(JsonNode body) {
+        String event = body.path("event").asText("");
+        if (!event.isEmpty()) {
+            bridge.agentHookEvent(
+                    event, body.hasNonNull("session") ? body.get("session").asText() : null, text(body, "path"));
+        }
+    }
+
     /** The reviews' JSON resource. */
     static final String REVIEWS_URI = "editora://reviews";
 

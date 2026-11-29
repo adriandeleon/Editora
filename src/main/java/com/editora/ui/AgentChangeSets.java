@@ -96,6 +96,30 @@ final class AgentChangeSets {
         }
     }
 
+    /** A terminal Claude Code's current turn, by its session id (from its hooks). */
+    private final Map<String, Turn> terminal = new java.util.HashMap<>();
+
+    /**
+     * Before a terminal Claude Code session ({@code session}) writes {@code file}: its text then (null: it does not
+     * exist yet). The session's turn lasts until {@link #endTerminalTurn}.
+     */
+    synchronized void beforeTerminalWrite(String agent, String session, Path file, @Nullable String text) {
+        Turn t = terminal.get(session);
+        if (t == null || !turns.contains(t)) {
+            t = start(agent);
+            terminal.put(session, t);
+        }
+        if (remember(t, file, text) && text != null) {
+            firstWrite(t, file, text);
+        }
+    }
+
+    /** The terminal session's turn ended; the files it changed, or none. */
+    synchronized @Nullable Turn endTerminalTurn(String session) {
+        Turn done = terminal.remove(session);
+        return done == null || done.before().isEmpty() ? null : copy(done);
+    }
+
     /** The turns that changed files, newest first. */
     synchronized List<Turn> turns() {
         List<Turn> out = new ArrayList<>();

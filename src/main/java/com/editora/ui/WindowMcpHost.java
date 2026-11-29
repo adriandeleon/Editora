@@ -26,6 +26,11 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
     }
 
     @Override
+    public void status(String message) {
+        mc.setStatus(message);
+    }
+
+    @Override
     public AgentChangeSets agentChanges() {
         return mc.agentChanges;
     }

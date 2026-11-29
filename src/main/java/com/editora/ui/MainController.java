@@ -585,6 +585,11 @@ public class MainController implements McpBridge {
     }
 
     @Override
+    public void agentHookEvent(String event, @Nullable String session, @Nullable String path) {
+        mcpBridge.agentHookEvent(event, session, path);
+    }
+
+    @Override
     public ProposalOutcome reviewProposal(@Nullable String path, String newText, @Nullable String why, String agent) {
         return mcpBridge.reviewProposal(path, newText, why, agent);
     }

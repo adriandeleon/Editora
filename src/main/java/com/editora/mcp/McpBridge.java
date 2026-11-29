@@ -207,6 +207,13 @@ public interface McpBridge {
         throw new IllegalStateException("The debugger is not available.");
     }
 
+    /**
+     * A Claude Code hook in a terminal session ({@code editora hook}): {@code pre} before it writes {@code path}, so
+     * the file as it is now joins that session's change set; {@code stop} when its turn ends. {@code session} keeps
+     * concurrent sessions apart. Default: ignored.
+     */
+    default void agentHookEvent(String event, @Nullable String session, @Nullable String path) {}
+
     /** One comment of a review thread, as an agent reads it. {@code authorKind}: {@code user}, {@code agent}, {@code github}. */
     record ReviewCommentInfo(
             String id,

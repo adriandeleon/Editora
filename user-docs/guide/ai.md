@@ -138,7 +138,9 @@ Thread with Agent**.
 Each AI Agent turn (a prompt and its answer) keeps the files it wrote as they
 were before its first write. Edits from an [MCP](/docs/mcp) client are kept the
 same way; they have no turns, so they count as one turn until two minutes pass
-without an edit. When a turn has changed files, the transcript and the status
+without an edit. Claude Code in a terminal is followed too when its Editora
+plugin is installed: before it writes a file, the plugin's hook tells Editora,
+which keeps the file as it was, and each Claude Code turn becomes one turn here. When a turn has changed files, the transcript and the status
 bar say how many.
 
 - **Agent: Review Changes** opens the latest turn that changed files as one
