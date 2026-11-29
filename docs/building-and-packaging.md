@@ -89,8 +89,13 @@ on all three platforms; see [dependencies.md](dependencies.md#the-integrated-ter
 
 The training launch uses a seeded config directory (a `settings.json` and a session naming three generated
 files) and passes one of them as the FILE argument, so settings deserialization, file load, a grammar and
-first paint are all in the cache; it no longer launches `--new-file` on an empty config. The effect on the
-packaged build has not been measured yet.
+first paint are all in the cache; it no longer launches `--new-file` on an empty config.
+
+Measured on the packaged Linux app image (2026-11-28, master `e27188d5c`, Xvfb with software rendering, a fresh
+config directory and a Java file argument per launch, five launches each): the first window maps in **1.01–1.05 s
+with the cache and 1.54–2.05 s without it** (the `-XX:AOTCache` line removed from `lib/app/Editora.cfg`), so the
+106 MB `editora.aot` (about 42% of the 251 MB image) saves about half a second, a third of start-up. Resident
+memory 6 s after the window maps is 617–647 MB with it and 654–718 MB without.
 
 The build is **two-phase**: phase 1 jlinks an `APP_IMAGE` with `-XX:AOTCache=$APPDIR/editora.aot`
 baked into the launcher `.cfg`; then [`scripts/aot_build.java`](../scripts/aot_build.java) trains
