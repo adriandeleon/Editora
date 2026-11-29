@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Agent proposals as MCP tasks.** An MCP client that supports tasks (MCP 2025-11-25, or the 2026-07-28 tasks
+  extension) gets `propose_edit`, and `edit_buffer` while edits need approval, back as a task at once, and asks for
+  your answer later: the proposal waits up to 30 minutes instead of 4, and cancelling the task closes its tab. The
+  `editora mcp` relay waits as long for a task's result.
 - **Vim mode: your vimrc, surround and windows.** Vim mode reads `~/.editora/vimrc`: `let mapleader`, `set`, the
   whole `map` family (normal, visual, operator-pending, insert, `noremap`, `unmap`, `mapclear`), `source ~/.vimrc`,
   and `if has('editora')` blocks; a mapping can run any Editora command (`<Action>(id)` or `<Cmd>id<CR>`), and

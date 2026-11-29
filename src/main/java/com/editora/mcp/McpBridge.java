@@ -88,6 +88,20 @@ public interface McpBridge {
             List<GitFileState> files) {}
 
     /**
+     * Bound to true while a tool call runs as an MCP task ({@link McpTasks}): no request is held open meanwhile, so a
+     * proposal may wait {@link #TASK_PROPOSAL_WAIT_MILLIS} for the user instead of the plain call's few minutes.
+     */
+    ScopedValue<Boolean> IN_TASK = ScopedValue.newInstance();
+
+    /** How long a proposal made in an MCP task waits for the user. */
+    long TASK_PROPOSAL_WAIT_MILLIS = 30 * 60_000L;
+
+    /** Whether the calling thread runs a tool call as an MCP task. */
+    static boolean inTask() {
+        return IN_TASK.isBound() && IN_TASK.get();
+    }
+
+    /**
      * What the user decided about a proposed edit: {@code accepted} (applied, undoable), {@code accepted_with_changes}
      * (the user changed the proposal before accepting: {@code finalText} is what was applied), {@code rejected} (with the
      * user's {@code reason}, may be empty), {@code timeout} (no answer in time; nothing applied), or {@code refused}

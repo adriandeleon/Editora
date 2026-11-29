@@ -29,8 +29,17 @@ final class McpToolCatalog {
     /** The legacy handshake's answer: the revision agreed on from the one {@code requested}. */
     ObjectNode initializeResult(@org.jspecify.annotations.Nullable String requested) {
         ObjectNode r = m.createObjectNode();
-        r.put("protocolVersion", McpProtocol.negotiateLegacy(requested));
-        r.set("capabilities", capabilities());
+        String version = McpProtocol.negotiateLegacy(requested);
+        r.put("protocolVersion", version);
+        ObjectNode caps = capabilities();
+        if (version.equals(McpTasks.LEGACY_VERSION)) {
+            // Tasks (2025-11-25, experimental): a proposal can wait for the user past any request timeout.
+            ObjectNode tasks = caps.putObject("tasks");
+            tasks.putObject("list");
+            tasks.putObject("cancel");
+            tasks.putObject("requests").putObject("tools").putObject("call");
+        }
+        r.set("capabilities", caps);
         r.set("serverInfo", McpProtocol.serverInfo(m));
         r.put("instructions", INSTRUCTIONS);
         return r;
@@ -41,7 +50,9 @@ final class McpToolCatalog {
         ObjectNode r = m.createObjectNode();
         ArrayNode versions = r.putArray("supportedVersions");
         McpProtocol.SUPPORTED.forEach(versions::add);
-        r.set("capabilities", capabilities());
+        ObjectNode caps = capabilities();
+        caps.putObject("extensions").putObject(McpTasks.EXTENSION); // tasks, the 2026-07-28 extension
+        r.set("capabilities", caps);
         r.put("instructions", INSTRUCTIONS);
         return r;
     }
@@ -181,7 +192,7 @@ final class McpToolCatalog {
         tools.add(toolReq(
                 "propose_edit",
                 "Show the user an edit of an open buffer as a diff, with Accept and Reject, and wait for the"
-                        + " answer (up to 4 minutes). The arguments are edit_buffer's, plus an optional reason."
+                        + " answer (up to 4 minutes; up to 30 when called as an MCP task). The arguments are edit_buffer's, plus an optional reason."
                         + " The result's outcome is accepted (applied as one undoable edit, not saved),"
                         + " accepted_with_changes (the user changed it first: final_text is the buffer's text now),"
                         + " rejected (with the user's reason when they gave one) or timeout (nothing changed). Use it"
@@ -324,6 +335,10 @@ final class McpToolCatalog {
                 "note"));
         for (JsonNode t : tools) {
             annotate((ObjectNode) t);
+            if (McpTasks.TOOLS.contains(t.get("name").asText())) {
+                // A client may run it as a legacy task (it waits for the user); the modern era has no such field.
+                ((ObjectNode) t).putObject("execution").put("taskSupport", "optional");
+            }
         }
         ObjectNode r = m.createObjectNode();
         r.set("tools", tools);
