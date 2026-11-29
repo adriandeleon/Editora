@@ -121,6 +121,21 @@ final class AgentChangeSets {
         return done == null || done.before().isEmpty() ? null : copy(done);
     }
 
+    /**
+     * The numbers of the turns after {@code turn} that changed one of its files, oldest first: reverting {@code turn}
+     * puts its files back as they were before it, so it takes their changes back too.
+     */
+    synchronized List<Integer> laterTurnsTouching(Turn turn) {
+        List<Integer> out = new ArrayList<>();
+        for (java.util.Iterator<Turn> it = turns.descendingIterator(); it.hasNext(); ) { // oldest first
+            Turn t = it.next();
+            if (t.number() > turn.number() && t.before().keySet().stream().anyMatch(turn.before()::containsKey)) {
+                out.add(t.number());
+            }
+        }
+        return out;
+    }
+
     /** The turns that changed files, newest first. */
     synchronized List<Turn> turns() {
         List<Turn> out = new ArrayList<>();

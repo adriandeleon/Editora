@@ -117,7 +117,18 @@ each of them keeps to these rules:
   relay's 5-minute request limit). Accept applies the edit as one undoable `applyPreparedWholeText`
   only when the buffer's version is the one proposed against; text typed meanwhile is never
   overwritten, and the agent is told to read and propose again. Closing the tab rejects; no answer
-  in time closes the tab and answers `timeout`.
+  in time closes the tab and answers `timeout`, unless the user decided at that moment
+  (`WindowMcpBridge.settle`). Closing the window rejects its proposals (`ProposalPane.windowClosed`).
+- **A cancel stops a call only before it commits.** Every cancellable call (an MCP task, or a plain
+  `tools/call` that `notifications/cancelled` names by id) runs with an `McpCall` bound as
+  `McpBridge.CALL`. A cancel interrupts it. Just before it changes what the user approved (an
+  accepted proposal, a command the user let run), the call asks `McpBridge.commit()`: false means
+  it was cancelled first and changes nothing; true means a later cancel is refused, so the client
+  is told the real outcome. `FxCall` drops a queued task whose caller is interrupted.
+- **An agent cannot change what it may do unasked.** `McpAccess.commandRefusal` refuses the plugin
+  and trust commands and `McpAccess.SAFETY_COMMANDS` (the MCP approval switches, MCP and Claude Code
+  on/off, read-only, Local History, crash recovery, admin save, remote execution, remote images).
+  A test checks that each listed id is a registered command, so a rename cannot drop one.
 - **The permission dialog cannot be answered by accident.** It opens with the focus on
   "reject once" (else Cancel), has no default button, and ignores keys and button presses for
   a moment after it appears.

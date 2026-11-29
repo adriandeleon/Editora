@@ -111,4 +111,75 @@ class FxCallTest {
         assertTrue(running.getMessage().contains("do not repeat it"), running.getMessage());
         release.countDown();
     }
+    /**
+     * MCP review 2026-11-29, finding 4: a caller interrupted (an MCP task cancelled) while its task waited in the FX
+     * queue left the task queued, so a proposal's tab opened after its call had given up, with nothing to answer.
+     * A task not started is cancelled with the caller; one that started is waited for, and the interrupt kept.
+     */
+    @Test
+    void anInterruptedCallsTaskNeverRunsUnlessItStartedAndThenItsOutcomeIsTheAnswer() throws Exception {
+        CountDownLatch busy = new CountDownLatch(1);
+        CountDownLatch holding = new CountDownLatch(1);
+        fx.execute(() -> {
+            holding.countDown();
+            try {
+                busy.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        assertTrue(holding.await(10, TimeUnit.SECONDS));
+        AtomicInteger applied = new AtomicInteger();
+        java.util.concurrent.CompletableFuture<Throwable> thrown = new java.util.concurrent.CompletableFuture<>();
+        Thread caller = Thread.ofVirtual().start(() -> {
+            try {
+                FxCall.call(fx, () -> false, applied::incrementAndGet, 10_000);
+                thrown.complete(null);
+            } catch (Throwable t) {
+                thrown.complete(t);
+            }
+        });
+        com.editora.testkit.Await.until(
+                () -> caller.getState() == Thread.State.WAITING || caller.getState() == Thread.State.TIMED_WAITING,
+                "the caller waits");
+        caller.interrupt();
+        assertTrue(thrown.get(10, TimeUnit.SECONDS) instanceof InterruptedException, "told it was interrupted");
+        busy.countDown();
+        CountDownLatch drained = new CountDownLatch(1);
+        fx.execute(drained::countDown);
+        assertTrue(drained.await(10, TimeUnit.SECONDS));
+        assertEquals(0, applied.get(), "the queued task did not run after its caller gave up");
+
+        // Started: it happens, so its outcome is the answer, and the caller still learns it was interrupted.
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        java.util.concurrent.CompletableFuture<String> answer = new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.atomic.AtomicBoolean stillInterrupted = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread second = Thread.ofVirtual().start(() -> {
+            try {
+                answer.complete(FxCall.call(
+                        fx,
+                        () -> false,
+                        () -> {
+                            started.countDown();
+                            try {
+                                release.await();
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                            return "applied";
+                        },
+                        10_000));
+                stillInterrupted.set(Thread.currentThread().isInterrupted());
+            } catch (Throwable t) {
+                answer.completeExceptionally(t);
+            }
+        });
+        assertTrue(started.await(10, TimeUnit.SECONDS));
+        second.interrupt();
+        release.countDown();
+        assertEquals("applied", answer.get(10, TimeUnit.SECONDS));
+        second.join(10_000);
+        assertTrue(stillInterrupted.get(), "the interrupt is kept for the caller");
+    }
 }

@@ -20,6 +20,7 @@ import org.junit.jupiter.api.TestInstance;
 
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -166,5 +167,25 @@ class McpCommandApprovalFxTest {
         assertNull(CompletableFuture.supplyAsync(() -> mcp.commandDenial("no.such.command", "Claude Code"))
                 .get(30, TimeUnit.SECONDS));
         assertEquals(List.of(), asked, "the run reports the unknown command instead");
+    }
+    /**
+     * MCP review 2026-11-29, finding 1: {@code mcp.toggleEditApproval} and its kin were ordinary commands, so an agent
+     * could turn off the asking that guards its own edits (with command asking off, without a word to the user).
+     * Each is refused, not listed, and not run; and each id is a real command, so a rename cannot empty the list.
+     */
+    @Test
+    void anAgentCannotTurnOffTheAskingThatGuardsIt() throws Exception {
+        FxTestSupport.runOnFx(() -> settings.setMcpCommandsNeedApproval(false)); // the worst case: nothing is asked
+        CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+        List<String> listed =
+                mcp.listCommands().stream().map(McpBridge.CommandInfo::id).toList();
+        for (String id : McpAccess.SAFETY_COMMANDS) {
+            assertTrue(FxTestSupport.callOnFx(() -> registry.get(id).isPresent()), id + " is a registered command");
+            assertNotNull(mcp.commandRefusal(id), id);
+            assertFalse(listed.contains(id), id + " is not offered to the agent");
+            assertFalse(mcp.executeCommand(id), id + " does not run");
+        }
+        assertTrue(FxTestSupport.callOnFx(settings::isMcpEditsNeedApproval), "edits are still proposed first");
+        assertNull(mcp.commandRefusal("mcp.forgetAllowedCommands"), "the one that only makes it stricter may run");
     }
 }

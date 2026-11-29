@@ -216,6 +216,9 @@ final class WindowMcpBridge implements McpBridge {
             return FxCall.call(task, FX_TIMEOUT_MILLIS);
         } catch (RuntimeException e) {
             throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // the call was cancelled; the task did not run (see FxCall)
+            throw new IllegalStateException("The call was cancelled.", e);
         } catch (Exception e) {
             throw new IllegalStateException(e.getMessage(), e);
         }
@@ -419,6 +422,9 @@ final class WindowMcpBridge implements McpBridge {
             return "Interrupted while waiting for the user; " + id + " did not run.";
         } catch (ExecutionException e) {
             return id + " did not run: " + e.getCause();
+        }
+        if (answer != CommandAnswer.DECLINE && !McpBridge.commit()) {
+            return "The agent cancelled the call; " + id + " did not run."; // the cancel came before the answer acted
         }
         return switch (answer) {
             case RUN -> null;
@@ -684,10 +690,20 @@ final class WindowMcpBridge implements McpBridge {
         DiffModels.DiffModel model = DiffEngine.compute(text, proposed, DiffEngine.DiffOptions.DEFAULT);
         String title = disk != null ? disk.title() : taken.buffer().getTitle();
         Path file = disk != null ? disk.file() : taken.buffer().getPath();
-        mcpOnFx(() -> {
-            host.openProposal(title, file, text, proposed, model, why, agent, decided);
-            return null;
-        });
+        if (Thread.currentThread().isInterrupted()) {
+            return new ProposalOutcome("closed", ""); // cancelled while the diff was worked out: no tab
+        }
+        try {
+            mcpOnFx(() -> {
+                host.openProposal(title, file, text, proposed, model, why, agent, decided);
+                return null;
+            });
+        } catch (IllegalStateException e) {
+            if (e.getCause() instanceof InterruptedException) {
+                return new ProposalOutcome("closed", ""); // cancelled before the tab was built: none is
+            }
+            throw e;
+        }
         if (tag != null && !tag.isBlank()) {
             CompletableFuture<ProposalPane.Decision> before = taggedProposals.put(tag, decided);
             if (before != null) {
@@ -700,13 +716,17 @@ final class WindowMcpBridge implements McpBridge {
             d = decided.get(
                     apply && !McpBridge.inTask() ? proposalWaitMillis : reviewWaitMillis, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            decided.complete(ProposalPane.Decision.timeout()); // closes the tab: the answer came too late
-            return new ProposalOutcome("timeout", "The user did not answer in time; nothing was changed.");
+            d = settle(decided, ProposalPane.Decision.timeout()); // closes the tab, unless the user just answered
+            if (d.timedOut()) {
+                return new ProposalOutcome("timeout", "The user did not answer in time; nothing was changed.");
+            }
         } catch (InterruptedException e) {
             // The agent cancelled the call (an MCP task's tasks/cancel): its tab goes, and nothing changes.
-            decided.complete(ProposalPane.Decision.agentClosed());
             Thread.currentThread().interrupt();
-            return new ProposalOutcome("closed", "");
+            d = settle(decided, ProposalPane.Decision.agentClosed());
+            if (d.accepted() && apply) {
+                return new ProposalOutcome("closed", ""); // answered as it was cancelled: the cancel wins, unapplied
+            }
         } catch (ExecutionException e) {
             return new ProposalOutcome("refused", String.valueOf(e.getCause()));
         }
@@ -727,6 +747,11 @@ final class WindowMcpBridge implements McpBridge {
         if (result.equals(text)) {
             return new ProposalOutcome(
                     "accepted_with_changes", "", result); // changed back to what it was: nothing to do
+        }
+        if (!McpBridge.commit()) {
+            // The client cancelled the call before the user's Accept was acted on: nothing changes, and it is told
+            // so. From here on a cancel is refused, so an edit applied is never reported as cancelled.
+            return new ProposalOutcome("closed", "");
         }
         EditorBuffer.PreparedEdit prepared = EditorBuffer.PreparedEdit.between(taken.version(), text, result);
         Applied applied = mcpOnFx(() -> {
@@ -750,6 +775,17 @@ final class WindowMcpBridge implements McpBridge {
         return edited == null
                 ? new ProposalOutcome("accepted", "")
                 : new ProposalOutcome("accepted_with_changes", "", result);
+    }
+
+    /**
+     * The decision of a proposal whose wait ended without one ({@code fallback}: no answer in time, or the call was
+     * cancelled): {@code fallback} closes the tab, unless the user decided in that very moment, whose decision then
+     * stands. The timeout used to win regardless, so an Accept clicked at the deadline closed the tab as accepted
+     * and applied nothing (MCP review 2026-11-29, finding 3).
+     */
+    static ProposalPane.Decision settle(
+            CompletableFuture<ProposalPane.Decision> decided, ProposalPane.Decision fallback) {
+        return decided.complete(fallback) ? fallback : decided.join();
     }
 
     // --- code intelligence and Local History (read-only) ---------------------------------------------
@@ -1170,7 +1206,11 @@ final class WindowMcpBridge implements McpBridge {
         });
     }
 
-    /** {@code b}'s caret and selection, 1-based. FX thread. */
+    /**
+     * {@code b}'s caret and selection, 1-based. FX thread. An encrypted buffer's selected text is never given
+     * (ADR 0017): {@code get_selection}, the {@code explain_selection} prompt and the Claude Code connection's
+     * {@code selection_changed} all come here (MCP review 2026-11-29, finding 8).
+     */
     static Selection selectionOf(EditorBuffer b) {
         {
             CodeArea area = b.getFocusedArea() != null ? b.getFocusedArea() : b.getArea();
@@ -1187,7 +1227,7 @@ final class WindowMcpBridge implements McpBridge {
                     sp.getMinor() + 1,
                     ep.getMajor() + 1,
                     ep.getMinor() + 1,
-                    area.getSelectedText());
+                    b.encryption().isEncrypted() ? "" : area.getSelectedText());
         }
     }
 

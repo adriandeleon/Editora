@@ -2,6 +2,7 @@ package com.editora.ui;
 
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Set;
 
 import com.editora.agent.AcpFsGuard;
 import com.editora.io.PathContainment;
@@ -71,10 +72,33 @@ final class McpAccess {
     }
 
     /**
+     * The commands that decide what an MCP client, or an agent, may do unasked: whether its edits and commands are
+     * asked about, whether the server and the Claude Code connection run at all, whether the in-app agent gets
+     * Editora's tools, and the safety nets an edit relies on (read-only, Local History, crash recovery, admin save,
+     * remote execution, remote images). An agent that could run one could approve itself: one {@code Run} on a
+     * harmless-looking toggle, or none at all with command asking off, and its next edits land unseen
+     * (MCP review 2026-11-29, finding 1). {@code mcp.forgetAllowedCommands} only makes it stricter and is not here.
+     */
+    static final Set<String> SAFETY_COMMANDS = Set.of(
+            "mcp.toggleEditApproval",
+            "mcp.toggleCommandApproval",
+            "view.toggleMcp",
+            "claudeIde.toggleTrial",
+            "agent.toggleEditoraTools",
+            "view.toggleReadOnly",
+            "view.toggleLocalHistory",
+            "view.toggleCrashRecovery",
+            "view.toggleAdminSave",
+            "file.saveAsAdmin",
+            "remote.toggleExecution",
+            "view.toggleMarkdownRemoteImages");
+
+    /**
      * Why an MCP client may not run command {@code id}, or null. A prompt-injected agent with the MCP token
      * could otherwise turn plugins on (re-arming every earlier consent at the next launch), turn off the
-     * registry signature check, install or remove plugins, or trust a folder's settings — each a security
-     * decision that is the user's alone, made in Settings or the palette.
+     * registry signature check, install or remove plugins, trust a folder's settings, or turn off the asking that
+     * guards its own edits and commands ({@link #SAFETY_COMMANDS}) — each a security decision that is the user's
+     * alone, made in Settings or the palette.
      */
     static @Nullable String commandRefusal(String id) {
         if (id == null) {
@@ -83,9 +107,14 @@ final class McpAccess {
         boolean security = id.equals("view.togglePlugins")
                 || id.startsWith("plugins.")
                 || id.toLowerCase(Locale.ROOT).contains("trust");
-        return security
-                ? "Refused: " + id + " changes a security setting (plugins or trust), which is not done on an MCP"
-                        + " client's behalf. Ask the user to run it."
-                : null;
+        if (security) {
+            return "Refused: " + id + " changes a security setting (plugins or trust), which is not done on an MCP"
+                    + " client's behalf. Ask the user to run it.";
+        }
+        if (SAFETY_COMMANDS.contains(id) || id.startsWith("mcp.toggle")) {
+            return "Refused: " + id + " changes what an agent may do without asking (approval, MCP or a safety"
+                    + " net), which is not done on an MCP client's behalf. Ask the user to run it.";
+        }
+        return null;
     }
 }

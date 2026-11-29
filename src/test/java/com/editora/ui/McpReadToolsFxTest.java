@@ -2,9 +2,11 @@ package com.editora.ui;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.Callable;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.crypto.EncryptionState;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -87,5 +89,31 @@ class McpReadToolsFxTest {
         String newest = fx.controller.localHistoryText(path, 0);
         assertTrue(newest.equals("two\n") || newest.equals("one\n"), newest);
         assertThrows(IllegalStateException.class, () -> fx.controller.localHistoryText(path, revisions.size()));
+    }
+    /**
+     * MCP review 2026-11-29, findings 7 and 8: {@code todo_scan} gave an encrypted buffer's decrypted lines, and the
+     * selection tools (and Claude Code's {@code selection_changed}) its selected text. Neither leaves Editora now.
+     */
+    @Test
+    void anEncryptedBuffersTodosAndSelectionStayInTheEditor() throws Exception {
+        EditorBuffer b = open("secrets.txt", "TODO rotate key AKIA1234\n");
+        FxTestSupport.runOnFx(() -> {
+            fx.controller.config.getSettings().setTodoHighlight(true);
+            b.getArea().selectRange(0, 15);
+        });
+        assertTrue(
+                fx.controller.todoScan().stream().anyMatch(t -> t.text().contains("AKIA")),
+                "a plain buffer's TODO is found");
+        assertEquals("TODO rotate key", fx.controller.getSelection().selectedText());
+        FxTestSupport.runOnFx(
+                () -> b.encryption().setState(new EncryptionState(EncryptionState.Mode.PASSPHRASE, List.of(), true)));
+        try {
+            assertTrue(
+                    fx.controller.todoScan().stream().noneMatch(t -> t.text().contains("AKIA")),
+                    "no decrypted line in todo_scan");
+            assertEquals("", fx.controller.getSelection().selectedText(), "no selected text of an encrypted buffer");
+        } finally {
+            FxTestSupport.runOnFx(() -> b.encryption().setState(null));
+        }
     }
 }

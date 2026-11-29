@@ -14,9 +14,12 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -260,8 +263,12 @@ public final class McpServer {
                 writeJson(ex, 400, refused);
                 return;
             }
-            if (id == null) {
-                // A notification (notifications/initialized, notifications/cancelled, …): acknowledged, no body.
+            if (id == null || (method.isEmpty() && (req.has("result") || req.has("error")))) {
+                // A notification (notifications/initialized, notifications/cancelled, …), or a response the client
+                // posts: acknowledged, no body. A cancelled plain call is stopped (a task has tasks/cancel).
+                if (id == null && method.equals("notifications/cancelled")) {
+                    cancelPlainCall(params);
+                }
                 sendStatus(ex, 202);
                 return;
             }
@@ -333,7 +340,7 @@ public final class McpServer {
                 case "initialize" -> t.initializeResult(text(params, "protocolVersion"));
                 case "server/discover" -> t.discoverResult();
                 case "tools/list" -> t.listToolsResult();
-                case "tools/call" -> t.callTool(params);
+                case "tools/call" -> callPlain(id, params, t);
                 case "resources/list" -> t.listResourcesResult();
                 case "resources/read" -> t.readResourceResult(text(params, "uri"));
                 case "resources/templates/list" -> {
@@ -443,7 +450,12 @@ public final class McpServer {
             case "tasks/cancel" -> {
                 boolean cancelled = tasks.cancel(task);
                 if (!modern && !cancelled) {
-                    return JsonRpc.error(mapper, id, JsonRpc.INVALID_PARAMS, "The task has already ended.");
+                    return JsonRpc.error(
+                            mapper,
+                            id,
+                            JsonRpc.INVALID_PARAMS,
+                            "The task has already ended, or the user's answer is being applied: it can no longer be"
+                                    + " cancelled.");
                 }
                 result = modern ? mapper.createObjectNode() : tasks.legacyJson(task);
             }
@@ -462,6 +474,52 @@ public final class McpServer {
             }
         }
         return JsonRpc.success(mapper, id, modern ? McpProtocol.modernResult(mapper, method, result) : result);
+    }
+
+    /**
+     * The plain (not task) tool calls under way, by their JSON-RPC id: what {@code notifications/cancelled} names.
+     * The server has no sessions, so two clients can use the same id at once; such a cancel stops neither.
+     */
+    private final Map<String, List<McpCall>> plainCalls = new ConcurrentHashMap<>();
+
+    /**
+     * A plain {@code tools/call}, cancellable by {@code notifications/cancelled} until it commits ({@link McpCall}).
+     * The spec asks a receiver to stop a cancelled request; this one kept a proposal's tab, or a command's question,
+     * open for minutes after the client gave up, and an Accept then applied an edit nobody waited for (MCP review
+     * 2026-11-29, finding 5).
+     */
+    private ObjectNode callPlain(JsonNode id, @Nullable JsonNode params, McpTools t) {
+        String key = id.toString();
+        McpCall call = new McpCall(Thread.currentThread());
+        plainCalls.computeIfAbsent(key, k -> new CopyOnWriteArrayList<>()).add(call);
+        try {
+            return ScopedValue.where(McpBridge.CALL, call).call(() -> t.callTool(params));
+        } finally {
+            plainCalls.computeIfPresent(key, (k, calls) -> {
+                calls.remove(call);
+                return calls.isEmpty() ? null : calls;
+            });
+            if (call.finish()) {
+                Thread.interrupted(); // the cancel's interrupt is not left for the reply's write or the next request
+            }
+        }
+    }
+
+    /** {@code notifications/cancelled}: stops the plain call it names, when exactly one has that id. */
+    private void cancelPlainCall(@Nullable JsonNode params) {
+        JsonNode requestId = params == null ? null : params.get("requestId");
+        if (requestId == null || requestId.isNull()) {
+            return;
+        }
+        List<McpCall> calls = plainCalls.get(requestId.toString());
+        if (calls != null && calls.size() == 1) {
+            calls.get(0).cancel();
+        }
+    }
+
+    /** TEST SEAM — how many plain tool calls are under way. */
+    int plainCallCountForTest() {
+        return plainCalls.values().stream().mapToInt(List::size).sum();
     }
 
     private static @Nullable String text(@Nullable JsonNode params, String field) {

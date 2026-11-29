@@ -99,4 +99,30 @@ class McpResourcesTest {
         assertEquals("7", tools.resourceStamp(McpTools.fileUri(key), stamps));
         assertTrue(tools.resourceUris(stamps).contains(McpTools.fileUri(key)));
     }
+    /**
+     * MCP review 2026-11-29, finding 9: a subscribed Git status ran {@code git status} at every look of the watch,
+     * once a second. The resources that cost work are read once every {@link McpNotifier#SLOW_EVERY} looks; an
+     * open file's stamp (a number) is still compared at every one.
+     */
+    @Test
+    void theWatchReadsTheGitStatusOnlyEverySoManyLooks() {
+        java.util.concurrent.atomic.AtomicInteger gitReads = new java.util.concurrent.atomic.AtomicInteger();
+        McpToolsTest.StubBridge counting = new McpToolsTest.StubBridge() {
+            @Override
+            public GitState gitStatus() {
+                gitReads.incrementAndGet();
+                return super.gitStatus();
+            }
+        };
+        McpTools watched = new McpTools(counting, m);
+        McpNotifier notifier = new McpNotifier(m, () -> watched);
+        notifier.openWithoutWatchForTest(Set.of(McpTools.GIT_STATUS_URI, McpTools.DIAGNOSTICS_URI));
+        int looks = 3 * McpNotifier.SLOW_EVERY;
+        for (int i = 0; i < looks; i++) {
+            notifier.tick();
+        }
+        assertEquals(3, gitReads.get(), "one read every " + McpNotifier.SLOW_EVERY + " looks, not " + looks);
+        assertTrue(McpNotifier.slow(McpTools.REVIEWS_URI));
+        assertTrue(!McpNotifier.slow(McpTools.DIAGNOSTICS_URI) && !McpNotifier.slow(McpTools.fileUri(path)));
+    }
 }

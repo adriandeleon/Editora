@@ -42,6 +42,13 @@ final class McpNotifier {
     /** How often the watch looks. */
     static final long WATCH_MILLIS = 1_000;
 
+    /**
+     * The resources that cost work to read (a {@code git status} process; every review thread's file) are read
+     * once every this many looks, not every second (MCP review 2026-11-29, finding 9): a subscribed Git status ran
+     * {@code git status} once a second, on the lane the user's own refreshes wait on.
+     */
+    static final int SLOW_EVERY = 5;
+
     /** A comment line this often keeps an idle stream from being taken for a dead one. */
     static final long KEEP_ALIVE_MILLIS = 15_000;
 
@@ -129,6 +136,9 @@ final class McpNotifier {
 
     private final Map<String, String> lastStamps = new HashMap<>();
 
+    /** The looks taken since the watch started; touched only on the watch thread. */
+    private long looks;
+
     McpNotifier(ObjectMapper mapper, Supplier<McpTools> tools) {
         this.mapper = mapper;
         this.tools = tools;
@@ -139,6 +149,13 @@ final class McpNotifier {
         Stream s = new Stream(subscriptionId, resourcesListChanged, uris);
         streams.add(s);
         startWatch();
+        return s;
+    }
+
+    /** TEST SEAM — a stream that is open without the watch: the test runs {@link #tick} itself. */
+    Stream openWithoutWatchForTest(Set<String> uris) {
+        Stream s = new Stream(null, false, uris);
+        streams.add(s);
         return s;
     }
 
@@ -191,6 +208,7 @@ final class McpNotifier {
             watch.execute(() -> {
                 lastUris = null;
                 lastStamps.clear();
+                looks = 0;
             });
         }
     }
@@ -215,7 +233,11 @@ final class McpNotifier {
                 }
             }
             lastStamps.keySet().retainAll(watched);
+            boolean slowLook = looks++ % SLOW_EVERY == 0;
             for (String uri : watched) {
+                if (!slowLook && slow(uri) && lastStamps.containsKey(uri)) {
+                    continue; // read again at the next slow look
+                }
                 String stamp = t.resourceStamp(uri, stamps);
                 String before = lastStamps.put(uri, stamp == null ? "" : stamp);
                 if (before != null && !Objects.equals(before, stamp == null ? "" : stamp)) {
@@ -230,6 +252,11 @@ final class McpNotifier {
         } catch (RuntimeException e) {
             LOG.log(Level.FINE, "MCP resource watch failed", e); // a window closing mid-look: try again next time
         }
+    }
+
+    /** Whether {@code uri} costs work to read ({@link #SLOW_EVERY}). Pure. */
+    static boolean slow(String uri) {
+        return uri.equals(McpTools.GIT_STATUS_URI) || uri.equals(McpTools.REVIEWS_URI);
     }
 
     /** A notification for {@code s}: a modern stream's carry its subscription id in {@code _meta}. */

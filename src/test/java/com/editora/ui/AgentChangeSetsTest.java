@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link AgentChangeSets}: what each turn keeps, and where an MCP agent's turn ends. */
 class AgentChangeSetsTest {
@@ -135,5 +136,32 @@ class AgentChangeSetsTest {
         }
         assertEquals(AgentChangeSets.KEPT, sets.turns().size());
         assertEquals("v" + (AgentChangeSets.KEPT + 4), sets.latest().before().get(a));
+    }
+    /**
+     * MCP review 2026-11-29, finding 11: reverting an older turn puts its files back as they were before it, so it
+     * takes later turns' changes to them too, and the question did not say so.
+     */
+    @Test
+    void revertingAnOlderTurnSaysWhichLaterTurnsGoWithIt() {
+        sets.beginTurn("Claude Code");
+        sets.beforeAgentWrite(a, "a0", false);
+        AgentChangeSets.Turn first = sets.endTurn();
+        sets.beginTurn("Claude Code");
+        sets.beforeAgentWrite(b, "b0", false); // another file: not taken back
+        AgentChangeSets.Turn second = sets.endTurn();
+        sets.beginTurn("Claude Code");
+        sets.beforeAgentWrite(a, "a1", false);
+        AgentChangeSets.Turn third = sets.endTurn();
+
+        assertEquals(List.of(third.number()), sets.laterTurnsTouching(first));
+        assertEquals(List.of(), sets.laterTurnsTouching(second));
+        assertEquals(List.of(), sets.laterTurnsTouching(third), "the latest: nothing after it");
+
+        String asked = DiffCoordinator.revertQuestion(first, sets.laterTurnsTouching(first))
+                .message();
+        assertTrue(asked.contains("1 later turn (" + third.number() + ")"), asked);
+        assertTrue(
+                !DiffCoordinator.revertQuestion(third, List.of()).message().contains("later turn"),
+                "said only when there are some");
     }
 }

@@ -92,7 +92,12 @@ waits for your answer, up to 4 minutes.
   2026-07-28 tasks extension) gets an answer at once, a task, and asks for
   your decision later; such a proposal waits up to 30 minutes, since no
   request is held open meanwhile. If the agent cancels the task, the tab
-  closes and nothing changes. A client without tasks waits as above.
+  closes and nothing changes. A client without tasks waits as above, and
+  cancelling its call (`notifications/cancelled`) closes the tab the same way.
+- Once you have clicked Accept, the edit is applied and the agent is told so:
+  a cancel that arrives after that is refused.
+- Closing the window rejects its open proposals, and the agent is told the
+  window was closed.
 - If you type in the file while the proposal is open, Accept applies nothing
   and the agent is told to read the file again: your typing is never
   overwritten.
@@ -192,7 +197,9 @@ moment:
 The tools act on the window the MCP server belongs to, whichever window has
 the focus: `find_in_files` and `todo_scan` search that window's project,
 together with the unsaved text of its open buffers, and `todo_scan` gives each
-marker's file, line and column.
+marker's file, line and column. Nothing of an [encrypted file](/docs/encrypted-files)
+reaches an agent: `read_buffer` refuses it, `find_in_files` and `todo_scan`
+leave it out, and `get_selection` gives no selected text in it.
 
 `open_file` opens a file only when it is **inside that window's project
 folder**, or selects one that is already open there. A link inside the project
@@ -222,6 +229,13 @@ every **Plugins:** command: browsing and installing (`plugins.browse`,
 request tells the agent to ask you to run it. Removing a plugin is done only from
 Settings → Plugins, and `edit_buffer` and `save_buffer` refuse files in the
 plugins folder and `plugins.json`, which are in the config folder.
+
+`execute_command` also refuses the commands that decide what an agent may do
+without asking: the MCP approval switches (`mcp.toggleEditApproval`,
+`mcp.toggleCommandApproval`), turning MCP or the Claude Code connection on or
+off, giving the AI Agent Editora's tools, and the safety nets an edit relies
+on: read-only mode, Local History, crash recovery, admin save, remote
+execution and remote images. They are left out of `list_commands` too.
 
 An agent can still run the commands an enabled plugin adds.
 

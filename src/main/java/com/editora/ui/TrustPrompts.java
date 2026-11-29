@@ -100,6 +100,20 @@ final class TrustPrompts {
         return finish(confirm, owner, trust);
     }
 
+    /**
+     * The prompt before the AI Agent starts in an untrusted {@code root}: an agent may load the folder's own
+     * settings (Claude Code runs the hooks of its {@code .claude/settings.json}) as it starts.
+     */
+    static Prompt agentFolder(@Nullable Window owner, Path root) {
+        Path name = root.getFileName();
+        ButtonType trust = new ButtonType(tr("dialog.folderTrust.accept"), ButtonBar.ButtonData.OK_DONE);
+        Alert confirm = Dialogs.styled(new Alert(
+                Alert.AlertType.WARNING, tr("dialog.agentTrust.body", root.toString()), Dialogs.cancel(), trust));
+        confirm.setTitle(tr("dialog.trust.title"));
+        confirm.setHeaderText(tr("dialog.folderTrust.header", name == null ? root.toString() : name.toString()));
+        return finish(confirm, owner, trust);
+    }
+
     private static Prompt finish(Alert confirm, @Nullable Window owner, ButtonType trust) {
         if (owner != null) {
             confirm.initOwner(owner);

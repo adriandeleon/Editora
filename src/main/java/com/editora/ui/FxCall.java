@@ -95,11 +95,21 @@ final class FxCall {
                     throw new NotStarted(timeoutMillis);
                 }
                 secondPeriod.run();
+            } catch (InterruptedException interrupted) {
+                // The caller was cancelled (an MCP task's tasks/cancel): a task not started never runs, so a
+                // proposal's tab is not opened after its call gave up (MCP review 2026-11-29, finding 4). One that
+                // started has happened: its outcome is waited for, and the interrupt is kept for the caller.
+                if (state.compareAndSet(PENDING, CANCELLED)) {
+                    throw interrupted;
+                }
+                return awaitStarted(result, timeoutMillis);
             }
             try {
                 return result.get(timeoutMillis, TimeUnit.MILLISECONDS);
             } catch (TimeoutException stillRunning) {
                 throw new StillRunning(2 * timeoutMillis);
+            } catch (InterruptedException interrupted) {
+                return awaitStarted(result, timeoutMillis); // started already: what it did is the answer
             }
         } catch (ExecutionException failed) {
             Throwable cause = failed.getCause();
@@ -107,6 +117,27 @@ final class FxCall {
                 throw exception;
             }
             throw failed;
+        }
+    }
+
+    /**
+     * The outcome of a task that has started, waited for through interrupts (up to {@code timeoutMillis}), with the
+     * caller's interrupt set again afterwards.
+     */
+    private static <T> T awaitStarted(CompletableFuture<T> result, long timeoutMillis) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        try {
+            while (true) {
+                try {
+                    return result.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+                } catch (InterruptedException again) {
+                    // keep waiting: the interrupt is restored below
+                } catch (TimeoutException stillRunning) {
+                    throw new StillRunning(timeoutMillis);
+                }
+            }
+        } finally {
+            Thread.currentThread().interrupt();
         }
     }
 

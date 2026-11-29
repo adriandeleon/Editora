@@ -109,6 +109,10 @@ command field replaces its default command.
   focus on the **rejecting** choice, has no default button, and ignores key
   presses for a moment after it appears, so a keystroke meant for the editor
   cannot approve a request.
+- In a project folder you have not trusted, the first prompt asks you to
+  trust the folder first, as language servers and builds do: an agent may load
+  the folder's own settings when it starts (Claude Code runs the hooks in its
+  `.claude/settings.json`). Nothing starts if you decline.
 - It works in the project open in its own window: that folder is where it
   runs, and its file reads and writes are confined to it. Without a project,
   the folder is that of the active file, or else your home folder. It can never
@@ -157,7 +161,8 @@ bar say how many.
 - **Revert Turn**, above that review (or **Agent: Revert Turn**), puts every
   file the turn changed back as it was before the turn, after asking. Each file
   gets one undoable edit, and nothing is saved. A file the turn created is
-  left for you to delete.
+  left for you to delete. Reverting an older turn takes back what later turns
+  changed in the same files too; the question names those turns.
 - **Agent: Review Changes Since Last Review** shows only what agents changed
   after you last opened one of these reviews. Each file is shown as you saw it
   then, against the file now. A file you never reviewed is shown from before

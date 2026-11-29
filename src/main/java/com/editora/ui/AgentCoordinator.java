@@ -86,6 +86,14 @@ final class AgentCoordinator implements AcpClient.Host {
         @Nullable
         Path projectRoot();
 
+        /**
+         * Whether an agent may start in project folder {@code root}: it is trusted, or the user trusts it now (asked
+         * on the FX thread). An agent may load the folder's own settings as it starts (Claude Code runs the hooks
+         * of its {@code .claude/settings.json}), which is what folder trust is for (MCP review 2026-11-29,
+         * finding 12).
+         */
+        boolean trustForAgent(Path root);
+
         /** The open buffer in <em>this window</em> whose file matches {@code path} (canonical), or null. */
         @Nullable
         EditorBuffer bufferForPath(String path);
@@ -516,6 +524,9 @@ final class AgentCoordinator implements AcpClient.Host {
             host.setStatus(tr("status.agent.disabled"));
             return;
         }
+        if (!mayStartIn(ops.projectRoot())) {
+            return;
+        }
         panel().appendLine("❯ " + text);
         String context = host.settings().isAgentIncludeContext() ? activeBufferContext() : null;
         if (context != null) {
@@ -552,6 +563,9 @@ final class AgentCoordinator implements AcpClient.Host {
                     if (changed != null) {
                         panel().appendLine(tr("agent.turnChanged", changed.fileCount()));
                         host.setStatus(tr("status.agent.turnChanged", changed.fileCount()));
+                    }
+                    if (error != null && rootCause(error) instanceof Abandoned) {
+                        return; // given up on purpose (New Session, another agent, AI off, window closed)
                     }
                     if (error != null) {
                         String message = String.valueOf(rootCause(error).getMessage());
@@ -618,6 +632,19 @@ final class AgentCoordinator implements AcpClient.Host {
         return sb.toString();
     }
 
+    /**
+     * Whether a prompt may go on: a session runs already, or {@code projectRoot} (null: no project) is trusted or
+     * the user trusts it now. Says why not on the status bar. FX thread.
+     */
+    private boolean mayStartIn(@Nullable Path projectRoot) {
+        AcpClient c = client;
+        if ((c != null && c.isAlive() && sessionId != null) || projectRoot == null || ops.trustForAgent(projectRoot)) {
+            return true;
+        }
+        host.setStatus(tr("status.agent.untrusted", projectRoot.toString()));
+        return false;
+    }
+
     /** The running client's session, starting the agent + a session on first use (off the FX thread). */
     private CompletableFuture<String> ensureSession() {
         AcpClient c = client;
@@ -638,10 +665,11 @@ final class AgentCoordinator implements AcpClient.Host {
      */
     private CompletableFuture<String> openSession(
             Path cwd, Function<AcpClient, CompletableFuture<AcpJson.SessionInfo>> open) {
+        long asked = generation.get(); // FX thread: a session that is still starting when this changes is not adopted
         return spawnClient(cwd)
                 .thenCompose(fresh -> fresh.initialize()
                         .thenCompose(init -> open.apply(fresh))
-                        .thenApply(info -> adoptSession(fresh, info))
+                        .thenApply(info -> adoptSession(fresh, info, asked))
                         .whenComplete((sid, error) -> {
                             if (error != null && client != fresh) {
                                 fresh.dispose();
@@ -684,7 +712,13 @@ final class AgentCoordinator implements AcpClient.Host {
      *  {@link #client}, stores the model/mode catalogs, and refreshes the header. Disposes {@code fresh}
      *  and throws {@code status.agent.noSession} if the info carries no session id. Returns the session id.
      *  Shared by {@link #ensureSession} and {@link #resumeSession}. */
-    private String adoptSession(AcpClient fresh, AcpJson.SessionInfo info) {
+    private String adoptSession(AcpClient fresh, AcpJson.SessionInfo info, long asked) {
+        if (asked != generation.get()) {
+            // Asked for before the window closed, AI was turned off, or New Session / another agent was picked:
+            // its prompt must not run in a session nobody sees (MCP review 2026-11-29, finding 2).
+            fresh.dispose();
+            throw new CompletionException(new Abandoned());
+        }
         if (info.sessionId() == null) {
             fresh.dispose();
             throw new CompletionException(new IOException(tr("status.agent.noSession")));
@@ -738,14 +772,20 @@ final class AgentCoordinator implements AcpClient.Host {
             activeAgent = entryAgent;
             panel().setAgentLabel(entryAgent.displayName());
         }
+        Path cwd = Path.of(entry.cwd());
+        if (!mayStartIn(cwd.equals(ops.projectRoot()) ? cwd : null)) {
+            return;
+        }
         disposeClient();
         panel().clearTranscript();
         panel().setBusy(true);
-        Path cwd = Path.of(entry.cwd());
         List<AcpJson.McpServer> tools = ops.editoraTools();
         openSession(cwd, fresh -> fresh.resumeSession(entry.sessionId(), cwd, tools))
                 .whenComplete((sid, error) -> Platform.runLater(() -> {
                     panel().setBusy(false);
+                    if (error != null && rootCause(error) instanceof Abandoned) {
+                        return; // a later choice replaced it: the session that is current now stays
+                    }
                     if (error != null) {
                         disposeClient();
                         host.setStatus(tr(
@@ -1436,7 +1476,23 @@ final class AgentCoordinator implements AcpClient.Host {
         }
     }
 
+    /**
+     * Counts the sessions given up ({@link #disposeClient}): a session that was still starting when it moved on is
+     * stopped instead of adopted ({@link #adoptSession}). Written on the FX thread; read where a session starts.
+     */
+    private final java.util.concurrent.atomic.AtomicLong generation = new java.util.concurrent.atomic.AtomicLong();
+
+    /** Why a session that finished starting after it was given up was stopped: nothing to tell the user. */
+    static final class Abandoned extends java.util.concurrent.CancellationException {
+        private static final long serialVersionUID = 1L;
+
+        Abandoned() {
+            super("The session was given up while it started.");
+        }
+    }
+
     private void disposeClient() {
+        generation.incrementAndGet();
         AcpClient c = client;
         client = null;
         sessionId = null;

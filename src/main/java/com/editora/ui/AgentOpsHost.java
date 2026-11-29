@@ -42,6 +42,20 @@ final class AgentOpsHost implements AgentCoordinator.Ops {
     }
 
     @Override
+    public boolean trustForAgent(Path root) {
+        if (mc.config.getTrustStore().isTrusted(root)) {
+            return true;
+        }
+        TrustPrompts.Prompt prompt = TrustPrompts.agentFolder(mc.stage, root);
+        if (Dialogs.showAndWait(prompt.alert()).orElse(javafx.scene.control.ButtonType.CANCEL) != prompt.trust()) {
+            return false;
+        }
+        mc.config.getTrustStore().trust(root);
+        mc.saveTrustDecision();
+        return true;
+    }
+
+    @Override
     public @Nullable Path projectRoot() {
         // This window's project, not the ProjectManager's active one (the window opened last): it is the
         // folder the agent works in and the boundary of what it may read and write.

@@ -289,4 +289,50 @@ class McpProposeEditFxTest {
         FxTestSupport.runOnFx(() -> fx.controller.config.getSettings().setMcpEditsNeedApproval(false));
         assertEquals(false, mcp.editsNeedApproval());
     }
+    /**
+     * MCP review 2026-11-29, finding 6: a proposal waiting in a window that closed was never decided, so its call
+     * waited out its 30 minutes for a tab nobody could see, holding the closed window. It is rejected, saying why.
+     */
+    @Test
+    void closingTheWindowAnswersItsProposals() throws Exception {
+        FxWindowFixture other = FxWindowFixture.create();
+        try {
+            Path file = work.toRealPath().resolve("Closing.java");
+            Files.writeString(file, TEXT);
+            FxTestSupport.runOnFx(() -> other.controller.openAndNavigate(file, 0));
+            Await.until(
+                    () -> onFx(() -> {
+                        EditorBuffer b =
+                                (EditorBuffer) FxTestSupport.call(other.controller, "activeBuffer", new Class<?>[] {});
+                        return b != null && file.equals(b.getPath()) && !b.isLoading();
+                    }),
+                    "the file opened");
+            McpBridge bridge = other.controller;
+            CompletableFuture<McpBridge.ProposalOutcome> answer =
+                    CompletableFuture.supplyAsync(() -> bridge.proposeEdit(
+                            file.toString(), "int a = 1;", "int a = 10;", false, false, null, "Claude Code"));
+            Await.until(
+                    () -> onFx(() -> other.controller.editorArea.selectedTab() != null
+                            && other.controller.editorArea.selectedTab().getUserData() instanceof ProposalPane),
+                    "the proposal tab opened");
+            other.dispose();
+            McpBridge.ProposalOutcome o = answer.get(10, TimeUnit.SECONDS);
+            assertEquals("rejected", o.outcome());
+            assertEquals(ProposalPane.WINDOW_CLOSED, o.reason());
+        } finally {
+            other.dispose();
+        }
+    }
+
+    /** Finding 3: an Accept clicked as the wait ran out closed the tab as accepted and applied nothing. */
+    @Test
+    void aDecisionMadeAsTheWaitEndsStands() {
+        CompletableFuture<ProposalPane.Decision> decided = new CompletableFuture<>();
+        decided.complete(ProposalPane.Decision.accept()); // the user, a moment before the timeout was handled
+        assertTrue(
+                WindowMcpBridge.settle(decided, ProposalPane.Decision.timeout()).accepted());
+        CompletableFuture<ProposalPane.Decision> open = new CompletableFuture<>();
+        assertTrue(WindowMcpBridge.settle(open, ProposalPane.Decision.timeout()).timedOut());
+        assertTrue(open.join().timedOut(), "the timeout closes the tab");
+    }
 }
