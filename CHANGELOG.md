@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The AI Agent gets Editora's tools.** While the MCP server is on, a new AI Agent session also gets Editora's MCP
+  tools (open files, approvable edits, diagnostics, review comments and more); Settings → AI Agent turns it off.
 - **Review files in dependency order, generated files tucked away.** A review of several files lists, within the
   source and the tests, a file another file uses before the file that uses it; lock files and built output are
   hidden behind **Show N generated files**.
