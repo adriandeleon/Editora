@@ -149,6 +149,11 @@ final class DoctorOpsHost implements DoctorCoordinator.Ops {
     }
 
     @Override
+    public com.editora.config.@Nullable PluginStore pluginStore() {
+        return mc.config.getPluginStore();
+    }
+
+    @Override
     public Supplier<PythonInterpreters.PythonInterpreter> pythonInterpreter() {
         return mc.lspCoordinator.pythonInterpreterForDoctor();
     }

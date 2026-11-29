@@ -174,8 +174,39 @@ public final class PluginManager {
         pendingRemovals = Set.copyOf(removals);
         if (launch) {
             launchAssetDirs = foundAssetDirs;
+            launchDataDirs = makeDataDirs(descriptors);
             launchSet = descriptors;
         }
+    }
+
+    /**
+     * The {@code data/} folders of the launch set's enabled plugins, made here, off the FX thread, so that
+     * {@link PluginContext#dataDir()} returns a folder that exists (a plugin writing into it from its
+     * {@code start} used to race the thread that made it). One that could not be made is left out.
+     */
+    private static Set<Path> makeDataDirs(List<PluginDescriptor> set) {
+        Set<Path> made = new HashSet<>();
+        for (PluginDescriptor d : set) {
+            if (!d.enabled() || d.loadError() != null) {
+                continue;
+            }
+            Path data = d.dir().resolve("data");
+            try {
+                Files.createDirectories(data);
+                made.add(data);
+            } catch (IOException | RuntimeException e) {
+                LOG.log(Level.FINE, "Could not make plugin data dir " + data, e);
+            }
+        }
+        return Set.copyOf(made);
+    }
+
+    /** The launch set's {@code data/} folders {@link #discover} made. */
+    private volatile Set<Path> launchDataDirs = Set.of();
+
+    /** Whether the launch discover made {@code d}'s {@code data/} folder (so it exists, and no disk is touched). */
+    public boolean dataDirMade(PluginDescriptor d) {
+        return launchDataDirs.contains(d.dir().resolve("data"));
     }
 
     /** The folders of a plugin that hold declarative assets, which {@link #assetDir} answers for. */
@@ -278,6 +309,25 @@ public final class PluginManager {
     /** Why {@code id} failed or was slow to start this session, or null. */
     public PluginDescriptor.@Nullable LoadProblem runtimeProblem(String id) {
         return id == null ? null : runtimeProblems.get(id);
+    }
+
+    /**
+     * Whether {@code id} could not be started this session (its main class is missing or not a plugin, or its
+     * {@code start} threw). Its contributions were taken back, so a keymap rebuild must not bring its chords back.
+     * Its class loader is still open, so for removal it still counts as {@link #running}.
+     */
+    public boolean startFailed(String id) {
+        PluginDescriptor.LoadProblem p = runtimeProblem(id);
+        return p != null
+                && switch (p.kind()) {
+                    case START_FAILED, MAIN_NOT_FOUND, MAIN_NOT_A_PLUGIN -> true;
+                    default -> false;
+                };
+    }
+
+    /** Forgets the chords plugin {@code id}'s code bound (its start failed and they were taken back). */
+    public void forgetCodeBindings(String id) {
+        codeBindings.remove(id);
     }
 
     /** Remembers that plugin {@code id}'s code bound {@code chord} to {@code commandId}, for keymap rebuilds. */

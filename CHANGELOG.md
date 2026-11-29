@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Plugins from the keyboard.** *Plugins: Enable Plugin…*, *Plugins: Disable Plugin…* and *Plugins: Remove
+  Plugin…* pick an installed plugin and do what its Settings row does (KBD-01, Pauta 6.2.0).
 - **Claude Code's IDE connection, filled in.** Claude Code is told what you select as you select it; a file it
   creates shows as a new file in the Proposed tab; answering in Claude Code closes that tab; diagnostics carry
   their ranges; and each window's terminals connect `claude` to that window.
@@ -118,6 +120,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The plugin consent dialog shows everything a plugin binds and runs.** A declared command's arguments are
+  never cut (a long `bash -c` line hid what it ran after 160 characters), the flat `keymap` that applies to every
+  other keymap is listed when the active one has its own, and a chord that hides a group of multi-key shortcuts or
+  can never fire behind a shorter one says so, in the dialog and in the status bar.
 - **More language servers wait for trust.** An audit of what each server runs found five that ran a folder's own code
   on open: Ruby LSP loads any `ruby_lsp/**/addon.rb` in the folder and a `.ruby-lsp` bundle it ships (Ruby now always
   waits), the Groovy server resolves a Gradle or Maven build (it was not held back at all), rust-analyzer found crates
@@ -172,6 +178,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Plugins: edits and failures behave.** `ActiveEditor.setText` is applied before it returns on the FX thread
+  (it waited for an off-thread diff, so the plugin's next edit came first and the replacement was dropped
+  silently); on a big file a dropped replacement is now told. A plugin whose start failed no longer gets its
+  chords back at the next keymap change, its context stops working, and Doctor neither counts it as running nor
+  misses a plugin changed since it was enabled. `dataDir()` exists when `start` runs. Plugin code runs with its
+  own context class loader. A load error's details are shown on the row, not only in a tooltip; each row's
+  Restart Now names its plugin; a second install while one runs is refused with a word.
 - **Debugging Elixir no longer fails now and then with "The Elixir debugger exited before the program started".**
   ElixirLS's debug adapter redirects the VM's output before the server that sends it is running, setting the group
   leader of every process it lists; one that exits meanwhile (Mix leaves a few finishing as the adapter starts)

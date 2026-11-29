@@ -84,7 +84,14 @@ final class PluginCoordinator {
 
     /** A plugin-contributed editor menu item: a label + an action over the {@link ActiveEditor}. */
     private record EditorMenuContribution(
-            String pluginName, String label, Consumer<ActiveEditor> action, String commandId) {}
+            String pluginName,
+            @Nullable ClassLoader loader,
+            String label,
+            Consumer<ActiveEditor> action,
+            String commandId) {}
+
+    /** A plugin started in this window, with its class loader (the context loader while its code runs). */
+    private record Started(Plugin plugin, @Nullable ClassLoader loader) {}
 
     /** Window hooks beyond the injected collaborators that the plugin flows need. */
     interface Ops {
@@ -109,7 +116,10 @@ final class PluginCoordinator {
 
     private final @Nullable PluginRegistry pluginRegistry;
     private final @Nullable PluginInstaller pluginInstaller;
-    private final List<Plugin> startedPlugins = new ArrayList<>();
+    /** What each plugin applied to this window added, so closing the window closes their contexts. */
+    private final List<Contributions> applied = new ArrayList<>();
+
+    private final List<Started> startedPlugins = new ArrayList<>();
 
     /** The plugin manager, on paths only reached while plugins exist in this window (install, a plugin's API). */
     private PluginManager manager() {
@@ -131,6 +141,19 @@ final class PluginCoordinator {
     private final List<ToolWindow> pluginToolWindows = new ArrayList<>();
 
     private final QuickOpen<RegistryEntry> browsePalette;
+
+    /** What choosing a row of {@link #installedPalette} does. */
+    enum InstalledAction {
+        ENABLE,
+        DISABLE,
+        REMOVE
+    }
+
+    /** Picks an installed plugin to enable, disable or remove from the palette (KBD-01, Pauta 6.2.0). */
+    private final QuickOpen<PluginDescriptor> installedPalette;
+
+    private InstalledAction installedAction = InstalledAction.ENABLE;
+    private List<PluginDescriptor> installedRows = List.of();
     private List<RegistryEntry> browseEntries = List.of();
     private boolean browseSigned;
     /** Settings stepped aside for the picker: shown again when the picker closes and the flow it started ends. */
@@ -211,6 +234,70 @@ final class PluginCoordinator {
         this.browsePalette.setItemStyleClass(e -> meetsMinEditora(e) ? null : "plugin-browse-unavailable");
         // Esc (no choice): Settings comes back if it stepped aside for the picker.
         this.browsePalette.setPreview(e -> {}, this::restoreSettings);
+        this.installedPalette = new QuickOpen<>(
+                tr("plugins.installedTitle"),
+                tr("plugins.installedPrompt"),
+                () -> installedRows,
+                d -> PluginDisclosure.clean(d.displayName(), 80) + "  " + PluginDisclosure.clean(versionOf(d), 40),
+                d -> d.id()
+                        + (config.getPluginStore().isEnabled(d.id())
+                                ? " · " + tr("plugins.installed.on")
+                                : " · " + tr("plugins.installed.off")),
+                d -> d.displayName() + " " + d.id(),
+                this::onInstalledChosen);
+        this.installedPalette.setOverlayHost(host.overlayHost());
+    }
+
+    private static String versionOf(PluginDescriptor d) {
+        return d.manifest().version == null ? "" : d.manifest().version.strip();
+    }
+
+    /**
+     * Palette: pick an installed plugin to enable, disable or remove — what the Settings row's check box and
+     * Remove button do, from the keyboard. Lists only the plugins the action applies to.
+     */
+    void pickInstalled(InstalledAction action) {
+        if (!isEnabled()) {
+            report(disabledReason());
+            return;
+        }
+        PluginManager manager = manager();
+        List<PluginDescriptor> rows = new ArrayList<>();
+        for (PluginDescriptor d : manager.descriptors()) {
+            boolean on = config.getPluginStore().isEnabled(d.id());
+            boolean fits = switch (action) {
+                case ENABLE -> !on && d.loadError() == null;
+                case DISABLE -> on;
+                case REMOVE -> !manager.pendingRemoval(d.id());
+            };
+            if (fits) {
+                rows.add(d);
+            }
+        }
+        if (rows.isEmpty()) {
+            report(tr("status.plugins.noneToPick"));
+            return;
+        }
+        installedAction = action;
+        installedRows = List.copyOf(rows);
+        installedPalette.show(host.window());
+    }
+
+    private void onInstalledChosen(PluginDescriptor d) {
+        switch (installedAction) {
+            case ENABLE -> {
+                if (enableFromSettings(d)) {
+                    settingsWindow.syncPluginsCheck();
+                    report(tr("status.plugins.enabledRestart", d.displayName()));
+                }
+            }
+            case DISABLE -> {
+                disableFromSettings(d);
+                settingsWindow.syncPluginsCheck();
+                report(tr("status.plugins.disabledRestart", d.displayName()));
+            }
+            case REMOVE -> uninstall(d);
+        }
     }
 
     /** Whether Browse and Install may be used now — the master switch as set (also off in Simple UI mode). */
@@ -228,9 +315,11 @@ final class PluginCoordinator {
 
     /** Stops this window's plugins (window close). Each {@code stop()} is isolated. */
     void disposePlugins() {
-        for (Plugin p : startedPlugins) {
+        applied.forEach(c -> c.closed = true); // a plugin's worker calling its context now finds it closed
+        applied.clear();
+        for (Started p : startedPlugins) {
             try {
-                p.stop();
+                withLoader(p.loader(), p.plugin()::stop);
             } catch (Throwable t) {
                 LOG.log(Level.WARNING, "Plugin stop failed", t);
             }
@@ -263,8 +352,11 @@ final class PluginCoordinator {
         for (EditorMenuContribution c : pluginMenuItems) {
             MenuItem mi = new MenuItem(c.label());
             mi.setGraphic(Icons.plugin());
-            mi.setOnAction(
-                    e -> guarded(c.pluginName(), c.label(), () -> c.action().accept(new ActiveEditorImpl(buffer))));
+            mi.setOnAction(e -> guarded(
+                    c.pluginName(),
+                    c.loader(),
+                    c.label(),
+                    () -> c.action().accept(new ActiveEditorImpl(buffer, c.pluginName()))));
             MenuChords.tag(mi, c.commandId()); // its command does the same to the active editor
             items.add(mi);
         }
@@ -291,12 +383,19 @@ final class PluginCoordinator {
         final List<Node> segments = new ArrayList<>();
         /** chord → what it ran before this plugin bound it (null: nothing), to restore on a rollback. */
         final Map<String, String> replacedChords = new LinkedHashMap<>();
+        /**
+         * Set when these were taken back (a failed start) or the window closed: from then on the plugin's context
+         * does nothing, so a worker it started cannot add a command to a window where it is reported as failed,
+         * or to one that is gone.
+         */
+        volatile boolean closed;
 
         Contributions(PluginDescriptor plugin) {
             this.plugin = plugin;
         }
 
         void rollBack() {
+            closed = true;
             commands.forEach(registry::remove);
             for (ToolWindow tw : toolWindowsAdded) {
                 toolWindows.setAvailable(tw, false);
@@ -307,6 +406,10 @@ final class PluginCoordinator {
             Map<String, String> restore = new LinkedHashMap<>();
             replacedChords.forEach((chord, previous) -> restore.put(chord, previous == null ? "" : previous));
             keymap.applyOverrides(restore);
+            // Its code's chords were recorded for keymap rebuilds; taken back here, they must not come back there.
+            if (pluginManager != null) {
+                pluginManager.forgetCodeBindings(plugin.id());
+            }
         }
     }
 
@@ -328,19 +431,8 @@ final class PluginCoordinator {
                 continue;
             }
             Contributions c = new Contributions(d);
+            applied.add(c);
             try {
-                // Declarative: snippet/template source dirs (per-window registries) + keymap (shared).
-                // Which of them exist was looked up when the launch discovered the plugins, off the FX thread.
-                Path snDir = pluginManager.assetDir(d, "snippets");
-                if (snDir != null) {
-                    snippets.addExtraSourceDir(snDir);
-                    addedAssets = true;
-                }
-                Path tplDir = pluginManager.assetDir(d, "templates");
-                if (tplDir != null) {
-                    templates.addExtraSourceDir(tplDir);
-                    addedAssets = true;
-                }
                 Map<String, String> chords = d.manifest().qualifiedKeymapFor(keymap.activeName());
                 for (Map.Entry<String, String> chord : chords.entrySet()) {
                     bindChord(c, chord.getKey(), chord.getValue());
@@ -367,12 +459,15 @@ final class PluginCoordinator {
                     }
                     long t0 = System.nanoTime();
                     try {
-                        plugin.start(new PluginContextImpl(d, c));
+                        PluginContextImpl context = new PluginContextImpl(d, c);
+                        withLoader(d.classLoader(), () -> plugin.start(context));
                     } catch (Throwable t) {
                         LOG.log(Level.WARNING, "Plugin " + d.id() + " start failed", t);
                         c.rollBack();
                         try {
-                            plugin.stop(); // give it the chance to release what it opened before throwing
+                            withLoader(
+                                    d.classLoader(),
+                                    plugin::stop); // give it the chance to release what it opened before throwing
                         } catch (Throwable ignored) {
                             // already failing; the start failure is what is reported
                         }
@@ -392,7 +487,20 @@ final class PluginCoordinator {
                                         PluginDescriptor.LoadProblem.Kind.SLOW_START, List.of(String.valueOf(ms)), ""));
                         host.setStatus(tr("status.plugins.slowStart", d.displayName(), ms));
                     }
-                    startedPlugins.add(plugin);
+                    startedPlugins.add(new Started(plugin, d.classLoader()));
+                }
+                // Declarative: snippet/template source dirs (per-window registries), added once the plugin is
+                // known to run — the registries cannot take one back, so a failed start added them for good.
+                // Which of them exist was looked up when the launch discovered the plugins, off the FX thread.
+                Path snDir = pluginManager.assetDir(d, "snippets");
+                if (snDir != null) {
+                    snippets.addExtraSourceDir(snDir);
+                    addedAssets = true;
+                }
+                Path tplDir = pluginManager.assetDir(d, "templates");
+                if (tplDir != null) {
+                    templates.addExtraSourceDir(tplDir);
+                    addedAssets = true;
                 }
             } catch (Throwable t) {
                 LOG.log(Level.WARNING, "Plugin " + d.id() + " failed to apply", t);
@@ -424,14 +532,35 @@ final class PluginCoordinator {
      */
     private void register(Contributions c, String id, String title, Runnable action) {
         String name = c.plugin.displayName();
-        registry.register(Command.of(id, title, () -> guarded(name, title, action)));
+        ClassLoader loader = c.plugin.classLoader();
+        registry.register(Command.of(id, title, () -> guarded(name, loader, title, action)));
         c.commands.add(id);
     }
 
-    /** Runs a plugin action; a failure is told to the user with the plugin and action named. */
-    private void guarded(String pluginName, String what, Runnable action) {
+    /**
+     * Runs plugin code with its own class loader as the thread's context loader (put back after), so libraries
+     * that look there — {@code ServiceLoader}, JDBC drivers, Jackson modules — find the plugin's {@code lib/}
+     * jars and {@code META-INF/services}. It used to be set only while the plugin was constructed.
+     */
+    static void withLoader(@Nullable ClassLoader loader, Runnable code) {
+        if (loader == null) {
+            code.run();
+            return;
+        }
+        Thread t = Thread.currentThread();
+        ClassLoader before = t.getContextClassLoader();
+        t.setContextClassLoader(loader);
         try {
-            action.run();
+            code.run();
+        } finally {
+            t.setContextClassLoader(before);
+        }
+    }
+
+    /** Runs a plugin action; a failure is told to the user with the plugin and action named. */
+    private void guarded(String pluginName, @Nullable ClassLoader loader, String what, Runnable action) {
+        try {
+            withLoader(loader, action);
         } catch (Throwable t) {
             LOG.log(Level.WARNING, "Plugin " + pluginName + " action " + what + " failed", t);
             host.setError(tr("status.plugins.actionFailed", pluginName, what, String.valueOf(t)));
@@ -456,7 +585,21 @@ final class PluginCoordinator {
                 && !before.startsWith("plugin." + c.plugin.id() + ".")) {
             String title = registry.get(before).map(Command::title).orElse(before);
             host.setStatus(tr("status.plugins.chordReplaced", c.plugin.displayName(), keymap.display(chord), title));
+        } else if (before == null && !usersOwn && commandId != null && !commandId.isBlank()) {
+            String note = chordConflict(chord);
+            if (note != null) {
+                host.setStatus(tr("status.plugins.chordConflict", c.plugin.displayName(), keymap.display(chord), note));
+            }
         }
+    }
+
+    /** What binding {@code chord} does to this window's multi-key shortcuts ({@link PluginDisclosure#conflictNote}). */
+    private @Nullable String chordConflict(String chord) {
+        return PluginDisclosure.conflictNote(
+                keymap.bindings(),
+                chord,
+                keymap::display,
+                id -> registry.get(id).map(Command::title).orElse(id));
     }
 
     /**
@@ -659,6 +802,12 @@ final class PluginCoordinator {
             restoreSettings();
             return;
         }
+        if (installing) {
+            // One install at a time per window: two ran side by side, and the first to end cleared the flag.
+            report(tr("status.plugins.installBusy"));
+            restoreSettings();
+            return;
+        }
         if (!meetsMinEditora(e)) {
             report(tr("plugins.status.requiresNewer", e.minEditoraVersion));
             restoreSettings();
@@ -713,6 +862,7 @@ final class PluginCoordinator {
             return;
         }
         if (installing) {
+            report(tr("status.plugins.installBusy")); // it used to do nothing, without a word
             return;
         }
         File f = zipChooser.get();
@@ -916,6 +1066,11 @@ final class PluginCoordinator {
                 return now == null
                         ? null
                         : registry.get(now).map(Command::title).orElse(now);
+            }
+
+            @Override
+            public @Nullable String conflictNote(String chord) {
+                return chordConflict(chord);
             }
 
             @Override
@@ -1140,12 +1295,24 @@ final class PluginCoordinator {
             return PluginManifest.qualify(desc.id(), id);
         }
 
+        /** {@code r} on the FX thread, unless this context was closed (failed start, window closed) by then. */
+        private void live(Runnable r) {
+            if (contributions.closed) {
+                return;
+            }
+            fx(() -> {
+                if (!contributions.closed) {
+                    r.run();
+                }
+            });
+        }
+
         @Override
         public void registerCommand(String id, String title, Runnable action) {
             if (id == null || id.isBlank() || action == null) {
                 return;
             }
-            fx(() -> {
+            live(() -> {
                 // Always this plugin's namespace: a dotted id used to be taken as written, so a plugin could
                 // replace a built-in command (or another plugin's) without a word.
                 String cid = ownId(desc, id);
@@ -1162,7 +1329,7 @@ final class PluginCoordinator {
             if (chord == null || chord.isBlank() || commandId == null) {
                 return;
             }
-            fx(() -> {
+            live(() -> {
                 String target = target(commandId);
                 bindChord(contributions, chord, target);
                 manager().recordCodeBinding(desc.id(), chord, target); // kept by keymap rebuilds
@@ -1176,13 +1343,13 @@ final class PluginCoordinator {
                 String title,
                 ToolWindowSide side,
                 Region content,
-                String commandId,
+                @Nullable String commandId,
                 @Nullable Supplier<Node> icon,
                 boolean needsBuffer) {
             if (id == null || id.isBlank()) {
                 return;
             }
-            fx(() -> {
+            live(() -> {
                 String twId = ownId(desc, id);
                 String cmd = commandId == null || commandId.isBlank() ? twId : ownId(desc, commandId);
                 ToolWindow.Side s = switch (side == null ? ToolWindowSide.BOTTOM : side) {
@@ -1217,10 +1384,11 @@ final class PluginCoordinator {
         @Override
         public void addEditorMenuItem(String label, Consumer<ActiveEditor> action) {
             if (label != null && action != null) {
-                fx(() -> {
+                live(() -> {
                     // The row is a command too (KBD-01 in Pauta 6.2.0), on the active editor as the row is.
                     String cid = ownId(desc, "editorMenu." + (contributions.menuItems.size() + 1));
-                    EditorMenuContribution item = new EditorMenuContribution(desc.displayName(), label, action, cid);
+                    EditorMenuContribution item =
+                            new EditorMenuContribution(desc.displayName(), desc.classLoader(), label, action, cid);
                     pluginMenuItems.add(item);
                     contributions.menuItems.add(item);
                     register(contributions, cid, desc.displayName() + ": " + label, () -> {
@@ -1228,7 +1396,7 @@ final class PluginCoordinator {
                         if (buffer == null) {
                             host.setStatus(tr("status.bookmarks.noFile"));
                         } else {
-                            action.accept(new ActiveEditorImpl(buffer));
+                            action.accept(new ActiveEditorImpl(buffer, desc.displayName()));
                         }
                     });
                 });
@@ -1236,8 +1404,8 @@ final class PluginCoordinator {
         }
 
         @Override
-        public void addStatusBarSegment(String label, String commandId) {
-            fx(() -> {
+        public void addStatusBarSegment(String label, @Nullable String commandId) {
+            live(() -> {
                 String cmd = commandId == null || commandId.isBlank() ? null : target(commandId);
                 String hint = cmd == null
                         ? desc.displayName()
@@ -1257,7 +1425,7 @@ final class PluginCoordinator {
             requireFx("PluginContext.activeEditor()");
             // Bound to the buffer active now: a plugin that finishes later (a formatter on a worker) writes
             // into the file it started on — or, if that tab is closed, nowhere — never the tab active then.
-            return new ActiveEditorImpl(host.activeBuffer());
+            return new ActiveEditorImpl(host.activeBuffer(), desc.displayName());
         }
 
         @Override
@@ -1268,23 +1436,17 @@ final class PluginCoordinator {
         @Override
         public Path dataDir() {
             Path data = desc.dir().resolve("data");
-            if (!MADE_DATA_DIRS.add(data)) {
-                return data;
+            if (manager().dataDirMade(desc) || MADE_DATA_DIRS.contains(data)) {
+                return data; // made by the launch discover, off the FX thread
             }
-            Runnable make = () -> {
-                BlockingSites.enter("PluginCoordinator.dataDir");
-                try {
-                    Files.createDirectories(data);
-                } catch (IOException ignored) {
-                    // best-effort
-                }
-            };
-            if (Platform.isFxApplicationThread()) {
-                // Asked from a plugin's start or command on the FX thread: made on a thread of its own (PERF-01,
-                // Pauta 6.2.0). A plugin writes into it from its own thread, as it should any file.
-                Thread.ofVirtual().name("plugin-data-dir").start(make);
-            } else {
-                make.run();
+            // The launch could not make it (or it is gone): made now, before it is handed out, so a plugin can
+            // write into it at once. Rare, and a single mkdir.
+            BlockingSites.enter("PluginCoordinator.dataDir");
+            try {
+                Files.createDirectories(data);
+                MADE_DATA_DIRS.add(data); // only once it exists: a failure is tried again next time
+            } catch (IOException e) {
+                LOG.log(Level.FINE, "Could not make plugin data dir " + data, e);
             }
             return data;
         }
@@ -1301,13 +1463,13 @@ final class PluginCoordinator {
 
         @Override
         public void setStatus(String message) {
-            fx(() -> host.setStatus(message));
+            live(() -> host.setStatus(message));
         }
 
         @Override
         public void openUrl(String url) {
             if (url != null && !url.isBlank()) {
-                fx(() -> host.openExternalUrl(url));
+                live(() -> host.openExternalUrl(url));
             }
         }
     }
@@ -1316,11 +1478,19 @@ final class PluginCoordinator {
      * An {@link ActiveEditor} over one buffer: the one active when it was asked for (or the one a menu item
      * was opened on). Once that buffer is closed it reads as empty and ignores writes.
      */
+    /**
+     * Up to this many characters (before and after), {@link ActiveEditor#setText} replaces the buffer at once on the
+     * FX thread; the diff is a prefix/suffix scan, well under a frame at this size.
+     */
+    static final int SYNC_SET_TEXT_CHARS = 512 * 1024;
+
     private final class ActiveEditorImpl implements ActiveEditor {
         private final @Nullable EditorBuffer bound;
+        private final String pluginName;
 
-        ActiveEditorImpl(@Nullable EditorBuffer bound) {
+        ActiveEditorImpl(@Nullable EditorBuffer bound, String pluginName) {
             this.bound = bound;
+            this.pluginName = pluginName;
         }
 
         /** The buffer, while it is open; null after it was closed (or when there was none). */
@@ -1398,7 +1568,21 @@ final class PluginCoordinator {
                 EditorBuffer b = buf();
                 if (b != null && b.isEditable() && text != null && NoUndoGuard.allow(b, tr("noUndo.op.plugin"))) {
                     // text() is the whole file, so this widens a narrowed buffer first (undoable, marks dirty).
-                    b.replaceWholeDocumentLater(text, applied -> {}); // the span that differs, worked out off FX
+                    if (!b.isNarrowed()
+                            && text.length() <= SYNC_SET_TEXT_CHARS
+                            && b.getArea().getLength() <= SYNC_SET_TEXT_CHARS) {
+                        // Applied now: a plugin's next call (insertAtCaret, a second setText, text()) sees it.
+                        // Done later, an edit in between made it drop the whole replacement without a word.
+                        b.replaceWholeDocument(text);
+                    } else {
+                        // A big file: the span that differs is worked out off FX. Anything typed meanwhile wins,
+                        // and the user is told the plugin's change was not applied.
+                        b.replaceWholeDocumentLater(text, applied -> {
+                            if (!applied && !b.isDisposed()) {
+                                host.setError(tr("status.plugins.setTextDropped", pluginName));
+                            }
+                        });
+                    }
                 }
             });
         }

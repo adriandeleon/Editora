@@ -41,7 +41,7 @@ class PluginAssetDirsTest {
             assertEquals(List.of(), heard, "no look at the disk");
 
             // Any other folder is looked up when asked.
-            assertNull(manager.assetDir(d, "data"), "no such folder");
+            assertNull(manager.assetDir(d, "other"), "no such folder");
             assertEquals(List.of("PluginManager.assetDir"), heard);
         } finally {
             BlockingSites.listenForTest(null);

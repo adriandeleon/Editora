@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -27,6 +28,7 @@ import com.editora.command.KeymapManager;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.MenuChords;
+import com.editora.perf.OffFx;
 import com.editora.plugin.ActiveEditor;
 import com.editora.plugin.Plugin;
 import com.editora.plugin.PluginContext;
@@ -42,6 +44,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -64,13 +67,23 @@ class PluginContextFxTest {
 
     private static volatile PluginContext context;
 
+    /** The broken plugin's context, kept after its start threw. */
+    private static volatile PluginContext brokenContext;
+
+    /** The thread context class loader the probe's start and command ran with. */
+    private static final List<ClassLoader> LOADERS = new CopyOnWriteArrayList<>();
+
     /** Uses every part of the plugin API. Loaded by name through the plugin class loader's parent. */
     public static final class ProbePlugin implements Plugin {
         @Override
         public void start(PluginContext ctx) {
             context = ctx;
             EVENTS.add("probe start");
-            ctx.registerCommand("ping", null, () -> EVENTS.add("ping"));
+            LOADERS.add(Thread.currentThread().getContextClassLoader());
+            ctx.registerCommand("ping", null, () -> {
+                EVENTS.add("ping");
+                LOADERS.add(Thread.currentThread().getContextClassLoader());
+            });
             ctx.registerCommand("probe.dotted", "Probe: Dotted", () -> EVENTS.add("dotted"));
             ctx.bindKey("C-M-S-f8", "ping");
             ctx.bindKey(null, "ping");
@@ -107,6 +120,7 @@ class PluginContextFxTest {
         @Override
         public void start(PluginContext ctx) {
             EVENTS.add("broken start");
+            brokenContext = ctx;
             ctx.registerCommand("half", "Broken: Half Registered", () -> EVENTS.add("half"));
             ctx.bindKey("C-M-S-f4", "half");
             ctx.addStatusBarSegment("broken-segment", "half");
@@ -332,6 +346,7 @@ class PluginContextFxTest {
     void anEnabledPluginGetsItsCommandsKeysToolWindowsMenuItemsAndStatusSegments(@TempDir Path sandbox)
             throws Exception {
         EVENTS.clear();
+        LOADERS.clear();
         try (AsyncTestScope scope = new AsyncTestScope()) {
             Rig rig = new Rig(scope, Files.createDirectories(sandbox.resolve("config")));
             assertEquals(List.of(), EVENTS, "nothing ran in the window that had not consented yet");
@@ -360,6 +375,14 @@ class PluginContextFxTest {
             // C7: what the broken plugin added before it threw is taken back.
             assertTrue(rig.commands().get("plugin.broken.half").isEmpty(), "its command is gone");
             assertNull(rig.keymap().commandFor("C-M-S-f4"), "its chord is gone");
+            assertEquals(Map.of(), rig.plugins.codeBindings("broken"), "and a keymap rebuild does not bring it back");
+            // Its context is closed: a worker it started calling it later adds nothing to this window.
+            PluginContext late = brokenContext;
+            late.registerCommand("afterwards", "Broken: Afterwards", () -> {});
+            FxTestSupport.runOnFx(() -> late.registerCommand("afterwardsFx", "Broken: Afterwards", () -> {}));
+            FxTestSupport.runOnFx(() -> {}); // the worker's call was posted to the FX thread: let it land
+            assertTrue(rig.commands().get("plugin.broken.afterwards").isEmpty(), "from a worker");
+            assertTrue(rig.commands().get("plugin.broken.afterwardsFx").isEmpty(), "on the FX thread");
             StatusBar bar = FxTestSupport.field(rig.fx.controller, "statusBar");
             assertTrue(FxTestSupport.callOnFx(() -> bar.getChildren().stream()
                     .noneMatch(n -> n instanceof Label l && "broken-segment".equals(l.getText()))));
@@ -384,6 +407,12 @@ class PluginContextFxTest {
                 commands.run("plugin.probe.probe.dotted");
             });
             assertTrue(EVENTS.containsAll(List.of("ping", "dotted")), EVENTS.toString());
+            // A5: its own loader is the context loader while its start and its command run (ServiceLoader, JDBC…).
+            ClassLoader own = rig.plugins.running("probe").classLoader();
+            assertNotNull(own);
+            assertEquals(List.of(own, own), LOADERS, "start, then the command");
+            assertNotEquals(
+                    own, FxTestSupport.callOnFx(() -> Thread.currentThread().getContextClassLoader()), "put back");
             // C12: a command that throws is reported with the plugin and the command named.
             FxTestSupport.runOnFx(() -> commands.run("plugin.probe.boom"));
             assertTrue(
@@ -471,9 +500,10 @@ class PluginContextFxTest {
 
             assertEquals(pluginDir.toRealPath(), ctx.pluginDir().toRealPath());
             assertEquals(configDir.toRealPath(), ctx.configDir().toRealPath());
-            assertFalse(Files.exists(pluginDir.resolve("data")));
-            Path data = ctx.dataDir();
-            assertTrue(Files.isDirectory(data), "created on first use");
+            // Made by the launch discover, off the FX thread, before the plugin can ask: it used to be made on another
+            // thread when asked for on the FX one, so a plugin writing into it at once could get NoSuchFileException.
+            assertTrue(Files.isDirectory(pluginDir.resolve("data")), "exists before dataDir() is first called");
+            Path data = FxTestSupport.callOnFx(ctx::dataDir);
             assertEquals(pluginDir.resolve("data").toRealPath(), data.toRealPath());
 
             ctx.log("a line for the log");
@@ -521,6 +551,19 @@ class PluginContextFxTest {
                 editor.openPath(sandbox.resolve("other.txt"));
             });
             assertEquals("replaced", FxTestSupport.callOnFx(buffer::getContent));
+            // A2: setText on the FX thread is applied before it returns. It used to wait for an off-FX diff, so
+            // the plugin's next edit came first and the replacement was dropped. Here that diff never comes back.
+            OffFx.runnerForTest((name, task) -> {});
+            try {
+                FxTestSupport.runOnFx(() -> {
+                    editor.setText("sync");
+                    editor.insertAtCaret("+");
+                    assertEquals("sync+", editor.text(), "the plugin reads what it wrote");
+                });
+            } finally {
+                OffFx.runnerForTest((name, task) -> task.run()); // as OffFxInPlace set it
+            }
+            assertEquals("sync+", FxTestSupport.callOnFx(buffer::getContent));
             assertEquals(List.of(sandbox.resolve("other.txt")), rig.opened);
 
             // C2: an editor asked for before a tab switch stays on its buffer — a formatter finishing later

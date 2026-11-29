@@ -127,8 +127,13 @@ plugin thread is still running.
 **Failures.** A plugin whose `main` class is missing or not a `Plugin`, or whose `start` throws, is reported
 in the Message Log and on its Settings row, and shows in Doctor → Plugins. What a failing `start` had added
 (commands, chords, tool windows, menu items, status segments) is taken back, and its `stop` is called so it
-can release what it opened. A command, menu item or status segment that throws is reported with the plugin's
-name.
+can release what it opened, and its context is closed: a worker it started that calls the context later
+changes nothing. Its chords stay off when the keymap is rebuilt, and Doctor does not count it as running. A
+command, menu item or status segment that throws is reported with the plugin's name.
+
+**Class loader.** `start`, `stop`, commands, menu items and status segments run with the plugin's own class
+loader as the thread's context class loader, so `ServiceLoader`, JDBC drivers and Jackson modules find the
+plugin's `lib/` jars and `META-INF/services`.
 
 | Method | Adds |
 | --- | --- |
@@ -136,18 +141,30 @@ name.
 | `bindKey(chord, commandId)` | A keybinding: a bare id is the plugin's own command, a dotted one a built-in. Kept across keymap switches and keybinding edits. |
 | `registerToolWindow(id, title, side, content, commandId)` | A dockable tool window (`LEFT`/`RIGHT`/`BOTTOM`), using the default plugin (jigsaw) stripe icon. Its stripe is gated on an open editor buffer (hidden on a non-buffer tab like Welcome). |
 | `registerToolWindow(id, title, side, content, commandId, icon)` | Same, with a custom stripe icon: `icon` is a `Supplier<javafx.scene.Node>` (e.g. an `SVGPath` with the `toolbar-icon` style class, themed for light/dark). Called per window/repaint, so it must return a fresh node each time; `null` (or a null result) falls back to the jigsaw. Also buffer-gated. |
-| `registerToolWindow(id, title, side, content, commandId, icon, needsBuffer)` | Full form. `needsBuffer = true` (the default of the other overloads) gates the stripe on an open editor buffer — for a tool window that acts on the active editor. Pass `false` for a self-contained tool window (scratchpad, calculator, color picker, …) that should stay available regardless of the active tab. |
+| `registerToolWindow(id, title, side, content, commandId, icon, needsBuffer)` | Full form. The tool window registers its own toggle command; a `null` or blank `commandId` uses `id`. Don't register a command of your own under that id: the toggle replaces it. `needsBuffer = true` (the default of the other overloads) gates the stripe on an open editor buffer — for a tool window that acts on the active editor. Pass `false` for a self-contained tool window (scratchpad, calculator, color picker, …) that should stay available regardless of the active tab. |
 | `addEditorMenuItem(label, action)` | An editor right-click item; the action gets an `ActiveEditor`. |
-| `addStatusBarSegment(label, commandId)` | A clickable (and keyboard-reachable) status-bar segment; its tooltip names the plugin. |
-| `activeEditor()` | A facade over the buffer that is active **when it is called** (`filePath`/`text`/`selectedText`/`caretLine`/`replaceSelection`/`insertAtCaret`/`setText`/`openPath`). It stays on that buffer: a formatter that finishes on a worker writes into the file it started on, never into whatever tab is in front by then; once that tab is closed it reads as empty and ignores writes. Ask for it again for the current tab. `setText` replaces the whole buffer (undoable) — for whole-file transforms like formatting. `caretLine` counts from the top of the file in a narrowed buffer too. |
-| `pluginDir()` / `dataDir()` / `configDir()` | Paths (a writable per-plugin `data/` is created on demand). `data/` survives an update of the plugin: the rest of the folder is replaced, `data/` is carried over, and a file the user already has wins over one of the same name shipped in the archive. Removing the plugin deletes it. |
+| `addStatusBarSegment(label, commandId)` | A clickable (and keyboard-reachable) status-bar segment; its tooltip names the plugin. A `null` `commandId` makes a label that runs nothing. |
+| `activeEditor()` | A facade over the buffer that is active **when it is called** (`filePath`/`text`/`selectedText`/`caretLine`/`replaceSelection`/`insertAtCaret`/`setText`/`openPath`). It stays on that buffer: a formatter that finishes on a worker writes into the file it started on, never into whatever tab is in front by then; once that tab is closed it reads as empty and ignores writes. Ask for it again for the current tab. `setText` replaces the whole buffer (undoable) — for whole-file transforms like formatting. On the FX thread, for a file up to about half a million characters, it is applied before it returns; for a bigger or narrowed file it is worked out on another thread and applied a moment later, and if the user types in between, their edit wins, the replacement is dropped and the user is told. `caretLine` counts from the top of the file in a narrowed buffer too. `filePath` can be on a remote (SSH) file system: compare `path.getFileSystem()` with `FileSystems.getDefault()` before `toFile()` or running a process there. |
+| `pluginDir()` / `dataDir()` / `configDir()` | Paths (a writable per-plugin `data/`, made at launch, so it exists when `start` runs). `data/` survives an update of the plugin: the rest of the folder is replaced, `data/` is carried over, and a file the user already has wins over one of the same name shipped in the archive. Removing the plugin deletes it. |
 | `log(msg)` / `setStatus(msg)` | Debug log / status echo. |
 | `openUrl(url)` | Opens a web address in the browser (through the same checks as a link in a document). |
 
-A Java plugin may use Editora's **exported** API (`com.editora.plugin` and the public parts of
-`command` / `ui` / `editor` / `config`) plus the JDK and JavaFX. Bundle any other dependencies inside your
-jar (or `lib/`). One bad plugin never blocks the others — a failure is isolated, logged, and shown on the
-Settings page.
+**The supported API is `Plugin`, `PluginContext`, `ActiveEditor` and `ToolWindowSide`.** Other public types
+in `com.editora.plugin` (`PluginManager`, `PluginInstaller`, `PluginRegistry`, …) and in the other exported
+packages (`command`, `ui`, `editor`, `config`) can be reached, because the module exports them, but they are
+Editora's internals: they change without notice, and reaching around the facade (for example to a tab's
+`EditorBuffer`) skips its read-only, undo and encryption guards. Splitting the API into a package of its own
+is on the TODO list.
+
+**Dependencies.** A plugin's loader asks Editora's first (parent-first), so any class Editora itself has
+comes from Editora's copy, even when the plugin bundles its own: a plugin bundling another version of Gson,
+Jackson, RichTextFX, lsp4j or another library Editora ships gets a mix of both and fails with
+`NoSuchMethodError` or `LinkageError`. Don't bundle a library Editora already uses (see
+[dependencies](dependencies.md)); shade it into a package of your own if you need another version. Bundle any
+other dependency inside your jar (or `lib/`). The JDK modules are the ones the packaged app links, not the
+whole JDK: check `bin/java --list-modules` in an installed Editora before relying on one (`java.compiler`,
+`jdk.zipfs` and `javafx.web`, for example, may not be there). One bad plugin never blocks the others: a
+failure is isolated, logged, and shown on the Settings page.
 
 Generate the Javadoc for the plugin API with `./mvnw -Papidocs javadoc:javadoc` (output under
 `target/reports/apidocs`). That run also doclint-validates the API's references/HTML, so a broken `@link`
@@ -214,17 +231,22 @@ downgrade. Remote installs require a matching SHA-256.
 **Consent at enable.** Because enabling a plugin arms its code on the next launch, Editora shows a
 **capability-disclosure confirm** before any plugin is enabled (after a Browse/file install, and when a
 plugin's checkbox is ticked): its **main class and every jar** its loader reads, each **external command** with
-its title, its exact argv (quoted, part by part) and where it runs, each **chord** in the active keymap's notation
-with the command it replaces (or removes), and the snippets and templates it adds. Manifest strings are
-escaped (line breaks, tabs, control and bidi characters are shown, not obeyed) and capped, the list scrolls
+its title, its exact argv (quoted, part by part, never cut) and where it runs, each **chord** in the active
+keymap's notation with the command it replaces (or removes), the group of multi-key shortcuts it hides
+(`C-c C-h` over `C-c C-h p`) or the shorter chord that keeps it from ever firing (`C-c C-e` behind `C-c` =
+Copy), the flat `keymap` that applies to every keymap without an entry of its own, and the snippets and
+templates it adds. Manifest strings are escaped (line breaks, tabs, control and bidi characters are shown,
+not obeyed), and names and titles are capped, the list scrolls
 inside a fixed-height box, and *Cancel* is the default button. A plugin whose `plugin.json` could not be read
 cannot be ticked at all — there is nothing to disclose. The registry URL is configurable, and a
 **non-default registry** is flagged with its host in Settings and in the install question.
 
 **Consent is bound to what was shown.** `plugins.json` stores, with each enabled plugin, a fingerprint of
-that disclosure (main class, jar names, commands, keymaps — not the name or version). A plugin whose
-capabilities differ from what the user agreed to — an update that adds code or a command, or something else put
-into the folder of a plugin removed by hand — does not load; its row says "Changed since you enabled it", and
+that disclosure (main class, jar names, commands, keymaps — not the name, the version or the jars' bytes). A
+plugin whose capabilities differ from what the user agreed to — an update that adds code or a command, or a
+different plugin put into the folder of one removed by hand — does not load (a jar replaced in place, under the
+same name, is not caught: that takes write access to the config folder, which could edit `plugins.json` as
+well); its row says "Changed since you enabled it", and
 ticking it shows the new disclosure. Entries of plugins whose folder is gone are dropped at launch, so a
 stale consent cannot arm whatever appears under that name later. (Plugins enabled before fingerprints
 existed adopt the one of what is installed at the first launch after the upgrade.)

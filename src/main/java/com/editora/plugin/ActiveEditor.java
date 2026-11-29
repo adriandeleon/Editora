@@ -14,7 +14,11 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ActiveEditor {
 
-    /** The active file's path, or {@code null} when there is no file-backed buffer (untitled/none). */
+    /**
+     * The active file's path, or {@code null} when there is no file-backed buffer (untitled/none). A file opened
+     * over SSH has a path of a remote file system: {@code path.toFile()} throws there, and a process cannot run
+     * in its folder. Check {@code path.getFileSystem() == FileSystems.getDefault()} before treating it as local.
+     */
     @Nullable
     Path filePath();
 
@@ -36,6 +40,11 @@ public interface ActiveEditor {
     /**
      * Replaces the <em>entire</em> buffer content (undoable; marks the buffer dirty) — for whole-file
      * transforms like formatting. A no-op when there is no editable buffer.
+     *
+     * <p>Called on the FX thread for a file of up to about half a million characters, it is applied before it
+     * returns, so {@link #text()} and a following edit see it. For a bigger (or narrowed) file the change is
+     * worked out on another thread and applied a moment later; if the user edits the file in between, their edit
+     * wins, this replacement is dropped and the user is told. From another thread it is handed to the FX thread.
      */
     void setText(String text);
 

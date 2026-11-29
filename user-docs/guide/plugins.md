@@ -62,6 +62,10 @@ name and, when it has saved data, saying that the data goes too. Its `plugin.jso
 last, so a folder that cannot be fully deleted is still listed and can be
 removed again.
 
+From the keyboard, **Plugins: Enable Plugin…**, **Plugins: Disable Plugin…**
+and **Plugins: Remove Plugin…** in the command palette pick a plugin and do
+what its row's checkbox and **Remove** do.
+
 Export Configuration leaves out the data plugins saved unless you tick
 **Include the data plugins saved** (it is asked only when a plugin has saved
 data). A plugin's data folder can hold tokens, keys or notes, so leave it off
@@ -96,7 +100,7 @@ Each row in **Installed Plugins** says what a restart will change, with a
   plugin with its checkbox, version, id, **Remove**, any pending restart, and
   any problem. A plugin whose `plugin.json` cannot be read is listed with the
   reason (and the line and column where reading stopped, when known) and cannot
-  be ticked; the parser's own text is in the tooltip. Rows are greyed while
+  be ticked; the parser's own text is shown under it. Rows are greyed while
   **Enable plugins** is off.
 - **Browse & Install**: **Browse plugins…**, **Install from file…**, the
   **Registry URL**, and **Require a signed registry**.
@@ -163,14 +167,19 @@ The dialog lists:
 
 - whether the plugin runs executable code: its **main class** and **every jar**
   it loads;
-- each **external command**, with its title, its exact arguments and the
-  folder it runs in;
+- each **external command**, with its title, its exact arguments (never
+  shortened) and the folder it runs in;
 - each **chord** it binds, in your keymap's notation, with the command it
-  replaces or the shortcut it removes, including chords for other keymaps;
+  replaces or the shortcut it removes, including chords for other keymaps and
+  the ones that apply to every keymap without chords of its own. A chord that
+  hides a group of multi-key shortcuts (such as `C-c C-h` hiding `C-c C-h p`)
+  or that can never fire because a shorter chord runs first (such as
+  `C-c C-e` when `C-c` is Copy) says so;
 - whether it adds snippets or file templates.
 
 Text from the manifest is escaped (line breaks, tabs, control and
-bidirectional characters are shown, not obeyed) and shortened when long, the
+bidirectional characters are shown, not obeyed), names and titles are
+shortened when long, the
 list scrolls inside a fixed-height box, and **Cancel** is the default button.
 
 ## What a plugin can do
@@ -274,7 +283,10 @@ named in the Message Log.
 Your own key bindings win over a plugin's, so a binding of yours on the same
 chord shadows it. A plugin can also give chords for one keymap only (see
 [Writing a plugin](#writing-a-plugin)), which do nothing in another keymap.
-The command is still in the palette either way.
+A multi-key chord whose first key runs a command in your keymap never fires:
+`C-c C-e` does nothing in a keymap where `C-c` is Copy. The consent dialog
+and the status bar say so when the plugin binds it. The command is still in
+the palette either way.
 
 ### If a plugin breaks startup
 
