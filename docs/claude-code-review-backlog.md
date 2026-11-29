@@ -1,6 +1,10 @@
 # Backlog: Claude Code integration and first-class code review
 
-Status: 2026-11-27. Decisions D1–D6 answered. Shipped: items 1 and 2 (#1823), 6, 7 and 9 (#1828), 10 (#1832), 8 (#1834). In their PRs: 11 (#1833), 12 (#1835; the plugin is in `integrations/claude-code`, its own repository per D5 waits for adl), 5 (#1836), 14 and 15 (#1837). See [code review](subsystems/code-review.md).
+Status: 2026-11-29. Decisions D1–D6 answered. All 18 items are built and merged (the last ones: #1875, #1876,
+#1879, #1880, #1881, #1884, #1885). What is left: MCP Tasks for long `propose_edit` waits (item 5), a changed
+revision line in the diff (item 16), the walkthrough through AI Actions (item 17), the plugin's own marketplace
+repository (D5, waits for adl), and whether the IDE protocol trial (item 3) stays behind `claudeIdeTrial`. None of
+it is in a release yet: 0.29.0 predates `editora mcp`. See [code review](subsystems/code-review.md).
 
 **Goal.** Editora becomes the place where you review code, whoever wrote it: you, a teammate's pull
 request, or Claude Code. Claude can see what you see, propose changes you accept or reject hunk by
@@ -81,8 +85,9 @@ the file watcher, or through item 12's hook). *Done when:* a three-file agent ed
 partly rejected, and fully reverted, with undo intact.
 *Status:* built (`AgentChangeSets`, `agent.reviewChanges`, `agent.revertTurn`): ACP turns, and MCP edits grouped
 until two quiet minutes; a change is taken back with the diff's own per-change apply. A picker for older turns and a
-Local History label per turn followed. Not built: files Claude Code writes from a terminal (needs the plugin hook,
-D4).
+Local History label per turn followed. Files Claude Code writes from a terminal followed in #1879, through the
+plugin's hooks (D4): `editora hook` sends each Edit/Write's file before it changes and ends the turn at `Stop`,
+one turn per Claude Code session.
 
 **5. `propose_edit` MCP tool (M)** — needs 2
 Instead of writing, the agent proposes: Editora opens the proposal in `DiffViewerPane` with the
@@ -135,13 +140,16 @@ A plugin bundling the stdio MCP config (item 1), a skill ("review in Editora": h
 review, write findings with `add_review_comment`, fix open comments), and hooks: `PostToolUse` on
 Edit/Write notifies Editora so the file joins the agent change set (item 4); `Stop` opens the Agent
 Changes tab. Distributed through a marketplace repo (decision D5).
+*Status:* built in `integrations/claude-code` (#1835; hooks in #1879), with its `.claude-plugin/marketplace.json`.
+Not done: its own repository under adriandeleon (D5, waits for adl).
 
 **13. Send to Claude (S/M)** — needs 7
 From a comment, a finding, a selection or a diff hunk: **Send to Claude** puts it in the agent panel
 prompt (ACP, works today), or as an @-mention over the IDE protocol if item 3 lands.
 *Status:* built as **Add to Agent Prompt** (`agent.addSelection`, `review.addToAgentPrompt`,
 `diff.addChangeToAgentPrompt`): the block goes into the prompt being written, unsent. Findings already had
-Fix with Agent (item 10). Not built: the IDE-protocol @-mention (item 3).
+Fix with Agent (item 10). The IDE-protocol @-mention is `claudeIde.sendSelection` (item 3, behind
+`claudeIdeTrial`): the selected lines go to a connected Claude Code as `at_mentioned`.
 
 ### Tier 4: review ergonomics
 
