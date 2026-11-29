@@ -1579,6 +1579,15 @@ CodeLLDB and Delve:
 `initialize` declares `supportsMemoryReferences`, and each stack frame keeps DAP's `instructionPointerReference`
 (`StackFrameInfo.instructionPointer`).
 
+**`invalidated` and progress.** `initialize` also declares `supportsInvalidatedEvent` and `supportsProgressReporting`.
+`DapClient.invalidated` hands the areas (none named: `all`) to the session; while suspended, `DapManager` forgets the
+stop's held values (`LazyValues.clear`) and `DebugCoordinator`'s listener lists the threads again (`threads`/`all`),
+asks the shown thread's stack again keeping the selected place (`stacks`/`all`), or asks the selected frame's
+variables again (`variables`: `DebugPanel.valuesInvalidated`). An event for another thread only refreshes the Threads
+view. `progressStart`/`Update`/`End` go through `dap/AdapterProgress`, which says the latest operation still under way
+("Title — message (40%)") on the status line, the loading bar on meanwhile; the session's end clears what the adapter
+never ended. Child sessions (js-debug) forward both.
+
 [`ui/DebugDisassemblyView`](../../src/main/java/com/editora/ui/DebugDisassemblyView.java) shows the selected frame's
 instructions. They come from `DapManager.disassemble`: 40 before the instruction pointer and 120 in all, with
 `resolveSymbols`.
