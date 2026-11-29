@@ -458,7 +458,13 @@ public final class DapModels {
     }
 
     /** An exception filter an adapter offers ({@code exceptionBreakpointFilters}): its id, label and default. */
-    public record ExceptionFilterOption(String filter, String label, boolean byDefault) {}
+    public record ExceptionFilterOption(
+            String filter, String label, boolean byDefault, boolean supportsCondition, String conditionDescription) {
+
+        public ExceptionFilterOption(String filter, String label, boolean byDefault) {
+            this(filter, label, byDefault, false, "");
+        }
+    }
 
     /**
      * What java-debug's {@code redefineClasses} did: the classes it replaced in the running program, or the

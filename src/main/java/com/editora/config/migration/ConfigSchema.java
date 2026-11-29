@@ -588,7 +588,9 @@ public enum ConfigSchema {
                     Map.entry(36, ConfigMigrations::identity),
                     // v37→38: + toolWindowPixelSizes (additive; absent means each window reopens at its
                     // remembered fraction, as before)
-                    Map.entry(37, ConfigMigrations::identity))),
+                    Map.entry(37, ConfigMigrations::identity),
+                    // v38→39: + debugExceptionConditions (additive; absent means no exception filter conditions)
+                    Map.entry(38, ConfigMigrations::identity))),
     // v1 → v2: Bookmark gained `mnemonic` (additive; absent ⇒ none). The bump is what makes an older build
     // set the file aside rather than rewrite it without the field.
     BOOKMARKS(BookmarkStore.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::identity)),
