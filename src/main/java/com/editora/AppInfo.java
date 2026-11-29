@@ -7,6 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.CodeSource;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -144,7 +147,22 @@ public final class AppInfo {
         }
         String time = BUILD_INFO.getProperty("build.time", "");
         // Unfiltered (e.g. run straight from an IDE) leaves the literal Maven placeholder.
-        return time.isEmpty() || time.startsWith("${") ? "(dev build)" : time;
+        return time.isEmpty() || time.startsWith("${") ? "(dev build)" : formatBuildTime(time);
+    }
+
+    private static final DateTimeFormatter BUILD_TIME = DateTimeFormatter.ofPattern(
+                    "yyyy-MM-dd HH:mm:ss 'UTC'", Locale.ROOT)
+            .withZone(ZoneOffset.UTC);
+
+    /**
+     * {@code build.time} as shown: a reproducible build stores the commit's {@code SOURCE_DATE_EPOCH} (seconds), which
+     * reads as the clock-time builds' {@code yyyy-MM-dd HH:mm:ss UTC}; anything else is shown as it is.
+     */
+    static String formatBuildTime(String raw) {
+        if (!raw.isEmpty() && raw.length() <= 12 && raw.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            return BUILD_TIME.format(Instant.ofEpochSecond(Long.parseLong(raw)));
+        }
+        return raw;
     }
 
     /**

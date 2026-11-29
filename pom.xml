@@ -444,6 +444,14 @@
             <artifactId>slf4j-api</artifactId>
             <version>${slf4j.version}</version>
         </dependency>
+        <!-- SLF4J's java.util.logging provider: without a provider SLF4J was a no-op, so MINA SSHD's, JediTerm's and
+             pty4j's messages (an SFTP handshake failure, a pty error) never reached Editora's debug log, and SLF4J
+             printed "No SLF4J providers were found" on stderr the first time one logged. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-jdk14</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
 
         <!-- Integrated terminal (ADR 0014). JediTerm core parses escape sequences into a screen buffer and
              knows nothing about drawing; pty4j starts a shell on a real pseudo-terminal. Automatic modules
@@ -1737,6 +1745,14 @@
                         <configuration>
                             <executable>${java.home}/bin/java</executable>
                             <arguments>
+                                <!-- Reproducible .bss: JavaFX writes each selector's pseudo-classes in the iteration
+                                     order of an immutable Set, which the JDK salts per run (System.nanoTime) except
+                                     while it records an AOT configuration, when the salt is fixed so archives are
+                                     deterministic. Recording here is only for that seed; the file is not used. -->
+                                <argument>-XX:AOTMode=record</argument>
+                                <argument>-XX:AOTConfiguration=${project.build.directory}/css2bss.aotconf</argument>
+                                <argument>-Xlog:aot=off</argument>
+                                <argument>-Xlog:cds=off</argument>
                                 <argument>-cp</argument>
                                 <argument>${css2bss.classpath}</argument>
                                 <argument>${project.basedir}/scripts/css2bss.java</argument>
@@ -1750,6 +1766,22 @@
     </build>
 
     <profiles>
+        <!-- Reproducible builds: with SOURCE_DATE_EPOCH set (the release workflow sets it to the tagged commit's
+             time), the jar's entry times and the About dialog's build time are that commit's, not the clock's,
+             so building the same commit again gives the same jar (docs/building-and-packaging.md, "Reproducible
+             builds"). The native packages differ anyway: the AOT cache comes from a training run. -->
+        <profile>
+            <id>source-date-epoch</id>
+            <activation>
+                <property>
+                    <name>env.SOURCE_DATE_EPOCH</name>
+                </property>
+            </activation>
+            <properties>
+                <project.build.outputTimestamp>${env.SOURCE_DATE_EPOCH}</project.build.outputTimestamp>
+                <build.timestamp>${env.SOURCE_DATE_EPOCH}</build.timestamp>
+            </properties>
+        </profile>
         <!-- Palantir Java Format reads javac's JCCompilationUnit.endPositions, which JDK 27 removed
              (JDK-8372948), and Spotless runs it inside Maven's own JVM. On JDK 26+ the build does not refuse
              the JDK (PLAT-01: a newer JDK builds the app too): it skips the format check instead, and

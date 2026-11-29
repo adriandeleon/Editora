@@ -34,6 +34,32 @@ wipes `target/classes` and the `dist` profile cleans, and both pass through `pro
 `StylesheetBinaryTest` checks that each precompiled sheet is present, loads, and says exactly what the
 text says. The `.bss` files add about 4 MB to the jar (one per theme).
 
+Two things kept the binaries from being the same on every build, and both are handled for
+[reproducible builds](#reproducible-builds). JavaFX writes each selector's pseudo-classes
+(`:focused:hover`) in the order of an immutable `Set`, which the JDK salts afresh on every run; while the JVM
+records an AOT configuration it uses a fixed salt instead, so the `css-to-bss` execution runs with
+`-XX:AOTMode=record` and throws the configuration away. And a sheet with `url()` values stores its own URL as
+their base, which was the build folder (`file:/home/runner/work/…`); `css2bss` rewrites it to
+`file:/com/editora/styles/<sheet>.css`. It never resolved anything at run time, where that folder does not
+exist: the sheets' `url()`s are `data:` URLs and class-path resources.
+
+## Reproducible builds
+
+Building the same commit twice gives the same application jar (`target/editora-<version>.jar`) when
+`SOURCE_DATE_EPOCH` is set, as the release workflow sets it to the tagged commit's time. The
+`source-date-epoch` profile, active whenever the variable is, makes it `project.build.outputTimestamp` (every
+entry's time in the jar) and the About dialog's build time. To check a release jar against the tag:
+
+```bash
+git checkout v0.30.0
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) ./mvnw clean package -DskipTests -Ddocs.render=skip
+sha256sum target/editora-0.30.0.jar
+```
+
+The same JDK and the same platform are needed: JavaFX's jars are per-platform, and the `.bss` salt comes from
+the JDK build. The native packages are not reproducible, because the AOT cache is written by a training run
+(timing-dependent), and jpackage's installers carry their own timestamps; the jar inside them is.
+
 ## Native installer (`-Pdist`)
 
 ```

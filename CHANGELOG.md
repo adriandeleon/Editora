@@ -190,6 +190,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The SSH library's messages reach the debug log.** SLF4J, through which MINA SSHD, JediTerm and pty4j log, had
+  no provider, so an SFTP handshake failure left no trace; its warnings and errors now go to the debug log.
+- **Reproducible application jar.** Building a release tag again with `SOURCE_DATE_EPOCH` set gives the same jar:
+  entry times, the About dialog's build time and the precompiled stylesheets no longer change from build to build,
+  and the stylesheets no longer carry the build machine's folder.
 - **`editora FILE` opens a project's file in that project's window.** A file inside the folder of an open
   project, handed to the running editor from a terminal or file manager, opened in a new window with no project and
   asked to trust the folder again. It now joins the project's window; other files still get a window of their own.
