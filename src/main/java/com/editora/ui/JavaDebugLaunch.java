@@ -208,8 +208,9 @@ final class JavaDebugLaunch {
         int errors = JavaLaunchPrep.javaErrorCount(found, scope);
         List<String> importErrors = JavaLaunchPrep.importErrors(found, project);
         if (errors == 0 && importErrors.isEmpty() && waits > 0) {
-            PauseTransition later = new PauseTransition(Duration.millis(250));
-            later.setOnFinished(e -> showBuildErrors(routing, published, waits - 1));
+            Runnable again = d.untilStopped(() -> showBuildErrors(routing, published, waits - 1));
+            PauseTransition later = new PauseTransition(Duration.millis(250)); // bound: again is the session's
+            later.setOnFinished(e -> again.run());
             later.play();
             return;
         }

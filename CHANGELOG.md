@@ -269,6 +269,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `file:` paths are decoded.
     - `<node_internals>` paths are no longer looked up as files.
     - A JavaScript worker's exit code is no longer reported as the program's.
+- **Several debug sessions: what one asked for stays in it.** With two sessions open:
+  - A launch that waits before it starts (an Elixir launch waiting for its language server, a web page waiting for
+    the browser lookup, a core dump being read) starts in its own session even if another session stopped and took
+    the focus meanwhile, and Stop during the wait cancels it.
+  - "Stop and debug this file?" stops the session it asked about, not one that took the focus while the question was
+    open.
+  - The toolbar's Pause and Restart and the status bar's loading bar follow the session shown.
+  - A Maven Debug Test run keeps attaching its later JVMs while another session is focused.
+  - A table window no longer goes stale when another session steps.
+  - The agent's `debug_state` reports the live stop while Debug History shows an earlier one.
+  - Closing the window no longer starts a postDebugTask.
 - **launch.json: attach, tasks and `envFile` work as in VS Code.** A Python or Node.js `attach` configuration is sent
   as written, so its `pathMappings` or `localRoot`/`remoteRoot` bind breakpoints in a container. A `preLaunchTask`
   or `postDebugTask` asks for its own `${input:…}` values and runs in its `options.cwd` with its `options.env`. A

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 import javafx.application.Platform;
@@ -232,7 +233,8 @@ final class DebugAttach {
                 found = List.of();
             }
             List<LocalProcesses.Target> targets = found;
-            Platform.runLater(() -> showProcessPicker(targets)); // for the session shown when the scan ends
+            // any session: the picker is for the session shown when the scan ends, where the user looks then
+            Platform.runLater(() -> showProcessPicker(targets));
         });
     }
 
@@ -354,10 +356,11 @@ final class DebugAttach {
             return;
         }
         d.host.setStatus(tr("status.debug.core.reading", String.valueOf(core.getFileName())));
+        Consumer<Runnable> back = d.laterUntilStopped(); // opened in the session that asked
         Thread.ofPlatform().daemon().name("editora-core-dump").start(() -> {
             Path named = CoreDumps.programOf(core);
             boolean there = named != null && Files.isRegularFile(named); // here, off the FX thread (PERF-01)
-            Platform.runLater(() -> {
+            back.accept(() -> {
                 d.host.setStatus(null);
                 Path program = there
                         ? named
@@ -372,9 +375,10 @@ final class DebugAttach {
 
     /** Opens {@code core}, the memory of {@code program}, in the debugger of the language {@code program} is in. */
     void openCoreDump(Path core, Path program) {
+        Consumer<Runnable> back = d.laterUntilStopped(); // opened in the session that asked
         Thread.ofPlatform().daemon().name("editora-core-dump").start(() -> {
             DebugLanguage language = CoreDumps.languageOf(program);
-            Platform.runLater(() -> openCoreDump(core, program, language));
+            back.accept(() -> openCoreDump(core, program, language));
         });
     }
 

@@ -2742,7 +2742,14 @@ reply through `setCallbackWrapper`. Launch steps that finish later carry the ses
 for what runs after a save (`savedOrThen`), the Run scan (`whenRunScanned`) or a text scan (`scan`): each runs as
 the session that asked, and not at all once that session is gone — so a tab clicked
 meanwhile, or a compound's next member focused before the first one's plan lands, does not launch into the wrong
-session. `DebugFacts` refuses a second look only for the same session, and a look that fails says why (no endless retry).
+session. A launch that waits before it starts (ElixirLS's start, the browser lookup, a page served, a core dump read,
+jdtls's build errors) hands its next step through `untilStopped` / `laterUntilStopped`: as its session's, and not at
+all once that session was stopped (`DebugSession.stops`, counted by `stopOne`) or closed. `DebugLaunchSessionBindingTest`
+(guard) fails on a bare `Platform.runLater` or `PauseTransition` in the launch classes unless the line says
+`// any session:` or `// bound:`. The retarget question's answer is about the session asked about, even if another
+took the focus while it was open (`DebugFileLaunch`). What the window offers is the focused session's whichever is
+being handled (`focusedRestartAvailable`, `focusedProgramRunning`); a table window reacts to its own session's state
+changes only, an Evaluate window to the focused one's. `DebugFacts` refuses a second look only for the same session, and a look that fails says why (no endless retry).
 A launch still saving or planning counts as getting ready (`DebugSession.stepsPending`, at most 15 s): F5 again says
 it is starting instead of launching twice. A Debug Test run's own attaches (`attachTestJvm`) go to
 the session waiting for them (`attachWaiter`), whichever is focused, and a refused one releases it; each session keeps its own queued JVMs (`queuedAttaches`)

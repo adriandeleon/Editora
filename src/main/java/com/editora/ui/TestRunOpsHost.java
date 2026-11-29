@@ -97,6 +97,6 @@ final class TestRunOpsHost implements TestRunCoordinator.Ops {
 
     @Override
     public boolean debugSessionActive() {
-        return mc.focusedDap().isActive();
+        return mc.debugCoordinator.testAttachSessionActive(); // the run's own session, whichever is focused
     }
 }
