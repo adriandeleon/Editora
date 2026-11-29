@@ -1374,8 +1374,9 @@ public class WindowManager {
         Map<String, Path> roots = new HashMap<>();
         for (Holder h : windows) {
             Project p = h.controller() == null || h.key().isEmpty() ? null : findProject(h.key());
-            if (p != null && !p.root().isBlank()) {
-                roots.put(h.key(), Path.of(p.root()));
+            Path root = p == null ? null : p.rootPath(); // a remote root is a path only while connected
+            if (root != null) {
+                roots.put(h.key(), root);
             }
         }
         List<Path> paths = new ArrayList<>();

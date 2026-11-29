@@ -1,7 +1,5 @@
 package com.editora.ui;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +20,9 @@ final class LaunchRouting {
 
     /**
      * The key of the open project window whose root holds every one of {@code files} (the innermost root, for nested
-     * projects), or null when there is none or the files span several.
+     * projects), or null when there is none or the files span several. Decided from the paths as written, with no
+     * disk or network access: it runs on the FX thread, and a project's root may be on a remote host. Paths of
+     * different file systems never contain one another ({@link PathKeys#isUnder}).
      *
      * @param openRoots each open project window's key and root folder
      */
@@ -42,30 +42,16 @@ final class LaunchRouting {
     }
 
     private static @Nullable String innermost(Path file, Map<String, Path> openRoots) {
-        String found = innermostByName(file.toAbsolutePath().normalize(), openRoots, false);
-        // A symlinked checkout: the launch names one spelling of the path, the project the other.
-        return found != null ? found : innermostByName(real(file), openRoots, true);
-    }
-
-    private static @Nullable String innermostByName(Path file, Map<String, Path> openRoots, boolean real) {
+        Path target = file.toAbsolutePath().normalize();
         String best = null;
         int depth = -1;
         for (var e : openRoots.entrySet()) {
-            Path root =
-                    real ? real(e.getValue()) : e.getValue().toAbsolutePath().normalize();
-            if (PathKeys.isUnder(file, root) && root.getNameCount() > depth) {
+            Path root = e.getValue().toAbsolutePath().normalize();
+            if (PathKeys.isUnder(target, root) && root.getNameCount() > depth) {
                 best = e.getKey();
                 depth = root.getNameCount();
             }
         }
         return best;
-    }
-
-    private static Path real(Path p) {
-        try {
-            return Files.exists(p) ? p.toRealPath() : p.toAbsolutePath().normalize();
-        } catch (IOException | RuntimeException e) {
-            return p.toAbsolutePath().normalize();
-        }
     }
 }
