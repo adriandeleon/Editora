@@ -88,11 +88,17 @@ public interface McpBridge {
             List<GitFileState> files) {}
 
     /**
-     * What the user decided about a proposed edit: {@code accepted} (applied, undoable), {@code rejected} (with the
+     * What the user decided about a proposed edit: {@code accepted} (applied, undoable), {@code accepted_with_changes}
+     * (the user changed the proposal before accepting: {@code finalText} is what was applied), {@code rejected} (with the
      * user's {@code reason}, may be empty), {@code timeout} (no answer in time; nothing applied), or {@code refused}
      * (the proposal could not be made or applied; {@code reason} says why).
      */
-    record ProposalOutcome(String outcome, String reason) {}
+    record ProposalOutcome(
+            String outcome, String reason, @Nullable String finalText) {
+        public ProposalOutcome(String outcome, String reason) {
+            this(outcome, reason, null);
+        }
+    }
 
     /**
      * Shows the user an edit of the open buffer for {@code path} (the active one when null) as a diff to accept or

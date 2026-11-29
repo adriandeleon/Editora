@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Change a proposed edit before you accept it.** A Proposed tab's **Edit** shows the agent's text in an editor;
+  Accept applies your version and tells the agent `accepted_with_changes` with the final text. Claude Code's IDE
+  proposals do the same and wait up to 30 minutes instead of 4.
 - **Claude Code's IDE connection, filled in.** Claude Code is told what you select as you select it; a file it
   creates shows as a new file in the Proposed tab; answering in Claude Code closes that tab; diagnostics carry
   their ranges; and each window's terminals connect `claude` to that window.

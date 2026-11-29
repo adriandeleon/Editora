@@ -89,8 +89,9 @@ Instead of writing, the agent proposes: Editora opens the proposal in `DiffViewe
 Result editor, and the user accepts, edits or rejects. The tool result reports what happened
 (`accepted`, `accepted_with_changes` + final text, `rejected` + optional reason). Long waits use a long
 timeout first, MCP Tasks later. A setting picks "agent writes directly" or "agent proposes".
-*Status:* built (`propose_edit`, `mcpEditsNeedApproval`). Not built: `accepted_with_changes` (editing the
-proposal before Accept; you accept, then edit the buffer) and MCP Tasks for waits past 4 minutes.
+*Status:* built (`propose_edit`, `mcpEditsNeedApproval`, and `accepted_with_changes` + `final_text` from the
+proposal tab's Edit; Claude Code's `openDiff` gets FILE_SAVED with the edited text and waits up to 30 minutes).
+Not built: MCP Tasks for `propose_edit` waits past 4 minutes (the HTTP relay's limit).
 
 **6. Review comment model (M)**
 `ReviewComment`: file, side (old/new), line range, anchor (the line texts plus a digest, so a comment
