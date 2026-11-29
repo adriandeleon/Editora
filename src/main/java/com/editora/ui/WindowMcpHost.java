@@ -54,7 +54,8 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
 
     @Override
     public void openProposal(
-            EditorBuffer buffer,
+            String title,
+            @Nullable Path file,
             String before,
             String after,
             DiffModels.DiffModel model,
@@ -62,7 +63,7 @@ final class WindowMcpHost implements WindowMcpBridge.Host {
             String agent,
             CompletableFuture<ProposalPane.Decision> decided) {
         ProposalPane pane =
-                ProposalTabs.build(buffer, before, after, model, why, agent, decided, mc.config.getSettings());
+                ProposalTabs.build(title, file, before, after, model, why, agent, decided, mc.config.getSettings());
         Tab tab = mc.addContentTab(pane, true);
         ProposalTabs.closeWhenDecided(tab, pane, mc.editorArea::contains, mc::closeTab);
     }
