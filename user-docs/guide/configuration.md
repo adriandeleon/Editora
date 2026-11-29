@@ -568,7 +568,18 @@ copy back, provided the file left in its place still holds only defaults.
   breakpoints (they name files by the other computer's paths) and plugins
   (they run code) start unticked.
   - A part you import replaces yours as a whole. A blank AI API key in the zip
-    keeps the key you have.
+    keeps the key you have, and a plugin whose copy in the zip has no `data/`
+    keeps its data here.
+  - Security settings are never imported: plugin support, the plugin registry
+    URL and its signature check, MCP support, its edit and command approvals
+    and the commands you allowed, and the Claude Code IDE connection stay as
+    they are here, whatever the zip says. The dialog says so under
+    preferences.
+  - Imported plugins that were on in the zip are on here too, but none of
+    them runs until you agree again to what it does: Settings → Plugins shows
+    each as *Changed since you enabled it*, and ticking it shows what it can
+    do. Updates or removals that were waiting for a restart on the other
+    computer are never imported.
   - Window layouts, recent files, projects, trusted folders and Local History
     belong to the other computer and are never imported; the dialog says how
     many files it leaves out.

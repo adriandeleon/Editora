@@ -273,6 +273,9 @@ final class ConfigImportFlow {
         if (!s.part().live()) {
             parts.add(tr("dialog.importConfig.afterRestart"));
         }
+        if (s.part() == Part.PREFERENCES) {
+            parts.add(tr("dialog.importConfig.securityNote"));
+        }
         if (s.part() == Part.PLUGINS) {
             parts.add(tr("dialog.importConfig.pluginsNote"));
         }

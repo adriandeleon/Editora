@@ -14,6 +14,7 @@ import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -46,6 +47,11 @@ import org.jspecify.annotations.Nullable;
  * out. A part that is imported replaces that part here as a whole (files of the part that the zip does not hold
  * are removed), except the AI API keys, which an export leaves blank: a blank key in the zip keeps the key here.
  * The built-in tool folders under {@code plugins/} are never touched.
+ *
+ * <p>A zip is a file someone can hand over, so an import never makes a security decision for the user: the
+ * security settings ({@link #SECURITY_KEYS}) stay as they are here, imported plugins come in switched on but
+ * without the consent that lets them run (each asks again), the plugin installer's own entries are never
+ * taken, and a plugin whose zip copy has no {@code data/} keeps the one here.
  *
  * <p>Pure apart from the file system it is given; no JavaFX.
  */
@@ -103,6 +109,30 @@ public final class ConfigImport {
     static final Set<String> KEY_BINDING_KEYS = Set.of("keymap", "keyBindings", "keyBindingsMacOnly");
     /** The {@code settings.json} keys of the external-tools part. */
     static final Set<String> EXTERNAL_TOOL_KEYS = Set.of("externalTools");
+
+    /**
+     * The {@code settings.json} keys an import never changes: this computer's value stays, whatever the zip says.
+     * They are the switches an MCP client is barred from too ({@code McpAccess.commandRefusal}): turning plugins
+     * on re-arms every earlier consent at the next launch, the registry URL and its signature check decide what
+     * code can be installed, and the MCP keys decide whether an outside agent can drive the editor and whether
+     * its edits and commands are asked about. A shared zip that set them would make that decision for the user,
+     * behind a dialog that only says preferences replace theirs. Any key naming "trust" is kept out the same way
+     * ({@link #isSecurityKey}); the trusted folders themselves are in their own file, which is never imported.
+     */
+    static final Set<String> SECURITY_KEYS = Set.of(
+            "pluginSupport",
+            "pluginRequireSignature",
+            "pluginRegistryUrl",
+            "mcpSupport",
+            "mcpEditsNeedApproval",
+            "mcpCommandsNeedApproval",
+            "mcpAllowedCommands",
+            "claudeIdeTrial");
+
+    /** Whether an import leaves {@code settings.json} key {@code key} as it is here ({@link #SECURITY_KEYS}). Pure. */
+    static boolean isSecurityKey(String key) {
+        return SECURITY_KEYS.contains(key) || key.toLowerCase(Locale.ROOT).contains("trust");
+    }
 
     /** Why a zip is not imported. */
     public static final class Refused extends Exception {
@@ -182,7 +212,12 @@ public final class ConfigImport {
                     continue;
                 }
                 Set<String> zipped = entries.getOrDefault(part, Set.of());
-                Set<String> mine = here.getOrDefault(part, Set.of());
+                Set<String> mine = new TreeSet<>(here.getOrDefault(part, Set.of()));
+                if (part == Part.PLUGINS) {
+                    Set<String> ids = zippedPluginIds(zipped, false);
+                    Set<String> dataIds = zippedPluginIds(zipped, true);
+                    mine.removeIf(m -> keptData(m, ids, dataIds)); // neither replaced nor removed: kept
+                }
                 int replaced = 0;
                 for (String e : zipped) {
                     if (mine.contains(e)) {
@@ -379,14 +414,82 @@ public final class ConfigImport {
         if (path.startsWith("themes/") || path.startsWith("editor-themes/")) {
             return Part.THEMES;
         }
+        String id = pluginIdOf(path);
+        return id == null ? null : Part.PLUGINS;
+    }
+
+    /**
+     * The plugin a config-folder path is a file of ({@code plugins/<id>/…}), or null: not under {@code plugins/},
+     * a built-in tool folder, or the plugin installer's own entries — {@code .pending-<id>/} (an update the next
+     * launch swaps in), {@code .installing-*}, {@code .remove-<id>} — which belong to one installation's next
+     * start, are never exported, and taken from a zip would install code past every check. Pure.
+     */
+    static @Nullable String pluginIdOf(String path) {
         String plugins = ConfigManager.PLUGINS_DIR_NAME + "/";
-        if (path.startsWith(plugins)) {
-            int slash = path.indexOf('/', plugins.length());
-            if (slash > plugins.length() && !PluginInstaller.isReservedId(path.substring(plugins.length(), slash))) {
-                return Part.PLUGINS;
+        if (!path.startsWith(plugins)) {
+            return null;
+        }
+        int slash = path.indexOf('/', plugins.length());
+        if (slash <= plugins.length()) {
+            return null;
+        }
+        String id = path.substring(plugins.length(), slash);
+        return id.startsWith(".") || PluginInstaller.isReservedId(id) ? null : id;
+    }
+
+    /**
+     * Whether importing the plugins part keeps this computer's {@code mine}: a file of a plugin's private store
+     * ({@code plugins/<id>/data/…}) when the zip has that plugin but no {@code data/} for it — an export leaves the
+     * stores out unless asked, and the import would otherwise wipe the plugin's notes or token here.
+     */
+    private static boolean keptData(String mine, Set<String> zippedIds, Set<String> zippedDataIds) {
+        String id = pluginIdOf(mine);
+        if (id == null) {
+            return false;
+        }
+        String dataPrefix = ConfigManager.PLUGINS_DIR_NAME + "/" + id + "/" + ConfigExporter.PLUGIN_DATA_DIR + "/";
+        return mine.startsWith(dataPrefix) && zippedIds.contains(id) && !zippedDataIds.contains(id);
+    }
+
+    /** The plugins the zip's {@code entries} have files of, and those of them that carry a {@code data/}. */
+    private static Set<String> zippedPluginIds(Set<String> entries, boolean withData) {
+        Set<String> out = new HashSet<>();
+        for (String e : entries) {
+            String id = pluginIdOf(e);
+            if (id != null
+                    && (!withData
+                            || e.startsWith(ConfigManager.PLUGINS_DIR_NAME + "/" + id + "/"
+                                    + ConfigExporter.PLUGIN_DATA_DIR + "/"))) {
+                out.add(id);
             }
         }
-        return null;
+        return out;
+    }
+
+    /**
+     * The zip's {@code plugins.json} as it is written here: the plugins it switches on stay on, but no consent
+     * comes with them — neither its fingerprints nor a v1 file's enabled ids (which a launch would adopt as
+     * {@link PluginStore#ADOPT}, a consent to whatever is in the folder). Each imported plugin then shows
+     * "Changed since you enabled it" and loads only once the user has seen what it does and enabled it again.
+     * The fingerprint is not compared with one of this computer's: it covers jar names, not their bytes.
+     */
+    static byte[] withoutConsent(byte[] pluginsJson, ObjectMapper json) throws IOException {
+        PluginStore out = new PluginStore();
+        JsonNode raw;
+        try {
+            raw = json.readTree(pluginsJson);
+        } catch (IOException unreadable) {
+            raw = null;
+        }
+        if (raw != null && raw.get("enabled") instanceof ObjectNode enabled) {
+            enabled.properties().forEach(e -> {
+                String id = e.getKey();
+                if (e.getValue().isBoolean() && e.getValue().booleanValue() && !id.startsWith(".")) {
+                    out.enabled.put(id, true);
+                }
+            });
+        }
+        return json.writerWithDefaultPrettyPrinter().writeValueAsString(out).getBytes(StandardCharsets.UTF_8);
     }
 
     private static byte[] readCapped(InputStream in, String name) throws IOException, Refused {
@@ -493,8 +596,10 @@ public final class ConfigImport {
                 if (part.inSettingsFile() || zipped.isEmpty()) {
                     continue;
                 }
+                Set<String> ids = part == Part.PLUGINS ? zippedPluginIds(zipped, false) : Set.of();
+                Set<String> dataIds = part == Part.PLUGINS ? zippedPluginIds(zipped, true) : Set.of();
                 for (String mine : here.getOrDefault(part, Set.of())) {
-                    if (!zipped.contains(mine)) {
+                    if (!zipped.contains(mine) && !(part == Part.PLUGINS && keptData(mine, ids, dataIds))) {
                         Files.deleteIfExists(configDir.resolve(mine));
                     }
                 }
@@ -506,6 +611,9 @@ public final class ConfigImport {
                     byte[] bytes;
                     try (InputStream in = zf.getInputStream(e)) {
                         bytes = readCapped(in, name);
+                    }
+                    if (name.equals(ConfigManager.PLUGINS_FILE_NAME)) {
+                        bytes = withoutConsent(bytes, json);
                     }
                     Path target = configDir.resolve(name).normalize();
                     if (!target.startsWith(configDir.normalize())) {
@@ -530,7 +638,7 @@ public final class ConfigImport {
             Part part = KEY_BINDING_KEYS.contains(key)
                     ? Part.KEY_BINDINGS
                     : EXTERNAL_TOOL_KEYS.contains(key) ? Part.EXTERNAL_TOOLS : Part.PREFERENCES;
-            if (!parts.contains(part) || key.equals("schemaVersion")) {
+            if (!parts.contains(part) || key.equals("schemaVersion") || isSecurityKey(key)) {
                 continue;
             }
             if (part != Part.PREFERENCES && !scan.settingsKeys.contains(key)) {

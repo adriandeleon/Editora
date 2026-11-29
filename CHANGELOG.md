@@ -124,6 +124,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never cut (a long `bash -c` line hid what it ran after 160 characters), the flat `keymap` that applies to every
   other keymap is listed when the active one has its own, and a chord that hides a group of multi-key shortcuts or
   can never fire behind a shorter one says so, in the dialog and in the status bar.
+- **Import Configuration no longer changes security settings or plugin consent.** Preferences are ticked by default,
+  and they copied every key of the zip's `settings.json`, so a shared zip could turn plugins on, switch off the
+  registry signature check, point the registry elsewhere or turn off MCP approvals. Those keys (`pluginSupport`,
+  `pluginRequireSignature`, `pluginRegistryUrl`, `mcpSupport`, `mcpEditsNeedApproval`, `mcpCommandsNeedApproval`,
+  `mcpAllowedCommands`, `claudeIdeTrial`, and any `trust` key) now keep their value here, and the dialog says so.
+  Imported plugins stay on but without the zip's consents, so each asks again before it runs; the plugin installer's
+  `.pending-*`, `.installing-*` and `.remove-*` entries are never imported, and a plugin's local `data/` is kept when
+  the zip has none for it.
 - **More language servers wait for trust.** An audit of what each server runs found five that ran a folder's own code
   on open: Ruby LSP loads any `ruby_lsp/**/addon.rb` in the folder and a `.ruby-lsp` bundle it ships (Ruby now always
   waits), the Groovy server resolves a Gradle or Maven build (it was not held back at all), rust-analyzer found crates
