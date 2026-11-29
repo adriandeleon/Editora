@@ -1654,8 +1654,8 @@ final class LspCoordinator {
 
     /** Diagnostics callback from the manager (already on the FX thread): store + paint + refresh Problems. */
     void onDiagnostics(Path file, List<LspDiagnostic> diagnostics) {
-        if (!ops.lspFeatureEnabled()) {
-            return;
+        if (!ops.lspFeatureEnabled() || RevisionDocument.is(file)) {
+            return; // a diff's revision lent for one question (DiffCodeIntel): its problems are no file's
         }
         ops.setLspLoading(false); // diagnostics flowing ⇒ the server is up; stop the loading bar
         if (file != null && libraryOrigins.containsKey(file.toAbsolutePath().normalize())) {

@@ -1,10 +1,10 @@
 # Backlog: Claude Code integration and first-class code review
 
 Status: 2026-11-29. Decisions D1–D6 answered. All 18 items are built and merged (the last ones: #1875, #1876,
-#1879, #1880, #1881, #1884, #1885). What is left: MCP Tasks for long `propose_edit` waits (item 5), a changed
-revision line in the diff (item 16), the walkthrough through AI Actions (item 17), the plugin's own marketplace
-repository (D5, waits for adl), and whether the IDE protocol trial (item 3) stays behind `claudeIdeTrial`. None of
-it is in a release yet: 0.29.0 predates `editora mcp`. See [code review](subsystems/code-review.md).
+#1879, #1880, #1881, #1884, #1885). What is left: MCP Tasks for long `propose_edit` waits (item 5), the
+walkthrough through AI Actions (item 17), the plugin's own marketplace repository (D5, waits for adl), and whether
+the IDE protocol trial (item 3) stays behind `claudeIdeTrial`. None of it is in a release yet: 0.29.0 predates
+`editora mcp`. See [code review](subsystems/code-review.md).
 
 **Goal.** Editora becomes the place where you review code, whoever wrote it: you, a teammate's pull
 request, or Claude Code. Claude can see what you see, propose changes you accept or reject hunk by
@@ -170,7 +170,7 @@ digest of each file's diff. The viewed read pages through every file (`gh --pagi
 On the working-tree side of a diff: hover, go to definition, find references (LSP), and "Show in
 Map". Read-only sides can use the same LSP through a temporary document where the server allows it.
 *Status:* built for the file side (`DiffCodeIntel`): hover over the diff; definition, references and Reveal in Map
-from the file at the same place. Then the revision side's unchanged lines and the unified view, mapped to the file's lines. Not built: a changed revision line (a temporary document per server).
+from the file at the same place. Then the revision side's unchanged lines and the unified view, mapped to the file's lines. A changed revision line (a removed line in the unified view) is built too: Show Hover and Go to Definition lend the revision's text to the file's running server as a temporary `file:` document beside the file (`RevisionDocument`, never written; diagnostics for it dropped) for one request, closed on the answer or after 15 s; a definition in it moves the diff's caret, elsewhere it opens. Find References and Reveal in Map there still say the line is not in the file.
 
 **17. Review order and walkthrough (M)**
 Group files (source, tests, config, generated, lockfiles collapsed), order by dependency, and an

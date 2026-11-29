@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keeps auto-indent, closing brackets, snippets and completion. A block caret in normal mode, and the mode in the
   status bar. Turn it on in Settings, with **Keymap: Toggle Vim Mode**, or with the Welcome page's **Vim** choice.
 
+- **Hover and Go to Definition on a changed line of a diff.** On a line of the revision your file does not have (a
+  changed line of the revision side, a removed line in the unified view), Show Hover and Go to Definition now ask the
+  file's language server about the revision itself: its text is lent to the server as a temporary document for that
+  one question and closed again. A definition inside the revision moves the diff's caret there; one elsewhere opens.
 - **Claude Desktop extension.** `integrations/claude-desktop` packs as an `editora.mcpb` that Claude Desktop installs
   with a double-click, giving its chats Editora's MCP tools through `editora mcp`.
 - **Claude Code in a terminal, reviewed in Editora.** The Claude Code plugin's hooks tell the running Editora before
