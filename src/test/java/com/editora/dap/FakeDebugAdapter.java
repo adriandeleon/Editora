@@ -686,6 +686,7 @@ public final class FakeDebugAdapter implements AutoCloseable {
             initializeArgs = args;
             record("initialize");
             Capabilities capabilities = new Capabilities();
+            capabilities.setSupportsSetVariable(true); // it answers setVariable: said, as an adapter must
             if (exceptionInfo != null) {
                 capabilities.setSupportsExceptionInfoRequest(true);
             }

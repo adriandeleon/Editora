@@ -1625,6 +1625,7 @@ final class DebugCoordinator {
 
     /** Persists a buffer's breakpoints + (if a session is live) re-sends that file's set to the adapter. */
     void onBreakpointsChanged(EditorBuffer buffer) {
+        triggered.invalidate(); // the triggers' labels are looked up again
         if (buffer.getPath() == null) {
             referenceBreakpointsChanged(buffer); // a tab of code the debugger has only by reference, or nothing
             return;
@@ -1657,7 +1658,9 @@ final class DebugCoordinator {
      * another can wait for (only a trigger has an id), else once typing settles (D9).
      */
     private void scheduleTriggersChanged(EditorBuffer buffer) {
-        if (!buffer.getBreakpointManager().anyWithId()) {
+        // Read both: the edit may have deleted the last trigger's line, after which none has an id any more.
+        boolean idsChanged = buffer.getBreakpointManager().takeIdsChangedByEdit();
+        if (!idsChanged && !buffer.getBreakpointManager().anyWithId()) {
             return;
         }
         pendingTriggers.add(buffer);
@@ -2975,6 +2978,23 @@ final class DebugCoordinator {
             @Override
             public void evaluateWatch(String expr, int frameId, Consumer<DapModels.EvalResult> cb) {
                 renderedEvaluate(expr, frameId, "watch", cb);
+            }
+
+            @Override
+            public void evaluateAuto(String expr, int frameId, Consumer<DapModels.EvalResult> cb) {
+                renderedEvaluate(expr, frameId, "hover", cb); // no one asked for these: side effects guarded
+            }
+
+            @Override
+            public DebugPanel.@Nullable OpenText tabText(Path file) {
+                EditorBuffer[] found = {null};
+                host.forEachBuffer(b -> {
+                    if (found[0] == null && b.getPath() != null && samePath(b.getPath(), file)) {
+                        found[0] = b;
+                    }
+                });
+                EditorBuffer b = found[0];
+                return b == null ? null : new DebugPanel.OpenText(b.getContent(), String.valueOf(b.getLanguage()));
             }
 
             @Override
