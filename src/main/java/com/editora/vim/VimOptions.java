@@ -8,4 +8,6 @@ public final class VimOptions {
     public boolean hlsearch = true;
     public boolean incsearch = true;
     public boolean wrapscan = true;
+    /** Milliseconds a mapping's start waits for the rest of a longer mapping ({@code timeoutlen}). */
+    public int timeoutLen = 1000;
 }

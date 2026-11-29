@@ -97,6 +97,14 @@ public interface VimHost {
         return null;
     }
 
+    /** Runs {@code action} on this thread after {@code millis} (a mapping's {@code timeoutlen}); hosts without a clock ignore it. */
+    default void later(int millis, Runnable action) {}
+
+    /** The text of a file ({@code :source}), or null when it cannot be read. */
+    default @Nullable String readFile(String path) {
+        return null;
+    }
+
     /** Opens a file ({@code :e path}); false when it cannot. */
     default boolean open(String path) {
         return false;

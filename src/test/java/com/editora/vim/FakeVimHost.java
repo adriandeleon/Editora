@@ -232,6 +232,26 @@ final class FakeVimHost implements VimHost {
     @Override
     public void stateChanged() {}
 
+    final List<Runnable> timers = new ArrayList<>();
+    final java.util.Map<String, String> files = new java.util.HashMap<>();
+
+    @Override
+    public void later(int millis, Runnable action) {
+        timers.add(action);
+    }
+
+    /** Lets every pending timeout run, as if a second went by. */
+    void fireTimers() {
+        List<Runnable> due = new ArrayList<>(timers);
+        timers.clear();
+        due.forEach(Runnable::run);
+    }
+
+    @Override
+    public @Nullable String readFile(String path) {
+        return files.get(path);
+    }
+
     @Override
     public boolean open(String path) {
         opened = path;

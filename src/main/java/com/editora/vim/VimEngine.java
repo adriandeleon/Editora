@@ -129,7 +129,12 @@ public final class VimEngine {
 
     /** The keys of the half-typed command ({@code "2d"}), as Vim's {@code showcmd} shows them. */
     public String pendingKeys() {
-        return VimKeys.render(pending);
+        if (mapPending.isEmpty()) {
+            return VimKeys.render(pending);
+        }
+        List<String> all = new ArrayList<>(pending);
+        all.addAll(mapPending);
+        return VimKeys.render(all);
     }
 
     /** The command line being typed ({@code ":%s/a/b"} or {@code "/foo"}), or empty. */
@@ -177,6 +182,8 @@ public final class VimEngine {
     public void attach(Object key) {
         state = buffers.computeIfAbsent(key, k -> new BufferState());
         pending.clear();
+        mapPending.clear();
+        insertMapPending.clear();
         insertAwaitingRegister = false;
         oneShotNormal = false;
         closeChange();
@@ -202,13 +209,309 @@ public final class VimEngine {
         if (recordingRegister != 0 && !replaying) {
             macroKeys.add(key);
         }
-        boolean used = switch (mode) {
+        boolean used = mapped(host, key);
+        host.stateChanged();
+        return used;
+    }
+
+    /** The key, after the mode's mappings had their say. */
+    private boolean dispatch(VimHost host, String key) {
+        return switch (mode) {
             case INSERT, REPLACE -> insertKey(host, key);
             case COMMAND_LINE -> commandLineKey(host, key);
             default -> normalKey(host, key);
         };
+    }
+
+    // --- mappings ------------------------------------------------------------------------------------------------
+
+    private VimMappings mappings = new VimMappings();
+    /** Keys typed that may yet be (the start of) a mapping's left-hand side. */
+    private final List<String> mapPending = new ArrayList<>();
+    /** Above 0 while a {@code noremap} right-hand side is being fed: its keys are not mapped again. */
+    private int mappingsOff;
+    /** How deep recursive mappings have gone; a mapping that maps to itself stops at {@link #MAX_MAP_DEPTH}. */
+    private int mapDepth;
+
+    static final int MAX_MAP_DEPTH = 100;
+    /** Bumped for each key a timeout waits after, so only the latest wait fires. */
+    private long mapWait;
+    /** Characters typed in insert mode that may yet be an insert-mode mapping ({@code jk}). */
+    private final List<String> insertMapPending = new ArrayList<>();
+
+    /** The mappings this engine applies (shared by every window). */
+    public void setMappings(VimMappings mappings) {
+        this.mappings = mappings;
+        mapPending.clear();
+    }
+
+    public VimMappings mappings() {
+        return mappings;
+    }
+
+    /** The mode whose mappings apply to the next key, or null when none do (insert, command line, a character). */
+    private VimMappings.@Nullable MapMode mapMode() {
+        if (mode == VimMode.INSERT || mode == VimMode.REPLACE || mode == VimMode.COMMAND_LINE) {
+            return null;
+        }
+        if (awaitingCharacter()) {
+            return null; // f, t, r, m, q, @, " read the next key as it is
+        }
+        if (operatorPending()) {
+            return VimMappings.MapMode.OPERATOR;
+        }
+        if (!atCommandStart()) {
+            return null; // the second key of g, z, [ … is read as it is, as in Vim
+        }
+        return mode.visual() ? VimMappings.MapMode.VISUAL : VimMappings.MapMode.NORMAL;
+    }
+
+    /** Whether no command has begun: nothing typed, or only a count and a register name. */
+    private boolean atCommandStart() {
+        int i = 0;
+        boolean started = false;
+        while (i < pending.size()) {
+            String k = pending.get(i);
+            if (k.equals("\"") && i + 1 < pending.size()) {
+                i += 2;
+            } else if (k.length() == 1 && Character.isDigit(k.charAt(0)) && (started || k.charAt(0) != '0')) {
+                started = true;
+                i++;
+            } else {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean awaitingCharacter() {
+        if (pending.isEmpty()) {
+            return false;
+        }
+        String last = pending.getLast();
+        if (last.equals("\"")
+                && (pending.size() == 1 || !pending.get(pending.size() - 2).equals("\""))) {
+            return true;
+        }
+        if (CHAR_MOTIONS.contains(last) || last.equals("r")) {
+            return true;
+        }
+        return !mode.visual() && (last.equals("m") || last.equals("@") || (last.equals("q") && recordingRegister == 0));
+    }
+
+    /** Whether an operator waits for its motion ({@code d}, {@code 2gU}, {@code "ay}). */
+    private boolean operatorPending() {
+        if (pending.isEmpty()) {
+            return false;
+        }
+        StringBuilder rest = new StringBuilder();
+        int i = 0;
+        if (pending.getFirst().equals("\"")) {
+            i = 2;
+        }
+        for (; i < pending.size(); i++) {
+            String k = pending.get(i);
+            if (rest.isEmpty() && k.length() == 1 && Character.isDigit(k.charAt(0))) {
+                continue;
+            }
+            rest.append(k);
+        }
+        for (String op : OPERATORS) {
+            if (rest.toString().startsWith(op)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean mapped(VimHost host, String key) {
+        VimMappings.MapMode mm = mapMode();
+        if (mm == null || mappingsOff > 0 || !mappings.any(mm)) {
+            if (mapPending.isEmpty()) {
+                return dispatch(host, key);
+            }
+            if (mm == null || mappingsOff > 0) {
+                mapPending.add(key);
+                flushMapPending(host, false);
+                return true;
+            }
+        }
+        mapPending.add(key);
+        switch (mappings.match(mm, mapPending)) {
+            case EXACT -> {
+                VimMappings.Mapping m = mappings.get(mm, mapPending);
+                mapPending.clear();
+                if (m != null) {
+                    expand(host, m);
+                }
+            }
+            case AMBIGUOUS, PREFIX -> {
+                long wait = ++mapWait;
+                host.later(options.timeoutLen, () -> mapTimeout(host, wait));
+            }
+            case NONE -> flushMapPending(host, false);
+        }
+        return true;
+    }
+
+    /** The wait for a longer mapping ran out: the keys typed are the shorter mapping, or no mapping at all. */
+    public void mapTimeout(VimHost host, long wait) {
+        if (wait != mapWait || mapPending.isEmpty()) {
+            return;
+        }
+        flushMapPending(host, true);
         host.stateChanged();
-        return used;
+    }
+
+    /**
+     * The keys waiting for a mapping did not become a longer one. The longest start of them that is a mapping runs;
+     * keys before any mapping are taken as they are, and what is left is looked at again.
+     */
+    private void flushMapPending(VimHost host, boolean timedOut) {
+        List<String> keys = new ArrayList<>(mapPending);
+        mapPending.clear();
+        VimMappings.MapMode mm = mapMode();
+        for (int len = keys.size() - (timedOut ? 0 : 1); len > 0 && mm != null && mappingsOff == 0; len--) {
+            VimMappings.Mapping m = mappings.get(mm, keys.subList(0, len));
+            if (m != null) {
+                expand(host, m);
+                for (String k : keys.subList(len, keys.size())) {
+                    mapped(host, k);
+                }
+                return;
+            }
+        }
+        dispatch(host, keys.getFirst());
+        for (String k : keys.subList(1, keys.size())) {
+            mapped(host, k);
+        }
+    }
+
+    /** Runs a mapping's right-hand side: an Editora command, an ex command, or keys (mapped again unless noremap). */
+    private void expand(VimHost host, VimMappings.Mapping m) {
+        String action = m.action();
+        if (action != null) {
+            if (String.join("", m.rhs()).startsWith("<Action>")) {
+                if (!host.run(action)) {
+                    host.message("error.noSuchCommand", true, action);
+                }
+            } else {
+                ExCommands.execute(this, host, action);
+            }
+            return;
+        }
+        if (mapDepth >= MAX_MAP_DEPTH) {
+            host.message("error.recursiveMapping", true);
+            return;
+        }
+        mapDepth++;
+        if (m.noremap()) {
+            mappingsOff++;
+        }
+        try {
+            for (String k : m.rhs()) {
+                mapped(host, k);
+            }
+        } finally {
+            mapDepth--;
+            if (m.noremap()) {
+                mappingsOff--;
+            }
+        }
+    }
+
+    /**
+     * A character about to be typed in insert mode, before the editor types it: true when it completes an
+     * insert-mode mapping ({@code inoremap jk <Esc>}), which then runs, the characters of it already typed taken back
+     * out. Otherwise the editor types it, as without mappings.
+     */
+    public boolean insertTyped(VimHost host, String ch) {
+        if (!mappings.any(VimMappings.MapMode.INSERT) || mode != VimMode.INSERT) {
+            typed(ch);
+            return false;
+        }
+        insertMapPending.add(ch);
+        VimMappings.Match match = mappings.match(VimMappings.MapMode.INSERT, insertMapPending);
+        while (match == VimMappings.Match.NONE && !insertMapPending.isEmpty()) {
+            insertMapPending.removeFirst(); // "jj" with jk mapped: the second j may start it again
+            match = insertMapPending.isEmpty()
+                    ? VimMappings.Match.NONE
+                    : mappings.match(VimMappings.MapMode.INSERT, insertMapPending);
+        }
+        if (match != VimMappings.Match.EXACT) {
+            typed(ch);
+            return false;
+        }
+        VimMappings.Mapping m = mappings.get(VimMappings.MapMode.INSERT, insertMapPending);
+        List<String> before = insertMapPending.subList(0, insertMapPending.size() - 1);
+        String typedBefore = String.join("", before);
+        VimBuffer b = host.buffer();
+        int caret = host.caret();
+        int start = caret - typedBefore.length();
+        if (m == null || start < 0 || !b.text(start, caret).equals(typedBefore)) {
+            insertMapPending.clear(); // the text moved under us (a click, an assist): leave it typed
+            typed(ch);
+            return false;
+        }
+        b.replace(start, caret, "");
+        host.setCaret(start);
+        for (int i = 0; i < before.size(); i++) {
+            dropLastTyped();
+        }
+        insertMapPending.clear();
+        expand(host, m);
+        host.stateChanged();
+        return true;
+    }
+
+    private void dropLastTyped() {
+        if (!insertKeys.isEmpty()) {
+            insertKeys.removeLast();
+        }
+        List<String> change = changeKeys;
+        if (change != null && !change.isEmpty()) {
+            change.removeLast();
+        }
+    }
+
+    /** Collects the errors of a vimrc line instead of showing them, while non-null. */
+    private @Nullable List<String> quiet;
+
+    /** Tells the user something (see {@link VimHost#message}), unless a vimrc is being read: then errors are kept. */
+    void say(VimHost host, String key, boolean error, Object... args) {
+        List<String> q = quiet;
+        if (q != null) {
+            if (error) {
+                q.add(key);
+            }
+            return;
+        }
+        host.message(key, error, args);
+    }
+
+    /** Runs {@code action} with messages held back; the first error it met, or null. */
+    @Nullable
+    String quietly(VimHost host, Runnable action) {
+        List<String> was = quiet;
+        List<String> mine = new ArrayList<>();
+        quiet = mine;
+        try {
+            action.run();
+        } finally {
+            quiet = was;
+        }
+        return mine.isEmpty() ? null : mine.getFirst();
+    }
+
+    /** The keys waiting for a mapping, for a which-key hint; empty when none are. */
+    public List<String> mapPendingKeys() {
+        return List.copyOf(mapPending);
+    }
+
+    /** The mappings that could still follow the waiting keys. */
+    public List<VimMappings.Mapping> mapContinuations() {
+        VimMappings.MapMode mm = mapMode();
+        return mm == null || mapPending.isEmpty() ? List.of() : mappings.continuations(mm, mapPending);
     }
 
     /**
@@ -231,6 +534,9 @@ public final class VimEngine {
 
     /** A non-printable key the editor handled in insert mode ({@code <BS>}, {@code <CR>}, {@code <Tab>}, …). */
     public void typedKey(String key) {
+        if (!VimKeys.printable(key)) {
+            insertMapPending.clear(); // Backspace, Enter, an arrow: a mapping's keys are typed together or not at all
+        }
         if (insertKeys.size() < MAX_INSERT_KEYS) {
             insertKeys.add(key);
             List<String> change = changeKeys;
@@ -2134,7 +2440,7 @@ public final class VimEngine {
             recordKey(key);
             return true;
         }
-        if (!replaying) {
+        if (!replaying && mapDepth == 0) {
             return false; // the editor types it
         }
         // Replaying: the engine types.
@@ -2223,6 +2529,7 @@ public final class VimEngine {
     }
 
     private void leaveInsert(VimHost host) {
+        insertMapPending.clear();
         VimBuffer b = host.buffer();
         List<String> typed = List.copyOf(insertKeys);
         boolean wasReplaying = replaying;

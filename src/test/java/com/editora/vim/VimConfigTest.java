@@ -1,0 +1,136 @@
+package com.editora.vim;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** A vimrc as Vim mode reads it, and the mappings it defines at work. */
+class VimConfigTest {
+
+    private static VimEngineTest.Run load(String marked, String vimrc) {
+        VimEngineTest.Run r = VimEngineTest.run(marked, "");
+        List<String> skipped = VimConfig.load(r.engine(), r.host(), vimrc, "vimrc", 0);
+        assertTrue(skipped.isEmpty(), "skipped: " + skipped);
+        return r;
+    }
+
+    @Test
+    void theLeaderIsReadAndUsedByTheMappingsAfterIt() {
+        VimEngineTest.Run r = load("|a b c", """
+                " my vimrc
+                let mapleader = "\\<Space>"
+                nnoremap <leader>w dw
+                """);
+        VimEngineTest.type(r.engine(), r.host(), " w");
+        assertEquals("|b c", r.host().marked());
+    }
+
+    @Test
+    void anAmbiguousMappingWaitsThenRunsTheShorterOne() {
+        VimEngineTest.Run r = load("|a b c", """
+                nnoremap ,d dw
+                nnoremap ,dd dd
+                """);
+        VimEngineTest.type(r.engine(), r.host(), ",d");
+        assertEquals("|a b c", r.host().marked(), "still waiting for ,dd");
+        assertEquals(",d", r.engine().pendingKeys(), "the waiting keys show");
+        r.host().fireTimers();
+        assertEquals("|b c", r.host().marked(), "timed out: ,d");
+        assertEquals("", r.engine().pendingKeys());
+    }
+
+    @Test
+    void aPrefixThatGoesNowhereIsTakenAsTyped() {
+        VimEngineTest.Run r = load("|abc", "nnoremap ,d dd\n");
+        VimEngineTest.type(r.engine(), r.host(), ",x");
+        assertEquals("|bc", r.host().marked(), ", is a motion (repeat f backwards: nothing), then x deletes");
+    }
+
+    @Test
+    void anActionRunsAnEditoraCommand() {
+        VimEngineTest.Run r = load("|a", """
+                nnoremap gcc <Action>(edit.toggleComment)
+                nnoremap <Space>s <Cmd>w<CR>
+                nmap <silent> ,f <Cmd>edit.format<CR>
+                """);
+        VimEngineTest.type(r.engine(), r.host(), "gcc ,f");
+        VimEngineTest.type(r.engine(), r.host(), " s");
+        assertEquals(List.of("edit.toggleComment", "edit.format", "file.save"), r.host().commands);
+    }
+
+    @Test
+    void onlyEditorasBlocksAreReadAndPluginLinesPassQuietly() {
+        VimEngineTest.Run r = VimEngineTest.run("|abc", "");
+        List<String> skipped = VimConfig.load(r.engine(), r.host(), """
+                set nocompatible
+                syntax on
+                filetype plugin indent on
+                call plug#begin()
+                Plug 'tpope/vim-surround'
+                call plug#end()
+                colorscheme gruvbox
+                if has('nvim')
+                  nnoremap x dd
+                else
+                  nnoremap x X
+                endif
+                if has('editora')
+                  nnoremap Q dd
+                endif
+                function! Foo()
+                  echo 1
+                endfunction
+                lua << EOF
+                require('x').setup()
+                EOF
+                set relativenumber
+                """, "vimrc", 0);
+        assertEquals(List.of("1: set nocompatible", "16: function! Foo()", "22: set relativenumber"), skipped);
+        VimEngineTest.type(r.engine(), r.host(), "lx");
+        assertEquals("|bc", r.host().marked(), "the else branch: x is X");
+        assertTrue(r.engine().mappings().any(VimMappings.MapMode.NORMAL));
+    }
+
+    @Test
+    void sourceReadsAnotherFileAndSetReachesTheOptions() {
+        VimEngineTest.Run r = VimEngineTest.run("|a", "");
+        r.host().files.put("~/.vimrc", "set ignorecase\nset timeoutlen=300\nnnoremap ,x x\n");
+        List<String> skipped = VimConfig.load(r.engine(), r.host(), "source ~/.vimrc\n", "vimrc", 0);
+        assertTrue(skipped.isEmpty(), skipped.toString());
+        assertTrue(r.engine().options().ignoreCase);
+        assertEquals(300, r.engine().options().timeoutLen);
+        VimEngineTest.type(r.engine(), r.host(), ",x");
+        assertEquals("|", r.host().marked());
+    }
+
+    @Test
+    void aFileThatSourcesItselfStops() {
+        VimEngineTest.Run r = VimEngineTest.run("|a", "");
+        r.host().files.put("loop", "source loop\n");
+        List<String> skipped = VimConfig.load(r.engine(), r.host(), "source loop\n", "vimrc", 0);
+        assertEquals(List.of("1: source loop"), skipped);
+    }
+
+    @Test
+    void aMappingToItselfStopsWithAnError() {
+        VimEngineTest.Run r = load("|abc", "nmap x x\n");
+        VimEngineTest.type(r.engine(), r.host(), "x");
+        assertEquals("error.recursiveMapping", r.host().lastMessage);
+        assertEquals("|abc", r.host().marked());
+    }
+
+    @Test
+    void vimStringsReadAsKeyNotation() {
+        assertEquals("<Space>", VimConfig.vimString("\"\\<Space>\""));
+        assertEquals(",", VimConfig.vimString("','"));
+        assertEquals("\\", VimConfig.vimString("'\\'"));
+        assertEquals("<Bslash>", VimConfig.vimString("\"\\\\\""));
+        assertFalse(VimConfig.condition("has('nvim')"));
+        assertTrue(VimConfig.condition("!has('nvim')"), "not Neovim: Editora");
+        assertTrue(VimConfig.condition(" has('ide')"));
+    }
+}

@@ -36,10 +36,12 @@ class VimEngineTest {
                     || List.of(VimKeys.BS, VimKeys.CR, VimKeys.TAB, VimKeys.LEFT, VimKeys.RIGHT)
                             .contains(key);
             if (engine.mode() == VimMode.INSERT && !engine.wantsTyping() && editorKey) {
-                host.editorTypes(key);
                 if (VimKeys.printable(key)) {
-                    engine.typed(key);
+                    if (!engine.insertTyped(host, key)) {
+                        host.editorTypes(key); // the editor types it; a completed insert mapping took it instead
+                    }
                 } else {
+                    host.editorTypes(key);
                     engine.typedKey(key);
                 }
                 continue;
