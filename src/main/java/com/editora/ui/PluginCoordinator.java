@@ -1475,15 +1475,15 @@ final class PluginCoordinator {
     }
 
     /**
-     * An {@link ActiveEditor} over one buffer: the one active when it was asked for (or the one a menu item
-     * was opened on). Once that buffer is closed it reads as empty and ignores writes.
-     */
-    /**
      * Up to this many characters (before and after), {@link ActiveEditor#setText} replaces the buffer at once on the
      * FX thread; the diff is a prefix/suffix scan, well under a frame at this size.
      */
     static final int SYNC_SET_TEXT_CHARS = 512 * 1024;
 
+    /**
+     * An {@link ActiveEditor} over one buffer: the one active when it was asked for (or the one a menu item
+     * was opened on). Once that buffer is closed it reads as empty and ignores writes.
+     */
     private final class ActiveEditorImpl implements ActiveEditor {
         private final @Nullable EditorBuffer bound;
         private final String pluginName;
