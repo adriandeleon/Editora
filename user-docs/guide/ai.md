@@ -87,6 +87,13 @@ command field replaces its default command.
 | OpenCode | `opencode acp` |
 | LM Studio / Bionic (OpenCode) | `opencode acp`, pointed at the model and local API endpoint set for LM Studio / Bionic on the AI Actions page |
 
+- While the [MCP server](/docs/mcp) is on, each new session also gets
+  **Editora's own tools**: your open files, edits you can undo or approve,
+  diagnostics, search, definitions and references, review comments, test
+  results and debug state. The agent starts Editora's `editora mcp` for them,
+  and asks you before each action as for its other tools. **Settings → AI
+  Agent → Give the agent Editora's tools** turns this off; it applies to the
+  next session.
 - Its file reads see your open buffers' **unsaved** text.
 - Its edits to open files apply as **undoable buffer edits** that you review and
   save.
@@ -149,6 +156,11 @@ bar say how many.
   file the turn changed back as it was before the turn, after asking. Each file
   gets one undoable edit, and nothing is saved. A file the turn created is
   left for you to delete.
+- **Agent: Review Changes Since Last Review** shows only what agents changed
+  after you last opened one of these reviews. Each file is shown as you saw it
+  then, against the file now. A file you never reviewed is shown from before
+  the agent's first write, and a file with nothing new since is left out. Every
+  review of agent changes you open counts as having seen its files.
 
 The last 20 turns are kept while the window is open. With more than one kept,
 both commands first ask which turn, the newest at the top.
@@ -158,7 +170,7 @@ keeps the file as it was, labelled with the turn (for example *Before Turn 3 ·
 Claude Code*), so the turn has a restore point after the window closes too. A
 file written while it was not open already gets a *Before agent write* row.
 
-Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.reviewChanges`, `agent.revertTurn`, `agent.newSession`,
+Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.reviewChanges`, `agent.reviewSinceLastReview`, `agent.revertTurn`, `agent.newSession`,
 `agent.resumeSession`, `agent.selectClient`, `agent.selectMode`,
 `agent.selectModel`, `agent.stop`. AI is gated behind a master **Enable AI**
 switch (off by default) in **Settings → AI**.

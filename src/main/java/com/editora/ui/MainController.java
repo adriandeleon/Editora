@@ -1187,6 +1187,7 @@ public class MainController implements McpBridge {
                 new HistoryCoordinator(coordinatorHost, diffCoordinator, new HistoryOpsHost(this), config.shared());
         noUndoGuard = new NoUndoGuard(historyCoordinator::recordSafetyCopy, coordinatorHost::setStatus);
         // Before an agent turn first changes an open file, File History keeps it as it was, named for the turn.
+        diffCoordinator.setAgentReviewed(agentChanges::markReviewed); // a review opened: what you have seen
         agentChanges.setOnFirstWrite((turn, file, text) -> {
             String label = tr("agent.changes.historyLabel", AgentChangeSets.name(turn));
             Runnable record = () -> historyCoordinator.recordAgentTurn(file, text, label);

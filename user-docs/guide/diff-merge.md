@@ -91,8 +91,12 @@ side, side by side:
 - **Reveal in Map** (`projectMap.revealActiveFile`) shows that file on the
   Project Map.
 
-They use your usual shortcuts. On the other side, which is a revision with no
-file of its own, they work as they do anywhere else.
+They use your usual shortcuts, and work wherever the caret is on a line of
+your file: on its side, on the other side's unchanged lines (they are the same
+lines), and in the unified view on unchanged and added lines. On a line your
+file does not have, such as a changed line of the revision or a removed line,
+the status bar says so. In a diff of two revisions there is no file, and the
+commands work as they do anywhere else.
 
 ## Folder comparisons
 

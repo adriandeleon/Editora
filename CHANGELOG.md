@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the five types of `com.editora.plugin` a plugin uses, needing only JavaFX beside them. `PluginApi.VERSION` is the
   API's level; a plugin names the one it needs as `apiVersion` in `plugin.json`, and an older Editora lists it with
   "needs plugin API N" instead of failing at the first missing method.
+- **The AI Agent gets Editora's tools.** While the MCP server is on, a new AI Agent session also gets Editora's MCP
+  tools (open files, approvable edits, diagnostics, review comments and more); Settings → AI Agent turns it off.
 - **Review files in dependency order, generated files tucked away.** A review of several files lists, within the
   source and the tests, a file another file uses before the file that uses it; lock files and built output are
   hidden behind **Show N generated files**.
@@ -32,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Vitest, GoogleTest, Catch2, doctest, RSpec, Minitest, PHPUnit and ExUnit; `samples/build-tools/` adds sbt,
   Mill, Leiningen and Babashka; `samples/run/` a lone Kotlin program and script. `samples/README.md` lists what
   to try in each.
+- **Code intelligence across the whole diff.** Hover, Go to Definition, Find References and Reveal in Map now also
+  work on the revision side's unchanged lines and in the unified view, wherever the line is your file's.
 - **Test results and debug state for agents.** MCP `test_results` reads the last test run (counts and each failure
   with its message and stack trace) and `debug_state` the paused session's call stack and the variables you have
   expanded.
@@ -41,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Slash commands for Claude Code.** Editora's MCP server offers prompts, which Claude Code lists as
   `/mcp__editora__review_changes` (review the uncommitted changes and leave findings as review comments),
   `/mcp__editora__fix_open_comments` (fix and resolve the open review threads) and `/mcp__editora__explain_selection`.
+- **Agent changes since your last review.** **Agent: Review Changes Since Last Review** shows only what agents
+  changed after you last opened a review of their changes, each file as you saw it then against now.
 - **A Claude Code plugin for Editora** (`integrations/claude-code`): it sets up `editora mcp` and adds two skills,
   one for reviewing a change and leaving findings as review comments in Editora, one for editing open files
   without losing unsaved changes. Install it with `claude plugin marketplace add ./integrations/claude-code`.

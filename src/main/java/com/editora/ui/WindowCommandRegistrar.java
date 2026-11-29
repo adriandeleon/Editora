@@ -1442,6 +1442,16 @@ final class WindowCommandRegistrar {
                                         })));
         host.registry().register(Command.of("tool.agent", host.agentCoordinator()::toggleToolWindow));
         host.registry().register(Command.of("agent.newSession", host.agentCoordinator()::newSession));
+        // Whether the AI Agent's next session gets Editora's own MCP tools (while the MCP server is on).
+        host.registry()
+                .register(Command.of(
+                        "agent.toggleEditoraTools",
+                        () -> host.editorSettings()
+                                .toggleSetting(
+                                        "agent.toggleEditoraTools",
+                                        () -> host.config().getSettings().isAgentEditoraTools(),
+                                        v -> host.config().getSettings().setAgentEditoraTools(v),
+                                        () -> {})));
         host.registry().register(Command.of("agent.addSelection", host.agentCoordinator()::addSelectionToPrompt));
         host.registry().register(Command.of("agent.stop", host.agentCoordinator()::stopTurn));
         host.registry().register(Command.of("agent.selectModel", host.agentCoordinator()::pickModel));
