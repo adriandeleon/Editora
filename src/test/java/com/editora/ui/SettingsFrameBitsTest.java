@@ -3,11 +3,14 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import com.editora.AppInfo;
+import com.editora.i18n.Messages;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SettingsFrameBitsTest {
@@ -39,5 +42,29 @@ class SettingsFrameBitsTest {
             Path file = guide.resolve(page + ".md");
             assertTrue(Files.isRegularFile(file), "Settings links docs page " + page + ", which user-docs/guide lacks");
         }
+    }
+
+    @Test
+    void pluginsIsAlphaAndTheBetaPagesStayBeta() {
+        assertEquals(SettingsFrameBits.Stage.ALPHA, SettingsWindow.Category.PLUGINS.stage);
+        for (SettingsWindow.Category c : List.of(
+                SettingsWindow.Category.AI_GENERAL,
+                SettingsWindow.Category.AGENT,
+                SettingsWindow.Category.AI,
+                SettingsWindow.Category.REMOTE,
+                SettingsWindow.Category.SYNC,
+                SettingsWindow.Category.MCP)) {
+            assertEquals(SettingsFrameBits.Stage.BETA, c.stage, c.name());
+        }
+        assertEquals(SettingsFrameBits.Stage.STABLE, SettingsWindow.Category.KEYMAPS.stage);
+    }
+
+    @Test
+    void eachStageHasItsPillTextAndAStablePageNone() {
+        assertNull(SettingsFrameBits.Stage.STABLE.pillKey());
+        assertEquals("settings.alpha", SettingsFrameBits.Stage.ALPHA.pillKey());
+        assertEquals("settings.beta", SettingsFrameBits.Stage.BETA.pillKey());
+        Messages.init("en");
+        assertEquals("Alpha", Messages.tr("settings.alpha"));
     }
 }

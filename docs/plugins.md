@@ -10,6 +10,10 @@ and asset folders. Plugins run with full trust, like VS Code and IntelliJ extens
 a plugin can read and write the user's files and run programs. The feature is off by default, each plugin is
 enabled on its own, and nothing loads until the next start.
 
+Plugin support is **Alpha**: its Settings page carries an Alpha pill (`SettingsFrameBits.Stage.ALPHA`) and
+the user guide says so. Alpha is about how complete the feature is, not a licence to break plugins: the
+[API-level rule](#compiling-against-the-api-and-its-versions) below holds all the same.
+
 ## Where plugins live
 
 ```

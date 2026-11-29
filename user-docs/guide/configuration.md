@@ -15,7 +15,8 @@ Open it with **View: Settings** (`view.settings`: `Ctrl+,` in the CUA, Sublime
 and VS Code keymaps, `Ctrl+Alt+S` in IntelliJ, `⌘,` in all four on macOS). The
 sidebar groups the pages, each with an icon before its name (pages with an icon elsewhere in Editora, such as Git or Terminal,
 use the same one); a page whose feature is still in beta (AI, AI Agent, AI Actions, Remote, Sync, MCP
-Server) carries a **Beta** pill in the sidebar and beside its title. Every
+Server) carries a **Beta** pill in the sidebar and beside its title, and Plugins, which is earlier
+still, an **Alpha** pill. Every
 page title has a **?** link that opens that page's documentation for the
 version of Editora you are running. The window fits its 900 px minimum width in
 every language.

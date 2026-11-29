@@ -6032,18 +6032,25 @@
     -fx-background-radius: 4;
 }
 
-/* Small "Beta" pill shown beside a still-beta feature's name in the Settings sidebar. */
-.settings-beta-pill.settings-title-pill {
+/* Small "Alpha" / "Beta" pill shown beside a not-yet-stable feature's name in the Settings sidebar. */
+.settings-stage-pill.settings-title-pill {
     -fx-font-size: 0.786em; /* 11px beside the page title */
     -fx-padding: 1 7 1 7;
 }
-.settings-beta-pill {
-    -fx-background-color: -color-accent-subtle;
-    -fx-text-fill: -color-accent-fg;
+.settings-stage-pill {
     -fx-background-radius: 8;
     -fx-padding: 0 6 0 6;
     -fx-font-size: 0.692em; /* 9px in the 13px sidebar cell */
     -fx-font-weight: bold;
+}
+.settings-beta-pill {
+    -fx-background-color: -color-accent-subtle;
+    -fx-text-fill: -color-accent-fg;
+}
+/* Alpha is earlier than beta: the warning colours set it apart. */
+.settings-alpha-pill {
+    -fx-background-color: -color-warning-subtle;
+    -fx-text-fill: -color-warning-fg;
 }
 
 /* Snippet/Template body code editor in Settings: frame it like the form's text fields. */
