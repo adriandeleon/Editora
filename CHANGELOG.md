@@ -283,7 +283,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Markdown:** a project's trim-on-save keeps hard breaks. Enter renumbers a loose ordered list across its blank
     lines. Bold or italic over a selection that holds one end of an existing run extends the run.
   - **Exported HTML** drops raw `<meta>` refreshes and `javascript:` links, and its policy forbids frames.
-  - **Format Document** applies an insert at the start of a replace, and says when it had to skip edits that overlap.
+  - **Format Document** says when it had to skip edits that overlap, rather than "formatted".
   - **Undo:** one document's huge steps no longer empty every other tab's history, and a grouped edit cut by the
     history limit is not half undone.
   - **Vim mode** (alpha): a `:s///c` question no longer follows you into another tab or edits a read-only file.

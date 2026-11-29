@@ -59,7 +59,7 @@ and the atomic write all hold. Most findings below were already in v0.29.0.
 | 13 | Low | **Turning Vim off keeps a pending mapping's timeout and the which-key card.** `VimEngine.reset` leaves `mapPending`/`mapWait`, so a leader mapping can still fire up to `timeoutlen` after Vim goes off. | `vim/VimEngine.java:196-203, 374-382` | code |
 | 14 | Low | **The project-level trim-trailing-whitespace setting strips Markdown hard breaks on save, and the tab still shows them.** `ProjectScope` applies `editor.trimTrailingWhitespace` to every language. The buffer's baseline is the untrimmed text, so `line··` is saved as `line` but stays `line··` on screen until reopened. | `ui/ProjectScope.java:439-455`; `editorconfig/EditorConfigTransform.java:34-36` | code |
 | 15 | Low | **`insert_final_newline = false` deletes every trailing blank line, not just the final newline.** `"a\n\n\n"` is saved as `"a"`. | `editorconfig/EditorConfigTransform.java:41-47` | code |
-| 16 | Low | **Format Document drops edits it cannot place, silently.** In lenient mode an overlapping edit, or an insert at a replace's start (which the spec allows in array order), is skipped and the rest are applied. A half-formatted file is then reported as "formatted". Workspace edits use the strict path. | `editor/lsp/LspEditPlacement.java:58-72`; `editor/BufferLsp.java:290-292` | code |
+| 16 | Low | **Format Document drops edits it cannot place, silently.** In lenient mode an overlapping edit, or an insert listed after a replace at its start, is skipped and the rest are applied. A half-formatted file is then reported as "formatted". Workspace edits use the strict path. | `editor/lsp/LspEditPlacement.java:58-72`; `editor/BufferLsp.java:290-292` | code |
 | 17 | Low | **The app-wide undo budget silently empties other tabs' history.** The budget is 64M chars shared by all buffers. Two reformats of a ~15 MB file cut every other tab to one step, with no notice. At the history horizon `perform` can also undo part of a group whose oldest entry was evicted. | `editor/undo/UndoQueueBudget.java:255-272`; `CompletionUndoManager.java:262-267` | code |
 | 18 | Low | **Exported HTML keeps raw `<meta http-equiv="refresh">`, `<iframe>` and `javascript:` hrefs from inline HTML.** The CSP stops scripts, but not a refresh redirect or frames. Markdown links themselves are sanitized. | `editor/markdown/MarkdownHtmlExport.java:57` | probe |
 | 19 | Low | **Overtyping steps over an opening quote the user did not auto-insert.** `foo(|"bar")` + `"` steps over the quote instead of inserting one. | `editops/AutoClose.java:68-69` | probe |
@@ -126,9 +126,11 @@ Then, at adl's request, the rest:
 15. **Retracted.** EditorConfig's `insert_final_newline = false` is meant to "ensure it doesn't" end with a newline.
     Removing only one of `"a\n\n\n"`'s newlines would leave it ending with one, so removing them all is the spec's
     behaviour. No change.
-16. An insert at a replace's start sorts before it (by start, then end; a stable sort keeps array order otherwise), so
-    both apply. Edits that do overlap are still skipped, and Format Document now says how many
-    (`status.lsp.formattedSkipped`, all six catalogs; `LspCoordinatorCommandsFxTest`).
+16. Format Document says how many edits it had to skip (`status.lsp.formattedSkipped`, all six catalogs;
+    `LspCoordinatorCommandsFxTest`), instead of "formatted" over a half-formatted file. Part of the finding was
+    wrong. An insert listed *before* a replace at its start already applied, because the sort is stable and keeps
+    the array order the spec asks for. One listed after it is ambiguous, and the strict path refuses it on purpose
+    (`LspEditsAtomicFxTest`). So the placement order is unchanged.
 17. The shared undo budget takes from a document holding more than its fair share first (the budget over the number
     of documents), LRU among those. A grouped edit cut by the history limit is no longer half undone: the half is put
     back and Undo reports nothing to undo (`UndoQueueBudgetTest`, `CompletionUndoHorizonFxTest`). One assertion of

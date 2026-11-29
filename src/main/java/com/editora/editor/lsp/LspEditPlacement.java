@@ -54,11 +54,9 @@ public final class LspEditPlacement {
                 }
             }
         }
-        // By start, then end: an insert at a replace's start goes before it (the spec allows that pair), where the
-        // replace first made the insert look like an overlap and Format dropped it. The sort is stable, so inserts at
-        // one position keep their array order, as the spec says.
-        asc.sort(Comparator.comparingInt((LspTextEdit e) -> editOffset(a, e))
-                .thenComparingInt(e -> editEndOffset(a, e)));
+        // By start only, and stably: edits at one position keep their array order, as the spec says. An insert
+        // listed before a replace at its start goes first; listed after it, the order is ambiguous and it is refused.
+        asc.sort(Comparator.comparingInt((LspTextEdit e) -> editOffset(a, e)));
         int last = 0;
         for (LspTextEdit e : asc) {
             try {
@@ -151,14 +149,6 @@ public final class LspEditPlacement {
     private static int editOffset(CodeArea a, LspTextEdit e) {
         try {
             return offset(a, e.startLine(), e.startCol());
-        } catch (RuntimeException ex) {
-            return 0;
-        }
-    }
-
-    private static int editEndOffset(CodeArea a, LspTextEdit e) {
-        try {
-            return offset(a, e.endLine(), e.endCol());
         } catch (RuntimeException ex) {
             return 0;
         }
