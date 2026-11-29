@@ -153,8 +153,9 @@ changes. Stored per head commit; synced with GitHub's viewed state (GraphQL `mar
 one, for a PR (force-push aware) and for agent turns.
 *Status (14 and 15):* built. PR tabs use GitHub's `viewerViewedState` and `viewerLatestReview` (GraphQL), and
 the REST compare of the reviewed commit and the head; Git reviews keep marks in `reviews.json` (schema 2) by a
-digest of each file's diff. The viewed read pages through every file (`gh --paginate`). Not built: the agent-turn interdiff
-(it comes with item 4).
+digest of each file's diff. The viewed read pages through every file (`gh --paginate`). The agent-turn interdiff is `agent.reviewSinceLastReview`:
+`AgentChangeSets` keeps each file's text as the last review of agent changes opened, and the command diffs that
+(or the text before the first kept turn) against now.
 
 **16. Code intelligence in the diff (M/L)**
 On the working-tree side of a diff: hover, go to definition, find references (LSP), and "Show in

@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Slash commands for Claude Code.** Editora's MCP server offers prompts, which Claude Code lists as
   `/mcp__editora__review_changes` (review the uncommitted changes and leave findings as review comments),
   `/mcp__editora__fix_open_comments` (fix and resolve the open review threads) and `/mcp__editora__explain_selection`.
+- **Agent changes since your last review.** **Agent: Review Changes Since Last Review** shows only what agents
+  changed after you last opened a review of their changes, each file as you saw it then against now.
 - **A Claude Code plugin for Editora** (`integrations/claude-code`): it sets up `editora mcp` and adds two skills,
   one for reviewing a change and leaving findings as review comments in Editora, one for editing open files
   without losing unsaved changes. Install it with `claude plugin marketplace add ./integrations/claude-code`.

@@ -39,6 +39,42 @@ class AgentChangeSetsTest {
     }
 
     @Test
+    void sinceReviewComparesWithWhatYouLastSawOrWithBeforeTheAgent() {
+        sets.beginTurn("Claude Code");
+        sets.beforeAgentWrite(a, "a0", false);
+        sets.endTurn();
+        assertEquals(java.util.Map.of(a, "a0"), sets.sinceReview(), "never reviewed: from before the agent");
+
+        sets.markReviewed(java.util.Map.of(a, "a1")); // you looked at a as "a1"
+        sets.beginTurn("Claude Code");
+        sets.beforeAgentWrite(a, "a1", false);
+        sets.beforeAgentWrite(b, null, false); // created after your review
+        sets.endTurn();
+        java.util.Map<Path, String> since = sets.sinceReview();
+        assertEquals(List.of(a, b), List.copyOf(since.keySet()), "in the order first written");
+        assertEquals("a1", since.get(a), "from what you saw");
+        assertNull(since.get(b), "created by the agent");
+    }
+
+    @Test
+    void aReviewedTextIsForgottenWithTheLastTurnThatWroteTheFile() {
+        sets.beginTurn("Claude Code");
+        sets.beforeAgentWrite(a, "a0", false);
+        sets.endTurn();
+        sets.markReviewed(java.util.Map.of(a, "a1"));
+        for (int i = 0; i < AgentChangeSets.KEPT; i++) {
+            sets.beginTurn("Claude Code");
+            sets.beforeAgentWrite(b, "b" + i, false);
+            sets.endTurn();
+        }
+        assertEquals(List.of(b), List.copyOf(sets.sinceReview().keySet()), "a's turn was dropped");
+        sets.beginTurn("Claude Code");
+        sets.beforeAgentWrite(a, "a5", false);
+        sets.endTurn();
+        assertEquals("a5", sets.sinceReview().get(a), "a is new again: from before this turn");
+    }
+
+    @Test
     void aTurnThatWroteNothingIsNotAChangeSet() {
         sets.beginTurn("Claude Code");
         assertNull(sets.endTurn());
