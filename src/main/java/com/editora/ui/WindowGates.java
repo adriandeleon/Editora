@@ -121,7 +121,7 @@ final class WindowGates {
                 b != null && b.hasPreview(),
                 debugActive,
                 mc.focusedDap().state() == DapManager.State.SUSPENDED,
-                mc.debugCoordinator == null || mc.debugCoordinator.restartAvailable(),
+                mc.debugCoordinator == null || mc.debugCoordinator.focusedRestartAvailable(),
                 mc.git.operationInProgress(),
                 b != null && b.hasExportablePreview() && !b.previewShowsError(),
                 b != null
@@ -132,7 +132,7 @@ final class WindowGates {
                         && b.getFocusedArea().getSelection().getLength() > 0,
                 mc.projectPanel != null && mc.projectPanel.isMapOutputAvailable(),
                 mc.terminalCoordinator != null && mc.terminalCoordinator.hasTerminals(),
-                mc.debugCoordinator != null && mc.debugCoordinator.programRunning(),
+                mc.debugCoordinator != null && mc.debugCoordinator.focusedProgramRunning(),
                 mc.focusedDap().isPostMortem(),
                 mc.focusedDap().canRunBackward(),
                 mc.focusedDap().isGdbSession());

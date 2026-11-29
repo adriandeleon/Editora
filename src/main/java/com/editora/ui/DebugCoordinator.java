@@ -553,6 +553,35 @@ final class DebugCoordinator {
         };
     }
 
+    /**
+     * {@code r}, run as the session being handled now (read here, on the FX thread) when it runs on the FX thread,
+     * unless that session was stopped or closed meanwhile. For a launch that waits before it starts: run unbound, it
+     * started in whichever session was focused by then, and a Stop during the wait did not cancel it.
+     */
+    Runnable untilStopped(Runnable r) {
+        DebugSession session = s();
+        long stops = session.stops;
+        return () -> {
+            if (sessions.all().contains(session) && session.stops == stops) {
+                inSession(session, r);
+            }
+        };
+    }
+
+    /**
+     * Where a thread of a launch hands its next step: on the FX thread, as {@link #untilStopped} runs it (the session
+     * read here, on the FX thread, when this is called).
+     */
+    Consumer<Runnable> laterUntilStopped() {
+        DebugSession session = s();
+        long stops = session.stops;
+        return r -> Platform.runLater(() -> {
+            if (sessions.all().contains(session) && session.stops == stops) {
+                inSession(session, r);
+            }
+        });
+    }
+
     /** {@code r}, run as the session being handled now whenever it runs, as {@link #asThisSession} does. */
     Runnable bound(Runnable r) {
         Consumer<Object> c = asThisSession(ignored -> r.run());
@@ -877,6 +906,7 @@ final class DebugCoordinator {
         inSession(target, () -> {
             host.forEachBuffer(this::showBreakpointStates);
             updateDebugStatus(dap().state());
+            debugLoading(dap().state() == DapManager.State.STARTING); // the bar is the shown session's
             DapModels.StackFrameInfo frame = s().shownFrame;
             if (dap().state() == DapManager.State.SUSPENDED && frame != null && s().quietStop != s().stopSerial) {
                 s().debugFrameId = frame.id(); // the hover evaluator's frame again
@@ -906,7 +936,9 @@ final class DebugCoordinator {
     private void makeRoom() {
         if (sessions.size() >= DebugSessions.MAX_SESSIONS) {
             for (DebugSession old : sessions.all()) {
-                if (old != sessions.focused() && !inSession(old, this::sessionLive)) {
+                // Nor one whose launch is still saving or planning (a compound's member, a Debug Both): it
+                // is about to start, and its answer would find its session gone.
+                if (old != sessions.focused() && !inSession(old, this::sessionLive) && !old.launching) {
                     shutdownBeforeLaunch(old);
                     sessions.remove(old);
                     break;
@@ -1170,6 +1202,7 @@ final class DebugCoordinator {
 
     /** Stops the session being handled: a before-launch build still running is what gets stopped; else the session. */
     private void stopOne() {
+        s().stops++; // a launch still waiting to start (untilStopped) starts nothing
         s().launching = false; // a launch still saving or planning is not getting ready any more
         stopChildren(); // a program's subprocesses go with it
         CsharpTestDebug.stopRun(s()); // C#'s Debug Test: the dotnet test run the session attached to
@@ -1264,6 +1297,30 @@ final class DebugCoordinator {
         again.run();
     }
 
+    /**
+     * {@link #restartAvailable} and {@link #programRunning} of the focused session, whichever session's event is
+     * being handled: what the toolbar and menus offer. Pushed while a background session's state changed, they mixed
+     * that session's (Pause enabled beside the focused one's Continue).
+     */
+    boolean focusedRestartAvailable() {
+        return inSession(sessions.focused(), this::restartAvailable);
+    }
+
+    /** See {@link #focusedRestartAvailable}. */
+    boolean focusedProgramRunning() {
+        return inSession(sessions.focused(), this::programRunning);
+    }
+
+    /**
+     * Whether the session a Debug Test run's JVMs attach to is attached now: the one waiting for that run
+     * ({@link #attachWaiter}), else the focused one. Read by the run to tell a JVM that ended from one still attached.
+     */
+    boolean testAttachSessionActive() {
+        DebugSession waiter = attachWaiter;
+        DebugSession session = waiter != null && sessions.all().contains(waiter) ? waiter : sessions.focused();
+        return session.dap.isActive();
+    }
+
     /** Whether Restart can do anything for the session there is: not for one attached to a build or test run. */
     boolean restartAvailable() {
         return s().relaunch != ONE_SHOT_ATTACH && s().relaunch != HTTP_SCRIPT_ATTACH && s().relaunch != SUBPROCESS;
@@ -1297,8 +1354,16 @@ final class DebugCoordinator {
         }
     }
 
+    /** The window is closing ({@link #shutdown}): a session's end runs no postDebugTask any more. FX thread. */
+    private boolean closing;
+
+    boolean closing() {
+        return closing;
+    }
+
     /** Window close: the before-launch build must not outlive the window that started it. */
     void shutdown() {
+        closing = true;
         persistDebounce.stop();
         triggersDebounce.stop();
         pendingTriggers.clear();
@@ -2399,11 +2464,15 @@ final class DebugCoordinator {
                     panel().setBackward(dap().isGdbSession(), dap().isRecording(), dap().canRunBackward());
                     panel().setState(state);
                 }
-                valueWindows.evaluateWindows.forEach(
-                        DebugEvaluateWindow::sessionChanged); // their results were that stop's
+                if (shown()) { // they evaluate in the focused session: another's change leaves their results be
+                    valueWindows.evaluateWindows.forEach(
+                            DebugEvaluateWindow::sessionChanged); // their results were that stop's
+                }
                 stacks.sessionChanged(); // Take Again needs a live session
                 valueWindows.tableWindows.removeIf(w -> !w.isShowing());
-                valueWindows.tableWindows.forEach(DebugTableWindow::sessionChanged); // Refresh needs a paused program
+                valueWindows.tableWindows.stream()
+                        .filter(w -> valueWindows.ownerOf(w) == s()) // a table is of the session it was opened in
+                        .forEach(DebugTableWindow::sessionChanged); // Refresh needs a paused program
                 if (state != DapManager.State.RUNNING && state != DapManager.State.SUSPENDED) {
                     s().dumpPause = false; // the pause it waited for will not come
                     s().dumpForParallel = false;
@@ -2632,12 +2701,20 @@ final class DebugCoordinator {
 
             @Override
             public void onDebuggeeRuntime(List<String> runtime, @Nullable Path where, Map<String, String> env) {
-                long generation = s().runtimeGeneration;
-                RuntimeProbe.probe(runtime, where, env, version -> {
-                    if (generation == s().runtimeGeneration && s().panel != null) {
-                        panel().setRuntime(version);
-                    }
-                });
+                DebugSession session = s();
+                long generation = session.runtimeGeneration;
+                // Answered later: compared and shown as the session that asked, not the one focused by then.
+                RuntimeProbe.probe(
+                        runtime,
+                        where,
+                        env,
+                        version -> inSession(session, () -> {
+                            if (sessions.all().contains(session)
+                                    && generation == session.runtimeGeneration
+                                    && session.panel != null) {
+                                panel().setRuntime(version);
+                            }
+                        }));
             }
 
             @Override
@@ -3991,8 +4068,15 @@ final class DebugCoordinator {
         if (path == null || dap().state() != DapManager.State.SUSPENDED) {
             return;
         }
-        if (!linesKnown(b, () -> runToLine(b, fileLine, force))) {
-            return; // run once the mapping of the edited text is known
+        int stop = s().stopSerial;
+        // Run once the mapping of the edited text is known, and only from the stop it was asked at: by then the
+        // program may have stepped on, and a Run to Cursor nobody asked for there would run it off.
+        if (!linesKnown(b, () -> {
+            if (s().stopSerial == stop) {
+                runToLine(b, fileLine, force);
+            }
+        })) {
+            return;
         }
         int line = lineMap(b).toLaunched(fileLine);
         if (line < 0) {
