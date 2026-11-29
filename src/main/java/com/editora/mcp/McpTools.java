@@ -164,6 +164,8 @@ final class McpTools {
                     ObjectNode o = arr.addObject();
                     o.put("line", d.line());
                     o.put("col", d.col());
+                    o.put("endLine", d.endLine());
+                    o.put("endCol", d.endCol());
                     o.put("severity", d.severity());
                     o.put("message", d.message());
                     o.put("origin", d.origin());
@@ -619,6 +621,8 @@ final class McpTools {
             ObjectNode o = m.createObjectNode();
             o.put("line", d.line());
             o.put("col", d.col());
+            o.put("endLine", d.endLine());
+            o.put("endCol", d.endCol());
             o.put("severity", d.severity());
             o.put("message", d.message());
             o.put("origin", d.origin());

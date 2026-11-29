@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -162,7 +163,8 @@ final class WindowMcpBridge implements McpBridge {
 
         /** Opens a proposed edit of {@code buffer} for the user to accept or reject; {@code decided} hears which. */
         void openProposal(
-                EditorBuffer buffer,
+                String title,
+                @Nullable Path file,
                 String before,
                 String after,
                 DiffModels.DiffModel model,
@@ -308,7 +310,13 @@ final class WindowMcpBridge implements McpBridge {
                 }
                 for (LspDiagnostic d : e.getValue()) {
                     out.add(new Diagnostic(
-                            d.startLine() + 1, d.startCol() + 1, d.severity().name(), d.message(), d.origin()));
+                            d.startLine() + 1,
+                            d.startCol() + 1,
+                            d.endLine() + 1,
+                            d.endCol() + 1,
+                            d.severity().name(),
+                            d.message(),
+                            d.origin()));
                 }
             }
             return out;
@@ -548,7 +556,51 @@ final class WindowMcpBridge implements McpBridge {
 
     @Override
     public ProposalOutcome reviewProposal(@Nullable String path, String newText, @Nullable String why, String agent) {
-        return propose(path, null, newText, false, true, why, agent, false);
+        return reviewProposal(path, newText, why, agent, null);
+    }
+
+    @Override
+    public ProposalOutcome reviewProposal(
+            @Nullable String path, String newText, @Nullable String why, String agent, @Nullable String tag) {
+        return propose(path, null, newText, false, true, why, agent, false, tag);
+    }
+
+    /** The proposals still waiting for the user, by the tag the agent named them with (Claude Code's tab name). */
+    private final Map<String, CompletableFuture<ProposalPane.Decision>> taggedProposals = new ConcurrentHashMap<>();
+
+    @Override
+    public int closeProposals(@Nullable String tag) {
+        int closed = 0;
+        for (var e : List.copyOf(taggedProposals.entrySet())) {
+            if ((tag == null || tag.equals(e.getKey())) && e.getValue().complete(ProposalPane.Decision.agentClosed())) {
+                closed++;
+            }
+        }
+        return closed;
+    }
+
+    /**
+     * What a review-only proposal of a file that is not open compares against: the file on disk (empty for one the
+     * agent creates), when it is in the window's project; else why not. MCP thread (reads the disk).
+     */
+    private record OnDisk(
+            String title, Path file, String text, @Nullable String refusal) {}
+
+    private OnDisk onDisk(@Nullable String path) {
+        if (path == null || path.isBlank()) {
+            return new OnDisk("", Path.of(""), "", "No active buffer.");
+        }
+        Path file = Path.of(path).toAbsolutePath().normalize();
+        String refusal = mcpOnFx(() -> McpAccess.openRefusal(host.projectRoot(), file, false));
+        if (refusal != null) {
+            return new OnDisk("", file, "", refusal);
+        }
+        try {
+            String text = Files.isRegularFile(file) ? LineEndings.toLf(Files.readString(file)) : "";
+            return new OnDisk(String.valueOf(file.getFileName()), file, text, null);
+        } catch (IOException | java.io.UncheckedIOException e) {
+            return new OnDisk("", file, "", "Could not read " + file + ": " + e.getMessage());
+        }
     }
 
     /** A proposal, shown and waited for; {@code apply}: an accepted one is applied here, else the agent writes it. */
@@ -561,11 +613,32 @@ final class WindowMcpBridge implements McpBridge {
             @Nullable String why,
             String agent,
             boolean apply) {
+        return propose(path, oldText, newText, replaceAll, wholeBuffer, why, agent, apply, null);
+    }
+
+    private ProposalOutcome propose(
+            @Nullable String path,
+            @Nullable String oldText,
+            String newText,
+            boolean replaceAll,
+            boolean wholeBuffer,
+            @Nullable String why,
+            String agent,
+            boolean apply,
+            @Nullable String tag) {
         Taken taken = mcpOnFx(() -> take(path));
+        OnDisk disk = null;
         if (taken.refusal() != null) {
-            return new ProposalOutcome("refused", taken.refusal());
+            // A review only asks, so a file that is not open (or one the agent is creating) is shown from disk.
+            if (apply || taken.buffer != null || !taken.refusal().startsWith("No open buffer")) {
+                return new ProposalOutcome("refused", taken.refusal());
+            }
+            disk = onDisk(path);
+            if (disk.refusal() != null) {
+                return new ProposalOutcome("refused", disk.refusal());
+            }
         }
-        String text = taken.text();
+        String text = disk != null ? disk.text() : taken.text();
         String replacement = newText == null ? "" : newText;
         String next;
         if (wholeBuffer) {
@@ -595,10 +668,19 @@ final class WindowMcpBridge implements McpBridge {
         String proposed = next;
         // The diff is worked out here, off the FX thread (PERF-01); the FX thread only builds the tab.
         DiffModels.DiffModel model = DiffEngine.compute(text, proposed, DiffEngine.DiffOptions.DEFAULT);
+        String title = disk != null ? disk.title() : taken.buffer().getTitle();
+        Path file = disk != null ? disk.file() : taken.buffer().getPath();
         mcpOnFx(() -> {
-            host.openProposal(taken.buffer(), text, proposed, model, why, agent, decided);
+            host.openProposal(title, file, text, proposed, model, why, agent, decided);
             return null;
         });
+        if (tag != null && !tag.isBlank()) {
+            CompletableFuture<ProposalPane.Decision> before = taggedProposals.put(tag, decided);
+            if (before != null) {
+                before.complete(ProposalPane.Decision.agentClosed()); // the same tab name again: it replaces it
+            }
+            decided.whenComplete((d, err) -> taggedProposals.remove(tag, decided));
+        }
         ProposalPane.Decision d;
         try {
             d = decided.get(proposalWaitMillis, TimeUnit.MILLISECONDS);
@@ -610,6 +692,9 @@ final class WindowMcpBridge implements McpBridge {
             return new ProposalOutcome("refused", "Interrupted while waiting for the user.");
         } catch (ExecutionException e) {
             return new ProposalOutcome("refused", String.valueOf(e.getCause()));
+        }
+        if (d.closedByAgent()) {
+            return new ProposalOutcome("closed", "");
         }
         if (!d.accepted()) {
             return new ProposalOutcome(d.timedOut() ? "timeout" : "rejected", d.reason());
@@ -1052,9 +1137,13 @@ final class WindowMcpBridge implements McpBridge {
     public Selection getSelection() {
         return mcpOnFx(() -> {
             EditorBuffer b = host.activeBuffer();
-            if (b == null) {
-                return null;
-            }
+            return b == null ? null : selectionOf(b);
+        });
+    }
+
+    /** {@code b}'s caret and selection, 1-based. FX thread. */
+    static Selection selectionOf(EditorBuffer b) {
+        {
             CodeArea area = b.getFocusedArea() != null ? b.getFocusedArea() : b.getArea();
             var fwd = TwoDimensional.Bias.Forward;
             var sel = area.getSelection();
@@ -1070,7 +1159,7 @@ final class WindowMcpBridge implements McpBridge {
                     ep.getMajor() + 1,
                     ep.getMinor() + 1,
                     area.getSelectedText());
-        });
+        }
     }
 
     @Override

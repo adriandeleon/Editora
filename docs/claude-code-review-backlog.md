@@ -65,6 +65,10 @@ current CLI. Build it out (item 3b, L) only if it holds up. Items 1–2 are the 
 *Status:* trial built behind `claudeIdeTrial` (off): lock file, token, WebSocket MCP, the IDE tools (openDiff as a
 `propose_edit` then save), `at_mentioned`, and the terminal's `CLAUDE_CODE_SSE_PORT`. Not done: measured against a
 real Claude Code (needs adl), `selection_changed` pushes, diagnostics ranges (the bridge has points only).
+*Item 3b:* the trial held up against Claude Code 2.1.330 (connect, openDiff with Accept and Reject, at_mentioned),
+after #1852 and #1855. Built out: `selection_changed` pushes, openDiff for files not open or new, `close_tab` and
+`closeAllDiffTabs` closing proposals, diagnostic ranges, and terminal variables per window. The setting keeps
+"experimental": Anthropic does not document the protocol.
 
 ### Tier 2: review core
 
@@ -162,8 +166,9 @@ from the file at the same place. Not built: the read-only side (a temporary docu
 Group files (source, tests, config, generated, lockfiles collapsed), order by dependency, and an
 optional AI walkthrough through AI Actions: summary, risky spots, suggested order.
 *Status:* built: grouping by kind in every `PatchReviewPane` (`ReviewFileGroups`), generated files dimmed, and the
-walkthrough through the AI Agent (`diff.reviewWalkthrough`). Not built: ordering by dependency, collapsing
-generated files, and the walkthrough through AI Actions instead of the agent.
+walkthrough through the AI Agent (`diff.reviewWalkthrough`); within source and tests, dependency order (a file
+another file names comes first, depth first; `ReviewFileGroups.order(paths, texts)`); generated files hidden behind
+one "Show N generated files" toggle. Not built: the walkthrough through AI Actions instead of the agent.
 
 **18. More read tools for agents (M)** — needs 2
 `lsp_definition`, `lsp_references`, `lsp_hover`, `workspace_symbols`, `test_results`,

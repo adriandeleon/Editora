@@ -41,7 +41,12 @@ public interface McpBridge {
     record BufferContent(@Nullable String path, String title, String language, boolean dirty, String text) {}
 
     /** A flattened LSP diagnostic (1-based line/col for human/agent consumption). */
-    record Diagnostic(int line, int col, String severity, String message, String origin) {}
+    record Diagnostic(int line, int col, int endLine, int endCol, String severity, String message, String origin) {
+        /** A diagnostic at one place (its end where it starts). */
+        public Diagnostic(int line, int col, String severity, String message, String origin) {
+            this(line, col, line, col, severity, message, origin);
+        }
+    }
 
     /** One find-in-files hit (1-based line/col). */
     record SearchMatch(String file, int line, int col, String lineText) {}
@@ -112,6 +117,21 @@ public interface McpBridge {
      */
     default ProposalOutcome reviewProposal(@Nullable String path, String newText, @Nullable String why, String agent) {
         return new ProposalOutcome("refused", "Proposed edits are not available.");
+    }
+
+    /**
+     * As {@link #reviewProposal(String, String, String, String)}, named {@code tag} so {@link #closeProposals} can
+     * close it; a file that is not open (or does not exist yet) is shown from disk when it is in the project. The
+     * outcome is {@code closed} when the agent closed it.
+     */
+    default ProposalOutcome reviewProposal(
+            @Nullable String path, String newText, @Nullable String why, String agent, @Nullable String tag) {
+        return reviewProposal(path, newText, why, agent);
+    }
+
+    /** Closes the proposals still waiting that are named {@code tag} (every one for null); how many. */
+    default int closeProposals(@Nullable String tag) {
+        return 0;
     }
 
     /** Whether the user wants every agent edit proposed for approval (the {@code mcpEditsNeedApproval} setting). */

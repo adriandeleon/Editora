@@ -17,6 +17,11 @@ import org.jspecify.annotations.Nullable;
  */
 final class TerminalOpsHost implements TerminalCoordinator.Ops {
 
+    @Override
+    public java.util.Map<String, String> terminalEnvironment() {
+        return mc.mcpSupport.terminalEnvironment();
+    }
+
     private final MainController mc;
 
     TerminalOpsHost(MainController mc) {

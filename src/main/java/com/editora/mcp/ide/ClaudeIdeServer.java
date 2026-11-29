@@ -38,6 +38,9 @@ public final class ClaudeIdeServer implements AutoCloseable {
     static final String AUTH_HEADER = "x-claude-code-ide-authorization";
     static final String PROTOCOL = "2025-03-26";
 
+    /** TEST SEAM — a system property naming the lock-file folder, so a test never writes into ~/.claude/ide. */
+    public static final String IDE_DIR_PROPERTY = "editora.test.claudeIdeDir";
+
     private final ObjectMapper m = new ObjectMapper();
     private final McpBridge bridge;
     private final Supplier<List<Path>> folders;
@@ -118,6 +121,10 @@ public final class ClaudeIdeServer implements AutoCloseable {
 
     /** Where Claude Code looks for lock files: {@code $CLAUDE_CONFIG_DIR/ide}, else {@code ~/.claude/ide}. Pure. */
     public static Path ideDir(@Nullable String claudeConfigDir, Path home) {
+        String forTests = System.getProperty(IDE_DIR_PROPERTY);
+        if (forTests != null && !forTests.isBlank()) {
+            return Path.of(forTests); // a test's own folder, never the user's ~/.claude
+        }
         return claudeConfigDir != null && !claudeConfigDir.isBlank()
                 ? Path.of(claudeConfigDir).resolve("ide")
                 : home.resolve(".claude").resolve("ide");
