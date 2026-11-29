@@ -130,6 +130,29 @@ class McpProposeEditFxTest {
     }
 
     @Test
+    void aProposalNamedByTheAgentIsClosedByThatNameAndAFileNotOpenNeedsTheProject() throws Exception {
+        EditorBuffer b = open("Tagged.java");
+        CompletableFuture<McpBridge.ProposalOutcome> answer = CompletableFuture.supplyAsync(
+                () -> mcp.reviewProposal(b.getPath().toString(), "// x\n" + TEXT, null, "Claude Code", "edit 1"));
+        Await.until(
+                () -> onFx(() -> fx.controller.editorArea.selectedTab() != null
+                        && fx.controller.editorArea.selectedTab().getUserData() instanceof ProposalPane),
+                "the proposal tab opened");
+        Tab tab = onFx(() -> fx.controller.editorArea.selectedTab());
+        assertEquals(0, mcp.closeProposals("another name"));
+        assertEquals(1, mcp.closeProposals("edit 1"));
+        assertEquals(
+                "closed", answer.get(10, java.util.concurrent.TimeUnit.SECONDS).outcome());
+        Await.until(() -> !onFx(() -> fx.controller.editorArea.contains(tab)), "its tab closed");
+
+        // A window with no project shows no file that is not open in it.
+        McpBridge.ProposalOutcome elsewhere =
+                mcp.reviewProposal(work.resolve("not-open.txt").toString(), "x\n", null, "Claude Code", "edit 2");
+        assertEquals("refused", elsewhere.outcome());
+        assertTrue(elsewhere.reason().contains("no project"), elsewhere.reason());
+    }
+
+    @Test
     void rejectSendsTheReasonAndClosingTheTabRejects() throws Exception {
         EditorBuffer b = open("Reject.java");
         String path = b.getPath().toString();

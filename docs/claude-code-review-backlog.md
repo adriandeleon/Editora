@@ -65,6 +65,10 @@ current CLI. Build it out (item 3b, L) only if it holds up. Items 1–2 are the 
 *Status:* trial built behind `claudeIdeTrial` (off): lock file, token, WebSocket MCP, the IDE tools (openDiff as a
 `propose_edit` then save), `at_mentioned`, and the terminal's `CLAUDE_CODE_SSE_PORT`. Not done: measured against a
 real Claude Code (needs adl), `selection_changed` pushes, diagnostics ranges (the bridge has points only).
+*Item 3b:* the trial held up against Claude Code 2.1.330 (connect, openDiff with Accept and Reject, at_mentioned),
+after #1852 and #1855. Built out: `selection_changed` pushes, openDiff for files not open or new, `close_tab` and
+`closeAllDiffTabs` closing proposals, diagnostic ranges, and terminal variables per window. The setting keeps
+"experimental": Anthropic does not document the protocol.
 
 ### Tier 2: review core
 
