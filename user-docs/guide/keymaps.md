@@ -271,7 +271,7 @@ own.
 
 ## Vim mode
 
-[Vim mode](/docs/vim) is not a sixth keymap but a layer over the one you
+[Vim mode](/docs/vim) (alpha) is not a sixth keymap but a layer over the one you
 choose: Vim takes the keys it needs, and the keymap's chords do everything else.
 **Settings → Keymaps → Vim** turns it on and says which Control keys go to Vim
 and which to the keymap.

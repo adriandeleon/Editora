@@ -161,6 +161,81 @@ class VimModeFxTest {
     }
 
     @Test
+    void aTextAreaStartsInInsertModeAndEscapeGivesNormalMode() throws Exception {
+        EditorBuffer b = e.open("area.txt", "text\n");
+        javafx.scene.control.TextArea area = new javafx.scene.control.TextArea();
+        java.util.List<KeyCode> passed = new java.util.ArrayList<>();
+        javafx.scene.layout.Pane parent = (javafx.scene.layout.Pane) controller.statusBar.getParent();
+        FxTestSupport.runOnFx(() -> {
+            parent.getChildren().add(area);
+            parent.addEventHandler(KeyEvent.KEY_PRESSED, k -> passed.add(k.getCode()));
+            area.requestFocus();
+        });
+        e.pulses(3);
+        assertEquals(tr("vim.mode.insert"), vimStatus(), "a text area is for typing in first");
+        keys(area, "one two<Esc>");
+        assertEquals("one two", FxTestSupport.callOnFx(area::getText));
+        assertEquals(tr("vim.mode.normal"), vimStatus());
+        assertTrue(FxTestSupport.callOnFx(() -> area.getPseudoClassStates().stream()
+                .anyMatch(p -> p.getPseudoClassName().equals("vim-normal"))));
+        keys(area, "bdw");
+        assertEquals("one ", FxTestSupport.callOnFx(area::getText), "normal mode edits the field");
+        assertEquals("text\n", text(b), "and never the editor behind it");
+        FxTestSupport.runOnFx(passed::clear);
+        keys(area, "<Esc>");
+        assertTrue(FxTestSupport.callOnFx(() -> passed.contains(KeyCode.ESCAPE)), "a second Escape is the dialog's");
+        keys(area, "u");
+        assertEquals("one two", FxTestSupport.callOnFx(area::getText), "u is the field's own undo");
+        FxTestSupport.runOnFx(() -> parent.getChildren().remove(area));
+    }
+
+    @Test
+    void aOneLineFieldHasTheCommandLineKeys() throws Exception {
+        EditorBuffer b = e.open("line.txt", "reg\n");
+        CodeArea editor = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> editor.moveTo(0));
+        keys(editor, "\"ayiw");
+        TextField field = new TextField("git commit --amend");
+        javafx.scene.layout.Pane parent = (javafx.scene.layout.Pane) controller.statusBar.getParent();
+        FxTestSupport.runOnFx(() -> {
+            parent.getChildren().add(field);
+            field.requestFocus();
+        });
+        e.pulses(3);
+        FxTestSupport.runOnFx(field::end); // focus selected it all
+        keys(field, "<C-w>");
+        assertEquals("git commit --", FxTestSupport.callOnFx(field::getText));
+        keys(field, "<C-w>");
+        assertEquals("git commit ", FxTestSupport.callOnFx(field::getText), "a run of punctuation is a word");
+        keys(field, "<C-u>");
+        assertEquals("", FxTestSupport.callOnFx(field::getText));
+        keys(field, "<C-r>a");
+        assertEquals("reg", FxTestSupport.callOnFx(field::getText), "Ctrl-R puts a register in");
+        keys(field, "x");
+        assertEquals("regx", FxTestSupport.callOnFx(field::getText), "other keys type");
+        FxTestSupport.runOnFx(() -> parent.getChildren().remove(field));
+    }
+
+    @Test
+    void aDialogsTextAreaHasVimToo() throws Exception {
+        javafx.scene.control.TextArea area = new javafx.scene.control.TextArea();
+        javafx.stage.Stage[] dialog = {null};
+        FxTestSupport.runOnFx(() -> {
+            dialog[0] = new javafx.stage.Stage();
+            dialog[0].setScene(new javafx.scene.Scene(new javafx.scene.layout.StackPane(area), 300, 200));
+            dialog[0].show();
+            area.requestFocus();
+        });
+        e.pulses(4);
+        try {
+            keys(area, "abc<Esc>0x");
+            assertEquals("bc", FxTestSupport.callOnFx(area::getText), "the dialog's own scene hands keys to Vim");
+        } finally {
+            FxTestSupport.runOnFx(() -> dialog[0].close());
+        }
+    }
+
+    @Test
     void anEditoraMacroRecordedInNormalModeReplaysAsVimKeys() throws Exception {
         EditorBuffer b = e.open("macro.txt", "abcdef\n");
         CodeArea area = b.getFocusedArea();
@@ -271,7 +346,7 @@ class VimModeFxTest {
     // --- helpers ---
 
     /** Fires each key of {@code notation} at {@code area} as the keyboard would: a press, then its character. */
-    private void keys(CodeArea area, String notation) throws Exception {
+    private void keys(javafx.scene.Node area, String notation) throws Exception {
         for (String key : VimKeys.parse(notation)) {
             FxTestSupport.runOnFx(() -> fire(area, key));
             e.pulses(2);
@@ -279,7 +354,7 @@ class VimModeFxTest {
         e.pulses(4);
     }
 
-    private static void fire(CodeArea area, String key) {
+    private static void fire(javafx.scene.Node area, String key) {
         KeyCode code;
         String ch = null;
         boolean ctrl = false;

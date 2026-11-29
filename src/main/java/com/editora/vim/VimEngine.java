@@ -203,6 +203,20 @@ public final class VimEngine {
         host.stateChanged();
     }
 
+    /**
+     * Vim's {@code :startinsert}: insert mode at the caret, as a text field starts (it is for typing in first; Escape
+     * then gives normal mode).
+     */
+    public void startInsert(VimHost host) {
+        if (mode.visual()) {
+            exitVisual(host, false);
+        }
+        pending.clear();
+        mode = VimMode.NORMAL;
+        enterInsert(host, host.caret(), 1, InsertKind.PLAIN);
+        host.stateChanged();
+    }
+
     // --- input -----------------------------------------------------------------------------------------------------
 
     /** Feeds one key; true when the engine used it (the host then keeps it from the editor). */

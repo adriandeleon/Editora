@@ -290,10 +290,15 @@ final class SettingsSearch {
             StringBuilder other = new StringBuilder();
             collect(row.node(), title, desc, other);
             StringBuilder headings = new StringBuilder(pageName.apply(row.page()));
-            if (row.card() != null
-                    && !row.card().getChildren().isEmpty()
-                    && row.card().getChildren().get(0) instanceof Label cardTitle) {
-                headings.append(' ').append(cardTitle.getText());
+            if (row.card() != null && !row.card().getChildren().isEmpty()) {
+                javafx.scene.Node first = row.card().getChildren().get(0);
+                if (first instanceof javafx.scene.layout.HBox heading
+                        && !heading.getChildren().isEmpty()) {
+                    first = heading.getChildren().get(0); // a title with a pill beside it (Vim's Alpha)
+                }
+                if (first instanceof Label cardTitle) {
+                    headings.append(' ').append(cardTitle.getText());
+                }
             }
             if (row.section() != null) {
                 headings.append(' ').append(row.section().getText());

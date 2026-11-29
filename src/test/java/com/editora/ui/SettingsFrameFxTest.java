@@ -211,6 +211,11 @@ class SettingsFrameFxTest {
                 assertSame(
                         category(sidebar, "KEYMAPS"),
                         sidebar.getSelectionModel().getSelectedItem());
+                Label alpha = (Label) stage.getScene().getRoot().lookupAll(".settings-card-pill").stream()
+                        .filter(n -> n instanceof Label l && l.getText().equals(Messages.tr("settings.alpha")))
+                        .findFirst()
+                        .orElseThrow(() -> new AssertionError("the Vim card says Alpha"));
+                assertTrue(alpha.isVisible() && alpha.getParent().isVisible());
             });
             search(search, "xyzzyplugh");
             FxTestSupport.runOnFx(() -> {
