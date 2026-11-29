@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Agent changes since your last review.** **Agent: Review Changes Since Last Review** shows only what agents
+  changed after you last opened a review of their changes, each file as you saw it then against now.
 - **Claude Code's IDE connection, filled in.** Claude Code is told what you select as you select it; a file it
   creates shows as a new file in the Proposed tab; answering in Claude Code closes that tab; diagnostics carry
   their ranges; and each window's terminals connect `claude` to that window.
