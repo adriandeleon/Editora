@@ -1162,8 +1162,35 @@ public class EditorBuffer implements TabContent {
         overlays.clearOccurrenceSpans();
     }
 
-    /** One LSP inlay hint, positioned: 0-based line + column, and the label to render there. */
-    public record InlayHint(int line, int col, String label) {}
+    /**
+     * One LSP inlay hint, positioned: 0-based line + column, and the label to render there; what hovering it says
+     * ({@code tooltip}, null: nothing) and where Ctrl/Cmd-click on it goes ({@code target}'s 0-based line and
+     * column; null: nowhere).
+     */
+    public record InlayHint(
+            int line,
+            int col,
+            String label,
+            @Nullable String tooltip,
+            java.nio.file.@Nullable Path target,
+            int targetLine,
+            int targetCol) {
+
+        public InlayHint(int line, int col, String label) {
+            this(line, col, label, null, null, 0, 0);
+        }
+    }
+
+    /** Where a Ctrl/Cmd-click on an inlay hint goes: its target file, line and column (0-based). */
+    @FunctionalInterface
+    public interface InlayHintNavigator {
+        void open(java.nio.file.Path file, int line, int column);
+    }
+
+    /** Sets where a Ctrl/Cmd-click on an inlay hint with a target goes. */
+    public void setInlayHintNavigator(@Nullable InlayHintNavigator navigator) {
+        inlayDecor.setInlayHintNavigator(navigator);
+    }
 
     public void setInlayHints(java.util.@Nullable List<InlayHint> hints) {
         inlayDecor.setInlayHints(hints);

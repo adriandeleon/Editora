@@ -512,7 +512,9 @@ writes a file with no tab (`WorkspaceFileOperations` saves it straight to disk),
 and a Project-tree rename are each announced with `didChangeWatchedFiles` (`WorkspaceEditStaging.resourceEvents`,
 `afterWorkspaceEdit`); without it the next rename skipped the file and left it broken. A Project-tree rename of
 a `.java` file, and each file of a drag-move (`ProjectPanel.moveThrough`, also Undo Move), goes through
-`workspace/willRenameFiles` first (`LspRefactoringUndo.willRenameFile`); jdtls rewrites a moved file's package only
+`workspace/willRenameFiles` first (`LspRefactoringUndo.willRenameFile`), and once done every server whose project
+holds it is told `workspace/didRenameFiles` (a delete, `didDeleteFiles`) where its registration's filters take the
+path (`LanguageServerSession.fileOperationTakes`, via `WindowProjectActions`); jdtls rewrites a moved file's package only
 for a target package it knows: the edit the
 server answers is applied and saved, and the move is recorded with it, so Undo Last Refactoring moves the
 file back and reverts the edit together. A folder rename is applied but not undoable as one. Saving a Java file
@@ -2996,3 +2998,13 @@ The debugger's secondary windows and popups have commands of their own (`PanelCo
 Variables view's commands (`debug.copySelectedValue`…), which act on the row selected there while it has the
 keyboard. The gutter's Stop on the Line and a method breakpoint's Enable / Disable and Remove rows are
 `debug.toggleStopOnLine`, `debug.toggleMarkedMembersEnabled` and `debug.removeMarkedMembers`, on the caret's line.
+
+**showDocument and interactive inlay hints.** `window/showDocument` is declared and answered
+(`LanguageServerSession.showDocument`): a `file:` URI opens at its selection's start (`LspClientUi.openLocation`), an
+`http`/`https` one in the browser (`LspClientUi.openExternal`); another scheme, or a file the server wants shown
+externally, is answered as not shown. Inlay hints keep their tooltip and their first label part's location
+(`LspInlineHints.inlayTooltip`/`inlayTarget`, carried by `InlayHintSpan` and `EditorBuffer.InlayHint`):
+`BufferInlays` shows the tooltip while the pointer is over the hint's label and sends a Ctrl/Cmd-click on it to the
+navigator `LspCoordinator` sets (`ops::openAndGoto`). `inlayHint/resolve` is not declared, so servers send a hint
+whole.
+

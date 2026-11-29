@@ -1305,6 +1305,9 @@ final class LanguageServerSession implements LanguageClient {
         // guessed indeterminate spinner for servers that report real progress.
         var window = new WindowClientCapabilities();
         window.setWorkDoneProgress(true);
+        // window/showDocument: a server opens a file at a range (gopls' gc details, typescript's Go to Source
+        // Definition) or a web page (rust-analyzer's Open Docs).
+        window.setShowDocument(new org.eclipse.lsp4j.ShowDocumentCapabilities(true));
         cc.setWindow(window);
         // Declare we answer workspace/configuration (Pyright reads python.analysis that way). Servers that
         // ask because of it must get an answer they can live with — see LspServerSettings.
@@ -1319,6 +1322,10 @@ final class LanguageServerSession implements LanguageClient {
         // with its .java file, or updates the package declarations and imports of a moved folder.
         var fileOperations = new FileOperationsWorkspaceCapabilities();
         fileOperations.setWillRename(true);
+        // ...and told once it is done, as a file deleted there is (rust-analyzer, typescript and dart keep their
+        // project model by these; the watcher's events come later and say less).
+        fileOperations.setDidRename(true);
+        fileOperations.setDidDelete(true);
         ws.setFileOperations(fileOperations);
         // We answer workspace/applyEdit (#670) — how a server-side command (a jdtls quick fix routed
         // through executeCommand) actually lands its edits in the editor. documentChanges=true because
@@ -3161,6 +3168,77 @@ final class LanguageServerSession implements LanguageClient {
                 .exceptionally(t -> null);
     }
 
+    /**
+     * {@code workspace/didRenameFiles}: {@code from} (file or folder, a path of this session's machine) was renamed
+     * or moved to {@code to} in the Project tree. Sent only to a server that asked for it, for a path its filters
+     * take.
+     */
+    void didRenameFile(Path from, Path to) {
+        ServerCapabilities c = capabilities;
+        var ops =
+                c == null || c.getWorkspace() == null ? null : c.getWorkspace().getFileOperations();
+        if (!ready() || ops == null || !fileOperationTakes(ops.getDidRename(), from)) {
+            return;
+        }
+        server().getWorkspaceService()
+                .didRenameFiles(new RenameFilesParams(List.of(
+                        new FileRename(uris().toWire(LspManager.uri(from)), uris().toWire(LspManager.uri(to))))));
+    }
+
+    /** {@code workspace/didDeleteFiles}: {@code file} was deleted (or moved to the trash) in the Project tree. */
+    void didDeleteFile(Path file) {
+        ServerCapabilities c = capabilities;
+        var ops =
+                c == null || c.getWorkspace() == null ? null : c.getWorkspace().getFileOperations();
+        if (!ready() || ops == null || !fileOperationTakes(ops.getDidDelete(), file)) {
+            return;
+        }
+        server().getWorkspaceService()
+                .didDeleteFiles(new org.eclipse.lsp4j.DeleteFilesParams(
+                        List.of(new org.eclipse.lsp4j.FileDelete(uris().toWire(LspManager.uri(file))))));
+    }
+
+    /**
+     * Whether a server's registration for a file operation ({@code options}; null: none) takes {@code path}: one of
+     * its filters' globs matches the path (with {@code /} separators), or it names none. A filter for another scheme
+     * than {@code file} does not. Pure.
+     */
+    static boolean fileOperationTakes(org.eclipse.lsp4j.@Nullable FileOperationOptions options, Path path) {
+        if (options == null) {
+            return false;
+        }
+        List<org.eclipse.lsp4j.FileOperationFilter> filters = options.getFilters();
+        if (filters == null || filters.isEmpty()) {
+            return true;
+        }
+        String unixPath = path.toAbsolutePath().normalize().toString().replace('\\', '/');
+        for (org.eclipse.lsp4j.FileOperationFilter f : filters) {
+            if (f == null || f.getPattern() == null || f.getPattern().getGlob() == null) {
+                continue;
+            }
+            if (f.getScheme() != null && !"file".equals(f.getScheme())) {
+                continue;
+            }
+            boolean ignoreCase = f.getPattern().getOptions() != null
+                    && Boolean.TRUE.equals(f.getPattern().getOptions().getIgnoreCase());
+            String glob = f.getPattern().getGlob();
+            String subject = ignoreCase ? unixPath.toLowerCase(java.util.Locale.ROOT) : unixPath;
+            String pattern = ignoreCase ? glob.toLowerCase(java.util.Locale.ROOT) : glob;
+            try {
+                // LSP globs are matched against the whole path: "**/*.ts" anywhere; "{a,b}" and "[x]" as in Java's
+                if (java.nio.file.FileSystems.getDefault()
+                        .getPathMatcher("glob:"
+                                + (pattern.startsWith("**/") || pattern.startsWith("/") ? pattern : "**/" + pattern))
+                        .matches(Path.of(subject))) {
+                    return true;
+                }
+            } catch (IllegalArgumentException e) { // InvalidPathException too
+                // a glob Java cannot read: not this one
+            }
+        }
+        return false;
+    }
+
     /** Project-wide symbol search ({@code workspace/symbol}) for {@code query}; empty when not ready/on error. */
     CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>> workspaceSymbol(
             String query) {
@@ -3709,6 +3787,67 @@ final class LanguageServerSession implements LanguageClient {
                     item.getScopeUri() == null ? null : indentForUri(item.getScopeUri()));
         }
         return answer;
+    }
+
+    /**
+     * {@code window/showDocument}: a {@code file:} document is opened at its selection's start; a web address
+     * ({@code http}/{@code https}) in the browser. Anything else (another scheme, nobody to show it) is answered as not
+     * shown.
+     */
+    @Override
+    public CompletableFuture<org.eclipse.lsp4j.ShowDocumentResult> showDocument(
+            org.eclipse.lsp4j.ShowDocumentParams params) {
+        LspClientUi ui = clientUi();
+        boolean shown = ui != null && !disposed && params != null && showDocument(ui, params);
+        return CompletableFuture.completedFuture(new org.eclipse.lsp4j.ShowDocumentResult(shown));
+    }
+
+    private boolean showDocument(LspClientUi ui, org.eclipse.lsp4j.ShowDocumentParams params) {
+        ShownDocument target = shownDocument(params.getUri(), Boolean.TRUE.equals(params.getExternal()));
+        if (target == null) {
+            return false;
+        }
+        String url = target.url();
+        if (url != null) {
+            return ui.openExternal(serverId, url);
+        }
+        Path file = target.file();
+        if (file == null) {
+            return false;
+        }
+        org.eclipse.lsp4j.Range selection = params.getSelection();
+        int line = selection == null ? 0 : selection.getStart().getLine();
+        int column = selection == null ? 0 : selection.getStart().getCharacter();
+        ui.openLocation(serverId, file, line, column);
+        return true;
+    }
+
+    /** Where {@code window/showDocument} goes: a local file, or a web address; null for neither. */
+    record ShownDocument(@Nullable Path file, @Nullable String url) {}
+
+    /** {@code uri} as a {@link ShownDocument}: http(s) to the browser, a file: URI to a tab; else null. Pure. */
+    static @Nullable ShownDocument shownDocument(@Nullable String uri, boolean external) {
+        if (uri == null || uri.isBlank()) {
+            return null;
+        }
+        java.net.URI parsed;
+        try {
+            parsed = java.net.URI.create(uri);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        String scheme = parsed.getScheme() == null ? "" : parsed.getScheme().toLowerCase(java.util.Locale.ROOT);
+        if (scheme.equals("http") || scheme.equals("https")) {
+            return new ShownDocument(null, uri);
+        }
+        if (scheme.equals("file") && !external) {
+            try {
+                return new ShownDocument(Path.of(parsed), null);
+            } catch (IllegalArgumentException | java.nio.file.FileSystemNotFoundException e) {
+                return null;
+            }
+        }
+        return null; // another scheme, or a file the server wants shown "externally": not opened from here
     }
 
     @Override

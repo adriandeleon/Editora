@@ -59,6 +59,60 @@ class InlayHintRenderFxTest {
     }
 
     /**
+     * A hint whose label part names a location goes there on Ctrl/Cmd-click (the hint's type, as Ctrl/Cmd-click on a
+     * name goes to its definition); the click places no caret.
+     */
+    @Test
+    void ctrlClickOnAHintGoesWhereItsLabelPartPoints() throws Exception {
+        EditorBuffer b = buffer();
+        java.nio.file.Path target = java.nio.file.Path.of("/w/item.rs");
+        java.util.List<String> went = new java.util.ArrayList<>();
+        javafx.stage.Stage stage = FxTestSupport.callOnFx(() -> {
+            b.setInlayHints(List.of(new EditorBuffer.InlayHint(0, 5, "overwrite:", "the parameter", target, 3, 11)));
+            b.setInlayHintNavigator((file, line, col) -> went.add(file + ":" + line + ":" + col));
+            javafx.stage.Stage st = new javafx.stage.Stage();
+            st.setScene(new javafx.scene.Scene(new javafx.scene.layout.StackPane(b.getArea()), 600, 200));
+            st.show();
+            return st;
+        });
+        try {
+            FxTestSupport.drainFx();
+            javafx.geometry.Point2D at = FxTestSupport.callOnFx(() -> {
+                b.getArea().layout();
+                javafx.scene.Node label = b.getArea().lookupAll(".inlay-hint").stream()
+                        .findFirst()
+                        .orElseThrow(() -> new AssertionError("the hint is drawn"));
+                var bounds = label.localToScene(label.getBoundsInLocal());
+                return new javafx.geometry.Point2D(bounds.getCenterX(), bounds.getCenterY());
+            });
+            FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
+                    b.getArea(),
+                    new javafx.scene.input.MouseEvent(
+                            javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                            at.getX(),
+                            at.getY(),
+                            at.getX(),
+                            at.getY(),
+                            javafx.scene.input.MouseButton.PRIMARY,
+                            1,
+                            false,
+                            true, // Ctrl (the shortcut on Linux and Windows)
+                            false,
+                            true, // Cmd (the shortcut on macOS)
+                            false,
+                            false,
+                            false,
+                            false,
+                            false,
+                            true,
+                            null)));
+            assertEquals(List.of(target + ":3:11"), went);
+        } finally {
+            FxTestSupport.runOnFx(stage::close);
+        }
+    }
+
+    /**
      * Every typing pause asks the server for the hints again, and most answers are what is shown: such an answer
      * does not refresh the areas, which re-laid out every line that has a hint.
      */

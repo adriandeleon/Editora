@@ -2973,7 +2973,21 @@ public final class LspManager {
      * must survive every mode.
      */
     public record InlayHintSpan(
-            int line, int col, String label, boolean parameter, boolean paddingLeft, boolean paddingRight) {
+            int line,
+            int col,
+            String label,
+            boolean parameter,
+            boolean paddingLeft,
+            boolean paddingRight,
+            @Nullable String tooltip,
+            @Nullable Path target,
+            int targetLine,
+            int targetCol) {
+
+        public InlayHintSpan(
+                int line, int col, String label, boolean parameter, boolean paddingLeft, boolean paddingRight) {
+            this(line, col, label, parameter, paddingLeft, paddingRight, null, null, 0, 0);
+        }
 
         /** A parameter hint — the dominant kind, and what a server omitting the kind is assumed to mean. */
         public InlayHintSpan(int line, int col, String label) {
@@ -4451,6 +4465,29 @@ public final class LspManager {
         int slash = noQuery.lastIndexOf('/');
         String name = slash >= 0 && slash < noQuery.length() - 1 ? noQuery.substring(slash + 1) : noQuery;
         return name.isBlank() ? jdtUri : name;
+    }
+
+    /**
+     * The Project tree renamed or moved {@code from} to {@code to}: every server whose project holds either is told
+     * ({@code workspace/didRenameFiles}, where it asked for it). FX thread.
+     */
+    public void didRenameFile(Path from, Path to) {
+        for (LanguageServerSession s : sessionsByRoot.values()) {
+            Path root = s.root();
+            if (root != null && (from.startsWith(root) || to.startsWith(root))) {
+                s.didRenameFile(from, to);
+            }
+        }
+    }
+
+    /** The Project tree deleted {@code file}: its servers are told ({@code workspace/didDeleteFiles}). FX thread. */
+    public void didDeleteFile(Path file) {
+        for (LanguageServerSession s : sessionsByRoot.values()) {
+            Path root = s.root();
+            if (root != null && file.startsWith(root)) {
+                s.didDeleteFile(file);
+            }
+        }
     }
 
     /** The document URI for {@code file}; remembered, because computing one stats the file. */

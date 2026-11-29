@@ -2823,6 +2823,7 @@ final class LspCoordinator {
                 // Filter first, then position (#823 + #824). Line text is read here — FX thread, same
                 // docVersion — so the argument classified at each hint's column is the one the server saw.
                 buffer.setInlayHints(toInlayHints(InlayHintFilter.filter(spans, mode, buffer::lineText)));
+                buffer.setInlayHintNavigator(ops::openAndGoto); // Ctrl/Cmd-click on a hint: where its part points
             }
         });
     }
@@ -2858,7 +2859,8 @@ final class LspCoordinator {
                 .thenComparingInt(LspManager.InlayHintSpan::col));
         List<EditorBuffer.InlayHint> out = new ArrayList<>(sorted.size());
         for (var s : sorted) {
-            out.add(new EditorBuffer.InlayHint(s.line(), s.col(), s.paddedLabel()));
+            out.add(new EditorBuffer.InlayHint(
+                    s.line(), s.col(), s.paddedLabel(), s.tooltip(), s.target(), s.targetLine(), s.targetCol()));
         }
         return out;
     }

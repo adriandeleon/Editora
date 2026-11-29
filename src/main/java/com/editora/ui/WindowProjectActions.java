@@ -245,6 +245,7 @@ final class WindowProjectActions {
     }
 
     void onProjectFileRenamed(Path old, Path target, boolean oldLspAlreadyClosed) {
+        mc.lspManager.didRenameFile(old, target); // the servers that keep their project by it (rust-analyzer, ts)
         if (mc.windowManager != null) {
             mc.windowManager.fileRenamedAcrossWindows(mc, old, target, oldLspAlreadyClosed);
         } else {
@@ -342,6 +343,7 @@ final class WindowProjectActions {
 
     /** The Project tree deleted {@code path} after its preflight asked every window's unsaved owners. */
     void onProjectTreeFileDeleted(Path path) {
+        mc.lspManager.didDeleteFile(path);
         onProjectFileDeleted(path, buffer -> mc.projectDeletes != null && mc.projectDeletes.covers(buffer));
     }
 

@@ -170,7 +170,10 @@ popup.
 drawn in grey italics inline, at the position they describe. They are **off by
 default**; turn them on in the **Language server features** card of Settings →
 Code Completion or with `Toggle Inlay Hints`. A hint keeps the space the server
-asks for, so a lambda's type reads `String s ->`. By default a parameter-name hint
+asks for, so a lambda's type reads `String s ->`. Hovering a hint shows what the
+server says of it (rust-analyzer and the TypeScript server explain a type
+there), and Ctrl-click (Cmd-click on macOS) on a hint whose type the server
+locates goes to that type's definition. By default a parameter-name hint
 appears only where the argument is a literal; **LSP: Set Inlay Hint Filter**
 (`lsp.setInlayHintMode`) switches between that and hints on all arguments. Type hints are never filtered; in Java
 they show the inferred type of a `var` and of a lambda's parameters. Arguments
