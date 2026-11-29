@@ -7,6 +7,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
@@ -68,23 +69,39 @@ final class PatchReviewPane implements TabContent {
     private final StackPane content = new StackPane();
     private final ListView<Entry> files = new ListView<>();
     private final Label position = new Label();
+    private final Hyperlink generatedToggle = new Hyperlink();
+    private boolean generatedHidden;
+    private int generatedCount;
     private @Nullable HBox applyBar;
 
     PatchReviewPane(String title, List<Entry> entries) {
         this.title = title;
-        // Source first, then tests, configuration, docs, and generated files last (each group as it came).
+        // Source first, then tests, configuration, docs, and generated files last; within the source and the tests,
+        // what a file uses comes before it.
         List<Integer> order = ReviewFileGroups.order(
-                entries.stream().map(e -> e.label() == null ? "" : e.label()).toList());
+                entries.stream().map(e -> e.label() == null ? "" : e.label()).toList(),
+                entries.stream().map(PatchReviewPane::textOf).toList());
         this.entries = order.stream().map(entries::get).toList();
         root.getStyleClass().add("patch-review");
-        files.getItems().setAll(this.entries);
+        int generated = (int) this.entries.stream()
+                .filter(e -> ReviewFileGroups.classify(labelOf(e)) == ReviewFileGroups.Group.GENERATED)
+                .count();
+        // Generated files (lock files, built output) are hidden behind one toggle, unless that is all there is.
+        generatedHidden = generated > 0 && generated < this.entries.size();
+        generatedToggle.getStyleClass().add("patch-generated-toggle");
+        generatedToggle.setOnAction(e -> setGeneratedShown(generatedHidden));
+        generatedToggle.setVisible(generatedHidden);
+        generatedToggle.setManaged(generatedHidden);
+        generatedCount = generated;
+        refreshGeneratedToggle();
+        files.getItems().setAll(shownEntries());
         files.getStyleClass().add("patch-file-list");
         files.setAccessibleText(title); // the list of the review's files, named for a screen reader (ACC-01)
         files.setCellFactory(v -> new FileCell());
         progress.getStyleClass().add("diff-summary");
         UiZoom.prefWidth(files, 245);
         UiZoom.minWidth(files, 170);
-        files.getSelectionModel().selectedIndexProperty().addListener((o, old, next) -> show(next.intValue()));
+        files.getSelectionModel().selectedItemProperty().addListener((o, old, next) -> show(indexOf(next)));
 
         Button previous = button(Icons.arrowUp(), tr("diff.previousFile"), () -> selectRelative(-1));
         Button next = button(Icons.arrowDown(), tr("diff.nextFile"), () -> selectRelative(1));
@@ -98,7 +115,7 @@ final class PatchReviewPane implements TabContent {
         nav.setAlignment(Pos.CENTER_LEFT);
         UiZoom.padding(nav, 4, 6, 4, 6);
         nav.getStyleClass().add("diff-toolbar");
-        VBox left = new VBox(nav, new Separator(), files);
+        VBox left = new VBox(nav, new Separator(), files, generatedToggle);
         VBox.setVgrow(files, Priority.ALWAYS);
         left.getStyleClass().add("patch-review-sidebar");
         reviewSplit.getItems().addAll(left, content);
@@ -133,12 +150,14 @@ final class PatchReviewPane implements TabContent {
         viewed.set(index, now);
         files.refresh();
         refreshProgress();
-        if (now && index == files.getSelectionModel().getSelectedIndex()) {
-            for (int step = 1; step < entries.size(); step++) {
-                int i = (index + step) % entries.size();
-                if (!viewed.viewed(i)) {
-                    files.getSelectionModel().select(i);
-                    files.scrollTo(i);
+        if (now && index == selectedIndex()) {
+            List<Entry> shown = files.getItems();
+            int at = shown.indexOf(entries.get(index));
+            for (int step = 1; step < shown.size(); step++) {
+                Entry e = shown.get((at + step) % shown.size());
+                if (!viewed.viewed(indexOf(e))) {
+                    files.getSelectionModel().select(e);
+                    files.scrollTo(e);
                     return;
                 }
             }
@@ -147,7 +166,7 @@ final class PatchReviewPane implements TabContent {
 
     /** Toggles the viewed mark of the file shown (the {@code diff.toggleViewed} command). */
     void toggleViewedOfShown() {
-        int i = files.getSelectionModel().getSelectedIndex();
+        int i = selectedIndex();
         markViewed(i, !viewed.viewed(i));
     }
 
@@ -213,18 +232,79 @@ final class PatchReviewPane implements TabContent {
 
     @Nullable
     DiffViewerPane activePane() {
-        int selected = files.getSelectionModel().getSelectedIndex();
+        int selected = selectedIndex();
         return selected >= 0 && selected < entries.size()
                 ? entries.get(selected).pane()
                 : null;
     }
 
+    /** Whether the generated files are listed (they are hidden behind a toggle at first). */
+    boolean generatedShown() {
+        return !generatedHidden;
+    }
+
+    /** Lists the generated files or hides them again; the file shown stays shown when it can. */
+    void setGeneratedShown(boolean shown) {
+        if (generatedCount == 0 || generatedCount == entries.size() || shown == !generatedHidden) {
+            return;
+        }
+        Entry selected = files.getSelectionModel().getSelectedItem();
+        generatedHidden = !shown;
+        files.getItems().setAll(shownEntries());
+        refreshGeneratedToggle();
+        if (selected != null && files.getItems().contains(selected)) {
+            files.getSelectionModel().select(selected);
+        } else if (!files.getItems().isEmpty()) {
+            files.getSelectionModel().select(0);
+        }
+    }
+
+    private void refreshGeneratedToggle() {
+        generatedToggle.setText(
+                generatedHidden ? tr("review.generated.show", generatedCount) : tr("review.generated.hide"));
+    }
+
+    private List<Entry> shownEntries() {
+        return generatedHidden
+                ? entries.stream()
+                        .filter(e -> ReviewFileGroups.classify(labelOf(e)) != ReviewFileGroups.Group.GENERATED)
+                        .toList()
+                : entries;
+    }
+
+    /** The index in {@link #entries()} of the file shown, or -1. */
+    private int selectedIndex() {
+        return indexOf(files.getSelectionModel().getSelectedItem());
+    }
+
+    private int indexOf(@Nullable Entry e) {
+        if (e == null) {
+            return -1;
+        }
+        for (int i = 0; i < entries.size(); i++) {
+            if (entries.get(i) == e) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String labelOf(Entry e) {
+        return e.label() == null ? "" : e.label();
+    }
+
+    /** The file's text after the change (before, for a deleted file): what the dependency order reads. */
+    private static String textOf(Entry e) {
+        String right = e.pane().shownRightText();
+        return right.isEmpty() ? e.pane().shownLeftText() : right;
+    }
+
     private void selectRelative(int delta) {
-        if (entries.isEmpty()) {
+        if (files.getItems().isEmpty()) {
             return;
         }
         int current = Math.max(0, files.getSelectionModel().getSelectedIndex());
-        int next = Math.max(0, Math.min(entries.size() - 1, current + delta));
+        int next = Math.max(0, Math.min(files.getItems().size() - 1, current + delta));
         files.getSelectionModel().select(next);
         files.scrollTo(next);
     }
@@ -244,9 +324,15 @@ final class PatchReviewPane implements TabContent {
         return ReviewFileGroups.classify(e == null || e.label() == null ? "" : e.label());
     }
 
+    private ReviewFileGroups.Group shownGroupOf(int row) {
+        List<Entry> shown = files.getItems();
+        return ReviewFileGroups.classify(row >= 0 && row < shown.size() ? labelOf(shown.get(row)) : "");
+    }
+
     /** Whether the files are of more than one kind: a review of one kind has no headings. */
     private boolean groupsShown() {
-        return !entries.isEmpty() && groupOf(0) != groupOf(entries.size() - 1);
+        List<Entry> shown = files.getItems();
+        return !shown.isEmpty() && shownGroupOf(0) != shownGroupOf(shown.size() - 1);
     }
 
     private static Button button(Node icon, String tip, Runnable action) {
@@ -311,7 +397,8 @@ final class PatchReviewPane implements TabContent {
             status.getStyleClass().add("patch-file-status");
             status.setVisible(!entry.status().isBlank());
             status.setManaged(!entry.status().isBlank());
-            int index = getIndex();
+            int index = indexOf(entry);
+            int row0 = getIndex(); // its place in the list as shown (generated files may be hidden)
             CheckBox box = new CheckBox();
             box.getStyleClass().add("patch-file-viewed");
             box.setSelected(viewed.viewed(index));
@@ -327,7 +414,7 @@ final class PatchReviewPane implements TabContent {
             if (group == ReviewFileGroups.Group.GENERATED) {
                 row.getStyleClass().add("patch-file-generated");
             }
-            if (index >= 0 && (index == 0 || groupOf(index - 1) != group) && groupsShown()) {
+            if (row0 >= 0 && (row0 == 0 || shownGroupOf(row0 - 1) != group) && groupsShown()) {
                 Label heading = new Label(tr(group.key()));
                 heading.getStyleClass().add("patch-file-group");
                 setGraphic(new VBox(heading, row)); // the first file of each kind is headed by the kind
