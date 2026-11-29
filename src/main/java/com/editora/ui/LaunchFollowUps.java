@@ -69,7 +69,20 @@ final class LaunchFollowUps {
             if (!f.problem.isEmpty()) {
                 d.later(() -> d.panel().appendNotice(f.problem)); // after the start has cleared the console
             }
+            if (f.serverReady != null
+                    && d.host.settings().isDebugProgramConsole()
+                    && d.host.settings().isDebugProgramInTerminal()) {
+                // A program in a Terminal tab writes there, not to the Debug console the pattern is matched in:
+                // said, instead of never opening the address without a word.
+                d.later(() -> d.panel().appendNotice(tr("debug.serverReady.inTerminal")));
+            }
         } else if (state == DapManager.State.INACTIVE && f.started) {
+            if (session.dap.isBootRetrying()) {
+                // ElixirLS died booting and the session starts again: its serverReadyAction and postDebugTask are
+                // the start again's, not run now, before the server even started.
+                f.started = false;
+                return;
+            }
             session.followUp = null;
             ended(f, null);
         }
@@ -172,45 +185,58 @@ final class LaunchFollowUps {
             return;
         }
         String task = f.postDebugTask;
-        d.launchJson.preLaunchTask(f.launchJson, f.workspace, task, f.buffer, f.answers, argv -> {
-            if (d.beforeLaunchActive() || d.s().pendingBuild != null) {
-                d.host.setStatus(tr("status.run.busy"));
-                return;
-            }
-            BeforeLaunchStep.Console console = d.beforeLaunchConsole(false); // after the program's output
-            d.beforeLaunch()
-                    .run(
-                            d.host,
-                            new BeforeLaunchStep.Command(task, argv, "status.run.postDebugTask"),
-                            f.workspace,
-                            Map.of(),
-                            new BeforeLaunchStep.Console() {
-                                @Override
-                                public void started(String commandLine) {
-                                    console.started(commandLine);
-                                }
+        // A restart's launch follows whatever became of the task (missing, refused, busy, failed): as VS Code,
+        // which relaunches anyway; before, only a task that ran and exited 0 let Restart start again.
+        Runnable after = then == null ? () -> {} : then;
+        d.launchJson.preLaunchTask(
+                f.launchJson,
+                f.workspace,
+                task,
+                f.buffer,
+                f.answers,
+                command -> {
+                    if (d.beforeLaunchActive() || d.s().pendingBuild != null) {
+                        d.host.setStatus(tr("status.run.busy"));
+                        after.run();
+                        return;
+                    }
+                    BeforeLaunchStep.Console console = d.beforeLaunchConsole(false); // after the program's output
+                    d.beforeLaunch()
+                            .run(
+                                    d.host,
+                                    new BeforeLaunchStep.Command(task, command.argv(), "status.run.postDebugTask"),
+                                    command.cwdIn(f.workspace),
+                                    command.env(),
+                                    new BeforeLaunchStep.Console() {
+                                        @Override
+                                        public void started(String commandLine) {
+                                            console.started(commandLine);
+                                        }
 
-                                @Override
-                                public void output(String line, boolean stderr) {
-                                    console.output(line, stderr);
-                                }
+                                        @Override
+                                        public void output(String line, boolean stderr) {
+                                            console.output(line, stderr);
+                                        }
 
-                                @Override
-                                public void ended(int code, @Nullable String launchError) {
-                                    console.ended(code, launchError);
-                                    if (then == null) { // no launch follows: the next one starts afresh
-                                        d.s().consoleStarted = false;
-                                        d.s().announceStart = false;
-                                    }
-                                }
-                            },
-                            () -> d.later(() -> {
-                                if (then != null) {
-                                    then.run();
-                                } else {
-                                    d.host.setStatus(tr("status.run.postDebugTaskDone", task));
-                                }
-                            }));
-        });
+                                        @Override
+                                        public void ended(int code, @Nullable String launchError) {
+                                            console.ended(code, launchError);
+                                            if (then == null) { // no launch follows: the next one starts afresh
+                                                d.s().consoleStarted = false;
+                                                d.s().announceStart = false;
+                                            } else if (code != 0 || launchError != null) {
+                                                d.later(after); // failed: the restart's launch still follows
+                                            }
+                                        }
+                                    },
+                                    () -> d.later(() -> {
+                                        if (then != null) {
+                                            then.run();
+                                        } else {
+                                            d.host.setStatus(tr("status.run.postDebugTaskDone", task));
+                                        }
+                                    }));
+                },
+                after);
     }
 }

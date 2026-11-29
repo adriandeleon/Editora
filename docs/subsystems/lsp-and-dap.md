@@ -1493,7 +1493,13 @@ does:
 `${command:…}` and `${config:…}` are VS Code's own commands and settings, so they're refused with a message.
 
 A `preLaunchTask` runs as a before-launch step when its `tasks.json` task is a plain `shell` (`sh -c` / `cmd /c`) or
-`process` command (`LaunchJson.taskArgv`). Any other task type, or one with `dependsOn`, is said rather than guessed.
+`process` command (`LaunchJson.taskCommand`: the command line, `options.cwd` and `options.env`). Any other task type,
+one with `dependsOn`, or a background one (`isBackground`, which never exits) is said rather than guessed. The task's
+own `${input:…}`s are asked before it runs (`DebugPlanning.preLaunchTask`); every way it does not run reaches the
+caller's `notRun`, so a Restart's launch follows a postDebugTask whatever became of it. `LaunchJson.forPlatform`
+merges objects (VS Code's mixin) and `LaunchJson.withEnvFile` puts the `envFile`'s variables in `env` (off the FX
+thread, just before `startRoute`) for every adapter. A launch.json attach for debugpy or js-debug lays the
+configuration over Editora's request (`LaunchConfig.pythonAttach`/`nodeAttach` with `configured`).
 
 A configuration's `serverReadyAction` and `postDebugTask` ride on its session as a `ui/LaunchFollowUp`, set just before
 `startRoute` and counted from the session's next STARTING (so an end still to be reported for the launch it replaced
@@ -1503,7 +1509,9 @@ launch. `DebugCoordinator.serverOutput` feeds it the session's output (not Edito
 `openExternally` goes to `openExternalUrl`, `debugWithChrome`/`debugWithEdge` and `startDebugging` run
 `resolveAndRun` in a session beside it (`sessionForLaunch`), remembered with its generation for `killOnServerStop`. At
 the session's INACTIVE `launchEnded` stops that session and runs the `postDebugTask` as a before-launch step; Restart
-takes the follow-up before its stop and runs the task, then the launch again.
+takes the follow-up before its stop and runs the task, then the launch again. An ElixirLS start again after its boot race
+(`DapManager.isBootRetrying`) keeps the follow-up for the new start. A follow-up with a `serverReadyAction` says so
+when Settings → Debug runs the program in a Terminal tab, whose output the matcher never sees.
 
 [`dap/LaunchRoute`](../../src/main/java/com/editora/dap/LaunchRoute.java) sends each `type` to its debugger. Only
 the fields VS Code reads itself are left out (`name`, its tasks, `console`, `presentation` …):
@@ -2498,7 +2506,10 @@ session (`sessionForLaunch`). launch.json: a `gdb` attach keeps its `target`, an
 holds the program before its first instruction, which GDB reports as a stop with reason `attach` and CodeLLDB as a
 `SIGTRAP` exception (sometimes twice) in the loader; `SessionEvents.passesRemoteEntry` resumes stops of a remote attach
 (`RemoteNativeAttach.isRemote`, set in `startExternal`) until one is at a breakpoint or in code with a source, so the
-program runs on to its breakpoints as a launched one does. Stop ends the program, and gdbserver with it.
+program runs on to its breakpoints as a launched one does. Only those holds are passed (`SessionEvents.remoteEntryHold`):
+reason `attach`, `entry`, `exception` or `signal`, a known stack without a source on top, at most three times
+(`REMOTE_ENTRY_PASSES`); a Pause, a stop whose stack failed, and any later stop are shown, so Pause works on a program
+without debug information and a crash is shown instead of looping stop → resume. Stop ends the program, and gdbserver with it.
 Source maps (round 6 item 8): the command's third prompt (the folder the program was built in over there) and
 launch.json's `sourceFileMap` (`cppdbg`, and kept on a `gdb` configuration) become one map,
 `RemoteNativeAttach.sourceFileMap` (a string or `{editorPath}` per compiled path). CodeLLDB gets it as its own `sourceMap`;

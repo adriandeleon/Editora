@@ -279,15 +279,15 @@ final class LaunchJsonSessions {
             }
             d.inSession(
                     first,
-                    () -> preLaunchTask(launch.path(), launch.workspace(), group.preLaunchTask(), b, answers, argv -> {
+                    () -> preLaunchTask(launch.path(), launch.workspace(), group.preLaunchTask(), b, answers, task -> {
                         d.nameSession(group.name());
                         d.beforeLaunch()
                                 .run(
                                         d.host,
                                         new BeforeLaunchStep.Command(
-                                                group.preLaunchTask(), argv, "status.run.preLaunchTask"),
-                                        launch.workspace(),
-                                        Map.of(),
+                                                group.preLaunchTask(), task.argv(), "status.run.preLaunchTask"),
+                                        task.cwdIn(launch.workspace()),
+                                        task.env(),
                                         d.beforeLaunchConsole(),
                                         () -> d.later(startAll)); // once the step has ended: its service is free again
                     }));
@@ -481,16 +481,35 @@ final class LaunchJsonSessions {
                 return;
             }
             d.s().followUp = d.followUps.followUp(launchJson, workspace, parsed, name, body, answers, b);
-            startRoute(workspace, name, body, b);
-            if (launch) {
-                d.s().relaunch = again;
+            if (!(body.get("envFile") instanceof String envFile) || envFile.isBlank()) {
+                startRoute(workspace, name, body, b);
+                if (launch) {
+                    d.s().relaunch = again;
+                }
+                return;
             }
+            // The envFile is read now, after the preLaunchTask that may write it, and off the FX thread.
+            DebugPlanning.offFx(
+                    "launch-env-file",
+                    () -> LaunchJson.withEnvFile(body, workspace, System::getenv),
+                    answer -> d.inSession(session, () -> {
+                        if (answer.failure() != null) {
+                            d.host.setStatus(tr(
+                                    "status.debug.launchVariable",
+                                    answer.failure().getMessage()));
+                        } else if (answer.value() != null) {
+                            startRoute(workspace, name, answer.value(), b);
+                            if (launch) {
+                                d.s().relaunch = again;
+                            }
+                        }
+                    }));
         };
         if (!(body.get("preLaunchTask") instanceof String task) || task.isBlank()) {
             start[0].run();
             return;
         }
-        preLaunchTask(launchJson, workspace, task, b, answers, argv -> {
+        preLaunchTask(launchJson, workspace, task, b, answers, command -> {
             if (d.beforeLaunchActive() || d.s().pendingBuild != null) {
                 d.host.setStatus(tr("status.run.busy"));
                 return;
@@ -498,29 +517,45 @@ final class LaunchJsonSessions {
             d.beforeLaunch()
                     .run(
                             d.host,
-                            new BeforeLaunchStep.Command(task, argv, "status.run.preLaunchTask"),
-                            workspace,
-                            Map.of(),
+                            new BeforeLaunchStep.Command(task, command.argv(), "status.run.preLaunchTask"),
+                            command.cwdIn(workspace),
+                            command.env(),
                             d.beforeLaunchConsole(),
                             () -> d.later(start[0]));
         });
     }
 
-    /** The command line of {@code tasks.json}'s task {@code label}, to {@code then} ({@link DebugPlanning}). */
+    /**
+     * What runs {@code tasks.json}'s task {@code label} (its command line, folder and variables), to {@code then}
+     * ({@link DebugPlanning}); the task's own inputs are asked first.
+     */
     void preLaunchTask(
             Path launchJson,
             Path workspace,
             String label,
             @Nullable EditorBuffer b,
             Map<String, String> answers,
-            Consumer<List<String>> then) {
+            Consumer<LaunchJson.TaskCommand> then) {
+        preLaunchTask(launchJson, workspace, label, b, answers, then, () -> {});
+    }
+
+    /** As above; {@code notRun} when the task will not run (missing, unsupported, cancelled, refused). */
+    void preLaunchTask(
+            Path launchJson,
+            Path workspace,
+            String label,
+            @Nullable EditorBuffer b,
+            Map<String, String> answers,
+            Consumer<LaunchJson.TaskCommand> then,
+            Runnable notRun) {
         DebugPlanning.preLaunchTask(
                 d.host,
                 launchJson,
                 label,
-                () -> launchContext(workspace, b, answers),
+                all -> launchContext(workspace, b, all),
                 answers,
-                d.asThisSession(argv -> {
+                (inputs, ids, known, done) -> askInputs(inputs, ids, 0, known, done),
+                d.asThisSession(command -> {
                     // A tasks.json command is the folder's own code: it runs only in a folder the user trusts, as a
                     // build does.
                     if (d.ops.trustBuild(workspace, List.of(tr("dialog.trust.item.preLaunchTask", label)))) {
@@ -528,12 +563,15 @@ final class LaunchJsonSessions {
                         DebugSession session = d.s();
                         run[0] = () -> { // the task builds what is on disk: edits are saved first
                             if (d.savedOrThen(d.buffersUnder(workspace, null), () -> d.inSession(session, run[0]))) {
-                                then.accept(argv);
+                                then.accept(command);
                             }
                         };
                         run[0].run();
+                    } else {
+                        notRun.run();
                     }
-                }));
+                }),
+                notRun);
     }
 
     /** Starts a resolved configuration on the debugger its type names. */
@@ -556,8 +594,12 @@ final class LaunchJsonSessions {
                     d.ops.openToolWindow();
                     d.nameSession(name);
                     d.s().relaunch = null;
-                    d.withClosedBreakpoints(
-                            () -> d.dap().startPythonAttach(anchor, where[0], Integer.parseInt(where[1])));
+                    d.withClosedBreakpoints(() -> d.dap()
+                            .startPythonAttach(
+                                    anchor,
+                                    where[0],
+                                    Integer.parseInt(where[1]),
+                                    route.request())); // its pathMappings, justMyCode, …
                 } else {
                     d.ops.openToolWindow();
                     d.nameSession(name);
@@ -581,7 +623,8 @@ final class LaunchJsonSessions {
                                     name,
                                     workspace,
                                     List.of(JsLaunch.NODE_INTERNALS),
-                                    true));
+                                    true,
+                                    route.request())); // its localRoot/remoteRoot, outFiles, skipFiles, …
                 } else {
                     d.ops.openToolWindow();
                     d.nameSession(name);

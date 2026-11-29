@@ -380,7 +380,13 @@ extension's `dart`, is refused with a message; Dart and Flutter start from
 [Start / Continue](/docs/dart#debugging) instead.
 
 The file is read as VS Code reads it: comments and trailing commas are allowed,
-and a configuration's `linux`, `osx` and `windows` parts apply on that system.
+and a configuration's `linux`, `osx` and `windows` parts apply on that system,
+merged into the rest (an `env` in both has the variables of both). An
+`envFile` (`.env` syntax) is read when the session starts, after the
+`preLaunchTask`, and its variables are added to `env`, which wins where both
+name one, whichever debugger runs the configuration. An `attach`
+configuration for Python or Node.js is sent as written, so its
+`pathMappings`, `localRoot`/`remoteRoot`, `justMyCode` or `skipFiles` apply.
 
 - **Variables:** `${workspaceFolder}`, `${file}` and the rest of the `${file…}`
   family, `${relativeFile}`, `${lineNumber}`, `${selectedText}`, `${env:NAME}`,
@@ -393,13 +399,16 @@ and a configuration's `linux`, `osx` and `windows` parts apply on that system.
   folder's edited files. The command is the folder's own code, so in a folder
   you have not trusted it first asks you to
   [trust the folder](/docs/workspace#trusted-folders), naming the command;
-  declining runs nothing. **Restart** runs the task again. Any other kind of
-  task, or one with `dependsOn`, isn't run: the status bar says to run it
-  yourself first.
+  declining runs nothing. **Restart** runs the task again. It runs in the
+  folder its `options.cwd` names, with its `options.env`, and an `${input:…}`
+  it uses is asked for too. Any other kind of task, or one with `dependsOn`,
+  isn't run: the status bar says to run it yourself first. Neither is a
+  background task (`isBackground`, a watcher or a server), which never ends:
+  start it yourself, then start the session.
 - **`postDebugTask`:** a task of `tasks.json`, of the same kinds, that runs
   when the session ends, in the Debug console after the program's output.
   **Restart** runs it before the `preLaunchTask` and the new launch, as VS Code
-  does.
+  does, and launches again even when the task fails.
 - **`serverReadyAction`:** Editora watches the program's output for the
   server's address, and the first time it sees it, opens the address or
   debugs it:

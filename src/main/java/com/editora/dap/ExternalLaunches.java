@@ -245,6 +245,7 @@ final class ExternalLaunches {
         GoLaunch.holdDebugBinary(dap.goDebugBinary);
         dap.postMortem = CoreDumps.isCore(launch);
         dap.remoteEntryPending = RemoteNativeAttach.isRemote(launch);
+        dap.remoteEntryPasses = SessionEvents.REMOTE_ENTRY_PASSES;
         dap.setState(DapManager.State.STARTING);
         if (dap.bootRetried) { // after STARTING, which clears the console: the line is the new session's first
             dap.sessionEvents.onOutput(epoch, tr("debug.console.bootRetry") + "\n", DapManager.COMMAND_CATEGORY);
@@ -300,7 +301,10 @@ final class ExternalLaunches {
                             .isAbsolute(),
                     Os.isWindows())));
             argv.addAll(PowerShellLaunch.serviceArgs(
-                    Path.of(executable), Path.of(System.getProperty("java.io.tmpdir")), true, epoch));
+                    Path.of(executable),
+                    Path.of(System.getProperty("java.io.tmpdir")),
+                    true,
+                    ProcessHandle.current().pid() + "-" + epoch));
         }
         if (language == DebugLanguages.GDB) {
             argv.addAll(1, EvaluationLimits.gdbArguments(dap.shared.evaluationTimeLimit)); // before -i dap

@@ -56,6 +56,11 @@ class LaunchJsonWindowFxTest {
                 { "name": "Cargo task", "type": "fake-dap", "request": "launch", "preLaunchTask": "cargo-build" },
                 { "name": "Bad variable", "type": "fake-dap", "request": "launch", "program": "${command:pickProcess}" },
                 { "name": "Java", "type": "java", "request": "launch" },
+                { "name": "Task input", "type": "fake-dap", "request": "launch", "preLaunchTask": "where" },
+                { "name": "Env file", "type": "fake-dap", "request": "launch",
+                  "envFile": "${workspaceFolder}/.env", "env": { "MODE": "env" } },
+                { "name": "Watcher", "type": "fake-dap", "request": "launch", "preLaunchTask": "watch" },
+                { "name": "Post fails", "type": "fake-dap", "request": "launch", "postDebugTask": "fail" },
               ],
               "inputs": [ { "id": "level", "type": "pickString", "options": ["low", "high"] } ],
             }
@@ -64,8 +69,13 @@ class LaunchJsonWindowFxTest {
     private static final String TASKS = """
             { "tasks": [
               { "label": "prep", "type": "shell", "command": "echo prepared > prepared.txt" },
-              { "label": "cargo-build", "type": "cargo", "command": "build" }
-            ] }
+              { "label": "cargo-build", "type": "cargo", "command": "build" },
+              { "label": "where", "type": "shell", "command": "echo ${input:place} > where.txt",
+                "options": { "cwd": "sub" } },
+              { "label": "watch", "type": "shell", "command": "echo watching", "isBackground": true },
+              { "label": "fail", "type": "shell", "command": "exit 3" }
+            ],
+              "inputs": [ { "id": "place", "type": "pickString", "options": ["here", "there"] } ] }
             """;
 
     private FxWindowFixture fx;
@@ -91,6 +101,8 @@ class LaunchJsonWindowFxTest {
         Files.createDirectories(root.resolve(".vscode"));
         launchJson = Files.writeString(root.resolve(".vscode/launch.json"), LAUNCH);
         Files.writeString(root.resolve(".vscode/tasks.json"), TASKS);
+        Files.createDirectories(root.resolve("sub"));
+        Files.writeString(root.resolve(".env"), "DB=local\nMODE=file\n");
         Files.writeString(root.resolve("main.bat"), "@echo hi\n"); // a language with no debugger of its own
         String jvm = ProcessHandle.current().info().command().orElse("java");
         String relay = "#!/bin/sh\nexec '" + jvm + "' -cp '" + System.getProperty("java.class.path")
@@ -227,6 +239,52 @@ class LaunchJsonWindowFxTest {
         FakeDebugAdapter.Session lldb = next("launch");
         assertEquals("lldb", lldb.launchArgs.get("type"));
         assertEquals(root.resolve("app").toString(), lldb.launchArgs.get("program"));
+    }
+
+    /** A task's own input is asked, and it runs in its options' folder: before, it cancelled the launch silently. */
+    @Test
+    void aPreLaunchTasksOwnInputIsAskedAndItRunsInItsFolder() throws Exception {
+        run("debug.startConfiguration");
+        choose("Task input");
+        choose("there");
+        next("launch");
+        Path out = root.resolve("sub/where.txt");
+        await("the task wrote in sub/", () -> Files.isRegularFile(out));
+        assertEquals("there", Files.readString(out).strip());
+    }
+
+    /** An envFile's variables reach the adapter in env, env winning, whichever adapter it is. */
+    @Test
+    void anEnvFilesVariablesAreSentInEnv() throws Exception {
+        run("debug.startConfiguration");
+        choose("Env file");
+        FakeDebugAdapter.Session session = next("launch");
+        Object env = session.launchArgs.get("env");
+        assertTrue(env instanceof java.util.Map<?, ?>, String.valueOf(env));
+        java.util.Map<?, ?> vars = (java.util.Map<?, ?>) env;
+        assertEquals("local", vars.get("DB"));
+        assertEquals("env", vars.get("MODE"), "env wins over the file");
+        assertTrue(!session.launchArgs.containsKey("envFile"), "read by Editora");
+    }
+
+    /** A background preLaunchTask never ends: said, instead of waiting for it forever. */
+    @Test
+    void aBackgroundPreLaunchTaskIsSaid() throws Exception {
+        run("debug.startConfiguration");
+        choose("Watcher");
+        await("said", () -> status().equals(tr("status.debug.taskBackground", "watch")));
+        assertTrue(!call(manager::isActive), "nothing started");
+    }
+
+    /** Restart launches again although the postDebugTask failed (it used to only stop). */
+    @Test
+    void restartLaunchesAgainWhenThePostDebugTaskFails() throws Exception {
+        run("debug.startConfiguration");
+        choose("Post fails");
+        next("launch");
+        run("debug.restart");
+        FakeDebugAdapter.Session again = next("launch");
+        assertEquals("fake-dap", again.launchArgs.get("type"));
     }
 
     @Test
