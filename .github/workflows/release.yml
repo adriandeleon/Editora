@@ -502,6 +502,15 @@ jobs:
           if [ -n "$jar" ]; then
             cp "$jar" "staging/$(basename "$jar" .jar)-${{ matrix.target }}.jar"
           fi
+          # The plugin API jar (pom.xml, execution plugin-api) is the same on every platform: published once, from
+          # linux-x64, for plugin authors to compile against (docs/plugins.md).
+          if [ "${{ matrix.target }}" = "linux-x64" ]; then
+            api="$(ls target/*-plugin-api.jar 2>/dev/null | head -1 || true)"
+            if [ -z "$api" ]; then
+              echo "::error::the plugin API jar was not built"; exit 1
+            fi
+            cp "$api" "staging/Editora-${VERSION}-plugin-api.jar"
+          fi
 
       - name: Upload installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

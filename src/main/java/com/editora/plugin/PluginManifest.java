@@ -23,6 +23,9 @@ public class PluginManifest {
     public String version = "";
     /** Fully-qualified class implementing {@link Plugin}; blank = declarative-only plugin. */
     public String main = "";
+
+    /** The plugin API level the plugin was built for ({@link PluginApi}); 1 when the manifest names none. */
+    public int apiVersion = 1;
     /** Chord → command id (a plugin command id, or a built-in). Applied via the shared keymap. */
     public Map<String, String> keymap = new LinkedHashMap<>();
     /**

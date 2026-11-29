@@ -477,7 +477,10 @@ public enum ConfigSchema {
                     // v191→192: + updateCheckAsked (off: a fresh install's Welcome page asks before anything goes to
                     // GitHub). An existing install has checked all along, so a file without the key gets it on. Safe
                     // to repeat: a stored value is kept.
-                    Map.entry(191, (Migration) ConfigMigrations::updateCheckAskedForExistingInstalls)),
+                    Map.entry(191, (Migration) ConfigMigrations::updateCheckAskedForExistingInstalls),
+                    // v192→193: + agentEditoraTools (on) — the AI Agent panel's agent gets Editora's MCP tools while
+                    // the MCP server is on. Additive: absent is the default.
+                    Map.entry(192, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without

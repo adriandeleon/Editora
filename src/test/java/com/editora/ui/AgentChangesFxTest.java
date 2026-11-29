@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 
+import static com.editora.i18n.Messages.tr;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -90,6 +91,48 @@ class AgentChangesFxTest {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private PatchReviewPane awaitReviewTab(String titlePart) throws Exception {
+        Await.until(
+                () -> {
+                    try {
+                        return FxTestSupport.callOnFx(
+                                () -> fx.controller.editorArea.selectedTab().getUserData() instanceof PatchReviewPane r
+                                        && r.title().contains(titlePart));
+                    } catch (Exception e) {
+                        return false;
+                    }
+                },
+                "the review tab opened");
+        return FxTestSupport.callOnFx(
+                () -> (PatchReviewPane) fx.controller.editorArea.selectedTab().getUserData());
+    }
+
+    @Test
+    void sinceLastReviewShowsOnlyWhatChangedAfterYouLooked() throws Exception {
+        EditorBuffer b = open("Since.java");
+        EditorBuffer other = open("Untouched.java");
+        String path = b.getPath().toString();
+        assertNull(fx.controller.editBuffer(path, "int a = 1;", "int a = 10;", false));
+        assertNull(fx.controller.editBuffer(other.getPath().toString(), "int a = 1;", "int a = 7;", false));
+        FxTestSupport.runOnFx(() -> fx.controller.diffCoordinator.openAgentChanges(turnWith(b.getPath())));
+        awaitReviewTab("changes");
+
+        assertNull(fx.controller.editBuffer(path, "int b = 2;", "int b = 20;", false)); // after you looked
+        FxTestSupport.runOnFx(() -> fx.controller.registry.run("agent.reviewSinceLastReview"));
+        PatchReviewPane since = awaitReviewTab("since your last review");
+        List<String> files =
+                since.entries().stream().map(PatchReviewPane.Entry::label).toList();
+        assertTrue(files.contains(path), files.toString());
+        assertTrue(!files.contains(other.getPath().toString()), "nothing new in it since you looked: " + files);
+        DiffViewerPane pane = since.entries().stream()
+                .filter(e -> e.label().equals(path))
+                .findFirst()
+                .orElseThrow()
+                .pane();
+        assertEquals("int a = 10;\nint b = 2;\n", FxTestSupport.callOnFx(pane::shownLeftText), "as you saw it");
+        assertEquals("int a = 10;\nint b = 20;\n", FxTestSupport.callOnFx(pane::shownRightText));
     }
 
     @Test
@@ -174,6 +217,21 @@ class AgentChangesFxTest {
         FxTestSupport.runOnFx(() -> fx.controller.registry.run("agent.reviewChanges"));
         assertTrue(FxTestSupport.callOnFx(fx.controller.overlayHost::isShowing), "a picker asks which turn");
         FxTestSupport.runOnFx(fx.controller.overlayHost::hide);
+    }
+
+    @Test
+    void aTerminalClaudeCodesHooksMakeATurnOfTheFilesAsTheyWere() throws Exception {
+        Path file = Files.writeString(work.toRealPath().resolve("Terminal.java"), "before\n");
+        Path created = work.toRealPath().resolve("Created.java");
+        fx.controller.agentHookEvent("pre", "session-1", file.toString());
+        fx.controller.agentHookEvent("pre", "session-1", created.toString());
+        Files.writeString(file, "after\n"); // Claude Code writes it, outside Editora
+        fx.controller.agentHookEvent("stop", "session-1", null);
+        AgentChangeSets.Turn turn = turnWith(file);
+        assertEquals("before\n", turn.before().get(file));
+        assertTrue(turn.before().containsKey(created));
+        assertNull(turn.before().get(created), "created by the turn");
+        assertEquals(tr("agent.changes.terminalAgent"), turn.agent());
     }
 
     @Test

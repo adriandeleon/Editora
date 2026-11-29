@@ -29,6 +29,48 @@ public final class McpConnectCommand {
         return stdio(launcher, configDirArg(configDir, home.resolve(".editora")), windows);
     }
 
+    /**
+     * The command that runs {@code editora mcp} for this very Editora, as a program an agent starts (the AI Agent
+     * panel's agent): this process's launcher, or for a run from {@code java} (a development build) that same
+     * {@code java} with this run's module or class path, so the relay is this Editora's and not another installed
+     * one's. Then {@code mcp}, and {@code --config-dir} when it is not the default.
+     */
+    public static List<String> relayCommand(Path configDir) {
+        boolean windows = Os.isWindows();
+        Optional<String> self = ProcessHandle.current().info().command();
+        List<String> words = new ArrayList<>();
+        String modulePath = System.getProperty("jdk.module.path");
+        String classPath = System.getProperty("java.class.path");
+        if (self.isPresent() && isJava(self.get(), windows) && System.getenv("APPIMAGE") == null) {
+            words.add(self.get());
+            if (modulePath != null && !modulePath.isBlank()) {
+                words.addAll(List.of("--module-path", modulePath, "--module", "com.editora/com.editora.Launcher"));
+            } else {
+                words.addAll(List.of("-cp", classPath == null ? "" : classPath, "com.editora.Launcher"));
+            }
+        } else {
+            words.addAll(launcher(self, System.getenv("APPIMAGE"), windows, Files::isRegularFile));
+        }
+        words.add(McpStdio.COMMAND);
+        Path dir = configDirArg(
+                configDir, Path.of(System.getProperty("user.home", ".")).resolve(".editora"));
+        if (dir != null) {
+            words.add("--config-dir");
+            words.add(dir.toString());
+        }
+        return words;
+    }
+
+    /** Whether {@code command} is a {@code java} or {@code javaw} program. Pure. */
+    static boolean isJava(String command, boolean windows) {
+        int slash = Math.max(command.lastIndexOf('/'), windows ? command.lastIndexOf('\\') : -1);
+        String name = command.substring(slash + 1).toLowerCase(Locale.ROOT);
+        if (name.endsWith(".exe")) {
+            name = name.substring(0, name.length() - 4);
+        }
+        return name.equals("java") || name.equals("javaw");
+    }
+
     /** {@code claude mcp add} for the direct HTTP endpoint and its bearer token. */
     public static String http(String url, String token) {
         return "claude mcp add --transport http editora " + url + " --header \"Authorization: Bearer " + token + "\"";

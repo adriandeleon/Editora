@@ -50,6 +50,7 @@ change, with a *Restart now* next to it.
   "name": "Example Plugin",
   "version": "1.0.0",
   "main": "com.example.editora.HelloPlugin",
+  "apiVersion": 1,
   "keymap": {
     "C-M-S-e": "insertStamp"
   },
@@ -68,6 +69,7 @@ change, with a *Restart now* next to it.
 | `id` | The plugin id: its folder's name (it may be omitted). Command ids are namespaced `plugin.<id>.<cmd>`. |
 | `name` / `version` | Shown on the Settings → Plugins page. |
 | `main` | Fully-qualified class implementing `com.editora.plugin.Plugin`. Omit for a **declarative-only** plugin. |
+| `apiVersion` | The plugin API level it was built for (`PluginApi.VERSION`; 1 when omitted). An Editora with an older API lists the plugin with "needs plugin API N" and loads nothing of it. |
 | `keymap` | Chord → command id. A bare id (`"insertStamp"`) is this plugin's own command (`plugin.<id>.insertStamp`); a dotted id is used as written (a built-in, e.g. `file.save`); `""` removes the chord. |
 | `keymaps` | Optional chords for one keymap only: `{"emacs": {"C-c C-x s": "insertStamp"}, "cua": {...}}`. While that keymap (`emacs`, `cua`, `vscode`, `intellij`, `sublime`) is active its entry is used **instead of** `keymap`; other keymaps get `keymap`. Chords mean different things per keymap (`C-c` copies in CUA but starts a prefix in Emacs), so one flat map rarely suits them all. |
 | `commands` | Palette commands that run an external program (`run` is an argv list; `dir` is an optional working dir relative to the plugin). What the program prints is shown in the status bar and the Message Log. |
@@ -170,6 +172,22 @@ Generate the Javadoc for the plugin API with `./mvnw -Papidocs javadoc:javadoc` 
 `target/reports/apidocs`). That run also doclint-validates the API's references/HTML, so a broken `@link`
 in the public surface fails the build.
 
+### Compiling against the API, and its versions
+
+The API is five types in `com.editora.plugin`: `Plugin`, `PluginContext`, `ActiveEditor`, `ToolWindowSide` and
+`PluginApi`. They name nothing of Editora beyond each other (`PluginApiJarTest`), so each release attaches them on
+their own as **`Editora-<version>-plugin-api.jar`**: compile against it and JavaFX's `javafx-base`,
+`javafx-graphics` and `javafx-controls` (`provided` scope in Maven: Editora supplies both at run time), not against
+Editora's whole build. `./mvnw package` builds the same jar as `target/editora-<version>-plugin-api.jar`.
+
+`PluginApi.VERSION` is the API's level, and a plugin names the one it needs as `apiVersion` in `plugin.json`. The
+level goes up by one when the API gains something; nothing in these types is removed or changed incompatibly
+without staying, deprecated, for at least one minor release first. Other exported packages (`com.editora.ui`,
+`.editor`, `.config`, `.command`) are reachable from a plugin, as the class loader below allows, but they are not
+the API: they change without notice.
+
+The jar is not on Maven Central yet; it is a release asset.
+
 ### How loading works (and why it's jlink-safe)
 
 The packaged installers are a **sealed jlink image with no module path at runtime**. Plugins are therefore
@@ -188,7 +206,7 @@ built-in encrypted files ([ADR 0017](decisions/0017-encrypted-files.md)).
 ## Building a plugin
 
 See [`examples/example-plugin/`](../examples/example-plugin/) — a complete reference plugin exercising
-every extension point, with a `build.sh` that compiles against Editora's API + JavaFX, packages the jar,
+every extension point, with a `build.sh` that compiles against the plugin API jar + JavaFX, packages the jar,
 and produces a distributable `example.zip` (+ its SHA-256). For more, real single-purpose plugins (text
 transforms, hashing, a scratchpad tool window, an external-formatter runner, a live regex tester, …) — each
 with complete source — see the catalog in the registry repo

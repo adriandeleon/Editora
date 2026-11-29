@@ -1277,6 +1277,10 @@ public class WindowManager {
      * silently stale behind an external-change prompt. Re-clicking a file you already have open is a normal
      * thing to do, so this is the common case rather than a corner one.
      *
+     * <p><b>Or when an open project window's folder holds every file</b> ({@link LaunchRouting}): the files go
+     * there, as {@code code FILE} and {@code idea FILE} do, rather than to a window without the project's build,
+     * run configurations and trust.
+     *
      * <p>The macOS Apple-Event path keeps the existing-window behaviour ({@link #openExternalFiles(List)}):
      * that platform never duplicated a process, so nothing about it regressed and there is nothing to restore.
      */
@@ -1309,6 +1313,12 @@ public class WindowManager {
         if (holding != null) {
             presentForExternalLaunch(holding.stage());
             holding.controller().openExternalFiles(files); // focuses the tab, honours a :line
+            return;
+        }
+        Holder project = newFile == null ? projectWindowWithAllOf(files) : null;
+        if (project != null) {
+            presentForExternalLaunch(project.stage());
+            project.controller().openExternalFiles(files);
             return;
         }
         String key = WindowKeys.UNTITLED_PREFIX + UUID.randomUUID().toString().substring(0, 8);
@@ -1360,6 +1370,26 @@ public class WindowManager {
             readForBuild = null;
             noSession = restoreNoSession;
         }
+    }
+
+    /** The open project window whose folder holds all of {@code files} ({@link LaunchRouting}), or null. */
+    private @Nullable Holder projectWindowWithAllOf(List<MainController.OpenTarget> files) {
+        Map<String, Path> roots = new HashMap<>();
+        for (Holder h : windows) {
+            Project p = h.controller() == null || h.key().isEmpty() ? null : findProject(h.key());
+            Path root = p == null ? null : p.rootPath(); // a remote root is a path only while connected
+            if (root != null) {
+                roots.put(h.key(), root);
+            }
+        }
+        List<Path> paths = new ArrayList<>();
+        for (MainController.OpenTarget t : files) {
+            if (t != null) {
+                paths.add(t.file());
+            }
+        }
+        String key = LaunchRouting.projectWindowFor(paths, roots);
+        return key == null ? null : findHolder(key);
     }
 
     /** The live window that already has any of {@code files} open, or {@code null} if none does. */

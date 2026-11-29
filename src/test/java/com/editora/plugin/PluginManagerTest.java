@@ -183,6 +183,41 @@ class PluginManagerTest {
         assertNull(pm.running("alpha"));
     }
 
+    // --- API level ---------------------------------------------------------------------------------------
+
+    /**
+     * A plugin built for a newer plugin API than this Editora has is listed with that reason and never loaded:
+     * running it would fail later, at the first missing method. No {@code apiVersion} is level 1 (the r/java
+     * review, 2026-11-28: the API had no version).
+     */
+    @Test
+    void aPluginForANewerApiIsListedWithTheReasonAndNeverLoads(@TempDir Path pluginsDir) throws Exception {
+        Files.writeString(
+                Files.createDirectories(pluginsDir.resolve("future")).resolve("plugin.json"),
+                "{ \"id\": \"future\", \"main\": \"f.Main\", \"apiVersion\": " + (PluginApi.VERSION + 1) + " }");
+        Files.writeString(
+                Files.createDirectories(pluginsDir.resolve("today")).resolve("plugin.json"), "{ \"id\": \"today\" }");
+        PluginManager pm = new PluginManager(pluginsDir, id -> true);
+        pm.discover();
+
+        PluginDescriptor future = pm.descriptors().stream()
+                .filter(d -> d.id().equals("future"))
+                .findFirst()
+                .orElseThrow();
+        assertFalse(future.enabled(), "nothing of it runs");
+        assertNull(future.classLoader());
+        assertEquals(
+                PluginDescriptor.LoadProblem.Kind.API_TOO_NEW, future.problem().kind());
+        assertEquals(
+                List.of(String.valueOf(PluginApi.VERSION + 1), String.valueOf(PluginApi.VERSION)),
+                future.problem().args());
+        PluginDescriptor today = pm.descriptors().stream()
+                .filter(d -> d.id().equals("today"))
+                .findFirst()
+                .orElseThrow();
+        assertNull(today.problem(), "no apiVersion is level 1, which every Editora has");
+    }
+
     // --- identity: a plugin is its folder --------------------------------------------------------------
 
     /** B1/C11/E14: a folder whose manifest claims another plugin's id is listed with an error, never loaded. */

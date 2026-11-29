@@ -176,8 +176,13 @@ public final class AcpClient {
 
     /** {@code session/new} → the new session's id plus its model/mode catalogs. */
     public CompletableFuture<AcpJson.SessionInfo> newSession(Path sessionCwd) {
+        return newSession(sessionCwd, List.of());
+    }
+
+    /** As {@link #newSession(Path)}, giving the agent {@code servers} to start (Editora's own tools). */
+    public CompletableFuture<AcpJson.SessionInfo> newSession(Path sessionCwd, List<AcpJson.McpServer> servers) {
         fsRoot = sessionCwd;
-        return request("session/new", AcpJson.newSessionParams(mapper, sessionCwd.toString()))
+        return request("session/new", AcpJson.newSessionParams(mapper, sessionCwd.toString(), servers))
                 .thenApply(this::rememberSessionConfig);
     }
 
@@ -185,8 +190,14 @@ public final class AcpClient {
      *  session id (the caller already knows it), so {@code sessionId} is spliced back into the parsed
      *  {@link AcpJson.SessionInfo}. */
     public CompletableFuture<AcpJson.SessionInfo> resumeSession(String sessionId, Path sessionCwd) {
+        return resumeSession(sessionId, sessionCwd, List.of());
+    }
+
+    /** As {@link #resumeSession(String, Path)}, giving the agent {@code servers} to start. */
+    public CompletableFuture<AcpJson.SessionInfo> resumeSession(
+            String sessionId, Path sessionCwd, List<AcpJson.McpServer> servers) {
         fsRoot = sessionCwd;
-        return request("session/resume", AcpJson.resumeSessionParams(mapper, sessionId, sessionCwd.toString()))
+        return request("session/resume", AcpJson.resumeSessionParams(mapper, sessionId, sessionCwd.toString(), servers))
                 .thenApply(result -> {
                     AcpJson.SessionInfo parsed = rememberSessionConfig(result);
                     return new AcpJson.SessionInfo(

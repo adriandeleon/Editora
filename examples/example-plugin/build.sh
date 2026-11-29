@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
-# Builds example-plugin.jar by compiling against Editora's exported API + JavaFX, then prints the install
+# Builds example-plugin.jar by compiling against Editora's plugin API jar + JavaFX, then prints the install
 # steps. The plugin is loaded by a child URLClassLoader (parent = the app loader), so a plain classpath
-# compile is exactly right — no module path needed.
+# compile is exactly right — no module path needed. Outside this repository, use the
+# Editora-<version>-plugin-api.jar attached to each release in place of the one built here.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"     # the Editora project root
 
-echo "==> Compiling Editora (provides the plugin API + JavaFX deps)"
-( cd "$ROOT" && ./mvnw -q -o compile )
+echo "==> Building Editora's plugin API jar"
+( cd "$ROOT" && ./mvnw -q -o package -DskipTests -Ddocs.render=skip -Djacoco.skip=true )
+API="$(ls "$ROOT"/target/editora-*-plugin-api.jar | head -1)"
 
-echo "==> Resolving the dependency classpath (JavaFX, etc.)"
+echo "==> Resolving JavaFX (the only other thing the API needs)"
 CP_FILE="$HERE/.classpath"
-( cd "$ROOT" && ./mvnw -q -o dependency:build-classpath -Dmdep.outputFile="$CP_FILE" >/dev/null )
-CP="$ROOT/target/classes:$(cat "$CP_FILE")"
+( cd "$ROOT" && ./mvnw -q -o dependency:build-classpath -Dmdep.includeGroupIds=org.openjfx \
+    -Dmdep.outputFile="$CP_FILE" >/dev/null )
+CP="$API:$(cat "$CP_FILE")"
 rm -f "$CP_FILE"
 
 echo "==> Compiling the plugin"
