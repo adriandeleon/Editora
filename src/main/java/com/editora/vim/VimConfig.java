@@ -87,6 +87,10 @@ public final class VimConfig {
     private static final Set<VimMappings.MapMode> V = EnumSet.of(VimMappings.MapMode.VISUAL);
     private static final Set<VimMappings.MapMode> O = EnumSet.of(VimMappings.MapMode.OPERATOR);
     private static final Set<VimMappings.MapMode> I = EnumSet.of(VimMappings.MapMode.INSERT);
+    private static final Set<VimMappings.MapMode> C = EnumSet.of(VimMappings.MapMode.COMMAND_LINE);
+    /** {@code map!}'s modes: insert and the command line. */
+    private static final Set<VimMappings.MapMode> IC =
+            EnumSet.of(VimMappings.MapMode.INSERT, VimMappings.MapMode.COMMAND_LINE);
 
     private static final List<MapCommand> MAP_COMMANDS = List.of(
             new MapCommand("map", 3, NVO, MapCommand.Kind.MAP, false),
@@ -101,18 +105,22 @@ public final class VimConfig {
             new MapCommand("onoremap", 3, O, MapCommand.Kind.MAP, true),
             new MapCommand("imap", 2, I, MapCommand.Kind.MAP, false),
             new MapCommand("inoremap", 3, I, MapCommand.Kind.MAP, true),
+            new MapCommand("cmap", 2, C, MapCommand.Kind.MAP, false),
+            new MapCommand("cnoremap", 3, C, MapCommand.Kind.MAP, true),
             new MapCommand("unmap", 3, NVO, MapCommand.Kind.UNMAP, false),
             new MapCommand("nunmap", 3, N, MapCommand.Kind.UNMAP, false),
             new MapCommand("vunmap", 2, V, MapCommand.Kind.UNMAP, false),
             new MapCommand("xunmap", 2, V, MapCommand.Kind.UNMAP, false),
             new MapCommand("ounmap", 2, O, MapCommand.Kind.UNMAP, false),
             new MapCommand("iunmap", 2, I, MapCommand.Kind.UNMAP, false),
+            new MapCommand("cunmap", 2, C, MapCommand.Kind.UNMAP, false),
             new MapCommand("mapclear", 4, NVO, MapCommand.Kind.CLEAR, false),
             new MapCommand("nmapclear", 5, N, MapCommand.Kind.CLEAR, false),
             new MapCommand("vmapclear", 5, V, MapCommand.Kind.CLEAR, false),
             new MapCommand("xmapclear", 5, V, MapCommand.Kind.CLEAR, false),
             new MapCommand("omapclear", 5, O, MapCommand.Kind.CLEAR, false),
-            new MapCommand("imapclear", 5, I, MapCommand.Kind.CLEAR, false));
+            new MapCommand("imapclear", 5, I, MapCommand.Kind.CLEAR, false),
+            new MapCommand("cmapclear", 5, C, MapCommand.Kind.CLEAR, false));
 
     /** The map command {@code name} abbreviates, or null. */
     private static @Nullable MapCommand mapCommand(String name) {
@@ -136,7 +144,8 @@ public final class VimConfig {
 
     /**
      * Runs one map command ({@code nnoremap <leader>w :w<CR>}, {@code unmap x}, {@code mapclear}, or {@code map}
-     * with nothing more, which reports how many there are). A bang ({@code map!}, {@code noremap!}) is insert mode.
+     * with nothing more, which reports how many there are). A bang ({@code map!}, {@code noremap!}) is insert mode and
+     * the command line, as in Vim.
      * Returns a problem to report, or null.
      */
     static @Nullable String runMap(
@@ -145,7 +154,7 @@ public final class VimConfig {
         if (c == null) {
             return "not a map command";
         }
-        Set<VimMappings.MapMode> modes = bang && c.modes() == NVO ? I : c.modes();
+        Set<VimMappings.MapMode> modes = bang && c.modes() == NVO ? IC : c.modes();
         VimMappings maps = engine.mappings();
         String rest = args.strip();
         // <silent>, <buffer>, <nowait>, <unique>: accepted and dropped. <expr> needs Vimscript.

@@ -888,21 +888,31 @@ class MavenProjectFlowFxTest {
     void aSecondUpdateVersionsWhileOneRunsCancelsIt(@TempDir Path dir) throws Exception {
         try (Rig rig = new Rig(dir);
                 LoopbackDownloads central = new LoopbackDownloads()) {
-            // Central never answers in time: the lookups hang on a never-served path.
+            // One lookup is held until the second call has come: an unregistered path answers 404 at once, so
+            // without the hold a fast machine finished the whole check before the second call (macOS CI did).
             central.serve(
                     CENTRAL + "org/junit/jupiter/junit-jupiter-api/maven-metadata.xml", metadata("5.10.0", "5.13.0"));
+            java.util.concurrent.CountDownLatch arrived = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+            central.serveWhenReleased(
+                    CENTRAL + "org/apache/maven/plugins/maven-compiler-plugin/maven-metadata.xml",
+                    metadata("3.11.0").getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    arrived,
+                    release);
             rig.coordinator.setHttpClientsForTest(() -> central.client().get());
             Path pom = Files.writeString(dir.resolve("pom.xml"), PINNED_POM);
             rig.ops.parent = dir;
             FxTestSupport.runOnFx(rig.coordinator::updateVersions);
             // The pom is read off the FX thread (PERF-01): the lookups start once it is.
             assertEquals(tr("status.mavenVersions.checking", 3), rig.host.awaitStatus());
+            assertTrue(arrived.await(30, TimeUnit.SECONDS), "the held lookup is in flight");
             FxTestSupport.runOnFx(rig.coordinator::updateVersions); // the first is still in flight
             assertEquals(tr("status.mavenVersions.cancelled"), rig.host.awaitStatus());
             FxTestSupport.drainFx();
             assertEquals(List.of(1, 1), List.of(rig.host.tasksStarted.get(), rig.host.tasksClosed.get()));
             assertEquals(PINNED_POM, Files.readString(pom));
             // A third call starts afresh rather than being swallowed as another cancel.
+            release.countDown();
             FxTestSupport.runOnFx(rig.coordinator::updateVersions);
             assertEquals(tr("status.mavenVersions.checking", 3), rig.host.awaitStatus());
             rig.awaitCard();
