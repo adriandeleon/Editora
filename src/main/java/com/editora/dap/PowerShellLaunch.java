@@ -46,6 +46,14 @@ public final class PowerShellLaunch {
      * (PSScriptAnalyzer, PSReadLine) are the folder above its own.
      */
     public static List<String> serviceArgs(Path startScript, Path logDir, boolean debug, long id) {
+        return serviceArgs(startScript, logDir, debug, String.valueOf(id));
+    }
+
+    /**
+     * As above, the files named by {@code id}: a debug session's is this process's id and the session's number, so
+     * two windows' sessions, or two users' on one machine, never share a session-details file in the temp folder.
+     */
+    public static List<String> serviceArgs(Path startScript, Path logDir, boolean debug, String id) {
         Path moduleDir = startScript.toAbsolutePath().getParent();
         Path bundled = moduleDir == null || moduleDir.getParent() == null ? moduleDir : moduleDir.getParent();
         String kind = debug ? "debug" : "lsp";

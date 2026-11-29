@@ -47,6 +47,14 @@ final class PythonSessions {
      * machine). Restart attaches again; Stop detaches and leaves the program running.
      */
     void startPythonAttach(Path anchor, String host, int port) {
+        startPythonAttach(anchor, host, port, null);
+    }
+
+    /**
+     * As above, with a launch.json attach configuration laid over Editora's request ({@code configured} wins:
+     * {@code pathMappings}, {@code justMyCode}, {@code subProcess}); null for none.
+     */
+    void startPythonAttach(Path anchor, String host, int port, @Nullable Map<String, Object> configured) {
         // Not readyProgram: the program brings its own debugpy, so none need be installed here.
         if (dap.managerClosed) {
             return;
@@ -63,7 +71,7 @@ final class PythonSessions {
             dap.listener.onError(tr("debug.error.noAdapter"));
             return;
         }
-        dap.restartAction = () -> startPythonAttach(anchor, host, port);
+        dap.restartAction = () -> startPythonAttach(anchor, host, port, configured);
         dap.debugFile = anchor;
         long epoch = dap.beginSession();
         dap.setState(DapManager.State.STARTING);
@@ -95,7 +103,7 @@ final class PythonSessions {
                         c.dispose();
                         return;
                     }
-                    c.attach(LaunchConfig.pythonAttach(host, port)).whenComplete((v, ae) -> {
+                    c.attach(LaunchConfig.pythonAttach(host, port, configured)).whenComplete((v, ae) -> {
                         if (ae != null) {
                             dap.fail(epoch, tr("debug.error.attachFailed", DapManager.msg(ae)));
                         }

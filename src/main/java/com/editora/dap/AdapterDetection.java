@@ -141,8 +141,11 @@ final class AdapterDetection {
             boolean installed = (on || installedOnly) && probeDebugpy(dir);
             dap.fx(() -> {
                 dap.shared.debugpyDir = dir;
-                dap.shared.pythonAvailable = on && installed;
-                onResult.accept(installedOnly ? installed : on && installed);
+                // Read again here: the language turned off while the look ran stays off (the look's answer is
+                // only whether debugpy is there).
+                boolean onNow = dap.shared.enabled && dap.shared.pythonEnabled;
+                dap.shared.pythonAvailable = onNow && installed;
+                onResult.accept(installedOnly ? installed : onNow && installed);
             });
         });
     }
@@ -158,8 +161,9 @@ final class AdapterDetection {
             boolean ok = dap.shared.enabled && dap.shared.jsEnabled && server != null && probeNode(adapterNode());
             dap.fx(() -> {
                 dap.shared.jsServer = server;
-                dap.shared.jsAvailable = ok;
-                onResult.accept(ok);
+                boolean okNow = ok && dap.shared.enabled && dap.shared.jsEnabled; // turned off meanwhile: off
+                dap.shared.jsAvailable = okNow;
+                onResult.accept(okNow);
             });
         });
     }

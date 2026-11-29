@@ -247,6 +247,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **launch.json: attach, tasks and `envFile` work as in VS Code.** A Python or Node.js `attach` configuration is sent
+  as written, so its `pathMappings` or `localRoot`/`remoteRoot` bind breakpoints in a container. A `preLaunchTask`
+  or `postDebugTask` asks for its own `${input:…}` values and runs in its `options.cwd` with its `options.env`. A
+  background task (`isBackground`) is said instead of waited for forever. Restart launches again even when the
+  postDebugTask fails. An `envFile` reaches every debugger, Delve and GDB included, and a `windows`/`osx`/`linux`
+  part's `env` adds to the configuration's instead of replacing it. When ElixirLS restarts after its boot race, the
+  session keeps its `serverReadyAction` and `postDebugTask`. A serverReadyAction says when the program runs in a
+  Terminal tab it cannot watch.
+- **Remote attach (gdbserver): Pause and crashes are shown.** Only the debug server's own holds before the first
+  instruction are passed over, at most three. Before, Pause did nothing on a program without debug information, and
+  a crash looped stop → resume until the program died.
 - **Kotlin, Groovy, Clojure and Scala CLI debugging: Continue, steps and attach behave.** A Pause while stopped no
   longer leaves the program frozen after Continue; a step that a breakpoint or an exception cuts short is over, so
   the next Continue runs to the next breakpoint instead of stopping a line on; a step onto a breakpoint's line is

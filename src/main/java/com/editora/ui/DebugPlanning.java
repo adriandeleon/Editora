@@ -5,12 +5,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 import javafx.application.Platform;
 
@@ -196,47 +197,75 @@ final class DebugPlanning {
         });
     }
 
+    /** Asks the {@code ${input:…}} values {@code ids} of {@code inputs}, then hands all the answers on. */
+    @FunctionalInterface
+    interface InputAsker {
+        void ask(
+                Map<String, LaunchJson.Input> inputs,
+                List<String> ids,
+                Map<String, String> answers,
+                Consumer<Map<String, String>> done);
+    }
+
     /**
-     * The command line of {@code tasks.json}'s task {@code label}, to {@code then} on the FX thread; nothing when it
-     * cannot be run here (said). The file is read off the FX thread; its variables are put in on it.
+     * What runs {@code tasks.json}'s task {@code label} (command line, folder, variables), to {@code then} on the FX
+     * thread, after its own inputs are asked; {@code notRun} when it cannot be run here (said) or the asking was
+     * cancelled. The file is read off the FX thread; its variables are put in on it.
      */
     static void preLaunchTask(
             CoordinatorHost host,
             Path launchJson,
             String label,
-            Supplier<LaunchJson.Context> context,
+            Function<Map<String, String>, LaunchJson.Context> context,
             Map<String, String> answers,
-            Consumer<List<String>> then) {
+            InputAsker ask,
+            Consumer<LaunchJson.TaskCommand> then,
+            Runnable notRun) {
         offFx("tasks-json-read", () -> readTasks(launchJson), read -> {
             LaunchJson.File tasks = read.value();
             if (read.failure() instanceof LaunchJson.LaunchJsonException e) {
                 host.setStatus(tr("status.debug.launchVariable", e.getMessage()));
+                notRun.run();
                 return;
             }
             Map<String, Object> task = tasks == null ? null : LaunchJson.task(tasks, label);
             if (tasks == null || task == null) {
                 host.setStatus(tr("status.debug.taskMissing", label));
+                notRun.run();
                 return;
             }
-            try {
-                Object resolved = LaunchJson.substitute(
-                        LaunchJson.forPlatform(task, LaunchJson.osKey(Os.current())),
-                        context.get(),
-                        tasks.inputs(),
-                        new HashMap<>(answers));
-                @SuppressWarnings("unchecked")
-                Map<String, Object> t = (Map<String, Object>) resolved;
-                List<String> argv = t == null ? null : LaunchJson.taskArgv(t, Os.isWindows());
-                if (argv == null) {
-                    host.setStatus(tr("status.debug.taskUnsupported", label));
-                } else {
-                    then.accept(argv);
-                }
-            } catch (LaunchJson.LaunchJsonException e) {
-                host.setStatus(tr("status.debug.launchVariable", e.getMessage()));
-            } catch (LaunchJson.Cancelled e) {
-                // asked and cancelled: nothing runs
+            if (LaunchJson.isBackgroundTask(task)) {
+                // It never exits, so the launch after it would never start: said, rather than waiting silently.
+                host.setStatus(tr("status.debug.taskBackground", label));
+                notRun.run();
+                return;
             }
+            Map<String, Object> platformTask = LaunchJson.forPlatform(task, LaunchJson.osKey(Os.current()));
+            // The task's own ${input:…}s: only the launch body's were asked, and an unasked one cancelled the task
+            // (and so the launch) without a word.
+            List<String> missing = LaunchJson.inputsUsed(platformTask).stream()
+                    .filter(id -> !answers.containsKey(id))
+                    .toList();
+            ask.ask(tasks.inputs(), missing, new LinkedHashMap<>(answers), all -> {
+                try {
+                    Object resolved =
+                            LaunchJson.substitute(platformTask, context.apply(all), tasks.inputs(), new HashMap<>(all));
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> t = (Map<String, Object>) resolved;
+                    LaunchJson.TaskCommand command = t == null ? null : LaunchJson.taskCommand(t, Os.isWindows());
+                    if (command == null) {
+                        host.setStatus(tr("status.debug.taskUnsupported", label));
+                        notRun.run();
+                    } else {
+                        then.accept(command);
+                    }
+                } catch (LaunchJson.LaunchJsonException e) {
+                    host.setStatus(tr("status.debug.launchVariable", e.getMessage()));
+                    notRun.run();
+                } catch (LaunchJson.Cancelled e) {
+                    notRun.run(); // asked and cancelled: the task does not run
+                }
+            });
         });
     }
 

@@ -278,6 +278,15 @@ public final class LaunchConfig {
         return m;
     }
 
+    /**
+     * {@link #pythonAttach(String, int)} with a launch.json configuration laid over it ({@code configured} wins:
+     * its {@code pathMappings}, {@code justMyCode}, {@code subProcess}, …): an attach to a program in a container
+     * binds no breakpoint without the configuration's path mappings. Pure.
+     */
+    public static Map<String, Object> pythonAttach(String host, int port, @Nullable Map<String, Object> configured) {
+        return DapManager.overlay(pythonAttach(host, port), configured);
+    }
+
     /** An {@code attach} request body for a running JVM (JDWP). Blank host defaults to {@code localhost}. */
     public static Map<String, Object> attach(String host, int port) {
         return attach(host, port, null);
@@ -328,6 +337,22 @@ public final class LaunchConfig {
             m.put("skipFiles", List.copyOf(skipFiles));
         }
         return m;
+    }
+
+    /**
+     * {@link #nodeAttach(String, String, String, int, List, boolean)} with a launch.json configuration laid over it
+     * ({@code configured} wins: {@code localRoot}/{@code remoteRoot}, {@code outFiles}, {@code sourceMaps},
+     * {@code skipFiles}, {@code continueOnAttach}). Pure.
+     */
+    public static Map<String, Object> nodeAttach(
+            String type,
+            String name,
+            String host,
+            int port,
+            List<String> skipFiles,
+            boolean continueOnAttach,
+            @Nullable Map<String, Object> configured) {
+        return DapManager.overlay(nodeAttach(type, name, host, port, skipFiles, continueOnAttach), configured);
     }
 
     private static boolean notBlank(@Nullable String s) {
