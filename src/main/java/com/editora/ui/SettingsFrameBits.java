@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.Collection;
+import java.util.Locale;
 import java.util.Map;
 
 import javafx.geometry.Pos;
@@ -77,9 +78,42 @@ final class SettingsFrameBits {
         return DOCS.values();
     }
 
-    /** The sidebar's badges for a page: its modified-row count (none at 0) and the Beta pill; null for neither. */
-    static @Nullable Node sidebarBadges(boolean beta, int modified) {
-        if (!beta && modified <= 0) {
+    /** How far along a page's feature is. A stable page shows no pill; an alpha or beta one shows its pill. */
+    enum Stage {
+        STABLE(null),
+        /** Early: may change or break between releases, extension points included. */
+        ALPHA("settings.alpha"),
+        BETA("settings.beta");
+
+        private final @Nullable String pillKey;
+
+        Stage(@Nullable String pillKey) {
+            this.pillKey = pillKey;
+        }
+
+        /** The pill's message key, or null for a stable page. */
+        @Nullable
+        String pillKey() {
+            return pillKey;
+        }
+    }
+
+    /** The "Alpha" or "Beta" pill for a page's stage; null for a stable page. */
+    static @Nullable Label stagePill(Stage stage) {
+        String key = stage.pillKey();
+        if (key == null) {
+            return null;
+        }
+        Label pill = new Label(tr(key));
+        pill.getStyleClass()
+                .addAll("settings-stage-pill", "settings-" + stage.name().toLowerCase(Locale.ROOT) + "-pill");
+        return pill;
+    }
+
+    /** The sidebar's badges for a page: its modified-row count (none at 0) and its stage pill; null for neither. */
+    static @Nullable Node sidebarBadges(Stage stage, int modified) {
+        Label pill = stagePill(stage);
+        if (pill == null && modified <= 0) {
             return null;
         }
         HBox box = UiZoom.spacing(new HBox(), 4);
@@ -90,9 +124,7 @@ final class SettingsFrameBits {
             count.setAccessibleText(tr("settings.page.modifiedCount", modified));
             box.getChildren().add(count);
         }
-        if (beta) {
-            Label pill = new Label(tr("settings.beta"));
-            pill.getStyleClass().add("settings-beta-pill");
+        if (pill != null) {
             box.getChildren().add(pill);
         }
         return box;

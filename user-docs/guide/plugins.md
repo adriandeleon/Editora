@@ -3,14 +3,16 @@ title: Plugins
 description: Install plugins from the registry, fix one that does not work, and write your own to extend Editora.
 category: Integrations
 order: 3
+alpha: true
 ---
 
 Editora can be extended with **plugins**, which add commands, keybindings, tool
 windows, editor-menu items, and status-bar segments. Browse the
 [plugin catalog](/plugins) for what's available, or write your own.
 
-> Plugins are **off by default** and run with full access (no sandbox). Only
-> install plugins you trust.
+> Plugins are in **Alpha**: the feature is early and still taking shape, so
+> expect rough edges and new extension points from release to release. Plugins are **off by default** and run with full
+> access (no sandbox). Only install plugins you trust.
 
 ## Installing
 

@@ -194,7 +194,7 @@ final class SettingsKeymapsPage {
      */
     private void vimCard(VBox p) {
         Card card = w.card(p, tr("settings.vim.title"));
-        w.cardPill(card, tr("settings.alpha")); // Vim mode is alpha: new, with rough edges
+        w.cardPill(card, SettingsFrameBits.Stage.ALPHA); // Vim mode is alpha: new, with rough edges
         w.switchRow(
                 card,
                 Category.KEYMAPS,

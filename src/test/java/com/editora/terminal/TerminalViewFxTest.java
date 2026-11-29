@@ -227,16 +227,32 @@ class TerminalViewFxTest {
         // What bash's line editor does after `echo 😀😀 end` and moving left three columns: its cursor is on the e.
         connector.emit("echo \uD83D\uDE00\uD83D\uDE00 end\u001b[3D");
         await(() -> screen().contains("end"), "the line");
-        String text = fx(() -> {
-            var buffer = view.getSession().getTextBuffer();
-            buffer.lock();
-            try {
-                return buffer.getLine(0).getText();
-            } finally {
-                buffer.unlock();
-            }
-        });
-        int slot = fx(() -> view.getDisplay().getCursorX());
+        // The line and the cursor move can arrive in separate chunks: wait until the move has been applied too,
+        // or the cursor is still read at the end of the line (column 13).
+        String[] line = new String[1];
+        int[] cursor = new int[1];
+        await(
+                () -> {
+                    try {
+                        fx(() -> {
+                            var buffer = view.getSession().getTextBuffer();
+                            buffer.lock();
+                            try {
+                                line[0] = buffer.getLine(0).getText();
+                            } finally {
+                                buffer.unlock();
+                            }
+                            cursor[0] = view.getDisplay().getCursorX();
+                            return null;
+                        });
+                    } catch (Exception e) {
+                        return false;
+                    }
+                    return ColumnMap.columnAt(line[0], cursor[0]) == 10;
+                },
+                "the cursor to move back three columns");
+        String text = line[0];
+        int slot = cursor[0];
         assertEquals(10, ColumnMap.columnAt(text, slot), "the cursor's column is the shell's");
         assertEquals('e', text.charAt(slot), "and it sits on the e");
         assertEquals(0, TerminalView.glyphAt(text, 6), "never half an emoji");

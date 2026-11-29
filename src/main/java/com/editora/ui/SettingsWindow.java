@@ -180,9 +180,9 @@ public class SettingsWindow {
         SEARCH(tr("settings.cat.search"), Group.EDITOR, SettingsIcons::search),
         ABBREVIATIONS(tr("settings.cat.abbreviations"), Group.EDITOR, SettingsIcons::abbreviations),
         // AI (a master enable switch, then the two AI features it gates)
-        AI_GENERAL(tr("settings.cat.aiGeneral"), Group.AI, SettingsIcons::ai, true),
-        AGENT(tr("settings.cat.agent"), Group.AI, SettingsIcons::agent, true),
-        AI(tr("settings.cat.ai"), Group.AI, SettingsIcons::aiActions, true),
+        AI_GENERAL(tr("settings.cat.aiGeneral"), Group.AI, SettingsIcons::ai, SettingsFrameBits.Stage.BETA),
+        AGENT(tr("settings.cat.agent"), Group.AI, SettingsIcons::agent, SettingsFrameBits.Stage.BETA),
+        AI(tr("settings.cat.ai"), Group.AI, SettingsIcons::aiActions, SettingsFrameBits.Stage.BETA),
         // Languages & Tools
         LSP(tr("settings.cat.lsp"), Group.LANGUAGES_TOOLS, SettingsIcons::lsp),
         DEBUG(tr("settings.cat.debug"), Group.LANGUAGES_TOOLS, SettingsIcons::debug),
@@ -200,29 +200,29 @@ public class SettingsWindow {
         // System
         KEYMAPS(tr("settings.cat.keymaps"), Group.SYSTEM, SettingsIcons::keymaps),
         MACROS(tr("settings.cat.macros"), Group.SYSTEM, SettingsIcons::macros),
-        REMOTE(tr("settings.cat.remote"), Group.SYSTEM, SettingsIcons::remote, true),
+        REMOTE(tr("settings.cat.remote"), Group.SYSTEM, SettingsIcons::remote, SettingsFrameBits.Stage.BETA),
         ENCRYPTION(tr("settings.cat.encryption"), Group.SYSTEM, SettingsIcons::encryption),
-        PLUGINS(tr("settings.cat.plugins"), Group.SYSTEM, SettingsIcons::plugins),
-        SYNC(tr("settings.cat.sync"), Group.SYSTEM, SettingsIcons::sync, true),
-        MCP(tr("settings.cat.mcp"), Group.SYSTEM, SettingsIcons::mcp, true),
+        PLUGINS(tr("settings.cat.plugins"), Group.SYSTEM, SettingsIcons::plugins, SettingsFrameBits.Stage.ALPHA),
+        SYNC(tr("settings.cat.sync"), Group.SYSTEM, SettingsIcons::sync, SettingsFrameBits.Stage.BETA),
+        MCP(tr("settings.cat.mcp"), Group.SYSTEM, SettingsIcons::mcp, SettingsFrameBits.Stage.BETA),
         ADVANCED(tr("settings.cat.advanced"), Group.SYSTEM, SettingsIcons::advanced);
 
         final String display;
         final Group group;
         /** A fresh copy of the glyph shown left of the name (see {@link SettingsIcons}). */
         final Supplier<Node> icon;
-        /** Whether the feature is still beta — the sidebar shows a small "Beta" pill beside its name. */
-        final boolean beta;
+        /** How far along the feature is: an alpha or beta one shows its pill beside its name and title. */
+        final SettingsFrameBits.Stage stage;
 
         Category(String display, Group group, Supplier<Node> icon) {
-            this(display, group, icon, false);
+            this(display, group, icon, SettingsFrameBits.Stage.STABLE);
         }
 
-        Category(String display, Group group, Supplier<Node> icon, boolean beta) {
+        Category(String display, Group group, Supplier<Node> icon, SettingsFrameBits.Stage stage) {
             this.display = display;
             this.group = group;
             this.icon = icon;
-            this.beta = beta;
+            this.stage = stage;
         }
     }
 
@@ -1723,16 +1723,16 @@ public class SettingsWindow {
         pages.put(Category.AGENT, aiPages.agentPage());
         pages.put(Category.AI, aiPages.aiPage());
         pages.put(Category.ADVANCED, advancedPage());
-        // Each title gets its "?" link to the page's docs; a beta page also the sidebar's Beta pill.
+        // Each title gets its "?" link to the page's docs; an alpha or beta page also the sidebar's pill.
         for (Category c : Category.values()) {
             if (pages.get(c) instanceof VBox page
                     && !page.getChildren().isEmpty()
                     && page.getChildren().get(0) instanceof Text title) {
                 page.getChildren().remove(0);
                 HBox heading = UiZoom.spacing(new HBox(title), 8);
-                if (c.beta) {
-                    Label pill = new Label(tr("settings.beta"));
-                    pill.getStyleClass().addAll("settings-beta-pill", "settings-title-pill");
+                Label pill = SettingsFrameBits.stagePill(c.stage);
+                if (pill != null) {
+                    pill.getStyleClass().add("settings-title-pill");
                     heading.getChildren().add(pill);
                 }
                 Hyperlink help = new Hyperlink("?");
@@ -4016,11 +4016,11 @@ public class SettingsWindow {
         return new Card(box, body);
     }
 
-    /** A pill beside a card's title (Vim mode's Alpha), in the Beta pill's style. */
-    void cardPill(Card card, String text) {
-        if (card.box().getChildren().get(0) instanceof Label title) {
-            Label pill = new Label(text);
-            pill.getStyleClass().addAll("settings-beta-pill", "settings-card-pill");
+    /** A stage pill beside a card's title (Vim mode's Alpha), like a page's. */
+    void cardPill(Card card, SettingsFrameBits.Stage stage) {
+        Label pill = SettingsFrameBits.stagePill(stage);
+        if (pill != null && card.box().getChildren().get(0) instanceof Label title) {
+            pill.getStyleClass().add("settings-card-pill");
             HBox heading = UiZoom.spacing(new HBox(title, pill), 8);
             heading.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
             card.box().getChildren().add(0, heading);
@@ -4292,7 +4292,7 @@ public class SettingsWindow {
                 name.setMinWidth(0); // ellipsize rather than push the badges off the rail
                 HBox row = UiZoom.spacing(new HBox(c.icon.get(), name), 8);
                 row.setAlignment(Pos.CENTER_LEFT);
-                Node badges = SettingsFrameBits.sidebarBadges(c.beta, modifiedPerPage.getOrDefault(c, 0));
+                Node badges = SettingsFrameBits.sidebarBadges(c.stage, modifiedPerPage.getOrDefault(c, 0));
                 if (badges != null) {
                     // 6 px from the name, as before
                     UiZoom.follow(badges, () -> HBox.setMargin(badges, UiZoom.insets(0, 0, 0, -2)));
