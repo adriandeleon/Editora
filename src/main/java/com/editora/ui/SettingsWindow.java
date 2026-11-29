@@ -4016,6 +4016,17 @@ public class SettingsWindow {
         return new Card(box, body);
     }
 
+    /** A stage pill beside a card's title (Vim mode's Alpha), like a page's. */
+    void cardPill(Card card, SettingsFrameBits.Stage stage) {
+        Label pill = SettingsFrameBits.stagePill(stage);
+        if (pill != null && card.box().getChildren().get(0) instanceof Label title) {
+            pill.getStyleClass().add("settings-card-pill");
+            HBox heading = UiZoom.spacing(new HBox(title, pill), 8);
+            heading.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+            card.box().getChildren().add(0, heading);
+        }
+    }
+
     /**
      * Appends a row to a card. Mirrors {@link #row}, but the row is registered against its card so the
      * search filter can hide the whole card once every row inside it is filtered out — otherwise a

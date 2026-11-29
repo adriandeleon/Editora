@@ -3827,6 +3827,12 @@
     -fx-text-fill: -color-accent-fg;
 }
 
+/* A text area in Vim's normal (or visual) mode (VimTextFields): its text sits on the accent's subtle tint, so a field
+   that will not type reads as one at a glance. Insert mode looks as without Vim. */
+.text-area:vim-normal .content {
+    -fx-background-color: -color-accent-subtle;
+}
+
 /* "● REC" macro-recording indicator (shown only while recording). */
 .status-bar .status-macro-rec {
     -fx-text-fill: -state-red;
@@ -6035,6 +6041,11 @@
 /* Small "Alpha" / "Beta" pill shown beside a not-yet-stable feature's name in the Settings sidebar. */
 .settings-stage-pill.settings-title-pill {
     -fx-font-size: 0.786em; /* 11px beside the page title */
+    -fx-padding: 1 7 1 7;
+}
+/* The same pill beside a card's title (Vim mode's Alpha on Settings ▸ Keymaps). */
+.settings-stage-pill.settings-card-pill {
+    -fx-font-size: 0.786em;
     -fx-padding: 1 7 1 7;
 }
 .settings-stage-pill {

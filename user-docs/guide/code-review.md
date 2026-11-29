@@ -93,8 +93,15 @@ kind, a small heading marks where each kind starts.
 **Diff: Ask Agent for a Review Walkthrough** sends the review's diffs, in that
 order, to the [AI Agent](/docs/ai) and asks what the change does, where it is
 most likely wrong, and in what order to read it. The agent is asked not to
-change any file. Up to 80,000 characters of diff are sent; the prompt says how
-many files were left out.
+change any file. When the AI Agent is off but AI Actions are on, the same
+walkthrough is written by AI Actions instead; with both off, the status bar
+says what to turn on. Up to 80,000 characters of diff are sent; the prompt says
+how many files were left out.
+
+**Diff: Review Walkthrough with AI Actions** always uses AI Actions (the
+provider and model in Settings → AI Actions): the walkthrough streams into a new
+`walkthrough.md` tab shown as a Markdown preview, like **AI: Explain
+Selection**, and ends with the provider and model that wrote it.
 
 ## Viewed files
 

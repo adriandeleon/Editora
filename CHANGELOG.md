@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode in text fields, and Vim mode is marked alpha.** A text area for writing (the commit message, a pull
+  request's or note's body, the agent's prompt) has Vim's modes. It starts in insert mode, and `Esc` gives normal mode,
+  with a light tint; a second `Esc` is the dialog's again. One-line fields (Find, the palette, prompts) get the command
+  line's `Ctrl-W`, `Ctrl-U`, `Ctrl-H` and `Ctrl-R` with a register. The toggle command, the Settings card, the
+  Welcome button and the guide now say that Vim mode is alpha.
 - **Vim mode: your vimrc, surround and windows.** Vim mode reads `~/.editora/vimrc`: `let mapleader`, `set`, the
   whole `map` family (normal, visual, operator-pending, insert, `noremap`, `unmap`, `mapclear`), `source ~/.vimrc`,
   and `if has('editora')` blocks; a mapping can run any Editora command (`<Action>(id)` or `<Cmd>id<CR>`), and
@@ -22,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "needs plugin API N" instead of failing at the first missing method.
 - **The AI Agent gets Editora's tools.** While the MCP server is on, a new AI Agent session also gets Editora's MCP
   tools (open files, approvable edits, diagnostics, review comments and more); Settings → AI Agent turns it off.
+- **A review walkthrough from AI Actions.** **Diff: Review Walkthrough with AI Actions** streams a walkthrough of the
+  review tab (what the change does, where it is risky, the order to read it) into a new `walkthrough.md` preview,
+  like **AI: Explain Selection**; **Diff: Ask Agent for a Review Walkthrough** uses AI Actions when the AI Agent is
+  off.
 - **Review files in dependency order, generated files tucked away.** A review of several files lists, within the
   source and the tests, a file another file uses before the file that uses it; lock files and built output are
   hidden behind **Show N generated files**.

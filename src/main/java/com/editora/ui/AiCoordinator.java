@@ -28,7 +28,7 @@ import static com.editora.i18n.Messages.tr;
 
 /**
  * Owns the direct-API AI actions (the {@code CoordinatorHost} feature-coordinator pattern): commit-message
- * generation from the staged diff, explain-selection into a Markdown buffer, and rewrite-selection as an
+ * generation from the staged diff, explain-selection and the review walkthrough into a Markdown buffer, and rewrite-selection as an
  * undoable edit — each one streamed through an API provider or Codex via {@link AiService} (no SDK, no
  * agent loop; the embedded ACP agent is the separate {@code AgentCoordinator}). The API key comes from
  * {@code Settings.aiApiKey}, falling back — for the Anthropic provider only — to the
@@ -295,55 +295,82 @@ final class AiCoordinator {
                 host.setStatus(tr("status.ai.needSelection"));
                 return;
             }
-            EditorBuffer target = new EditorBuffer();
-            target.setDisplayName("explanation.md");
-            ops.openTab(target);
-            target.setMarkdownViewMode(EditorBuffer.MarkdownViewMode.PREVIEW);
-            // A fast continuous stream may never hit the preview's 250ms debounce quiet period, so the
-            // preview can stay blank for the whole generation with no feedback — show a spinner over it
-            // until generation ends (success or failure), whichever comes first.
-            target.setPreviewLoading(true, tr("markdown.preview.generating"));
-            start(tr("status.ai.explaining"));
-            AiProvider actionProvider = provider();
-            String[] usedModel = {model()};
-            generate(
+            streamToMarkdown(
+                    "explanation.md",
+                    tr("status.ai.explaining"),
                     AiRequests.explainSystem(),
                     AiRequests.explainUser(b.getLanguage(), selection),
-                    new AiService.Callbacks() {
-                        @Override
-                        public void onModel(String model) {
-                            if (model != null && !model.isBlank()) {
-                                usedModel[0] = model.trim();
-                            }
-                        }
+                    "status.ai.explainIncomplete");
+        });
+    }
 
-                        @Override
-                        public void onText(String delta) {
-                            target.getArea().appendText(delta);
-                        }
+    // --- diff.reviewWalkthroughAi ---------------------------------------------------------------------
 
-                        @Override
-                        public void onDone(String stopReason) {
-                            busy = false;
-                            target.setPreviewLoading(false, null);
-                            // The text streamed into its own buffer and stays there; only say what it is.
-                            switch (AiStop.classify(stopReason)) {
-                                case COMPLETE -> {
-                                    target.getArea().appendText(explanationProvenance(actionProvider, usedModel[0]));
-                                    host.setStatus(tr("status.ai.done"));
-                                }
-                                case REFUSED -> host.setStatus(tr("status.ai.refused"));
-                                case CANCELLED -> host.setStatus(tr("status.ai.cancelled"));
-                                default -> host.setStatus(tr("status.ai.explainIncomplete"));
-                            }
-                        }
+    /**
+     * Streams a walkthrough of a review into a new {@code walkthrough.md} buffer, like Explain does. {@code prompt}
+     * is the request with each file's diff ({@code ReviewWalkthrough.prompt}, built and bounded off the FX thread).
+     */
+    void reviewWalkthrough(String prompt) {
+        ifReady(() -> streamToMarkdown(
+                "walkthrough.md",
+                tr("status.ai.walkingThrough"),
+                AiRequests.reviewWalkthroughSystem(),
+                AiRequests.reviewWalkthroughUser(prompt),
+                "status.ai.walkthroughIncomplete"));
+    }
 
-                        @Override
-                        public void onError(String message) {
-                            target.setPreviewLoading(false, null);
-                            fail(message);
-                        }
-                    });
+    /**
+     * Opens a new Markdown buffer named {@code displayName} in preview and streams the model's answer into it, with
+     * a spinner until it ends and a provenance line when it completes; {@code incompleteKey} is the status for an
+     * answer that was cut off.
+     */
+    private void streamToMarkdown(
+            String displayName, String startStatus, String system, String user, String incompleteKey) {
+        EditorBuffer target = new EditorBuffer();
+        target.setDisplayName(displayName);
+        ops.openTab(target);
+        target.setMarkdownViewMode(EditorBuffer.MarkdownViewMode.PREVIEW);
+        // A fast continuous stream may never hit the preview's 250ms debounce quiet period, so the
+        // preview can stay blank for the whole generation with no feedback — show a spinner over it
+        // until generation ends (success or failure), whichever comes first.
+        target.setPreviewLoading(true, tr("markdown.preview.generating"));
+        start(startStatus);
+        AiProvider actionProvider = provider();
+        String[] usedModel = {model()};
+        generate(system, user, new AiService.Callbacks() {
+            @Override
+            public void onModel(String model) {
+                if (model != null && !model.isBlank()) {
+                    usedModel[0] = model.trim();
+                }
+            }
+
+            @Override
+            public void onText(String delta) {
+                target.getArea().appendText(delta);
+            }
+
+            @Override
+            public void onDone(String stopReason) {
+                busy = false;
+                target.setPreviewLoading(false, null);
+                // The text streamed into its own buffer and stays there; only say what it is.
+                switch (AiStop.classify(stopReason)) {
+                    case COMPLETE -> {
+                        target.getArea().appendText(explanationProvenance(actionProvider, usedModel[0]));
+                        host.setStatus(tr("status.ai.done"));
+                    }
+                    case REFUSED -> host.setStatus(tr("status.ai.refused"));
+                    case CANCELLED -> host.setStatus(tr("status.ai.cancelled"));
+                    default -> host.setStatus(tr(incompleteKey));
+                }
+            }
+
+            @Override
+            public void onError(String message) {
+                target.setPreviewLoading(false, null);
+                fail(message);
+            }
         });
     }
 
@@ -458,19 +485,29 @@ final class AiCoordinator {
     // --- helpers --------------------------------------------------------------------------------------
 
     private void ifReady(Runnable action) {
+        if (checkReady()) {
+            action.run();
+        }
+    }
+
+    /**
+     * Whether an AI action may start now (enabled, a key when the provider needs one, nothing else running);
+     * otherwise sets the status that says why not and returns false.
+     */
+    boolean checkReady() {
         if (!isEnabled()) {
             host.setStatus(disabledReason());
-            return;
+            return false;
         }
         if (provider().requiresApiKey() && apiKey().isEmpty()) {
             host.setStatus(tr("status.ai.noApiKey"));
-            return;
+            return false;
         }
         if (busy) {
             host.setStatus(tr("status.ai.busy"));
-            return;
+            return false;
         }
-        action.run();
+        return true;
     }
 
     private void start(String statusMessage) {
