@@ -171,6 +171,36 @@ final class LspPopups {
     }
 
     /**
+     * The hover of 0-based {@code line}:{@code column} of {@code document}, a document lent to its server with no tab
+     * (a diff's revision, see {@link DiffCodeIntel}), shown over {@code showOn} at its caret. {@code answered} runs once
+     * the server has answered or failed, before anything is shown (the loan can end there).
+     */
+    void showHoverOfLent(CodeArea showOn, Path document, int line, int column, Runnable answered) {
+        long generation = ++hoverGeneration;
+        int caret = showOn.getCaretPosition();
+        BooleanSupplier stale = () -> generation != hoverGeneration || caret != showOn.getCaretPosition();
+        lspManager.hoverAt(
+                document,
+                null,
+                line,
+                column,
+                text -> {
+                    answered.run();
+                    if (stale.getAsBoolean()) return;
+                    if (text == null || text.isBlank()) {
+                        host.setStatus(tr("status.lsp.noHover"));
+                    } else {
+                        showHoverPopup(showOn, text, List.of());
+                    }
+                },
+                failure -> {
+                    answered.run();
+                    if (stale.getAsBoolean()) return;
+                    host.setStatus(tr("status.lsp.hoverFailed", failure));
+                });
+    }
+
+    /**
      * Shows LSP hover markdown in a dismissable popup at the caret (rendered via the Markdown renderer).
      * Closes on Escape, a click elsewhere (auto-hide), caret movement, scrolling, or another hover.
      */

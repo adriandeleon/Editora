@@ -262,6 +262,86 @@ public final class DiffViewerPane implements TabContent {
         return new int[] {nos[row] - 1, area.getCaretColumn()};
     }
 
+    /** The revision's text: the side that is not the local file; null when the diff has no local file. */
+    public @Nullable String revisionText() {
+        if (localFile == null || editableSide == EditableSide.NONE) {
+            return null;
+        }
+        return editableSide == EditableSide.LEFT ? rightText : leftText;
+    }
+
+    /**
+     * Where the caret is in the revision's text, as {@code {line, column}} (0-based), when it is on a line of the
+     * revision the file does not have: a changed or removed line of the revision side, a removed line in the unified
+     * view. Null elsewhere ({@link #localCaret} answers for the file's lines).
+     */
+    public int @Nullable [] revisionCaret() {
+        CodeArea area = caretArea();
+        if (localFile == null || area == null || editableSide == EditableSide.NONE) {
+            return null;
+        }
+        boolean localLeft = editableSide == EditableSide.LEFT;
+        int row = area.getCurrentParagraph();
+        if (area == unifiedArea) {
+            if (row < 0 || row >= unifiedRows.size() || row < unifiedCollapsed.length && unifiedCollapsed[row]) {
+                return null;
+            }
+            UnifiedRow r = unifiedRows.get(row);
+            int line = localLeft ? r.rightLine() : r.leftLine();
+            boolean revisionOnly = r.type() == (localLeft ? DiffModels.UnifiedType.ADD : DiffModels.UnifiedType.REMOVE);
+            return revisionOnly && line > 0 ? new int[] {line - 1, area.getCaretColumn()} : null;
+        }
+        if (area == localArea()) {
+            return null;
+        }
+        int[] nos = localLeft ? rightLineNos : leftLineNos;
+        if (row < 0 || row >= nos.length || nos[row] <= 0) {
+            return null;
+        }
+        boolean unchanged = row < sideRows.size() && sideRows.get(row).type() == RowType.EQUAL;
+        return unchanged ? null : new int[] {nos[row] - 1, area.getCaretColumn()};
+    }
+
+    /**
+     * Puts the caret on 0-based {@code line}, {@code column} of the revision, where it is shown (the revision side, or
+     * the unified view's row of it; a line folded away goes to its fold), and gives that view the keyboard. False when
+     * the diff shows no revision of a file.
+     */
+    public boolean revealRevisionLine(int line, int column) {
+        if (localFile == null || editableSide == EditableSide.NONE) {
+            return false;
+        }
+        boolean localLeft = editableSide == EditableSide.LEFT;
+        CodeArea area;
+        int target = -1;
+        if (unified) {
+            area = unifiedArea;
+            DiffModels.UnifiedType fileOnly = localLeft ? DiffModels.UnifiedType.REMOVE : DiffModels.UnifiedType.ADD;
+            for (int i = 0; i < unifiedRows.size(); i++) {
+                UnifiedRow r = unifiedRows.get(i);
+                int l = localLeft ? r.rightLine() : r.leftLine();
+                if (r.type() != fileOnly && l > 0 && l <= line + 1) {
+                    target = i; // the last row at or before the line: the line itself, or the fold it is in
+                }
+            }
+        } else {
+            area = localLeft ? rightArea : leftArea;
+            int[] nos = localLeft ? rightLineNos : leftLineNos;
+            for (int i = 0; i < nos.length; i++) {
+                if (nos[i] > 0 && nos[i] <= line + 1) {
+                    target = i;
+                }
+            }
+        }
+        if (area == null || target < 0 || target >= area.getParagraphs().size()) {
+            return false;
+        }
+        area.requestFocus();
+        area.moveTo(target, Math.max(0, Math.min(column, area.getParagraphLength(target))));
+        area.requestFollowCaret();
+        return true;
+    }
+
     /** The text area that has the focus (either side, or the unified view), or null. */
     public @Nullable CodeArea caretArea() {
         for (CodeArea a : new CodeArea[] {unifiedArea, leftArea, rightArea}) {
