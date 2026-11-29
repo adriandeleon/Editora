@@ -478,9 +478,10 @@ SnakeYAML — org.yaml:snakeyaml
     License: Apache License 2.0
     https://bitbucket.org/snakeyaml/snakeyaml
 
-SLF4J API — org.slf4j:slf4j-api
-    Logging facade required by Apache MINA SSHD (no binding is bundled, so it
-    is a no-op logger).
+SLF4J API — org.slf4j:slf4j-api, and its JUL provider org.slf4j:slf4j-jdk14
+    Logging facade used by Apache MINA SSHD, JediTerm and pty4j; the provider
+    sends their messages to java.util.logging, Editora's own logger, so they
+    reach the debug log.
     Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland).
     License: MIT
     https://www.slf4j.org

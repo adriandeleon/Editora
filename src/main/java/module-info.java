@@ -79,6 +79,9 @@ module com.editora {
     requires pty4j;
     requires kotlin.stdlib;
     requires org.slf4j;
+    // ...and SLF4J's java.util.logging provider, found by ServiceLoader; required by name so the module is in the
+    // jlinked image (jlink links what is required, not what provides a service). Without it SLF4J logs nothing.
+    requires org.slf4j.jul;
     // macOS has no /proc, so reading a local shell's working directory means proc_pidinfo through JNA
     // (terminal/ProcessCwd). JNA is on the path for pty4j, but arriving through another module does not make it
     // readable by this one.

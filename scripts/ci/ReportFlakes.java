@@ -19,7 +19,13 @@ import org.w3c.dom.Element;
  *   java scripts/ci/ReportFlakes.java target/surefire-reports &gt;&gt; "$GITHUB_STEP_SUMMARY"
  * </pre>
  *
- * Always exits 0: the tests passed in the end. It is the report that matters.
+ * Exits 0, as the tests passed in the end, unless {@code --budget N} is given and more than N tests needed a
+ * rerun: then it exits 1, so a surge of flakiness (a change that made tests racy) turns the build red instead of
+ * only adding warnings. Green runs on master had 0 to 3 flaky tests in November 2026; CI's budget sits above that.
+ *
+ * <pre>
+ *   java scripts/ci/ReportFlakes.java --budget 5 target/surefire-reports &gt;&gt; "$GITHUB_STEP_SUMMARY"
+ * </pre>
  */
 public final class ReportFlakes {
 
@@ -63,8 +69,17 @@ public final class ReportFlakes {
     }
 
     static int run(String[] args, PrintStream out, PrintStream err) {
-        if (args.length != 1) {
-            err.println("usage: java scripts/ci/ReportFlakes.java <surefire-reports-dir>");
+        int budget = Integer.MAX_VALUE;
+        if (args.length == 3 && args[0].equals("--budget")) {
+            try {
+                budget = Integer.parseInt(args[1]);
+            } catch (NumberFormatException e) {
+                budget = -1;
+            }
+            args = new String[] {args[2]};
+        }
+        if (args.length != 1 || budget < 0) {
+            err.println("usage: java scripts/ci/ReportFlakes.java [--budget N] <surefire-reports-dir>");
             return 2;
         }
         Path dir = Path.of(args[0]);
@@ -88,6 +103,13 @@ public final class ReportFlakes {
             // Annotations go to the log, not the summary file.
             err.println("::warning title=Flaky test::" + test + " passed only on a rerun: "
                     + truncate(flake.message(), 200));
+        }
+        if (flakes.size() > budget) {
+            out.println();
+            out.println("**Over the budget of " + budget + " flaky tests: the build fails.**");
+            err.println("::error title=Too many flaky tests::" + flakes.size() + " tests passed only on a rerun, "
+                    + "more than the budget of " + budget + ". A rerun pass is not a pass: fix the races.");
+            return 1;
         }
         return 0;
     }
