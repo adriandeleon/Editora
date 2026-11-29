@@ -366,7 +366,7 @@ class ProjectMapCanvasExploreFxTest {
     // --- 16: PNG, SVG and the PDF's text -------------------------------------------------------------------
 
     @Test
-    void pngIsTheViewAtTwiceItsSizeAndSvgHoldsEveryNameAsText() throws Exception {
+    void pngIsTheWholeMapAtTwiceItsSizeAndSvgHoldsEveryNameAsText() throws Exception {
         Path project = project();
         Path src = Files.createDirectory(project.resolve("src"));
         // Markup characters in a name, escaped in the SVG; Windows forbids < and > in a file name.
@@ -395,9 +395,10 @@ class ProjectMapCanvasExploreFxTest {
             waitForFx(() -> Files.exists(png) && Files.exists(svg));
 
             BufferedImage image = ImageIO.read(png.toFile());
-            double hostWidth = FxTestSupport.callOnFx(
-                    () -> FxTestSupport.<Region>field(h.view(), "canvasHost").getWidth());
-            assertEquals((int) Math.round(hostWidth * ProjectMapView.CANVAS_PNG_SCALE), image.getWidth(), 1);
+            javafx.geometry.Rectangle2D whole = FxTestSupport.callOnFx(() -> (javafx.geometry.Rectangle2D)
+                    FxTestSupport.call(h.surface(), "canvasWholeBounds", new Class<?>[0]));
+            assertEquals((int) Math.ceil(whole.getWidth() * ProjectMapView.CANVAS_PNG_SCALE), image.getWidth(), 1);
+            assertEquals((int) Math.ceil(whole.getHeight() * ProjectMapView.CANVAS_PNG_SCALE), image.getHeight(), 1);
 
             String text = Files.readString(svg);
             Document document =

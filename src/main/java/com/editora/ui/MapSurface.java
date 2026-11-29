@@ -1516,6 +1516,28 @@ final class MapSurface extends Region {
                 Math.max(1, maxY - minY) + OUTPUT_MARGIN * 2);
     }
 
+    /**
+     * Export ▸ PNG: the whole map at the current zoom — every laid-out column and the open cards, plus a margin —
+     * in this surface's pixels, where it lies now (mostly off-screen on a big map). Null for an empty map.
+     */
+    @Nullable
+    Rectangle2D canvasWholeBounds() {
+        repaint();
+        ProjectMapOutputPlan.Box world = outputBounds(true);
+        if (world == null) {
+            return null;
+        }
+        return new Rectangle2D(
+                world.x() * zoom + offsetX, world.y() * zoom + offsetY, world.width() * zoom, world.height() * zoom);
+    }
+
+    /** Export ▸ PNG moves the map under the view a tile at a time: sets the pan, cards and all, as it is drawn. */
+    void canvasSetOffset(double x, double y) {
+        offsetX = x;
+        offsetY = y;
+        repaint();
+    }
+
     /** The open cards and what is stuck on them as drawn now, in world space: a printed map shows them too. */
     private List<ProjectMapOutputPlan.Box> outputCardBoxes() {
         List<ProjectMapOutputPlan.Box> cards = new ArrayList<>();

@@ -1042,8 +1042,9 @@ The Print Preview and the Save dialog open over the Map window. See
 
 ⋯ → **Export** ▸ saves the map as an image:
 
-- **PNG…** saves the map area exactly as you see it, at twice its size, with the cards and their
-  connectors but not the zoom bar or the overview.
+- **PNG…** saves the whole map, including the parts scrolled out of view, as it looks at the
+  current zoom and at twice its size, with the cards and their connectors but not the zoom bar or
+  the overview. A very large map is saved smaller, up to 8,192 pixels a side.
 - **SVG…** saves the whole map, laid out as Print and PDF lay it out, with every
   name as text you can search and copy. It leaves the open cards out.
 

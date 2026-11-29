@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import javafx.animation.AnimationTimer;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.image.PixelReader;
@@ -179,15 +180,62 @@ class ProjectMapCanvasReview4FxTest {
                 Color above = live.getPixelReader().getColor(sampleX, (int) Math.round(sampleY - shift));
                 assertTrue(distance(row, above) > 0.05, "the selected row's fill " + row + " vs " + above);
 
+                Rectangle2D whole = (Rectangle2D) FxTestSupport.call(h.surface(), "canvasWholeBounds", new Class<?>[0]);
                 WritableImage png = h.view().canvasViewImage();
                 assertNotNull(png);
-                double scale = png.getWidth() / host.getWidth();
+                double scale = ProjectMapView.CANVAS_PNG_SCALE;
                 PixelReader pixels = png.getPixelReader();
-                Color exported = pixels.getColor(
-                        (int) Math.round((sampleX + 0.5) * scale), (int) Math.round((sampleY + 0.5) * scale));
+                Color exported = pixels.getColor((int) Math.round((sampleX + 0.5 - whole.getMinX()) * scale), (int)
+                        Math.round((sampleY + 0.5 - whole.getMinY()) * scale));
                 assertTrue(
                         distance(row, exported) < 0.05,
                         "the PNG has the selected row where the window has it: " + row + " vs " + exported);
+            });
+        }
+    }
+
+    @Test
+    void thePngHoldsTheWholeMapNotOnlyThePartInView() throws Exception {
+        Path project = project();
+        Path src = Files.createDirectory(project.resolve("src"));
+        for (int i = 0; i < 60; i++) {
+            Files.writeString(src.resolve(String.format("Main%03d.java", i)), "class M {}");
+        }
+        Path first = src.resolve("Main000.java");
+        try (Harness h = open(project, 900, 640, true)) {
+            FxTestSupport.runOnFx(() -> h.view().revealPath(first));
+            waitForFx(() -> idle(h) && first.equals(selected(h)));
+            settle(h);
+            FxTestSupport.runOnFx(() -> {
+                Region host = FxTestSupport.field(h.view(), "canvasHost");
+                Rectangle2D whole = (Rectangle2D) FxTestSupport.call(h.surface(), "canvasWholeBounds", new Class<?>[0]);
+                assertNotNull(whole);
+                assertTrue(
+                        whole.getHeight() > host.getHeight() * 1.5,
+                        "a 60-row column runs well below the view: " + whole + " in " + host.getHeight());
+                double offsetX = FxTestSupport.<Double>field(h.surface(), "offsetX");
+                double offsetY = FxTestSupport.<Double>field(h.surface(), "offsetY");
+
+                WritableImage png = h.view().canvasViewImage();
+                assertNotNull(png);
+                double scale = ProjectMapView.CANVAS_PNG_SCALE;
+                // It used to be the view only: the host's size at 2×.
+                assertEquals(Math.ceil(whole.getHeight() * scale), png.getHeight(), 1);
+                assertEquals(Math.ceil(whole.getWidth() * scale), png.getWidth(), 1);
+                assertTrue(png.getHeight() > host.getHeight() * scale * 1.5, "taller than the view");
+
+                // The last rows, far below the view, are drawn: the band above the bottom margin is not blank.
+                PixelReader pixels = png.getPixelReader();
+                Color background = pixels.getColor(1, 1);
+                int y = (int) Math.round((whole.getHeight() - 40) * scale);
+                boolean drawn = false;
+                for (int x = 0; x < png.getWidth() && !drawn; x++) {
+                    drawn = distance(background, pixels.getColor(x, y)) > 0.05;
+                }
+                assertTrue(drawn, "the bottom of the map is in the PNG");
+
+                assertEquals(offsetX, FxTestSupport.<Double>field(h.surface(), "offsetX"), 0.001, "view put back");
+                assertEquals(offsetY, FxTestSupport.<Double>field(h.surface(), "offsetY"), 0.001, "view put back");
             });
         }
     }
