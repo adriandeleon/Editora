@@ -178,8 +178,11 @@ final class EncryptionCoordinator {
         this.files = files;
         List<String> retired = RetiredPlugins.takeNotice();
         if (retired != null && !retired.isEmpty()) {
-            // The first window says it once: GnuPG moved into Editora, and the plugin was removed.
-            Platform.runLater(() -> host.setStatus(tr("encryption.status.pluginRetired")));
+            // The first window says it once: the feature moved into Editora, and the plugin was removed.
+            String status = retired.contains(RetiredPlugins.GPG_TOOLS_NAME)
+                    ? tr("encryption.status.pluginRetired")
+                    : tr("plugins.status.retired", String.join(", ", retired));
+            Platform.runLater(() -> host.setStatus(status));
         }
     }
 

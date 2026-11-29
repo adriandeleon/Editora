@@ -11,6 +11,8 @@ import java.net.http.HttpTimeoutException;
 import java.nio.channels.UnresolvedAddressException;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Why a registry fetch, a download or an install failed, as a kind and its values, so the UI can say it in the
  * user's language ({@code ui.PluginProblems}). {@code detail} is the underlying (English) message, for a log or
@@ -98,19 +100,19 @@ public record PluginProblem(Kind kind, List<String> args, String detail) {
     }
 
     /** What a failed network call means for the user: unreachable, too slow, or something else. */
-    static PluginProblem network(String url, Throwable e) {
+    static PluginProblem network(@Nullable String url, Throwable e) {
         String host = hostOf(url);
         for (Throwable t = e; t != null; t = t.getCause()) {
             if (t instanceof HttpConnectTimeoutException
                     || t instanceof HttpTimeoutException
                     || t instanceof SocketTimeoutException) {
-                return new PluginProblem(Kind.TIMED_OUT, List.of(host), String.valueOf(e));
+                return new PluginProblem(Kind.TIMED_OUT, List.of(host), redactIn(String.valueOf(e), url));
             }
             if (t instanceof ConnectException
                     || t instanceof UnknownHostException
                     || t instanceof UnresolvedAddressException
                     || t instanceof NoRouteToHostException) {
-                return new PluginProblem(Kind.UNREACHABLE, List.of(host), String.valueOf(e));
+                return new PluginProblem(Kind.UNREACHABLE, List.of(host), redactIn(String.valueOf(e), url));
             }
         }
         if (e instanceof IOException && e.getMessage() != null && e.getMessage().startsWith(DEADLINE)) {
@@ -119,18 +121,60 @@ public record PluginProblem(Kind kind, List<String> args, String detail) {
         return new PluginProblem(
                 Kind.FAILED,
                 List.of(),
-                e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
+                redactIn(e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()), url));
     }
 
     /** The message of the IOException a capped read throws at its deadline. */
     static final String DEADLINE = "response not complete within ";
 
-    public static String hostOf(String url) {
+    public static String hostOf(@Nullable String url) {
         try {
             String h = URI.create(url == null ? "" : url.strip()).getHost();
-            return h == null ? String.valueOf(url) : h;
+            return h == null ? asWritten(url) : h;
         } catch (IllegalArgumentException e) {
-            return String.valueOf(url);
+            return asWritten(url);
         }
+    }
+
+    /** {@code url} as written when there is nothing to redact in it, else {@link #redactUrl redacted}. */
+    private static String asWritten(@Nullable String url) {
+        String safe = redactUrl(url);
+        return url != null && safe.equals(url.strip()) ? url : safe;
+    }
+
+    /**
+     * {@code url} as it may be logged or shown: without its user info ({@code user:pass@}), query
+     * ({@code ?token=…}) and fragment. A registry or download address can carry a credential in any of them,
+     * and the address went verbatim into {@code ~/.editora} logs, reports and error dialogs. Pure.
+     */
+    public static String redactUrl(@Nullable String url) {
+        if (url == null) {
+            return "null";
+        }
+        String s = url.strip();
+        int query = s.indexOf('?');
+        int fragment = s.indexOf('#');
+        int cut = query < 0 ? fragment : (fragment < 0 ? query : Math.min(query, fragment));
+        if (cut >= 0) {
+            s = s.substring(0, cut);
+        }
+        int scheme = s.indexOf("://");
+        int authority = scheme < 0 ? 0 : scheme + 3;
+        int path = s.indexOf('/', authority);
+        int authorityEnd = path < 0 ? s.length() : path;
+        int at = s.lastIndexOf('@', authorityEnd - 1);
+        if (at >= authority) {
+            s = s.substring(0, authority) + s.substring(at + 1);
+        }
+        return s;
+    }
+
+    /** {@code text} with every occurrence of {@code url} (as given, or stripped) replaced by its redacted form. */
+    static String redactIn(String text, @Nullable String url) {
+        if (url == null || url.isBlank()) {
+            return text;
+        }
+        String safe = redactUrl(url);
+        return text.replace(url, safe).replace(url.strip(), safe);
     }
 }

@@ -6,10 +6,12 @@ import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,6 +21,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -214,7 +217,7 @@ public final class PluginInstaller {
                 return failure(PluginProblem.of(PluginProblem.Kind.TOO_LARGE, megabytes(maxArchiveBytes)));
             }
         } catch (Exception ex) {
-            LOG.log(Level.WARNING, "Plugin download failed: " + e.download, ex);
+            LOG.log(Level.WARNING, "Plugin download failed: " + PluginProblem.redactUrl(e.download), ex);
             return failure(PluginProblem.network(e.download, ex));
         }
         if (!sha256(body).equalsIgnoreCase(e.sha256.strip())) {
@@ -348,15 +351,20 @@ public final class PluginInstaller {
     public Commit commit(Staged staged, boolean deferToRestart) {
         BlockingSites.enter("PluginInstaller.commit");
         Path pluginsDir = manager.pluginsDir();
+        LOCK.lock();
         try {
+            Path pending = pluginsDir.resolve(PENDING_PREFIX + staged.id());
             if (deferToRestart) {
-                Path pending = pluginsDir.resolve(PENDING_PREFIX + staged.id());
                 deleteRecursively(pending); // an older waiting update is superseded
                 moveDir(staged.root(), pending);
                 Files.deleteIfExists(pluginsDir.resolve(REMOVE_PREFIX + staged.id())); // installing again wins
                 return new Commit(true, true, null);
             }
             swapIn(pluginsDir, staged.root(), staged.id());
+            // Installing again wins here too: a removal or an older update left waiting for the next start
+            // would otherwise undo this install at that start.
+            Files.deleteIfExists(pluginsDir.resolve(REMOVE_PREFIX + staged.id()));
+            deleteRecursively(pending);
             return new Commit(true, false, null);
         } catch (IOException | RuntimeException ex) {
             LOG.log(Level.WARNING, "Plugin install failed", ex);
@@ -365,9 +373,18 @@ public final class PluginInstaller {
                     false,
                     new PluginProblem(PluginProblem.Kind.FAILED, List.of(), String.valueOf(ex.getMessage())));
         } finally {
+            LOCK.unlock();
             deleteQuietly(staged.staging());
         }
     }
+
+    /**
+     * Held by every change to the plugins folder — {@link #commit}, {@link #markForRemoval},
+     * {@link #deleteInstalled} and {@link #applyPending} — so two windows (each with its own installer, one
+     * shared {@link PluginManager}) never swap, mark or sweep the same folders at once. JVM-wide, as the
+     * plugins folder is.
+     */
+    private static final ReentrantLock LOCK = new ReentrantLock();
 
     /**
      * Moves {@code incoming} to {@code plugins/<id>}. An existing install is moved aside first, its
@@ -391,10 +408,13 @@ public final class PluginInstaller {
         boolean previousIsSpare = false; // true once the new install is complete and holds the old data
         try {
             if (update) {
-                Path aside = Files.createTempDirectory(pluginsDir, STAGING_PREFIX + id + ".old-");
+                Path aside = Files.createTempDirectory(pluginsDir, STAGING_PREFIX + id + ASIDE_INFIX);
                 Files.delete(aside);
                 Files.move(target, aside);
                 previous = aside;
+                // A rename keeps the folder's old time; were it left, a failed swap's aside would look like a
+                // crash's leftover at once and be swept, the user's data/ with it, at the next start.
+                Files.setLastModifiedTime(aside, FileTime.from(Instant.now()));
             }
             try {
                 moveDir(incoming, target);
@@ -405,7 +425,8 @@ public final class PluginInstaller {
             } catch (IOException | RuntimeException failure) {
                 if (previous != null) {
                     // Put the old install back, data and all. If even that fails it stays where it is,
-                    // under its staging name, rather than being deleted.
+                    // under its staging name, rather than being deleted: the next start puts it back
+                    // (applyPending) while plugins/<id> is missing.
                     deleteQuietly(target);
                     Files.move(previous, target);
                 }
@@ -459,6 +480,11 @@ public final class PluginInstaller {
         if (!isSafeId(id) || isReservedId(id)) {
             return false;
         }
+        if (Files.isSymbolicLink(pluginsDir.resolve(id))) {
+            // A plugin under development, linked in from its source folder: never Editora's to delete.
+            return false;
+        }
+        LOCK.lock();
         try {
             Files.createDirectories(pluginsDir);
             deleteRecursively(pluginsDir.resolve(PENDING_PREFIX + id));
@@ -470,6 +496,8 @@ public final class PluginInstaller {
         } catch (IOException e) {
             LOG.log(Level.WARNING, "Could not mark plugin " + id + " for removal", e);
             return false;
+        } finally {
+            LOCK.unlock();
         }
     }
 
@@ -486,6 +514,16 @@ public final class PluginInstaller {
         if (pluginsDir == null || !Files.isDirectory(pluginsDir)) {
             return;
         }
+        LOCK.lock();
+        try {
+            applyPendingLocked(pluginsDir);
+        } finally {
+            LOCK.unlock();
+        }
+    }
+
+    private static void applyPendingLocked(Path pluginsDir) {
+        restoreAsides(pluginsDir);
         List<Path> entries;
         try (Stream<Path> s = Files.list(pluginsDir)) {
             entries = s.sorted().toList();
@@ -522,9 +560,70 @@ public final class PluginInstaller {
                 } catch (IOException | RuntimeException e) {
                     LOG.log(Level.WARNING, "Could not apply the waiting update of plugin " + id, e);
                 }
-            } else if (name.startsWith(STAGING_PREFIX) && isStale(p)) {
+            } else if (name.startsWith(STAGING_PREFIX) && isStale(p) && !isAsideOfMissing(pluginsDir, name)) {
                 deleteQuietly(p); // a crash mid-install; nothing will ever pick it up
             }
+        }
+    }
+
+    /** Infix of the folder an update moves the old install aside to: {@code .installing-<id>.old-<n>}. */
+    static final String ASIDE_INFIX = ".old-";
+
+    /** The plugin id of an aside folder's name, or null when {@code name} is not one. */
+    static @Nullable String asideId(String name) {
+        if (!name.startsWith(STAGING_PREFIX)) {
+            return null;
+        }
+        int infix = name.lastIndexOf(ASIDE_INFIX);
+        if (infix <= STAGING_PREFIX.length()) {
+            return null;
+        }
+        String id = name.substring(STAGING_PREFIX.length(), infix);
+        return isSafeId(id) && !isReservedId(id) ? id : null;
+    }
+
+    /** Whether {@code name} is the aside of a plugin whose own folder is missing (never swept then). */
+    private static boolean isAsideOfMissing(Path pluginsDir, String name) {
+        String id = asideId(name);
+        return id != null && !Files.exists(pluginsDir.resolve(id), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    /**
+     * Puts back an old install a failed update left aside ({@code .installing-<id>.old-<n>}, still holding
+     * the user's {@code data/}) when {@code plugins/<id>} is missing: the swap could neither finish nor undo
+     * itself. The newest aside wins when there are several.
+     */
+    private static void restoreAsides(Path pluginsDir) {
+        List<Path> asides;
+        try (Stream<Path> s = Files.list(pluginsDir)) {
+            asides = s.filter(p -> asideId(p.getFileName().toString()) != null)
+                    .filter(p -> Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS))
+                    .filter(p -> Files.isRegularFile(p.resolve("plugin.json"), LinkOption.NOFOLLOW_LINKS))
+                    .sorted(Comparator.comparing(PluginInstaller::modified).reversed())
+                    .toList();
+        } catch (IOException e) {
+            return; // applyPendingLocked logs the listing failure
+        }
+        for (Path aside : asides) {
+            String id = asideId(aside.getFileName().toString());
+            Path target = pluginsDir.resolve(String.valueOf(id));
+            if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                continue; // in place (or already restored from a newer aside): the stale sweep handles it
+            }
+            try {
+                Files.move(aside, target);
+                LOG.log(Level.INFO, "Put back plugin " + id + ", which a failed update had moved aside");
+            } catch (IOException e) {
+                LOG.log(Level.WARNING, "Could not put back plugin " + id + " from " + aside, e);
+            }
+        }
+    }
+
+    private static Instant modified(Path p) {
+        try {
+            return Files.getLastModifiedTime(p, LinkOption.NOFOLLOW_LINKS).toInstant();
+        } catch (IOException e) {
+            return Instant.EPOCH;
         }
     }
 
@@ -616,7 +715,12 @@ public final class PluginInstaller {
         if (dir == null) {
             return false;
         }
-        return deletePluginFolder(dir);
+        LOCK.lock();
+        try {
+            return deletePluginFolder(dir);
+        } finally {
+            LOCK.unlock();
+        }
     }
 
     /**
@@ -630,6 +734,16 @@ public final class PluginInstaller {
     static boolean deletePluginFolder(Path dir) {
         if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
             return true;
+        }
+        if (Files.isSymbolicLink(dir)) {
+            // A plugin linked in from its source folder: only the link is Editora's. Deleting "plugin.json"
+            // under it resolved through the link and deleted the source folder's manifest.
+            try {
+                Files.deleteIfExists(dir);
+            } catch (IOException e) {
+                LOG.log(Level.WARNING, "Could not delete the link " + dir, e);
+            }
+            return !Files.exists(dir, LinkOption.NOFOLLOW_LINKS);
         }
         Path manifest = dir.resolve("plugin.json");
         List<Path> all;
@@ -678,20 +792,41 @@ public final class PluginInstaller {
     }
 
     /**
-     * Conservative plugin-id sanity (folder-name safe): letters/digits/dash/dot/underscore, no traversal, and
-     * no leading dot (a dot-folder is not listed as a plugin, so it could never be removed again).
+     * Conservative plugin-id sanity (a folder name safe on every system): ASCII letters, digits, {@code -},
+     * {@code _} and {@code .}, starting with a letter or digit (a dot-folder is not listed as a plugin, so it
+     * could never be removed again), no {@code ..}, no trailing dot, and not a Windows device name ({@code CON},
+     * {@code NUL}, {@code COM1}, {@code LPT1}, … — with an extension too, {@code con.txt}): Windows cannot make
+     * such a folder, and one whose name ends in a dot is made under another name.
      */
-    static boolean isSafeId(String id) {
-        if (id == null || id.isBlank() || id.startsWith(".")) {
+    static boolean isSafeId(@Nullable String id) {
+        if (id == null || id.isEmpty() || !isAsciiLetterOrDigit(id.charAt(0)) || id.endsWith(".")) {
             return false;
         }
-        for (int i = 0; i < id.length(); i++) {
+        for (int i = 1; i < id.length(); i++) {
             char c = id.charAt(i);
-            if (!(Character.isLetterOrDigit(c) || c == '-' || c == '_' || c == '.')) {
+            if (!(isAsciiLetterOrDigit(c) || c == '-' || c == '_' || c == '.')) {
                 return false;
             }
         }
-        return !id.contains("..") && id.indexOf('/') < 0 && id.indexOf('\\') < 0;
+        return !id.contains("..") && !isWindowsDeviceName(id);
+    }
+
+    private static boolean isAsciiLetterOrDigit(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+    }
+
+    /** Whether {@code name}, before its first dot, is a reserved Windows device name (case-insensitive). */
+    static boolean isWindowsDeviceName(String name) {
+        int dot = name.indexOf('.');
+        String base = (dot < 0 ? name : name.substring(0, dot)).toUpperCase(Locale.ROOT);
+        return switch (base) {
+            case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$" -> true;
+            default ->
+                base.length() == 4
+                        && (base.startsWith("COM") || base.startsWith("LPT"))
+                        && base.charAt(3) >= '0'
+                        && base.charAt(3) <= '9';
+        };
     }
 
     /**
@@ -746,24 +881,54 @@ public final class PluginInstaller {
 
     /** Numbers numerically; {@code rc10} vs {@code rc2} by their text, then their trailing number; else text. */
     private static int compareIdentifier(String x, String y) {
-        Integer xi = tryInt(x);
-        Integer yi = tryInt(y);
         int cmp;
-        if (xi != null && yi != null) {
-            cmp = Integer.compare(xi, yi);
+        if (isDigits(x) && isDigits(y)) {
+            cmp = compareNumbers(x, y);
         } else {
             String xs = x.replaceAll("\\d+$", "");
             String ys = y.replaceAll("\\d+$", "");
-            Integer xn = xs.length() < x.length() ? tryInt(x.substring(xs.length())) : null;
-            Integer yn = ys.length() < y.length() ? tryInt(y.substring(ys.length())) : null;
+            boolean xn = xs.length() < x.length();
+            boolean yn = ys.length() < y.length();
             cmp = xs.toLowerCase(Locale.ROOT).compareTo(ys.toLowerCase(Locale.ROOT));
-            if (cmp == 0 && xn != null && yn != null) {
-                cmp = Integer.compare(xn, yn);
+            if (cmp == 0 && xn && yn) {
+                cmp = compareNumbers(x.substring(xs.length()), y.substring(ys.length()));
             } else if (cmp == 0) {
                 cmp = x.toLowerCase(Locale.ROOT).compareTo(y.toLowerCase(Locale.ROOT));
             }
         }
         return Integer.signum(cmp);
+    }
+
+    private static boolean isDigits(String s) {
+        if (s.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Two ASCII digit strings by their value, of any length: leading zeros dropped, then the longer is the
+     * bigger, then digit by digit. Parsing them as {@code int} made {@code 10000000000} fall back to a text
+     * compare and rank below {@code 9}.
+     */
+    private static int compareNumbers(String x, String y) {
+        String a = stripLeadingZeros(x);
+        String b = stripLeadingZeros(y);
+        return a.length() != b.length() ? Integer.compare(a.length(), b.length()) : a.compareTo(b);
+    }
+
+    private static String stripLeadingZeros(String s) {
+        int i = 0;
+        while (i < s.length() - 1 && s.charAt(i) == '0') {
+            i++;
+        }
+        return s.substring(i);
     }
 
     /** Strips blanks, a leading {@code v} and {@code +build} metadata. */
@@ -788,14 +953,6 @@ public final class PluginInstaller {
         return dash < 0 || dash + 1 >= v.length() ? "" : v.substring(dash + 1);
     }
 
-    private static @Nullable Integer tryInt(String s) {
-        try {
-            return Integer.valueOf(s);
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
     /** SHA-256 of the bytes as lowercase hex (mirrors {@code config.FileIdentity.sha256}). */
     static String sha256(byte[] bytes) {
         try {
@@ -810,11 +967,20 @@ public final class PluginInstaller {
         }
     }
 
-    private static void moveDir(Path src, Path dest) throws IOException {
+    /**
+     * Moves the folder {@code src} to {@code dest}, which must not exist: a rename where it can be, else a copy.
+     * The copy used to merge into a folder already at {@code dest}, so two installs of one plugin could end
+     * up as one folder holding the files of both.
+     */
+    static void moveDir(Path src, Path dest) throws IOException {
+        if (Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
+            throw new FileAlreadyExistsException(dest.toString());
+        }
         try {
             Files.move(src, dest, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException atomicFailed) {
-            // Cross-filesystem (temp dir on another volume): fall back to a recursive copy.
+            // Cross-filesystem (temp dir on another volume): fall back to a recursive copy, into a new folder.
+            Files.createDirectory(dest); // fails if something took the name meanwhile
             copyRecursively(src, dest);
             deleteQuietly(src);
         }
