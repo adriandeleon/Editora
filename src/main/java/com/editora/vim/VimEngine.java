@@ -824,6 +824,66 @@ public final class VimEngine {
         }
     }
 
+    /** What a run of normal-mode keys is, to a host that runs each command once per caret ({@link #classify}). */
+    public enum Typed {
+        /** Not a whole command yet. */
+        MORE,
+        /** No command: Vim would beep. */
+        INVALID,
+        /** One whole command, to run at every caret. */
+        EACH_CARET,
+        /** One whole command that is about the window, not a caret (visual mode, :, /, undo, q): run once. */
+        ONCE
+    }
+
+    /** The commands {@link Typed#ONCE} names: their first key, after a count and a register. */
+    private static final Set<String> ONCE_KEYS = Set.of(
+            "v",
+            "V",
+            VimKeys.ctrl('v'),
+            ":",
+            "/",
+            "?",
+            "q",
+            "u",
+            VimKeys.ctrl('r'),
+            VimKeys.ctrl('o'),
+            VimKeys.ctrl('i'),
+            VimKeys.TAB,
+            VimKeys.ctrl('w'),
+            "Q",
+            "U");
+
+    /**
+     * What {@code keys}, typed in normal mode from the start of a command, are. Reads the grammar and the mappings
+     * only; nothing runs. A key that a mapping starts with waits for the rest, as Vim does.
+     */
+    public Typed classify(List<String> keys) {
+        if (keys.isEmpty()) {
+            return Typed.MORE;
+        }
+        VimMappings.Match m = mappings.match(VimMappings.MapMode.NORMAL, keys);
+        if (m == VimMappings.Match.PREFIX || m == VimMappings.Match.AMBIGUOUS) {
+            return Typed.MORE;
+        }
+        if (m == VimMappings.Match.EXACT) {
+            return Typed.EACH_CARET;
+        }
+        int start = commandStart(keys);
+        if (start < keys.size() && ONCE_KEYS.contains(keys.get(start))) {
+            return Typed.ONCE;
+        }
+        List<String> savedSpec = surroundSpec;
+        String savedTarget = surroundTarget;
+        try {
+            Object parsed = parse(keys, false);
+            return parsed == NEED_MORE ? Typed.MORE : parsed == INVALID ? Typed.INVALID : Typed.EACH_CARET;
+        } finally {
+            surroundSpec = savedSpec;
+            surroundTarget = savedTarget;
+        }
+    }
+
     private static final Object NEED_MORE = new Object();
     private static final Object INVALID = new Object();
 

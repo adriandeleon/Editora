@@ -109,6 +109,22 @@ pill, the Welcome button, the guide). Back to [the docs index](../README.md). Us
   deleted line takes it, and edits within a line leave its column alone. Neovim cases check this.
 - **`:registers` and `:marks`** hand rows to `VimHost.pick` (a `QuickOpen` in the editor).
 
+## Several carets
+
+The engine has one caret. With several, `VimSupport` runs each normal-mode command at each of them (`atCarets`):
+
+- **Gathering.** It gathers the command's keys until `VimEngine.classify` calls them whole. `classify` reads the
+  grammar and the mappings only, and runs nothing.
+- **Running.** It runs the keys at each caret from the last to the first, inside one undo span.
+  - A `plainTextChanges` subscription moves the carets already done (`shiftCarets`), then the carets are placed
+    again.
+  - A command that starts insert mode keeps the insert session at the last caret only (`engine.reset` for the
+    others). The editor types at all of them, and the span stays open until insert mode ends.
+  - Escape steps every caret back one, but only when the insert began at several carets: visual block's `I` ends
+    with one caret.
+- **`Typed.ONCE`.** Commands that are about the window (visual mode, `:`, search, undo, `q`, `Ctrl-O`, `Ctrl-W`)
+  collapse to the primary caret and run once.
+
 ## Text fields
 
 [`ui/VimTextFields`](../../src/main/java/com/editora/ui/VimTextFields.java) is Vim in Editora's own JavaFX text
@@ -143,7 +159,7 @@ options and mappings, so a field's mode never disturbs the editor's.
 
 ## Not done
 
-Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=`, `:s///c`, normal mode with several carets, and in
+Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=`, `:s///c`, per-caret registers, and in
 text fields block selections, the search highlight and file commands. The evaluation that planned v1–v3 is kept
 outside the repository (`docs/vim-mode-evaluation.md` in the author's checkout); the backlog is the list above and
 [TODO.md](../../TODO.md).

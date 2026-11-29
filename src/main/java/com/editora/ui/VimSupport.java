@@ -283,12 +283,158 @@ final class VimSupport implements ModalKeys {
 
     private void run(Host h, String key) {
         jumpOrigin = null;
-        engine.key(h, key);
+        if (atCarets(h, key)) {
+            refreshIndicators(); // the engine, which would have, may not have run
+        } else {
+            engine.key(h, key);
+        }
         afterKey(h);
+    }
+
+    // --- several carets ------------------------------------------------------------------------------------------
+
+    /** The keys of a normal-mode command being typed while there are several carets, run once it is whole. */
+    private final List<String> caretKeys = new ArrayList<>();
+    /** The undo step a command at several carets is, kept open through the insert mode it may start. */
+    private @Nullable Runnable caretsSpan;
+
+    /**
+     * Several carets in normal mode: the keys of a command are gathered until it is whole, then it runs at each
+     * caret, from the last to the first, as one undo step ({@link VimEngine#classify}). Visual mode, {@code :},
+     * search and undo are about the window: they run once, at the primary caret, and the other carets go. Escape
+     * out of insert mode moves every caret back one, as Vim's does. False when the key is not this one's.
+     */
+    private boolean atCarets(Host h, String key) {
+        VimMode mode = engine.mode();
+        boolean several = h.buffer.hasMultipleCarets();
+        if (mode == VimMode.INSERT && key.equals(VimKeys.ESC) && several && caretsSpan != null) {
+            // An insert begun at several carets (not visual block's I, whose Escape leaves one caret, as Vim's)
+            leaveInsertAtCarets(h);
+            return true;
+        }
+        if (mode != VimMode.NORMAL
+                || (caretKeys.isEmpty() && (!several || !engine.pendingKeys().isEmpty()))) {
+            return false;
+        }
+        if (caretKeys.isEmpty() && key.equals(VimKeys.ESC)) {
+            return false; // Vim's own Escape: the editor's cancel, which leaves one caret
+        }
+        caretKeys.add(key);
+        VimEngine.Typed typed = engine.classify(caretKeys);
+        if (typed == VimEngine.Typed.MORE) {
+            return true;
+        }
+        List<String> keys = List.copyOf(caretKeys);
+        caretKeys.clear();
+        switch (typed) {
+            case ONCE -> {
+                h.buffer.collapseCarets();
+                keys.forEach(k -> engine.key(h, k));
+            }
+            case EACH_CARET -> runAtEachCaret(h, keys);
+            default -> {} // not a command: Vim beeps
+        }
+        return true;
+    }
+
+    private void runAtEachCaret(Host h, List<String> keys) {
+        List<Integer> carets = new ArrayList<>();
+        for (int[] sel : h.buffer.caretSelections()) {
+            if (!carets.contains(sel[1])) {
+                carets.add(sel[1]);
+            }
+        }
+        carets.sort(java.util.Comparator.reverseOrder()); // from the last: an edit leaves the carets before it be
+        List<int[]> after = new ArrayList<>();
+        closeCaretsSpan();
+        caretsSpan = h.buffer.beginUndoSpan();
+        org.reactfx.Subscription shift = h.area.plainTextChanges().subscribe(c -> shiftCarets(after, c));
+        try {
+            for (int i = 0; i < carets.size(); i++) {
+                h.setCaret(carets.get(i));
+                for (String k : keys) {
+                    engine.key(h, k);
+                }
+                VimMode now = engine.mode();
+                if (now != VimMode.NORMAL && now != VimMode.INSERT) {
+                    break; // a mapping went to visual mode or the command line: the rest stays as it is
+                }
+                after.add(new int[] {h.area.getCaretPosition()});
+                if (now == VimMode.INSERT && i < carets.size() - 1) {
+                    engine.reset(h); // only the last caret keeps the insert session; the editor types at all
+                }
+            }
+        } finally {
+            shift.unsubscribe();
+        }
+        List<int[]> ranges = new ArrayList<>();
+        for (int[] a : after) {
+            if (ranges.stream().noneMatch(r -> r[0] == a[0])) {
+                ranges.add(new int[] {a[0], a[0]});
+            }
+        }
+        if (ranges.size() > 1) {
+            h.buffer.placeOccurrenceCarets(ranges, h.area.getCaretPosition());
+        }
+        if (engine.mode() != VimMode.INSERT) {
+            closeCaretsSpan();
+        }
+    }
+
+    /** Carets already placed move with an edit made before them, as RichTextFX's own do. */
+    static void shiftCarets(List<int[]> carets, org.fxmisc.richtext.model.PlainTextChange change) {
+        int pos = change.getPosition();
+        int removedEnd = pos + change.getRemoved().length();
+        int delta = change.getInserted().length() - change.getRemoved().length();
+        for (int[] c : carets) {
+            if (c[0] >= removedEnd) {
+                c[0] += delta;
+            } else if (c[0] > pos) {
+                c[0] = pos;
+            }
+        }
+    }
+
+    /** Escape out of insert mode at several carets: each steps back one character, and they all stay. */
+    private void leaveInsertAtCarets(Host h) {
+        List<int[]> sels = h.buffer.caretSelections();
+        engine.key(h, VimKeys.ESC); // the engine's caret (the primary) steps back, and the others are let go
+        List<int[]> ranges = new ArrayList<>();
+        int primary = h.area.getCaretPosition();
+        ranges.add(new int[] {primary, primary});
+        for (int i = 1; i < sels.size(); i++) {
+            int o = sels.get(i)[1];
+            int line = h.buffer().lineOf(o);
+            int back = o > h.buffer().lineStart(line) ? o - 1 : o;
+            if (back > 0
+                    && Character.isLowSurrogate(h.area.getText(back, back + 1).charAt(0))
+                    && back > h.buffer().lineStart(line)) {
+                back--;
+            }
+            int b = back;
+            if (ranges.stream().noneMatch(r -> r[0] == b)) {
+                ranges.add(new int[] {b, b});
+            }
+        }
+        if (ranges.size() > 1) {
+            h.buffer.placeOccurrenceCarets(ranges, primary);
+        }
+        closeCaretsSpan();
+    }
+
+    private void closeCaretsSpan() {
+        Runnable span = caretsSpan;
+        caretsSpan = null;
+        if (span != null) {
+            span.run();
+        }
     }
 
     /** What follows every key the engine took: the jump list, the caret in view, the highlight, the hint. */
     private void afterKey(Host h) {
+        if (caretsSpan != null && !engine.mode().typing()) {
+            closeCaretsSpan(); // insert mode left some other way (Ctrl-C, a command)
+        }
         if (highlightStale && highlighted != null && !engine.mode().typing()) {
             highlightStale = false;
             h.paintHighlight(); // after a change (or leaving insert mode): the matches where they are now
@@ -580,7 +726,7 @@ final class VimSupport implements ModalKeys {
             mc.statusBar.setVim(statusText(FIELDS.engine()));
             return;
         }
-        String toolKeys = tools.pending();
+        String toolKeys = caretKeys.isEmpty() ? tools.pending() : VimKeys.render(caretKeys);
         mc.statusBar.setVim(
                 toolKeys.isEmpty() ? statusText(engine) : tr("vim.mode.normal") + "  " + toolKeys); // 5g in a list
         showMappingHint(); // also after a mapping's wait timed out

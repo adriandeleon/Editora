@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode works with several carets.** A normal-mode command (`x`, `dw`, `ciw`, `.`, a count or a register) runs
+  at every caret as one undo step; `A`, `o` and `cw` type at every caret, and `Esc` keeps them all. Visual mode, `:`,
+  search and undo run once, at the primary caret.
 - **Vim mode moves through tool windows.** In a tool window's list, tree or table (Project, Structure, Bookmarks,
   Problems, the Git log…), `j`/`k` move a row (with a count), `h`/`l` collapse and expand a tree, `gg`/`G`/`5G` go to a
   row, `Ctrl-D`/`Ctrl-U` move a page, `o` opens and `/` goes to the filter field. Each key does what the matching
