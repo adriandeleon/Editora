@@ -2437,6 +2437,11 @@ public class EditorBuffer implements TabContent {
     /** Cap on carets a single "select all" places, so a common word can't create hundreds of thousands. */
     public static final int MAX_OCCURRENCE_CARETS = 10_000;
 
+    /** Every caret's selection as {@code {anchor, caret}}, the primary's first (Vim mode runs a command at each). */
+    public List<int[]> caretSelections() {
+        return caretOps.caretSelections();
+    }
+
     public int placeOccurrenceCarets(List<int[]> ranges, int anchorStart) {
         return caretOps.placeOccurrenceCarets(ranges, anchorStart);
     }

@@ -1752,9 +1752,12 @@ out: it speaks WebKit's inspector protocol. `DenoDebugProbeFxTest` drives the re
 shows: the variables and member chains of the stop's line and the nearest line with code before it
 ([`dap/AutoExpressions`](../../src/main/java/com/editora/dap/AutoExpressions.java), pure: strings and the line comment
 of the language skipped; keywords, a call's own name (its receiver stays), a declaration's type, Python keyword
-arguments and annotations left out; in their order on the lines; at most 10). `DebugPanel.loadAutos` reads the shown
-frame's two lines off the FX thread (PERF-01; a file over 4 MiB, code with no local file, a host's file: none) and
-adds the node; only once it is open does it evaluate each through the Watches' own path (`Actions.evaluateWatch`),
+arguments and annotations left out; in their order on the lines; at most 10; in Ruby, Scala, Groovy, Crystal and
+Elixir, where `a.b` may call `b`, only the receiver's name). `DebugPanel.loadAutos` reads the shown frame's two lines
+from its open tab when it has one (`Actions.tabText`: the stop's line is the tab's, edits since the launch mapped), else
+off the FX thread from disk (PERF-01; a file over 4 MiB, code with no local file, a host's file: none) and adds the
+node; only once it is open does it evaluate each, with context `hover` (`Actions.evaluateAuto`: js-debug evaluates a
+hover with its side-effect check),
 keeping those the adapter answers — a type, a module or a name not in scope fails and is left out. Open, it stays open
 from stop to stop (remembered as a scope's expansion is). Closed and last on purpose: each expression is an evaluate
 request, and a first version that opened after Watches at every stop sent them to every adapter at every stop and moved

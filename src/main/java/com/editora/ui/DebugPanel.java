@@ -381,6 +381,22 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             return "";
         }
 
+        /**
+         * The text and language of {@code file} as its open tab has them, null when it is not open: the stop's line
+         * numbers are the tab's (edits since the launch are mapped), so Autos read its lines there, not on disk.
+         */
+        default @Nullable OpenText tabText(Path file) {
+            return null;
+        }
+
+        /**
+         * Evaluates one of the Autos (context {@code hover}: an adapter that guards a hover against side effects,
+         * as js-debug does, guards these too). Defaults to {@link #evaluateWatch}.
+         */
+        default void evaluateAuto(String expression, int frameId, Consumer<DapModels.EvalResult> cb) {
+            evaluateWatch(expression, frameId, cb);
+        }
+
         /** Says {@code message} on the status line. */
         default void say(String message) {}
 
@@ -497,6 +513,9 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     private Runnable onHistoryChanged = () -> {};
 
     private int selectedFrameId = -1;
+
+    /** An open tab's text and language ({@link Actions#tabText}). */
+    public record OpenText(String text, String language) {}
 
     /** One variable row as the panel shows it: how deep it sits (0: a scope), its name, type and value. */
     record VarLine(int depth, String name, String type, String value) {}
@@ -1278,7 +1297,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
                 selectedThreadId(),
                 frame.name(),
                 frame.file() == null ? null : frame.file().toString(),
-                index < 0 ? -1 : framesDepth - index));
+                frameDepthKey(index, depthKnown, framesDepth)));
         actions.selectFrame(frame);
     }
 
@@ -2209,6 +2228,8 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     public void setCallStack(List<DapModels.StackFrameInfo> frames, int selected, int depth, boolean more) {
         int index = Math.max(0, Math.min(selected, frames.size() - 1));
         framesDepth = Math.max(depth, frames.size());
+        // An adapter that sends no totalFrames gives a full page and "more": its depth is only the frames had so far.
+        depthKnown = !(more && depth <= frames.size());
         moreFrames = more && !frames.isEmpty();
         framesAsked++;
         if (historyStopPending && lastState == DapManager.State.SUSPENDED) {
@@ -2242,6 +2263,22 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
 
     /** How deep the stack shown is: more than {@link #allFrames} while only its top was fetched. */
     private int framesDepth;
+
+    /** Whether {@link #framesDepth} is the stack's real depth at this stop (the adapter said how deep it is). */
+    private boolean depthKnown = true;
+
+    /**
+     * The depth part of a frame's changed-values key: counted from the bottom when the stack's depth is known (a
+     * frame keeps its key from stop to stop as calls come and go above it), else from the top. Counted from the bottom
+     * of only the frames fetched, the key moved when more frames were listed, and recursive calls at different real
+     * depths shared one. -1 for a frame not listed. Pure.
+     */
+    static int frameDepthKey(int index, boolean depthKnown, int depth) {
+        if (index < 0) {
+            return -1;
+        }
+        return depthKnown ? depth - index : -(index + 2);
+    }
 
     /** Whether the stack shown has frames below {@link #allFrames} that can be asked for. */
     private boolean moreFrames;
@@ -2313,8 +2350,17 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         int index = previous == null ? 0 : Math.max(0, allFrames.indexOf(previous));
         showFrames(index);
         actions.moreFrames(allFrames.size(), page -> {
-            if (asked != framesAsked || viewing != null) {
-                return; // another stack is shown now, or an earlier stop
+            if (asked != framesAsked) {
+                return; // another stack is shown now
+            }
+            if (viewing != null || page == DapModels.StackPage.EMPTY) {
+                // An earlier stop is shown (Back to Live lists this stack again), or the adapter could not say: the
+                // row comes back, else the stack stayed cut at its first page and Copy Stack copied only that.
+                moreFrames = true;
+                if (viewing == null) {
+                    showFrames(index);
+                }
+                return;
             }
             DapModels.StackFrameInfo selected = stack.getSelectionModel().getSelectedItem();
             List<DapModels.StackFrameInfo> all = new ArrayList<>(allFrames);
@@ -2459,14 +2505,20 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         }
         int line = frame.line();
         int frameId = frame.id();
-        String language = actions.language();
+        OpenText open = actions.tabText(file);
+        String language = open != null && !open.language().isBlank() ? open.language() : actions.language();
         OffFx.then(
                 "debug-autos",
                 () -> {
-                    if (Files.size(file) > AUTOS_MAX_FILE) {
+                    String text;
+                    if (open != null) {
+                        text = open.text(); // the tab's lines, which the stop's line number is of
+                    } else if (Files.size(file) > AUTOS_MAX_FILE) {
                         return List.<String>of();
+                    } else {
+                        text = Files.readString(file);
                     }
-                    String[] lines = AutoExpressions.linesAround(Files.readString(file), line);
+                    String[] lines = AutoExpressions.linesAround(text, line);
                     return AutoExpressions.of(language, lines[0], lines[1]);
                 },
                 a -> {
@@ -2504,7 +2556,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             TreeItem<VarRow> root, TreeItem<VarRow> node, TreeItem<VarRow> pending, List<String> exprs, int frameId) {
         int[] answered = {0};
         for (String expr : exprs) {
-            actions.evaluateWatch(expr, frameId, r -> {
+            actions.evaluateAuto(expr, frameId, r -> {
                 if (variables.getRoot() != root) {
                     return; // another stop
                 }

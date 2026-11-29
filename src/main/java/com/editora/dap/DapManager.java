@@ -2064,7 +2064,7 @@ public final class DapManager {
      */
     synchronized void fxAfterLooks(@Nullable List<DapModels.StackFrameInfo> frames, Runnable r) {
         frameLooks = frameLooks
-                .thenCompose(v -> FrameFiles.warmAsync(frames))
+                .thenCompose(v -> FrameFiles.warmWithin(frames, FrameFiles.LOOK_WAIT_MILLIS))
                 .handle((v, e) -> null)
                 .thenRun(() -> fx(r))
                 .exceptionally(e -> null); // the next reply's turn comes all the same

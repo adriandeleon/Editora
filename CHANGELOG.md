@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stale (its `invalidated` event, which js-debug, debugpy, Delve and CodeLLDB send after a change of their own),
   the Call Stack, Threads and Variables are asked for again. Its long operations (loading symbols, building,
   attaching) show on the status line with the loading bar while they last.
+- **Vim mode works with several carets.** A normal-mode command (`x`, `dw`, `ciw`, `.`, a count or a register) runs
+  at every caret as one undo step; `A`, `o` and `cw` type at every caret, and `Esc` keeps them all. Visual mode, `:`,
+  search and undo run once, at the primary caret.
 - **Vim mode moves through tool windows.** In a tool window's list, tree or table (Project, Structure, Bookmarks,
   Problems, the Git log…), `j`/`k` move a row (with a count), `h`/`l` collapse and expand a tree, `gg`/`G`/`5G` go to a
   row, `Ctrl-D`/`Ctrl-U` move a page, `o` opens and `/` goes to the filter field. Each key does what the matching
@@ -251,6 +254,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Debugger views and protocol edges.**
+  - **Stops:**
+    - A stop is shown even when a file of its stack sits on a remote host whose connection hangs.
+    - Locals from an earlier stop no longer paint over the next one while stepping.
+    - A refused Continue shows the program stopped instead of Running.
+    - A stop that names no thread uses the last one stopped.
+  - **Breakpoints:** deleting the line of the breakpoint others wait for lets them stop again.
+  - **Autos:**
+    - The lines come from the open tab, edits included.
+    - Values are asked for as a hover is, so js-debug guards them against side effects.
+    - In Ruby, Scala and Groovy, `user.save` shows `user`, not the result of calling `save`.
+  - **Inline values** stay in their own function in Ruby, Lua, Elixir and Scala.
+  - **Call Stack:**
+    - The "more frames" row comes back when its answer is lost.
+    - Changed values keep their marks on adapters that don't say how deep the stack is.
+  - **Typing:** pinned values are saved and evaluated again once typing pauses, not at every keystroke.
+  - **Protocol:**
+    - A later `capabilities` event updates every capability it names.
+    - Set Value checks `supportsSetVariable`.
+    - `file:` paths are decoded.
+    - `<node_internals>` paths are no longer looked up as files.
+    - A JavaScript worker's exit code is no longer reported as the program's.
 - **Several debug sessions: what one asked for stays in it.** With two sessions open:
   - A launch that waits before it starts (an Elixir launch waiting for its language server, a web page waiting for
     the browser lookup, a core dump being read) starts in its own session even if another session stopped and took

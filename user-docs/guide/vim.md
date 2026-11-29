@@ -159,6 +159,21 @@ moves to the other half, `q` or `c` closes the split, and `o` keeps only this
 one. `Ctrl+W` is Editora's in normal mode until you give it to Vim in
 **Settings → Keymaps → Vim**.
 
+## Several carets
+
+With several carets (added with `Alt`+click, **Add Cursor Above/Below**, or
+**Select All Occurrences**), a normal-mode command runs at every caret:
+
+- `x`, `dw`, `ciw`, `yss)`, a count, a register or `.` work at each caret, and
+  `u` undoes them all at once.
+- A command that starts insert mode (`A`, `o`, `cw`) types at every caret, and
+  `Esc` brings every caret back one character, as Vim's does. A second `Esc`
+  leaves one caret.
+- Visual mode, the `:` command line, search with `/` and `?`, undo and
+  recording a macro are about the window, not a caret. They run once, at the
+  primary caret, and the other carets go.
+- A yank at several carets keeps the last one's text in the register.
+
 ## Text fields
 
 A text box for writing, such as the commit message, a pull request's or a
@@ -217,7 +232,6 @@ Editora's.
 - Easymotion and sneak (map a key to `<Action>(nav.aceJump)` for Editora's own
   jump), and Vimscript functions and `<expr>` mappings.
 - `=` (reindent), the `c` flag of `:s`, and command-line mappings (`cmap`).
-- Normal mode across several carets.
 - In text fields: block selections (a field has one selection), the search
   highlight, and `:` commands that act on files.
 - Neovim's Lua plugins, which are out of scope.

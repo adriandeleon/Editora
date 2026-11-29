@@ -115,6 +115,15 @@ final class BufferCarets {
         }
     }
 
+    /** Every caret's selection as {@code {anchor, caret}}, the primary's first; one row without extra carets. */
+    List<int[]> caretSelections() {
+        CodeArea a = b.getFocusedArea();
+        MultiCarets carets = activeCarets();
+        return carets != null && carets.hasExtras()
+                ? carets.selections()
+                : List.of(new int[] {a.getAnchor(), a.getCaretPosition()});
+    }
+
     /**
      * Places a caret with selection at each of {@code ranges} (the one containing {@code anchorStart} stays
      * primary), for "select all occurrences" / "select all matches". Capped at
