@@ -78,9 +78,17 @@ Change** work there too, with the caret or the selection on your file's side.
 A review of several files (**Review Working Changes**, **Review Staged
 Changes**, a stash, two revisions or a patch file) lists them by kind: source
 first, then tests, configuration, docs, and generated files such as lock files
-and minified or built output, which are dimmed. Within a kind, files keep
-their order. When the review has more than one kind, a small heading marks
-where each kind starts.
+and minified or built output. Within source and within tests, a file that
+another file of the review uses comes before that file, so you read what is
+used before what uses it: a file counts as used when another names it (its file
+name without the extension, as a whole word). Plain text files and files whose
+names are shorter than three characters are left out of this, and files that
+use each other, or nothing, keep their order.
+
+Generated files are hidden at first: **Show N generated files** under the list
+brings them back, dimmed, and **Hide generated files** hides them again. A review
+of nothing but generated files shows them all. When the review has more than one
+kind, a small heading marks where each kind starts.
 
 **Diff: Ask Agent for a Review Walkthrough** sends the review's diffs, in that
 order, to the [AI Agent](/docs/ai) and asks what the change does, where it is

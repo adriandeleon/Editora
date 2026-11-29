@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The AI Agent gets Editora's tools.** While the MCP server is on, a new AI Agent session also gets Editora's MCP
   tools (open files, approvable edits, diagnostics, review comments and more); Settings → AI Agent turns it off.
+- **Review files in dependency order, generated files tucked away.** A review of several files lists, within the
+  source and the tests, a file another file uses before the file that uses it; lock files and built output are
+  hidden behind **Show N generated files**.
+- **Claude Code's IDE connection, filled in.** Claude Code is told what you select as you select it; a file it
+  creates shows as a new file in the Proposed tab; answering in Claude Code closes that tab; diagnostics carry
+  their ranges; and each window's terminals connect `claude` to that window.
 - **Claude Desktop extension.** `integrations/claude-desktop` packs as an `editora.mcpb` that Claude Desktop installs
   with a double-click, giving its chats Editora's MCP tools through `editora mcp`.
 - **Pick your keymap on first launch.** A fresh install's Welcome page asks which keys your fingers know, with a

@@ -28,7 +28,11 @@ import static com.editora.i18n.Messages.tr;
 final class ProposalPane implements TabContent {
 
     /** What the user decided: {@code accepted}, or rejected with a {@code reason} (may be empty), or no answer in time. */
-    record Decision(boolean accepted, boolean timedOut, String reason) {
+    record Decision(boolean accepted, boolean timedOut, String reason, boolean closedByAgent) {
+        Decision(boolean accepted, boolean timedOut, String reason) {
+            this(accepted, timedOut, reason, false);
+        }
+
         static Decision accept() {
             return new Decision(true, false, "");
         }
@@ -39,6 +43,11 @@ final class ProposalPane implements TabContent {
 
         static Decision timeout() {
             return new Decision(false, true, "");
+        }
+
+        /** The agent closed the proposal itself (it was answered elsewhere, such as in Claude Code's own prompt). */
+        static Decision agentClosed() {
+            return new Decision(false, false, "", true);
         }
     }
 
