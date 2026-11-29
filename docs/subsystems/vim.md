@@ -1,6 +1,7 @@
 # Vim mode
 
-How Vim's modal editing is built. Back to [the docs index](../README.md). Users' side:
+How Vim's modal editing is built. Vim mode is **alpha**: the UI says so (the toggle command, the Settings card's
+pill, the Welcome button, the guide). Back to [the docs index](../README.md). Users' side:
 [Vim mode](../../user-docs/guide/vim.md). Why it is built this way: [ADR 0019](../decisions/0019-vim-mode.md).
 
 ## The pieces
@@ -108,9 +109,29 @@ How Vim's modal editing is built. Back to [the docs index](../README.md). Users'
   deleted line takes it, and edits within a line leave its column alone. Neovim cases check this.
 - **`:registers` and `:marks`** hand rows to `VimHost.pick` (a `QuickOpen` in the editor).
 
+## Text fields
+
+[`ui/VimTextFields`](../../src/main/java/com/editora/ui/VimTextFields.java) is Vim in Editora's own JavaFX text
+controls. There is one for the app (`VimSupport.FIELDS`), with its own `VimEngine` over the shared registers,
+options and mappings, so a field's mode never disturbs the editor's.
+
+- **An editable `TextArea`** gets the modes through `FieldHost` / `FieldBuffer` (line starts found again only when
+  the text changed). It starts in insert mode (`VimEngine.startInsert`) when it first has the keyboard. In normal
+  mode with nothing pending, Escape and Tab are left to the dialog. The field's own undo serves `u`;
+  `beginChange` is a no-op. The `:vim-normal` pseudo-class tints the text in normal and visual modes.
+- **A one-line field** gets the command line's `Ctrl-W` / `Ctrl-U` / `Ctrl-H` / `Ctrl-R {reg}`
+  ([`vim/VimLineEdits`](../../src/main/java/com/editora/vim/VimLineEdits.java), pure), each only while the
+  insert-mode Control table gives it to Vim.
+- **Routing.** In a main window the key dispatcher asks `VimSupport` first, and `VimSupport` passes a key that is
+  not in the editor to `VimTextFields`. Dialogs and popups have no dispatcher, so `installOnWindows` adds key
+  filters to every other window's scene. A main window's scene is marked `DISPATCHED`, so it is never handled
+  twice. With Vim mode off, the filters cost one boolean check per key.
+
+## Not done
 ## Not done
 
-Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=`, `:s///c`, Vim in text fields and tool windows,
-and normal mode with several carets. The
+Easymotion and sneak, `<expr>` mappings and Vimscript, `cmap`, `=`, `:s///c`, Vim in tool windows (lists and
+trees), normal mode with several carets, and in text fields block selections, the search highlight and file
+commands. The
 evaluation that planned v1–v3 is kept outside the repository (`docs/vim-mode-evaluation.md` in the author's
 checkout); the backlog is the list above and [TODO.md](../../TODO.md).

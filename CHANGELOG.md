@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode in text fields, and Vim mode is marked alpha.** A text area for writing (the commit message, a pull
+  request's or note's body, the agent's prompt) has Vim's modes. It starts in insert mode, and `Esc` gives normal mode,
+  with a light tint; a second `Esc` is the dialog's again. One-line fields (Find, the palette, prompts) get the command
+  line's `Ctrl-W`, `Ctrl-U`, `Ctrl-H` and `Ctrl-R` with a register. The toggle command, the Settings card, the
+  Welcome button and the guide now say that Vim mode is alpha.
 - **Vim mode: your vimrc, surround and windows.** Vim mode reads `~/.editora/vimrc`: `let mapleader`, `set`, the
   whole `map` family (normal, visual, operator-pending, insert, `noremap`, `unmap`, `mapclear`), `source ~/.vimrc`,
   and `if has('editora')` blocks; a mapping can run any Editora command (`<Action>(id)` or `<Cmd>id<CR>`), and
