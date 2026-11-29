@@ -4012,7 +4012,7 @@ final class ProjectMapView extends VBox {
         RowReasons.when(canvasExportMenu, enabled, "row.unavailable.mapEmpty");
     }
 
-    /** Pixels per point of the PNG export: the current view at twice its size, as a sharp screenshot is. */
+    /** Pixels per point of the PNG export: the map at twice its size on screen, as a sharp screenshot is. */
     static final double CANVAS_PNG_SCALE = 2;
 
     /** Where an Export ▸ PNG… / SVG… is written: asks with a Save dialog; a test hands in its own file. */
@@ -4023,7 +4023,7 @@ final class ProjectMapView extends VBox {
             task -> Thread.ofVirtual().name("project-map-export").start(task);
 
     /**
-     * ⋯ → Export ▸ PNG… (the current view at 2×, cards and all, without the zoom bar and overview) and SVG… (the
+     * ⋯ → Export ▸ PNG… (the whole map at 2× the current zoom, cards and all, without the zoom bar and overview) and SVG… (the
      * whole map as Print/PDF lays it out, every name as text) — Map explore, position 16. The file is chosen
      * first, then rendered on the FX thread and written off it; the status line says where it went.
      */
@@ -4097,10 +4097,14 @@ final class ProjectMapView extends VBox {
         });
     }
 
+    /** The most pixels the PNG export holds (32 M, 128 MB as ARGB): a bigger map is drawn smaller. */
+    static final double CANVAS_PNG_MAX_PIXELS = 32_000_000;
+
     /**
-     * The map as it is on screen, at {@link #CANVAS_PNG_SCALE}× (less when that would pass 8,192 pixels a
-     * side): canvas, connectors and cards, without the zoom bar, the overview and the loading notice. Null when
-     * the map has no size.
+     * The whole map, not only the part in view, at {@link #CANVAS_PNG_SCALE}× the current zoom (less when that
+     * would pass 8,192 pixels a side or {@link #CANVAS_PNG_MAX_PIXELS}): canvas, connectors and cards, without the
+     * zoom bar, the overview and the loading notice. The map is moved under the view a tile at a time, each tile
+     * snapshotted and put in its place, and the view is put back. Null when the map is empty or has no size.
      */
     javafx.scene.image.@Nullable WritableImage canvasViewImage() {
         double width = canvasHost.getWidth();
@@ -4108,7 +4112,19 @@ final class ProjectMapView extends VBox {
         if (width < 1 || height < 1) {
             return null;
         }
-        double scale = Math.min(CANVAS_PNG_SCALE, 8_192 / Math.max(width, height));
+        Rectangle2D whole = surface.canvasWholeBounds();
+        if (whole == null || whole.getWidth() < 1 || whole.getHeight() < 1) {
+            return null;
+        }
+        double scale = Math.min(
+                CANVAS_PNG_SCALE,
+                Math.min(
+                        8_192 / Math.max(whole.getWidth(), whole.getHeight()),
+                        Math.sqrt(CANVAS_PNG_MAX_PIXELS / (whole.getWidth() * whole.getHeight()))));
+        int imageWidth = Math.max(1, (int) Math.ceil(whole.getWidth() * scale));
+        int imageHeight = Math.max(1, (int) Math.ceil(whole.getHeight() * scale));
+        int tileWidth = Math.max(1, (int) Math.floor(width * scale));
+        int tileHeight = Math.max(1, (int) Math.floor(height * scale));
         List<Node> chrome = new ArrayList<>(canvasHost.lookupAll(".project-map-zoom"));
         chrome.add(loadingLabel);
         chrome.add(noMatchesLabel);
@@ -4117,17 +4133,41 @@ final class ProjectMapView extends VBox {
             visible.put(node, node.isVisible());
             node.setVisible(false);
         }
+        double liveOffsetX = surface.offsetX;
+        double liveOffsetY = surface.offsetY;
         surface.canvasHoldOverview(true);
         try {
+            WritableImage image = new WritableImage(imageWidth, imageHeight);
             SnapshotParameters parameters = new SnapshotParameters();
             parameters.setTransform(Transform.scale(scale, scale));
             // A node's snapshot is taken in its parent's coordinates, where the map area starts below the filter
             // row and the breadcrumbs: the viewport starts there too, not at the parent's top.
             Point2D origin = canvasHost.localToParent(0, 0);
-            parameters.setViewport(
-                    new Rectangle2D(origin.getX() * scale, origin.getY() * scale, width * scale, height * scale));
-            return canvasHost.snapshot(parameters, null);
+            for (int top = 0; top < imageHeight; top += tileHeight) {
+                for (int left = 0; left < imageWidth; left += tileWidth) {
+                    // This tile's corner of the map goes to the view's top left corner.
+                    surface.canvasSetOffset(
+                            liveOffsetX - (whole.getMinX() + left / scale),
+                            liveOffsetY - (whole.getMinY() + top / scale));
+                    int w = Math.min(tileWidth, imageWidth - left);
+                    int h = Math.min(tileHeight, imageHeight - top);
+                    parameters.setViewport(new Rectangle2D(origin.getX() * scale, origin.getY() * scale, w, h));
+                    WritableImage tile = canvasHost.snapshot(parameters, null);
+                    image.getPixelWriter()
+                            .setPixels(
+                                    left,
+                                    top,
+                                    Math.min(w, (int) tile.getWidth()),
+                                    Math.min(h, (int) tile.getHeight()),
+                                    tile.getPixelReader(),
+                                    0,
+                                    0);
+                }
+            }
+            return image;
         } finally {
+            surface.canvasSetOffset(liveOffsetX, liveOffsetY);
+            canvasHost.layout(); // the cards and the connectors back where they were before the next pulse
             visible.forEach(Node::setVisible);
             surface.canvasHoldOverview(false);
         }
