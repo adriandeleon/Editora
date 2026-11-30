@@ -116,11 +116,16 @@ class VimConfigTest {
     }
 
     @Test
-    void aMappingToItselfStopsWithAnError() {
+    void aMappingToItselfIsTheKeyAndMappingsThatFeedEachOtherStop() {
         VimEngineTest.Run r = load("|abc", "nmap x x\n");
         VimEngineTest.type(r.engine(), r.host(), "x");
-        assertEquals("error.recursiveMapping", r.host().lastMessage);
-        assertEquals("|abc", r.host().marked());
+        assertEquals("|bc", r.host().marked(), "a rhs that starts with its lhs: that key is not mapped again (Neovim)");
+        VimEngineTest.Run loop = load("|abc", "nmap a bb\nnmap b aa\n");
+        long start = System.nanoTime();
+        VimEngineTest.type(loop.engine(), loop.host(), "a");
+        assertTrue(System.nanoTime() - start < 2_000_000_000L, "doubling at each level: stopped, not 2^100 keys");
+        assertEquals("error.recursiveMapping", loop.host().lastMessage);
+        assertEquals("|abc", loop.host().marked());
     }
 
     @Test
@@ -157,6 +162,38 @@ class VimConfigTest {
         VimConfig.load(r.engine(), r.host(), "cmapclear\n", "vimrc", 0);
         assertFalse(r.engine().mappings().any(VimMappings.MapMode.COMMAND_LINE));
         assertTrue(r.engine().mappings().any(VimMappings.MapMode.INSERT), "cmapclear leaves insert mode's");
+    }
+
+    @Test
+    void onlyTheFirstBranchTakenIsReadAndSkippedHeredocsAndLoopsStayShut() {
+        VimEngineTest.Run r = VimEngineTest.run("|abc", "");
+        List<String> skipped = VimConfig.load(r.engine(), r.host(), """
+                if has('editora')
+                  set ignorecase
+                elseif has('nvim')
+                  set noignorecase
+                else
+                  set noignorecase
+                endif
+                if has('nvim')
+                lua << EOF
+                if x then y() end
+                EOF
+                endif
+                function! F()
+                  for i in [1, 2]
+                    echo i
+                  endfor
+                  set nosurround
+                endfunction
+                set timeoutlen=321 " a comment after the value
+                let mapleader = "," " and after a string
+                """, "vimrc", 0);
+        assertTrue(r.engine().options().ignoreCase, "the if branch only: not else too");
+        assertEquals(321, r.engine().options().timeoutLen, "read after the Lua heredoc in a skipped block");
+        assertTrue(r.engine().options().surround, "a function's body stays unread past its endfor");
+        assertEquals(",", r.engine().mappings().leader(), "a comment after a string is a comment");
+        assertEquals(List.of("13: function! F()"), skipped);
     }
 
     @Test

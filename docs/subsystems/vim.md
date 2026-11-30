@@ -84,6 +84,9 @@ pill, the Welcome button, the guide). Back to [the docs index](../README.md). Us
 - **`VimEngine.mapped`** sits in front of the grammar. Keys that start a longer mapping wait in `mapPending` until
   the next key or `timeoutlen` (`VimHost.later`). When they can't become a mapping, the longest mapping that starts
   them runs and the rest are looked at again.
+- **A budget per key.** One typed key may expand into at most `MAX_MAP_EXPANSIONS` mappings in all; past that
+  (`nmap a bb` / `nmap b aa` doubles at each level) the whole expansion stops with "recursive mapping". As in Vim,
+  a right-hand side that starts with its own left-hand side (`nmap n nzz`) does not map those keys again.
 - **Where mappings apply.** Only at a command's start (after a count or a register) or for an operator's motion
   (`omap`), never to the second key of `gg` or to the character after `f` or `r`. `noremap` turns mapping off while
   its right-hand side is fed. A mapping that maps to itself stops at `MAX_MAP_DEPTH`.
@@ -145,8 +148,11 @@ The engine has one caret. With several, `VimSupport` runs each normal-mode comma
     others). The editor types at all of them, and the span stays open until insert mode ends.
   - Escape steps every caret back one, but only when the insert began at several carets: visual block's `I` ends
     with one caret.
-- **`Typed.ONCE`.** Commands that are about the window (visual mode, `:`, search, undo, `q`, `Ctrl-O`, `Ctrl-W`)
-  collapse to the primary caret and run once.
+- **`Typed.ONCE`.** Commands that are about the window (visual mode, `:`, search, undo, `q`, `Ctrl-O`, `Ctrl-W`,
+  `gt`, `gd`, `g&`, scrolling, `zz` …) collapse to the primary caret and run once. So does a mapping whose
+  right-hand side is an Editora command or starts with `:`; any other mapping is classified by its right-hand side.
+- **Once per line.** A linewise command (`VimEngine.linewise`: `dd`, `>>`, `gcc`, an operator with `j` / `k` /
+  `G`) keeps one caret per line, so two carets on a line delete it once.
 
 ## Text fields
 
@@ -163,8 +169,8 @@ options and mappings, so a field's mode never disturbs the editor's.
   insert-mode Control table gives it to Vim.
 - **Routing.** In a main window the key dispatcher asks `VimSupport` first, and `VimSupport` passes a key that is
   not in the editor to `VimTextFields`. Dialogs and popups have no dispatcher, so `installOnWindows` adds key
-  filters to every other window's scene. A main window's scene is marked `DISPATCHED`, so it is never handled
-  twice. With Vim mode off, the filters cost one boolean check per key.
+  filters to every other window's scene. Every scene a `KeyDispatcher` is installed on (main windows, floating tool
+  windows) is marked `KeyDispatcher.INSTALLED`, so it is never handled twice. With Vim mode off, the filters cost one boolean check per key.
 
 ## Tool windows
 

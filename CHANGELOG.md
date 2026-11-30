@@ -292,6 +292,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Vim mode: fixes from a review of all of it.** Checked against Neovim (94 new recorded cases).
+  - Data loss and hangs: `:1,2norm dd` no longer deletes the whole buffer; mappings that feed each other
+    (`nmap a bb` / `nmap b aa`) stop with "recursive mapping" instead of freezing; `:g/pat/m$`, `t$` and `+1d` act
+    on the right lines; `x`, `h`/`l`, `r`, `R`, `~`, `p` and Escape never split an emoji.
+  - Crashes: `\1` with no such group, `:m0` on one line and huge counts say what went wrong instead of throwing.
+  - `10@a` stops when a command in the macro fails, as Vim's does. `d%` and `d}` over whole lines delete the
+    lines. `.` with a count replaces the count (`d3w2.` deletes two words). A linewise yank and a multi-line put
+    leave the cursor where Vim's does.
+  - `:s` replacements read `\u`, `\U`, `\l`, `\L`, `\E` and `~` inside them. Patterns: `\s` and `[^x]` stay on
+    one line, `[[:alpha:]]` and the other POSIX classes, `\<` / `\>` as word start and end, a `^` or `$` in the
+    middle as a literal, and `\_s`.
+  - Mappings: `nmap n nzz` searches (its own `n` is not mapped again); `<Plug>`, `<F5>`, `<M-j>` and the other
+    key names Vim knows are keys; `:%s/<C-r><C-w>/…` puts in the word under the cursor.
+  - vimrc: an `if … elseif … else` runs one branch; a `lua << EOF` heredoc in a skipped block and an `endfor` in
+    a function no longer swallow what follows; a `" comment` after `set` or `let` is a comment.
+  - Several carets: a linewise command (`dd`, `>>`, `gcc`) runs once per line; a mapping that runs a command, and
+    `gt`, `gd`, `g&`, scrolling and the like, run once.
+  - The editor: moving to the other half of a split keeps insert mode; a quick-fix or completion list keeps its
+    Down, Enter and Escape in normal mode; Page Up and Down reach Vim; a text area in a floating tool window no
+    longer records each key twice; a half-typed count in a tool window goes when you leave it.
 - **MCP proposals and cancels.**
   - A cancel that arrives after you click Accept on a proposed edit is refused, and the agent is told the edit
     was applied. It used to be told nothing changed, though the edit had landed.

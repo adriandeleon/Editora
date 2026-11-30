@@ -180,6 +180,10 @@ class DiffCodeIntelFxTest {
         repo.write("long.txt", before.toString());
         repo.commitAll("init");
         repo.write("long.txt", before.toString().replace("line 28\n", "line twenty-eight\n"));
+        // The fold is remembered app-wide (a static): an earlier test that turned it off left it off for this one.
+        java.lang.reflect.Field remembered = DiffViewerPane.class.getDeclaredField("rememberedCollapseContext");
+        remembered.setAccessible(true);
+        remembered.setBoolean(null, true);
         FxWindowFixture fx = FxWindowFixture.create();
         try {
             GitCoordinator git = FxTestSupport.field(fx.controller, "git");
