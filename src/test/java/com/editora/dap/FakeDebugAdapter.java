@@ -180,6 +180,9 @@ public final class FakeDebugAdapter implements AutoCloseable {
     /** When set (before the client connects), sessions advertise {@code supportsGotoTargetsRequest}. */
     public volatile boolean gotoTargets;
 
+    /** When set (before the client connects), sessions advertise {@code supportsBreakpointLocationsRequest}. */
+    public volatile boolean breakpointLocations;
+
     /** When set (before the client connects), sessions advertise {@code supportsRestartFrame}, as java-debug. */
     public volatile boolean restartFrame;
 
@@ -757,6 +760,9 @@ public final class FakeDebugAdapter implements AutoCloseable {
             }
             if (gotoTargets) {
                 capabilities.setSupportsGotoTargetsRequest(true);
+            }
+            if (breakpointLocations) {
+                capabilities.setSupportsBreakpointLocationsRequest(true);
             }
             if (restartFrame) {
                 capabilities.setSupportsRestartFrame(true);
@@ -1374,6 +1380,29 @@ public final class FakeDebugAdapter implements AutoCloseable {
             pausedThreads.add(args.getThreadId());
             record("pause");
             return CompletableFuture.completedFuture(null);
+        }
+
+        /** The 1-based columns {@code breakpointLocations} answers on the line asked for; empty: none. */
+        public volatile List<Integer> locationColumns = List.of();
+        /** Every {@code breakpointLocations} request, in arrival order. */
+        public final List<org.eclipse.lsp4j.debug.BreakpointLocationsArguments> locationRequests =
+                new CopyOnWriteArrayList<>();
+
+        @Override
+        public CompletableFuture<org.eclipse.lsp4j.debug.BreakpointLocationsResponse> breakpointLocations(
+                org.eclipse.lsp4j.debug.BreakpointLocationsArguments args) {
+            locationRequests.add(args);
+            record("breakpointLocations");
+            List<org.eclipse.lsp4j.debug.BreakpointLocation> out = new ArrayList<>();
+            for (int column : locationColumns) {
+                var at = new org.eclipse.lsp4j.debug.BreakpointLocation();
+                at.setLine(args.getLine());
+                at.setColumn(column);
+                out.add(at);
+            }
+            var response = new org.eclipse.lsp4j.debug.BreakpointLocationsResponse();
+            response.setBreakpoints(out.toArray(new org.eclipse.lsp4j.debug.BreakpointLocation[0]));
+            return CompletableFuture.completedFuture(response);
         }
 
         @Override

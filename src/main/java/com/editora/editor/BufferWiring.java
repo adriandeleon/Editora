@@ -102,6 +102,7 @@ final class BufferWiring {
                 () -> b.blameColumnWidth,
                 line -> b.gutterBlameClick.accept(b, line));
         b.breakpoints.setOnLinesRepaint(lines -> Platform.runLater(() -> lines.forEach(b::refreshGutterLine)));
+        b.breakpoints.setOnColumnsChanged(() -> b.inlayDecor.setInlineBreakpoints(b.breakpoints.inlineBreakpoints()));
         b.typingAids.addViewModePaging(b.area); // Space/Backspace = page down/up while in read-only View mode
         b.completionActions.addCompletionKeys(b.area); // popup owns Enter/Tab before snippet and indentation filters
         b.completionActions.installCommitCharacters(b.area);

@@ -61,6 +61,13 @@ public final class BreakpointDescription {
                     String.join(", ", bp.lambdas().stream().map(String::valueOf).toList());
             out.add(tr(bp.lambdasOnly() ? "debug.breakpoint.lambdasOnly" : "debug.breakpoint.lambdas", numbers));
         }
+        if (bp.hasColumns()) {
+            String columns = String.join(
+                    ", ", bp.columns().stream().map(c -> String.valueOf(c + 1)).toList());
+            out.add(tr(
+                    bp.lambdasOnly() && !bp.hasLambdas() ? "debug.breakpoint.columnsOnly" : "debug.breakpoint.columns",
+                    columns));
+        }
         if (bp.temporary() && !bp.isLogpoint()) {
             out.add(tr("debug.breakpoint.temporary"));
         }

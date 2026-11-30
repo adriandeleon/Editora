@@ -616,6 +616,49 @@ public final class DapClient implements IDebugProtocolClient {
     }
 
     /**
+     * Whether the adapter says where on a line a breakpoint can stop ({@code breakpointLocations}): js-debug (every
+     * statement and call), java-debug (the line and its lambdas) and GDB (lines only) do; debugpy and CodeLLDB do not.
+     */
+    public boolean supportsBreakpointLocations() {
+        Capabilities caps = target().capabilities;
+        return caps != null && Boolean.TRUE.equals(caps.getSupportsBreakpointLocationsRequest());
+    }
+
+    /**
+     * The 0-based columns of 0-based {@code line} of {@code file} a breakpoint can stop at, as the adapter says
+     * ({@code breakpointLocations}), ascending and without repeats; those it gives no column (GDB's) or puts on another
+     * line are left out.
+     */
+    public CompletableFuture<List<Integer>> breakpointLocations(Path file, int line) {
+        DapClient session = target();
+        if (session != this) {
+            return session.breakpointLocations(file, line);
+        }
+        Source source = new Source();
+        source.setName(file.getFileName().toString());
+        source.setPath(paths.toAdapter(file));
+        org.eclipse.lsp4j.debug.BreakpointLocationsArguments a =
+                new org.eclipse.lsp4j.debug.BreakpointLocationsArguments();
+        a.setSource(source);
+        a.setLine(line + 1); // DAP is 1-based
+        return timed(server().breakpointLocations(a))
+                .thenApply(r -> columnsOn(line, r == null ? null : r.getBreakpoints()));
+    }
+
+    /** Pure: the 0-based columns of {@code locations} (1-based, as the adapter answers) on 0-based {@code line}. */
+    static List<Integer> columnsOn(int line, org.eclipse.lsp4j.debug.BreakpointLocation @Nullable [] locations) {
+        java.util.TreeSet<Integer> out = new java.util.TreeSet<>();
+        if (locations != null) {
+            for (var l : locations) {
+                if (l != null && l.getLine() == line + 1 && l.getColumn() != null && l.getColumn() >= 1) {
+                    out.add(l.getColumn() - 1);
+                }
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /**
      * Whether ending the session asks the adapter to end the program too (DAP {@code terminateDebuggee}). False for a
      * program the session attached to, which debugpy would otherwise kill on Stop; java-debug ignores it for an attach.
      */

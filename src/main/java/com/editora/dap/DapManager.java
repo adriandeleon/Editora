@@ -1898,6 +1898,21 @@ public final class DapManager {
         return c != null && c.supportsGotoTargets();
     }
 
+    /**
+     * Where on 0-based {@code line} of {@code file} the running session's adapter can stop: {@code cb} hears, on the FX
+     * thread, its 0-based columns (see {@link DapClient#breakpointLocations}), or null when there is no session, its
+     * adapter does not say ({@link DapClient#supportsBreakpointLocations}), or the request failed.
+     */
+    public void breakpointLocations(Path file, int line, Consumer<@Nullable List<Integer>> cb) {
+        DapClient c = client;
+        if (c == null || !c.supportsBreakpointLocations() || file == null) {
+            fx(() -> cb.accept(null));
+            return;
+        }
+        c.breakpointLocations(file, line)
+                .whenComplete((columns, e) -> fx(() -> cb.accept(e != null || client != c ? null : columns)));
+    }
+
     /** See {@link ExecutionControl#jumpToLine}. */
     public void jumpToLine(Path file, int line, Consumer<String> onError) {
         execution.jumpToLine(file, line, onError);

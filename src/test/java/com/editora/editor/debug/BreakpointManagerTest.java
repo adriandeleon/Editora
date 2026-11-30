@@ -139,4 +139,13 @@ class BreakpointManagerTest {
                 BreakpointManager.reanchor(List.of(Breakpoint.plain(1, longLine)), doc.size(), doc::get, 100);
         assertEquals(List.of(3), new ArrayList<>(out.keySet()));
     }
+
+    @Test
+    void inlinePositionsFollowAnEditOnTheirLine() {
+        List<Integer> at = List.of(2, 8, 12);
+        assertEquals(List.of(2, 11, 15), BreakpointManager.shiftColumns(at, 5, 0, 3), "typed before two of them");
+        assertEquals(List.of(2, 6, 10), BreakpointManager.shiftColumns(at, 4, 2, 0), "deleted before them");
+        assertEquals(List.of(2, 6, 8), BreakpointManager.shiftColumns(at, 6, 4, 0), "one deleted goes to the edit");
+        assertEquals(at, BreakpointManager.shiftColumns(at, 13, 1, 5), "after all of them: none moves");
+    }
 }

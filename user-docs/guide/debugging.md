@@ -247,6 +247,7 @@ key under Settings → Keymaps:
 | Toggle method breakpoint (Java) | `debug.toggleMethodBreakpoint` | `C-c C-d S-m` | — |
 | Toggle field watchpoint (Java) | `debug.toggleFieldWatchpoint` | `C-c C-d S-w` | — |
 | Toggle [lambda breakpoint](#lambda-breakpoints) (Java, JavaScript, TypeScript) | `debug.toggleLambdaBreakpoint` | `C-c C-d S-l` | CUA, Sublime Text, VS Code: Shift+F9 |
+| Toggle [inline breakpoint](#inline-breakpoints) (JavaScript, TypeScript, Java) | `debug.toggleInlineBreakpoint` | (palette) | — |
 | Edit breakpoint | `debug.editBreakpoint` | `C-c C-d e` | — |
 | Add a [logpoint](#logpoints) | `debug.addLogpoint` | `C-c C-d g` | — |
 | Add a [triggered breakpoint](#triggered-breakpoints) that waits for another | `debug.addTriggeredBreakpoint` | (palette) | — |
@@ -1080,6 +1081,43 @@ inside its braces.
 
 Java, JavaScript and TypeScript have lambda breakpoints. The other JVM
 languages and the other debuggers use line breakpoints.
+
+### Inline breakpoints
+
+A line breakpoint stops where its line starts. On `load(); render(items);` it
+stops before `load()` runs. An inline breakpoint stops at a position later in
+the line instead: before `render(items)`, once `load()` has run.
+
+**Debug: Toggle Inline Breakpoint** (`debug.toggleInlineBreakpoint`) puts one
+at the caret. It is in the editor's right-click **Breakpoints** submenu in
+Java, JavaScript and TypeScript files, and in the command palette; it has no
+key of its own. Where it goes depends on the debugger:
+
+- **While debugging with the JavaScript debugger, or the Java debugger on a
+  line that already has a breakpoint,** Editora asks the debugger where the
+  line can stop. The breakpoint goes at the last of those positions at or
+  before the caret.
+- **In JavaScript and TypeScript with no debugger running,** it goes at the
+  start of the word at the caret. The debugger moves it to the nearest place
+  it can stop when the session starts.
+- **In Java, with the caret in a lambda,** it is a
+  [lambda breakpoint](#lambda-breakpoints) in that lambda.
+- **Other languages** need a running debugger that says where its lines can
+  stop. Python's and the Rust/C/C++ debuggers (CodeLLDB, GDB) don't report
+  columns, so this is for JavaScript, TypeScript and Java for now.
+
+On a line without a breakpoint, it adds one that stops only there. On a line
+with a breakpoint, it adds that position to where it stops. Again at the same
+position, it takes the position away, and removes the breakpoint when it
+stops nowhere else. The status bar says which, such as
+*Inline breakpoint on line 12, column 9.*
+
+Each position shows a small red dot in the code, grey while the breakpoint is
+off. The breakpoint's dot in the gutter carries the λ that lambda breakpoints
+have, and its hover says *Also stops at column 9* or *Stops only at column 9*.
+The positions are saved with the project's breakpoints. They follow typing on
+their line; a position after a line break you type or delete there is
+dropped.
 
 ### Method breakpoints and field watchpoints
 

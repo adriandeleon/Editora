@@ -82,4 +82,31 @@ class BreakpointTargetsTest {
                 columns(BreakpointTargets.of(bp, 3, js, "javascript")),
                 "DAP columns, 1-based, where each body starts");
     }
+
+    @Test
+    void eachInlinePositionIsAColumnBreakpointUnlessALambdaStopsThere() {
+        Breakpoint bp = new Breakpoint(4, "", "", true, "", "").withColumns(List.of(X - 1, 10), true); // X is 15
+        assertEquals(List.of(11, X), columns(BreakpointTargets.of(bp, 4, LINE, "java")), "only there");
+        Breakpoint both = bp.withLambdas(List.of(1), true);
+        assertEquals(List.of(X, 11), columns(BreakpointTargets.of(both, 4, LINE, "java")), "lambda 1 is at X already");
+        assertEquals(
+                List.of(0, 11, X),
+                columns(BreakpointTargets.of(bp.withColumns(bp.columns(), false), 4, LINE, "python")),
+                "with the line, in any language");
+        assertEquals(List.of(0), columns(BreakpointTargets.of(bp, 4, "short", "java")), "the line is shorter now");
+    }
+
+    @Test
+    void anInlineBreakpointTakesThePositionAtOrBeforeTheCaret() {
+        List<Integer> offered = List.of(4, 9, 15);
+        assertEquals(9, LambdaBreakpoints.positionAt(offered, 12));
+        assertEquals(9, LambdaBreakpoints.positionAt(offered, 9));
+        assertEquals(4, LambdaBreakpoints.positionAt(offered, 0), "before them all: the first");
+        assertEquals(15, LambdaBreakpoints.positionAt(offered, 99));
+        String line = "    a(); bee.call();";
+        assertEquals(9, LambdaBreakpoints.tokenStart(line, 11), "within a word: its start");
+        assertEquals(13, LambdaBreakpoints.tokenStart(line, 13), "after a dot: there");
+        assertEquals(4, LambdaBreakpoints.tokenStart(line, 1), "in the indent: the first character");
+        assertEquals(line.length(), LambdaBreakpoints.tokenStart(line, 99));
+    }
 }

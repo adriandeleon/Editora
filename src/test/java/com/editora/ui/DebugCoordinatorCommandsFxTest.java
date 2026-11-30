@@ -1746,6 +1746,60 @@ class DebugCoordinatorCommandsFxTest {
         assertEquals(9, session.gotoRequests.get(0).getTargetId());
     }
 
+    /**
+     * Debug: Toggle Inline Breakpoint asks the running debugger where the caret's line can stop and puts the
+     * breakpoint at the position at or before the caret, sent as a column breakpoint that stops only there; again,
+     * it takes it away. With no debugger that says, a Java line is refused with how to get one.
+     */
+    @Test
+    void anInlineBreakpointGoesWhereTheDebuggerSaysTheLineCanStop() throws Exception {
+        Path file = open("src/main/java/demo/Args.java");
+        mainClasses("demo.Args");
+        FxTestSupport.runOnFx(() -> {
+            debug.wireBuffer(active);
+            active.getFocusedArea().moveTo(3, 6);
+            debug.breakpointMenus.toggleInlineBreakpointAtCaret();
+        });
+        awaitStatus(tr("status.debug.inlineNeedsDebugger", 4));
+        assertEquals(
+                null, FxTestSupport.callOnFx(() -> active.getBreakpointManager().get(3)));
+
+        clearLog();
+        adapter.breakpointLocations = true;
+        FakeDebugAdapter.Session session = launch();
+        stopAt(session, file, 3);
+        session.locationColumns = List.of(3, 7); // "  int b;": the line, and "b"
+        int before = session.breakpoints.size();
+        FxTestSupport.runOnFx(() -> {
+            active.getFocusedArea().moveTo(3, 8); // after "b"
+            debug.breakpointMenus.toggleInlineBreakpointAtCaret();
+        });
+        awaitStatus(tr("status.debug.inlineAdded", 4, 7));
+        assertEquals(4, session.locationRequests.getFirst().getLine(), "the caret's line, 1-based");
+        var bp = FxTestSupport.callOnFx(() -> active.getBreakpointManager().get(3));
+        assertEquals(List.of(6), bp.columns());
+        assertFalse(bp.stopsOnLine(), "only there");
+        await("the column breakpoint sent", () -> {
+            if (session.breakpoints.size() <= before) {
+                return false;
+            }
+            var last = session.breakpoints.getLast().getBreakpoints();
+            return last.length == 1 && last[0].getColumn() != null;
+        });
+        var sent = session.breakpoints.getLast().getBreakpoints();
+        assertEquals(4, sent[0].getLine());
+        assertEquals(7, sent[0].getColumn(), "the debugger's own column, 1-based");
+
+        FxTestSupport.runOnFx(() -> debug.breakpointMenus.toggleInlineBreakpointAtCaret());
+        awaitStatus(tr("status.debug.inlineRemoved", 4, 7));
+        assertEquals(
+                null, FxTestSupport.callOnFx(() -> active.getBreakpointManager().get(3)), "it stopped nowhere else");
+
+        session.locationColumns = List.of();
+        FxTestSupport.runOnFx(() -> debug.breakpointMenus.toggleInlineBreakpointAtCaret());
+        awaitStatus(tr("status.debug.noInlineHere", 4));
+    }
+
     @Test
     void exceptionBreakpointsArePickedPerFilterAndReachTheLiveSession() throws Exception {
         open("src/main/java/demo/Args.java");

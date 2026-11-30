@@ -2342,6 +2342,22 @@ else the first statement after its `{`, or this line's end when the body goes on
 caret and its number go by. [`editor/debug/LineFunctions`](../../src/main/java/com/editora/editor/debug/LineFunctions.java)
 dispatches by language (and by file extension for a file with no tab, `languageOf`); `BreakpointTargets.of` sends each
 function's stop column. The opt-in `JsColumnBreakpointsProbeFxTest` checks both kinds against js-debug.
+**Inline breakpoints** (`debug.toggleInlineBreakpoint`, `BreakpointMenus.toggleInlineBreakpointAtCaret`) keep 0-based
+columns of their line in `Breakpoint.columns`, beside the lambdas' numbers; `lambdasOnly` then means "not the line
+itself" for either. `BreakpointTargets.of` sends one column breakpoint per position not already a lambda's, while the
+line is long enough. Where one goes: `DapManager.breakpointLocations` (`DapClient.breakpointLocations`, gated on
+`supportsBreakpointLocationsRequest`, the line converted through `lineMap(…).toLaunched`) and
+`LambdaBreakpoints.positionAt`, the last offered column at or before the caret. Probed 2026-11-29: js-debug answers every
+statement and call position; java-debug answers only for a line that already has a breakpoint, with the lambdas its
+`BreakpointLocationLocator` found setting it; GDB answers lines with no column; debugpy and CodeLLDB do not support the
+request. With no answer, a JavaScript caret goes to `tokenStart` (js-debug snaps a column breakpoint itself) and a Java
+caret in a lambda toggles that lambda. `BreakpointManager.shiftColumnsFor` moves the columns on a same-line edit
+(`shiftColumns`; one after a line break typed or removed there is dropped) before the line tracking runs, and
+`setOnColumnsChanged` redraws the markers: `BufferInlays.setInlineBreakpoints`, an inlay per position
+(`inline-breakpoint`, `inline-breakpoint-disabled`). Tests: `BreakpointLocationsTest`, `BreakpointTargetsTest`,
+`BreakpointManagerTest`, `DebugCoordinatorCommandsFxTest#anInlineBreakpointGoesWhereTheDebuggerSaysTheLineCanStop`; the
+opt-in `InlineBreakpointsProbeFxTest` (js-debug, a second call on a line) and
+`LambdaBreakpointsProbeFxTest#anInlineBreakpointFromJavaDebugsPositionsStopsInTheLambda`.
 The **Threads view** (the Call Stack area's Threads switch, `debug.threads`) lists `DapManager.threadStatuses`: the
 adapter's `threads`, each marked suspended when it is in `stoppedThreads` (with its stop reason), is the thread shown,
 or — after a whole-program suspend (`allSuspended`) — was not resumed on its own since (`resumedSinceSuspendAll`).

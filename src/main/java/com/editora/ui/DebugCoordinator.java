@@ -2184,7 +2184,7 @@ final class DebugCoordinator {
     }
 
     /** The mapping between {@code b}'s launched text and its document (identity when there is none). */
-    private LaunchedLines.Mapping lineMap(@Nullable EditorBuffer b) {
+    LaunchedLines.Mapping lineMap(@Nullable EditorBuffer b) {
         Path file = b == null ? null : b.getPath();
         if (b == null || file == null || b.isNarrowed() || !s().launchedLines.has(file)) {
             return LaunchedLines.Mapping.IDENTITY; // a narrowed buffer's text is its region only
@@ -2195,7 +2195,7 @@ final class DebugCoordinator {
     }
 
     /** Whether {@code b}'s mapping is known for its text now; if not, {@code again} runs as this session's once it is. */
-    private boolean linesKnown(@Nullable EditorBuffer b, Runnable again) {
+    boolean linesKnown(@Nullable EditorBuffer b, Runnable again) {
         if (b == null
                 || b.getPath() == null
                 || b.isNarrowed()
@@ -4261,7 +4261,7 @@ final class DebugCoordinator {
     }
 
     /** The caret's line in the whole file (a narrowed buffer's paragraphs are region-relative). */
-    private static int fileLineAtCaret(EditorBuffer b) {
+    static int fileLineAtCaret(EditorBuffer b) {
         return b.getFocusedArea().getCurrentParagraph()
                 + b.getBreakpointManager().regionFirstLine();
     }

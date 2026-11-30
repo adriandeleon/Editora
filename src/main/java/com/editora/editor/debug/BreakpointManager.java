@@ -95,6 +95,65 @@ public final class BreakpointManager implements LineMarks.Carrier {
         this.onChanged = onChanged == null ? () -> {} : onChanged;
     }
 
+    private Runnable onColumnsChanged = () -> {};
+
+    /**
+     * Notified after any change that may move an inline position (a toggle, an edit on a breakpoint's line, a
+     * restore): what draws them reads {@link #inlineBreakpoints()} again.
+     */
+    public void setOnColumnsChanged(Runnable cb) {
+        this.onColumnsChanged = cb == null ? () -> {} : cb;
+    }
+
+    /** Line → the breakpoint there, for those with inline positions ({@link Breakpoint#columns()}). */
+    public java.util.Map<Integer, Breakpoint> inlineBreakpoints() {
+        java.util.Map<Integer, Breakpoint> out = null;
+        for (var e : byLine.entrySet()) {
+            if (e.getValue().hasColumns()) {
+                if (out == null) {
+                    out = new TreeMap<>();
+                }
+                out.put(e.getKey(), e.getValue());
+            }
+        }
+        return out == null ? java.util.Map.of() : out;
+    }
+
+    /**
+     * Makes the breakpoint on {@code line} stop at the inline positions {@code columns} of its line (0-based), as
+     * well as on the line or ({@code only}) instead of it. None (and no lambda): it stops on the line alone.
+     */
+    public void setColumns(int line, List<Integer> columns, boolean only) {
+        Breakpoint bp = byLine.get(line);
+        if (bp == null) {
+            return;
+        }
+        Breakpoint next = bp.withColumns(columns, only);
+        if (!next.columns().equals(bp.columns()) || next.lambdasOnly() != bp.lambdasOnly()) {
+            byLine.put(line, next);
+            fireChanged();
+        }
+    }
+
+    /**
+     * Pure: inline positions {@code columns} after an edit on their line at {@code startCol} that removed
+     * {@code removed} characters and inserted {@code inserted}, neither with a line break. One before the edit stays,
+     * one after it moves by the difference, one in what was removed goes to the edit's start.
+     */
+    public static List<Integer> shiftColumns(List<Integer> columns, int startCol, int removed, int inserted) {
+        List<Integer> out = new ArrayList<>(columns.size());
+        for (int c : columns) {
+            if (c < startCol) {
+                out.add(c);
+            } else if (c >= startCol + removed) {
+                out.add(c + inserted - removed);
+            } else {
+                out.add(startCol);
+            }
+        }
+        return out;
+    }
+
     /** Notified when an <em>edit</em> moves breakpoints, with the lines (old ∪ new) to repaint. */
     public void setOnLinesRepaint(Consumer<Collection<Integer>> cb) {
         this.onLinesRepaint = cb == null ? c -> {} : cb;
@@ -230,7 +289,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
         if (bp.records() && bp.enabled()) { // a disabled one is grey like any other
             kind = kind == null ? "recording" : kind + " recording";
         }
-        if (bp.hasLambdas()) {
+        if (bp.hasLambdas() || bp.hasColumns()) {
             kind = kind == null ? "lambda" : kind + " lambda";
         }
         if (waits) {
@@ -634,6 +693,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
             return anyMoved(saved, byLine);
         } finally {
             restoring = false;
+            onColumnsChanged.run();
         }
     }
 
@@ -761,10 +821,58 @@ public final class BreakpointManager implements LineMarks.Carrier {
         }
         editDriven = true;
         try {
+            boolean shifted = shiftColumnsFor(changes);
             trackEdit(changes);
+            if (shifted) {
+                onColumnsChanged.run(); // the markers follow at once
+                if (!textStale) { // and, as for a retexted line, the change is reported once per run of typing
+                    textStale = true;
+                    onChanged.run();
+                }
+            }
         } finally {
             editDriven = false;
         }
+    }
+
+    /**
+     * Moves the inline positions of a breakpoint whose line an edit changed: along the line for an edit within it; one
+     * at or after a line break typed or removed there is dropped (its code is on another line now). Whether any moved.
+     */
+    private boolean shiftColumnsFor(List<PlainTextChange> changes) {
+        boolean any = false;
+        for (Breakpoint bp : byLine.values()) {
+            if (bp.hasColumns()) {
+                any = true;
+                break;
+            }
+        }
+        if (!any) {
+            return false; // the usual case: one pass over a handful of breakpoints per edit
+        }
+        boolean moved = false;
+        for (PlainTextChange change : changes) {
+            int at = Math.min(change.getPosition(), area.getLength());
+            var pos = area.offsetToPosition(at, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward);
+            int line = pos.getMajor();
+            Breakpoint bp = byLine.get(line);
+            if (bp == null || !bp.hasColumns()) {
+                continue;
+            }
+            String removed = change.getRemoved();
+            String inserted = change.getInserted();
+            List<Integer> next;
+            if (removed.indexOf('\n') < 0 && inserted.indexOf('\n') < 0) {
+                next = shiftColumns(bp.columns(), pos.getMinor(), removed.length(), inserted.length());
+            } else {
+                next = bp.columns().stream().filter(c -> c < pos.getMinor()).toList();
+            }
+            if (!next.equals(bp.columns())) {
+                byLine.put(line, bp.withColumns(next, bp.lambdasOnly()));
+                moved = true;
+            }
+        }
+        return moved;
     }
 
     private void trackEdit(List<PlainTextChange> changes) {
@@ -1000,6 +1108,7 @@ public final class BreakpointManager implements LineMarks.Carrier {
     private void fireChanged() {
         if (!restoring) {
             onChanged.run();
+            onColumnsChanged.run();
         }
     }
 
