@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   workspace diagnostics, as basedpyright, vtsls and Roslyn offer) now fills Problems ▸ Whole project: files are listed
   as the server checks them, a save asks again for what changed, and Build Project asks afresh. An open file keeps the
   problems the server gives for its current text.
+- **Inline values from the language server.** While debugging, a language server that computes inline values (LSP
+  `textDocument/inlineValue`, such as Roslyn's C# server set as the C# server) now decides which values are shown on
+  which lines, in place of Editora's guess from the text. Expressions it names are evaluated only when that cannot
+  change the program. Servers without it keep the guess.
 - **Inline breakpoints.** **Debug: Toggle Inline Breakpoint** stops at the position on a line the caret is at, such as
   the second call of `load(); render(items);`, rather than where the line starts. While debugging, the JavaScript and
   Java debuggers say where the line can stop; without one, JavaScript and TypeScript take the caret's word and a Java

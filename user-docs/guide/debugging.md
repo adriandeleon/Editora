@@ -1398,7 +1398,12 @@ why.
 
 The line the program is stopped on is amber, with an arrow in the gutter, and
 it is scrolled into view below any sticky header. Inline values appear only on
-the lines up to the stopped line. Hovering a name shows its value once the
+the lines up to the stopped line. When the file's language server can say
+which values belong on which lines (LSP inline values, which Roslyn's C#
+server offers when you set it as the C# server; most servers do not yet),
+Editora shows the server's values instead of its own guess.
+Expressions it names are shown only when evaluating them cannot change your
+program. Hovering a name shows its value once the
 mouse rests; names in comments and strings are skipped. **Debug: Show Value at
 Caret** (`C-c C-d v`) does the same from the keyboard.
 
