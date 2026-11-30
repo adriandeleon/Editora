@@ -37,7 +37,7 @@ class ExportCommandTitlesTest {
 
     @Test
     void thePreviewExportsAreOneFamilyInEveryLanguage() throws Exception {
-        for (String suffix : List.of("", "_de", "_es", "_fr", "_it", "_pt")) {
+        for (String suffix : Catalogs.SUFFIXES) {
             Properties p = catalog(suffix);
             String file = group(p.getProperty("command.editor.exportPdf"));
             for (String id : EXPORTS) {

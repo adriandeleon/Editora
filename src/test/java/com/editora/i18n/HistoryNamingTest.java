@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class HistoryNamingTest {
 
-    private static final List<String> CATALOGS = List.of("", "_de", "_es", "_fr", "_it", "_pt");
+    private static final List<String> CATALOGS = Catalogs.SUFFIXES;
 
     private static Properties load(String suffix) {
         Properties p = new Properties();

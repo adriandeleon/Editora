@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,7 @@ final class StatusSeverity {
     /** Fewer literal characters than this and a pattern is too vague to identify a message by. */
     private static final int MIN_LITERAL = 6;
 
-    private record Rule(String prefix, Pattern pattern, MessageLog.Severity severity) {}
+    private record Rule(String prefix, Pattern pattern, MessageLog.Severity severity, int literalLength) {}
 
     private record Index(int generation, Map<String, MessageLog.Severity> exact, List<Rule> rules) {}
 
@@ -96,9 +97,12 @@ final class StatusSeverity {
                     exact.put(text, severity);
                     exact.put(Messages.tr(key, ""), severity);
                 } else if (literalLength(text) >= MIN_LITERAL) {
-                    rules.add(new Rule(literalPrefix(text), toRegex(text), severity));
+                    rules.add(new Rule(literalPrefix(text), toRegex(text), severity, literalLength(text)));
                 }
             }
+            // The most specific pattern first: "Cannot read {0}: not valid JSON" before "Cannot read {0}: {1}",
+            // which matches it too. In key order the general one could win and give the message its severity.
+            rules.sort(Comparator.comparingInt(Rule::literalLength).reversed());
             idx = new Index(generation, exact, rules);
             index = idx;
         }
