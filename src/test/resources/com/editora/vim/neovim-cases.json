@@ -408,5 +408,9 @@
   {"name": "expr cmap getcmdtype", "text": "|a a", "keys": ":cnoremap <lt>expr> %% getcmdtype() == ':' ? 's/a/X/' : '%%'<CR>:%%<CR>", "expect": "|X a", "mode": "n"},
   {"name": "expr map arithmetic", "text": "|a b c d e", "keys": ":nnoremap <lt>expr> Q (1 + 2) * 2 - 4 . 'w'<CR>Qx", "expect": "a b | d e", "mode": "n"},
   {"name": "expr imap mode", "text": "|b", "keys": ":inoremap <lt>expr> jk mode() ==# 'i' ? \"\\<lt>Esc>\" : 'jk'<CR>iajkx", "expect": "|b", "mode": "n"},
-  {"name": "expr map a literal lt", "text": "|b", "keys": ":nnoremap <lt>expr> Q 'i<lt>' . \"\\<lt>Esc>\"<CR>Q", "expect": "|<b", "mode": "n"}
+  {"name": "expr map a literal lt", "text": "|b", "keys": ":nnoremap <lt>expr> Q 'i<lt>' . \"\\<lt>Esc>\"<CR>Q", "expect": "|<b", "mode": "n"},
+  {"name": "review shortcircuit", "text": "|abc", "keys": ":nnoremap <lt>expr> Q exists('g:zz') && g:zz ? 'x' : 'l'<CR>Qx", "expect": "a|c", "mode": "n"},
+  {"name": "review slice", "text": "|abc", "keys": ":nnoremap <lt>expr> Q 'i' . 'abc'[:-5] . 'Z' . \"\\<lt>Esc>\"<CR>Q", "expect": "|Zabc", "mode": "n"},
+  {"name": "review slice2", "text": "|abc", "keys": ":nnoremap <lt>expr> Q 'i' . 'abc'[-5:] . 'Z' . \"\\<lt>Esc>\"<CR>Q", "expect": "abc|Zabc", "mode": "n"},
+  {"name": "review octal", "text": "|abcdefghijk", "keys": ":nnoremap <lt>expr> Q 010 . 'l'<CR>Qx", "expect": "abcdefgh|jk", "mode": "n"}
 ]

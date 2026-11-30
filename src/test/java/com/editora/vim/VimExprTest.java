@@ -72,6 +72,18 @@ class VimExprTest {
     }
 
     @Test
+    void theBranchNotTakenIsNotLookedUpAndNumbersReadAsVimReadsThem() {
+        assertEquals("0", keys("0 && nosuch"), "&& stops at a false left side");
+        assertEquals("1", keys("1 || nosuch()"));
+        assertEquals("y", keys("1 ? 'y' : &nosuch"));
+        assertEquals("8", keys("010"), "octal");
+        assertEquals("19", keys("019"), "not octal: decimal");
+        assertEquals("5", keys("0b101"));
+        assertEquals("", keys("'abc'[:-5]"), "an end before the start: nothing");
+        assertEquals("abc", keys("'abc'[-5:]"), "a start before the first: from the first");
+    }
+
+    @Test
     void whatCannotBeReadSaysWhy() {
         assertThrows(VimExpr.ExprException.class, () -> keys("nosuch"));
         assertThrows(VimExpr.ExprException.class, () -> keys("nofn()"));
@@ -79,5 +91,7 @@ class VimExprTest {
         assertThrows(VimExpr.ExprException.class, () -> keys("1 +"));
         assertThrows(VimExpr.ExprException.class, () -> keys("'open"));
         assertThrows(VimExpr.ExprException.class, () -> keys("1 2"));
+        assertThrows(VimExpr.ExprException.class, () -> keys("0x"), "no digits: said, not a NumberFormatException");
+        assertThrows(VimExpr.ExprException.class, () -> keys("99999999999999999999"));
     }
 }

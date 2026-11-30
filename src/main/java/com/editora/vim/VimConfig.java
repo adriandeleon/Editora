@@ -366,7 +366,12 @@ public final class VimConfig {
                 }
                 continue;
             }
-            String problem = runLine(engine, host, line, source, depth);
+            String problem;
+            try {
+                problem = runLine(engine, host, line, source, depth);
+            } catch (RuntimeException e) {
+                problem = String.valueOf(e.getMessage()); // one bad line is skipped, the rest of the vimrc still read
+            }
             if (problem != null) {
                 skipped.add((i + 1) + ": " + line);
             }

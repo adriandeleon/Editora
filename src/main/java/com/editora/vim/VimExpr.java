@@ -51,6 +51,8 @@ public final class VimExpr {
     private final List<String> keyNames;
 
     private int pos;
+    /** Reading a branch that is not taken ({@code 0 && x}): names are not looked up, as Vim skips them. */
+    private boolean skipping;
 
     private VimExpr(String src, Env env, List<String> keyNames) {
         this.src = src;
@@ -137,19 +139,32 @@ public final class VimExpr {
         skipBlanks();
         if (peek('?')) {
             pos++;
-            Object yes = ternary();
+            boolean yes = truthy(cond);
+            Object a = yes ? ternary() : skipped(this::ternary);
             expect(':');
-            Object no = ternary();
-            return truthy(cond) ? yes : no;
+            Object b = yes ? skipped(this::ternary) : ternary();
+            return yes ? a : b;
         }
         return cond;
+    }
+
+    /** {@code read} with names not looked up: the branch of a {@code ?:}, {@code &&} or {@code ||} not taken. */
+    private Object skipped(java.util.function.Supplier<Object> read) {
+        boolean was = skipping;
+        skipping = true;
+        try {
+            return read.get();
+        } finally {
+            skipping = was;
+        }
     }
 
     private Object or() {
         Object left = and();
         while (consume("||")) {
-            Object right = and();
-            left = bool(truthy(left) || truthy(right));
+            boolean done = truthy(left);
+            Object right = done ? skipped(this::and) : and(); // exists('g:x') || g:x: g:x is not looked up
+            left = bool(done || truthy(right));
         }
         return left;
     }
@@ -157,8 +172,9 @@ public final class VimExpr {
     private Object and() {
         Object left = compare();
         while (consume("&&")) {
-            Object right = compare();
-            left = bool(truthy(left) && truthy(right));
+            boolean off = !truthy(left);
+            Object right = off ? skipped(this::compare) : compare(); // exists('g:x') && g:x
+            left = bool(!off && truthy(right));
         }
         return left;
     }
@@ -283,8 +299,9 @@ public final class VimExpr {
                 Object to = peek(']') ? null : ternary();
                 expect(']');
                 int a = from == null ? 0 : index(asNumber(from), s.length());
-                int b = to == null ? s.length() - 1 : index(asNumber(to), s.length());
-                value = a > b || a >= s.length() ? "" : s.substring(a, Math.min(b + 1, s.length()));
+                long end = to == null ? s.length() - 1 : asNumber(to);
+                long b = end < 0 ? s.length() + end : end; // a negative end before the start: nothing, as in Vim
+                value = b < a || a >= s.length() ? "" : s.substring(a, (int) Math.min(b + 1, s.length()));
             } else {
                 expect(']');
                 long i = asNumber(from == null ? 0L : from);
@@ -325,7 +342,7 @@ public final class VimExpr {
             if (name.startsWith("l:") || name.startsWith("g:")) {
                 name = name.substring(2);
             }
-            Object v = env.option(name);
+            Object v = skipping ? Long.valueOf(0) : env.option(name);
             if (v == null) {
                 throw new ExprException("unknown option: &" + name);
             }
@@ -345,7 +362,7 @@ public final class VimExpr {
                     } while (consume(","));
                 }
                 expect(')');
-                Object v = env.call(name, args);
+                Object v = skipping ? Long.valueOf(0) : env.call(name, args);
                 if (v == null) {
                     throw new ExprException("unknown function: " + name + "()");
                 }
@@ -357,7 +374,7 @@ public final class VimExpr {
             if (name.equals("v:false")) {
                 return 0L;
             }
-            Object v = env.variable(name.contains(":") ? name : "g:" + name);
+            Object v = skipping ? Long.valueOf(0) : env.variable(name.contains(":") ? name : "g:" + name);
             if (v == null) {
                 throw new ExprException("undefined variable: " + name);
             }
@@ -380,18 +397,37 @@ public final class VimExpr {
 
     private Object number() {
         int start = pos;
+        int radix = 10;
+        int digits = pos;
         if (src.startsWith("0x", pos) || src.startsWith("0X", pos)) {
-            pos += 2;
-            int hex = pos;
-            while (pos < src.length() && Character.digit(src.charAt(pos), 16) >= 0) {
-                pos++;
-            }
-            return Long.parseLong(src.substring(hex, pos), 16);
+            radix = 16;
+            digits = pos + 2;
+        } else if (src.startsWith("0b", pos) || src.startsWith("0B", pos)) {
+            radix = 2;
+            digits = pos + 2;
+        } else if (src.charAt(pos) == '0' && pos + 1 < src.length() && Character.isDigit(src.charAt(pos + 1))) {
+            radix = 8; // 010 is 8, as in Vim
+            digits = pos + 1;
         }
-        while (pos < src.length() && Character.isDigit(src.charAt(pos))) {
+        pos = digits;
+        while (pos < src.length() && Character.digit(src.charAt(pos), radix) >= 0) {
             pos++;
         }
-        return Long.parseLong(src.substring(start, pos));
+        if (radix == 8 && pos < src.length() && Character.isDigit(src.charAt(pos))) {
+            radix = 10; // 019: not octal after all, decimal
+            digits = start;
+            while (pos < src.length() && Character.isDigit(src.charAt(pos))) {
+                pos++;
+            }
+        }
+        if (pos == digits) {
+            throw new ExprException("a number without digits: " + src.substring(start, pos));
+        }
+        try {
+            return Long.parseLong(src.substring(digits, pos), radix);
+        } catch (NumberFormatException e) {
+            throw new ExprException("number too large: " + src.substring(start, pos));
+        }
     }
 
     private String singleQuoted() {
