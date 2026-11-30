@@ -67,7 +67,9 @@ worktree so branch switches and commits cannot interfere.
 - Prefer a pure decision helper plus unit tests. Use the headless JavaFX harness when controller or
   toolkit behavior is what matters.
 - Every bug fix ships with a regression test in the same pull request: a test that fails before the
-  fix and passes after it. If a bug truly cannot be tested automatically, say why in the pull request.
+  fix and passes after it. If a bug truly cannot be tested automatically, say why in the pull request and
+  label it `no-regression-test`. The `fail-before` CI job checks it; run `scripts/ci/fail-before.sh
+  origin/master` before pushing a fix ([fails before the fix](docs/testing.md#fails-before-the-fix)).
 - For settings changes, update defaults, persistence, UI synchronization, schema version, and a
   migration. Migrations must preserve existing users' choices.
 - Add or update strings in all six message catalogs. Do not bake key chords into text that can be
