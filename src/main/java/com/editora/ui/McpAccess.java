@@ -26,6 +26,9 @@ import org.jspecify.annotations.Nullable;
  *   <li>No write tool ({@code edit_buffer}, {@code save_buffer}) touches a buffer whose file is in the
  *       editor's configuration directory or in version-control metadata, wherever that file is and whoever
  *       opened it: settings, keymaps, plugins and Git hooks can make the editor or Git run commands.
+ *   <li>Nor one whose file is in a project's own {@code .editora/} folder (by name, anywhere on its path, links
+ *       resolved): its language-server commands and shared run configurations run at the user's next Restart or
+ *       Run, unasked (MCP review 2026-11-29, finding 23). Reading it stays allowed.
  * </ul>
  *
  * <p>Both answers are a message the client can read, or {@code null} when the request is allowed. Touches the
@@ -51,8 +54,22 @@ final class McpAccess {
         return null;
     }
 
-    /** Why a client may not change or save the buffer of {@code file} ({@code null} for an untitled one). */
-    static @Nullable String writeRefusal(Path configDir, @Nullable Path file) {
+    /**
+     * TEST SEAM — run at each {@link #writeRefusal}, on the thread that asks; a test checks that it is never the FX
+     * thread (MCP review 2026-11-29, finding 24).
+     */
+    static volatile @Nullable Runnable writeCheckProbe;
+
+    /**
+     * Why a client may not change or save the buffer of {@code file} ({@code null} for an untitled one). Resolves
+     * links on disk for a local file: ask it on the MCP call's own thread, never on the FX thread (PERF-01, Pauta
+     * 6.2.0).
+     */
+    static @Nullable String writeRefusal(@Nullable Path configDir, @Nullable Path file) {
+        Runnable probe = writeCheckProbe;
+        if (probe != null) {
+            probe.run();
+        }
         if (file == null) {
             return null;
         }
@@ -60,13 +77,19 @@ final class McpAccess {
             return "Refused: " + file + " is inside the editor's configuration directory, which is not written"
                     + " on an MCP client's behalf.";
         }
-        // A remote file is judged by its name alone: canonicalizing it is a network round trip, and this is
-        // asked on the FX thread.
+        // A remote file is judged by its name alone: canonicalizing it is a network round trip.
         boolean metadata =
                 Vfs.isLocal(file) ? AcpFsGuard.isVcsMetadata(file) : AcpFsGuard.hasVcsMetadataName(file.normalize());
         if (metadata) {
             return "Refused: " + file + " is version-control metadata, which is not written on an MCP client's"
                     + " behalf.";
+        }
+        boolean projectConfig = Vfs.isLocal(file)
+                ? AcpFsGuard.isProjectConfig(file)
+                : AcpFsGuard.hasProjectConfigName(file.normalize());
+        if (projectConfig) {
+            return "Refused: " + file + " is in a project's " + AcpFsGuard.PROJECT_CONFIG + " folder (server"
+                    + " commands, run configurations, reviews), which is not written on an MCP client's behalf.";
         }
         return null;
     }

@@ -31,6 +31,10 @@ claude plugin install editora@editora --config editora_bin=/path/to/editora
 
 or run `/plugin configure editora@editora` in Claude Code. On Windows use `editora-cli`.
 
+To reach an Editora started with `--dev`, start Claude Code with `EDITORA_DEV=1`; for
+one started with another config folder, set `EDITORA_CONFIG_DIR` to it. `.mcp.json`
+passes both to `editora mcp`, and the hooks inherit them.
+
 With the plugin installed, there is no need for a separate `claude mcp add editora`.
 If you added that before, remove it (`claude mcp remove editora`) so the tools are not
 offered twice.
@@ -43,7 +47,7 @@ offered twice.
 | `.claude-plugin/plugin.json` | The plugin, and its `editora_bin` setting |
 | `.mcp.json` | `editora mcp` as a stdio MCP server |
 | `skills/*/SKILL.md` | The two skills |
-| `hooks/hooks.json` | `editora hook` before each Edit, Write, MultiEdit and NotebookEdit, and when a turn ends, so Editora's **Agent: Review Changes** shows what this session changed and can revert it. Quiet, and exits 0, when Editora is not running. |
+| `hooks/hooks.json` | `editora hook` before each Edit, Write, MultiEdit and NotebookEdit, when a turn ends, and (in the background) when a prompt is sent, which ends a turn an interrupt left open, so Editora's **Agent: Review Changes** shows what this session changed and can revert it. A subagent's end is not a turn's. Quiet, and exits 0, when Editora is not running. |
 | `.claude-plugin/icon.png` | The plugin's icon |
 
 The folder above this one is laid out as a marketplace root, ready to become a repository of its own.

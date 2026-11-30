@@ -11,6 +11,8 @@ import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -38,6 +40,18 @@ public final class ClaudeIdeServer implements AutoCloseable {
     static final String AUTH_HEADER = "x-claude-code-ide-authorization";
     static final String PROTOCOL = "2025-03-26";
 
+    /**
+     * The MCP versions this server speaks, newest first: tools only, none of the later versions' additions needed. The
+     * answer to {@code initialize} names one of them, never a version it does not know.
+     */
+    static final List<String> PROTOCOLS = List.of("2025-11-25", "2025-06-18", PROTOCOL, "2024-11-05");
+
+    /**
+     * The most requests one connection may have under way (each waits on its own thread: openDiff waits for the
+     * user); one more is answered with an error at once, so a client cannot make it start threads without end.
+     */
+    static final int MAX_REQUESTS_IN_FLIGHT = 8;
+
     /** TEST SEAM — a system property naming the lock-file folder, so a test never writes into ~/.claude/ide. */
     public static final String IDE_DIR_PROPERTY = "editora.test.claudeIdeDir";
 
@@ -49,6 +63,7 @@ public final class ClaudeIdeServer implements AutoCloseable {
     private final Path ideDir;
     private final WebSocketServer ws;
     private final String version;
+    private final Map<WebSocketServer.Connection, Semaphore> inFlight = new ConcurrentHashMap<>();
 
     /**
      * Starts the server and writes its lock file in {@code ideDir}. {@code folders} are the window's workspace
@@ -72,7 +87,9 @@ public final class ClaudeIdeServer implements AutoCloseable {
             }
 
             @Override
-            public void closed(WebSocketServer.Connection c) {}
+            public void closed(WebSocketServer.Connection c) {
+                inFlight.remove(c);
+            }
         });
         this.ideDir = ideDir;
         this.lockFile = ideDir.resolve(ws.port() + ".lock");
@@ -272,17 +289,26 @@ public final class ClaudeIdeServer implements AutoCloseable {
         JsonNode id = req.get("id");
         String method = req.path("method").asText("");
         JsonNode params = req.path("params");
+        Semaphore slots = inFlight.computeIfAbsent(c, k -> new Semaphore(MAX_REQUESTS_IN_FLIGHT));
+        if (!slots.tryAcquire()) {
+            c.send(error(id, -32000, "Too many requests under way"));
+            return;
+        }
         // openDiff waits for the user: each request on its own thread keeps the connection reading.
         Thread t = new Thread(
                 () -> {
-                    String answer;
                     try {
-                        answer = answer(id, method, params);
-                    } catch (RuntimeException e) {
-                        LOG.log(Level.FINE, "IDE request failed", e);
-                        answer = error(id, -32603, String.valueOf(e.getMessage()));
+                        String answer;
+                        try {
+                            answer = answer(id, method, params);
+                        } catch (RuntimeException e) {
+                            LOG.log(Level.FINE, "IDE request failed", e);
+                            answer = error(id, -32603, String.valueOf(e.getMessage()));
+                        }
+                        c.send(answer);
+                    } finally {
+                        slots.release();
                     }
-                    c.send(answer);
                 },
                 "claude-ide-request");
         t.setDaemon(true);
@@ -294,8 +320,9 @@ public final class ClaudeIdeServer implements AutoCloseable {
         return switch (method) {
             case "initialize" -> {
                 ObjectNode r = m.createObjectNode();
-                String asked = params.path("protocolVersion").asText(PROTOCOL);
-                r.put("protocolVersion", asked.isBlank() ? PROTOCOL : asked);
+                r.put(
+                        "protocolVersion",
+                        negotiate(params.path("protocolVersion").asText("")));
                 r.putObject("capabilities").putObject("tools").put("listChanged", false);
                 r.putObject("serverInfo").put("name", "editora").put("version", version);
                 yield success(id, r);
@@ -307,6 +334,11 @@ public final class ClaudeIdeServer implements AutoCloseable {
             case "prompts/list" -> success(id, m.createObjectNode().set("prompts", m.createArrayNode()));
             default -> error(id, -32601, "Method not found: " + method);
         };
+    }
+
+    /** The version to answer {@code initialize} with: the one asked for when this server speaks it, else its newest. */
+    static String negotiate(String asked) {
+        return PROTOCOLS.contains(asked) ? asked : PROTOCOLS.get(0);
     }
 
     private ObjectNode call(String tool, JsonNode args) {

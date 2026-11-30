@@ -159,6 +159,34 @@ class AcpFsGuardTest {
         assertEquals(root.resolve("src/git.txt"), AcpFsGuard.checkWrite(root, null, "src/git.txt"));
     }
 
+    /**
+     * MCP review 2026-11-29, finding 23: the project's own {@code .editora/} holds server commands and shared run
+     * configurations that Editora runs at the user's next Restart or Run, so the agent may read it but not write it.
+     */
+    @Test
+    void writesIntoTheProjectsOwnEditoraFolderAreRefused(@TempDir Path tmp) throws IOException {
+        Path root = Files.createDirectories(tmp.resolve("project"));
+        Path dotEditora = Files.createDirectories(root.resolve(".editora"));
+        Files.writeString(dotEditora.resolve("settings.json"), "{}\n");
+        for (String path : List.of(
+                ".editora/settings.json",
+                ".editora/run-configurations.json",
+                ".editora/new/file.json",
+                ".editora",
+                "sub/.editora/settings.json",
+                ".Editora/settings.json",
+                root.resolve(".editora/reviews.json").toString())) {
+            IOException e = assertThrows(IOException.class, () -> AcpFsGuard.checkWrite(root, null, path), path);
+            assertTrue(e.getMessage().contains(".editora"), e.getMessage());
+        }
+        symlink(root.resolve("conf"), dotEditora);
+        assertThrows(IOException.class, () -> AcpFsGuard.checkWrite(root, null, "conf/settings.json"), "via a link");
+        // reading it, and names that only resemble it, are still fine
+        assertEquals(dotEditora.resolve("settings.json"), AcpFsGuard.checkRead(root, ".editora/settings.json"));
+        assertEquals(root.resolve(".editorconfig"), AcpFsGuard.checkWrite(root, null, ".editorconfig"));
+        assertEquals(root.resolve("editora/notes.txt"), AcpFsGuard.checkWrite(root, null, "editora/notes.txt"));
+    }
+
     // --- through the client: a refused request never reaches the host and is answered with an error ---
 
     private final ObjectMapper mapper = new ObjectMapper();

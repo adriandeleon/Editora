@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 
-import com.editora.config.ConfigManager;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -24,7 +23,9 @@ import org.jspecify.annotations.Nullable;
  * sees a terminal session's changes as agent turns. It reads the hook's JSON from standard input: before an Edit,
  * Write, MultiEdit or NotebookEdit ({@code PreToolUse}) it sends {@code pre} with the file, so Editora keeps the file
  * as it is now; when the turn ends ({@code Stop}) it sends {@code stop}. It posts to the editor's {@code /hook}
- * endpoint with the token from {@code mcp-endpoint.json}.
+ * endpoint with the token from {@code mcp-endpoint.json}. A subagent's end ({@code SubagentStop}) is not the end
+ * of the turn, and a new prompt ({@code UserPromptSubmit}) ends a turn an interrupt left open, since an
+ * interrupted turn may get no {@code Stop} (MCP review 2026-11-29, finding 35).
  *
  * <p>It never stands in Claude Code's way: no output, exit 0 whatever happens (no editor running, MCP off, a bad
  * input), and a short time limit.
@@ -41,8 +42,7 @@ public final class McpHook {
     public static int main(List<String> args) {
         try {
             McpStdio.Options o = McpStdio.parse(args);
-            Path dir = ConfigManager.configDirFor(o.configDir(), o.dev());
-            run(dir, System.in, HttpClient.newBuilder().connectTimeout(TIMEOUT).build());
+            run(McpStdio.configDir(o, System.getenv()), System.in, client());
         } catch (RuntimeException | IOException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -50,6 +50,19 @@ public final class McpHook {
             // Never fail Claude Code's tool call over this.
         }
         return 0;
+    }
+
+    /**
+     * The hook's HTTP client: as {@code editora mcp}'s, it never goes through a proxy, so the token goes to the
+     * loopback address and nowhere else, whatever {@code http.nonProxyHosts} says (MCP review 2026-11-29, finding
+     * 36), and it follows no redirect.
+     */
+    static HttpClient client() {
+        return HttpClient.newBuilder()
+                .connectTimeout(TIMEOUT)
+                .proxy(HttpClient.Builder.NO_PROXY)
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
     }
 
     /** Reads one hook input from {@code in} and tells the editor, when there is one to tell. */
@@ -122,7 +135,8 @@ public final class McpHook {
         if (input.hasNonNull("session_id")) {
             e.put("session", input.get("session_id").asText());
         }
-        if ("Stop".equals(hook) || "SubagentStop".equals(hook)) {
+        if ("Stop".equals(hook) || "UserPromptSubmit".equals(hook)) {
+
             e.put("event", "stop");
             return e;
         }
