@@ -1,7 +1,8 @@
 name: Risk review
 
 # A pull request that changes a path in .github/risk-paths.txt (saving, settings migrations, secrets, trust,
-# remote logins, agent access, the plugin API, updates and releases) waits for adl's review: the `Risk review`
+# remote logins, agent access, the plugin API, updates and releases), or that changes more than 2000 lines of
+# production code (tests and docs not counted), waits for adl's review: the `Risk review`
 # check fails until the pull request carries the `adl-reviewed` label. A new push takes the label off, so the
 # review is of the code that merges. Everything else passes at once and merges on green CI.
 # docs/testing.md, "Risk review", says how to tune the list.
@@ -66,7 +67,7 @@ jobs:
           ACTION: ${{ github.event.action }}
           LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'adl-reviewed') }}
         run: |
-          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+          git diff --numstat --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
           # A push is never reviewed yet: `reset` has just taken the label off (this event still lists it).
           reviewed=false
           if [ "$ACTION" != synchronize ] && [ "$LABELLED" = true ]; then reviewed=true; fi

@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeSet;
 import lib.Proc;
 import lib.Repo;
 
@@ -21,15 +20,31 @@ import lib.Repo;
  * ({@code .github/workflows/risk-review.yml}).
  *
  * <pre>
- *   java scripts/ci/RiskPaths.java check &lt;changed-files.txt&gt; &lt;reviewed: true|false&gt;
+ *   java scripts/ci/RiskPaths.java check &lt;numstat.txt&gt; &lt;reviewed: true|false&gt;
  *   java scripts/ci/RiskPaths.java stale      the globs that match no tracked file
  * </pre>
  *
- * <p>{@code check} exits 1 when a changed file is in a group and the pull request is not reviewed.
+ * <p>{@code check} reads {@code git diff --numstat} output and exits 1, unless the pull request is reviewed, when a
+ * changed file is in a group or the change is large: more than {@link #SIZE_LIMIT} lines added and removed in
+ * production code ({@code src/main/**}, {@code scripts/**}, {@code packaging/**}, without tests). Fewer than one pull
+ * request in twenty was that large in the 150 before 29 November 2026, and a change that size is the one nobody
+ * reads closely.
  */
 public final class RiskPaths {
 
     static final String REVIEWED_LABEL = "adl-reviewed";
+
+    /** Changed production lines above which a pull request waits for review wherever it is. */
+    static final int SIZE_LIMIT = 2000;
+
+    static final String LARGE_GROUP = "large change";
+
+    private static final List<PathMatcher> PRODUCTION =
+            List.of(matcher("src/main/**"), matcher("scripts/**"), matcher("packaging/**"));
+    private static final PathMatcher TESTS = matcher("**/*Test.java");
+
+    /** One {@code git diff --numstat} line: lines added and removed (0 for a binary file) and the path. */
+    record Change(int added, int removed, String path) {}
 
     /** A {@code [name]} group of the file and its globs. */
     record Group(String name, List<String> globs) {}
@@ -70,6 +85,43 @@ public final class RiskPaths {
     }
 
     private RiskPaths() {}
+
+    static List<Change> numstat(List<String> lines) {
+        var changes = new ArrayList<Change>();
+        for (String line : lines) {
+            String[] parts = line.split("\t", 3);
+            if (parts.length == 3) {
+                changes.add(new Change(count(parts[0]), count(parts[1]), parts[2].strip()));
+            }
+        }
+        return changes;
+    }
+
+    private static int count(String field) {
+        return field.equals("-") ? 0 : Integer.parseInt(field.strip());
+    }
+
+    /** Lines added and removed in production code, tests left out. */
+    static int productionLines(List<Change> changes) {
+        int lines = 0;
+        for (Change c : changes) {
+            Path path = Path.of(c.path());
+            if (PRODUCTION.stream().anyMatch(m -> m.matches(path)) && !TESTS.matches(path)) {
+                lines += c.added() + c.removed();
+            }
+        }
+        return lines;
+    }
+
+    /** {@link Rules#match}, plus the {@value #LARGE_GROUP} group when the change is over {@link #SIZE_LIMIT}. */
+    static Map<String, List<String>> findings(Rules rules, List<Change> changes) {
+        var hits = rules.match(changes.stream().map(Change::path).sorted().distinct().toList());
+        int lines = productionLines(changes);
+        if (lines > SIZE_LIMIT) {
+            hits.put(LARGE_GROUP, List.of(lines + " production lines changed (limit " + SIZE_LIMIT + ")"));
+        }
+        return hits;
+    }
 
     static PathMatcher matcher(String glob) {
         return FileSystems.getDefault().getPathMatcher("glob:" + glob);
@@ -144,19 +196,14 @@ public final class RiskPaths {
 
     public static void main(String[] args) throws IOException {
         if (args.length == 3 && args[0].equals("check")) {
-            var files = new TreeSet<String>();
-            for (String line : Files.readAllLines(Path.of(args[1]))) {
-                if (!line.isBlank()) {
-                    files.add(line.strip());
-                }
-            }
-            System.exit(report(load().match(List.copyOf(files)), Boolean.parseBoolean(args[2]), System.out));
+            List<Change> changes = numstat(Files.readAllLines(Path.of(args[1])));
+            System.exit(report(findings(load(), changes), Boolean.parseBoolean(args[2]), System.out));
         } else if (args.length == 1 && args[0].equals("stale")) {
             List<String> stale = load().stale(trackedFiles());
             stale.forEach(System.out::println);
             System.exit(stale.isEmpty() ? 0 : 1);
         } else {
-            System.err.println("usage: RiskPaths check <changed-files.txt> <reviewed> | stale");
+            System.err.println("usage: RiskPaths check <numstat.txt> <reviewed> | stale");
             System.exit(2);
         }
     }

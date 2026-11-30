@@ -57,6 +57,11 @@ changes one of them fails the `Risk review` check (`.github/workflows/risk-revie
 `adl-reviewed` label; a push after that takes the label off, so the review is of what merges. Every other pull
 request passes the check at once and merges on green CI.
 
+A change that is large also waits, wherever it is: more than 2,000 lines added and removed in production code
+(`src/main/**`, `scripts/**`, `packaging/**`, tests and docs not counted; `RiskPaths.SIZE_LIMIT`). In the 150 pull
+requests merged before 29 November 2026 the median changed 147 such lines and 5 changed more than 3,000. A whole
+feature still goes in one pull request; one that size is simply the one nobody reads closely unless asked to.
+
 Only adl adds the label. `.claude/settings.json` denies the `gh` commands that would add it, and
 [AGENTS.md](../AGENTS.md) says an agent never does. The check blocks a merge only while it is one of `master`'s
 required checks (the ruleset names it `Risk review`).

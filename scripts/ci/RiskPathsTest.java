@@ -69,6 +69,25 @@ class RiskPathsTest {
         assertEquals(0, RiskPaths.report(Map.of(), false, sink()));
     }
 
+    @Test
+    void aLargeProductionChangeWaitsForReviewWherever() {
+        var changes = RiskPaths.numstat(List.of(
+                "1500\t400\tsrc/main/java/com/editora/vim/Vim.java",
+                "90\t20\tscripts/ci/X.java",
+                "5000\t0\tsrc/test/java/com/editora/vim/VimTest.java",
+                "800\t0\tdocs/vim.md",
+                "-\t-\tsrc/main/resources/icon.png"));
+        assertEquals(2010, RiskPaths.productionLines(changes));
+        assertEquals(Map.of(RiskPaths.LARGE_GROUP, List.of("2010 production lines changed (limit 2000)")),
+                RiskPaths.findings(RULES, changes));
+    }
+
+    @Test
+    void aSmallChangeOutsideTheGroupsIsNotHeld() {
+        var changes = RiskPaths.numstat(List.of("1999\t1\tsrc/main/java/com/editora/vim/Vim.java"));
+        assertEquals(Map.of(), RiskPaths.findings(RULES, changes));
+    }
+
     /** The real file: every glob still matches a tracked file, so a rename cannot drop a path from review. */
     @Test
     void everyGlobInTheRepositoryMatchesATrackedFile() {
