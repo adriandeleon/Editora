@@ -171,6 +171,22 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public boolean documentSymbolFault;
 
     public List<WorkspaceSymbol> workspaceSymbolResponse = List.of();
+
+    /**
+     * When set, {@code workspace/symbol} is answered by it instead: a test streams partial results from here (into
+     * the session's {@code notifyProgress}) and returns the reply, or a future it never completes.
+     */
+    public volatile Function<
+                    WorkspaceSymbolParams,
+                    CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>>>
+            workspaceSymbolHandler;
+
+    /** Every {@code workspaceSymbol/resolve} asked. */
+    public final List<WorkspaceSymbol> resolvedWorkspaceSymbols = new CopyOnWriteArrayList<>();
+
+    /** What {@code workspaceSymbol/resolve} answers with; a failure when null. */
+    public volatile Function<WorkspaceSymbol, WorkspaceSymbol> workspaceSymbolResolver;
+
     public Either3<Range, PrepareRenameResult, PrepareRenameDefaultBehavior> prepareRenameResponse;
     public WorkspaceEdit renameResponse;
     /** When set, the next request of that kind completes exceptionally — the error paths must degrade, not throw. */
@@ -698,10 +714,21 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>> symbol(
             WorkspaceSymbolParams params) {
         workspaceSymbols.add(params);
+        var handler = workspaceSymbolHandler;
+        if (handler != null) {
+            return handler.apply(params);
+        }
         if (symbolInformationResponse != null && !failEverything) {
             return CompletableFuture.completedFuture(Either.forLeft(symbolInformationResponse));
         }
         return failEverything ? failed() : CompletableFuture.completedFuture(Either.forRight(workspaceSymbolResponse));
+    }
+
+    @Override
+    public CompletableFuture<WorkspaceSymbol> resolveWorkspaceSymbol(WorkspaceSymbol unresolved) {
+        resolvedWorkspaceSymbols.add(unresolved);
+        var resolver = workspaceSymbolResolver;
+        return resolver == null ? failed() : CompletableFuture.completedFuture(resolver.apply(unresolved));
     }
 
     @Override

@@ -999,11 +999,20 @@ final class LspNavigation {
         String seed = sel != null && !sel.isBlank() && !sel.contains("\n") ? sel.trim() : "";
         WorkspaceSymbolPopup popup = new WorkspaceSymbolPopup(host.overlayHost(), new WorkspaceSymbolPopup.Ops() {
             @Override
-            public void query(String text, Consumer<List<LspManager.WorkspaceSymbolMatch>> cb) {
-                lspManager.workspaceSymbols(
+            public Runnable query(
+                    String text,
+                    Consumer<List<LspManager.WorkspaceSymbolMatch>> partial,
+                    Consumer<List<LspManager.WorkspaceSymbolMatch>> done) {
+                return lspManager.streamWorkspaceSymbols(
                         anchor,
                         text,
-                        ms -> cb.accept(SymbolRanking.withoutExcluded(ms, lspManager.javaFilteredTypes())));
+                        ms -> partial.accept(SymbolRanking.withoutExcluded(ms, lspManager.javaFilteredTypes())),
+                        ms -> done.accept(SymbolRanking.withoutExcluded(ms, lspManager.javaFilteredTypes())));
+            }
+
+            @Override
+            public void resolve(LspManager.WorkspaceSymbolMatch match, Consumer<LspManager.WorkspaceSymbolMatch> cb) {
+                lspManager.resolveWorkspaceSymbol(match, cb);
             }
 
             @Override
@@ -1016,6 +1025,10 @@ final class LspNavigation {
 
     /** Opens a workspace-symbol match: its file, or a {@code jdt://} one as library source asked of {@code anchor}. */
     void openWorkspaceSymbol(Path anchor, LspManager.WorkspaceSymbolMatch match) {
+        if (match.needsResolve()) { // sent without its range: asked for it now that it is wanted
+            lspManager.resolveWorkspaceSymbol(match, resolved -> openWorkspaceSymbol(anchor, resolved));
+            return;
+        }
         Path file = match.file();
         if (file != null) {
             ops.openAndGoto(file, match.line(), match.character());

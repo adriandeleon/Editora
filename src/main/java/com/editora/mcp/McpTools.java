@@ -857,7 +857,10 @@ final class McpTools {
             if (!s.container().isEmpty()) {
                 o.put("container", s.container());
             }
-            o.put("kind", s.kind()).put("path", s.path()).put("line", s.line());
+            o.put("kind", s.kind()).put("path", s.path());
+            if (s.line() > 0) { // 0: the server sent it without one, and it was not resolved
+                o.put("line", s.line());
+            }
             arr.add(o);
         }
         return textResult(arr);
