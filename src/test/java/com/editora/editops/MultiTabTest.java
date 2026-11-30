@@ -96,4 +96,18 @@ class MultiTabTest {
     void aBufferThatDeclinesTabDeclinesForAllCarets() {
         assertNull(MultiTab.plan("a\nb", List.of(caret(0), caret(2)), false, (t, s, e, shift) -> null));
     }
+
+    /**
+     * Delete Line at two adjacent carets: the first caret's own edit puts it on the next line, which the second
+     * caret deletes too. It was placed as if that line were still there, past the end of the text (found by
+     * {@code LineEditsPropertyTest}); it lands where the text that moved up starts.
+     */
+    @Test
+    void aCaretPlacedOnTextAnotherCaretDeletesStaysInTheText() {
+        String text = "aaaa\nbbbb\n";
+        MultiTab.Plan plan = MultiTab.plan(
+                text, List.of(caret(3), caret(8)), false, (t, a, b, shift) -> LineCommands.deleteLines(t, a, b));
+        assertEquals("", apply(text, plan));
+        assertEquals(List.of(new MultiTab.Range(0, 0), new MultiTab.Range(0, 0)), plan.ranges());
+    }
 }

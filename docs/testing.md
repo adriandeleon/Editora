@@ -498,6 +498,41 @@ answered with Keep Mine). To look for more, run `mvn -DforkCount=4 verify`, or p
 A new push to a pull request cancels the run in progress for the previous push, and every test job
 uploads `target/surefire-reports` as an artifact (the Linux shards always, the other lanes when they fail).
 
+## Property tests
+
+A few randomized model-based tests compare what the code does with what a plain model says it should do, over
+generated cases nobody thought to write down. No library: each case is built from one `SplittableRandom` seed
+by `com.editora.testkit.PropertyRuns`, which runs a fixed list of seeds by default (so CI runs the same cases
+every time), shrinks a failing case by dropping operations while it still fails, and prints the seed, the whole
+operation list and the shortest failing one.
+
+| Test | What is checked against what model |
+|---|---|
+| `editops.LineEditsPropertyTest` | `LineOps` (duplicate / move line and lines), `LineCommands` (delete line, insert line above, select line, indent / outdent lines), `MultiTab.plan` running them and typing at several carets, `WholeDocumentEdit`, `CaretPlans.splitIntoLines`, against a list of lines: text, selection and carets |
+| `editor.undo.UndoRedoPropertyFxTest` (`fx`) | the buffer's undo manager (`CompletionUndoFactory.forDocument`, `CompletionUndoManager` spans and completion groups) on a `CodeArea`: random edits, multi-range edits, groups, undos and redos against the list of texts the document had; and, with merging on, undo all gives the original and redo all the final text |
+| `ui.SaveReloadPropertyTest` | open (`decodeLossless`, `InitialDocument.ofText`), edit, Convert Line Endings, save (`MixedLineEndings.decide`, `LineEndings.apply`, `SaveEncoding.plan`, `AtomicFileWrite.writeDocument`) and reopen, for LF / CRLF / CR / mixed files, with and without a BOM, UTF-8 / UTF-16 / Latin-1, empty and very long lines: the text, line ending and charset survive, and an unedited file is written back byte for byte |
+| `vim.VimEditsPropertyTest` | Vim mode's `x`, `dd`, `yy`, `p`, `P`, `0`, `$`, `h`, `l`, `j0`, `k0`, `gg` against lines, a cursor and the unnamed register (Vim 9 semantics) |
+
+Together they add about two seconds to a run once the project is compiled (the FX one most of it).
+
+```
+mvn test -Dtest='*PropertyTest,*PropertyFxTest'                         # the default cases
+mvn test -Dtest=LineEditsPropertyTest -Deditora.propertySeed=<seed>       # replay one case
+mvn test -Dtest=LineEditsPropertyTest -Deditora.propertyCases=20000       # explore longer
+mvn test -Dtest=LineEditsPropertyTest -Deditora.propertyBase=7            # another set of seeds
+```
+
+`-Deditora.propertySeed` runs only the case with that seed (the number a failure printed), `-Deditora.propertyCases`
+runs more cases than the test's default, and `-Deditora.propertyBase` derives the seeds from another base. The undo
+test also prints each step with `-Deditora.propertyTrace=true`.
+
+When a property finds a bug, its minimal case becomes an ordinary test next to it (`UndoPropertyFindingsFxTest`,
+`MultiCaretLineCommandOverlapTest`, the cases named in `LineOpsTest`, `MultiTabTest` and `VimEngineTest`); one that
+is not fixed yet stays `@Disabled("bug: …")`, and the generator leaves that case out with a comment naming the
+test, so the property stays green on everything else. A new operation is one more case in the test's `Kind`;
+operations take their positions modulo the text length, so any sub-list of a case is still a case and shrinking
+works.
+
 ## What to test for a typical change
 
 - A pure helper → a dedicated `*Test` with positive/negative/edge cases (front matter, empty,

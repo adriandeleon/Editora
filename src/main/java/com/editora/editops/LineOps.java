@@ -60,9 +60,10 @@ public final class LineOps {
         String nextLine = text.substring(block[1] + 1, nextEnd);
         String repl = nextLine + "\n" + text.substring(block[0], block[1]);
         int shift = nextLine.length() + 1;
-        // A selection that took the block's trailing newline has none to take once the block is last.
-        return new BlockEdit(
-                block[0], nextEnd, repl, Math.min(selStart + shift, nextEnd), Math.min(selEnd + shift, nextEnd));
+        // A selection that took the block's trailing newline has none to take once the block is last. Clamped to
+        // the end of the text, not of the block: with a line below, it keeps the newline it took.
+        int end = text.length(); // the text keeps its length
+        return new BlockEdit(block[0], nextEnd, repl, Math.min(selStart + shift, end), Math.min(selEnd + shift, end));
     }
 
     /** Start of the line containing {@code pos} (index just after the previous newline, or 0). */

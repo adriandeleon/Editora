@@ -296,6 +296,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Undo takes back a whole completion again.** A completion (or a snippet mirror, or a paired-tag rename) whose
+  edits included the same insertion twice in a row was undone only in part, and with one more edit after it Undo
+  could go no further back than it.
+- **Undoing two multi-caret edits in a row no longer fails.** Two multi-range edits made within the undo pause could
+  be merged into one step that could not be undone ("Unexpected change received").
+- **Delete Line at two adjacent carets keeps the carets in the text.** The first caret was placed as if the next
+  line were still there, past the end of a short document.
+- **Move Lines Down keeps the selection's line break.** Whole lines selected with their line break lost it when moved
+  down past another line, and a selected empty line lost its selection.
+- **Vim mode: a line of blanks put with `p` / `P` or shifted with `>>` leaves the cursor on it,** not past its end,
+  where normal mode never rests.
 - **AceJump works in Vim mode.** A key mapped to `<Action>(nav.aceJump)`, as the Vim guide suggests, opened the
   labels, but Vim took the label you typed as a command. Vim mode now stands aside while the labels are up.
 - **Vim mode: fixes from a review of all of it.** Checked against Neovim (94 new recorded cases).

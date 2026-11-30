@@ -2418,7 +2418,7 @@ public final class VimEngine {
                 int first = r.kind() == VimRange.Kind.CHAR ? b.lineOf(r.start()) : r.firstLine();
                 int last = r.kind() == VimRange.Kind.CHAR ? b.lineOf(Math.max(r.start(), r.end() - 1)) : r.lastLine();
                 replaceLines(b, first, last, line -> VimEdits.shift(line, levels, host.indentUnit(), tw));
-                host.setCaret(Motions.firstNonBlank(b, first));
+                host.setCaret(clampNormal(b, Motions.firstNonBlank(b, first)));
                 int shifted = last - first + 1;
                 if (shifted >= 3) {
                     host.message("info.shifted", false, shifted);
@@ -2760,7 +2760,7 @@ public final class VimEngine {
                 host.scrollTo(target, where);
                 if (n.length() == 2 && n.charAt(1) != 'z' && n.charAt(1) != 't' && n.charAt(1) != 'b'
                         || cmd.hasCount()) {
-                    host.setCaret(Motions.firstNonBlank(b, target));
+                    host.setCaret(clampNormal(b, Motions.firstNonBlank(b, target)));
                 }
             }
             case "zo", "zO" -> host.run("view.unfold");
@@ -2777,14 +2777,14 @@ public final class VimEngine {
                 }
                 host.scrollBy(down ? lines : -lines);
                 int target = Math.clamp(down ? line + lines : line - lines, 0, b.lineCount() - 1);
-                host.setCaret(Motions.firstNonBlank(b, target));
+                host.setCaret(clampNormal(b, Motions.firstNonBlank(b, target)));
             }
             case "<C-f>", "<C-b>" -> {
                 int page = Math.max(1, host.lastVisibleLine() - host.firstVisibleLine() - 1) * count;
                 boolean down = n.equals("<C-f>");
                 host.scrollBy(down ? page : -page);
                 int target = Math.clamp(down ? line + page : line - page, 0, b.lineCount() - 1);
-                host.setCaret(Motions.firstNonBlank(b, target));
+                host.setCaret(clampNormal(b, Motions.firstNonBlank(b, target)));
             }
             case "<C-e>", "<C-y>" -> host.scrollBy(n.equals("<C-e>") ? count : -count);
             case "<C-a>", "<C-x>" -> {
@@ -3265,7 +3265,8 @@ public final class VimEngine {
                 setMark(host, '[', b.lineStart(target));
                 setMark(host, ']', b.lineStart(Math.min(target + lines - 1, b.lineCount() - 1)));
                 int caretLine = cursorAfter ? Math.min(target + lines, b.lineCount() - 1) : target;
-                host.setCaret(cursorAfter ? b.lineStart(caretLine) : Motions.firstNonBlank(b, caretLine));
+                host.setCaret(
+                        clampNormal(b, cursorAfter ? b.lineStart(caretLine) : Motions.firstNonBlank(b, caretLine)));
                 if (lines >= 3) {
                     host.message("info.moreLines", false, lines);
                 }
@@ -4064,7 +4065,8 @@ public final class VimEngine {
                             } else {
                                 b.replace(span[0], span[1], t);
                             }
-                            host.setCaret(Motions.firstNonBlank(b, Math.min(range.firstLine(), b.lineCount() - 1)));
+                            host.setCaret(clampNormal(
+                                    b, Motions.firstNonBlank(b, Math.min(range.firstLine(), b.lineCount() - 1))));
                         }
                         case BLOCK -> {
                             delete(host, range, '_');
