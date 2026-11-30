@@ -137,8 +137,9 @@ claude mcp add --scope user editora -- editora mcp
 **Copy Connect Command** on Settings → MCP Server copies that line with your
 install's launcher in place of `editora`. The command opens no window; Editora
 has to be running with its MCP server on for the tools to work. Pass
-`--config-dir <path>` or `--dev` to reach an Editora started with them. On
-Windows, use `editora-cli mcp`.
+`--config-dir <path>` or `--dev` to reach an Editora started with them; without
+them, `EDITORA_DEV=1` does what `--dev` does and `EDITORA_CONFIG_DIR` names the
+config folder, as for Editora. On Windows, use `editora-cli mcp`.
 
 ## Opening files
 

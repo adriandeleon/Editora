@@ -103,7 +103,8 @@ disk, asks the one question, and closes it again. A definition inside the
 revision moves the diff's caret there; a definition elsewhere opens as usual.
 The file's language server has to be running (open the file once if it is
 not), and a revision too large for it is not sent. Most servers answer for
-such a document. gopls reads it as part of the file's package, so for a moment
+such a document. The Java server answers only in a folder you trust, where it
+loads your build; elsewhere it sees each file alone. gopls reads it as part of the file's package, so for a moment
 it reports the revision's declarations as declared twice. rust-analyzer gives
 no answer, because the document is not part of the crate. **Find References** and **Reveal in Map** say that the line
 is not in your file. In a diff of two revisions there is no file, and the

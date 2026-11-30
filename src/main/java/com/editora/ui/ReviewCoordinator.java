@@ -23,6 +23,7 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.VBox;
 
+import com.editora.agent.AcpFsGuard;
 import com.editora.config.ProjectReviewFile;
 import com.editora.config.ReviewAuthor;
 import com.editora.config.ReviewComment;
@@ -900,6 +901,9 @@ final class ReviewCoordinator {
     /** Opens thread {@code t} of {@code place}'s repository: its file at its lines, then its card. */
     void open(Place place, ReviewThread t) {
         Path file = ReviewKeys.resolve(place.root(), t.path());
+        if (file == null) {
+            return; // a thread naming a file outside the repository (a crafted reviews.json) opens nothing
+        }
         EditorBuffer open = ops.bufferForPath(file);
         int line = open == null
                 ? t.anchor().line()
@@ -1009,6 +1013,9 @@ final class ReviewCoordinator {
     /** {@code t}'s file and its text now: the open buffer's, else read off the FX thread. */
     private void withThreadText(Place place, ReviewThread t, BiConsumer<Path, String> then) {
         Path file = ReviewKeys.resolve(place.root(), t.path());
+        if (file == null) {
+            return; // outside the repository: there is no text of it to build a prompt from
+        }
         EditorBuffer open = ops.bufferForPath(file);
         if (open != null) {
             then.accept(file, open.getContent());
@@ -1018,7 +1025,10 @@ final class ReviewCoordinator {
                 "review-fix-text",
                 () -> {
                     try {
-                        return Files.readString(file);
+                        // Only a regular file of a size an agent reads anyway: a link to /dev/zero is no text.
+                        return Files.isRegularFile(file) && Files.size(file) <= AcpFsGuard.MAX_READ_BYTES
+                                ? Files.readString(file)
+                                : "";
                     } catch (IOException | UncheckedIOException e) {
                         return "";
                     }
@@ -1097,11 +1107,13 @@ final class ReviewCoordinator {
         List<ReviewThread> next =
                 threads.start(storage.threads(place.repoKey()), what, ReviewAuthor.agent(agent), body, suggestion);
         Path file = ReviewKeys.resolve(place.root(), place.path());
-        host.forEachBuffer(b -> {
-            if (file.equals(b.getPath())) {
-                places.putIfAbsent(b, place);
-            }
-        });
+        if (file != null) {
+            host.forEachBuffer(b -> {
+                if (file.equals(b.getPath())) {
+                    places.putIfAbsent(b, place);
+                }
+            });
+        }
         change(place, next);
         host.setStatus(tr("status.review.agentAdded", agent));
         return next.get(next.size() - 1).id();

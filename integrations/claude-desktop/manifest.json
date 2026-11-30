@@ -18,7 +18,11 @@
     "mcp_config": {
       "command": "node",
       "args": ["${__dirname}/server/index.js"],
-      "env": { "EDITORA_COMMAND": "${user_config.editora_command}" }
+      "env": {
+        "EDITORA_COMMAND": "${user_config.editora_command}",
+        "EDITORA_CONFIG_DIR": "${user_config.editora_config_dir}",
+        "EDITORA_DEV": "${user_config.editora_dev}"
+      }
     }
   },
   "user_config": {
@@ -28,6 +32,20 @@
       "description": "The command that starts Editora's launcher, or its full path (editora-cli.exe on Windows). Editora's Settings > MCP Server > Copy Connect Command shows the one for your install.",
       "default": "editora",
       "required": true
+    },
+    "editora_config_dir": {
+      "type": "string",
+      "title": "Config folder",
+      "description": "Only for an Editora started with --config-dir or EDITORA_CONFIG_DIR: that folder. Leave empty for the usual one.",
+      "default": "",
+      "required": false
+    },
+    "editora_dev": {
+      "type": "boolean",
+      "title": "Development instance",
+      "description": "Connect to an Editora started with --dev instead of the usual one.",
+      "default": false,
+      "required": false
     }
   },
   "compatibility": {

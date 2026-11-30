@@ -87,8 +87,36 @@ are by design (the row says why). 36 needed no test of its own (it is 1's listen
 - `NoteAnchors.relocate` (in `editor/notes`, the core editor review's area): how a one-line anchor such as `}` is
   found again when its own line is gone and the same text is nearby decides whether a thread moves to the wrong line.
   Worth a look there.
-- Real language servers on revision documents (jdtls, gopls, tsserver): only reasoned, as `RevisionDocument`'s Javadoc
-  says.
+- Real language servers on revision documents: run afterwards, see below. gopls and rust-analyzer are still only
+  reasoned (neither was installed on the machine the probe ran on).
+
+## Revision documents against real servers (follow-up, 2026-11-29)
+
+`RevisionDocumentServersProbeFxTest` (opt-in: `-Dgroups=probe -Dlsp.probe=true`) opens a small project's file as an
+editor does, lends a revision of it the way `DiffCodeIntel` does, and asks hover and Go to Definition on a line only
+the revision has: on a name the revision declares and on one another file of the project declares. It then checks that
+the file's own diagnostics are clean once the loan ends.
+
+| Server | Before | After |
+|---|---|---|
+| Pyright 1.1 | Hover, both definitions, clean diagnostics | Unchanged |
+| typescript-language-server 5 | Hover, both definitions, clean diagnostics (a definition asked while the server still initialises its project stops at the revision's import) | Unchanged |
+| jdtls 1.63, trusted folder | Hover on the revision's own `helper()` showed the class `demo.App` of the **file**; its definition was empty; the definition into `Util.java` worked | Hover shows `int demo.App.helper()`; the definition goes to the revision's line |
+| jdtls 1.63, untrusted folder (imports off) | `didOpen` fails with `NoSuchFileException` (jdtls reads a non-project file from disk): no answers | Unchanged, by design: in an untrusted folder jdtls sees each file alone; the guide says so |
+| gopls, rust-analyzer | Not installed here | Not run |
+
+Two causes in jdtls, both fixed in `RevisionDocument`/`DiffCodeIntel`:
+
+1. The revision declares the file's own type again (`class App` in `App__editora_revision_….java`), and jdtls resolves
+   the name to the file's type. The revision's declaration is now lent as a name of the same length (`Ap$`), so no line
+   or column moves (`lentText`); the hover shows the name back and a link to the revision document as text
+   (`shownHover`).
+2. jdtls finds the revision's own declaration but gives no location for it, since the document is not on disk. When a
+   definition comes back empty, the revision's outline (`documentSymbol`, which jdtls answers for it) gives the place
+   (`declaredIn`).
+
+Tests: `RevisionDocumentTest` (the stand-in, the hover, the outline lookup), `DiffCodeIntelRevisionFxTest` (the lent
+text, the outline fallback), and the probe; each fails without its fix.
 
 ## Test gaps closed
 

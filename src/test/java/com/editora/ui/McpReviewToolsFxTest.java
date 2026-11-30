@@ -199,4 +199,51 @@ class McpReviewToolsFxTest {
                         .error(),
                 "a plain comment is not a finding: it is not refused");
     }
+
+    /**
+     * MCP review 2026-11-29, finding 21: a thread's path comes from {@code reviews.json}, which a clone or an agent can
+     * write. One that leaves the repository is skipped (its file was read whole, and "outdated" told whether it
+     * held the anchored text), and a file in it is read only when it is a regular file within the 16 MB cap.
+     */
+    @Test
+    void aThreadNamingAFileOutsideTheRepositoryIsNotReadAndABigFileIsNotReadWhole() throws Exception {
+        EditorBuffer b = open("Confined.java");
+        Path outside = Files.writeString(work.toRealPath().resolve("outside.txt"), TEXT);
+        Path big = repo.resolve("big.bin");
+        Files.writeString(big, TEXT); // the anchored text, then a long run of zero bytes
+        try (var raf = new java.io.RandomAccessFile(big.toFile(), "rw")) {
+            raf.setLength(com.editora.agent.AcpFsGuard.MAX_READ_BYTES + 1);
+        }
+        String key = ReviewKeys.repoKey(repo);
+        ReviewCoordinator.Place place = new ReviewCoordinator.Place(repo, key, "Confined.java");
+        com.editora.config.TextAnchor anchor = com.editora.review.ReviewAnchors.capture(TEXT, 0, 0);
+        ReviewThreads clock = ReviewThreads.now();
+        FxTestSupport.runOnFx(() -> {
+            var reviews = fx.controller.reviewCoordinator;
+            List<com.editora.config.ReviewThread> next = reviews.threadsOf(key);
+            for (String p : List.of("../outside.txt", outside.toString(), "big.bin", "Confined.java")) {
+                next = clock.start(
+                        next,
+                        new ReviewThreads.Start(p, com.editora.config.ReviewThread.Side.NEW, null, anchor, null, null),
+                        com.editora.config.ReviewAuthor.agent("Crafted"),
+                        "on " + p,
+                        null);
+            }
+            FxTestSupport.call(
+                    reviews, "change", new Class<?>[] {ReviewCoordinator.Place.class, List.class}, place, next);
+        });
+
+        List<McpBridge.ReviewThreadInfo> crafted = mcp.listReviews(null, true).stream()
+                .filter(t -> t.comments().get(0).author().equals("Crafted"))
+                .toList();
+        assertEquals(
+                List.of("on big.bin", "on Confined.java"),
+                crafted.stream().map(t -> t.comments().get(0).body()).toList(),
+                "the threads outside the repository are skipped");
+        McpBridge.ReviewThreadInfo bigThread = crafted.get(0);
+        assertEquals(big.toString(), bigThread.path());
+        assertTrue(bigThread.outdated(), "a file over the cap is not read, so its text is not found");
+        assertEquals(b.getPath().toString(), crafted.get(1).path());
+        assertTrue(!crafted.get(1).outdated(), "an ordinary file of the repository is read as before");
+    }
 }

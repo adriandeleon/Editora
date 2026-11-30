@@ -1165,7 +1165,8 @@ public class EditorBuffer implements TabContent {
     /**
      * One LSP inlay hint, positioned: 0-based line + column, and the label to render there; what hovering it says
      * ({@code tooltip}, null: nothing) and where Ctrl/Cmd-click on it goes ({@code target}'s 0-based line and
-     * column; null: nowhere).
+     * column; null: nowhere); and the {@code edits} a double-click on it makes (the hint written into the code, as
+     * rust-analyzer's and typescript's type hints offer; empty: none).
      */
     public record InlayHint(
             int line,
@@ -1174,7 +1175,23 @@ public class EditorBuffer implements TabContent {
             @Nullable String tooltip,
             java.nio.file.@Nullable Path target,
             int targetLine,
-            int targetCol) {
+            int targetCol,
+            List<LspTextEdit> edits) {
+
+        public InlayHint {
+            edits = List.copyOf(edits);
+        }
+
+        public InlayHint(
+                int line,
+                int col,
+                String label,
+                @Nullable String tooltip,
+                java.nio.file.@Nullable Path target,
+                int targetLine,
+                int targetCol) {
+            this(line, col, label, tooltip, target, targetLine, targetCol, List.of());
+        }
 
         public InlayHint(int line, int col, String label) {
             this(line, col, label, null, null, 0, 0);

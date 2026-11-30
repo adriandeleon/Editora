@@ -78,6 +78,10 @@ final class ProposalPane implements TabContent {
     private final String proposed;
     private final TextArea editor = new TextArea();
     private final Label editedNote = new Label(tr("mcp.proposal.editedNote"));
+    /** Whether {@link #editor} holds the proposal yet: it is filled when first shown, not for every proposal. */
+    private boolean editorFilled;
+    /** Whether the user changed the editor's text since it was filled (it may since have been changed back). */
+    private boolean touched;
 
     ProposalPane(
             String fileName,
@@ -112,14 +116,18 @@ final class ProposalPane implements TabContent {
         editButton.setOnAction(e -> setEditing(!editing()));
         editor.getStyleClass().add("proposal-editor");
         editor.setAccessibleText(tr("mcp.proposal.editorName"));
-        editor.setText(proposed);
         editedNote.getStyleClass().add("proposal-banner-text");
         editedNote.setWrapText(true);
         editedNote.setVisible(false);
         editedNote.setManaged(false);
+        // Per keystroke only a flag: the whole text was compared with the proposal twice per keystroke here, on the
+        // FX thread (MCP review 2026-11-29, finding 43). Whether it really differs is asked once, on Accept.
         editor.textProperty().addListener((o, was, now) -> {
-            editedNote.setVisible(edited() != null);
-            editedNote.setManaged(edited() != null);
+            if (editorFilled && !touched) {
+                touched = true;
+                editedNote.setVisible(true);
+                editedNote.setManaged(true);
+            }
         });
         text.getChildren().add(editedNote);
         HBox actions = UiZoom.spacing(new HBox(reasonField, editButton, rejectButton, acceptButton), 6);
@@ -154,6 +162,10 @@ final class ProposalPane implements TabContent {
      * the agent's proposal; a note above says when Accept applies your changed text instead.
      */
     void setEditing(boolean on) {
+        if (on && !editorFilled) {
+            editor.setText(proposed); // a big file's text is laid out only for a user who asks to change it
+            editorFilled = true;
+        }
         root.setCenter(on ? editor : diff.node());
         editButton.setText(tr(on ? "mcp.proposal.showDiff" : "mcp.proposal.edit"));
         if (on) {
@@ -161,11 +173,22 @@ final class ProposalPane implements TabContent {
         }
     }
 
-    /** The text as changed in the editor, or null when it is the agent's proposal unchanged. */
+    /**
+     * The text as changed in the editor, or null when it is the agent's proposal unchanged (never opened, never typed
+     * in, or changed back). Compares the whole text, so it is asked on Accept, not per keystroke.
+     */
     @Nullable
     String edited() {
+        if (!touched) {
+            return null;
+        }
         String now = editor.getText();
         return now.equals(proposed) ? null : now;
+    }
+
+    /** Whether the note that Accept applies the user's changed text is shown. */
+    boolean editedNoteShown() {
+        return editedNote.isVisible();
     }
 
     TextArea editor() {

@@ -146,6 +146,35 @@ class McpAccessTest {
         assertFalse(AcpFsGuard.isVcsMetadata(null));
     }
 
+    /**
+     * MCP review 2026-11-29, finding 23: a project's own {@code .editora/} (server commands, shared run
+     * configurations, reviews) is not written for a client, also through a link under another name.
+     */
+    @Test
+    void aProjectsOwnEditoraFolderIsNeverWritten() throws IOException {
+        Path dotEditora = Files.createDirectories(project.resolve(".editora"));
+        for (Path inside : new Path[] {
+            dotEditora.resolve("settings.json"),
+            dotEditora.resolve("run-configurations.json"),
+            dotEditora.resolve("new/file.json"),
+            project.resolve("sub/.EDITORA/settings.json"),
+            dir.resolve("project2/.editora/reviews.json")
+        }) {
+            String refusal = McpAccess.writeRefusal(config, inside);
+            assertNotNull(refusal, inside.toString());
+            assertTrue(refusal.contains(".editora folder"), refusal);
+        }
+        Path alias = project.resolve("conf");
+        try {
+            Files.createSymbolicLink(alias, dotEditora);
+        } catch (IOException | UnsupportedOperationException noLinks) {
+            Assumptions.abort("symbolic links cannot be created here");
+        }
+        assertNotNull(McpAccess.writeRefusal(config, alias.resolve("settings.json")), "via a link");
+        assertNull(McpAccess.writeRefusal(config, project.resolve(".editorconfig")), "a name that only resembles it");
+        assertNull(McpAccess.writeRefusal(config, project.resolve("editora/notes.txt")));
+    }
+
     @Test
     void metadataReachedThroughALinkUnderAnotherNameIsStillMetadata() throws IOException {
         Files.createDirectories(project.resolve(".git/hooks"));

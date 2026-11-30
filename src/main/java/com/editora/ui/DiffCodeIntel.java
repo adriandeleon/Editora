@@ -106,7 +106,13 @@ final class DiffCodeIntel {
             lent(
                     rev,
                     (done, expired) -> mc.lspCoordinator.popups.showHoverOfLent(
-                            rev.area(), rev.document(), rev.line(), rev.column(), done, expired));
+                            rev.area(),
+                            rev.document(),
+                            rev.line(),
+                            rev.column(),
+                            done,
+                            expired,
+                            text -> RevisionDocument.shownHover(rev.file(), text)));
             return true;
         }
         EditorBuffer open = mc.openBufferFor(at.file());
@@ -146,6 +152,9 @@ final class DiffCodeIntel {
                         rev.line(),
                         rev.column(),
                         targets -> {
+                            if (targets.isEmpty() && !expired.getAsBoolean() && fromOutline(rev, done, expired)) {
+                                return;
+                            }
                             boolean late = expired.getAsBoolean();
                             done.run();
                             if (!late) { // an answer after the loan ended moves no caret long after the ask
@@ -163,6 +172,27 @@ final class DiffCodeIntel {
                                             ? tr("status.lsp.navigationTimedOut")
                                             : tr("status.lsp.navigationFailed", why));
                         }));
+        return true;
+    }
+
+    /**
+     * Go to Definition of the name at the revision's caret from the revision's own outline, when its server answered
+     * nothing: jdtls finds no place for a declaration in a document that is not on disk, the revision's own methods and
+     * fields among them. Ends the loan ({@code done}) once the outline is read. False when the caret is on no name.
+     */
+    private boolean fromOutline(RevisionAt rev, Runnable done, BooleanSupplier expired) {
+        String name = RevisionDocument.identifierAt(rev.text(), rev.line(), rev.column());
+        if (name == null) {
+            return false;
+        }
+        mc.lspManager.documentSymbols(rev.document(), symbols -> {
+            boolean late = expired.getAsBoolean();
+            done.run();
+            if (!late) {
+                int[] at = RevisionDocument.declaredIn(symbols, name, rev.text());
+                goTo(rev, at == null ? List.of() : List.of(new LspManager.Target(rev.document(), at[0], at[1])));
+            }
+        });
         return true;
     }
 
@@ -232,7 +262,7 @@ final class DiffCodeIntel {
     }
 
     private void lendNow(RevisionAt rev, java.util.function.BiConsumer<Runnable, BooleanSupplier> ask, boolean opened) {
-        Runnable loan = mc.lspManager.lendDocument(rev.document(), rev.text());
+        Runnable loan = mc.lspManager.lendDocument(rev.document(), RevisionDocument.lentText(rev.file(), rev.text()));
         if (loan == null) {
             // Just opened, the file's server is only starting: say so, rather than that there is none.
             mc.setStatus(tr(

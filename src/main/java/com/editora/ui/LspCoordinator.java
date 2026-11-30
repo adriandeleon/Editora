@@ -2860,7 +2860,14 @@ final class LspCoordinator {
         List<EditorBuffer.InlayHint> out = new ArrayList<>(sorted.size());
         for (var s : sorted) {
             out.add(new EditorBuffer.InlayHint(
-                    s.line(), s.col(), s.paddedLabel(), s.tooltip(), s.target(), s.targetLine(), s.targetCol()));
+                    s.line(),
+                    s.col(),
+                    s.paddedLabel(),
+                    s.tooltip(),
+                    s.target(),
+                    s.targetLine(),
+                    s.targetCol(),
+                    s.edits()));
         }
         return out;
     }
