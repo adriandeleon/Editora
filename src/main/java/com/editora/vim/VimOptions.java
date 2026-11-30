@@ -12,4 +12,13 @@ public final class VimOptions {
     public int timeoutLen = 1000;
     /** vim-surround's {@code ys}, {@code cs}, {@code ds} and visual {@code S} (on, as in VSCodeVim). */
     public boolean surround = true;
+
+    /**
+     * vim-sneak's {@code s} / {@code S} two-character jumps ({@code z} / {@code Z} after an operator, {@code s} /
+     * {@code Z} in visual mode), off as in IdeaVim: on, they take {@code s} and {@code S} from Vim's own commands.
+     */
+    public boolean sneak;
+
+    /** vim-easymotion's {@code <leader><leader>} jumps, through Editora's AceJump (off, as in IdeaVim). */
+    public boolean easymotion;
 }

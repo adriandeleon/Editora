@@ -217,6 +217,8 @@ final class WindowCommandRegistrar {
 
         void startAceJumpLine();
 
+        void startAceJumpWord();
+
         void applyMathSupport();
 
         EditingCoordinator editing();
@@ -2354,6 +2356,7 @@ final class WindowCommandRegistrar {
         MarkdownSourceCommands.register(host);
         host.registry().register(Command.of("nav.aceJump", host::startAceJump));
         host.registry().register(Command.of("nav.aceJumpLine", host::startAceJumpLine));
+        host.registry().register(Command.of("nav.aceJumpWord", host::startAceJumpWord));
         // Run a Java 25 compact source file (also surfaced as the toolbar Run button when one is active).
         host.registry().register(Command.of("file.run", host.runCoordinator()::runActiveFile));
         host.registry().register(Command.of("file.runWithArgs", host.runCoordinator()::runActiveFileWithArgs));

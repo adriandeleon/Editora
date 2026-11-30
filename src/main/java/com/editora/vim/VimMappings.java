@@ -118,6 +118,13 @@ public final class VimMappings {
         return any;
     }
 
+    /** Removes every mapping a plugin's option put in ({@code source}: {@code "easymotion"}). */
+    public void removeSource(String source) {
+        for (MapMode mode : MapMode.values()) {
+            table(mode).values().removeIf(m -> m.source().equals(source));
+        }
+    }
+
     /** Removes every mapping in {@code modes}. */
     public void clear(Set<MapMode> modes) {
         for (MapMode mode : modes) {

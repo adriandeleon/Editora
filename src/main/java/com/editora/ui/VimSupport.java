@@ -217,6 +217,9 @@ final class VimSupport implements ModalKeys {
             }
             return false;
         }
+        if (overlayOwnsKeys(h.area)) {
+            return false; // AceJump's labels, typed while it is up
+        }
         String key = keyOf(event);
         if (key == null) {
             return false;
@@ -280,6 +283,9 @@ final class VimSupport implements ModalKeys {
                 refreshIndicators();
                 return took;
             }
+            return false;
+        }
+        if (overlayOwnsKeys(h.area)) {
             return false;
         }
         if (!engine.wantsTyping()) {
@@ -725,6 +731,11 @@ final class VimSupport implements ModalKeys {
             case PAGE_DOWN -> VimKeys.ctrl('f');
             default -> null;
         };
+    }
+
+    /** Whether something over the editor (AceJump's labels) takes every key while it is up. */
+    private static boolean overlayOwnsKeys(CodeArea area) {
+        return area.hasProperties() && Boolean.TRUE.equals(area.getProperties().get("editora.ownsKeys"));
     }
 
     /** Whether a list floating over the editor (completion, quick fixes) takes {@code token} itself. */

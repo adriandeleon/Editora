@@ -414,6 +414,9 @@ public final class VimConfig {
                 skipped.add((i + 1) + ": " + line);
             }
         }
+        if (depth == 0 && engine.options().easymotion) {
+            engine.setEasymotion(true); // now that the leader the vimrc sets is known
+        }
         return skipped;
     }
 
@@ -447,11 +450,27 @@ public final class VimConfig {
                 return inner.isEmpty() ? null : path + " " + inner.getFirst();
             }
             default -> {
+                if (lower.equals("plug") || lower.equals("plugin")) {
+                    pluginOption(engine, text); // as IdeaVim: Plug 'justinmk/vim-sneak' turns its emulation on
+                    return null;
+                }
                 if (QUIET.contains(lower) || lower.startsWith("plug") || lower.startsWith("call")) {
                     return null;
                 }
                 return "not read by Vim mode";
             }
+        }
+    }
+
+    /** A plugin line naming one Vim mode builds in turns it on: vim-sneak, vim-easymotion, vim-surround. */
+    static void pluginOption(VimEngine engine, String line) {
+        String l = line.toLowerCase(Locale.ROOT);
+        if (l.contains("vim-sneak")) {
+            engine.options().sneak = true;
+        } else if (l.contains("vim-easymotion")) {
+            engine.options().easymotion = true; // its mappings once the whole vimrc is read: with its leader
+        } else if (l.contains("vim-surround")) {
+            engine.options().surround = true;
         }
     }
 

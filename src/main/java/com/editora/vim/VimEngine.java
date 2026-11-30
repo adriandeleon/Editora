@@ -1016,12 +1016,14 @@ public final class VimEngine {
         }
         List<String> savedSpec = surroundSpec;
         String savedTarget = surroundTarget;
+        String savedSneak = sneakText;
         try {
             Object parsed = parse(keys, false);
             return parsed == NEED_MORE ? Typed.MORE : parsed == INVALID ? Typed.INVALID : Typed.EACH_CARET;
         } finally {
             surroundSpec = savedSpec;
             surroundTarget = savedTarget;
+            sneakText = savedSneak;
         }
     }
 
@@ -1094,6 +1096,121 @@ public final class VimEngine {
     /** What {@code ds} / {@code cs} take away: the target key. */
     private String surroundTarget = "";
 
+    /** What a sneak reads after {@code s}: its two characters, or empty for {@code s<CR>} (the last sneak again). */
+    private String sneakText = "";
+
+    private @Nullable String lastSneak;
+    private boolean lastSneakForward = true;
+    /** Whether {@code ;} and {@code ,} repeat a sneak (the last of f, t and sneak was a sneak), as vim-sneak's do. */
+    private boolean sneakRepeats;
+
+    /**
+     * vim-sneak, ahead of the grammar ({@link VimOptions#sneak}): {@code s} / {@code S} and two characters (or
+     * {@code <CR>}, the last sneak) in normal mode, {@code s} / {@code Z} in visual mode, {@code z} / {@code Z} after
+     * an operator. Null when the keys are no sneak.
+     */
+    private @Nullable Object parseSneak(List<String> keys, boolean visual) {
+        int start = commandStart(keys);
+        if (start >= keys.size()) {
+            return null;
+        }
+        int at = -1;
+        boolean forward = true;
+        String k0 = keys.get(start);
+        if (visual ? k0.equals("s") || k0.equals("Z") : k0.equals("s") || k0.equals("S")) {
+            at = start;
+            forward = k0.equals("s");
+        } else if (!visual && start + 1 < keys.size()) {
+            int opLength = k0.equals("g") && start + 1 < keys.size() ? 2 : 1;
+            String op = opLength == 2 ? "g" + keys.get(start + 1) : k0;
+            if (OPERATORS.contains(op)) {
+                int k = start + opLength;
+                while (k < keys.size()
+                        && keys.get(k).length() == 1
+                        && Character.isDigit(keys.get(k).charAt(0))) {
+                    k++;
+                }
+                if (k < keys.size() && (keys.get(k).equals("z") || keys.get(k).equals("Z"))) {
+                    at = k;
+                    forward = keys.get(k).equals("z");
+                }
+            }
+        }
+        if (at < 0) {
+            return null;
+        }
+        List<String> rest = keys.subList(at + 1, keys.size());
+        if (rest.isEmpty()) {
+            return NEED_MORE;
+        }
+        String first = rest.getFirst();
+        if (first.equals(VimKeys.CR) && rest.size() == 1) {
+            sneakText = ""; // the last sneak again
+        } else if (!VimKeys.printable(first) || rest.size() > 2) {
+            return INVALID;
+        } else if (rest.size() == 1) {
+            return NEED_MORE;
+        } else if (!VimKeys.printable(rest.get(1))) {
+            return INVALID;
+        } else {
+            sneakText = first + rest.get(1);
+        }
+        List<String> stand = new ArrayList<>(keys.subList(0, at));
+        stand.add("l"); // the register, the count and the operator, as for any motion
+        if (!(parseCore(stand, visual) instanceof Command c)) {
+            return INVALID;
+        }
+        return new Command(
+                c.register(), c.count(), c.hasCount(), c.operator(), forward ? "sneak" : "sneakBack", -1, c.kind());
+    }
+
+    /** The {@code count}th place {@code text} starts, after the caret ({@code forward}) or before it; -1 for none. */
+    private static int sneakFind(VimBuffer b, int caret, String text, boolean forward, int count) {
+        int line = b.lineOf(caret);
+        int found = -1;
+        int left = count;
+        if (forward) {
+            int from = caret - b.lineStart(line) + 1;
+            for (int l = line; l < b.lineCount() && left > 0; l++, from = 0) {
+                String t = b.line(l);
+                for (int i = t.indexOf(text, from); i >= 0 && left > 0; i = t.indexOf(text, i + 1)) {
+                    found = b.lineStart(l) + i;
+                    left--;
+                }
+            }
+        } else {
+            int before = caret - b.lineStart(line) - 1;
+            for (int l = line; l >= 0 && left > 0; l--) {
+                String t = b.line(l);
+                int i = l == line ? (before < 0 ? -1 : t.lastIndexOf(text, before)) : t.lastIndexOf(text);
+                for (; i >= 0 && left > 0; i = i == 0 ? -1 : t.lastIndexOf(text, i - 1)) {
+                    found = b.lineStart(l) + i;
+                    left--;
+                }
+            }
+        }
+        return left == 0 ? found : -1;
+    }
+
+    /** {@code :set easymotion}: its {@code <leader><leader>} jumps go in (with the leader set now), or come out. */
+    void setEasymotion(boolean on) {
+        options.easymotion = on;
+        mappings.removeSource("easymotion");
+        if (!on) {
+            return;
+        }
+        java.util.Set<VimMappings.MapMode> n = java.util.EnumSet.of(VimMappings.MapMode.NORMAL);
+        for (String k : List.of("w", "b", "e", "ge", "W", "B", "E", "gE")) {
+            mappings.map(n, "<leader><leader>" + k, "<Action>(nav.aceJumpWord)", true, "easymotion");
+        }
+        for (String k : List.of("j", "k")) {
+            mappings.map(n, "<leader><leader>" + k, "<Action>(nav.aceJumpLine)", true, "easymotion");
+        }
+        for (String k : List.of("f", "F", "t", "T", "s")) {
+            mappings.map(n, "<leader><leader>" + k, "<Action>(nav.aceJump)", true, "easymotion");
+        }
+    }
+
     /** The index after a register name and a count at the front of {@code keys}. */
     private static int commandStart(List<String> keys) {
         int i = 0;
@@ -1132,6 +1249,12 @@ public final class VimEngine {
      * {@code cs{old}{new}}, and {@code S{c}} in visual mode. Everything else is {@link #parseCore}.
      */
     private Object parse(List<String> keys, boolean visual) {
+        if (options.sneak) {
+            Object sneak = parseSneak(keys, visual);
+            if (sneak != null) {
+                return sneak;
+            }
+        }
         int start = commandStart(keys);
         if (!options.surround || start + 1 > keys.size()) {
             return parseCore(keys, visual);
@@ -1547,7 +1670,22 @@ public final class VimEngine {
                 };
                 yield lineTarget(b, target, true);
             }
+            case "sneak", "sneakBack" -> {
+                String find = sneakText.isEmpty() ? lastSneak : sneakText;
+                if (find == null) {
+                    yield null;
+                }
+                boolean forward = sneakText.isEmpty() ? n.equals("sneak") == lastSneakForward : n.equals("sneak");
+                if (!sneakText.isEmpty()) {
+                    lastSneak = find;
+                    lastSneakForward = forward;
+                }
+                sneakRepeats = true;
+                int t = sneakFind(b, caret, find, forward, count);
+                yield t < 0 ? null : jumpExcl(t);
+            }
             case "f", "F", "t", "T" -> {
+                sneakRepeats = false;
                 boolean forward = n.equals("f") || n.equals("t");
                 boolean till = n.equals("t") || n.equals("T");
                 lastFindChar = cmd.charArg();
@@ -1557,6 +1695,11 @@ public final class VimEngine {
                 yield t < 0 ? null : forward ? incl(t) : excl(t);
             }
             case ";", "," -> {
+                String sneak = lastSneak;
+                if (sneakRepeats && sneak != null) {
+                    int t = sneakFind(b, caret, sneak, n.equals(";") == lastSneakForward, count);
+                    yield t < 0 ? null : excl(t);
+                }
                 if (lastFindChar < 0) {
                     yield null;
                 }

@@ -326,6 +326,10 @@ final class BufferOverlays {
         aceJump().startLine();
     }
 
+    void startAceJumpWord() {
+        aceJump().startWord();
+    }
+
     /** The scrollbar stripe is shown whenever LSP is active for this buffer (minimap on or off). It sits
      *  over the editor's vertical scrollbar: at the far-right edge when the minimap is hidden, else just
      *  inside the minimap (over the editor scrollbar, which ends at the minimap's left edge). */
