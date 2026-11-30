@@ -1180,11 +1180,21 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         String seed = selected != null && !selected.isBlank() && !selected.contains("\n") ? selected.strip() : "";
         new WorkspaceSymbolPopup(mapWindow().overlayHost(), new WorkspaceSymbolPopup.Ops() {
                     @Override
-                    public void query(String text, Consumer<List<LspManager.WorkspaceSymbolMatch>> cb) {
-                        servers.workspaceSymbols(
+                    public Runnable query(
+                            String text,
+                            Consumer<List<LspManager.WorkspaceSymbolMatch>> partial,
+                            Consumer<List<LspManager.WorkspaceSymbolMatch>> done) {
+                        return servers.streamWorkspaceSymbols(
                                 asked,
                                 text,
-                                ms -> cb.accept(SymbolRanking.withoutExcluded(ms, servers.javaFilteredTypes())));
+                                ms -> partial.accept(SymbolRanking.withoutExcluded(ms, servers.javaFilteredTypes())),
+                                ms -> done.accept(SymbolRanking.withoutExcluded(ms, servers.javaFilteredTypes())));
+                    }
+
+                    @Override
+                    public void resolve(
+                            LspManager.WorkspaceSymbolMatch match, Consumer<LspManager.WorkspaceSymbolMatch> cb) {
+                        servers.resolveWorkspaceSymbol(match, cb);
                     }
 
                     @Override

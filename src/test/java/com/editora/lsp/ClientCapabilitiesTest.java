@@ -163,6 +163,10 @@ class ClientCapabilitiesTest {
                 "without this Pyright never asks for autoImportCompletions and keeps its off default");
         assertNotNull(ws.getDidChangeWatchedFiles(), "external changes leave the project model stale (#677)");
         assertNotNull(ws.getSymbol(), "workspace/symbol backs Go to Symbol");
+        assertEquals(
+                List.of("location.range"),
+                ws.getSymbol().getResolveSupport().getProperties(),
+                "a server may send a symbol's range later, through workspaceSymbol/resolve, when it is picked");
         assertNotNull(ws.getDidChangeConfiguration(), "we push settings after initialize");
     }
 

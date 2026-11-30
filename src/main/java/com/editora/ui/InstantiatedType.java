@@ -207,28 +207,31 @@ final class InstantiatedType {
         String name = segments.get(type);
         List<String> path = segments.subList(type + 1, segments.size());
         Consumer<List<LspManager.WorkspaceSymbolMatch>> pick = matches -> {
-            LspManager.WorkspaceSymbolMatch m = matches.stream()
+            LspManager.WorkspaceSymbolMatch symbol = matches.stream()
                     .filter(x -> simple(x.name()).equals(name) && pkg.equals(x.container()))
                     .findFirst()
                     .orElse(null);
-            if (m == null) {
+            if (symbol == null) {
                 otherwise.run();
                 return;
             }
-            lspManager.memberSpans(anchor, m.file(), m.libraryUri(), members -> {
-                MemberSpan found = JavaMembers.typeAt(members, m.line(), name);
-                if (found == null) {
-                    otherwise.run();
-                    return;
-                }
-                member(m.file(), m.libraryUri(), members, found, path, 0, r -> {
-                    if (r != null) {
-                        done.accept(r);
-                    } else {
-                        otherwise.run();
-                    }
-                });
-            });
+            // its line, if the server sent it without one
+            lspManager.resolveWorkspaceSymbol(
+                    symbol,
+                    m -> lspManager.memberSpans(anchor, m.file(), m.libraryUri(), members -> {
+                        MemberSpan found = JavaMembers.typeAt(members, m.line(), name);
+                        if (found == null) {
+                            otherwise.run();
+                            return;
+                        }
+                        member(m.file(), m.libraryUri(), members, found, path, 0, r -> {
+                            if (r != null) {
+                                done.accept(r);
+                            } else {
+                                otherwise.run();
+                            }
+                        });
+                    }));
         };
         lspManager.workspaceSymbols(anchor, name, project -> {
             if (project.stream().anyMatch(x -> simple(x.name()).equals(name) && pkg.equals(x.container()))) {
