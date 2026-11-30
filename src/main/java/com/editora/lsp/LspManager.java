@@ -2520,6 +2520,8 @@ public final class LspManager {
                 pythonLibraries.update(session);
                 session.setPythonWorkspaceDiagnostics(pythonWholeProject);
             }
+            // As the production start records it (multi-root joins read it): trusted or not when it started.
+            session.setStartTrust(!UntrustedBuilds.gated(serverId) || folderTrust.test(root), false, false);
             watching.ensureRootWatcher(root, serverId);
             sessionStarterForTest.accept(session); // TEST SEAM (see the field): attach a fake, never fork
             return session;
