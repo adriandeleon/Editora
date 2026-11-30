@@ -85,6 +85,23 @@ class StatusSeverityTest {
         assertEquals(MessageLog.Severity.INFO, StatusSeverity.of(null));
     }
 
+    /**
+     * When two messages' patterns both match the text, the more specific one names it. In Polish the warning
+     * "Nie można odczytać {0}: {1}" also matches the error "Nie można odczytać {0}: to nie jest poprawny JSON ani
+     * YAML", and in key order the warning came first.
+     */
+    @Test
+    void theMostSpecificPatternDecidesWhenTwoMatch() {
+        Messages.init("pl");
+        try {
+            String shown = tr("status.markdownLint.configError", ".markdownlint.json");
+            assertTrue(StatusSeverity.toRegex(tr("status.debug.launchJsonInvalid")).matcher(shown).matches(), shown);
+            assertEquals(MessageLog.Severity.ERROR, StatusSeverity.of(shown), shown);
+        } finally {
+            Messages.init("en");
+        }
+    }
+
     @Test
     void everyFailureKeyRoundTripsInEveryLanguage() {
         for (String lang : Messages.available().keySet()) {
