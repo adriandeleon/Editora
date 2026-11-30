@@ -13,8 +13,8 @@ final class SubstituteConfirm {
 
     private final VimEngine engine;
     private final Pattern pattern;
-    /** The replacement as {@link Matcher#appendReplacement} reads it. */
-    private final String javaReplacement;
+    /** The replacement as typed ({@link VimPattern#expand} gives each match's text). */
+    private final String vimReplacement;
     /** The replacement as typed, for the question. */
     private final String shown;
 
@@ -38,14 +38,14 @@ final class SubstituteConfirm {
     SubstituteConfirm(
             VimEngine engine,
             Pattern pattern,
-            String javaReplacement,
+            String vimReplacement,
             String shown,
             boolean global,
             int first,
             int last) {
         this.engine = engine;
         this.pattern = pattern;
-        this.javaReplacement = javaReplacement;
+        this.vimReplacement = vimReplacement;
         this.shown = shown;
         this.global = global;
         this.line = first;
@@ -169,7 +169,7 @@ final class SubstituteConfirm {
         matchStart = m.start();
         matchEnd = m.end();
         StringBuilder sb = new StringBuilder();
-        m.appendReplacement(sb, javaReplacement);
+        m.appendReplacement(sb, Matcher.quoteReplacement(VimPattern.expand(vimReplacement, m)));
         String with = sb.substring(m.start());
         int start = b.lineStart(matchLine) + matchStart;
         int end = b.lineStart(matchLine) + matchEnd;

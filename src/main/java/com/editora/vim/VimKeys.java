@@ -101,7 +101,84 @@ public final class VimKeys {
         if ((lower.startsWith("c-") || lower.startsWith("ctrl-")) && lower.length() == lower.indexOf('-') + 2) {
             return ctrl(lower.charAt(lower.length() - 1));
         }
-        return null;
+        return other(name);
+    }
+
+    /** Names Vim knows that are keys of their own, here one key each (a mapping can name them, nothing types them). */
+    private static final java.util.Set<String> OTHER = java.util.Set.of(
+            "plug",
+            "sid",
+            "nop",
+            "pageup",
+            "pagedown",
+            "insert",
+            "help",
+            "undo",
+            "nul",
+            "nl",
+            "ff",
+            "kplus",
+            "kminus",
+            "kmultiply",
+            "kdivide",
+            "kenter",
+            "kpoint",
+            "khome",
+            "kend",
+            "kpageup",
+            "kpagedown",
+            "leftmouse",
+            "rightmouse",
+            "middlemouse",
+            "scrollwheelup",
+            "scrollwheeldown",
+            "mouse",
+            "cmd",
+            "action");
+
+    /**
+     * {@code <F5>}, {@code <S-Tab>}, {@code <M-j>} / {@code <A-j>}, {@code <C-S-x>}, {@code <Plug>}, {@code <SID>}
+     * and the other names Vim knows, as one key ({@code <M-j>}: modifiers upper-case, {@code A} as {@code M}); null
+     * for a name Vim does not know, which is then taken a character at a time.
+     */
+    private static @Nullable String other(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (OTHER.contains(lower)) {
+            return "<"
+                    + switch (lower) {
+                        case "plug" -> "Plug";
+                        case "sid" -> "SID";
+                        case "nop" -> "Nop";
+                        case "pageup" -> "PageUp";
+                        case "pagedown" -> "PageDown";
+                        default -> name;
+                    }
+                    + ">";
+        }
+        if (lower.matches("f([1-9]|[1-2][0-9]|3[0-7])")) {
+            return "<F" + lower.substring(1) + ">";
+        }
+        java.util.regex.Matcher m =
+                java.util.regex.Pattern.compile("((?:[csmad]-)+)(.+)").matcher(lower);
+        if (!m.matches()) {
+            return null;
+        }
+        String key = m.group(2);
+        String base = key.length() == 1
+                ? name.substring(name.length() - 1)
+                : NAMES.containsKey(key) || OTHER.contains(key) || key.matches("f\\d+") ? key : null;
+        if (base == null) {
+            return null;
+        }
+        StringBuilder mods = new StringBuilder();
+        for (String mod : m.group(1).split("-")) {
+            String up = mod.equals("a") ? "M" : mod.toUpperCase(Locale.ROOT);
+            if (mods.indexOf(up + "-") < 0) {
+                mods.append(up).append('-');
+            }
+        }
+        String keyName = base.length() == 1 ? base : Character.toUpperCase(base.charAt(0)) + base.substring(1);
+        return "<" + mods + keyName + ">";
     }
 
     /** The keys written back in notation, so that {@link #parse} reads them again ({@code <} becomes {@code <lt>}). */

@@ -65,7 +65,8 @@ public final class VimEngine {
     private final List<String> insertKeys = new ArrayList<>();
     private boolean insertAwaitingRegister;
     private boolean oneShotNormal; // Ctrl-O in insert mode
-    private final List<int[]> replaced = new ArrayList<>(); // replace mode: {offset, original char or -1}
+    // replace mode: {offset, original code point or -1, length typed over it}
+    private final List<int[]> replaced = new ArrayList<>();
     private int blockInsertLines; // > 0 while typing on the lines of a visual block
     private int blockInsertStart; // the block's top-left, where the caret goes after a block insert
     private int insertStart; // where typing began: Ctrl-W and Ctrl-U stop there once
@@ -240,6 +241,10 @@ public final class VimEngine {
         if (recordingRegister != 0 && !replaying) {
             macroKeys.add(key);
         }
+        if (mapDepth == 0) {
+            mapExpansions = 0; // a key typed: a fresh budget for what its mappings expand to
+            mapAborted = false;
+        }
         SubstituteConfirm asking = confirm;
         if (asking != null) {
             asking.key(host, key); // :s///c's question takes every key, unmapped, as Vim's does
@@ -274,6 +279,13 @@ public final class VimEngine {
     private int mapDepth;
 
     static final int MAX_MAP_DEPTH = 100;
+
+    /** How many mappings one typed key may expand into, all told (Vim's {@code maxmapdepth} is 1000). */
+    private static final int MAX_MAP_EXPANSIONS = 1000;
+
+    private int mapExpansions;
+    /** Set when a key's mappings ran out of budget: nothing more of them runs. */
+    private boolean mapAborted;
     /** Bumped for each key a timeout waits after, so only the latest wait fires. */
     private long mapWait;
     /** Characters typed in insert mode that may yet be an insert-mode mapping ({@code jk}). */
@@ -287,6 +299,12 @@ public final class VimEngine {
 
     public VimMappings mappings() {
         return mappings;
+    }
+
+    /** {@link #mapMode()}, or normal mode's when none apply. */
+    private VimMappings.MapMode mapModeOrNormal() {
+        VimMappings.MapMode m = mapMode();
+        return m == null ? VimMappings.MapMode.NORMAL : m;
     }
 
     /** The mode whose mappings apply to the next key, or null when none do (insert, command line, a character). */
@@ -402,6 +420,8 @@ public final class VimEngine {
         if (wait != mapWait || mapPending.isEmpty()) {
             return;
         }
+        mapExpansions = 0;
+        mapAborted = false;
         flushMapPending(host, true);
         host.stateChanged();
     }
@@ -443,17 +463,43 @@ public final class VimEngine {
             }
             return;
         }
-        if (mapDepth >= MAX_MAP_DEPTH) {
+        if (mapAborted) {
+            return;
+        }
+        if (mapDepth >= MAX_MAP_DEPTH || ++mapExpansions > MAX_MAP_EXPANSIONS) {
+            // Too deep, or too many: a mapping that feeds itself (nmap a bb / nmap b aa doubles each time) would
+            // otherwise run for ever. Everything this key started stops, as Vim's E223 does.
+            mapAborted = true;
             host.message("error.recursiveMapping", true);
             return;
+        }
+        if ((m.rhs().contains("<Plug>") || m.rhs().contains("<SID>"))
+                && mappings.match(mapModeOrNormal(), m.rhs()) == VimMappings.Match.NONE) {
+            return; // a plugin's own mapping that nothing here defines: nothing happens, as in Vim
         }
         mapDepth++;
         if (m.noremap()) {
             mappingsOff++;
         }
         try {
-            for (String k : m.rhs()) {
-                mapped(host, k);
+            List<String> keys = m.rhs();
+            int own = 0;
+            if (!m.noremap()
+                    && keys.size() >= m.lhs().size()
+                    && keys.subList(0, m.lhs().size()).equals(m.lhs())) {
+                own = m.lhs().size(); // nmap n nzz: Vim does not map the rhs's own lhs again
+            }
+            for (int i = 0; i < keys.size() && !mapAborted; i++) {
+                if (i < own) {
+                    mappingsOff++;
+                    try {
+                        mapped(host, keys.get(i));
+                    } finally {
+                        mappingsOff--;
+                    }
+                } else {
+                    mapped(host, keys.get(i));
+                }
             }
         } finally {
             mapDepth--;
@@ -522,6 +568,9 @@ public final class VimEngine {
 
     /** Tells the user something (see {@link VimHost#message}), unless a vimrc is being read: then errors are kept. */
     void say(VimHost host, String key, boolean error, Object... args) {
+        if (error) {
+            beeped = true;
+        }
         List<String> q = quiet;
         if (q != null) {
             if (error) {
@@ -594,11 +643,23 @@ public final class VimEngine {
 
     /** Feeds keys as if typed, inside the engine (mappings, {@code .}, {@code @a}, tests). */
     public void feed(VimHost host, List<String> keys) {
+        feed(host, keys, true);
+    }
+
+    /**
+     * Runs {@code keys} as typed. {@code stopOnFailure}: a failing command ends them, as it ends a macro and
+     * {@code :normal} in Vim; a {@code .} repeat goes on (its recorded {@code Vj} on the last line still deletes).
+     */
+    private void feed(VimHost host, List<String> keys, boolean stopOnFailure) {
         boolean was = replaying;
         replaying = true;
+        beeped = false;
         try {
             for (String k : keys) {
                 key(host, k);
+                if (beeped && stopOnFailure) {
+                    break; // a command failed: Vim stops a macro (and :normal's keys) there
+                }
             }
         } finally {
             replaying = was;
@@ -880,13 +941,44 @@ public final class VimEngine {
             VimKeys.TAB,
             VimKeys.ctrl('w'),
             "Q",
-            "U");
+            "U",
+            "g&",
+            "ZZ",
+            "ZQ",
+            "gt",
+            "gT",
+            "gv",
+            "gd",
+            "gD",
+            "K",
+            "gh",
+            "gr",
+            "gR",
+            "gf",
+            "[d",
+            "]d",
+            VimKeys.ctrl('d'),
+            VimKeys.ctrl('u'),
+            VimKeys.ctrl('f'),
+            VimKeys.ctrl('b'),
+            VimKeys.ctrl('e'),
+            VimKeys.ctrl('y'),
+            "zz",
+            "zt",
+            "zb",
+            "z.",
+            "z-",
+            "z" + VimKeys.CR);
 
     /**
      * What {@code keys}, typed in normal mode from the start of a command, are. Reads the grammar and the mappings
      * only; nothing runs. A key that a mapping starts with waits for the rest, as Vim does.
      */
     public Typed classify(List<String> keys) {
+        return classify(keys, 0);
+    }
+
+    private Typed classify(List<String> keys, int depth) {
         if (keys.isEmpty()) {
             return Typed.MORE;
         }
@@ -895,17 +987,54 @@ public final class VimEngine {
             return Typed.MORE;
         }
         if (m == VimMappings.Match.EXACT) {
-            return Typed.EACH_CARET;
+            VimMappings.Mapping map = mappings.get(VimMappings.MapMode.NORMAL, keys);
+            if (map == null
+                    || map.action() != null
+                    || map.rhs().isEmpty()
+                    || map.rhs().getFirst().equals(":")) {
+                return Typed.ONCE; // an Editora command or an ex command: once, not at every caret (:w five times)
+            }
+            // Otherwise what its keys are (a mapping to dd runs at each caret, one to gt once).
+            Typed rhs = depth < 10 ? classify(map.rhs(), depth + 1) : Typed.ONCE;
+            return rhs == Typed.MORE || rhs == Typed.INVALID ? Typed.ONCE : rhs;
         }
         int start = commandStart(keys);
         if (start < keys.size() && ONCE_KEYS.contains(keys.get(start))) {
             return Typed.ONCE;
+        }
+        if (start + 1 < keys.size() && ONCE_KEYS.contains(keys.get(start) + keys.get(start + 1))) {
+            return Typed.ONCE; // gt, gd, zz, ZZ, g& …
         }
         List<String> savedSpec = surroundSpec;
         String savedTarget = surroundTarget;
         try {
             Object parsed = parse(keys, false);
             return parsed == NEED_MORE ? Typed.MORE : parsed == INVALID ? Typed.INVALID : Typed.EACH_CARET;
+        } finally {
+            surroundSpec = savedSpec;
+            surroundTarget = savedTarget;
+        }
+    }
+
+    /** Commands that act on whole lines: at several carets, once per line, not per caret ({@code dd} twice is two lines). */
+    private static final Set<String> LINEWISE_MOTIONS =
+            Set.of("j", "k", "G", "gg", "+", "-", "_", VimKeys.CR, "<Up>", "<Down>", "ip", "ap", "}", "{");
+
+    /** Whether the whole command {@code keys} works on lines ({@code dd}, {@code >j}, {@code J}, {@code gcc}). */
+    public boolean linewise(List<String> keys) {
+        List<String> savedSpec = surroundSpec;
+        String savedTarget = surroundTarget;
+        try {
+            if (!(parse(keys, false) instanceof Command c)) {
+                return false;
+            }
+            if (c.kind() == Command.Kind.LINE) {
+                return true; // dd, yy, >>, ==, gcc …
+            }
+            if (c.operator() != null) {
+                return LINEWISE_MOTIONS.contains(c.name());
+            }
+            return Set.of("S", "J", "gJ", "Y", "cc").contains(c.name());
         } finally {
             surroundSpec = savedSpec;
             surroundTarget = savedTarget;
@@ -937,6 +1066,7 @@ public final class VimEngine {
                     && (keys.getLast().equals(VimKeys.ESC) || keys.getLast().equals(VimKeys.ctrl('c')))) {
                 return true; // a half-typed command cancelled
             }
+            beeped = true;
             return true; // Vim beeps; the key is still Vim's
         }
         Command cmd = (Command) parsed;
@@ -1289,6 +1419,7 @@ public final class VimEngine {
         if (cmd.kind() == Command.Kind.MOTION) {
             Target t = motion(host, cmd, false);
             if (t == null) {
+                beeped = true;
                 return;
             }
             moveTo(host, t);
@@ -1317,13 +1448,14 @@ public final class VimEngine {
         String text = b.line(line);
         String n = cmd.name();
         return switch (n) {
-            case "h", "<Left>", "<BS>", "<C-h>" -> col == 0 ? null : excl(b.lineStart(line) + Math.max(0, col - count));
+            case "h", "<Left>", "<BS>", "<C-h>" ->
+                col == 0 ? null : excl(b.lineStart(line) + Scan.back(text, col, count));
             case "l", "<Right>", " " -> {
-                int limit = operator || mode.visual() ? text.length() : Math.max(text.length() - 1, 0);
+                int limit = operator || mode.visual() ? text.length() : Scan.back(text, text.length(), 1);
                 if (col >= limit) {
                     yield operator && col < text.length() ? excl(b.lineStart(line) + text.length()) : null;
                 }
-                yield excl(b.lineStart(line) + Math.min(col + count, limit));
+                yield excl(b.lineStart(line) + Math.min(Scan.forward(text, col, count), limit));
             }
             case "0", "<Home>", "g0" -> excl(b.lineStart(line));
             case "^" -> excl(Motions.firstNonBlank(b, line));
@@ -1538,7 +1670,27 @@ public final class VimEngine {
 
     /** Whether anything needs to hear about edits ({@link #edited}): a mark, or a visual selection to reselect. */
     public boolean watchesEdits() {
-        return !state.marks.isEmpty() || state.lastVisualMode != null;
+        return !state.marks.isEmpty() || state.lastVisualMode != null || !globalLines.isEmpty();
+    }
+
+    /** The lines {@code :g} marked and has not reached yet, each {@code {line, col}}, moved by edits as marks are. */
+    private final List<int[]> globalLines = new ArrayList<>();
+
+    /** {@code :g}: marks {@code lines}, which then follow the edits its command makes (Vim's line marks). */
+    void markGlobalLines(List<Integer> lines) {
+        globalLines.clear();
+        for (int l : lines) {
+            globalLines.add(new int[] {l, 0});
+        }
+    }
+
+    /** The next line {@code :g} marked that is still there (deleted ones lost their mark), or -1 when done. */
+    int nextGlobalLine() {
+        return globalLines.isEmpty() ? -1 : globalLines.removeFirst()[0];
+    }
+
+    void clearGlobalLines() {
+        globalLines.clear();
     }
 
     /**
@@ -1560,29 +1712,35 @@ public final class VimEngine {
         }
         int endCol = removedLines == 0 ? col + removed.length() : removed.length() - removed.lastIndexOf('\n') - 1;
         int lastLen = insertedLines == 0 ? col + inserted.length() : inserted.length() - inserted.lastIndexOf('\n') - 1;
-        state.marks.entrySet().removeIf(e -> {
-            int[] m = e.getValue();
-            int endLine = line + removedLines;
-            if (m[0] < line || (m[0] == line && m[1] < col)) {
-                return false; // before the change
-            }
-            if (m[0] > endLine) {
-                m[0] += insertedLines - removedLines; // after it: lines came or went above
-                return false;
-            }
-            if (m[0] == endLine && m[1] >= endCol) {
-                m[1] = lastLen + (m[1] - endCol); // on the change's last line, after it: the line was split or joined
-                m[0] = line + insertedLines;
-                return false;
-            }
-            // In removed text: gone with whole lines (dd), else where the text was.
-            if (col == 0 && endCol == 0 && removedLines > 0 && m[0] < endLine) {
-                return true;
-            }
-            m[0] = line;
-            m[1] = col;
+        state.marks
+                .entrySet()
+                .removeIf(e -> follow(e.getValue(), line, col, endCol, lastLen, removedLines, insertedLines));
+        globalLines.removeIf(m -> follow(m, line, col, endCol, lastLen, removedLines, insertedLines));
+    }
+
+    /** Moves a mark {@code {line, col}} with an edit that broke or joined lines; true when it went with its line. */
+    private static boolean follow(
+            int[] m, int line, int col, int endCol, int lastLen, int removedLines, int insertedLines) {
+        int endLine = line + removedLines;
+        if (m[0] < line || (m[0] == line && m[1] < col)) {
+            return false; // before the change
+        }
+        if (m[0] > endLine) {
+            m[0] += insertedLines - removedLines; // after it: lines came or went above
             return false;
-        });
+        }
+        if (m[0] == endLine && m[1] >= endCol) {
+            m[1] = lastLen + (m[1] - endCol); // on the change's last line, after it: the line was split or joined
+            m[0] = line + insertedLines;
+            return false;
+        }
+        // In removed text: gone with whole lines (dd), else where the text was.
+        if (col == 0 && endCol == 0 && removedLines > 0 && m[0] < endLine) {
+            return true;
+        }
+        m[0] = line;
+        m[1] = col;
+        return false;
     }
 
     private static int lineBreaks(String text) {
@@ -1630,13 +1788,36 @@ public final class VimEngine {
         return Motions.displayCol(b.line(line), offset - b.lineStart(line), host.tabWidth());
     }
 
+    /**
+     * Vim's {@code op_delete} rule: a characterwise delete over several lines that starts in the indent and leaves
+     * only blanks after its end deletes the lines whole ({@code d%} on a block, {@code d}} on the last paragraph).
+     */
+    private static VimRange linewiseIfWholeLines(VimBuffer b, VimRange r) {
+        if (r.kind() != VimRange.Kind.CHAR || r.end() <= r.start()) {
+            return r;
+        }
+        int first = b.lineOf(r.start());
+        int last = b.lineOf(r.end());
+        if (first == last) {
+            return r;
+        }
+        String head = b.line(first).substring(0, r.start() - b.lineStart(first));
+        String tail = b.line(last)
+                .substring(Math.min(r.end() - b.lineStart(last), b.line(last).length()));
+        if (!head.isBlank() || !tail.isBlank()) {
+            return r;
+        }
+        return VimRange.lines(first, last);
+    }
+
     /** In normal mode the caret rests on a character: never past a line's last one. */
     static int clampNormal(VimBuffer b, int offset) {
         int o = Math.clamp(offset, 0, b.length());
         int line = b.lineOf(o);
-        int len = b.line(line).length();
+        String text = b.line(line);
         int start = b.lineStart(line);
-        return Math.min(o, start + Math.max(len - 1, 0));
+        int col = Math.min(o - start, Scan.back(text, text.length(), 1)); // on the last character, not past it
+        return start + Scan.back(text, Scan.forward(text, col, 1), 1); // never between an emoji's two halves
     }
 
     /** The caret as the engine sees it: in visual mode, the visual end that moves. */
@@ -1684,6 +1865,7 @@ public final class VimEngine {
                 wrapped = true;
             }
             if (found < 0) {
+                beeped = true;
                 host.message("error.patternNotFound", true, pattern);
                 return null;
             }
@@ -1884,7 +2066,9 @@ public final class VimEngine {
         VimBuffer b = host.buffer();
         int caret = host.caret();
         VimRange range;
+        yankFrom = -1;
         if (cmd.kind() == Command.Kind.LINE) {
+            yankFrom = caret; // yy: the cursor stays
             int line = b.lineOf(caret);
             if (line + cmd.count1() - 1 > b.lineCount() - 1 && cmd.count1() > 1 && line == b.lineCount() - 1) {
                 return;
@@ -1911,12 +2095,17 @@ public final class VimEngine {
                 t = motion(host, cmd, true);
             }
             if (t == null) {
+                beeped = true;
                 return;
             }
             if (t.jump()) {
                 setMark(host, '`', caret);
             }
             range = rangeOf(b, caret, t);
+            yankFrom = Math.min(caret, t.offset()); // a yank ends at the start: yk keeps its column, ygg goes to its
+            if (op.equals("d")) {
+                range = linewiseIfWholeLines(b, range);
+            }
         }
         if (range.kind() == VimRange.Kind.CHAR && range.start() == range.end() && !op.equals("c")) {
             return; // nothing to act on: Vim leaves the registers (and the text) alone
@@ -2044,14 +2233,11 @@ public final class VimEngine {
                 int target = switch (r.kind()) {
                     case CHAR -> r.start();
                     case LINE -> {
-                        int caretLine = b.lineOf(host.caret());
-                        if (caretLine >= r.firstLine() && caretLine <= r.lastLine()) {
-                            yield host.caret();
-                        }
-                        yield b.lineStart(r.firstLine())
-                                + Math.min(
-                                        host.caret() - b.lineStart(caretLine),
-                                        Math.max(b.line(r.firstLine()).length() - 1, 0));
+                        // Vim's cursor goes to where the yank starts: the motion's target when it is on the first
+                        // line (yk, ygg), the cursor when that is (yj, yy), else the first line's start (V…y, yip).
+                        int from = yankFrom;
+                        yankFrom = -1;
+                        yield from >= 0 && b.lineOf(from) == r.firstLine() ? from : b.lineStart(r.firstLine());
                     }
                     case BLOCK -> b.lineStart(r.firstLine()) + blockCols(b, r, r.firstLine(), tw)[0];
                 };
@@ -2269,13 +2455,13 @@ public final class VimEngine {
                         cmd,
                         keys,
                         "d",
-                        VimRange.chars(caret, b.lineStart(line) + Math.min(col + count, text.length())));
+                        VimRange.chars(caret, b.lineStart(line) + Scan.forward(text, col, count)));
             }
             case "X" -> {
                 if (col == 0) {
                     return;
                 }
-                operate(host, cmd, keys, "d", VimRange.chars(b.lineStart(line) + Math.max(0, col - count), caret));
+                operate(host, cmd, keys, "d", VimRange.chars(b.lineStart(line) + Scan.back(text, col, count), caret));
             }
             case "s" ->
                 operate(
@@ -2283,7 +2469,7 @@ public final class VimEngine {
                         cmd,
                         keys,
                         "c",
-                        VimRange.chars(caret, b.lineStart(line) + Math.min(col + count, text.length())));
+                        VimRange.chars(caret, b.lineStart(line) + Scan.forward(text, col, count)));
             case "S" ->
                 operate(host, cmd, keys, "c", VimRange.lines(line, Math.min(line + count - 1, b.lineCount() - 1)));
             case "C", "D" -> {
@@ -2306,18 +2492,22 @@ public final class VimEngine {
                 withChange(host, () -> join(host, line, Math.max(count, 2), n.equals("J")));
             }
             case "r" -> {
-                if (text.length() - col < count || text.isEmpty() || !editGuard(host)) {
+                if (text.codePointCount(Math.min(col, text.length()), text.length()) < count
+                        || text.isEmpty()
+                        || !editGuard(host)) {
                     return;
                 }
                 startChange(keys, cmd);
                 withChange(host, () -> {
                     int start = b.lineStart(line) + col;
+                    int end = b.lineStart(line) + Scan.forward(text, col, count); // whole characters, an emoji too
                     if (cmd.charArg() == '\n') {
-                        b.replace(start, start + count, "\n");
+                        b.replace(start, end, "\n");
                         host.setCaret(b.lineStart(line + 1));
                     } else {
-                        b.replace(start, start + count, new String(Character.toChars(cmd.charArg())).repeat(count));
-                        host.setCaret(start + count - 1);
+                        String c = new String(Character.toChars(cmd.charArg()));
+                        b.replace(start, end, c.repeat(count));
+                        host.setCaret(start + (count - 1) * c.length());
                     }
                 });
             }
@@ -2336,7 +2526,7 @@ public final class VimEngine {
                 startChange(keys, cmd);
                 withChange(host, () -> {
                     int start = b.lineStart(line) + col;
-                    int end = b.lineStart(line) + Math.min(col + count, text.length());
+                    int end = b.lineStart(line) + Scan.forward(text, col, count);
                     b.replace(start, end, VimEdits.changeCase(b.text(start, end), VimEdits.CaseOp.TOGGLE));
                     host.setCaret(clampNormal(b, end));
                 });
@@ -2527,6 +2717,12 @@ public final class VimEngine {
             close.run();
         }
     }
+
+    /** Set when a command failed (no motion target, no match, an error): a macro being played stops. */
+    private boolean beeped;
+
+    /** Where a linewise yank leaves the cursor, as the operator found it (-1: the first line's start). */
+    private int yankFrom = -1;
 
     /** {@code :s///c} asking about a match, or null. */
     private @Nullable SubstituteConfirm confirm;
@@ -2781,11 +2977,17 @@ public final class VimEngine {
             }
             case CHAR -> {
                 String all = entry.text().repeat(count);
-                int at = after && !b.line(line).isEmpty() ? caret + 1 : caret;
+                int at = after && !b.line(line).isEmpty()
+                        ? b.lineStart(line) + Scan.forward(b.line(line), caret - b.lineStart(line), 1)
+                        : caret;
                 b.replace(at, at, all);
                 setMark(host, '[', at);
                 setMark(host, ']', at + all.length() - 1);
-                host.setCaret(cursorAfter ? at + all.length() : clampNormal(b, at + all.length() - 1));
+                // Text over lines puts the cursor on its first character, as Vim's p; within a line, on its last.
+                host.setCaret(
+                        cursorAfter
+                                ? at + all.length()
+                                : all.indexOf('\n') >= 0 ? at : clampNormal(b, at + all.length() - 1));
             }
             case BLOCK -> {
                 String[] rows = entry.text().split("\n", -1);
@@ -2999,19 +3201,22 @@ public final class VimEngine {
             }
             int[] last = replaced.removeLast();
             if (last[1] < 0) {
-                b.replace(last[0], last[0] + 1, "");
+                b.replace(last[0], last[0] + last[2], "");
             } else {
-                b.replace(last[0], last[0] + 1, String.valueOf((char) last[1]));
+                b.replace(last[0], last[0] + last[2], new String(Character.toChars(last[1])));
             }
             host.setCaret(last[0]);
             return;
         }
         int line = b.lineOf(caret);
         if (caret < b.lineEnd(line)) {
-            replaced.add(new int[] {caret, b.charAt(caret)});
-            b.replace(caret, caret + 1, key);
+            String text = b.line(line);
+            int col = caret - b.lineStart(line);
+            int cp = text.codePointAt(col); // a whole character goes, an emoji's two halves together
+            replaced.add(new int[] {caret, cp, key.length()});
+            b.replace(caret, caret + Character.charCount(cp), key);
         } else {
-            replaced.add(new int[] {caret, -1});
+            replaced.add(new int[] {caret, -1, key.length()});
             b.replace(caret, caret, key);
         }
         host.setCaret(caret + key.length());
@@ -3098,7 +3303,8 @@ public final class VimEngine {
         }
         blockInsertLines = 0;
         int line = b.lineOf(caret);
-        int target = block ? blockInsertStart : caret > b.lineStart(line) ? caret - 1 : caret;
+        int lineStart = b.lineStart(line);
+        int target = block ? blockInsertStart : lineStart + Scan.back(b.line(line), caret - lineStart, 1);
         host.setCaret(clampNormal(b, target));
         want(host, host.caret());
         closeChange();
@@ -3117,22 +3323,36 @@ public final class VimEngine {
         if (replaying && macroDepth == 0) {
             return; // a . replay does not record itself
         }
+        // The keys without any count (before the register, after it, after the operator), and the whole count apart:
+        // a count on . replaces it, as in Vim (d3w then 2. deletes two words, not six).
         List<String> rest = new ArrayList<>();
-        int i = 0;
-        if (keys.getFirst().equals("\"") && keys.size() > 1) {
-            rest.add(keys.get(0));
-            rest.add(keys.get(1));
-            i = 2;
+        int i = skipDigits(keys, 0);
+        if (i + 1 < keys.size() && keys.get(i).equals("\"")) {
+            rest.add(keys.get(i));
+            rest.add(keys.get(i + 1));
+            i += 2;
         }
-        int count = 0;
-        while (i < keys.size() && digit(keys.get(i), count > 0)) {
-            count = Math.min(count * 10 + (keys.get(i).charAt(0) - '0'), MAX_COUNT);
-            i++;
+        i = skipDigits(keys, i);
+        int opLength = i < keys.size() && keys.get(i).equals("g") && i + 1 < keys.size() ? 2 : 1;
+        String op = i < keys.size() ? String.join("", keys.subList(i, Math.min(keys.size(), i + opLength))) : "";
+        if (OPERATORS.contains(op) && cmd.operator() != null) {
+            rest.addAll(keys.subList(i, i + opLength));
+            i = skipDigits(keys, i + opLength);
         }
         rest.addAll(keys.subList(i, keys.size()));
         changeKeys = rest;
-        lastChangeCount = count;
+        lastChangeCount = cmd.hasCount() ? cmd.count() : 0;
         finishPendingSoon = true; // finished after the command, or at Escape when it entered insert mode
+    }
+
+    /** The index after a count starting at {@code i} (none: {@code i}). */
+    private static int skipDigits(List<String> keys, int i) {
+        boolean started = false;
+        while (i < keys.size() && digit(keys.get(i), started)) {
+            started = true;
+            i++;
+        }
+        return i;
     }
 
     private boolean finishPendingSoon;
@@ -3166,7 +3386,7 @@ public final class VimEngine {
         int savedCount = lastChangeCount;
         Runnable close = beginChange(host);
         try {
-            feed(host, keys);
+            feed(host, keys, false);
             if (mode == VimMode.INSERT || mode == VimMode.REPLACE) {
                 leaveInsert(host);
             }
@@ -3220,7 +3440,8 @@ public final class VimEngine {
         macroDepth++;
         Runnable close = beginChange(host);
         try {
-            for (int i = 0; i < count; i++) {
+            beeped = false;
+            for (int i = 0; i < count && !beeped; i++) {
                 feed(host, keys);
             }
         } finally {
@@ -3349,6 +3570,7 @@ public final class VimEngine {
         if (cmd.kind() == Command.Kind.MOTION) {
             Target t = motion(host, cmd, false);
             if (t == null) {
+                beeped = true;
                 return;
             }
             if (t.jump()) {
@@ -3415,6 +3637,7 @@ public final class VimEngine {
             }
             case "gv" -> reselectVisual(host);
             case "y", "Y" -> {
+                yankFrom = visualCaret; // the cursor stays when it is on the first line (Vk), as Vim's
                 exitVisual(host, true);
                 VimRange r = n.equals("Y") && was != VimMode.VISUAL_BLOCK ? asLines(b, range) : range;
                 applyOperator(host, "y", r, reg, count, false);
@@ -3668,6 +3891,13 @@ public final class VimEngine {
         int at = cmdText.length() - cmdTail; // the caret
         if (cmdAwaitingRegister) {
             cmdAwaitingRegister = false;
+            if (key.equals("<C-w>") || key.equals("<C-a>")) {
+                // Ctrl-R Ctrl-W: the word under the cursor (Ctrl-A: the WORD), the :%s/<C-r><C-w>/… idiom
+                String word = wordAt(host, key.equals("<C-a>"));
+                cmdText.insert(at, word);
+                incrementalSearch(host);
+                return true;
+            }
             int c = VimKeys.charOf(key);
             VimRegisters.Entry entry = c > 0 ? registers.get((char) c) : null;
             if (entry != null) {
@@ -3749,6 +3979,29 @@ public final class VimEngine {
             }
         }
         return true;
+    }
+
+    /** The word (or WORD) under the caret or after it on its line, as Vim's {@code <cword>}; empty when none. */
+    private static String wordAt(VimHost host, boolean big) {
+        VimBuffer b = host.buffer();
+        int line = b.lineOf(host.caret());
+        String text = b.line(line);
+        int col = Math.min(host.caret() - b.lineStart(line), text.length());
+        int want = big ? 1 : 2;
+        int s0 = col;
+        while (s0 < text.length() && Scan.cls(text.charAt(s0), big) != want) {
+            s0++; // on blanks or another class: the next word on the line
+        }
+        if (s0 == col) {
+            while (s0 > 0 && Scan.cls(text.charAt(s0 - 1), big) == want) {
+                s0--;
+            }
+        }
+        int e0 = s0;
+        while (e0 < text.length() && Scan.cls(text.charAt(e0), big) == want) {
+            e0++;
+        }
+        return text.substring(s0, e0);
     }
 
     private void incrementalSearch(VimHost host) {

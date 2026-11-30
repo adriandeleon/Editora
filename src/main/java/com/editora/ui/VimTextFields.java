@@ -41,7 +41,7 @@ import org.jspecify.annotations.Nullable;
 final class VimTextFields {
 
     /** Marks a scene whose key dispatcher already hands text fields here, so its windows' filters stand aside. */
-    static final String DISPATCHED = "editora.vimFieldsDispatched";
+    static final String DISPATCHED = KeyDispatcher.INSTALLED;
 
     private static final PseudoClass NORMAL = PseudoClass.getPseudoClass("vim-normal");
 
