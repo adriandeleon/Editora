@@ -315,6 +315,8 @@ class InlineCompletionFxTest {
 
     @Test
     void vimsNormalModeShowsNoSuggestion() throws Exception {
+        awaitPause(); // the open's own settled milestone may ask at the caret first (no answer yet): not this test's
+        server.inlineCompletions.clear();
         answer(item("System"));
         FxTestSupport.runOnFx(
                 () -> b.getArea().pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("vim-normal"), true));

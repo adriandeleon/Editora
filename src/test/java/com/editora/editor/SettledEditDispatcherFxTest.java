@@ -84,12 +84,13 @@ class SettledEditDispatcherFxTest {
             EditorBuffer buffer = new EditorBuffer();
             try {
                 // separate LSP and local completion milestones; the fold detection, the minimap and the spell
-                // checker's code-line scan (each had its own timer, the split's followers two more)
-                assertEquals(11, buffer.settledEditTaskCount());
+                // checker's code-line scan (each had its own timer, the split's followers two more), and the language
+                // server's ghost-text request
+                assertEquals(12, buffer.settledEditTaskCount());
                 assertTrue(buffer.settledEditSubscriptionActive());
 
                 buffer.setSplit(EditorBuffer.Split.SIDE_BY_SIDE);
-                assertEquals(11, buffer.settledEditTaskCount(), "the split's followers run from their leaders");
+                assertEquals(12, buffer.settledEditTaskCount(), "the split's followers run from their leaders");
                 assertTrue(buffer.settledEditSubscriptionActive());
             } finally {
                 buffer.dispose();
