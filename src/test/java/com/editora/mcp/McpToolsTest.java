@@ -571,8 +571,11 @@ class McpToolsTest {
         assertNull(f.get("origPath")); // null origPath omitted
     }
 
+    /** An unknown tool is a protocol error (the server answers -32602, MCP review 2026-11-29 finding 20). */
     @Test
-    void unknownToolIsError() throws Exception {
-        assertTrue(isError(call("does_not_exist", null)));
+    void unknownToolIsError() {
+        McpTools.UnknownTool e = org.junit.jupiter.api.Assertions.assertThrows(
+                McpTools.UnknownTool.class, () -> call("does_not_exist", null));
+        assertEquals("Unknown tool: does_not_exist", e.getMessage());
     }
 }

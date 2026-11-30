@@ -388,8 +388,10 @@ it again. The connect command itself holds no token.
 
 **New Token** on Settings → MCP Server replaces the token while the server keeps
 running on the same port, and rewrites `mcp-endpoint.json`. Every agent set up
-with the HTTP command is refused from then on; give it the new command. Agents
-connected through `editora mcp` pick up the new token by themselves.
+with the HTTP command is refused from then on, and its open notification streams
+are closed; give it the new command. Agents connected through `editora mcp` pick
+up the new token by themselves: the old token keeps working until the file holds
+the new one.
 
 `editora mcp` sends the token only to a plain `http://` address on this
 computer's loopback interface; it ignores an endpoint file that names any other.
