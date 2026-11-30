@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A colour picker on the colour swatches.** Click a swatch before a CSS colour, or run **LSP: Pick Color…** with the
+  caret on the colour, and pick a colour with the hue, saturation, brightness and opacity sliders or by typing its hex.
+  The language server lists the ways to write it (`rgb()`, hex, `hsl()`, `hwb()`, `lab()` … from the CSS server), with
+  the colour's current form selected; Enter writes the chosen one over the literal as one undo step, Escape closes
+  without writing. Nothing is written when the text changed since the picker opened. A server that offers no form gets
+  a hex literal rewritten in its own form.
 - **Inline breakpoints.** **Debug: Toggle Inline Breakpoint** stops at the position on a line the caret is at, such as
   the second call of `load(); render(items);`, rather than where the line starts. While debugging, the JavaScript and
   Java debuggers say where the line can stop; without one, JavaScript and TypeScript take the caret's word and a Java

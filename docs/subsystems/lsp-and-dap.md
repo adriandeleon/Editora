@@ -928,7 +928,20 @@ since no server reads that format). `textDocument/documentColor` (any server wit
 `colorProvider`: html, css) rides `requestFoldingRanges`' pulses; `EditorBuffer.setColorSwatches` draws an inlay per
 colour, painted by a per-buffer `data:` stylesheet with one class per colour (`ColorSwatchInlays`), on the text areas, not the buffer root (adding a colour re-styles only them). Between answers
 the cached colours move with each edit (`ColorSwatch.shifted`, on the area's `plainTextChanges`), so a swatch stays
-before its literal while the user types.
+before its literal while the user types; a swatch also keeps its literal's end (`ColorSwatch.endLine/endColumn`,
+moved the same way), which the colour picker rewrites. **Colour picker** (`textDocument/colorPresentation`): a click
+on a swatch (`BufferInlays.swatchAt`, found by its `swatch-` class like a lens, then the drawn swatch nearest the
+insertion point) or `lsp.pickColor` at the caret (`EditorBuffer.colorSwatchAtCaret`) opens `editor.lsp.ColorPickerPopup`
+from `HtmlLspAids.pickColor`. The popup takes the keyboard (unlike the completion and code-action lists): sliders and
+a hex field; each colour change is debounced 120 ms, then `LspManager.colorPresentations` asks through
+`LatestRequests` (kind `colorPresentation`, so a newer colour cancels an unanswered one) and the popup drops an answer
+for a colour since changed. `LspDocumentSymbols.choices` maps each presentation to a `ColorChoice`: its `textEdit`
+(else its label over the literal, as the spec says) then its `additionalTextEdits`. The chosen one is written with
+`applyLspEditsAtomically` (one undo step, all or nothing) only while `docVersion()` is the one the picker opened at.
+A server answering no form gets `ColorChoice.sameHexForm` for a `#hex` literal; swatches only ever come from a server
+with `colorProvider`, so there is no server-less picker. No new client capability: `colorProvider` already covers both
+requests. Opt-in real-server probe: `CssColorPresentationNodeProbeFxTest` (vscode-css-language-server answers eight
+forms).
 
 **HTML typing aids.** A completion item whose command is `editor.action.triggerSuggest` (a CSS property, a folder in
 `href`) re-opens the list manually after the accept; the accept's own automatic passes at that version and caret

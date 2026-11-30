@@ -1217,6 +1217,17 @@ public class EditorBuffer implements TabContent {
         inlayDecor.setColorSwatches(swatches);
     }
 
+    /** Sets what a click on a colour swatch does (opens the colour picker for its literal); null for nothing. */
+    public void setColorSwatchHandler(java.util.function.@Nullable Consumer<ColorSwatch> handler) {
+        inlayDecor.setColorSwatchHandler(handler);
+    }
+
+    /** The drawn colour swatch whose literal holds the caret (either end counts), or null. */
+    public @Nullable ColorSwatch colorSwatchAtCaret() {
+        CodeArea a = getFocusedArea();
+        return inlayDecor.colorSwatchAt(a.getCurrentParagraph(), a.getCaretColumn());
+    }
+
     /** One code lens: its 0-based line, its text ({@code 3 references}) and the click handler's own token. */
     public record CodeLens(int line, String label, Object token) {}
 
