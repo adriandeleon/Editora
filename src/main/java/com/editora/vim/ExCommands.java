@@ -76,8 +76,20 @@ final class ExCommands {
             new Name("display", 2),
             new Name("marks", 5));
 
-    /** Runs one command line (without its {@code :}). */
+    /**
+     * Runs one command line; whatever goes wrong in it (a range past the end, a count too big) is said, never thrown
+     * out of the key that ran it.
+     */
     static void execute(VimEngine engine, VimHost host, String line) {
+        try {
+            run(engine, host, line);
+        } catch (RuntimeException e) {
+            engine.say(host, "error.commandFailed", true, line.strip());
+        }
+    }
+
+    /** Runs one command line (without its {@code :}). */
+    private static void run(VimEngine engine, VimHost host, String line) {
         String text = line.strip();
         while (text.startsWith(":")) {
             text = text.substring(1).stripLeading();
@@ -257,7 +269,7 @@ final class ExCommands {
                 int l = last;
                 if (!a.isEmpty() && a.chars().allMatch(Character::isDigit)) {
                     f = last; // :d 3 deletes 3 lines from the range's last line
-                    l = Math.min(b.lineCount() - 1, last + Integer.parseInt(a) - 1);
+                    l = Math.min(b.lineCount() - 1, last + count(a) - 1);
                 }
                 lines(engine, host, f, l, reg, full.equals("delete"));
             }
@@ -277,7 +289,7 @@ final class ExCommands {
             case "join" -> {
                 int l = hasRange && last > first ? last : Math.min(first + 1, b.lineCount() - 1);
                 if (!args.isEmpty() && args.chars().allMatch(Character::isDigit)) {
-                    l = Math.min(b.lineCount() - 1, last + Integer.parseInt(args) - 1);
+                    l = Math.min(b.lineCount() - 1, last + count(args) - 1);
                 }
                 int f = first;
                 int end = l;
@@ -306,14 +318,10 @@ final class ExCommands {
                         return;
                     }
                     int lines = b.lineCount();
+                    // Line by line number, as Vim's: a line the keys delete is not visited again.
                     for (int i = f; i <= l && i < b.lineCount(); i++) {
                         host.setCaret(b.lineStart(i));
-                        int before = b.lineCount();
                         engine.normal(host, keys);
-                        int delta = b.lineCount() - before;
-                        if (delta < 0) {
-                            i += delta;
-                        }
                     }
                     if (lines != b.lineCount()) {
                         engine.caretTo(host, host.caret());
@@ -479,14 +487,12 @@ final class ExCommands {
                     return;
                 }
             }
-            if (replacement.equals("~") && engine.lastSubstituteReplacement() != null) {
-                replacement = engine.lastSubstituteReplacement();
-            }
+            replacement = VimPattern.withPrevious(replacement, engine.lastSubstituteReplacement());
         }
         VimBuffer b = host.buffer();
         if (!rest.isEmpty() && rest.chars().allMatch(Character::isDigit)) {
             first = last;
-            last = Math.min(b.lineCount() - 1, last + Integer.parseInt(rest) - 1);
+            last = Math.min(b.lineCount() - 1, last + count(rest) - 1);
         }
         boolean confirm = flags.indexOf('c') >= 0 && flags.indexOf('n') < 0;
         if (confirm && engine.globalDepth > 0) {
@@ -503,13 +509,13 @@ final class ExCommands {
         }
         boolean global = flags.indexOf('g') >= 0;
         boolean countOnly = flags.indexOf('n') >= 0;
-        String javaReplacement = VimPattern.replacement(replacement);
+        String vimReplacement = replacement;
         if (confirm) {
             if (engine.options().hlsearch) {
                 host.highlight(p);
             }
             SubstituteConfirm session =
-                    new SubstituteConfirm(engine, p, javaReplacement, replacement, global, first, last);
+                    new SubstituteConfirm(engine, p, vimReplacement, replacement, global, first, last);
             if (!engine.startConfirm(host, session) && flags.indexOf('e') < 0) {
                 engine.say(host, "error.patternNotFound", true, pattern);
             }
@@ -527,7 +533,7 @@ final class ExCommands {
             StringBuilder replaced = new StringBuilder();
             while (m.find()) {
                 here++;
-                m.appendReplacement(replaced, javaReplacement);
+                m.appendReplacement(replaced, Matcher.quoteReplacement(VimPattern.expand(vimReplacement, m)));
                 if (!global) {
                     break;
                 }
@@ -570,6 +576,15 @@ final class ExCommands {
         if (changedLines > 1 || substitutions > 2) {
             engine.say(host, "info.substitutions", false, substitutions, changedLines);
         }
+    }
+
+    /** A count or line number as typed: digits, clamped so that no sum with it overflows. */
+    static int count(String digits) {
+        String d = digits.strip();
+        if (d.length() > 9) {
+            return 100_000_000;
+        }
+        return Math.min(Integer.parseInt(d), 100_000_000);
     }
 
     /** Splits {@code s/a/b/g}'s {@code a/b/g} at unescaped {@code delim}s; {@code \/} becomes {@code /}. */
@@ -647,16 +662,19 @@ final class ExCommands {
 
     private static void globalAt(VimEngine engine, VimHost host, VimBuffer b, List<Integer> marked, String cmd) {
         engine.change(host, () -> {
-            int shift = 0;
-            for (int line : marked) {
-                int at = line + shift;
-                if (at < 0 || at >= b.lineCount()) {
-                    continue;
+            // Vim's way: every matching line is marked first, the marks follow the command's edits (a line it
+            // deletes or moves below loses or keeps its mark), and the command runs at each mark still there.
+            engine.markGlobalLines(marked);
+            try {
+                for (int at = engine.nextGlobalLine(); at >= 0; at = engine.nextGlobalLine()) {
+                    if (at >= b.lineCount()) {
+                        continue;
+                    }
+                    host.setCaret(b.lineStart(at));
+                    execute(engine, host, cmd);
                 }
-                host.setCaret(b.lineStart(at));
-                int before = b.lineCount();
-                execute(engine, host, cmd);
-                shift += b.lineCount() - before;
+            } finally {
+                engine.clearGlobalLines();
             }
         });
     }
@@ -711,6 +729,9 @@ final class ExCommands {
         engine.change(host, () -> {
             int target = to;
             if (move) {
+                if (first == 0 && last == b.lineCount() - 1) {
+                    return; // the whole buffer: nowhere else for it to go
+                }
                 // Delete first, then insert where the target line now is.
                 int start;
                 int end;
@@ -720,9 +741,6 @@ final class ExCommands {
                 } else {
                     start = b.lineEnd(first - 1);
                     end = b.length();
-                }
-                if (first == 0 && last == b.lineCount() - 1) {
-                    return;
                 }
                 b.replace(start, end, "");
                 if (target > last) {
@@ -796,6 +814,7 @@ final class ExCommands {
     // --- :set --------------------------------------------------------------------------------------------------
 
     private static void set(VimEngine engine, VimHost host, String args) {
+        args = VimConfig.withoutComment(args);
         if (args.isBlank()) {
             return;
         }
@@ -985,7 +1004,7 @@ final class ExCommands {
                 while (Character.isDigit(peek())) {
                     at++;
                 }
-                base = Integer.parseInt(text.substring(start, at)) - 1;
+                base = count(text.substring(start, at)) - 1;
             } else if (c == '\'') {
                 if (at + 1 >= text.length()) {
                     throw new IllegalArgumentException();
@@ -1029,7 +1048,7 @@ final class ExCommands {
                 while (Character.isDigit(peek())) {
                     at++;
                 }
-                int n = start == at ? 1 : Integer.parseInt(text.substring(start, at));
+                int n = start == at ? 1 : count(text.substring(start, at));
                 base = (base == null ? current() : base) + (plus ? n : -n);
             }
             return base;

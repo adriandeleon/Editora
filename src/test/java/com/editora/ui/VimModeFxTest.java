@@ -630,6 +630,127 @@ class VimModeFxTest {
         assertTrue(FxTestSupport.callOnFx(() -> b.getSplitView() == null), "Ctrl-W q closes the split");
     }
 
+    @Test
+    void theOtherHalfOfASplitKeepsInsertMode() throws Exception {
+        EditorBuffer b = e.open("halves.txt", "ab\n");
+        CodeArea top = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> {
+            top.requestFocus();
+            top.moveTo(0);
+            controller.registry.run("view.splitHorizontal");
+        });
+        e.pulses(4);
+        keys(top, "i");
+        assertEquals(VimMode.INSERT, mode());
+        CodeArea bottom = FxTestSupport.callOnFx(b::getSplitView);
+        FxTestSupport.runOnFx(bottom::requestFocus);
+        e.pulses(3);
+        assertEquals(tr("vim.mode.insert"), vimStatus(), "the mode goes with the keyboard to the other half");
+        keys(bottom, "x");
+        assertEquals(VimMode.INSERT, mode(), "still typing, not a normal-mode x");
+        FxTestSupport.runOnFx(() -> controller.registry.run("view.unsplit"));
+        keys(top, "<Esc>");
+    }
+
+    @Test
+    void twoCaretsOnOneLineRunALinewiseCommandOnceAndAColonMappingOnce() throws Exception {
+        EditorBuffer b = e.open("same-line.txt", "a a\nb\nc\n");
+        CodeArea area = b.getFocusedArea();
+        FxTestSupport.runOnFx(() -> {
+            area.requestFocus();
+            b.placeOccurrenceCarets(java.util.List.of(new int[] {0, 0}, new int[] {2, 2}), 0);
+        });
+        e.pulses(3);
+        keys(area, "dd");
+        assertEquals("b\nc\n", text(b), "one line, though two carets are on it");
+        keys(area, ":nnoremap Q :%s/b/bb/<lt>CR><CR>");
+        FxTestSupport.runOnFx(() -> b.placeOccurrenceCarets(java.util.List.of(new int[] {0, 0}, new int[] {2, 2}), 0));
+        e.pulses(3);
+        keys(area, "Q");
+        assertEquals("bb\nc\n", text(b), "an ex mapping runs once, not at each caret");
+        keys(area, ":nunmap Q<CR>");
+    }
+
+    @Test
+    void aListOverTheEditorKeepsItsKeysInNormalModeAndPageDownIsVims() throws Exception {
+        EditorBuffer b = e.open("popup.txt", "one\ntwo\n");
+        CodeArea area = b.getFocusedArea();
+        boolean[] popupGotEnter = {false};
+        boolean[] editorGotPageDown = {false};
+        javafx.event.EventHandler<KeyEvent> popup = k -> {
+            if (k.getCode() == KeyCode.ENTER) {
+                popupGotEnter[0] = true;
+                k.consume();
+            } else if (k.getCode() == KeyCode.PAGE_DOWN) {
+                editorGotPageDown[0] = true;
+            }
+        };
+        FxTestSupport.runOnFx(() -> {
+            area.requestFocus();
+            area.moveTo(0);
+            area.addEventFilter(KeyEvent.KEY_PRESSED, popup);
+            area.getProperties().put(com.editora.command.KeyDispatcher.OWNED_CHORDS, Map.of("enter", "x"));
+            Event.fireEvent(
+                    area, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+        });
+        e.pulses(3);
+        assertTrue(popupGotEnter[0], "the quick-fix list's Enter reaches it, Vim's normal mode notwithstanding");
+        FxTestSupport.runOnFx(() -> {
+            area.getProperties().remove(com.editora.command.KeyDispatcher.OWNED_CHORDS);
+            Event.fireEvent(
+                    area, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.PAGE_DOWN, false, false, false, false));
+            area.removeEventFilter(KeyEvent.KEY_PRESSED, popup);
+        });
+        e.pulses(3);
+        assertFalse(editorGotPageDown[0], "Page Down is Vim's Ctrl-F, not handed to the editor");
+    }
+
+    @Test
+    void aToolWindowCountGoesWhenTheKeyboardLeavesTheList() throws Exception {
+        EditorBuffer b = e.open("count.txt", "x\n");
+        javafx.scene.control.ListView<String> list =
+                new javafx.scene.control.ListView<>(javafx.collections.FXCollections.observableArrayList("a", "b"));
+        javafx.scene.layout.Pane parent = (javafx.scene.layout.Pane) controller.statusBar.getParent();
+        FxTestSupport.runOnFx(() -> {
+            parent.getChildren().add(list);
+            list.requestFocus();
+        });
+        e.pulses(3);
+        try {
+            keys(list, "5");
+            assertEquals(tr("vim.mode.normal") + "  5", vimStatus());
+            FxTestSupport.runOnFx(() -> b.getFocusedArea().requestFocus());
+            e.pulses(3);
+            assertEquals(tr("vim.mode.normal"), vimStatus(), "the list's half-typed 5 is gone");
+        } finally {
+            FxTestSupport.runOnFx(() -> parent.getChildren().remove(list));
+        }
+    }
+
+    @Test
+    void aTextAreaInAFloatingToolWindowIsHandledOnce() throws Exception {
+        javafx.scene.control.TextArea area = new javafx.scene.control.TextArea();
+        javafx.stage.Stage[] floating = {null};
+        FxTestSupport.runOnFx(() -> {
+            com.editora.command.KeyDispatcher d = new com.editora.command.KeyDispatcher(
+                    controller.registry, FxTestSupport.field(controller, "keymap"), s -> {});
+            d.setModalKeys(controller.vim);
+            floating[0] = new javafx.stage.Stage();
+            javafx.scene.Scene scene = new javafx.scene.Scene(new javafx.scene.layout.StackPane(area), 300, 200);
+            d.install(scene); // as a floated tool window's scene gets the dispatcher
+            floating[0].setScene(scene);
+            floating[0].show();
+            area.requestFocus();
+        });
+        e.pulses(4);
+        try {
+            keys(area, "<Esc>Axy<Esc>.");
+            assertEquals("xyxy", FxTestSupport.callOnFx(area::getText), "each typed key recorded once, not twice");
+        } finally {
+            FxTestSupport.runOnFx(() -> floating[0].close());
+        }
+    }
+
     // --- helpers ---
 
     /** Fires each key of {@code notation} at {@code area} as the keyboard would: a press, then its character. */

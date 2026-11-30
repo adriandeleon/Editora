@@ -88,6 +88,27 @@ final class Scan {
         return wordChar(c) ? 2 : 1;
     }
 
+    /** The column {@code count} characters (code points, an emoji whole) after {@code col}; at most the length. */
+    static int forward(String text, int col, int count) {
+        int c = Math.min(col, text.length());
+        for (int i = 0; i < count && c < text.length(); i++) {
+            c += Character.charCount(text.codePointAt(c));
+        }
+        return c;
+    }
+
+    /** The column {@code count} characters (code points) before {@code col}; at least 0. */
+    static int back(String text, int col, int count) {
+        int c = Math.min(col, text.length());
+        for (int i = 0; i < count && c > 0; i++) {
+            c--;
+            if (c > 0 && Character.isLowSurrogate(text.charAt(c)) && Character.isHighSurrogate(text.charAt(c - 1))) {
+                c--;
+            }
+        }
+        return c;
+    }
+
     /** Vim's default {@code iskeyword}: letters, digits and underscore, in any script. */
     static boolean wordChar(char c) {
         return Character.isLetterOrDigit(c) || c == '_';
