@@ -34,4 +34,15 @@ class AppProbeTest implements AutoCloseable {
         Files.writeString(path, Json.write(expected));
         assertEquals(expected, AppProbe.publishedJson(path));
     }
+
+    @Test
+    void theFreshConfigAnswersNoQuestionsAnAgentWouldWaitOn() {
+        var settings = AppProbe.settings(194);
+        assertEquals(194, settings.get("schemaVersion"));
+        assertEquals(true, settings.get("mcpSupport"));
+        // On by default since v191: with them on, edit_buffer and execute_command wait for a user who is not there.
+        assertEquals(false, settings.get("mcpEditsNeedApproval"));
+        assertEquals(false, settings.get("mcpCommandsNeedApproval"));
+        assertEquals(false, settings.get("updateCheck"));
+    }
 }

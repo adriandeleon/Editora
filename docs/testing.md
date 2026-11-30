@@ -74,6 +74,37 @@ Measured against the 100 pull requests merged before 29 November 2026, the list 
 the MCP server and the Claude IDE bridge, settings migrations and trust prompts. Tune it by that number: a list
 that catches most pull requests turns into a label added without reading.
 
+## Fails before the fix
+
+Every bug fix ships a test that fails before the fix and passes after it ([AGENTS.md](../AGENTS.md)). The
+`fail-before` job in `ci.yml` checks the first half on every pull request that is a fix (its title starts `fix:` or
+`fix(scope):`, or its branch `fix/`): `scripts/ci/fail-before.sh` puts the test classes the change adds or edits
+on the base commit's `src/main` in a scratch worktree, without what the change added there, and runs them.
+
+| Result | Meaning | Job |
+|---|---|---|
+| A test fails | The change fixes something a test can see. | passes |
+| Every test passes | None of the change's tests shows the bug. | **fails** |
+| No test class added or edited | The fix has no test. | **fails** |
+| Inconclusive | The change's tests need its new code to compile (a helper it adds, a widened method), or the ones that compile pass and others were left out, or all of them skipped. | passes, with a warning |
+
+Other test classes that do not compile against the old code are left out, a few rounds at most; helpers such as
+`WindowRig` call into test classes, so they cannot all go. A fix whose bug cannot be tested automatically, or
+one whose failing test is one the change does not touch (it makes a red test green again), is labelled
+`no-regression-test` and the pull request says why or which test.
+
+Run it before pushing a fix, from its worktree (about two to three minutes, most of it compiling):
+
+```
+scripts/ci/fail-before.sh origin/master
+```
+
+Tried on two fixes already merged: `9d902ce9b` (LSP edit placement) fails it, because the test it edits
+passes on the old code (the test that caught the bug was another, unchanged one), and `507345c48`
+(exception filters) is inconclusive, because its unit test calls a method the fix made visible. It is not a
+required check, so it fails loudly without blocking a merge; make it required once its verdicts have been
+trusted for a while.
+
 ## Config history: every release's settings still load
 
 "Migrations must preserve existing users' choices" (AGENTS.md) is checked against real files. Under
@@ -436,8 +467,9 @@ Linux (six shards, coverage floors) and the scripts' own tests. It runs on every
 push to `master`, and the two checks `master` requires come from it. **`full-tests.yml`** holds the rest:
 the pure suite (`-DexcludedGroups=fx`) on `windows-latest` and `macos-15`, the FX suite (`-Dgroups=fx`) on
 `macos-15` in three shards, the FX classes tagged `windows-fx` (`-Dgroups=windows-fx`) on `windows-latest`,
-and the probes against real tools (JDT LS and java-debug, the TypeScript
-server and js-debug, a terminal on an SSH host and in a container). It runs once a day on `master`, on a
+the probes against real tools (JDT LS and java-debug, the TypeScript
+server and js-debug, a terminal on an SSH host and in a container), and the
+[packaged-app smoke test](#packaged-app-smoke-test). It runs once a day on `master`, on a
 pull request labelled `full-ci`, on demand (`gh workflow run full-tests.yml --ref <branch>`), and before
 every release, whose preflight requires it to be green on the tagged commit ([release](release.md)).
 None of it is a required check: a failure on `master` is fixed forward with a new pull request.
@@ -550,6 +582,43 @@ answered with Keep Mine). To look for more, run `mvn -DforkCount=4 verify`, or p
 
 A new push to a pull request cancels the run in progress for the previous push, and every test job
 uploads `target/surefire-reports` as an artifact (the Linux shards always, the other lanes when they fail).
+
+## Packaged-app smoke test
+
+Every test above runs on the class path. [`scripts/ci/SmokeApp.java`](../scripts/ci/SmokeApp.java) runs what
+ships: a `-Pdist` app image, with its jlinked runtime, native launcher and AOT cache. It starts the image with a
+throwaway config (`--config-dir`), `HOME` and `user.home`, so nothing touches `~/.editora`, and walks it through
+one ordinary session:
+
+1. the project and its file open, and the file is painted;
+2. real key presses in the editor (letters, digits, punctuation, BackSpace, Return), read back from the buffer;
+3. Find: the Find bar takes a typed word and Enter selects the match;
+4. save, then the bytes on disk are compared;
+5. a project search finds the saved text;
+6. a terminal tab opens, runs `echo … > file` typed into it, and closes, its shell gone;
+7. Quit, the question answered with the keyboard; the app must exit 0.
+
+It fails on a step that does not finish in time (the whole session has four minutes), on a non-zero exit, and
+on any `SEVERE` record, uncaught exception or stack trace in the app's output or session log. It drives the app
+through the loopback MCP server, enabled in the fresh config with its approvals off (the same settings
+`scripts/nativeimage/AppProbe.java` uses), for commands and for reading the buffer back; `xdotool` sends only
+the key presses MCP cannot. It catches what the class-path suites cannot: a module jlink left out, a class
+missing from the image, a keypress that throws in the linked app, a broken pty native, a save that does not
+land.
+
+It runs in `full-tests.yml` (job `packaged-app-smoke`: daily, `full-ci`, before a release), not on every pull
+request: building the image takes a few minutes, the session about ten seconds. A failed run uploads
+`packaged-app-smoke-logs`: `app.log` (the app's output), `editora-session.log` and a screenshot. To run it
+locally (Linux, with `xvfb-run` and `xdotool` installed):
+
+```
+mvn clean -Pdist -DskipTests -Djpackage.type=APP_IMAGE package
+xvfb-run -a java scripts/ci/SmokeApp.java target/dist/Editora
+```
+
+`--work DIR` (a new or empty directory) keeps the session's files where you want them; otherwise it uses a new
+temporary directory and prints its path. Under a real display, drop `xvfb-run`: the keys go to whatever window
+has the focus, so leave the machine alone while it runs.
 
 ## Property tests
 
