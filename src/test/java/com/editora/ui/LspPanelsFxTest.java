@@ -511,12 +511,24 @@ class LspPanelsFxTest {
     private static final class SymbolOps implements WorkspaceSymbolPopup.Ops {
         final List<String> queries = new ArrayList<>();
         final List<Consumer<List<WorkspaceSymbolMatch>>> replies = new ArrayList<>();
+        final List<Consumer<List<WorkspaceSymbolMatch>>> batches = new ArrayList<>();
+        final List<String> cancelled = new ArrayList<>();
         final List<Opened> opened = new ArrayList<>();
+        /** What resolving a picked symbol gives; the symbol itself when null. */
+        java.util.function.UnaryOperator<WorkspaceSymbolMatch> resolver;
 
         @Override
-        public void query(String text, Consumer<List<WorkspaceSymbolMatch>> cb) {
+        public Runnable query(
+                String text, Consumer<List<WorkspaceSymbolMatch>> partial, Consumer<List<WorkspaceSymbolMatch>> done) {
             queries.add(text);
-            replies.add(cb);
+            batches.add(partial);
+            replies.add(done);
+            return () -> cancelled.add(text);
+        }
+
+        @Override
+        public void resolve(WorkspaceSymbolMatch match, Consumer<WorkspaceSymbolMatch> cb) {
+            cb.accept(resolver == null ? match : resolver.apply(match));
         }
 
         @Override
@@ -655,6 +667,71 @@ class LspPanelsFxTest {
             t.typingPaused();
             assertEquals("", t.status().getText(), "clearing the query clears the status with the rows");
             assertEquals(2, t.ops().queries.size());
+        });
+    }
+
+    /** A server that streams (Pyright): rows appear batch by batch, a newer query cancels the older request. */
+    @Test
+    void streamedBatchesFillTheListAndANewerQueryCancelsTheOlderRequest() throws Exception {
+        SymbolPopupUnderTest t = symbolPopup();
+        FxTestSupport.runOnFx(() -> t.popup().show("Pa"));
+        FxTestSupport.drainFx();
+
+        FxTestSupport.runOnFx(() -> {
+            t.ops().batches.get(0).accept(List.of(match("Pad", "", ALPHA, 1)));
+            assertEquals(
+                    List.of("Pad"),
+                    t.list().getItems().stream().map(WorkspaceSymbolMatch::name).toList());
+            assertEquals(tr("lsp.workspaceSymbols.searching"), t.status().getText(), "still searching");
+
+            t.ops().batches.get(0).accept(List.of(match("Pad", "", ALPHA, 1), match("Pa", "", BETA, 2)));
+            assertEquals(
+                    List.of("Pa", "Pad"),
+                    t.list().getItems().stream().map(WorkspaceSymbolMatch::name).toList(),
+                    "every batch is ranked with the ones before it");
+            t.query().fireEvent(key(KeyCode.DOWN, false));
+            t.ops()
+                    .batches
+                    .get(0)
+                    .accept(List.of(match("Pad", "", ALPHA, 1), match("Pa", "", BETA, 2), match("Pa", "x", BETA, 8)));
+            assertEquals("Pad", t.list().getSelectionModel().getSelectedItem().name(), "the row moved to stays");
+
+            t.query().setText("Par");
+            t.typingPaused();
+            assertEquals(List.of("Pa"), t.ops().cancelled, "the request for 'Pa' is cancelled");
+            t.ops().batches.get(0).accept(List.of(match("Pal", "", ALPHA, 1)));
+            assertFalse(t.list().getItems().stream().anyMatch(m -> m.name().equals("Pal")), "a stale batch is dropped");
+
+            t.ops().replies.get(1).accept(List.of(match("Parser", "", ALPHA, 3)));
+            assertEquals(tr("lsp.workspaceSymbols.count", 1), t.status().getText());
+            t.overlay().hide();
+            assertEquals(List.of("Pa"), t.ops().cancelled, "an answered request is not cancelled");
+        });
+    }
+
+    /** A symbol sent without its range is resolved once it is picked, and opens where the server then says. */
+    @Test
+    void aPickedSymbolIsResolvedBeforeItOpens() throws Exception {
+        SymbolPopupUnderTest t = symbolPopup();
+        t.ops().resolver = m -> new WorkspaceSymbolMatch(m.name(), m.container(), m.kind(), m.file(), 41, 2);
+        FxTestSupport.runOnFx(() -> t.popup().show("B"));
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            t.ops().replies.get(0).accept(List.of(match("B", "demo", BETA, 0)));
+            t.query().fireEvent(key(KeyCode.ENTER, false));
+            assertEquals(List.of(new Opened(BETA, 41, 2)), t.ops().opened);
+            assertTrue(t.ops().cancelled.isEmpty());
+        });
+    }
+
+    @Test
+    void closingThePickerCancelsTheRequestInFlight() throws Exception {
+        SymbolPopupUnderTest t = symbolPopup();
+        FxTestSupport.runOnFx(() -> t.popup().show("B"));
+        FxTestSupport.drainFx();
+        FxTestSupport.runOnFx(() -> {
+            t.overlay().hide();
+            assertEquals(List.of("B"), t.ops().cancelled);
         });
     }
 

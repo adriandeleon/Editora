@@ -391,6 +391,25 @@ internally while FX remains asynchronous, at some cost in server latency;
   fallback only borrows a symbol from a
   preceding line for a standalone Allman-style opening brace; control-flow folds must not reuse nearby
   method or call symbols.
+- **Go to Symbol in Workspace** (`WorkspaceSymbolPopup`) asks `workspace/symbol` with a
+  `partialResultToken` (`LspManager.streamWorkspaceSymbols`). Each `$/progress` batch under that token
+  (LSP4J hands the value over undecoded; `LanguageServerSession.partialSymbols` reads it with LSP4J's gson)
+  is mapped on the reader thread and gathered by `LspDocumentSymbols.SymbolStream`, which hands the popup
+  the matches so far at most once per 80 ms; the reply then delivers everything. A batch after the reply,
+  or under another token, goes nowhere. Each new query (still debounced 150 ms) cancels the one in flight
+  with `$/cancelRequest`, as does closing the picker; the popup's generation counter still drops a late
+  answer. Pyright streams every match and replies empty; typescript-language-server and clangd
+  ignore the token and answer in the reply (checked 2026-11-30). Other callers (`workspaceSymbols`: debugger
+  type jumps, member breakpoints, MCP, the Project Map) send no token.
+  The client declares `workspace.symbol.resolveSupport` (`location.range`), so a server may send a
+  `WorkspaceSymbol` with a URI-only location. Such a match is listed at line 0 carrying the server's
+  symbol (`WorkspaceSymbolMatch.unresolved`) when the server advertises `resolveProvider`, and
+  `workspaceSymbol/resolve` is asked only when it is picked (`LspManager.resolveWorkspaceSymbol`, from the
+  popup and `LspNavigation.openWorkspaceSymbol`); a failed resolve opens the file at its top. MCP's
+  `workspace_symbols` resolves the first 100 and leaves `line` out of the rest; the Project Map's `@`
+  search skips an unresolved row, since the index searched alongside has the project's symbols with lines.
+  None of the servers checked (Pyright, typescript-language-server, clangd)
+  sends URI-only symbols.
 - **Loading bar**: the status bar shows an indeterminate bar while a server starts. It is cleared when
   `initialize` resolves — `LanguageServerSession` emits a synthetic `onStatus("ServiceReady", null)` on
   success / `("Error", null)` on failure. This is universal across every server (and a clean file that

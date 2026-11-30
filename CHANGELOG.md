@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Go to Symbol in Workspace fills in as the server answers.** A server that sends its matches as it finds them
+  (Pyright) shows them while the search runs, and each new query cancels the one before it. A server may now send a
+  symbol without its exact place and say where it is only when you pick it (`workspaceSymbol/resolve`), the quicker
+  way to answer in a big project.
 - **Inline breakpoints.** **Debug: Toggle Inline Breakpoint** stops at the position on a line the caret is at, such as
   the second call of `load(); render(items);`, rather than where the line starts. While debugging, the JavaScript and
   Java debuggers say where the line can stop; without one, JavaScript and TypeScript take the caret's word and a Java
