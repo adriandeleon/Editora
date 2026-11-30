@@ -1,5 +1,6 @@
 package com.editora.ui;
 
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import com.editora.git.GitService;
 import com.editora.git.GitStatus;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -29,6 +31,17 @@ class DiffCodeIntelFxTest {
     @BeforeAll
     static void boot() throws Exception {
         FxTestSupport.bootToolkit();
+    }
+
+    /**
+     * The collapse switch is remembered for the next diff, JVM-wide: a test run before this one in the same JVM may
+     * have turned it off, and then nothing is folded.
+     */
+    @BeforeEach
+    void collapseByDefault() throws Exception {
+        Field remembered = DiffViewerPane.class.getDeclaredField("rememberedCollapseContext");
+        remembered.setAccessible(true);
+        remembered.setBoolean(null, true);
     }
 
     private static <T> T onFx(Callable<T> c) {
