@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode has sneak and easymotion.** `:set sneak` (or a vimrc's `Plug 'justinmk/vim-sneak'`) gives vim-sneak's
+  `s`/`S` two-character jumps, `z`/`Z` after an operator, and `;` / `,` to repeat. `:set easymotion` (or its `Plug`
+  line) maps `<leader><leader>w`, `j`, `f` and the rest to Editora's jump labels. Both are off by default.
+- **Go: AceJump Word** labels every visible word at once; type a label to jump there.
 - **Objects and groups in the Debug console.** An object evaluated in the console opens its fields in place, as the
   Variables tree does: click its ▸ line or press Enter on it. When the JavaScript debugger reports a `console.log` (a
   browser, or an attached Node.js), a logged object opens the same way. `console.group` lines are indented under a
@@ -289,6 +293,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **AceJump works in Vim mode.** A key mapped to `<Action>(nav.aceJump)`, as the Vim guide suggests, opened the
+  labels, but Vim took the label you typed as a command. Vim mode now stands aside while the labels are up.
 - **Vim mode: fixes from a review of all of it.** Checked against Neovim (94 new recorded cases).
   - Data loss and hangs: `:1,2norm dd` no longer deletes the whole buffer; mappings that feed each other
     (`nmap a bb` / `nmap b aa`) stop with "recursive mapping" instead of freezing; `:g/pat/m$`, `t$` and `+1d` act
