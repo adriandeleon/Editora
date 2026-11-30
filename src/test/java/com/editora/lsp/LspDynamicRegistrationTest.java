@@ -174,4 +174,18 @@ class LspDynamicRegistrationTest {
                 Boolean.FALSE,
                 onTypeEnabled(ServerInitOptions.javaInitOptions(List.of()).get("settings")));
     }
+
+    /** A server that registers {@code textDocument/inlineValue} later is asked for the debugger's inline values. */
+    @Test
+    void inlineValueRegistrationTurnsTheProviderOnAndOff() {
+        var s = session(new ServerCapabilities());
+        assertFalse(LspInlineValues.provider(s.capabilities()));
+
+        s.registerCapability(new RegistrationParams(List.of(registration("iv", "textDocument/inlineValue", "{}"))));
+        assertTrue(LspInlineValues.provider(s.capabilities()), "the registration must turn inline values on");
+
+        s.unregisterCapability(new org.eclipse.lsp4j.UnregistrationParams(
+                List.of(new org.eclipse.lsp4j.Unregistration("iv", "textDocument/inlineValue"))));
+        assertFalse(LspInlineValues.provider(s.capabilities()));
+    }
 }

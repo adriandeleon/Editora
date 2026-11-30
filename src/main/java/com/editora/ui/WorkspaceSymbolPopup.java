@@ -38,10 +38,23 @@ import static com.editora.i18n.Messages.tr;
  */
 final class WorkspaceSymbolPopup {
 
-    /** Window hooks: run the async server query, and open a symbol's location. */
+    /** Window hooks: run the async server query, resolve a picked symbol, and open a symbol's location. */
     interface Ops {
-        /** Runs {@code workspace/symbol} for {@code text}; {@code cb} is delivered on the FX thread. */
-        void query(String text, Consumer<List<WorkspaceSymbolMatch>> cb);
+        /**
+         * Runs {@code workspace/symbol} for {@code text}. While a server streams its answer, {@code partial} gets
+         * every match so far; {@code done} then gets them all. Both are delivered on the FX thread. The returned
+         * {@code Runnable} cancels the request (a newer query, or the picker closing).
+         */
+        Runnable query(
+                String text, Consumer<List<WorkspaceSymbolMatch>> partial, Consumer<List<WorkspaceSymbolMatch>> done);
+
+        /**
+         * {@code match} with its real position, for a server that sent it without one
+         * ({@code workspaceSymbol/resolve}); {@code match} itself otherwise.
+         */
+        default void resolve(WorkspaceSymbolMatch match, Consumer<WorkspaceSymbolMatch> cb) {
+            cb.accept(match);
+        }
 
         /** Opens the symbol's file (or its library source) at its 0-based line/character, focusing the editor. */
         void open(WorkspaceSymbolMatch match);
@@ -65,6 +78,7 @@ final class WorkspaceSymbolPopup {
 
     private final PauseTransition debounce = new PauseTransition(Duration.millis(150));
     private long queryGen; // drops stale async replies (fast typing)
+    private Runnable cancelQuery = () -> {}; // the request in flight, cancelled when a newer one replaces it
     private boolean showing;
 
     WorkspaceSymbolPopup(OverlayHost overlayHost, Ops ops) {
@@ -124,7 +138,10 @@ final class WorkspaceSymbolPopup {
                     query.selectAll();
                     runQuery();
                 },
-                () -> showing = false);
+                () -> {
+                    showing = false;
+                    cancelInFlight();
+                });
     }
 
     private void onQueryKey(KeyEvent e) {
@@ -143,7 +160,13 @@ final class WorkspaceSymbolPopup {
             return;
         }
         overlayHost.hide();
-        ops.open(m);
+        ops.resolve(m, ops::open); // a range-less symbol is resolved only now that it is picked
+    }
+
+    private void cancelInFlight() {
+        Runnable cancel = cancelQuery;
+        cancelQuery = () -> {};
+        cancel.run();
     }
 
     /** The query the in-flight request was issued for, so its results can be ranked when they land. */
@@ -152,19 +175,27 @@ final class WorkspaceSymbolPopup {
     private void runQuery() {
         String q = query.getText() == null ? "" : query.getText().trim();
         lastQuery = q;
+        cancelInFlight();
+        long gen = ++queryGen;
         if (q.isEmpty()) {
             rows.clear();
             status.setText("");
             return;
         }
         status.setText(tr("lsp.workspaceSymbols.searching"));
-        long gen = ++queryGen;
-        ops.query(q, matches -> {
-            if (gen != queryGen) {
-                return; // a newer query superseded this one
-            }
-            populate(matches);
-        });
+        cancelQuery = ops.query(
+                q,
+                soFar -> {
+                    if (gen == queryGen) { // a newer query supersedes this one's batches
+                        populate(soFar, false);
+                    }
+                },
+                matches -> {
+                    if (gen == queryGen) {
+                        cancelQuery = () -> {};
+                        populate(matches, true);
+                    }
+                });
     }
 
     /**
@@ -195,13 +226,24 @@ final class WorkspaceSymbolPopup {
         return scored.stream().map(Scored::match).toList();
     }
 
-    private void populate(List<WorkspaceSymbolMatch> matches) {
+    /**
+     * Shows {@code matches}, ranked. Streamed batches land here one coalesced update at a time ({@code done}
+     * false, the status still "searching"); a row the user moved to stays selected as more arrive.
+     */
+    private void populate(List<WorkspaceSymbolMatch> matches, boolean done) {
+        WorkspaceSymbolMatch selected = list.getSelectionModel().getSelectedItem();
+        boolean moved = list.getSelectionModel().getSelectedIndex() > 0;
         rows.setAll(rankByName(matches, lastQuery));
         if (!rows.isEmpty()) {
-            list.getSelectionModel().select(0);
+            int keep = moved && selected != null ? rows.indexOf(selected) : -1;
+            list.getSelectionModel().select(Math.max(0, keep));
         }
-        status.setText(
-                matches.isEmpty() ? tr("lsp.workspaceSymbols.none") : tr("lsp.workspaceSymbols.count", matches.size()));
+        if (done) {
+            status.setText(
+                    matches.isEmpty()
+                            ? tr("lsp.workspaceSymbols.none")
+                            : tr("lsp.workspaceSymbols.count", matches.size()));
+        }
     }
 
     private final class SymbolCell extends ListCell<WorkspaceSymbolMatch> {

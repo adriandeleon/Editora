@@ -43,7 +43,9 @@ Edit many places at once, VS Code style.
   every match of the current query and closes the bar, so the query's case,
   regex and whole-word toggles decide what gets a cursor.
 - **Alt-drag** to make a column or box selection.
-- Type, and the edit fans out to every caret. **Esc** collapses back to one.
+- Type, and the edit fans out to every caret. Undo takes back a run of typing at
+  all the carets in one step, as it does with one caret. **Esc** collapses back
+  to one.
   Selections that grow into each other as you extend them merge into one.
 - With more than one caret, the single-caret helpers stand aside: Enter inserts a
   plain line break without indenting, brackets and quotes don't auto-close, and a
