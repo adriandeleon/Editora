@@ -6,6 +6,7 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -118,6 +119,7 @@ import org.eclipse.lsp4j.jsonrpc.ResponseErrorException;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError;
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An in-process debug adapter listening on a loopback port, speaking real DAP over real sockets. Every
@@ -644,6 +646,31 @@ public final class FakeDebugAdapter implements AutoCloseable {
             OutputEventArguments output = new OutputEventArguments();
             output.setOutput(text);
             output.setCategory(category);
+            client.output(output);
+        }
+
+        /** An output event with a value to open ({@code ref} above 0), a group, and the source line that printed it. */
+        public void output(
+                String text,
+                String category,
+                int ref,
+                org.eclipse.lsp4j.debug.@Nullable OutputEventArgumentsGroup group,
+                @Nullable Path source,
+                int line) {
+            OutputEventArguments output = new OutputEventArguments();
+            output.setOutput(text);
+            output.setCategory(category);
+            if (ref > 0) {
+                output.setVariablesReference(ref);
+            }
+            output.setGroup(group);
+            if (source != null) {
+                org.eclipse.lsp4j.debug.Source s = new org.eclipse.lsp4j.debug.Source();
+                s.setPath(source.toString());
+                s.setName(source.getFileName().toString());
+                output.setSource(s);
+                output.setLine(line);
+            }
             client.output(output);
         }
 
