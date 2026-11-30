@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Dutch and Polish.** Settings ▸ Appearance ▸ Language now offers Nederlands and Polski, and a Dutch or Polish
+  system starts in its language. Every message is translated. Polish counts take the form their last digits call
+  for: "22 pliki", but "12 plików".
+
 - **Whole-project problems from pull servers.** A language server that reports its whole project on request (LSP
   workspace diagnostics, as basedpyright, vtsls and Roslyn offer) now fills Problems ▸ Whole project: files are listed
   as the server checks them, a save asks again for what changed, and Build Project asks afresh. An open file keeps the
