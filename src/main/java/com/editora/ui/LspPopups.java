@@ -176,12 +176,21 @@ final class LspPopups {
      * the server has answered or failed, before anything is shown (the loan can end there).
      */
     void showHoverOfLent(CodeArea showOn, Path document, int line, int column, Runnable answered) {
-        showHoverOfLent(showOn, document, line, column, answered, () -> false);
+        showHoverOfLent(showOn, document, line, column, answered, () -> false, text -> text);
     }
 
-    /** As above; {@code expired} says the loan ended first (no answer in time), so a late answer shows nothing. */
+    /**
+     * As above; {@code expired} says the loan ended first (no answer in time), so a late answer shows nothing, and
+     * {@code shown} makes the server's answer what is shown (a revision's stand-in names undone).
+     */
     void showHoverOfLent(
-            CodeArea showOn, Path document, int line, int column, Runnable answered, BooleanSupplier expired) {
+            CodeArea showOn,
+            Path document,
+            int line,
+            int column,
+            Runnable answered,
+            BooleanSupplier expired,
+            java.util.function.UnaryOperator<String> shown) {
         long generation = ++hoverGeneration;
         int caret = showOn.getCaretPosition();
         BooleanSupplier stale = () -> generation != hoverGeneration || caret != showOn.getCaretPosition();
@@ -197,7 +206,7 @@ final class LspPopups {
                     if (text == null || text.isBlank()) {
                         host.setStatus(tr("status.lsp.noHover"));
                     } else {
-                        showHoverPopup(showOn, text, List.of());
+                        showHoverPopup(showOn, shown.apply(text), List.of());
                     }
                 },
                 failure -> {

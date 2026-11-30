@@ -286,12 +286,15 @@ class FilesOffFxThreadFxTest {
             r.open.add(r.alpha); // an open tab
             listen();
 
-            // New Folder.
+            // New Folder, the language servers told of it.
+            List<Path> foldersMade = new java.util.concurrent.CopyOnWriteArrayList<>();
+            FxTestSupport.runOnFx(() -> r.panel.setOnFolderCreated(foldersMade::add));
             FxTestSupport.runOnFx(() -> ProjectPanelRig.entry(
                             r.menu(r.item(r.root), true, true).getItems(), "project.menu.newFolder")
                     .fire());
             FxTestSupport.runOnFx(() -> r.promptAccept.accept("made"));
             SettingsRig.awaitFx("the new folder", () -> Files.isDirectory(r.root.resolve("made")));
+            SettingsRig.awaitFx("the servers told", () -> foldersMade.equals(List.of(r.root.resolve("made"))));
 
             // Rename, with the open tab following.
             FxTestSupport.runOnFx(() -> ProjectPanelRig.entry(

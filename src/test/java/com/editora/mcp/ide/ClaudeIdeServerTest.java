@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
@@ -157,6 +158,81 @@ class ClaudeIdeServerTest {
             ws.sendClose(WebSocket.NORMAL_CLOSURE, "bye").get(10, TimeUnit.SECONDS);
         }
         assertFalse(Files.list(ide).findAny().isPresent(), "the lock file is gone once the server stops");
+    }
+
+    /** Regression: {@code initialize} echoed whatever {@code protocolVersion} the client asked for, known or not. */
+    @Test
+    void initializeAnswersWithAVersionItSpeaks(@TempDir Path dir) throws Exception {
+        try (ClaudeIdeServer server = new ClaudeIdeServer(bridge(Map.of()), List::of, dir, "1.0")) {
+            String token = m.readTree(Files.readString(server.lockFile()))
+                    .get("authToken")
+                    .asText();
+            Client client = new Client();
+            WebSocket ws = connect(server.port(), token, client);
+            assertEquals(
+                    ClaudeIdeServer.PROTOCOLS.get(0),
+                    ask(ws, client, 1, "initialize", "{\"protocolVersion\":\"2099-01-01\"}")
+                            .at("/result/protocolVersion")
+                            .asText(),
+                    "one it does not know: its own newest");
+            assertEquals(
+                    "2024-11-05",
+                    ask(ws, client, 2, "initialize", "{\"protocolVersion\":\"2024-11-05\"}")
+                            .at("/result/protocolVersion")
+                            .asText(),
+                    "one it knows: that one");
+            ws.sendClose(WebSocket.NORMAL_CLOSURE, "").get(10, TimeUnit.SECONDS);
+        }
+        assertEquals(ClaudeIdeServer.PROTOCOLS.get(0), ClaudeIdeServer.negotiate(""));
+        assertEquals("2025-03-26", ClaudeIdeServer.negotiate("2025-03-26"));
+    }
+
+    /**
+     * Regression: each request got a thread of its own without limit (openDiff waits for the user), so a client could
+     * make the server start threads without end. Past {@link ClaudeIdeServer#MAX_REQUESTS_IN_FLIGHT} a request is
+     * answered with an error at once; the others are answered once they finish.
+     */
+    @Test
+    void requestsPastTheLimitUnderWayAreRefusedAtOnce(@TempDir Path dir) throws Exception {
+        int limit = ClaudeIdeServer.MAX_REQUESTS_IN_FLIGHT;
+        CountDownLatch entered = new CountDownLatch(limit);
+        CountDownLatch release = new CountDownLatch(1);
+        McpBridge bridge = bridge(Map.of("listOpenFiles", a -> {
+            entered.countDown();
+            try {
+                release.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return List.of();
+        }));
+        try (ClaudeIdeServer server = new ClaudeIdeServer(bridge, List::of, dir, "1.0")) {
+            String token = m.readTree(Files.readString(server.lockFile()))
+                    .get("authToken")
+                    .asText();
+            Client client = new Client();
+            WebSocket ws = connect(server.port(), token, client);
+            try {
+                for (int id = 1; id <= limit; id++) {
+                    ws.sendText(
+                                    "{\"jsonrpc\":\"2.0\",\"id\":" + id
+                                            + ",\"method\":\"tools/call\",\"params\":{\"name\":\"getOpenEditors\"}}",
+                                    true)
+                            .get(10, TimeUnit.SECONDS);
+                }
+                assertTrue(entered.await(10, TimeUnit.SECONDS), "every request is under way");
+                JsonNode refused = ask(ws, client, 99, "tools/call", "{\"name\":\"getOpenEditors\"}");
+                assertEquals(99, refused.get("id").asInt());
+                assertEquals(-32000, refused.at("/error/code").asInt(), refused.toString());
+            } finally {
+                release.countDown();
+            }
+            for (int i = 0; i < limit; i++) {
+                String answer = client.received.poll(10, TimeUnit.SECONDS);
+                assertTrue(answer != null && m.readTree(answer).has("result"), "the ones under way are answered");
+            }
+            ws.sendClose(WebSocket.NORMAL_CLOSURE, "").get(10, TimeUnit.SECONDS);
+        }
     }
 
     @Test
