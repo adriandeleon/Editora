@@ -91,7 +91,7 @@ final class VimToolWindows {
         return count + (pendingG ? "g" : "");
     }
 
-    private void clear() {
+    void clear() {
         count.setLength(0);
         pendingG = false;
     }
@@ -100,6 +100,10 @@ final class VimToolWindows {
     boolean pressed(Control c, @Nullable String key, @Nullable String token, VimCtrlKeys ctrl) {
         if (key == null) {
             return false;
+        }
+        if (pendingIn.get() != c) {
+            clear(); // a count typed in another list is not this one's
+            pendingIn = new WeakReference<>(c);
         }
         if (key.equals(VimKeys.ESC)) {
             boolean had = !pending().isEmpty();

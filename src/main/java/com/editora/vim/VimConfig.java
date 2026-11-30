@@ -232,6 +232,7 @@ public final class VimConfig {
      * {@code let mapleader = " "} (also {@code "\<Space>"}, {@code ','}): the leader. Returns a problem, or null.
      */
     static @Nullable String runLet(VimEngine engine, String args) {
+        args = withoutComment(args);
         int eq = args.indexOf('=');
         if (eq < 0) {
             return "let without a value";
@@ -247,6 +248,37 @@ public final class VimConfig {
         }
         engine.mappings().setLeader(key);
         return null;
+    }
+
+    /**
+     * {@code args} without a trailing {@code " comment}: a {@code "} where a value could start opens a string
+     * ({@code = "\\<Space>"}), and anywhere else, outside a string, starts the comment ({@code set ic " why}).
+     */
+    static String withoutComment(String args) {
+        char quote = 0;
+        for (int i = 0; i < args.length(); i++) {
+            char c = args.charAt(i);
+            if (quote != 0) {
+                if (c == '\\' && quote == '"') {
+                    i++;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '\'') {
+                quote = c;
+            } else if (c == '"') {
+                String before = args.substring(0, i).stripTrailing();
+                char last = before.isEmpty() ? '=' : before.charAt(before.length() - 1);
+                if ("=.(,?:+-*/%!&|<>[".indexOf(last) >= 0) {
+                    quote = c; // a string starts here
+                } else {
+                    return before; // the comment
+                }
+            }
+        }
+        return args;
     }
 
     /** A Vimscript string literal as key notation: {@code "\<Space>"} → {@code <Space>}, {@code '\'} → {@code \}. */
@@ -285,7 +317,8 @@ public final class VimConfig {
      */
     public static List<String> load(VimEngine engine, VimHost host, String text, String source, int depth) {
         List<String> skipped = new ArrayList<>();
-        Deque<Boolean> blocks = new ArrayDeque<>(); // if/else: whether the lines are read
+        // if/elseif/else: {read now, a branch was taken, the block around it is read}
+        Deque<boolean[]> blocks = new ArrayDeque<>();
         String[] lines = text.split("\r?\n", -1);
         String endMarker = null; // lua << EOF … EOF
         boolean inFunction = false;
@@ -301,8 +334,8 @@ public final class VimConfig {
                 continue;
             }
             if (inFunction) {
-                if (line.startsWith("endf")) {
-                    inFunction = false;
+                if (line.matches("(?i)endf(u(n(c(t(i(o(n)?)?)?)?)?)?)?\\b.*") || line.equalsIgnoreCase("endf")) {
+                    inFunction = false; // endfunction, not endfor
                 }
                 continue;
             }
@@ -311,21 +344,25 @@ public final class VimConfig {
             }
             String word = firstWord(line);
             String lower = word.toLowerCase(Locale.ROOT);
-            boolean reading = !blocks.contains(Boolean.FALSE);
+            boolean reading = blocks.isEmpty() || blocks.peek()[0];
             if (lower.equals("if")) {
-                blocks.push(reading && condition(line.substring(word.length())));
+                boolean on = reading && condition(line.substring(word.length()));
+                blocks.push(new boolean[] {on, on, reading});
                 continue;
             }
             if (lower.startsWith("elsei")) {
-                if (!blocks.isEmpty()) {
-                    boolean was = blocks.pop();
-                    blocks.push(!was && condition(line.substring(word.length())));
+                boolean[] b = blocks.peek();
+                if (b != null) {
+                    b[0] = b[2] && !b[1] && condition(line.substring(word.length())); // only if no branch was taken
+                    b[1] |= b[0];
                 }
                 continue;
             }
             if (lower.equals("else") || lower.equals("el")) {
-                if (!blocks.isEmpty()) {
-                    blocks.push(!blocks.pop());
+                boolean[] b = blocks.peek();
+                if (b != null) {
+                    b[0] = b[2] && !b[1];
+                    b[1] = true;
                 }
                 continue;
             }
@@ -335,19 +372,20 @@ public final class VimConfig {
                 }
                 continue;
             }
+            if (line.matches("(?i)(lua|py|python3?|perl|ruby)\\s*<<\\s*\\S+.*")) {
+                // A heredoc is skipped whole, read or not: its lines (a Lua if … end) are not Vim's.
+                endMarker = line.substring(line.indexOf("<<") + 2).strip();
+                if (endMarker.startsWith("trim ")) {
+                    endMarker = endMarker.substring(5).strip();
+                }
+                continue;
+            }
             if (!reading) {
                 continue;
             }
             if (lower.startsWith("fu")) {
                 inFunction = true;
                 skipped.add((i + 1) + ": " + line);
-                continue;
-            }
-            if (line.matches("(?i)(lua|py|python3?|perl|ruby)\\s*<<\\s*\\S+.*")) {
-                endMarker = line.substring(line.indexOf("<<") + 2).strip();
-                if (endMarker.startsWith("trim ")) {
-                    endMarker = endMarker.substring(5).strip();
-                }
                 continue;
             }
             String problem = runLine(engine, host, line, source, depth);

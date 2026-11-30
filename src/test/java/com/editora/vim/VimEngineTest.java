@@ -57,6 +57,16 @@ class VimEngineTest {
     // --- motions -------------------------------------------------------------------------------------------------
 
     @Test
+    void anExCommandThatFailsSaysSoAndNeverThrows() {
+        Run r = run("|a\nb", ":d 99999999999<CR>");
+        assertEquals("|", r.host().marked(), "a count past the end: to the last line, clamped, not an overflow");
+        Run m = run("|only", ":m0<CR>");
+        assertEquals("|only", m.host().marked(), ":m0 on a one-line buffer: nothing to move, no exception");
+        Run s = run("|(foo)", ":s/(foo)/\\1/<CR>");
+        assertEquals("|", s.host().marked(), "a group that is not there is empty, as in Vim");
+    }
+
+    @Test
     void substituteConfirmAsksAndCannotRunUnderGlobal() {
         Run r = run("|a a\nb", ":s/a/X/gc<CR>");
         assertEquals("X", r.engine().confirmPrompt(), "the question names the replacement");

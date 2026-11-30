@@ -124,10 +124,11 @@ final class VimSupport implements ModalKeys {
 
     /** This window's scene: its dispatcher hands text fields' keys here, and its focus shows their mode. */
     private void watchScene(javafx.scene.@Nullable Scene scene) {
-        if (scene == null || scene.getProperties().containsKey(VimTextFields.DISPATCHED)) {
+        if (scene == null || scene.getProperties().containsKey(VimSupport.class)) {
             return;
         }
-        scene.getProperties().put(VimTextFields.DISPATCHED, Boolean.TRUE);
+        scene.getProperties().put(VimSupport.class, Boolean.TRUE);
+        scene.getProperties().put(VimTextFields.DISPATCHED, Boolean.TRUE); // our dispatcher hands fields to FIELDS
         scene.focusOwnerProperty().addListener((obs, was, now) -> focusMoved(now));
     }
 
@@ -164,6 +165,11 @@ final class VimSupport implements ModalKeys {
         if (VimTextFields.fieldOf(now) != null) {
             connectFields();
             FIELDS.focusMoved(now);
+        } else if (VimToolWindows.listOf(now) == null) {
+            tools.clear(); // left the list: its half-typed count goes
+            if (now != null) {
+                hostFor(now); // into the other half of a split: the mode and the block caret go with the keyboard
+            }
         }
         refreshIndicators();
     }
@@ -220,7 +226,11 @@ final class VimSupport implements ModalKeys {
         }
         VimMode mode = engine.mode();
         String token = KeyDispatcher.chord(event);
-        boolean ctrlChord = key.startsWith("<C-") || (key.equals(VimKeys.ESC) && event.isControlDown());
+        if (token != null && popupOwns(h.area, token)) {
+            return false; // a list over the editor (quick fixes, completion) takes its Down, Enter, Escape in any mode
+        }
+        // A Control chord: the Control key held (Page Up is read as <C-b>, but it is no Control chord to give away).
+        boolean ctrlChord = event.isControlDown() && (key.startsWith("<C-") || key.equals(VimKeys.ESC));
         boolean take;
         if (mode == VimMode.INSERT || mode == VimMode.REPLACE) {
             if (key.equals(VimKeys.ESC) && !event.isControlDown()) {
@@ -341,15 +351,25 @@ final class VimSupport implements ModalKeys {
                 keys.forEach(k -> engine.key(h, k));
             }
             case EACH_CARET -> runAtEachCaret(h, keys);
-            default -> {} // not a command: Vim beeps
+            default -> {
+                if (keys.size() > 1) {
+                    // Gathered keys that make no command together (a mapping's prefix and then something else):
+                    // they are still the user's, so they run as typed, once.
+                    h.buffer.collapseCarets();
+                    keys.forEach(k -> engine.key(h, k));
+                }
+            }
         }
         return true;
     }
 
     private void runAtEachCaret(Host h, List<String> keys) {
+        boolean byLine = engine.linewise(keys); // dd at two carets on one line deletes that line once
         List<Integer> carets = new ArrayList<>();
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
         for (int[] sel : h.buffer.caretSelections()) {
-            if (!carets.contains(sel[1])) {
+            int key = byLine ? h.buffer().lineOf(sel[1]) : sel[1];
+            if (seen.add(key)) {
                 carets.add(sel[1]);
             }
         }
@@ -718,6 +738,12 @@ final class VimSupport implements ModalKeys {
         return area.hasProperties() && Boolean.TRUE.equals(area.getProperties().get("editora.ownsKeys"));
     }
 
+    /** Whether a list floating over the editor (completion, quick fixes) takes {@code token} itself. */
+    private static boolean popupOwns(CodeArea area, String token) {
+        Object chords = area.getProperties().get(KeyDispatcher.OWNED_CHORDS);
+        return chords instanceof Map<?, ?> map && map.containsKey(token);
+    }
+
     /** Whether a list floating over the editor (completion, quick fixes) takes Escape itself. */
     private static boolean popupOwnsEscape(CodeArea area) {
         Object chords = area.getProperties().get(KeyDispatcher.OWNED_CHORDS);
@@ -744,18 +770,23 @@ final class VimSupport implements ModalKeys {
         }
         Host h = host;
         if (h == null || attached != buffer || attachedArea != area) {
+            boolean sameBuffer = h != null && attached == buffer; // the other half of a split: one document
             if (attachedArea != null && attachedArea != area) {
                 setCaretStyle(attachedArea, null);
                 watchEdits(null);
-                highlighted = null;
+                if (!sameBuffer) {
+                    highlighted = null;
+                }
             }
             attached = buffer;
             attachedArea = area;
             h = new Host(buffer, area);
             host = h;
-            engine.attach(buffer);
+            if (!sameBuffer) {
+                engine.attach(buffer); // another document: normal mode, as Vim's on a buffer switch
+                loadVimrcIfChanged(h, false); // on a tab switch: a vimrc saved since is read again
+            }
             watchEdits(h); // marks follow edits, and so does the search highlight
-            loadVimrcIfChanged(h, false); // on a tab switch: a vimrc saved since is read again
         }
         return h;
     }

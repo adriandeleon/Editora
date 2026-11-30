@@ -35,6 +35,9 @@ public class KeyDispatcher {
     private final Consumer<String> statusListener;
     /** The keyboard-macro machinery, if any: told what to record, asked when to stand aside. */
     private @Nullable MacroCapture capture;
+    /** Scene property: a dispatcher is installed on this scene (main windows, floating tool windows). */
+    public static final String INSTALLED = "editora.keyDispatcher";
+
     /** A modal layer (Vim mode) offered every key before the keymap, or null. */
     private @Nullable ModalKeys modal;
 
@@ -125,6 +128,7 @@ public class KeyDispatcher {
     }
 
     public void install(Scene scene) {
+        scene.getProperties().put(INSTALLED, Boolean.TRUE); // a text field's keys here reach the modal layer through us
         scene.addEventFilter(KeyEvent.KEY_PRESSED, this::handle);
         scene.addEventHandler(KeyEvent.KEY_PRESSED, this::consumeClaimedAlt);
         scene.addEventFilter(KeyEvent.KEY_TYPED, this::handleTyped);
