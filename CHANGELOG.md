@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inline breakpoints.** **Debug: Toggle Inline Breakpoint** stops at the position on a line the caret is at, such as
+  the second call of `load(); render(items);`, rather than where the line starts. While debugging, the JavaScript and
+  Java debuggers say where the line can stop; without one, JavaScript and TypeScript take the caret's word and a Java
+  caret in a lambda gets a lambda breakpoint. A small red dot marks each position in the code, and it follows typing
+  on its line.
 - **Inlay hints you can write into the code.** Double-click a hint the language server offers as code (rust-analyzer's
   `: i32` after a `let`, basedpyright's type annotations) and it becomes text, as one undo step; hovering it says so.
   A file or folder created in the Project tree (New ▸, New Folder, a template) is told to the servers that ask

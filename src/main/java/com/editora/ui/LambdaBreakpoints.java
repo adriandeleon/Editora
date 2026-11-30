@@ -84,7 +84,7 @@ final class LambdaBreakpoints {
         } else if (bp.lambdas().contains(number)) {
             List<Integer> rest = new ArrayList<>(bp.lambdas());
             rest.remove(Integer.valueOf(number));
-            if (rest.isEmpty() && bp.lambdasOnly()) { // it stopped nowhere else: the breakpoint goes
+            if (rest.isEmpty() && bp.lambdasOnly() && !bp.hasColumns()) { // it stopped nowhere else: it goes
                 if (bp.withLambdas(List.of(), false).carriesDetails()) {
                     b.toggleBreakpoint(line); // its condition goes too: recorded, and said with how to take it back
                     return;
@@ -102,6 +102,75 @@ final class LambdaBreakpoints {
         }
         b.refreshGutterLine(line);
         host.setStatus(tr(added ? "status.debug.lambdaAdded" : "status.debug.lambdaRemoved", number, line + 1));
+    }
+
+    /**
+     * Adds inline position {@code column} (0-based) of {@code line} to its breakpoint (making one that stops only
+     * there), or takes it away; a breakpoint left stopping nowhere is removed, as {@link #toggle} does. Says which.
+     */
+    void toggleColumn(EditorBuffer b, int line, int column) {
+        var mgr = b.getBreakpointManager();
+        Breakpoint bp = mgr.get(line);
+        boolean added;
+        if (bp == null) {
+            b.toggleBreakpoint(line);
+            mgr.setColumns(line, List.of(column), true);
+            added = true;
+        } else if (bp.columns().contains(column)) {
+            List<Integer> rest = new ArrayList<>(bp.columns());
+            rest.remove(Integer.valueOf(column));
+            if (rest.isEmpty() && bp.lambdasOnly() && !bp.hasLambdas()) { // it stopped nowhere else: it goes
+                if (bp.withColumns(List.of(), false).carriesDetails()) {
+                    b.toggleBreakpoint(line); // its condition goes too: recorded, and said with how to take it back
+                    return;
+                }
+                b.dropBreakpoint(line);
+            } else {
+                mgr.setColumns(line, rest, bp.lambdasOnly());
+            }
+            added = false;
+        } else {
+            List<Integer> more = new ArrayList<>(bp.columns());
+            more.add(column);
+            // a line breakpoint given a position stops there as well; one stopping only elsewhere keeps doing so
+            mgr.setColumns(line, more, bp.lambdasOnly());
+            added = true;
+        }
+        b.refreshGutterLine(line);
+        host.setStatus(tr(added ? "status.debug.inlineAdded" : "status.debug.inlineRemoved", line + 1, column + 1));
+    }
+
+    /**
+     * Pure: of the positions {@code columns} (0-based, ascending, not empty) a debugger offers on a line, the one an
+     * inline breakpoint at {@code caret} takes: the last at or before it, else the first.
+     */
+    static int positionAt(List<Integer> columns, int caret) {
+        int pick = columns.getFirst();
+        for (int c : columns) {
+            if (c <= caret) {
+                pick = c;
+            }
+        }
+        return pick;
+    }
+
+    /**
+     * Pure: where the word or token at {@code caret} on {@code line} starts — the column given to a debugger that
+     * moves a breakpoint to its nearest position itself. Before a line's first character, that character.
+     */
+    static int tokenStart(String line, int caret) {
+        int c = Math.max(0, Math.min(caret, line.length()));
+        int first = 0;
+        while (first < line.length() && Character.isWhitespace(line.charAt(first))) {
+            first++;
+        }
+        if (c <= first) {
+            return Math.min(first, line.length());
+        }
+        while (c > 0 && Character.isJavaIdentifierPart(line.charAt(c - 1))) {
+            c--;
+        }
+        return c;
     }
 
     /**

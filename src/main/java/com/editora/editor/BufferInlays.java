@@ -206,6 +206,14 @@ final class BufferInlays {
      */
     private java.util.@Nullable List<Inlay> lspInlaysOn(int line) {
         List<Inlay> hints = swatchInlays.merged(line, inlayHintsByLine.get(line));
+        List<Inlay> inline = inlineBreakpointsByLine.get(line);
+        if (inline != null) {
+            List<Inlay> all = new ArrayList<>(inline);
+            if (hints != null) {
+                all.addAll(hints);
+            }
+            hints = all;
+        }
         if (line < 0 || line >= b.area.getParagraphs().size()) {
             return hints;
         }
@@ -223,6 +231,36 @@ final class BufferInlays {
     }
 
     private static final String REVIEW_LENS_STYLE = "review-lens";
+
+    /** The marker drawn before an inline breakpoint's position. */
+    static final String INLINE_BREAKPOINT = "●";
+
+    /** 0-based line → the markers of its breakpoint's inline positions. Read live by the areas' inlay factory. */
+    private Map<Integer, List<Inlay>> inlineBreakpointsByLine = Map.of();
+
+    /**
+     * Draws a marker before each inline position of {@code byLine}'s breakpoints (0-based line → its breakpoint),
+     * greyed when the breakpoint is off. Empty clears them; the same markers again refresh nothing.
+     */
+    void setInlineBreakpoints(Map<Integer, com.editora.config.Breakpoint> byLine) {
+        Map<Integer, List<Inlay>> next = new HashMap<>();
+        if (!b.largeFile) {
+            byLine.forEach((line, bp) -> next.put(
+                    line,
+                    bp.columns().stream()
+                            .map(c -> new Inlay(
+                                    c,
+                                    INLINE_BREAKPOINT,
+                                    bp.enabled() ? "inline-breakpoint" : "inline-breakpoint-disabled"))
+                            .toList()));
+        }
+        if (next.equals(inlineBreakpointsByLine)) {
+            return;
+        }
+        inlineBreakpointsByLine = next;
+        ensureInlayFactory();
+        refreshInlayAreas();
+    }
 
     /** 0-based line → the review threads whose last line it is. Read live by the areas' inlay factory. */
     private Map<Integer, List<EditorBuffer.ReviewLens>> reviewLensByLine = Map.of();

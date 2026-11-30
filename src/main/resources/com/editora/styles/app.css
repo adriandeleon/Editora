@@ -4659,6 +4659,24 @@
     -fx-opacity: 0.8;
 }
 
+/* An inline breakpoint's marker, before the position it stops at: a small red dot in the code, as in VS Code;
+   grey while its breakpoint is off. */
+.inlay.inline-breakpoint,
+.inlay.inline-breakpoint-disabled {
+    -fx-font-style: normal;
+    -fx-font-size: 0.7em;
+    -fx-opacity: 1;
+    -fx-padding: 0 0.1em 0 0;
+}
+
+.inlay.inline-breakpoint {
+    -fx-text-fill: -state-red;
+}
+
+.inlay.inline-breakpoint-disabled {
+    -fx-text-fill: -color-fg-muted;
+}
+
 /* A code lens ("3 references") follows the end of its line: set apart from the code, upright so it
    does not read as an inlay hint, and clickable. The label is mouse-transparent, so EditorBuffer sets
    the hover state and the hand cursor itself. */

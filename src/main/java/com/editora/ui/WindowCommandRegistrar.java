@@ -2698,6 +2698,11 @@ final class WindowCommandRegistrar {
                                 .ifDebug(host.debugCoordinator().breakpointMenus::toggleLambdaBreakpointAtCaret)));
         host.registry()
                 .register(Command.of(
+                        "debug.toggleInlineBreakpoint",
+                        () -> host.debugCoordinator()
+                                .ifDebug(host.debugCoordinator().breakpointMenus::toggleInlineBreakpointAtCaret)));
+        host.registry()
+                .register(Command.of(
                         "debug.toggleMethodBreakpoint",
                         () -> host.debugCoordinator().ifDebug(host.debugCoordinator()::toggleMethodBreakpoint)));
         host.registry()
