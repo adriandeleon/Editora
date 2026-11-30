@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   server), renaming `<div>` renames its `</div>` from the server's answer, as one undo step; a space or other
   non-name character ends the pairing. The built-in HTML/XML pairing still works without a server, and
   **Auto-rename paired HTML/XML tag** turns both off.
+- **Whole-project problems from pull servers.** A language server that reports its whole project on request (LSP
+  workspace diagnostics, as basedpyright, vtsls and Roslyn offer) now fills Problems ▸ Whole project: files are listed
+  as the server checks them, a save asks again for what changed, and Build Project asks afresh. An open file keeps the
+  problems the server gives for its current text.
 - **Inline breakpoints.** **Debug: Toggle Inline Breakpoint** stops at the position on a line the caret is at, such as
   the second call of `load(); render(items);`, rather than where the line starts. While debugging, the JavaScript and
   Java debuggers say where the line can stop; without one, JavaScript and TypeScript take the caret's word and a Java

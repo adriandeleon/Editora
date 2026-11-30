@@ -360,7 +360,9 @@ final class ServerInitOptions {
             case "groovy" -> Map.of("groovy.codenarc.enabled", false);
             // Pyright publishes its diagnostics: pulled ones it computes only for the open files unless the client
             // keeps a workspace/diagnostic request waiting, so Problems → Whole project listed nothing more
-            // . Publishing is how it reports a whole project.
+            // . Publishing is how it reports a whole project. Editora can keep that request waiting now
+            // (WorkspaceDiagnostics, probed against Pyright 1.1.414), but publishing needs nothing held open and
+            // was already proven here, so Pyright stays on it.
             case "python" -> Map.of("disablePullDiagnostics", true);
             case "scala" -> metalsInitOptions();
             case ASTRO_SERVER_ID ->
