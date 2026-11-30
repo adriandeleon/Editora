@@ -2,6 +2,7 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -11,8 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
-import javafx.application.Platform;
-
+import com.editora.testkit.Await;
 import com.google.gson.JsonParser;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
@@ -96,13 +96,8 @@ class WorkspaceSymbolStreamingFxTest {
         return result.get();
     }
 
-    /** Lets every runnable already posted to the FX thread (and the coalescing delay) run. */
-    private static void drainFx() throws Exception {
-        Thread.sleep(LspDocumentSymbols.PARTIAL_FLUSH_MILLIS * 2);
-        var latch = new CountDownLatch(1);
-        Platform.runLater(latch::countDown);
-        assertTrue(latch.await(10, TimeUnit.SECONDS));
-    }
+    /** Long enough for a batch that wrongly got through to reach the UI (several flush windows). */
+    private static final Duration QUIET = Duration.ofMillis(LspDocumentSymbols.PARTIAL_FLUSH_MILLIS * 4);
 
     /** A batch of SymbolInformation as Pyright sends it, under {@code token}. */
     private ProgressParams batch(String token, String name, int line) {
@@ -131,7 +126,7 @@ class WorkspaceSymbolStreamingFxTest {
         session.notifyProgress(batch(token, "B", 3));
         session.notifyProgress(batch(token, "Bee", 5));
         session.notifyProgress(batch("someone-else", "Nope", 9)); // another request's: not ours
-        drainFx();
+        Await.until(() -> !partials.isEmpty() && partials.getLast().size() == 2, "both batches reach the UI");
 
         assertFalse(partials.isEmpty(), "the batches reach the UI before the reply");
         assertTrue(partials.size() <= 2, "batches are coalesced, never one update per symbol");
@@ -148,8 +143,7 @@ class WorkspaceSymbolStreamingFxTest {
 
         int before = partials.size();
         session.notifyProgress(batch(token, "Late", 7));
-        drainFx();
-        assertEquals(before, partials.size(), "a batch after the reply goes nowhere");
+        assertFalse(Await.holdsWithin(() -> partials.size() != before, QUIET), "a batch after the reply goes nowhere");
     }
 
     @Test
@@ -187,7 +181,7 @@ class WorkspaceSymbolStreamingFxTest {
         cancel.run();
         LanguageServerSession session = manager.sessionForTest(file);
         session.notifyProgress(batch(token, "Pad", 1));
-        drainFx();
+        assertFalse(Await.holdsWithin(() -> !partials.isEmpty(), QUIET), "a cancelled request's batch goes nowhere");
 
         assertTrue(reply.isCancelled(), "the request itself is cancelled ($/cancelRequest on the wire)");
         assertEquals(0, session.partialResultSinks());

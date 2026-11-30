@@ -2,14 +2,17 @@ package com.editora.lsp;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javafx.application.Platform;
 
+import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -53,23 +56,27 @@ class PyrightWorkspaceSymbolProbeFxTest {
         try {
             manager.configure(true, Map.of());
             Platform.runLater(() -> manager.openDocument(file, root, "python", text));
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
-            while (!manager.supportsWorkspaceSymbols(file) && System.nanoTime() < deadline) {
-                Thread.sleep(100);
-            }
+            Await.holdsWithin(() -> manager.supportsWorkspaceSymbols(file), Duration.ofSeconds(60));
             assumeTrue(manager.supportsWorkspaceSymbols(file), "pyright-langserver did not start");
 
             List<List<LspManager.WorkspaceSymbolMatch>> partials = new CopyOnWriteArrayList<>();
-            List<LspManager.WorkspaceSymbolMatch> got = List.of();
-            for (int attempt = 0; attempt < 40 && !named(got, "ItemPrice"); attempt++) { // until it read both files
-                if (attempt > 0) {
-                    Thread.sleep(500);
-                }
-                partials.clear();
-                var answer = new CompletableFuture<List<LspManager.WorkspaceSymbolMatch>>();
-                Platform.runLater(() -> manager.streamWorkspaceSymbols(file, "Item", partials::add, answer::complete));
-                got = answer.get(30, TimeUnit.SECONDS);
-            }
+            var latest = new AtomicReference<List<LspManager.WorkspaceSymbolMatch>>(List.of());
+            // Ask again until Pyright has read both files (it answers from what it has indexed so far).
+            Await.holdsWithin(
+                    () -> {
+                        partials.clear();
+                        var answer = new CompletableFuture<List<LspManager.WorkspaceSymbolMatch>>();
+                        Platform.runLater(
+                                () -> manager.streamWorkspaceSymbols(file, "Item", partials::add, answer::complete));
+                        try {
+                            latest.set(answer.get(30, TimeUnit.SECONDS));
+                        } catch (Exception e) {
+                            throw new IllegalStateException(e);
+                        }
+                        return named(latest.get(), "ItemPrice");
+                    },
+                    Duration.ofSeconds(60));
+            List<LspManager.WorkspaceSymbolMatch> got = latest.get();
 
             assertTrue(
                     got.stream().anyMatch(m -> m.name().equals("Item") && m.line() == 0 && file.equals(m.file())),
