@@ -831,6 +831,7 @@ final class LspCoordinator {
                     case "inlayHints" -> requestInlayHints(buffer);
                     case "foldingRanges" -> requestFoldingRanges(buffer);
                     case "codeLenses" -> requestCodeLens(buffer); // XML review 2 B2
+                    case "inlineValues" -> inlineValuesRefresh.accept(path); // the debugger asks again
                     default -> {
                         // Future server refresh kinds are ignored until the corresponding UI feature exists.
                     }
@@ -843,6 +844,14 @@ final class LspCoordinator {
             }
             ops.onServerCapabilitiesReady();
         }
+    }
+
+    /** Told the file whose server sent {@code workspace/inlineValue/refresh} (set by {@link DebugCoordinator}). */
+    private Consumer<Path> inlineValuesRefresh = path -> {};
+
+    /** Sets what a {@code workspace/inlineValue/refresh} for a file does: the paused debugger asks again. */
+    void setOnInlineValuesRefresh(Consumer<Path> onRefresh) {
+        inlineValuesRefresh = onRefresh;
     }
 
     private boolean servedByAny(Path path, java.util.@Nullable Set<Object> origins) {
