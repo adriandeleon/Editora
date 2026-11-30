@@ -3,6 +3,7 @@ package com.editora.lsp;
 import java.nio.file.Path;
 import java.util.List;
 
+import com.editora.text.LspTextEdit;
 import org.eclipse.lsp4j.FileOperationFilter;
 import org.eclipse.lsp4j.FileOperationOptions;
 import org.eclipse.lsp4j.FileOperationPattern;
@@ -12,6 +13,7 @@ import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.MarkupContent;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.Test;
 
@@ -69,6 +71,44 @@ class LspProtocolFeaturesTest {
         FileOperationOptions untitled = options("**/*");
         untitled.getFilters().getFirst().setScheme("untitled");
         assertFalse(LanguageServerSession.fileOperationTakes(untitled, Path.of("/w/a.ts")), "another scheme");
+    }
+
+    @Test
+    void aCreatedFileOrFolderGoesToAServerThatTakesItsKind() {
+        assertTrue(
+                LanguageServerSession.clientCapabilities()
+                        .getWorkspace()
+                        .getFileOperations()
+                        .getDidCreate(),
+                "declared");
+        FileOperationOptions rust = options("**/*.rs");
+        rust.getFilters().getFirst().getPattern().setMatches("file");
+        Path lib = Path.of("/w/src/lib.rs");
+        Path notes = Path.of("/w/notes.md");
+        assertEquals(List.of(lib), LanguageServerSession.takenBy(rust, List.of(notes, lib), false));
+        Path folder = Path.of("/w/src/parser.rs");
+        assertEquals(List.of(), LanguageServerSession.takenBy(rust, List.of(folder), true), "a folder: not a file");
+        FileOperationOptions folders = options("**/*");
+        folders.getFilters().getFirst().getPattern().setMatches("folder");
+        assertEquals(List.of(folder), LanguageServerSession.takenBy(folders, List.of(folder), true));
+        assertEquals(List.of(), LanguageServerSession.takenBy(folders, List.of(lib), false));
+        assertTrue(LanguageServerSession.fileOperationTakes(folders, lib), "a path that is gone: either kind");
+        assertEquals(List.of(), LanguageServerSession.takenBy(null, List.of(lib), false), "not registered");
+    }
+
+    @Test
+    void aHintsEditsAreKeptWholeOrNotAtAll() {
+        InlayHint hint = new InlayHint(new Position(0, 5), Either.forLeft(": i32"));
+        assertEquals(List.of(), LspInlineHints.inlayEdits(hint), "none");
+        hint.setTextEdits(List.of(
+                new TextEdit(new Range(new Position(0, 5), new Position(0, 5)), ": i32"),
+                new TextEdit(new Range(new Position(0, 0), new Position(0, 4)), "")));
+        assertEquals(
+                List.of(new LspTextEdit(0, 5, 0, 5, ": i32"), new LspTextEdit(0, 0, 0, 4, "")),
+                LspInlineHints.inlayEdits(hint));
+        hint.setTextEdits(List.of(
+                new TextEdit(new Range(new Position(0, 5), new Position(0, 5)), ": i32"), new TextEdit()));
+        assertEquals(List.of(), LspInlineHints.inlayEdits(hint), "a malformed one drops the set");
     }
 
     @Test

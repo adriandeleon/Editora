@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.text.LspTextEdit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -110,6 +111,72 @@ class InlayHintRenderFxTest {
         } finally {
             FxTestSupport.runOnFx(stage::close);
         }
+    }
+
+    /**
+     * A hint with edits is written into the code on a double-click, as one undo step, the caret after it; once the
+     * text changed after the hints came, a double-click writes nothing (its positions would land elsewhere).
+     */
+    @Test
+    void doubleClickOnAHintWritesItIntoTheCode() throws Exception {
+        EditorBuffer b = buffer();
+        EditorBuffer.InlayHint hint = new EditorBuffer.InlayHint(
+                0, 5, "overwrite:", null, null, 0, 0, List.of(new LspTextEdit(0, 5, 0, 5, "overwrite: ")));
+        javafx.stage.Stage stage = FxTestSupport.callOnFx(() -> {
+            b.setInlayHints(List.of(hint));
+            javafx.stage.Stage st = new javafx.stage.Stage();
+            st.setScene(new javafx.scene.Scene(new javafx.scene.layout.StackPane(b.getArea()), 600, 200));
+            st.show();
+            return st;
+        });
+        try {
+            FxTestSupport.drainFx();
+            doubleClickHint(b);
+            assertEquals("copy(overwrite: true);", FxTestSupport.callOnFx(b::getContent));
+            assertEquals(16, FxTestSupport.<Integer>callOnFx(() -> b.getArea().getCaretPosition()), "after it");
+            FxTestSupport.runOnFx(() -> b.getArea().undo());
+            assertEquals(TEXT, FxTestSupport.callOnFx(b::getContent), "one undo step");
+
+            FxTestSupport.runOnFx(() -> b.setInlayHints(List.of(hint)));
+            FxTestSupport.drainFx();
+            FxTestSupport.runOnFx(() -> b.getArea().insertText(0, "x"));
+            doubleClickHint(b);
+            assertEquals("x" + TEXT, FxTestSupport.callOnFx(b::getContent), "stale: nothing written");
+        } finally {
+            FxTestSupport.runOnFx(stage::close);
+        }
+    }
+
+    private static void doubleClickHint(EditorBuffer b) throws Exception {
+        javafx.geometry.Point2D at = FxTestSupport.callOnFx(() -> {
+            b.getArea().layout();
+            javafx.scene.Node label = b.getArea().lookupAll(".inlay-hint").stream()
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("the hint is drawn"));
+            var bounds = label.localToScene(label.getBoundsInLocal());
+            return new javafx.geometry.Point2D(bounds.getCenterX(), bounds.getCenterY());
+        });
+        FxTestSupport.runOnFx(() -> javafx.event.Event.fireEvent(
+                b.getArea(),
+                new javafx.scene.input.MouseEvent(
+                        javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                        at.getX(),
+                        at.getY(),
+                        at.getX(),
+                        at.getY(),
+                        javafx.scene.input.MouseButton.PRIMARY,
+                        2,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        true,
+                        null)));
     }
 
     /**

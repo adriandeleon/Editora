@@ -111,6 +111,9 @@ final class TemplateCoordinator {
         Tab addBuffer(EditorBuffer buffer, boolean select, boolean resolvePathSettings);
 
         void promptText(String title, String label, String initial, Consumer<String> onAccept);
+
+        /** {@code files} were just written: the language servers that asked are told, before one is opened. */
+        default void filesCreated(List<Path> files) {}
     }
 
     /** How an apply ends, as far as the form that started it is concerned. Called on the FX thread. */
@@ -232,6 +235,7 @@ final class TemplateCoordinator {
                         case INVALID -> host.setError(tr("status.newfile.invalidName"));
                         case EXISTS -> host.setError(tr("status.newfile.exists", plan.fileName()));
                         case CREATED -> {
+                            host.filesCreated(List.of(target));
                             String created = tr("status.newfile.created", plan.fileName())
                                     + (w.executable() ? "" : " " + tr("status.template.noExecBit", plan.fileName()));
                             openAndPlaceCaret(
@@ -897,6 +901,8 @@ final class TemplateCoordinator {
             @Nullable Consumer<TemplateOutput.Outcome> onCreated) {
         String where = host.homeCollapsed(outcome.dir().toString());
         if (!outcome.created().isEmpty()) {
+            host.filesCreated(
+                    outcome.created().stream().map(TemplateOutput.Target::path).toList());
             refreshTree();
         }
         TemplateOutput.Target failedAt = outcome.failedAt();

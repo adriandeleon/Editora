@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inlay hints you can write into the code.** Double-click a hint the language server offers as code (rust-analyzer's
+  `: i32` after a `let`, basedpyright's type annotations) and it becomes text, as one undo step; hovering it says so.
+  A file or folder created in the Project tree (New ▸, New Folder, a template) is told to the servers that ask
+  (`didCreateFiles`).
 - **Vim mode reads `<expr>` mappings and `let`.** `nnoremap <expr> j v:count ? 'j' : 'gj'` and its kind work. The
   expression's value is the keys. Numbers, strings, `?:`, comparisons, `v:count`, options, `g:` variables, `mode()`,
   `getline()`, `expand()` and other common functions are read; Vimscript functions of your own are not.
@@ -31,8 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Inlay hints you can hover and follow, and servers that open pages.** Hovering an inlay hint shows what the
   language server says of it; Ctrl/Cmd-click on one whose type it locates goes to that type. A server may open a
   file at a place or a web page (`window/showDocument`: rust-analyzer's Open Docs, the TypeScript server's Go to
-  Source Definition). A rename, move or delete in the Project tree is told to the servers that keep their project
-  model by it (`didRenameFiles`, `didDeleteFiles`).
+  Source Definition). A rename, move or delete in the Project tree is told to the servers that ask for it
+  (`didRenameFiles`, `didDeleteFiles`).
 - **Edit: Reindent Lines, and Vim mode's `=`.** The line, or every line of the selection, is indented the way typing
   it would have been: as Enter indents after the line above, with closing `}`, `end`, `fi` or `</tag>` lined up with
   its opener, as one undo step. Vim mode's `=`, `==` and `gg=G` run it. Python and plain text are left alone.

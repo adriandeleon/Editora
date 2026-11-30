@@ -1,6 +1,7 @@
 package com.editora.ui;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -167,6 +168,7 @@ final class WindowPanels {
         panel.setOnNewFile(mc.templateActions::newFileOfType); // folder "New ▸ <type>"
         panel.setNewFileTypePicker(mc.templateActions::pickNewFileType); // Project: New File in Selected Folder…
         panel.setOnNewFromTemplate(mc.templateActions::newFromTemplate); // folder "New From Template…"
+        panel.setOnFolderCreated(dir -> mc.lspManager.didCreateFiles(List.of(dir), true));
         panel.setRenameParticipant(mc.lspCoordinator.treeParticipant()); // a class goes with its file (B15)
         mc.lspCoordinator.setOnTreeMoveUndone(panel::forgetLastMove);
         panel.setMavenMenu(mc.mavenProjectCoordinator::mavenMenu);

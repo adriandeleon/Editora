@@ -173,7 +173,10 @@ Code Completion or with `Toggle Inlay Hints`. A hint keeps the space the server
 asks for, so a lambda's type reads `String s ->`. Hovering a hint shows what the
 server says of it (rust-analyzer and the TypeScript server explain a type
 there), and Ctrl-click (Cmd-click on macOS) on a hint whose type the server
-locates goes to that type's definition. By default a parameter-name hint
+locates goes to that type's definition. A hint the server can write into the
+code (rust-analyzer's `: i32` after a `let`, basedpyright's type annotations)
+says so when hovered: double-click it and it becomes text, as one undo step. By
+default a parameter-name hint
 appears only where the argument is a literal; **LSP: Set Inlay Hint Filter**
 (`lsp.setInlayHintMode`) switches between that and hints on all arguments. Type hints are never filtered; in Java
 they show the inferred type of a `var` and of a lambda's parameters. Arguments
