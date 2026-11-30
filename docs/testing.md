@@ -583,6 +583,44 @@ answered with Keep Mine). To look for more, run `mvn -DforkCount=4 verify`, or p
 A new push to a pull request cancels the run in progress for the previous push, and every test job
 uploads `target/surefire-reports` as an artifact (the Linux shards always, the other lanes when they fail).
 
+## Mutation testing
+
+Line coverage says a test ran a line, not that it checked what the line does: a test with no real assertion
+raises coverage all the same. PIT measures the second. It makes small changes to the compiled code (a `<` becomes
+`<=`, a return value or a call is dropped, a condition is forced) and runs the tests against each one. A change
+no test notices "survives", and every survivor is a line whose behaviour nothing pins down.
+
+It runs on the packages where a bug loses or corrupts text, the `mutation` profile in `pom.xml`: `editops`,
+`text`, `diff`, `config.migration`, `io`, `history`, `recovery` and `sync`, with their pure tests only (no `fx`
+group). `.github/workflows/mutation-nightly.yml` runs it every night on master; it is far too slow for a pull
+request (18,597 mutants, about 90 minutes on 2 threads, under an hour on a 4-core runner).
+`scripts/ci/MutationFloors.java` then holds each package's **test strength** (caught mutants over the ones a test
+runs) to its floor in `scripts/ci/mutation-floors.txt`. A night below a floor fails, GitHub mails it, and the
+`pit-report` artifact's HTML names each survivor by file and line.
+
+| Package | Mutants | Strength (29 Nov 2026) | Floor |
+|---|---|---|---|
+| `config.migration` | 572 | 80.5 % | 77 % |
+| `diff` | 1,585 | 77.6 % | 74 % |
+| `history` | 770 | 74.4 % | 71 % |
+| `editops` | 10,276 | 73.8 % | 70 % |
+| `recovery` | 353 | 72.7 % | 69 % |
+| `sync` | 586 | 70.5 % | 67 % |
+| `text` | 3,409 | 70.2 % | 67 % |
+| `io` | 1,046 | 68.3 % | 65 % |
+
+The floors are a ratchet like the coverage floors: raise one when a package's tests get stronger
+(`java scripts/ci/MutationFloors.java measure target/pit-reports/mutations.xml` prints three points below today),
+never lower one without the reason in the pull request. To run it on one package while writing its tests:
+
+```
+./mvnw -Pmutation -Djacoco.skip=true -Dpit.threads=2 test-compile org.pitest:pitest-maven:mutationCoverage \
+    -DtargetClasses='com.editora.diff.*' -DtargetTests='com.editora.diff.*'
+```
+
+and open `target/pit-reports/index.html`. A survivor is worth a test when the behaviour it changes matters; some
+are equivalent (the change cannot be observed) and stay.
+
 ## Packaged-app smoke test
 
 Every test above runs on the class path. [`scripts/ci/SmokeApp.java`](../scripts/ci/SmokeApp.java) runs what

@@ -1,0 +1,12 @@
+# Per-package floors on PIT's test strength: the share of mutants in code a test runs that some test catches
+# (scripts/ci/MutationFloors.java; docs/testing.md, "Mutation testing"). Three points below what was measured,
+# a ratchet like the coverage floors in pom.xml: raise a package's floor when its tests get stronger, never lower
+# one without the reason in the pull request. Measured 29 November 2026 (18,597 mutants, 90 minutes on 2 threads).
+com.editora.config.migration 0.77
+com.editora.diff 0.74
+com.editora.editops 0.70
+com.editora.history 0.71
+com.editora.io 0.65
+com.editora.recovery 0.69
+com.editora.sync 0.67
+com.editora.text 0.67

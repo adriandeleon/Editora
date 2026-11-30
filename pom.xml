@@ -2625,5 +2625,80 @@
                 </plugins>
             </build>
         </profile>
+        <!-- Mutation testing (docs/testing.md, "Mutation testing"): PIT changes the compiled code of the packages where
+             a bug loses or corrupts text (a `<` becomes `<=`, a return value is dropped) and runs their tests against
+             each change. Coverage shows a line ran; a surviving mutant shows no test checks its result. Nightly in
+             mutation-nightly.yml, by hand with
+               ./mvnw -Pmutation -Djacoco.skip=true test-compile org.pitest:pitest-maven:mutationCoverage
+             and scripts/ci/MutationFloors.java applies the per-package floors to target/pit-reports/mutations.xml.
+             Only the pure tests of those packages run (no `fx` group): a mutant is tried in seconds, not minutes. -->
+        <profile>
+            <id>mutation</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <version>1.30.2</version>
+                        <dependencies>
+                            <dependency>
+                                <groupId>org.pitest</groupId>
+                                <artifactId>pitest-junit5-plugin</artifactId>
+                                <version>1.2.3</version>
+                            </dependency>
+                        </dependencies>
+                        <configuration>
+                            <targetClasses>
+                                <param>com.editora.editops.*</param>
+                                <param>com.editora.text.*</param>
+                                <param>com.editora.diff.*</param>
+                                <param>com.editora.config.migration.*</param>
+                                <param>com.editora.io.*</param>
+                                <param>com.editora.history.*</param>
+                                <param>com.editora.recovery.*</param>
+                                <param>com.editora.sync.*</param>
+                            </targetClasses>
+                            <targetTests>
+                                <param>com.editora.editops.*</param>
+                                <param>com.editora.text.*</param>
+                                <param>com.editora.diff.*</param>
+                                <param>com.editora.config.migration.*</param>
+                                <param>com.editora.io.*</param>
+                                <param>com.editora.history.*</param>
+                                <param>com.editora.recovery.*</param>
+                                <param>com.editora.sync.*</param>
+                            </targetTests>
+                            <excludedGroups>
+                                <param>fx</param>
+                            </excludedGroups>
+                            <!-- STRONGER adds the remove-conditional mutants to the defaults. -->
+                            <mutators>
+                                <mutator>STRONGER</mutator>
+                            </mutators>
+                            <threads>${pit.threads}</threads>
+                            <timestampedReports>false</timestampedReports>
+                            <outputFormats>
+                                <param>XML</param>
+                                <param>HTML</param>
+                            </outputFormats>
+                            <!-- As surefire runs them (systemPropertyVariables there): headless, no trash, no keychain. -->
+                            <jvmArgs>
+                                <value>--enable-native-access=ALL-UNNAMED</value>
+                                <value>-Djava.awt.headless=true</value>
+                                <value>-Deditora.trash=off</value>
+                                <value>-Deditora.updateCheck=off</value>
+                                <value>-Deditora.secretStore=none</value>
+                            </jvmArgs>
+                            <!-- The floors are per package, in scripts/ci/mutation-floors.txt, not one number here. -->
+                            <failWhenNoMutations>true</failWhenNoMutations>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+            <properties>
+                <!-- Half the cores of a CI runner; other sessions share a developer's machine (pass -Dpit.threads=2). -->
+                <pit.threads>2</pit.threads>
+            </properties>
+        </profile>
     </profiles>
 </project>
