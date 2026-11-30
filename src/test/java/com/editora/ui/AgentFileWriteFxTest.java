@@ -306,6 +306,85 @@ class AgentFileWriteFxTest {
         }
     }
 
+    /**
+     * MCP review 2026-11-29, finding 29: a write was kept in the turn before it was made, so one that failed or was
+     * refused was still listed (and reverted), and a refused new file was reported as "created, left for you to
+     * delete". Only a write that happened is kept.
+     */
+    @Test
+    void aWriteThatDidNotHappenIsNotKeptInTheTurn(@TempDir Path dir) throws Exception {
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            Path existing = Files.writeString(dir.resolve("kept.txt"), "original\n");
+            Path fresh = dir.resolve("never-made.txt");
+            AtomicFileWrite.FileOperations failingFiles = new DelegatingFileOperations() {
+                @Override
+                public void write(Path target, byte[] bytes) throws IOException {
+                    throw new IOException("simulated failed ACP write");
+                }
+            };
+            OpsStub ops = new OpsStub();
+            ops.changes.beginTurn("Claude Code");
+            AgentCoordinator coordinator = new AgentCoordinator(new CoordinatorHostStub(), ops, failingFiles);
+            async.onClose(coordinator::shutdown);
+
+            assertThrows(IOException.class, () -> coordinator.writeTextFile(existing.toString(), "agent text\n"));
+            assertThrows(IOException.class, () -> coordinator.writeTextFile(fresh.toString(), "agent text\n"));
+            async.awaitFx();
+
+            assertFalse(Files.exists(fresh));
+            assertNull(ops.changes.endTurn(), "nothing changed, so the turn changed no file");
+        }
+    }
+
+    /** As above, and a write that did happen is kept, as the file was before it. */
+    @Test
+    void aWriteThatHappenedIsKeptInTheTurn(@TempDir Path dir) throws Exception {
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            Path existing = Files.writeString(dir.resolve("kept.txt"), "original\n");
+            Path fresh = dir.resolve("made.txt");
+            OpsStub ops = new OpsStub();
+            ops.changes.beginTurn("Claude Code");
+            AgentCoordinator coordinator = new AgentCoordinator(new CoordinatorHostStub(), ops);
+            async.onClose(coordinator::shutdown);
+
+            coordinator.writeTextFile(existing.toString(), "agent text\n");
+            coordinator.writeTextFile(fresh.toString(), "agent text\n");
+            async.awaitFx();
+
+            AgentChangeSets.Turn turn = ops.changes.endTurn();
+            assertEquals(2, turn.fileCount());
+            assertEquals("original\n", turn.before().get(existing));
+            assertTrue(turn.before().containsKey(fresh));
+            assertNull(turn.before().get(fresh), "created by the turn");
+        }
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 30: when the agent process ended, what it had read was kept, so the next process
+     * could replace a buffer with unsaved text it never read. That is forgotten with the process.
+     */
+    @Test
+    void anAgentProcessThatEndedLeavesTheNextOneNothingRead(@TempDir Path dir) throws Exception {
+        try (AsyncTestScope async = new AsyncTestScope()) {
+            Path file = Files.writeString(dir.resolve("dirty.txt"), "saved copy\n");
+            EditorBuffer buffer = openBuffer(file, "saved copy\n", "unsaved user edit\n");
+            OpsStub ops = new OpsStub();
+            ops.openBuffer = buffer;
+            AgentCoordinator coordinator = new AgentCoordinator(new CoordinatorHostStub(), ops);
+            async.onClose(coordinator::shutdown);
+            async.onClose(() -> FxTestSupport.runOnFx(buffer::dispose));
+
+            assertEquals("unsaved user edit\n", coordinator.readTextFile(file.toString(), null, null));
+            coordinator.onExit(1); // the agent crashed; a new one is started for the next prompt
+            async.awaitFx();
+
+            IOException refused = assertThrows(
+                    IOException.class, () -> coordinator.writeTextFile(file.toString(), "from a new process\n"));
+            assertTrue(refused.getMessage().contains("unsaved changes"), refused.getMessage());
+            assertEquals("unsaved user edit\n", FxTestSupport.callOnFx(buffer::getContent));
+        }
+    }
+
     /** The host is only ever handed absolute paths; a relative one must never mean "under the JVM's cwd". */
     @Test
     void aRelativePathIsNeverResolvedAgainstTheWorkingDirectory() throws Exception {
@@ -335,6 +414,12 @@ class AgentFileWriteFxTest {
         private EditorBuffer otherWindowBuffer;
         private final List<String> history = new CopyOnWriteArrayList<>();
         private boolean historyDurable = true;
+        private final AgentChangeSets changes = new AgentChangeSets(System::currentTimeMillis);
+
+        @Override
+        public AgentChangeSets agentChanges() {
+            return changes;
+        }
 
         @Override
         public EditorBuffer bufferInAnotherWindow(Path file) {

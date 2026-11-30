@@ -115,9 +115,14 @@ command field replaces its default command.
   `.claude/settings.json`). Nothing starts if you decline.
 - It works in the project open in its own window: that folder is where it
   runs, and its file reads and writes are confined to it. Without a project,
-  the folder is that of the active file, or else your home folder. It can never
+  the folder is that of the active file. With neither, the agent gets a new,
+  empty folder of its own, which only you can open and which is deleted when
+  the session ends; it never starts in your home folder. It can never
   touch Editora's own configuration, or version-control metadata such as
   `.git/`.
+- When the window's project changes (for example, Projects are turned off),
+  the session ends and the panel says so. The next prompt starts a new session
+  in the new folder, asking first if that folder is not trusted.
 - In a [large file that has no undo](/docs/undo-history#files-without-undo), an
   agent edit is preceded by a Local History copy, or refused when none can be
   taken.
@@ -161,16 +166,21 @@ bar say how many.
 - **Revert Turn**, above that review (or **Agent: Revert Turn**), puts every
   file the turn changed back as it was before the turn, after asking. Each file
   gets one undoable edit, and nothing is saved. A file the turn created is
-  left for you to delete. Reverting an older turn takes back what later turns
-  changed in the same files too; the question names those turns.
+  left for you to delete. The status bar counts the files put back, not one
+  that is read-only, already as it was, or deleted. Reverting an older turn
+  takes back what later turns changed in the same files too; the question
+  names those turns.
 - **Agent: Review Changes Since Last Review** shows only what agents changed
   after you last opened one of these reviews. Each file is shown as you saw it
   then, against the file now. A file you never reviewed is shown from before
   the agent's first write, and a file with nothing new since is left out. Every
   review of agent changes you open counts as having seen its files.
 
-The last 20 turns are kept while the window is open. With more than one kept,
-both commands first ask which turn, the newest at the top.
+The last 20 turns are kept while the window is open, holding together at most
+about 64 MB of file text; past that the oldest turns go first, and a turn that
+is gone can no longer be reviewed or reverted. A write the agent was refused,
+or that failed, is not part of its turn. With more than one turn kept, both
+commands first ask which turn, the newest at the top.
 
 Before a turn first changes a file that is open, [File History](/docs/workspace#local-file-history)
 keeps the file as it was, labelled with the turn (for example *Before Turn 3 ·
