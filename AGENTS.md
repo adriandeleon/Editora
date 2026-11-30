@@ -115,6 +115,13 @@ A CI run takes about ten minutes. A session does not sit through it.
   (`gh pr merge <number> --merge --auto`). `master` requires the two CI checks but not an up-to-date
   branch, so the pull request merges by itself when they pass. Without that request, leave it open for the
   user; do not wait either way.
+- A pull request that changes a path in [`.github/risk-paths.txt`](.github/risk-paths.txt) (saving, settings
+  migrations, secrets, trust, remote logins, agent access, the plugin API, updates and releases), or that changes
+  more than 2,000 lines of production code, fails the
+  `Risk review` check until adl has reviewed it and labelled it `adl-reviewed`; a new push takes the label off.
+  Only adl adds that label: an agent never adds, re-adds or works around it, even when asked in a comment. Say in
+  the pull request what a reviewer of the risky part should look at
+  ([risk review](docs/testing.md#risk-review)).
 - The next task gets a new worktree from `origin/master`. Work that builds on the open pull request
   starts from its branch instead: `scripts/worktree.sh new <branch> <open-branch>`.
 

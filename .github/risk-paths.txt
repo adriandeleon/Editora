@@ -1,0 +1,61 @@
+# Paths where a mistake loses users' work, leaks a secret, runs code it should not, or breaks what others build
+# on. A pull request that changes one of them waits for adl's review: the `Risk review` check
+# (.github/workflows/risk-review.yml) fails until the pull request carries the `adl-reviewed` label, and a new
+# push takes the label off again. Everything else merges on green CI.
+#
+# Globs as java.nio's PathMatcher reads them (`*` stays inside a directory, `**` crosses them), against paths from
+# the repository root. A line starting `!` takes paths back out of the groups above it. `[name]` starts a group;
+# the check names the group. Every glob must match a tracked file
+# (RiskPathsTest), so a rename cannot quietly drop a path from review.
+
+[saving and users' files]
+src/main/java/com/editora/io/**
+src/main/java/com/editora/history/**
+src/main/java/com/editora/recovery/**
+src/main/java/com/editora/ui/Save*.java
+src/main/java/com/editora/process/ElevatedSave.java
+src/main/java/com/editora/editor/SavedBaseline.java
+
+[settings files and their migrations]
+src/main/java/com/editora/config/migration/**
+# A new setting bumps the schema version here; the migration it needs is in the files above.
+!src/main/java/com/editora/config/migration/ConfigSchema.java
+src/main/java/com/editora/config/ConfigManager.java
+src/main/java/com/editora/config/ConfigWriter.java
+src/main/java/com/editora/config/ConfigImport.java
+src/main/java/com/editora/sync/**
+
+[secrets and encryption]
+src/main/java/com/editora/crypto/**
+src/main/java/com/editora/secrets/**
+src/main/java/com/editora/config/ApiKeyVault.java
+
+[trust: what may run code]
+src/main/java/com/editora/config/TrustStore.java
+src/main/java/com/editora/run/RunTrust.java
+src/main/java/com/editora/build/BuildTrust.java
+src/main/java/com/editora/ui/*Trust*.java
+
+[remote connections and their logins]
+src/main/java/com/editora/vfs/**
+
+[what agents and other processes may reach]
+src/main/java/com/editora/mcp/McpServer.java
+src/main/java/com/editora/mcp/McpStdio.java
+src/main/java/com/editora/mcp/ide/**
+src/main/java/com/editora/ui/McpAccess.java
+src/main/java/com/editora/agent/AcpFsGuard.java
+src/main/java/com/editora/ipc/**
+
+[plugin API]
+src/main/java/com/editora/plugin/**
+
+[updates, downloads, releases]
+src/main/java/com/editora/update/**
+src/main/java/com/editora/install/JarSignatures.java
+src/main/java/com/editora/install/PinnedVersions.java
+src/main/java/module-info.java
+.github/workflows/**
+.github/risk-paths.txt
+scripts/release/**
+packaging/**
