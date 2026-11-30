@@ -16,7 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when its last file has been closed for three minutes. Servers whose start depends on their root (Java, XML, Maven,
   HTML, Bash, TypeScript, Astro), servers that do not take folders, and remote projects still get one server per
   root. `-Deditora.lsp.multiRoot=false` turns it off.
-
 - **Go to Symbol in Workspace fills in as the server answers.** A server that sends its matches as it finds them
   (Pyright) shows them while the search runs, and each new query cancels the one before it. A server may now send a
   symbol without its exact place and say where it is only when you pick it (`workspaceSymbol/resolve`), the quicker
