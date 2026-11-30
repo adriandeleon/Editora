@@ -347,6 +347,10 @@ final class DebugCoordinator {
 
     final LspManager lspManager;
     final LspCoordinator lsp;
+
+    /** The inline values of the file's language server where it computes them (LSP {@code inlineValue}). */
+    private final ServerInlineValues serverInline;
+
     final Ops ops;
     /** The console font to apply when the panel is built (set by every settings apply, panel or not). */
     private @Nullable String consoleFontFamily;
@@ -671,6 +675,30 @@ final class DebugCoordinator {
         this.lspManager = lspManager;
         this.lsp = lsp;
         this.ops = ops;
+        this.serverInline = new ServerInlineValues(
+                new ServerInlineValues.Host() {
+                    @Override
+                    public DapManager dap() {
+                        return DebugCoordinator.this.dap();
+                    }
+
+                    @Override
+                    public int stopSerial() {
+                        return s().stopSerial;
+                    }
+
+                    @Override
+                    public int selectedFrameId() {
+                        return s().debugFrameId;
+                    }
+
+                    @Override
+                    public boolean shown() {
+                        return DebugCoordinator.this.shown();
+                    }
+                },
+                lspManager);
+        lsp.setOnInlineValuesRefresh(serverInline::refresh);
         persistDebounce.setOnFinished(e -> flushPendingPersist());
         triggersDebounce.setOnFinished(e -> {
             List<EditorBuffer> pending = List.copyOf(pendingTriggers);
@@ -3334,7 +3362,13 @@ final class DebugCoordinator {
             }
             debugValuesBuffer = b;
             // Region-relative in a narrowed buffer, like the execution line.
-            b.setInlineValues(values, frame.line() - b.getBreakpointManager().regionFirstLine());
+            int frameLine = frame.line() - b.getBreakpointManager().regionFirstLine();
+            if (serverInline.offered(b)) {
+                serverInline.show(frame, scopes, b, values, frameLine); // the server's, else these
+            } else {
+                serverInline.clear();
+                b.setInlineValues(values, frameLine);
+            }
             b.setDebugHoverActive(true);
         });
     }
@@ -3348,6 +3382,7 @@ final class DebugCoordinator {
     private void showHistoryFrame(DebugHistory.Stop stop, int index) {
         DapModels.StackFrameInfo frame = stop.frames.get(index);
         clearExecHighlight();
+        serverInline.clear();
         if (debugValuesBuffer != null) {
             debugValuesBuffer.setInlineValues(null, -1);
             debugValuesBuffer.setDebugHoverActive(false);
@@ -3713,6 +3748,7 @@ final class DebugCoordinator {
             return; // another session's: the editor shows the focused one's
         }
         pinnedValues.clear();
+        serverInline.clear();
         if (debugValuesBuffer != null) {
             debugValuesBuffer.setInlineValues(null, -1);
             debugValuesBuffer.setDebugHoverActive(false);

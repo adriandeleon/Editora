@@ -105,6 +105,8 @@ class ClientCapabilitiesTest {
     void theOptInFeatureCapabilitiesAreAllDeclared() {
         var td = CAPS.getTextDocument();
         assertNotNull(td.getInlayHint(), "inlay hints (#681)");
+        assertNotNull(td.getInlineValue(), "the debugger's inline values from the server");
+        assertTrue(Boolean.TRUE.equals(td.getInlineValue().getDynamicRegistration()));
         assertNotNull(td.getColorProvider(), "colour swatches (HTML review D9)");
         assertNotNull(td.getDocumentLink(), "document links: XML, and HTML href/src (HTML review B6)");
         assertNotNull(td.getDocumentHighlight(), "occurrences (#675)");
@@ -162,6 +164,10 @@ class ClientCapabilitiesTest {
                 "without this Pyright never asks for autoImportCompletions and keeps its off default");
         assertNotNull(ws.getDidChangeWatchedFiles(), "external changes leave the project model stale (#677)");
         assertNotNull(ws.getSymbol(), "workspace/symbol backs Go to Symbol");
+        assertEquals(
+                List.of("location.range"),
+                ws.getSymbol().getResolveSupport().getProperties(),
+                "a server may send a symbol's range later, through workspaceSymbol/resolve, when it is picked");
         assertNotNull(ws.getDidChangeConfiguration(), "we push settings after initialize");
     }
 
@@ -230,6 +236,7 @@ class ClientCapabilitiesTest {
         assertTrue(Boolean.TRUE.equals(ws.getDiagnostics().getRefreshSupport()));
         assertTrue(Boolean.TRUE.equals(ws.getFoldingRange().getRefreshSupport()));
         assertTrue(Boolean.TRUE.equals(ws.getCodeLens().getRefreshSupport()));
+        assertTrue(Boolean.TRUE.equals(ws.getInlineValue().getRefreshSupport()), "the debugger asks again");
     }
 
     // --- Python review B3: unused / deprecated tags --------------------------------------------------

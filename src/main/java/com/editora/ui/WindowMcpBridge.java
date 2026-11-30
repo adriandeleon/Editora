@@ -912,7 +912,16 @@ final class WindowMcpBridge implements McpBridge {
         }
         Path lsp = Objects.requireNonNull(r.lspPath());
         mcpOnFx(() -> {
-            host.lspManager().workspaceSymbols(lsp, query, f::complete);
+            // A symbol sent without its line (workspaceSymbol/resolve on offer) is resolved, the first
+            // MCP_RESOLVE_LIMIT of them: the rest are reported without a line rather than costing a request each.
+            host.lspManager().workspaceSymbols(lsp, query, ms -> {
+                int head = Math.min(ms.size(), MCP_RESOLVE_LIMIT);
+                host.lspManager().resolveWorkspaceSymbols(ms.subList(0, head), resolved -> {
+                    List<LspManager.WorkspaceSymbolMatch> all = new ArrayList<>(resolved);
+                    all.addAll(ms.subList(head, ms.size()));
+                    f.complete(all);
+                });
+            });
             return null;
         });
         List<WorkspaceSymbol> out = new ArrayList<>();
@@ -922,10 +931,13 @@ final class WindowMcpBridge implements McpBridge {
                     s.container(),
                     s.kind(),
                     s.file() == null ? "" : s.file().toString(),
-                    s.line() + 1));
+                    s.needsResolve() ? 0 : s.line() + 1)); // 0: the line is not known
         }
         return out;
     }
+
+    /** At most this many workspace symbols a server sent without their lines are resolved for one MCP answer. */
+    static final int MCP_RESOLVE_LIMIT = 100;
 
     /** FX thread: {@code path}'s Local History revisions, or why they cannot be read. */
     private List<HistoryRevision> revisions(String path) {

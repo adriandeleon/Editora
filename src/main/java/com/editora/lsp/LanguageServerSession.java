@@ -163,6 +163,11 @@ import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.InlayHintCapabilities;
 import org.eclipse.lsp4j.InlayHintParams;
 import org.eclipse.lsp4j.InlayHintWorkspaceCapabilities;
+import org.eclipse.lsp4j.InlineValue;
+import org.eclipse.lsp4j.InlineValueCapabilities;
+import org.eclipse.lsp4j.InlineValueContext;
+import org.eclipse.lsp4j.InlineValueParams;
+import org.eclipse.lsp4j.InlineValueWorkspaceCapabilities;
 import org.eclipse.lsp4j.InsertTextMode;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
@@ -175,6 +180,7 @@ import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
 import org.eclipse.lsp4j.PrepareRenameParams;
 import org.eclipse.lsp4j.PrepareRenameResult;
+import org.eclipse.lsp4j.PreviousResultId;
 import org.eclipse.lsp4j.ProgressParams;
 import org.eclipse.lsp4j.PublishDiagnosticsCapabilities;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
@@ -239,6 +245,9 @@ import org.eclipse.lsp4j.WorkDoneProgressCreateParams;
 import org.eclipse.lsp4j.WorkDoneProgressEnd;
 import org.eclipse.lsp4j.WorkDoneProgressReport;
 import org.eclipse.lsp4j.WorkspaceClientCapabilities;
+import org.eclipse.lsp4j.WorkspaceDiagnosticParams;
+import org.eclipse.lsp4j.WorkspaceDiagnosticReport;
+import org.eclipse.lsp4j.WorkspaceDiagnosticReportPartialResult;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.WorkspaceEditCapabilities;
 import org.eclipse.lsp4j.WorkspaceFolder;
@@ -632,6 +641,15 @@ final class LanguageServerSession implements LanguageClient {
 
     /** The {@code $/progress} tokens begun and not yet ended. */
     private final Set<String> openProgress = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Partial-result tokens of requests still on the wire, and who takes each batch: a {@code $/progress} under one
+     * of them is a part of that request's answer, not work-done progress (see {@link #workspaceDiagnostic}).
+     */
+    private final Map<String, Consumer<Object>> partialResults = new ConcurrentHashMap<>();
+
+    /** Source of partial-result tokens: unique per session, so a late batch of a cancelled request never matches. */
+    private final AtomicLong partialTokens = new AtomicLong();
 
     /** Test seam: the handshake is done, so a request's timeout counts toward "not responding". */
     void initializedForTest() {
@@ -1216,6 +1234,7 @@ final class LanguageServerSession implements LanguageClient {
         td.setDocumentHighlight(new DocumentHighlightCapabilities()); // occurrences (#675)
         td.setInlayHint(new InlayHintCapabilities()); // parameter/type hints (#681)
         td.setCodeLens(new CodeLensCapabilities()); // reference/implementation counts
+        td.setInlineValue(new InlineValueCapabilities(true)); // debugger inline values (ServerInlineValues)
         td.setCallHierarchy(new CallHierarchyCapabilities()); // who-calls-this (#682)
         td.setTypeHierarchy(new TypeHierarchyCapabilities()); // super/subtypes (#682)
         // Rename (#676): prepareSupport lets the server validate the position + hand us the placeholder.
@@ -1314,7 +1333,12 @@ final class LanguageServerSession implements LanguageClient {
         WorkspaceClientCapabilities ws = new WorkspaceClientCapabilities();
         ws.setConfiguration(true);
         ws.setDidChangeConfiguration(new DidChangeConfigurationCapabilities());
-        ws.setSymbol(new SymbolCapabilities()); // we answer workspace/symbol (Go to Symbol)
+        // We ask workspace/symbol (Go to Symbol). A server may send a symbol without its range and fill it in
+        // through workspaceSymbol/resolve when the user picks it: the cheap way to answer in a big repo.
+        var symbol = new SymbolCapabilities();
+        symbol.setResolveSupport(
+                new org.eclipse.lsp4j.WorkspaceSymbolResolveSupportCapabilities(List.of("location.range")));
+        ws.setSymbol(symbol);
         // We push watched-file events (#677) — without them a git checkout / CLI build leaves the server's
         // project model stale until restart. Static push only (no dynamic watcher registration).
         ws.setDidChangeWatchedFiles(new DidChangeWatchedFilesCapabilities(false));
@@ -1354,6 +1378,7 @@ final class LanguageServerSession implements LanguageClient {
         ws.setDiagnostics(new DiagnosticWorkspaceCapabilities(true));
         ws.setFoldingRange(new FoldingRangeWorkspaceCapabilities(true));
         ws.setCodeLens(new CodeLensWorkspaceCapabilities(true)); // jdtls asks too (B2)
+        ws.setInlineValue(new InlineValueWorkspaceCapabilities(true)); // refreshInlineValues below
         cc.setWorkspace(ws);
         return cc;
     }
@@ -2618,13 +2643,22 @@ final class LanguageServerSession implements LanguageClient {
      */
     @Override
     public void notifyProgress(ProgressParams params) {
-        if (params == null || params.getValue() == null || !params.getValue().isLeft()) {
+        if (params == null || params.getValue() == null) {
             return;
         }
-        var n = params.getValue().getLeft();
         String token = params.getToken() == null
                 ? ""
                 : String.valueOf(params.getToken().get());
+        Consumer<Object> partial = partialResults.get(token);
+        if (partial != null) {
+            var value = params.getValue();
+            partial.accept(value.isRight() ? value.getRight() : value.getLeft());
+            return;
+        }
+        if (!params.getValue().isLeft()) {
+            return;
+        }
+        var n = params.getValue().getLeft();
         if (n instanceof WorkDoneProgressBegin begin) {
             if (openProgress.add(token)) {
                 onStatus.accept("Progress", progressText(begin.getTitle(), begin.getMessage(), begin.getPercentage()));
@@ -2804,6 +2838,25 @@ final class LanguageServerSession implements LanguageClient {
                 request,
                 request.<List<InlayHint>>thenApply(l -> l == null ? List.of() : List.copyOf(l))
                         .exceptionally(t -> List.of()));
+    }
+
+    /**
+     * The inline values ({@code textDocument/inlineValue}) the server computes over {@code range} for debug frame
+     * {@code frameId}, stopped at {@code stopped}: what to show beside the code while the debugger is paused. Null
+     * when the server answered null or the request failed, so the caller keeps its own guess.
+     */
+    CompletableFuture<@Nullable List<InlineValue>> inlineValue(String uri, Range range, int frameId, Range stopped) {
+        if (!ready()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        var params = new InlineValueParams(doc(uri), range, new InlineValueContext(frameId, stopped));
+        var request = bounded(server().getTextDocumentService().inlineValue(params));
+        return cancelling(
+                request,
+                request.<@Nullable List<InlineValue>>thenApply(l -> l == null
+                                ? null
+                                : l.stream().filter(Objects::nonNull).toList())
+                        .exceptionally(t -> null));
     }
 
     /** The most lenses resolved for one window; each resolve is a search on the server. */
@@ -3284,11 +3337,93 @@ final class LanguageServerSession implements LanguageClient {
     /** Project-wide symbol search ({@code workspace/symbol}) for {@code query}; empty when not ready/on error. */
     CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>> workspaceSymbol(
             String query) {
+        return workspaceSymbol(query, null).exceptionally(t -> Either.forLeft(List.of()));
+    }
+
+    /**
+     * {@code workspace/symbol} for {@code query} that, given {@code partial}, asks the server to stream its answer:
+     * the request carries a {@code partialResultToken}, and each {@code $/progress} batch under it reaches
+     * {@code partial} on the reader thread, before the reply (Pyright sends every match that way and replies
+     * empty). The returned future is the request itself: cancelling it sends {@code $/cancelRequest}, and it
+     * fails on an error. Completed empty when not ready.
+     */
+    CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>> workspaceSymbol(
+            String query, @Nullable Consumer<List<WorkspaceSymbol>> partial) {
         if (!ready()) {
             return CompletableFuture.completedFuture(Either.forLeft(List.of()));
         }
-        return bounded(server().getWorkspaceService().symbol(new WorkspaceSymbolParams(query)))
-                .exceptionally(t -> Either.forLeft(List.of()));
+        var params = new WorkspaceSymbolParams(query);
+        String token = null;
+        if (partial != null) {
+            token = PARTIAL_TOKEN_PREFIX + PARTIAL_TOKENS.incrementAndGet();
+            params.setPartialResultToken(Either.forLeft(token));
+            partialResults.put(token, value -> {
+                List<WorkspaceSymbol> batch = partialSymbols(value);
+                if (!batch.isEmpty()) {
+                    partial.accept(batch);
+                }
+            });
+        }
+        var request = bounded(server().getWorkspaceService().symbol(params));
+        if (token != null) {
+            String sent = token;
+            request.whenComplete((result, error) -> partialResults.remove(sent)); // a late batch is dropped
+        }
+        return request;
+    }
+
+    /** Partial-result tokens Editora made: none is a work-done progress token, so none drives the loading bar. */
+    static final String PARTIAL_TOKEN_PREFIX = "editora/partial/";
+
+    private static final AtomicLong PARTIAL_TOKENS = new AtomicLong();
+
+    /** Streamed requests still waiting on their reply — package-private for tests. */
+    int partialResultSinks() {
+        return partialResults.size();
+    }
+
+    /**
+     * Pure: a {@code workspace/symbol} partial result — an array of {@code SymbolInformation} or
+     * {@code WorkspaceSymbol}, which LSP4J hands over undecoded — as {@code WorkspaceSymbol}s (a
+     * {@code SymbolInformation} reads as one whose location has a range). An element that is neither is skipped.
+     */
+    static List<WorkspaceSymbol> partialSymbols(@Nullable Object value) {
+        JsonElement json = value instanceof JsonElement e ? e : value == null ? null : LSP_GSON.toJsonTree(value);
+        if (json == null || !json.isJsonArray()) {
+            return List.of();
+        }
+        List<WorkspaceSymbol> out = new ArrayList<>(json.getAsJsonArray().size());
+        for (JsonElement e : json.getAsJsonArray()) {
+            try {
+                WorkspaceSymbol s = e.isJsonObject() ? LSP_GSON.fromJson(e, WorkspaceSymbol.class) : null;
+                if (s != null && s.getName() != null && s.getLocation() != null) {
+                    out.add(s);
+                }
+            } catch (RuntimeException malformed) { // JsonParseException, or an Either neither side reads
+                // not a symbol: skipped, the rest of the batch still counts
+            }
+        }
+        return out;
+    }
+
+    /** Whether the server resolves a range-less {@code WorkspaceSymbol} ({@code workspaceSymbol/resolve}). */
+    static boolean workspaceSymbolResolveProvider(org.eclipse.lsp4j.@Nullable ServerCapabilities caps) {
+        var provider = caps == null ? null : caps.getWorkspaceSymbolProvider();
+        return provider != null
+                && provider.isRight()
+                && provider.getRight() != null
+                && Boolean.TRUE.equals(provider.getRight().getResolveProvider());
+    }
+
+    /**
+     * {@code workspaceSymbol/resolve}: fills in the range of a symbol the server sent with a URI-only location.
+     * The symbol unchanged when not ready; the request's failure otherwise.
+     */
+    CompletableFuture<WorkspaceSymbol> resolveWorkspaceSymbol(WorkspaceSymbol symbol) {
+        if (!ready()) {
+            return CompletableFuture.completedFuture(symbol);
+        }
+        return bounded(server().getWorkspaceService().resolveWorkspaceSymbol(symbol));
     }
 
     /** Document symbols ({@code textDocument/documentSymbol}) for {@code uri} — empty when not ready/on error. */
@@ -3307,6 +3442,49 @@ final class LanguageServerSession implements LanguageClient {
             return CompletableFuture.completedFuture(null);
         }
         return bounded(server().getTextDocumentService().diagnostic(new DocumentDiagnosticParams(doc(uri))));
+    }
+
+    /**
+     * Pull diagnostics for the whole workspace ({@code workspace/diagnostic}), each batch the server streams under a
+     * partial-result token handed to {@code partial} (on the reader thread) as it comes. Null when the session isn't
+     * ready.
+     *
+     * <p>Not bounded by the request timeout: a server may hold the request open until something changes (a long poll;
+     * Pyright keeps it open for good and streams every change as a batch). It ends when the caller cancels it (which
+     * sends {@code $/cancelRequest}), when the server answers, or when the session goes ({@link #track}).
+     */
+    @Nullable
+    CompletableFuture<WorkspaceDiagnosticReport> workspaceDiagnostic(
+            List<PreviousResultId> previousResultIds,
+            @Nullable String identifier,
+            Consumer<WorkspaceDiagnosticReportPartialResult> partial) {
+        if (!ready()) {
+            return null;
+        }
+        String token = "editora/workspaceDiagnostic/" + partialTokens.incrementAndGet();
+        var params = new WorkspaceDiagnosticParams(previousResultIds);
+        params.setIdentifier(identifier);
+        params.setPartialResultToken(token);
+        partialResults.put(token, value -> {
+            WorkspaceDiagnosticReportPartialResult batch = WorkspaceDiagnosticReports.partial(value);
+            if (batch != null) {
+                partial.accept(batch);
+            }
+        });
+        CompletableFuture<WorkspaceDiagnosticReport> request;
+        try {
+            request = server().getWorkspaceService().diagnostic(params);
+        } catch (RuntimeException e) {
+            partialResults.remove(token);
+            return CompletableFuture.failedFuture(e);
+        }
+        request.whenComplete((report, error) -> partialResults.remove(token));
+        return track(request);
+    }
+
+    /** Partial-result tokens still listened for — package-private so a test can show an ended request drops its own. */
+    int partialResultTokens() {
+        return partialResults.size();
     }
 
     /** Semantic tokens over {@code range} ({@code textDocument/semanticTokens/range}); null when not ready. */
@@ -3499,6 +3677,13 @@ final class LanguageServerSession implements LanguageClient {
         return CompletableFuture.completedFuture(null);
     }
 
+    /** {@code workspace/inlineValue/refresh}: the debugger's inline values are asked again. */
+    @Override
+    public CompletableFuture<Void> refreshInlineValues() {
+        refresh("inlineValues");
+        return CompletableFuture.completedFuture(null);
+    }
+
     @Override
     public CompletableFuture<Void> refreshFoldingRanges() {
         refresh("foldingRanges");
@@ -3625,6 +3810,7 @@ final class LanguageServerSession implements LanguageClient {
             "textDocument/prepareCallHierarchy",
             "textDocument/prepareTypeHierarchy",
             "textDocument/inlayHint",
+            "textDocument/inlineValue",
             "textDocument/semanticTokens",
             "textDocument/diagnostic",
             "workspace/symbol",
@@ -3656,6 +3842,7 @@ final class LanguageServerSession implements LanguageClient {
             case "textDocument/prepareCallHierarchy" -> enabled(c.getCallHierarchyProvider());
             case "textDocument/prepareTypeHierarchy" -> enabled(c.getTypeHierarchyProvider());
             case "textDocument/inlayHint" -> enabled(c.getInlayHintProvider());
+            case "textDocument/inlineValue" -> enabled(c.getInlineValueProvider());
             case "textDocument/semanticTokens" -> c.getSemanticTokensProvider() != null;
             case "textDocument/diagnostic" -> c.getDiagnosticProvider() != null;
             case "workspace/symbol" -> enabled(c.getWorkspaceSymbolProvider());
@@ -3731,6 +3918,7 @@ final class LanguageServerSession implements LanguageClient {
             case "textDocument/prepareCallHierarchy" -> c.setCallHierarchyProvider(enabled);
             case "textDocument/prepareTypeHierarchy" -> c.setTypeHierarchyProvider(enabled);
             case "textDocument/inlayHint" -> c.setInlayHintProvider(enabled);
+            case "textDocument/inlineValue" -> c.setInlineValueProvider(enabled);
             case "textDocument/semanticTokens" ->
                 c.setSemanticTokensProvider(
                         enabled ? dynamicOptions(options, SemanticTokensWithRegistrationOptions.class) : null);

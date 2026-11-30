@@ -253,6 +253,52 @@ final class LspDiagnostics {
         });
     }
 
+    /** What became of one file's report from a {@code workspace/diagnostic} answer. */
+    enum WorkspaceOutcome {
+        /** Passed on to be shown (or to clear what was shown). */
+        DELIVERED,
+        /** A closed file that has no problems and showed none: nothing to do, and nothing out of date. */
+        CLEAN,
+        /** Not shown: an open document the report is older than, or a closed file Problems does not list. */
+        DROPPED
+    }
+
+    /**
+     * One file of a {@code workspace/diagnostic} report ({@link WorkspaceDiagnostics}), on the reader thread. For a file
+     * that is not open it goes the way of a publish for a closed file: Problems lists it in its project scope. An open
+     * document keeps its own pull or push as the authority: a workspace report counts for it only when it names the very
+     * version the editor holds, so one computed before the last edit never replaces a fresher document report.
+     *
+     * @param shown whether diagnostics were delivered for this file from an earlier workspace report
+     */
+    WorkspaceOutcome onWorkspaceReport(
+            LanguageServerSession source,
+            String reportedUri,
+            @Nullable Integer version,
+            List<Diagnostic> items,
+            boolean shown) {
+        if (source == null || source.isDisposed() || reportedUri == null) {
+            return WorkspaceOutcome.DROPPED;
+        }
+        String reported = source.uris().toKey(reportedUri);
+        Path file = DocumentUris.toPath(reported);
+        if (file == null) {
+            return WorkspaceOutcome.DROPPED;
+        }
+        String open = managedDocumentUri(source, file, reported);
+        if (open != null) {
+            if (version == null || !version.equals(source.documentVersion(open))) {
+                return WorkspaceOutcome.DROPPED;
+            }
+        } else if (openDocumentDiagnosticsOnly && !LspManager.projectLevel(file)) {
+            return WorkspaceOutcome.DROPPED;
+        } else if (items.isEmpty() && !shown) {
+            return WorkspaceOutcome.CLEAN; // most of a project: no FX-thread work for a file that has nothing to clear
+        }
+        onPublishDiagnostics(source, new PublishDiagnosticsParams(reportedUri, items, open == null ? null : version));
+        return WorkspaceOutcome.DELIVERED;
+    }
+
     /** The name a diagnostic without a {@code source} is attributed to: the server's display name, else its id. */
     private static String serverDisplayName(String serverId) {
         String name = LspServerRegistry.displayNameFor(serverId);

@@ -103,7 +103,9 @@ references".
 
 **Go to Symbol in Workspace** opens a live search over every symbol in the
 project, methods included, with JDK and library types after the project's own,
-labelled with their module or jar. With a Java server running,
+labelled with their module or jar. Where the server sends its matches as it finds
+them (Pyright does), the list fills in while the search is still running, and the
+row you moved to stays selected. With a Java server running,
 [Search Everywhere](/docs/navigation#search-everywhere) lists those library
 classes too, in the same order. Where no server is running, Editora's own
 [project symbol index](/docs/code-navigation#go-to-symbol-in-project) answers the
@@ -320,6 +322,13 @@ For Python, **Whole project** has Pyright check every Python file of the
 project, opened or not, which can take a while on a large one; **Open files**
 has it check only the open ones. **Build Project** on a Python file switches
 Problems to Whole project and says so in the status bar.
+
+A language server that reports its whole project on request (LSP's workspace
+diagnostics, offered by servers such as basedpyright, vtsls and Roslyn) fills
+**Whole project** the same way: the files are listed as the server checks them,
+a save asks again for what it changed, and **Build Project** on one of its files
+asks it afresh. An open file keeps the problems the server gives for its current
+text. At most 5,000 files with problems are listed per server.
 
 Problems of the project rather than of a file, such as a JDK version the build
 expects and the machine does not have, are reported after a Maven or Gradle
