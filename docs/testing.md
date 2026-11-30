@@ -47,6 +47,37 @@ A new test of this kind gets the tag. It qualifies when it is pure (no toolkit),
 resources or build files rather than exercising behaviour, and takes a second or two at most. The whole suite
 still runs them in CI; the tag only makes them cheap to run first.
 
+## Fails before the fix
+
+Every bug fix ships a test that fails before the fix and passes after it ([AGENTS.md](../AGENTS.md)). The
+`fail-before` job in `ci.yml` checks the first half on every pull request that is a fix (its title starts `fix:` or
+`fix(scope):`, or its branch `fix/`): `scripts/ci/fail-before.sh` puts the test classes the change adds or edits
+on the base commit's `src/main` in a scratch worktree, without what the change added there, and runs them.
+
+| Result | Meaning | Job |
+|---|---|---|
+| A test fails | The change fixes something a test can see. | passes |
+| Every test passes | None of the change's tests shows the bug. | **fails** |
+| No test class added or edited | The fix has no test. | **fails** |
+| Inconclusive | The change's tests need its new code to compile (a helper it adds, a widened method), or the ones that compile pass and others were left out, or all of them skipped. | passes, with a warning |
+
+Other test classes that do not compile against the old code are left out, a few rounds at most; helpers such as
+`WindowRig` call into test classes, so they cannot all go. A fix whose bug cannot be tested automatically, or
+one whose failing test is one the change does not touch (it makes a red test green again), is labelled
+`no-regression-test` and the pull request says why or which test.
+
+Run it before pushing a fix, from its worktree (about two to three minutes, most of it compiling):
+
+```
+scripts/ci/fail-before.sh origin/master
+```
+
+Tried on two fixes already merged: `9d902ce9b` (LSP edit placement) fails it, because the test it edits
+passes on the old code (the test that caught the bug was another, unchanged one), and `507345c48`
+(exception filters) is inconclusive, because its unit test calls a method the fix made visible. It is not a
+required check, so it fails loudly without blocking a merge; make it required once its verdicts have been
+trusted for a while.
+
 ## The headless-FX harness
 
 Real controller behavior (Zen toggling chrome, Simple-mode stripping, tab/window lifecycle, the
