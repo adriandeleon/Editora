@@ -678,7 +678,7 @@ class ProjectMapLayoutFxTest {
 
     @Test
     void toolbarFitsTheToolWindowAtItsDefaultAndNarrowWidthsInEveryLanguage() throws Exception {
-        for (String language : List.of("en", "es", "de", "fr", "it", "pt")) {
+        for (String language : Messages.available().keySet()) {
             for (double width : new double[] {345, 260}) {
                 FxTestSupport.runOnFx(() -> {
                     Messages.init(language);

@@ -165,6 +165,11 @@ import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.InlayHintCapabilities;
 import org.eclipse.lsp4j.InlayHintParams;
 import org.eclipse.lsp4j.InlayHintWorkspaceCapabilities;
+import org.eclipse.lsp4j.InlineValue;
+import org.eclipse.lsp4j.InlineValueCapabilities;
+import org.eclipse.lsp4j.InlineValueContext;
+import org.eclipse.lsp4j.InlineValueParams;
+import org.eclipse.lsp4j.InlineValueWorkspaceCapabilities;
 import org.eclipse.lsp4j.InsertTextMode;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
@@ -1231,6 +1236,7 @@ final class LanguageServerSession implements LanguageClient {
         td.setDocumentHighlight(new DocumentHighlightCapabilities()); // occurrences (#675)
         td.setInlayHint(new InlayHintCapabilities()); // parameter/type hints (#681)
         td.setCodeLens(new CodeLensCapabilities()); // reference/implementation counts
+        td.setInlineValue(new InlineValueCapabilities(true)); // debugger inline values (ServerInlineValues)
         td.setCallHierarchy(new CallHierarchyCapabilities()); // who-calls-this (#682)
         td.setTypeHierarchy(new TypeHierarchyCapabilities()); // super/subtypes (#682)
         // Rename (#676): prepareSupport lets the server validate the position + hand us the placeholder.
@@ -1374,6 +1380,7 @@ final class LanguageServerSession implements LanguageClient {
         ws.setDiagnostics(new DiagnosticWorkspaceCapabilities(true));
         ws.setFoldingRange(new FoldingRangeWorkspaceCapabilities(true));
         ws.setCodeLens(new CodeLensWorkspaceCapabilities(true)); // jdtls asks too (B2)
+        ws.setInlineValue(new InlineValueWorkspaceCapabilities(true)); // refreshInlineValues below
         cc.setWorkspace(ws);
         return cc;
     }
@@ -2835,6 +2842,25 @@ final class LanguageServerSession implements LanguageClient {
                         .exceptionally(t -> List.of()));
     }
 
+    /**
+     * The inline values ({@code textDocument/inlineValue}) the server computes over {@code range} for debug frame
+     * {@code frameId}, stopped at {@code stopped}: what to show beside the code while the debugger is paused. Null
+     * when the server answered null or the request failed, so the caller keeps its own guess.
+     */
+    CompletableFuture<@Nullable List<InlineValue>> inlineValue(String uri, Range range, int frameId, Range stopped) {
+        if (!ready()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        var params = new InlineValueParams(doc(uri), range, new InlineValueContext(frameId, stopped));
+        var request = bounded(server().getTextDocumentService().inlineValue(params));
+        return cancelling(
+                request,
+                request.<@Nullable List<InlineValue>>thenApply(l -> l == null
+                                ? null
+                                : l.stream().filter(Objects::nonNull).toList())
+                        .exceptionally(t -> null));
+    }
+
     /** The most lenses resolved for one window; each resolve is a search on the server. */
     static final int MAX_RESOLVED_CODE_LENSES = 80;
 
@@ -3671,6 +3697,13 @@ final class LanguageServerSession implements LanguageClient {
         return CompletableFuture.completedFuture(null);
     }
 
+    /** {@code workspace/inlineValue/refresh}: the debugger's inline values are asked again. */
+    @Override
+    public CompletableFuture<Void> refreshInlineValues() {
+        refresh("inlineValues");
+        return CompletableFuture.completedFuture(null);
+    }
+
     @Override
     public CompletableFuture<Void> refreshFoldingRanges() {
         refresh("foldingRanges");
@@ -3797,6 +3830,7 @@ final class LanguageServerSession implements LanguageClient {
             "textDocument/prepareCallHierarchy",
             "textDocument/prepareTypeHierarchy",
             "textDocument/inlayHint",
+            "textDocument/inlineValue",
             "textDocument/semanticTokens",
             "textDocument/diagnostic",
             "workspace/symbol",
@@ -3828,6 +3862,7 @@ final class LanguageServerSession implements LanguageClient {
             case "textDocument/prepareCallHierarchy" -> enabled(c.getCallHierarchyProvider());
             case "textDocument/prepareTypeHierarchy" -> enabled(c.getTypeHierarchyProvider());
             case "textDocument/inlayHint" -> enabled(c.getInlayHintProvider());
+            case "textDocument/inlineValue" -> enabled(c.getInlineValueProvider());
             case "textDocument/semanticTokens" -> c.getSemanticTokensProvider() != null;
             case "textDocument/diagnostic" -> c.getDiagnosticProvider() != null;
             case "workspace/symbol" -> enabled(c.getWorkspaceSymbolProvider());
@@ -3903,6 +3938,7 @@ final class LanguageServerSession implements LanguageClient {
             case "textDocument/prepareCallHierarchy" -> c.setCallHierarchyProvider(enabled);
             case "textDocument/prepareTypeHierarchy" -> c.setTypeHierarchyProvider(enabled);
             case "textDocument/inlayHint" -> c.setInlayHintProvider(enabled);
+            case "textDocument/inlineValue" -> c.setInlineValueProvider(enabled);
             case "textDocument/semanticTokens" ->
                 c.setSemanticTokensProvider(
                         enabled ? dynamicOptions(options, SemanticTokensWithRegistrationOptions.class) : null);

@@ -2102,6 +2102,15 @@ public class EditorBuffer implements TabContent {
         overlays.setInlineValues(values, frameLine);
     }
 
+    /** See {@link BufferOverlays#setServerInlineValues}. */
+    public void setServerInlineValues(
+            java.util.@Nullable Map<Integer, List<InlineValuesOverlay.Piece>> byLine,
+            int first,
+            int last,
+            @Nullable Runnable onStale) {
+        overlays.setServerInlineValues(byLine, first, last, onStale);
+    }
+
     public void setPinnedValues(java.util.@Nullable Map<Integer, String> shown) {
         overlays.setPinnedValues(shown);
     }
