@@ -1,0 +1,65 @@
+name: Nightly mutation testing
+
+# PIT on the packages where a bug loses or corrupts text (the `mutation` profile in pom.xml lists them): it makes
+# small changes to the compiled code and runs those packages' pure tests against each one. Coverage says a line
+# ran; a change no test notices says no test checks what that line does. scripts/ci/MutationFloors.java then
+# holds each package's test strength (caught / covered mutants) to its floor in scripts/ci/mutation-floors.txt,
+# a ratchet like the coverage floors. A run below a floor fails, and GitHub mails it; the HTML report names every
+# surviving mutant. Too slow for a pull request (about half an hour), so it runs every night on master.
+on:
+  # 01:17 UTC: before perf-nightly.yml (02:41) and full-tests.yml (05:23), so they do not share the account's
+  # runners. GitHub mails a failed scheduled run to whoever last changed this cron line.
+  schedule:
+    - cron: '17 1 * * *'
+  # On demand: `gh workflow run mutation-nightly.yml [--ref <branch>]`.
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-nightly
+  cancel-in-progress: false
+
+jobs:
+  pit:
+    name: Mutation testing
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: |
+            **/pom.xml
+            .mvn/maven.config
+
+      - name: Run PIT
+        run: |
+          ./mvnw -B --no-transfer-progress -Pmutation -Dpit.threads=4 -Djacoco.skip=true -Dspotless.check.skip=true \
+            test-compile org.pitest:pitest-maven:mutationCoverage
+
+      - name: Apply the floors
+        run: |
+          java scripts/ci/MutationFloors.java check target/pit-reports/mutations.xml scripts/ci/mutation-floors.txt \
+            | tee "$RUNNER_TEMP/floors.txt"
+          status=${PIPESTATUS[0]}
+          { echo '```'; grep -v '^::' "$RUNNER_TEMP/floors.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload the PIT report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pit-report
+          path: target/pit-reports
+          retention-days: 14
+          if-no-files-found: ignore
