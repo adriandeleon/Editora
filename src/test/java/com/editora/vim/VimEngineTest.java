@@ -244,6 +244,19 @@ class VimEngineTest {
         assertEquals("a\n\n|c", vim("a\n\n|b\nb\n\nc", "dap"), "ap takes the blank line after the paragraph");
     }
 
+    /**
+     * A line of blanks put back with {@code p} / {@code P} or shifted with {@code >>} leaves the cursor on its last
+     * blank, as Vim does: it was left past the end of the line, where normal mode never rests (found by
+     * {@code VimEditsPropertyTest}).
+     */
+    @Test
+    void aLineOfBlanksPutOrShiftedLeavesTheCursorOnItsLastCharacter() {
+        assertEquals("  \n | \na", vim("|  \na", "yyp"));
+        assertEquals(" | \n  ", vim("|  ", "yyP"));
+        assertEquals("b\n | ", vim("|  \nb", "ddp"));
+        assertEquals(" | ", vim("|  ", ">>"), "a blank line is not indented, and the cursor stays on it");
+    }
+
     @Test
     void puttingAndRegisters() {
         assertEquals("a|ab", vim("|ab", "ylp"));

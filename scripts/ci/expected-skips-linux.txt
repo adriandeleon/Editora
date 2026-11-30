@@ -33,6 +33,7 @@ com.editora.lsp.JdtlsUpgradeProbeTest
 com.editora.lsp.HtmlServerNodeProbeFxTest
 com.editora.lsp.TypeScriptServerNodeProbeFxTest
 com.editora.ui.PyrightProbeFxTest
+com.editora.ui.RevisionDocumentServersProbeFxTest
 com.editora.lsp.HtmlServerFormatNodeProbeFxTest
 com.editora.ui.CompactSourceDebugProbeFxTest
 com.editora.ui.ClojureServerProbeFxTest
@@ -123,6 +124,11 @@ com.editora.maven.ArchetypeCatalogParserTest#parsesTheRealCentralCatalogWhenACop
 # Measurement harnesses, @Disabled by design.
 com.editora.index.SearchEverywhereBenchmarkTest
 com.editora.ui.TypingLatencyBenchmarkTest
+
+# Known bugs a property test found, @Disabled("bug: …") until fixed (TODO.md, Editing).
+com.editora.editops.MultiCaretLineCommandOverlapTest#deleteLineAtACaretOnEachOfTheLastTwoLinesDeletesBoth
+com.editora.editops.MultiCaretLineCommandOverlapTest#deleteLineWithTwoSelectionsSharingALineDeletesAllTheirLines
+com.editora.editops.MultiCaretLineCommandOverlapTest#indentLinesWithTwoSelectionsSharingALineIndentsAllTheirLinesOnce
 
 # Needs a case-insensitive volume; ext4 is not one.
 com.editora.io.CaseOnlyRenameTest#onAVolumeThatIgnoresCaseTheOtherSpellingIsAnAliasAndCanBeRenamed

@@ -11,6 +11,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,13 +22,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
+import java.util.function.LongConsumer;
 
 import com.editora.config.ConfigManager;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -83,6 +89,30 @@ public final class McpStdio {
     /** How long the relay waits before looking for the editor again, to reopen a notification stream. */
     static final long RECONNECT_MILLIS = 2_000;
 
+    /**
+     * After the editor refused the token: how many times the relay reads {@code mcp-endpoint.json} again when it
+     * still names that token or cannot be read (New Token rewriting it), waiting {@link #REFUSED_RETRY_MILLIS},
+     * then twice as long each time: under a second in all (MCP review 2026-11-29, finding 32).
+     */
+    static final int REFUSED_RETRIES = 4;
+
+    static final long REFUSED_RETRY_MILLIS = 50;
+
+    /** The most posts one message makes when each token the file names is refused in turn. */
+    private static final int MAX_POSTS = 3;
+
+    /** When standard input ends: how long queued messages and the cancels of calls in flight may take. */
+    private static final Duration EXIT_WAIT = Duration.ofSeconds(2);
+
+    /** The requests kept in the order they came, with the notifications: what one does, the next may undo. */
+    private static final Set<String> ORDERED = Set.of("resources/subscribe", "resources/unsubscribe");
+
+    /** The environment variable that, set to {@code 1} or {@code true}, does what {@code --dev} does. */
+    static final String DEV_ENV = "EDITORA_DEV";
+
+    /** The environment variable naming the config folder, as Editora reads it. */
+    static final String CONFIG_DIR_ENV = "EDITORA_CONFIG_DIR";
+
     /** Where the editor listens, as {@code mcp-endpoint.json} says. */
     record Endpoint(URI url, String token) {}
 
@@ -111,6 +141,19 @@ public final class McpStdio {
             return post(endpoint, body, headers);
         }
 
+        /**
+         * As {@link #post(Endpoint, byte[], Map, Duration)}, running {@code sent} once the request has left for the
+         * editor (here, once it is answered), so a cancel the client sends next can follow it there, not overtake it.
+         */
+        default Reply post(Endpoint endpoint, byte[] body, Map<String, String> headers, Duration timeout, Runnable sent)
+                throws IOException, InterruptedException {
+            try {
+                return post(endpoint, body, headers, timeout);
+            } finally {
+                sent.run();
+            }
+        }
+
         /** A legacy client's GET event stream. */
         default Reply get(Endpoint endpoint, Map<String, String> headers) throws IOException, InterruptedException {
             throw new IOException("no event stream");
@@ -129,7 +172,9 @@ public final class McpStdio {
     private static final class Listen {
         final JsonNode id;
         final McpProtocol.Filters filters;
-        final Thread thread = Thread.currentThread();
+        /** The thread that holds the subscription, once it has started. */
+        volatile @Nullable Thread thread;
+
         volatile boolean cancelled;
         volatile @Nullable InputStream stream;
 
@@ -140,8 +185,55 @@ public final class McpStdio {
 
         void cancel() {
             cancelled = true;
-            closeQuietly(stream);
-            LockSupport.unpark(thread);
+            closeQuietly(stream); // the holder checks cancelled after setting stream, so one of the two closes it
+            Thread t = thread;
+            if (t != null) {
+                LockSupport.unpark(t);
+            }
+        }
+    }
+
+    /**
+     * A request relayed on a thread of its own (a tool call may take minutes), which a {@code notifications/cancelled}
+     * from the client must not overtake: one that arrives before the call has gone to the editor stops it here, and
+     * one that arrives after waits until it has been sent, so the editor knows the call it names (MCP review
+     * 2026-11-29, finding 33).
+     */
+    private static final class Call {
+        final JsonNode id;
+        private final CountDownLatch sent = new CountDownLatch(1);
+        private boolean posting;
+        private boolean cancelled;
+
+        Call(JsonNode id) {
+            this.id = id;
+        }
+
+        /** Before each post: false once the client has cancelled the call. */
+        synchronized boolean beginPost() {
+            if (!cancelled) {
+                posting = true;
+            }
+            return !cancelled;
+        }
+
+        /** The client cancels it: true when it has gone (or is going) to the editor, so the cancel must follow. */
+        synchronized boolean cancel() {
+            cancelled = true;
+            return posting;
+        }
+
+        synchronized boolean cancelled() {
+            return cancelled;
+        }
+
+        void sent() {
+            sent.countDown();
+        }
+
+        /** Waits until the call has been sent, or has ended. */
+        void awaitSent() throws InterruptedException {
+            sent.await();
         }
     }
 
@@ -158,15 +250,27 @@ public final class McpStdio {
     private volatile boolean closed;
     /** The revision a legacy {@code initialize} agreed on, sent as {@code MCP-Protocol-Version} from then on. */
     private volatile @Nullable String legacyVersion;
+    /**
+     * This relay's {@code Mcp-Session-Id}, sent on every legacy request and on the legacy stream: one relay is one
+     * client, so its subscriptions and its early cancels are its own, not shared with every client that sends none
+     * (MCP review 2026-11-29, findings 14 and 33). The editor accepts any id, so the same one survives its restart.
+     */
+    final String sessionId = "editora-mcp-" + UUID.randomUUID();
     /** The open modern subscriptions, by request id (as JSON text). */
     private final Map<String, Listen> listens = new ConcurrentHashMap<>();
     /** What a legacy client subscribed to, repeated to an editor that comes back. */
     private final Set<String> legacySubscriptions = ConcurrentHashMap.newKeySet();
+    /** The requests relayed on threads of their own, by request id (as JSON text), until they end. */
+    private final Map<String, Call> calls = new ConcurrentHashMap<>();
     /** The legacy GET stream's thread, once started, and the stream it reads. */
-    private @Nullable Thread legacyThread;
+    private volatile @Nullable Thread legacyThread;
 
     private volatile @Nullable InputStream legacyStream;
     private final AtomicLong relayIds = new AtomicLong();
+    /** How long the relay waits first before reading a refused token's endpoint file again; doubled each time. */
+    volatile long refusedRetryMillis = REFUSED_RETRY_MILLIS;
+    /** How the relay waits between those reads; a seam for tests, which do not sleep. */
+    volatile LongConsumer refusedPause = millis -> LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(millis));
 
     McpStdio(Path configDir, Transport transport, PrintStream err) {
         this.configDir = configDir;
@@ -188,9 +292,29 @@ public final class McpStdio {
             System.err.println(usage());
             return OK;
         }
-        Path dir = ConfigManager.configDirFor(o.configDir(), o.dev());
-        new McpStdio(dir, httpTransport(), System.err).run(System.in, System.out);
+        new McpStdio(configDir(o, System.getenv()), httpTransport(), System.err).run(System.in, System.out);
         return OK;
+    }
+
+    /**
+     * The config folder {@code editora mcp} and {@code editora hook} reach: {@code --config-dir}, else {@code --dev}
+     * or {@value #DEV_ENV} set to {@code 1} or {@code true} ({@code ~/.editora-dev}), else {@value #CONFIG_DIR_ENV},
+     * else {@code ~/.editora}: the editor's own precedence, with the variable standing in for the flag. The variables
+     * let an integration that cannot add arguments (Claude Code's {@code .mcp.json} and hooks, which pass the
+     * agent's environment on) reach a development or custom-config instance (MCP review 2026-11-29, finding 34).
+     */
+    static Path configDir(Options o, Map<String, String> env) {
+        boolean dev = o.dev() || isTrue(env.get(DEV_ENV));
+        String dir = o.configDir();
+        if (dir == null && !dev) {
+            String named = env.get(CONFIG_DIR_ENV);
+            dir = named == null || named.isBlank() ? null : named;
+        }
+        return ConfigManager.configDirFor(dir, dev);
+    }
+
+    private static boolean isTrue(@Nullable String v) {
+        return v != null && (v.trim().equals("1") || v.trim().equalsIgnoreCase("true"));
     }
 
     /** The parsed command line. */
@@ -239,36 +363,139 @@ public final class McpStdio {
 
                   --config-dir DIR  the config folder of the Editora to reach (as given to Editora)
                   --dev             the development instance's config folder
-                  -h, --help        show this help""";
+                  -h, --help        show this help
+
+                Without them, EDITORA_DEV=1 does what --dev does, and EDITORA_CONFIG_DIR names the
+                config folder, as it does for Editora.""";
     }
 
     // --- the relay --------------------------------------------------------------------------------
 
-    /** Reads messages from {@code in} until it ends, answering on {@code out}; in-flight calls are finished first. */
+    /**
+     * Reads messages from {@code in} until it ends, answering on {@code out}. The notifications and the
+     * (un)subscriptions are handled one after another in the order they came; every other request on a thread of its
+     * own, so a slow tool call does not hold up a ping or a second call. When {@code in} ends the client is gone: the
+     * messages already queued get a moment, the calls in flight are cancelled in the editor and stopped here, and the
+     * relay returns within seconds (MCP review 2026-11-29, findings 31 and 33).
+     */
     void run(InputStream in, OutputStream out) {
-        Consumer<ObjectNode> emit = answer -> write(out, answer);
-        ExecutorService calls = Executors.newVirtualThreadPerTaskExecutor();
+        Consumer<ObjectNode> emit = answer -> {
+            if (!closed) {
+                write(out, answer);
+            }
+        };
+        ExecutorService ordered = Executors.newSingleThreadExecutor(
+                Thread.ofVirtual().name("editora-mcp-ordered").factory());
+        ExecutorService concurrent = Executors.newVirtualThreadPerTaskExecutor();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                if (line.isBlank()) {
-                    continue;
+                if (!line.isBlank()) {
+                    dispatch(line, emit, ordered, concurrent);
                 }
-                String message = line;
-                // Each message on its own thread: a slow tool call must not hold up a ping or a second call.
-                calls.execute(() -> handle(message, emit));
             }
         } catch (IOException e) {
             err.println("editora mcp: standard input failed: " + e.getMessage());
         } finally {
             close();
-            calls.shutdown();
             try {
-                if (!calls.awaitTermination(REQUEST_TIMEOUT.toSeconds() + 5, TimeUnit.SECONDS)) {
-                    calls.shutdownNow();
+                ordered.shutdown();
+                if (!ordered.awaitTermination(EXIT_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                    ordered.shutdownNow();
                 }
+                cancelCallsInFlight();
+                concurrent.shutdownNow(); // interrupted, a call's HTTP request is given up
+                concurrent.awaitTermination(EXIT_WAIT.toMillis(), TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    /** Sends one line from the client where it is handled: in order, or on a thread of its own. */
+    private void dispatch(String line, Consumer<ObjectNode> emit, Executor ordered, Executor concurrent) {
+        JsonNode parsed;
+        try {
+            parsed = mapper.readTree(line);
+        } catch (IOException e) {
+            parsed = null;
+        }
+        if (parsed == null || !parsed.isObject()) {
+            ordered.execute(() -> handle(line, emit)); // answered with its error, in turn
+            return;
+        }
+        JsonNode msg = parsed;
+        JsonNode id = msg.get("id");
+        String method = msg.hasNonNull("method") ? msg.get("method").asText() : "";
+        JsonNode params = msg.get("params");
+        if (id == null && method.equals("notifications/cancelled")) {
+            ordered.execute(() -> cancel(msg, line, emit));
+        } else if (id == null || method.isEmpty() || ORDERED.contains(method)) {
+            ordered.execute(() -> handle(msg, line, emit, null));
+        } else if (McpProtocol.modernVersion(params) != null && method.equals("subscriptions/listen")) {
+            Listen l = register(id, McpProtocol.Filters.of(params)); // here, so a cancel read next finds it
+            concurrent.execute(() -> listen(l, msg, emit));
+        } else {
+            Call call = new Call(id);
+            calls.put(id.toString(), call); // here, so a cancel read next finds it
+            concurrent.execute(() -> {
+                try {
+                    handle(msg, line, emit, call);
+                } finally {
+                    call.sent();
+                    calls.remove(id.toString(), call);
+                }
+            });
+        }
+    }
+
+    /** The client's {@code notifications/cancelled}, in turn: it never reaches the editor before the call it names. */
+    private void cancel(JsonNode msg, String line, Consumer<ObjectNode> emit) {
+        JsonNode params = msg.get("params");
+        Call call = params == null ? null : calls.get(params.path("requestId").toString());
+        if (call != null) {
+            if (!call.cancel()) {
+                return; // not sent yet: it stops here, and the editor never hears of it
+            }
+            try {
+                call.awaitSent();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+        handle(msg, line, emit, null);
+    }
+
+    /** Standard input has ended: each call the editor has is cancelled there, so it stops waiting on the user. */
+    private void cancelCallsInFlight() throws InterruptedException {
+        List<Call> sentCalls = new ArrayList<>();
+        for (Call c : calls.values()) {
+            if (c.cancel()) {
+                sentCalls.add(c);
+            }
+        }
+        Endpoint endpoint = sentCalls.isEmpty() ? null : readEndpoint(configDir, mapper);
+        if (endpoint == null) {
+            return;
+        }
+        for (Call c : sentCalls) {
+            ObjectNode n = mapper.createObjectNode();
+            n.put("jsonrpc", "2.0");
+            n.put("method", "notifications/cancelled");
+            ObjectNode p = n.putObject("params");
+            p.set("requestId", c.id);
+            p.put("reason", "The client closed standard input.");
+            try {
+                closeQuietly(transport
+                        .post(
+                                endpoint,
+                                n.toString().getBytes(StandardCharsets.UTF_8),
+                                headers("notifications/cancelled", p, null),
+                                EXIT_WAIT)
+                        .body());
+            } catch (IOException e) {
+                return; // the editor is gone too
             }
         }
     }
@@ -281,14 +508,20 @@ public final class McpStdio {
         return listens.size();
     }
 
+    /** TEST SEAM — the legacy GET stream's thread, once started. */
+    @Nullable
+    Thread legacyThreadForTest() {
+        return legacyThread;
+    }
+
     /** Ends the subscriptions and the legacy stream: the client is gone. */
     void close() {
         closed = true;
         listens.values().forEach(Listen::cancel);
-        closeQuietly(legacyStream);
+        closeQuietly(legacyStream); // its thread checks closed after setting it, so one of the two closes it
         Thread t = legacyThread;
         if (t != null) {
-            LockSupport.unpark(t);
+            t.interrupt(); // a GET still waiting for the editor's answer is given up, not left parked (finding 31)
         }
     }
 
@@ -314,6 +547,14 @@ public final class McpStdio {
             emit.accept(JsonRpc.error(mapper, mapper.nullNode(), JsonRpc.INVALID_REQUEST, why));
             return;
         }
+        handle(msg, line, emit, null);
+    }
+
+    /**
+     * Handles one message (an object), relayed as {@code line}. {@code call}, for a request on a thread of its own,
+     * is what a cancel from the client stops: then nothing more is sent, and nothing answered.
+     */
+    private void handle(JsonNode msg, String line, Consumer<ObjectNode> emit, @Nullable Call call) {
         JsonNode id = msg.get("id");
         String method = msg.hasNonNull("method") ? msg.get("method").asText() : "";
         if (method.isEmpty()) {
@@ -322,14 +563,14 @@ public final class McpStdio {
         JsonNode params = msg.get("params");
         String modern = McpProtocol.modernVersion(params);
         if (method.equals("notifications/cancelled") && params != null) {
-            Listen l = listens.get(params.path("requestId").toString());
+            Listen l = listens.remove(params.path("requestId").toString());
             if (l != null) {
                 l.cancel(); // on stdio this ends a subscription; over HTTP, closing its stream does
                 return;
             }
         }
         if (modern != null && id != null && method.equals("subscriptions/listen")) {
-            listen(id, msg, McpProtocol.Filters.of(params), emit);
+            listen(register(id, McpProtocol.Filters.of(params)), msg, emit);
             return;
         }
         if (modern == null && method.equals("resources/subscribe") && params != null && params.hasNonNull("uri")) {
@@ -340,15 +581,30 @@ public final class McpStdio {
         byte[] body = line.getBytes(StandardCharsets.UTF_8);
         Map<String, String> headers = headers(method, params, modern);
         Unavailable why = Unavailable.NOT_RUNNING;
-        for (int attempt = 0; attempt < 2; attempt++) {
+        String refused = null; // the token the editor refused last
+        int waits = 0;
+        int posts = 0;
+        while (true) {
             Endpoint endpoint = readEndpoint(configDir, mapper);
-            if (endpoint == null) {
-                why = Unavailable.NOT_RUNNING;
+            if (endpoint == null || endpoint.token().equals(refused)) {
+                // After a refusal the editor may still be writing its new token to the file: read it again soon.
+                if (refused != null
+                        && waits < REFUSED_RETRIES
+                        && !Thread.currentThread().isInterrupted()) {
+                    refusedPause.accept(refusedRetryMillis << waits);
+                    waits++;
+                    continue;
+                }
+                why = endpoint == null ? Unavailable.NOT_RUNNING : Unavailable.REFUSED;
                 break;
+            }
+            if (call != null && !call.beginPost()) {
+                return; // cancelled by the client before it was sent: not sent, not answered
             }
             Reply reply;
             try {
-                reply = transport.post(endpoint, body, headers, timeout(method));
+                posts++;
+                reply = transport.post(endpoint, body, headers, timeout(method), call == null ? () -> {} : call::sent);
             } catch (IOException e) {
                 why = Unavailable.NOT_RUNNING;
                 break;
@@ -358,9 +614,13 @@ public final class McpStdio {
                 break;
             }
             if (reply.status() == 401) {
-                // The token may have been replaced between reading the file and the call: read it again, once.
+                // The token may have been replaced between reading the file and the call: read the file again.
                 closeQuietly(reply.body());
                 why = Unavailable.REFUSED;
+                refused = endpoint.token();
+                if (posts >= MAX_POSTS) {
+                    break;
+                }
                 continue;
             }
             if (reply.status() / 100 != 2 && reply.status() != 400 && reply.status() != 404) {
@@ -375,6 +635,9 @@ public final class McpStdio {
                 startLegacyStream(emit);
             }
             return;
+        }
+        if (call != null && call.cancelled()) {
+            return; // the client gave up on it: no answer
         }
         report(why);
         if (method.equals("initialize") && modern == null) {
@@ -397,8 +660,11 @@ public final class McpStdio {
             if (name != null) {
                 h.put("Mcp-Name", headerValue(name));
             }
-        } else if (legacyVersion != null && !method.equals("initialize")) {
-            h.put("MCP-Protocol-Version", legacyVersion);
+        } else {
+            if (legacyVersion != null && !method.equals("initialize")) {
+                h.put("MCP-Protocol-Version", legacyVersion);
+            }
+            h.put("Mcp-Session-Id", sessionId);
         }
         return h;
     }
@@ -479,8 +745,10 @@ public final class McpStdio {
      * this relay's own acknowledgement while it doesn't, and when the editor comes back (a new stream, perhaps a
      * new port), notice that what was watched may have changed. Blocks the calling (virtual) thread.
      */
-    private void listen(JsonNode id, JsonNode msg, McpProtocol.Filters filters, Consumer<ObjectNode> client) {
-        Listen l = new Listen(id, filters);
+    private void listen(Listen l, JsonNode msg, Consumer<ObjectNode> client) {
+        l.thread = Thread.currentThread();
+        JsonNode id = l.id;
+        McpProtocol.Filters filters = l.filters;
         // Once cancelled, nothing more of this subscription reaches the client. Closing the stream does not stop a
         // read that already has events in hand (on Windows a closed socket's buffered events still come through).
         Consumer<ObjectNode> emit = event -> {
@@ -488,7 +756,6 @@ public final class McpStdio {
                 client.accept(event);
             }
         };
-        listens.put(id.toString(), l);
         byte[] body = msg.toString().getBytes(StandardCharsets.UTF_8);
         Map<String, String> headers = headers("subscriptions/listen", msg.get("params"), McpProtocol.MODERN);
         boolean[] acked = {false};
@@ -509,6 +776,11 @@ public final class McpStdio {
                 if (reply != null && reply.status() == 200 && reply.eventStream()) {
                     report(null);
                     l.stream = reply.body();
+                    if (l.cancelled || closed) {
+                        // Cancelled while the stream was opening: the cancel found none to close (finding 31).
+                        closeQuietly(reply.body());
+                        break;
+                    }
                     boolean again = acked[0];
                     pumpEvents(reply.body(), event -> {
                         if (event.path("method").asText().equals("notifications/subscriptions/acknowledged")) {
@@ -546,8 +818,15 @@ public final class McpStdio {
                 }
             }
         } finally {
-            listens.remove(id.toString());
+            listens.remove(id.toString(), l);
         }
+    }
+
+    /** A modern subscription, registered before its thread starts so that a cancel read next finds it. */
+    private Listen register(JsonNode id, McpProtocol.Filters filters) {
+        Listen l = new Listen(id, filters);
+        listens.put(id.toString(), l);
+        return l;
     }
 
     /** After the editor was away: the lists and every watched resource may have changed. */
@@ -584,6 +863,7 @@ public final class McpStdio {
                     if (v != null) {
                         h.put("MCP-Protocol-Version", v);
                     }
+                    h.put("Mcp-Session-Id", sessionId);
                     try {
                         reply = transport.get(endpoint, h);
                     } catch (IOException e) {
@@ -606,6 +886,10 @@ public final class McpStdio {
                         }
                     }
                     legacyStream = reply.body();
+                    if (closed) {
+                        closeQuietly(reply.body()); // the client went while the stream was opening (finding 31)
+                        break;
+                    }
                     pumpEvents(reply.body(), emit::accept);
                     legacyStream = null;
                 } else if (reply != null) {
@@ -803,14 +1087,25 @@ public final class McpStdio {
             @Override
             public Reply post(Endpoint endpoint, byte[] body, Map<String, String> headers, Duration timeout)
                     throws IOException, InterruptedException {
+                return post(endpoint, body, headers, timeout, () -> {});
+            }
+
+            @Override
+            public Reply post(
+                    Endpoint endpoint, byte[] body, Map<String, String> headers, Duration timeout, Runnable sent)
+                    throws IOException, InterruptedException {
                 HttpRequest.Builder b = HttpRequest.newBuilder(endpoint.url())
                         .timeout(timeout)
                         .header("Content-Type", "application/json")
                         .header("Accept", "application/json, text/event-stream")
                         .header("Authorization", "Bearer " + endpoint.token())
-                        .POST(HttpRequest.BodyPublishers.ofByteArray(body));
+                        .POST(signalling(body, sent));
                 headers.forEach(b::header);
-                return send(client, b.build());
+                try {
+                    return send(client, b.build());
+                } finally {
+                    sent.run(); // failed before the body went: the cancel waits no longer
+                }
             }
 
             @Override
@@ -821,6 +1116,43 @@ public final class McpStdio {
                         .GET();
                 headers.forEach(b::header);
                 return send(client, b.build());
+            }
+        };
+    }
+
+    /** {@code body}, running {@code sent} once the client has taken all of it to write to the editor. */
+    private static HttpRequest.BodyPublisher signalling(byte[] body, Runnable sent) {
+        HttpRequest.BodyPublisher bytes = HttpRequest.BodyPublishers.ofByteArray(body);
+        return new HttpRequest.BodyPublisher() {
+            @Override
+            public long contentLength() {
+                return bytes.contentLength();
+            }
+
+            @Override
+            public void subscribe(Flow.Subscriber<? super ByteBuffer> s) {
+                bytes.subscribe(new Flow.Subscriber<ByteBuffer>() {
+                    @Override
+                    public void onSubscribe(Flow.Subscription subscription) {
+                        s.onSubscribe(subscription);
+                    }
+
+                    @Override
+                    public void onNext(ByteBuffer item) {
+                        s.onNext(item);
+                    }
+
+                    @Override
+                    public void onError(Throwable t) {
+                        s.onError(t);
+                    }
+
+                    @Override
+                    public void onComplete() {
+                        s.onComplete();
+                        sent.run();
+                    }
+                });
             }
         };
     }

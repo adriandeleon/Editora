@@ -131,6 +131,16 @@ on disk, and an error when the save was refused, failed, or is still pending.
 `execute_command` reports only that a command ran, so an agent that needs to
 know a save reached the disk uses `save_buffer` rather than running `file.save`.
 
+`save_buffer` is never asked about, also with **Ask before applying an agent's
+edits** on. That setting guards changes to a buffer's text; a save changes no
+text, it writes what the buffer already holds: your typing and the edits
+already applied. So an agent can save any open buffer that has a file,
+including text you have typed and not saved yet. It cannot save an untitled
+buffer (that takes Save As in the editor) or a file it may not write (see
+[Which files an agent can reach](#which-files-an-agent-can-reach)). It is the
+editor's usual save, and [Local History](/docs/workspace#local-file-history),
+when on, records it as it records yours.
+
 ### Code intelligence and Local History
 
 These read tools answer as the editor would, for a file open in the window:
@@ -210,9 +220,13 @@ yourself.
 Files you open yourself, wherever they are, can be read and edited by the
 agent like any other open buffer, with one exception: `edit_buffer` and
 `save_buffer` refuse a buffer whose file is in Editora's
-[config folder](/docs/configuration) or in version-control metadata such as
-`.git/`. Settings, keymaps, plugins and Git hooks can make the editor or Git
-run commands, so they are not written on an agent's behalf. The
+[config folder](/docs/configuration), in version-control metadata such as
+`.git/`, or in a project's own `.editora/` folder. Settings, keymaps, plugins
+and Git hooks can make the editor or Git run commands, and a project's
+`.editora/` holds its language-server commands, shared run configurations and
+reviews, which Editora runs at your next Restart or Run; so none of them is
+written on an agent's behalf, a link to them included. An agent can still read
+them, and `propose_edit` refuses them too. The
 [AI Agent](/docs/ai#ai-agent) has the same limit.
 
 ### Plugins and trust
@@ -289,6 +303,16 @@ If `editora` is not on your `PATH`, add `--config editora_bin=` and the launcher
 **Copy Connect Command** shows. The skills pre-approve only Editora's read-only
 tools: Claude Code still asks before one that changes something.
 
+The plugin reaches the Editora that uses the usual config folder. To reach one
+started with `--dev`, start Claude Code with `EDITORA_DEV=1` set; for one started
+with another config folder, set `EDITORA_CONFIG_DIR` to that folder (as you may
+already do for Editora). The plugin's server and hooks both pass them on.
+
+The plugin's hooks tell Editora when Claude Code is about to change a file and
+when its turn ends, so **Agent: Review Changes** shows each turn. A turn you
+interrupt ends when you send the next prompt; a subagent finishing does not end
+the turn.
+
 ### Connecting over HTTP
 
 For an agent that connects to a URL instead of starting a program, **Copy HTTP
@@ -305,7 +329,10 @@ Claude Desktop can use the same tools through the **Editora** extension in
 [`integrations/claude-desktop`](https://github.com/adriandeleon/Editora/tree/master/integrations/claude-desktop).
 Open its `editora.mcpb` with Claude Desktop, and when it asks for the
 **Editora command**, keep `editora` or give the full path **Copy Connect
-Command** shows. Editora must be running, with the MCP server switched on.
+Command** shows. Editora must be running, with the MCP server switched on. For
+an Editora started with `--dev`, turn on the extension's **Development
+instance** setting; for one started with another config folder, give that
+folder as its **Config folder**.
 
 ## Claude Code's IDE connection (experimental)
 
@@ -361,8 +388,10 @@ it again. The connect command itself holds no token.
 
 **New Token** on Settings → MCP Server replaces the token while the server keeps
 running on the same port, and rewrites `mcp-endpoint.json`. Every agent set up
-with the HTTP command is refused from then on; give it the new command. Agents
-connected through `editora mcp` pick up the new token by themselves.
+with the HTTP command is refused from then on, and its open notification streams
+are closed; give it the new command. Agents connected through `editora mcp` pick
+up the new token by themselves: the old token keeps working until the file holds
+the new one.
 
 `editora mcp` sends the token only to a plain `http://` address on this
 computer's loopback interface; it ignores an endpoint file that names any other.

@@ -54,7 +54,7 @@ class McpHookTest {
                 event(
                         "{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"rel\"}}"),
                 "a relative path is not followed");
-        assertNull(event("{\"hook_event_name\":\"UserPromptSubmit\"}"));
+        assertNull(event("{\"hook_event_name\":\"SessionStart\"}"));
         assertNull(event("[]"));
         assertEquals(URI.create("http://127.0.0.1:5/hook"), McpHook.hookUri(URI.create("http://127.0.0.1:5/mcp")));
     }
@@ -88,6 +88,32 @@ class McpHookTest {
             server.stop();
         }
     }
+    /**
+     * MCP review 2026-11-29, finding 35: a subagent's end counted as the end of the turn, so the main turn's later
+     * edits started a new one; and a turn the user interrupted got no {@code Stop}, so it ran into the next. A
+     * subagent's end is passed over, and the next prompt ends a turn still open.
+     */
+    @Test
+    void aSubagentsEndIsNotTheTurnsAndANewPromptEndsATurnLeftOpen() throws Exception {
+        assertNull(
+                event("{\"hook_event_name\":\"SubagentStop\",\"session_id\":\"s1\",\"agent_id\":\"a1\"}"),
+                "the main turn goes on");
+        assertEquals(
+                "{\"session\":\"s1\",\"event\":\"stop\"}",
+                event("{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"s1\",\"prompt\":\"go on\"}"));
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 36: the hook's client used the system proxy settings, so a user who changed
+     * {@code http.nonProxyHosts} sent the token to the proxy. Like {@code editora mcp}'s, it never uses one.
+     */
+    @Test
+    void theHookNeverGoesThroughAProxy() {
+        HttpClient client = McpHook.client();
+        assertEquals(java.util.Optional.of(HttpClient.Builder.NO_PROXY), client.proxy());
+        assertEquals(HttpClient.Redirect.NEVER, client.followRedirects());
+    }
+
     /**
      * MCP review 2026-11-29, finding 10: the hook read the first MiB of its input and parsed that, so a Write of a
      * bigger file was cut in two, failed to parse, and sent nothing. Its file is found however long the content.

@@ -1670,6 +1670,10 @@ A backlog of planned features and improvements. Unordered within each section.
       niche payoff; revisit if there's demand.*
 - [x] Spell check support — Lucene Hunspell, red squiggles, suggestions, user dictionary, en_US/en_GB; bundled technical-terms dictionary (toggle in Settings)
 - [x] Private comments/notes — see **Personal Notes** under "Recently shipped"
+- [ ] Line commands at carets whose lines meet (`MultiCaretLineCommandOverlapTest`, disabled): Delete Line with a
+      caret on each of the last two lines leaves the last one, and Delete / Indent Lines with two selections sharing
+      a line skip the lines only the second one touches. `MultiTab.plan` drops an edit that overlaps an earlier one;
+      line commands need the carets whose lines meet joined into one edit.
 
 ## Search
 - [x] Incremental Search — find bar searches as you type (debounced), jumps to the nearest match

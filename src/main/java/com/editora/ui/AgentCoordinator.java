@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -19,9 +20,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -53,6 +54,7 @@ import com.editora.editor.UiZoom;
 import com.editora.git.RelativeTime;
 import com.editora.io.AtomicFileWrite;
 import com.editora.io.DocumentWriteSequencer;
+import com.editora.io.StagedExport;
 import com.editora.process.PacedDrain;
 import com.editora.process.ProcessRunner;
 import com.editora.review.AgentPromptBlocks;
@@ -323,6 +325,8 @@ final class AgentCoordinator implements AcpClient.Host {
         applyPanelFont();
         if (!isEnabled()) {
             disposeClient();
+        } else {
+            projectChanged(); // Projects switched off or on: this window's project is another one now
         }
     }
 
@@ -524,6 +528,7 @@ final class AgentCoordinator implements AcpClient.Host {
             host.setStatus(tr("status.agent.disabled"));
             return;
         }
+        projectChanged(); // before the trust check: a session ended here is started again in the new project
         if (!mayStartIn(ops.projectRoot())) {
             return;
         }
@@ -533,9 +538,6 @@ final class AgentCoordinator implements AcpClient.Host {
             panel().appendLine(context);
         }
         String composed = context == null ? text : context + "\n\n" + text;
-        // sessionCwd() reads the active buffer/tabs (FX-thread-only), so it's captured here — before the
-        // async chain, which may resolve on a background thread when a fresh process is spawned.
-        String cwd = sessionCwd().toString();
         long now = Instant.now().getEpochSecond();
         AgentChangeSets changes = ops.agentChanges();
         if (changes != null) {
@@ -548,9 +550,17 @@ final class AgentCoordinator implements AcpClient.Host {
                     // crash mid-turn still leaves the session resumable. Title (from the first prompt) is
                     // set once by the store; later prompts only bump ordering/timestamp. rememberSession
                     // mutates an ObservableList, so it must run on the FX thread regardless of which
-                    // thread this stage completes on.
-                    Platform.runLater(() -> ops.rememberSession(
-                            sid, cwd, sessionLabel(text), now, activeAgent().id()));
+                    // thread this stage completes on. The folder is the one the session runs in, set as it was
+                    // adopted (a private one is made only as the agent starts); null once it was disposed.
+                    Path folder = sessionFolder;
+                    if (folder != null) {
+                        Platform.runLater(() -> ops.rememberSession(
+                                sid,
+                                folder.toString(),
+                                sessionLabel(text),
+                                now,
+                                activeAgent().id()));
+                    }
                     AcpClient c = client; // null when the client was disposed meanwhile
                     return c != null
                             ? c.prompt(sid, composed)
@@ -652,35 +662,85 @@ final class AgentCoordinator implements AcpClient.Host {
         if (c != null && c.isAlive() && sid != null) {
             return CompletableFuture.completedFuture(sid);
         }
-        Path cwd = sessionCwd();
+        Path cwd = startFolder(); // null: a private folder, made as the agent starts
         List<AcpJson.McpServer> tools = ops.editoraTools(); // on the FX thread: it reads settings
-        return openSession(cwd, fresh -> fresh.newSession(cwd, tools));
+        return openSession(cwd, (fresh, folder) -> fresh.newSession(folder, tools));
     }
 
     /**
-     * Spawns an agent, initializes it and opens a session on it with {@code open}, then adopts it. An agent whose
-     * initialize or session request fails is stopped: it used to be dropped still running (a refused
-     * {@code session/new} or {@code session/resume} left its process for good, even past {@link #shutdown}, and on
-     * Windows its working folder could not be deleted).
+     * Spawns an agent in {@code cwd} (null: a private folder of its own), initializes it and opens a session on it
+     * with {@code open} (given that folder), then adopts it. An agent whose initialize or session request fails is
+     * stopped: it used to be dropped still running (a refused {@code session/new} or {@code session/resume} left its
+     * process for good, even past {@link #shutdown}, and on Windows its working folder could not be deleted).
      */
     private CompletableFuture<String> openSession(
-            Path cwd, Function<AcpClient, CompletableFuture<AcpJson.SessionInfo>> open) {
+            @Nullable Path cwd, BiFunction<AcpClient, Path, CompletableFuture<AcpJson.SessionInfo>> open) {
         long asked = generation.get(); // FX thread: a session that is still starting when this changes is not adopted
-        return spawnClient(cwd)
-                .thenCompose(fresh -> fresh.initialize()
-                        .thenCompose(init -> open.apply(fresh))
-                        .thenApply(info -> adoptSession(fresh, info, asked))
-                        .whenComplete((sid, error) -> {
-                            if (error != null && client != fresh) {
-                                fresh.dispose();
-                            }
-                        }));
+        Path project = ops.projectRoot(); // what the session is for: another project later ends it (finding 26)
+        return spawnClient(cwd).thenCompose(spawned -> {
+            AcpClient fresh = spawned.client();
+            return fresh.initialize()
+                    .thenCompose(init -> open.apply(fresh, spawned.folder()))
+                    .thenApply(info -> adoptSession(fresh, info, asked, spawned.folder(), project))
+                    .whenComplete((sid, error) -> {
+                        if (error != null && client != fresh) {
+                            release(fresh);
+                        }
+                    });
+        });
     }
 
-    /** Spawns + starts a fresh ACP process (off the FX thread, on {@link #lifecycleExec}); completes
-     *  exceptionally with {@code status.agent.startFailed} if the process won't start. Shared by the
-     *  fresh-session ({@link #ensureSession}) and resume ({@link #resumeSession}) paths. */
-    private CompletableFuture<AcpClient> spawnClient(Path cwd) {
+    /** A started agent and the folder it runs in. */
+    private record Spawned(AcpClient client, Path folder) {}
+
+    /** What a private agent folder's name starts with ({@link #makePrivateFolder}). */
+    static final String PRIVATE_FOLDER_PREFIX = "editora-agent-";
+
+    /**
+     * A new, empty folder only you may open (POSIX {@code rwx------}; on Windows the temp folder is your profile's),
+     * for an agent started with no project and no file. It used to start in the home folder, its file requests
+     * confined to all of it ({@code ~/.ssh}, {@code ~/.bashrc}): MCP review 2026-11-29, finding 27. Any thread.
+     */
+    static Path makePrivateFolder() throws IOException {
+        try {
+            return Files.createTempDirectory(
+                    PRIVATE_FOLDER_PREFIX,
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        } catch (UnsupportedOperationException notPosix) {
+            return Files.createTempDirectory(PRIVATE_FOLDER_PREFIX);
+        }
+    }
+
+    /** Whether {@code folder} is named as {@link #makePrivateFolder} names one: its session is gone with it. Pure. */
+    static boolean isPrivateFolder(Path folder) {
+        Path parent = folder.toAbsolutePath().normalize().getParent();
+        Path name = folder.getFileName();
+        return parent != null
+                && name != null
+                && name.toString().startsWith(PRIVATE_FOLDER_PREFIX)
+                && parent.equals(Path.of(System.getProperty("java.io.tmpdir"))
+                        .toAbsolutePath()
+                        .normalize());
+    }
+
+    /** Each started agent's private folder ({@link #makePrivateFolder}), deleted when it is {@link #release}d. */
+    private final Map<AcpClient, Path> privateFolders = new ConcurrentHashMap<>();
+
+    /** Stops {@code agent}, then, once its process has ended, deletes its private folder if it has one. Any thread. */
+    private void release(AcpClient agent) {
+        agent.dispose();
+        Path folder = privateFolders.remove(agent);
+        if (folder != null) {
+            agent.ended()
+                    .orTimeout(FX_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+                    .whenComplete((done, late) -> StagedExport.deleteTree(folder)); // never follows a link
+        }
+    }
+
+    /** Spawns + starts a fresh ACP process in {@code cwd}, else in a private folder (off the FX thread, on
+     *  {@link #lifecycleExec}); completes exceptionally with {@code status.agent.startFailed} if the process won't
+     *  start. Shared by the fresh-session ({@link #ensureSession}) and resume ({@link #resumeSession}) paths. */
+    private CompletableFuture<Spawned> spawnClient(@Nullable Path cwd) {
         List<String> command = commandTokens();
         Map<String, String> environment;
         try {
@@ -696,14 +756,29 @@ final class AgentCoordinator implements AcpClient.Host {
         }
         return CompletableFuture.supplyAsync(
                 () -> {
-                    AcpClient fresh = new AcpClient(command, cwd, this, environment);
+                    Path folder = cwd;
+                    Path made = null;
+                    if (folder == null) {
+                        try {
+                            made = makePrivateFolder();
+                        } catch (IOException e) {
+                            throw new CompletionException(
+                                    new IOException(tr("status.agent.privateFolderFailed", e.getMessage()), e));
+                        }
+                        folder = made;
+                    }
+                    AcpClient fresh = new AcpClient(command, folder, this, environment);
+                    if (made != null) {
+                        privateFolders.put(fresh, made);
+                    }
                     if (!fresh.start()) {
+                        release(fresh);
                         throw new CompletionException(new IOException(
                                 activeAgent() == AcpAgentRegistry.AgentDef.CODEX
                                         ? tr("status.ai.codexSetup")
                                         : tr("status.agent.startFailed", command.get(0))));
                     }
-                    return fresh;
+                    return new Spawned(fresh, folder);
                 },
                 lifecycleExec);
     }
@@ -712,17 +787,20 @@ final class AgentCoordinator implements AcpClient.Host {
      *  {@link #client}, stores the model/mode catalogs, and refreshes the header. Disposes {@code fresh}
      *  and throws {@code status.agent.noSession} if the info carries no session id. Returns the session id.
      *  Shared by {@link #ensureSession} and {@link #resumeSession}. */
-    private String adoptSession(AcpClient fresh, AcpJson.SessionInfo info, long asked) {
+    private String adoptSession(
+            AcpClient fresh, AcpJson.SessionInfo info, long asked, Path folder, @Nullable Path project) {
         if (asked != generation.get()) {
             // Asked for before the window closed, AI was turned off, or New Session / another agent was picked:
             // its prompt must not run in a session nobody sees (MCP review 2026-11-29, finding 2).
-            fresh.dispose();
+            release(fresh);
             throw new CompletionException(new Abandoned());
         }
         if (info.sessionId() == null) {
-            fresh.dispose();
+            release(fresh);
             throw new CompletionException(new IOException(tr("status.agent.noSession")));
         }
+        sessionFolder = folder;
+        sessionProject = project;
         client = fresh;
         sessionId = info.sessionId();
         models = info.models();
@@ -780,7 +858,10 @@ final class AgentCoordinator implements AcpClient.Host {
         panel().clearTranscript();
         panel().setBusy(true);
         List<AcpJson.McpServer> tools = ops.editoraTools();
-        openSession(cwd, fresh -> fresh.resumeSession(entry.sessionId(), cwd, tools))
+        // A session that ran in a private folder resumes in a new one: that folder went with it.
+        openSession(
+                        isPrivateFolder(cwd) ? null : cwd,
+                        (fresh, folder) -> fresh.resumeSession(entry.sessionId(), folder, tools))
                 .whenComplete((sid, error) -> Platform.runLater(() -> {
                     panel().setBusy(false);
                     if (error != null && rootCause(error) instanceof Abandoned) {
@@ -792,9 +873,10 @@ final class AgentCoordinator implements AcpClient.Host {
                                 "status.agent.failed",
                                 String.valueOf(rootCause(error).getMessage())));
                     } else {
+                        Path folder = sessionFolder; // a new private folder when it ran in one
                         ops.rememberSession(
                                 entry.sessionId(),
-                                entry.cwd(),
+                                folder != null ? folder.toString() : entry.cwd(),
                                 entry.label(),
                                 Instant.now().getEpochSecond(),
                                 entryAgent.id());
@@ -942,18 +1024,57 @@ final class AgentCoordinator implements AcpClient.Host {
         host.setStatus(tr("status.agent.switched", def.displayName()));
     }
 
-    /** The session's working directory: project root, else the active file's folder, else the home dir. */
+    /**
+     * The folder paths are relative to: the live session's (where it runs, and what its file requests are confined
+     * to), else the one a new session would start in, else the home folder. FX thread.
+     */
     private Path sessionCwd() {
+        Path live = sessionFolder;
+        if (live != null && client != null) {
+            return live; // not the active file's folder now: context is named as the agent sees it (finding 26)
+        }
+        Path start = startFolder();
+        return start != null ? start : Path.of(System.getProperty("user.home"));
+    }
+
+    /**
+     * The folder a new session starts in: the project root, else the active file's folder; null with neither (it
+     * then gets a private, empty folder of its own, never the home folder: finding 27). FX thread.
+     */
+    private @Nullable Path startFolder() {
         Path root = ops.projectRoot();
         if (root != null) {
             return root;
         }
         EditorBuffer b = host.activeBuffer();
         Path path = b == null ? null : b.getPath();
-        Path parent = b != null && path != null && host.isLocalBuffer(b) && path.getParent() != null
+        return b != null && path != null && host.isLocalBuffer(b) && path.getParent() != null
                 ? path.toAbsolutePath().getParent()
                 : null;
-        return parent != null ? parent : Path.of(System.getProperty("user.home"));
+    }
+
+    /** The folder the live session runs in, or null without one. */
+    private volatile @Nullable Path sessionFolder;
+
+    /** This window's project when the live session was asked for (null: none). */
+    private volatile @Nullable Path sessionProject;
+
+    /**
+     * Ends the live session when this window's project is no longer the one it was started for, and says so: its
+     * working folder and file confinement were the old project's while its context was named against the new one
+     * (MCP review 2026-11-29, finding 26). The next prompt starts a new session, after the folder-trust question.
+     * FX thread: at every settings apply ({@link #applySupport}) and before every prompt.
+     */
+    void projectChanged() {
+        if (client == null || Objects.equals(sessionProject, ops.projectRoot())) {
+            return;
+        }
+        disposeClient();
+        String message = tr("status.agent.projectChanged");
+        if (panel != null) {
+            panel.appendLine(message);
+        }
+        host.setStatus(message);
     }
 
     /** {@link AgentPanel}'s inline-code-path click handler: resolves a clicked span's raw text to a file
@@ -1066,8 +1187,17 @@ final class AgentCoordinator implements AcpClient.Host {
     public void onExit(int code) {
         Platform.runLater(() -> {
             drainInbox(); // the last of what it wrote, before the line that says it stopped
+            AcpClient ended = client;
             client = null;
             sessionId = null;
+            sessionFolder = null;
+            sessionProject = null;
+            // The next process has read nothing: what this one read must not let it replace a buffer (MCP review
+            // 2026-11-29, finding 30).
+            served.clear();
+            if (ended != null && !ended.isAlive()) {
+                release(ended); // its private folder, if it had one (not a process started since, still running)
+            }
             if (panel != null) {
                 panel.setBusy(false);
                 panel.appendLine(tr("agent.exited", code));
@@ -1202,12 +1332,13 @@ final class AgentCoordinator implements AcpClient.Host {
         if (!verdict.allowed()) {
             return verdict.message();
         }
-        AgentChangeSets changes = ops.agentChanges();
-        if (changes != null && open.getPath() != null) {
-            changes.beforeAgentWrite(open.getPath(), open.getContent(), true); // the turn's change set: what it was
-        }
+        String was = open.getContent();
         // The agent read getContent() (the whole file), so widen a narrowed buffer rather than nest the file in it.
         open.applyPreparedWholeText(prepared, body); // the version was checked by the caller
+        AgentChangeSets changes = ops.agentChanges();
+        if (changes != null && open.getPath() != null) {
+            changes.beforeAgentWrite(open.getPath(), was, true); // the turn's change set: what it was, once applied
+        }
         served.served(key, body); // its own write (LF, as the buffer holds it) is text it knows
         host.setStatus(tr("status.agent.editedBuffer", open.getTitle()));
         return "";
@@ -1229,10 +1360,6 @@ final class AgentCoordinator implements AcpClient.Host {
             recordBeforeWrite(file, plan.previousText());
         } else if (file.getParent() != null) {
             documentFiles.createDirectories(file.getParent());
-        }
-        AgentChangeSets changes = ops.agentChanges();
-        if (changes != null) {
-            changes.beforeAgentWrite(file, plan.existing() != null ? plan.previousText() : null, false);
         }
         BooleanSupplier stillClosed = () -> {
             try {
@@ -1263,6 +1390,12 @@ final class AgentCoordinator implements AcpClient.Host {
         if (!written) {
             throw new IOException("Refused: " + file + " changed, or was opened in the editor, while this write"
                     + " was being applied. Read it again and retry.");
+        }
+        // Kept in the turn once written: a refused or failed write changed nothing, and a new file it refused was
+        // reported by Revert as created (MCP review 2026-11-29, finding 29).
+        AgentChangeSets changes = ops.agentChanges();
+        if (changes != null) {
+            changes.beforeAgentWrite(file, plan.existing() != null ? plan.previousText() : null, false);
         }
         served.served(key, plan.replacementText());
         // No buffer held this path (a brand-new file, or one with no tab) — open it as a background tab so
@@ -1496,6 +1629,8 @@ final class AgentCoordinator implements AcpClient.Host {
         AcpClient c = client;
         client = null;
         sessionId = null;
+        sessionFolder = null;
+        sessionProject = null;
         served.clear(); // the next agent process has read nothing yet
         models = List.of();
         modes = List.of();
@@ -1504,7 +1639,7 @@ final class AgentCoordinator implements AcpClient.Host {
         // activeAgent intentionally NOT reset here — it's a longer-lived runtime selection that outlives a
         // session teardown; only switchAgentClient / a cross-agent resume changes it.
         if (c != null) {
-            c.dispose();
+            release(c); // its private folder goes with it
         }
         if (panel != null) {
             panel.setBusy(false);

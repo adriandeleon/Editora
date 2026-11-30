@@ -469,6 +469,44 @@ class McpTasksTest {
         Await.until(() -> server.plainCallCountForTest() == 0, "the call is forgotten");
     }
 
+    /**
+     * Finding 33 (low): the relay sends a call and its cancel on different connections, so the editor can read the
+     * cancel first. A cancel from a client with a session id, naming no call yet, now stops the call when it comes;
+     * one from a client without a session id (it could be anyone's) is not kept.
+     */
+    @Test
+    void aCancelThatComesBeforeItsCallStillStopsIt() throws Exception {
+        Map<String, String> relay = Map.of("Mcp-Session-Id", "relay-a");
+        post(cancelled(9), relay);
+        post(cancelled(10), Map.of());
+        JsonNode first = post(toolCall(9), relay);
+        assertTrue(bridge.interrupted, "the call its cancel came before stops at once");
+        assertTrue(first.has("result"), "and still answers, with nothing changed");
+
+        bridge.interrupted = false;
+        bridge.asked = new CompletableFuture<>();
+        CompletableFuture<JsonNode> anonymous = CompletableFuture.supplyAsync(() -> {
+            try {
+                return post(toolCall(10), Map.of());
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        bridge.asked.get(10, TimeUnit.SECONDS);
+        assertFalse(bridge.interrupted, "a cancel without a session id, before its call, is not kept");
+        post(cancelled(10), Map.of());
+        Await.until(() -> bridge.interrupted, "a cancel while it runs still stops it");
+        assertTrue(anonymous.get(10, TimeUnit.SECONDS).has("result"));
+    }
+
+    private static String cancelled(int id) {
+        return "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":" + id + "}}";
+    }
+
+    private static String toolCall(int id) {
+        return "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"method\":\"tools/call\",\"params\":{" + PROPOSE + "}}";
+    }
+
     /** A client-posted JSON-RPC response is acknowledged with 202, not answered as an unknown method. */
     @Test
     void aResponseTheClientPostsIsAcknowledged() throws Exception {

@@ -158,6 +158,27 @@ class McpBridgeWritesFxTest {
         discard(b);
     }
 
+    /**
+     * MCP review 2026-11-29, finding 22: a targeted edit put the client's {@code \r} into the area (which never holds
+     * one), and recorded as served the normalised text the buffer did not hold, so the client's next whole-buffer
+     * replacement was refused as stale.
+     */
+    @Test
+    void aTargetedEditsLineEndingsAreNormalisedAsTheWholeBuffersAre() throws Exception {
+        EditorBuffer b = open("crlf-edit.txt", "one\ntwo\nthree\n");
+        String path = b.getPath().toString();
+        mcp.readBuffer(path);
+        // A replacement that ends in \r just before the buffer's own \n: the area takes that \r as a line break of its
+        // own, while the old code recorded the \r\n it made with the buffer's \n as one.
+        assertNull(mcp.editBuffer(path, "two", "2a\r\n2b\r", false));
+        assertEquals("one\n2a\n2b\n\nthree\n", content(b), "no \\r in the area");
+        assertNull(
+                mcp.replaceBuffer(path, "one\n2\nthree\n"),
+                "what the client was served is what the buffer holds: its own edit does not make it stale");
+        assertEquals("one\n2\nthree\n", content(b));
+        discard(b);
+    }
+
     @Test
     void unsavedTextThatWasNeverReadIsNotReplacedButACleanBufferIs() throws Exception {
         EditorBuffer dirty = open("unread.txt", "saved\n");

@@ -29,7 +29,8 @@ message catalogs in step (`MessagesTest`), every shipped dependency named in `NO
 test class that starts the toolkit (`FxTestTagsTest`), the shape of `CHANGELOG.md` (`ChangelogFormatTest`), colours
 from the state tokens, no fixed colour in a component rule and no contrast ratio in an FX test
 (`StyleColourGuardTest`), no NullAway report suppressed in `src/main` (`NullAwaySuppressionTest`), no test that sleeps
-(`NoSleepInTestsTest`, see [waiting](#waiting-tests-do-not-sleep)). A change anywhere can
+(`NoSleepInTestsTest`, see [waiting](#waiting-tests-do-not-sleep)), a config-history fixture for the last release
+(`ConfigHistoryFixtureGuardTest`, see [config history](#config-history-every-releases-settings-still-load)). A change anywhere can
 break one, and the narrow tests for the change never run them, so they failed first in CI: in the week to
 12 November 2026 they were the only failure in 17 of the 35 pull-request runs that failed, each a
 fifteen-minute run spent on something that takes seconds to check.
@@ -46,6 +47,63 @@ starting.
 A new test of this kind gets the tag. It qualifies when it is pure (no toolkit), reads source files,
 resources or build files rather than exercising behaviour, and takes a second or two at most. The whole suite
 still runs them in CI; the tag only makes them cheap to run first.
+
+## Fails before the fix
+
+Every bug fix ships a test that fails before the fix and passes after it ([AGENTS.md](../AGENTS.md)). The
+`fail-before` job in `ci.yml` checks the first half on every pull request that is a fix (its title starts `fix:` or
+`fix(scope):`, or its branch `fix/`): `scripts/ci/fail-before.sh` puts the test classes the change adds or edits
+on the base commit's `src/main` in a scratch worktree, without what the change added there, and runs them.
+
+| Result | Meaning | Job |
+|---|---|---|
+| A test fails | The change fixes something a test can see. | passes |
+| Every test passes | None of the change's tests shows the bug. | **fails** |
+| No test class added or edited | The fix has no test. | **fails** |
+| Inconclusive | The change's tests need its new code to compile (a helper it adds, a widened method), or the ones that compile pass and others were left out, or all of them skipped. | passes, with a warning |
+
+Other test classes that do not compile against the old code are left out, a few rounds at most; helpers such as
+`WindowRig` call into test classes, so they cannot all go. A fix whose bug cannot be tested automatically, or
+one whose failing test is one the change does not touch (it makes a red test green again), is labelled
+`no-regression-test` and the pull request says why or which test.
+
+Run it before pushing a fix, from its worktree (about two to three minutes, most of it compiling):
+
+```
+scripts/ci/fail-before.sh origin/master
+```
+
+Tried on two fixes already merged: `9d902ce9b` (LSP edit placement) fails it, because the test it edits
+passes on the old code (the test that caught the bug was another, unchanged one), and `507345c48`
+(exception filters) is inconclusive, because its unit test calls a method the fix made visible. It is not a
+required check, so it fails loudly without blocking a merge; make it required once its verdicts have been
+trusted for a while.
+
+## Config history: every release's settings still load
+
+"Migrations must preserve existing users' choices" (AGENTS.md) is checked against real files. Under
+`src/test/resources/com/editora/config/history/<version>/` there is one fixture per release from 0.20.0 on:
+`config/`, the config folder that release wrote **through its own code** (preferences with key bindings,
+session, bookmarks, breakpoints, notes, abbreviations, trusted folders, recent files, Find history), with
+every value changed from that release's default, and `choices.json`, what was changed.
+[`scripts/ConfigHistoryFixtures.java`](../scripts/ConfigHistoryFixtures.java) makes them: it checks the
+tag out into a throwaway worktree, compiles it, and runs
+[`scripts/confighistory/WriteFixture.java`](../scripts/confighistory/WriteFixture.java) against that
+build's classes. The README beside the fixtures lists how each one was made.
+
+`ConfigHistoryMigrationTest` loads each fixture with today's code and checks that it loads with no
+`ConfigLoadProblem`, ends at the current schema versions, holds every choice (or the documented equivalent,
+in `migratedSettings`, where a step renamed or reshaped a setting), loads the same twice, and keeps it all
+through a save and another load. When it fails, a change lost a user's choice: fix the migration, not the
+expectation. `ConfigHistoryFixtureGuardTest` (a guard) fails when the release that `pom.xml`'s version
+follows has no fixture, so the bump after a release needs one:
+
+```
+nice java scripts/ConfigHistoryFixtures.java X.Y.Z
+```
+
+A new setting that a migration will reshape is worth adding to `WriteFixture`'s choices, so that the next
+release's fixture carries it.
 
 ## The headless-FX harness
 
@@ -383,8 +441,9 @@ Linux (six shards, coverage floors) and the scripts' own tests. It runs on every
 push to `master`, and the two checks `master` requires come from it. **`full-tests.yml`** holds the rest:
 the pure suite (`-DexcludedGroups=fx`) on `windows-latest` and `macos-15`, the FX suite (`-Dgroups=fx`) on
 `macos-15` in three shards, the FX classes tagged `windows-fx` (`-Dgroups=windows-fx`) on `windows-latest`,
-and the probes against real tools (JDT LS and java-debug, the TypeScript
-server and js-debug, a terminal on an SSH host and in a container). It runs once a day on `master`, on a
+the probes against real tools (JDT LS and java-debug, the TypeScript
+server and js-debug, a terminal on an SSH host and in a container), and the
+[packaged-app smoke test](#packaged-app-smoke-test). It runs once a day on `master`, on a
 pull request labelled `full-ci`, on demand (`gh workflow run full-tests.yml --ref <branch>`), and before
 every release, whose preflight requires it to be green on the tagged commit ([release](release.md)).
 None of it is a required check: a failure on `master` is fixed forward with a new pull request.
@@ -535,6 +594,78 @@ never lower one without the reason in the pull request. To run it on one package
 
 and open `target/pit-reports/index.html`. A survivor is worth a test when the behaviour it changes matters; some
 are equivalent (the change cannot be observed) and stay.
+
+## Packaged-app smoke test
+
+Every test above runs on the class path. [`scripts/ci/SmokeApp.java`](../scripts/ci/SmokeApp.java) runs what
+ships: a `-Pdist` app image, with its jlinked runtime, native launcher and AOT cache. It starts the image with a
+throwaway config (`--config-dir`), `HOME` and `user.home`, so nothing touches `~/.editora`, and walks it through
+one ordinary session:
+
+1. the project and its file open, and the file is painted;
+2. real key presses in the editor (letters, digits, punctuation, BackSpace, Return), read back from the buffer;
+3. Find: the Find bar takes a typed word and Enter selects the match;
+4. save, then the bytes on disk are compared;
+5. a project search finds the saved text;
+6. a terminal tab opens, runs `echo … > file` typed into it, and closes, its shell gone;
+7. Quit, the question answered with the keyboard; the app must exit 0.
+
+It fails on a step that does not finish in time (the whole session has four minutes), on a non-zero exit, and
+on any `SEVERE` record, uncaught exception or stack trace in the app's output or session log. It drives the app
+through the loopback MCP server, enabled in the fresh config with its approvals off (the same settings
+`scripts/nativeimage/AppProbe.java` uses), for commands and for reading the buffer back; `xdotool` sends only
+the key presses MCP cannot. It catches what the class-path suites cannot: a module jlink left out, a class
+missing from the image, a keypress that throws in the linked app, a broken pty native, a save that does not
+land.
+
+It runs in `full-tests.yml` (job `packaged-app-smoke`: daily, `full-ci`, before a release), not on every pull
+request: building the image takes a few minutes, the session about ten seconds. A failed run uploads
+`packaged-app-smoke-logs`: `app.log` (the app's output), `editora-session.log` and a screenshot. To run it
+locally (Linux, with `xvfb-run` and `xdotool` installed):
+
+```
+mvn clean -Pdist -DskipTests -Djpackage.type=APP_IMAGE package
+xvfb-run -a java scripts/ci/SmokeApp.java target/dist/Editora
+```
+
+`--work DIR` (a new or empty directory) keeps the session's files where you want them; otherwise it uses a new
+temporary directory and prints its path. Under a real display, drop `xvfb-run`: the keys go to whatever window
+has the focus, so leave the machine alone while it runs.
+
+## Property tests
+
+A few randomized model-based tests compare what the code does with what a plain model says it should do, over
+generated cases nobody thought to write down. No library: each case is built from one `SplittableRandom` seed
+by `com.editora.testkit.PropertyRuns`, which runs a fixed list of seeds by default (so CI runs the same cases
+every time), shrinks a failing case by dropping operations while it still fails, and prints the seed, the whole
+operation list and the shortest failing one.
+
+| Test | What is checked against what model |
+|---|---|
+| `editops.LineEditsPropertyTest` | `LineOps` (duplicate / move line and lines), `LineCommands` (delete line, insert line above, select line, indent / outdent lines), `MultiTab.plan` running them and typing at several carets, `WholeDocumentEdit`, `CaretPlans.splitIntoLines`, against a list of lines: text, selection and carets |
+| `editor.undo.UndoRedoPropertyFxTest` (`fx`) | the buffer's undo manager (`CompletionUndoFactory.forDocument`, `CompletionUndoManager` spans and completion groups) on a `CodeArea`: random edits, multi-range edits, groups, undos and redos against the list of texts the document had; and, with merging on, undo all gives the original and redo all the final text |
+| `ui.SaveReloadPropertyTest` | open (`decodeLossless`, `InitialDocument.ofText`), edit, Convert Line Endings, save (`MixedLineEndings.decide`, `LineEndings.apply`, `SaveEncoding.plan`, `AtomicFileWrite.writeDocument`) and reopen, for LF / CRLF / CR / mixed files, with and without a BOM, UTF-8 / UTF-16 / Latin-1, empty and very long lines: the text, line ending and charset survive, and an unedited file is written back byte for byte |
+| `vim.VimEditsPropertyTest` | Vim mode's `x`, `dd`, `yy`, `p`, `P`, `0`, `$`, `h`, `l`, `j0`, `k0`, `gg` against lines, a cursor and the unnamed register (Vim 9 semantics) |
+
+Together they add about two seconds to a run once the project is compiled (the FX one most of it).
+
+```
+mvn test -Dtest='*PropertyTest,*PropertyFxTest'                         # the default cases
+mvn test -Dtest=LineEditsPropertyTest -Deditora.propertySeed=<seed>       # replay one case
+mvn test -Dtest=LineEditsPropertyTest -Deditora.propertyCases=20000       # explore longer
+mvn test -Dtest=LineEditsPropertyTest -Deditora.propertyBase=7            # another set of seeds
+```
+
+`-Deditora.propertySeed` runs only the case with that seed (the number a failure printed), `-Deditora.propertyCases`
+runs more cases than the test's default, and `-Deditora.propertyBase` derives the seeds from another base. The undo
+test also prints each step with `-Deditora.propertyTrace=true`.
+
+When a property finds a bug, its minimal case becomes an ordinary test next to it (`UndoPropertyFindingsFxTest`,
+`MultiCaretLineCommandOverlapTest`, the cases named in `LineOpsTest`, `MultiTabTest` and `VimEngineTest`); one that
+is not fixed yet stays `@Disabled("bug: …")`, and the generator leaves that case out with a comment naming the
+test, so the property stays green on everything else. A new operation is one more case in the test's `Kind`;
+operations take their positions modulo the text length, so any sub-list of a case is still a case and shrinking
+works.
 
 ## What to test for a typical change
 

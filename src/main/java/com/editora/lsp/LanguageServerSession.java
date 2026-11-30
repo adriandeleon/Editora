@@ -1322,10 +1322,12 @@ final class LanguageServerSession implements LanguageClient {
         // with its .java file, or updates the package declarations and imports of a moved folder.
         var fileOperations = new FileOperationsWorkspaceCapabilities();
         fileOperations.setWillRename(true);
-        // ...and told once it is done, as a file deleted there is (rust-analyzer, typescript and dart keep their
-        // project model by these; the watcher's events come later and say less).
+        // ...and told once it is done, as a file deleted or created there is, where the server registers for it.
+        // Probed 2026-11-29: jdtls, typescript-language-server, dart and pyright register willRename only; these
+        // notices go to the servers that do register them, ahead of the watcher's events, which say less.
         fileOperations.setDidRename(true);
         fileOperations.setDidDelete(true);
+        fileOperations.setDidCreate(true);
         ws.setFileOperations(fileOperations);
         // We answer workspace/applyEdit (#670) — how a server-side command (a jdtls quick fix routed
         // through executeCommand) actually lands its edits in the editor. documentChanges=true because
@@ -3199,11 +3201,47 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     /**
+     * {@code workspace/didCreateFiles}: {@code files} ({@code folders}, or files; paths of this session's machine)
+     * were created in the Project tree. Sent once, with the ones the server's filters take, only to a server that
+     * asked for it.
+     */
+    void didCreateFiles(List<Path> files, boolean folders) {
+        ServerCapabilities c = capabilities;
+        var ops =
+                c == null || c.getWorkspace() == null ? null : c.getWorkspace().getFileOperations();
+        if (!ready() || ops == null || ops.getDidCreate() == null) {
+            return;
+        }
+        List<Path> taken = takenBy(ops.getDidCreate(), files, folders);
+        if (!taken.isEmpty()) {
+            server().getWorkspaceService()
+                    .didCreateFiles(new org.eclipse.lsp4j.CreateFilesParams(taken.stream()
+                            .map(f -> new org.eclipse.lsp4j.FileCreate(uris().toWire(LspManager.uri(f))))
+                            .toList()));
+        }
+    }
+
+    /** The ones of {@code files} ({@code folders}, or files) a registration's filters take, in order. Pure. */
+    static List<Path> takenBy(
+            org.eclipse.lsp4j.@Nullable FileOperationOptions options, List<Path> files, boolean folders) {
+        return files.stream()
+                .filter(f -> fileOperationTakes(options, f, folders))
+                .toList();
+    }
+
+    /** As {@link #fileOperationTakes(org.eclipse.lsp4j.FileOperationOptions, Path, Boolean)}, the kind unknown. */
+    static boolean fileOperationTakes(org.eclipse.lsp4j.@Nullable FileOperationOptions options, Path path) {
+        return fileOperationTakes(options, path, null);
+    }
+
+    /**
      * Whether a server's registration for a file operation ({@code options}; null: none) takes {@code path}: one of
      * its filters' globs matches the path (with {@code /} separators), or it names none. A filter for another scheme
-     * than {@code file} does not. Pure.
+     * than {@code file} does not, nor one for files only ({@code matches: "file"}) when {@code folder} says the path
+     * is a folder, or the other way round; a null {@code folder} (the path is gone) passes either. Pure.
      */
-    static boolean fileOperationTakes(org.eclipse.lsp4j.@Nullable FileOperationOptions options, Path path) {
+    static boolean fileOperationTakes(
+            org.eclipse.lsp4j.@Nullable FileOperationOptions options, Path path, @Nullable Boolean folder) {
         if (options == null) {
             return false;
         }
@@ -3217,6 +3255,10 @@ final class LanguageServerSession implements LanguageClient {
                 continue;
             }
             if (f.getScheme() != null && !"file".equals(f.getScheme())) {
+                continue;
+            }
+            String kind = f.getPattern().getMatches();
+            if (folder != null && kind != null && !kind.equals(folder ? "folder" : "file")) {
                 continue;
             }
             boolean ignoreCase = f.getPattern().getOptions() != null

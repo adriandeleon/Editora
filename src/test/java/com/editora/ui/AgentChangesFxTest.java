@@ -3,11 +3,16 @@ package com.editora.ui;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
 import com.editora.editor.EditorBuffer;
+import com.editora.editor.TabContent;
 import com.editora.testkit.Await;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -232,6 +237,106 @@ class AgentChangesFxTest {
         assertTrue(turn.before().containsKey(created));
         assertNull(turn.before().get(created), "created by the turn");
         assertEquals(tr("agent.changes.terminalAgent"), turn.agent());
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 28: Revert's status counted every file of the turn it did not create, the ones it
+     * could not or did not put back too (read-only, unchanged, deleted since). It counts the files put back.
+     */
+    @Test
+    void revertSaysHowManyFilesItPutBackNotHowManyTheTurnHad() throws Exception {
+        Path dir = work.toRealPath();
+        Path changed = dir.resolve("Changed.java");
+        Path same = dir.resolve("Same.java");
+        Path readOnly = dir.resolve("ReadOnly.java");
+        Path closed = dir.resolve("Closed.java");
+        Path deleted = dir.resolve("Deleted.java");
+        Path created = dir.resolve("Created.java");
+        Map<Path, EditorBuffer> open = new HashMap<>();
+        Map<Path, EditorBuffer> onDisk = new HashMap<>();
+        FxTestSupport.runOnFx(() -> {
+            open.put(changed, buffer(changed, "now\n"));
+            open.put(same, buffer(same, "before\n"));
+            EditorBuffer locked = buffer(readOnly, "now\n");
+            locked.setViewMode(true);
+            open.put(readOnly, locked);
+            onDisk.put(closed, buffer(closed, "now\n"));
+        });
+        Map<Path, String> before = new LinkedHashMap<>();
+        for (Path p : List.of(changed, same, readOnly, closed, deleted)) {
+            before.put(p, "before\n");
+        }
+        before.put(created, null);
+        AgentChangeSets.Turn turn = new AgentChangeSets.Turn(1, "Claude Code", 0, before);
+        List<String> statuses = new CopyOnWriteArrayList<>();
+        CoordinatorHostStub host = new CoordinatorHostStub() {
+            @Override
+            public void setStatus(String message) {
+                statuses.add(message);
+            }
+        };
+        DiffCoordinator diff = new DiffCoordinator(host, null, new RevertOps(open, onDisk));
+        Confirm.answerWith(q -> true);
+
+        FxTestSupport.runOnFx(() -> diff.revertTurn(turn));
+
+        assertEquals("before\n", text(open.get(changed)));
+        assertEquals("before\n", text(onDisk.get(closed)));
+        assertEquals("now\n", text(open.get(readOnly)));
+        assertEquals(List.of(tr("status.agent.revertedCreated", 2, 1)), statuses, "the changed and the closed file");
+    }
+
+    private static EditorBuffer buffer(Path file, String content) {
+        EditorBuffer b = new EditorBuffer();
+        b.setPath(file);
+        b.setContent(content);
+        b.markClean();
+        return b;
+    }
+
+    /** Buffers open in the window, and files a background open finds; any other file is gone. */
+    private record RevertOps(Map<Path, EditorBuffer> open, Map<Path, EditorBuffer> onDisk)
+            implements DiffCoordinator.Ops {
+        @Override
+        public void addDiffTab(TabContent pane) {}
+
+        @Override
+        public EditorBuffer openBufferFor(Path target) {
+            return open.get(target);
+        }
+
+        @Override
+        public EditorBuffer openBackgroundBuffer(Path target) {
+            return onDisk.get(target);
+        }
+
+        @Override
+        public boolean saveBuffer(EditorBuffer buffer) {
+            return false;
+        }
+
+        @Override
+        public List<DiffViewerPane> openDiffPanes() {
+            return List.of();
+        }
+
+        @Override
+        public DiffViewerPane activeDiffPane() {
+            return null;
+        }
+
+        @Override
+        public Path finderStartDir() {
+            return null;
+        }
+
+        @Override
+        public String editorConfigCharset(Path file) {
+            return null;
+        }
+
+        @Override
+        public void openAt(Path file, int line) {}
     }
 
     @Test

@@ -1,0 +1,20 @@
+{
+  "schemaVersion" : 2,
+  "byProject" : {
+    "" : {
+      "/home/user/project/src/Main.java" : [ {
+        "line" : 41,
+        "note" : "entry point",
+        "lineText" : "void main() {",
+        "mnemonic" : "3",
+        "folder" : false
+      }, {
+        "line" : 88,
+        "note" : "",
+        "lineText" : "return result;",
+        "mnemonic" : "",
+        "folder" : false
+      } ]
+    }
+  }
+}

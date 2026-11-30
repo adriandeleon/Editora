@@ -147,6 +147,8 @@ public final class AcpClient {
         try {
             Process started = BusyExecutable.start(processBuilder(command, cwd, environment));
             process = started;
+            launched = true;
+            started.onExit().whenComplete((p, error) -> ended.complete(null));
             ProcessRegistry.track(process); // reaped on JVM exit / next-run startup if we die without dispose()
             // An agent that has stopped reading altogether is killed once the backlog limit is reached; the
             // reader thread then sees the stream end and reports the exit like any other.
@@ -165,6 +167,17 @@ public final class AcpClient {
     public boolean isAlive() {
         Process p = process;
         return p != null && p.isAlive();
+    }
+
+    /** Completes once the agent process has ended, or at {@link #dispose} when it never started. */
+    private final CompletableFuture<Void> ended = new CompletableFuture<>();
+
+    /** Whether a process was started ({@link #ended} then completes when it exits). */
+    private volatile boolean launched;
+
+    /** Completes once the agent process has ended (its working folder is free then), or never started. */
+    public CompletableFuture<Void> ended() {
+        return ended;
     }
 
     // --- outgoing -----------------------------------------------------------------------------------
@@ -435,6 +448,8 @@ public final class AcpClient {
         process = null;
         if (p != null) {
             ProcessRegistry.killTree(p);
+        } else if (!launched) {
+            ended.complete(null); // never started: there is nothing to wait for
         }
         AsyncPipeWriter out = writer;
         writer = null;

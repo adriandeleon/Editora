@@ -1,5 +1,5 @@
 {
-  "description": "Tells the running Editora what this Claude Code session is about to change, so Agent: Review Changes shows each turn and can revert it. Quiet and harmless when Editora is not running.",
+  "description": "Tells the running Editora what this Claude Code session is about to change, so Agent: Review Changes shows each turn and can revert it. A new prompt also ends a turn an interrupt left open. Quiet and harmless when Editora is not running.",
   "hooks": {
     "PreToolUse": [
       {
@@ -13,6 +13,13 @@
       {
         "hooks": [
           { "type": "command", "command": "${user_config.editora_bin}", "args": ["hook"], "timeout": 5 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "${user_config.editora_bin}", "args": ["hook"], "timeout": 5, "async": true }
         ]
       }
     ]

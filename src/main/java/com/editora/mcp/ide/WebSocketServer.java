@@ -8,6 +8,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -16,7 +17,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Semaphore;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -28,8 +32,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * A minimal WebSocket server (RFC 6455) on the loopback interface, for Claude Code's IDE connection: the HTTP upgrade
  * (refused unless {@code accept} approves the request's headers), text messages (fragmented or not), ping and close.
- * No extensions, no subprotocol. One thread accepts and one runs each connection; {@link Connection#send} may be
- * called from any thread.
+ * No extensions, no subprotocol. One thread accepts and one runs each connection, at most {@link #MAX_CONNECTIONS}
+ * at once (a client cannot make it start threads without end); {@link Connection#send} may be called from any thread.
+ * A browser page's upgrade (an {@code Origin} that is not the loopback interface) is refused, and a client that does
+ * not finish its upgrade request in {@link #HANDSHAKE_TIMEOUT_MILLIS} is dropped.
  */
 public final class WebSocketServer implements AutoCloseable {
 
@@ -38,6 +44,12 @@ public final class WebSocketServer implements AutoCloseable {
 
     /** The largest message read; a longer one closes the connection (1009). */
     static final int MAX_MESSAGE = 16 * 1024 * 1024;
+
+    /** The most sockets served at once, upgraded or still upgrading; one more is closed as soon as it is accepted. */
+    static final int MAX_CONNECTIONS = 16;
+
+    /** How long a client has to send its upgrade request. */
+    static final int HANDSHAKE_TIMEOUT_MILLIS = 10_000;
 
     /** How the server hears of a connection: its messages, and its end. */
     public interface Handler {
@@ -52,6 +64,11 @@ public final class WebSocketServer implements AutoCloseable {
     private final Predicate<Map<String, String>> accept;
     private final Handler handler;
     private final List<Connection> connections = new CopyOnWriteArrayList<>();
+    /** Every socket being served, upgraded or not, so {@link #close} can close them all. */
+    private final Set<Socket> sockets = ConcurrentHashMap.newKeySet();
+
+    private final Semaphore slots;
+    private final int handshakeTimeoutMillis;
     private volatile boolean running = true;
 
     /**
@@ -59,9 +76,22 @@ public final class WebSocketServer implements AutoCloseable {
      * in lower case, and says whether it may connect.
      */
     public WebSocketServer(int port, Predicate<Map<String, String>> accept, Handler handler) throws IOException {
+        this(port, accept, handler, MAX_CONNECTIONS, HANDSHAKE_TIMEOUT_MILLIS);
+    }
+
+    /** With its limits given, for tests. */
+    WebSocketServer(
+            int port,
+            Predicate<Map<String, String>> accept,
+            Handler handler,
+            int maxConnections,
+            int handshakeTimeoutMillis)
+            throws IOException {
         this.server = new ServerSocket(port, 8, InetAddress.getLoopbackAddress());
         this.accept = accept;
         this.handler = handler;
+        this.slots = new Semaphore(maxConnections);
+        this.handshakeTimeoutMillis = handshakeTimeoutMillis;
         Thread t = new Thread(this::acceptLoop, "claude-ide-accept");
         t.setDaemon(true);
         t.start();
@@ -79,7 +109,21 @@ public final class WebSocketServer implements AutoCloseable {
         while (running) {
             try {
                 Socket s = server.accept();
-                Thread t = new Thread(() -> serve(s), "claude-ide-connection");
+                if (!running || !slots.tryAcquire()) {
+                    closeQuietly(s); // stopping, or as many clients as it serves: no thread for this one
+                    continue;
+                }
+                sockets.add(s);
+                Thread t = new Thread(
+                        () -> {
+                            try {
+                                serve(s);
+                            } finally {
+                                sockets.remove(s);
+                                slots.release();
+                            }
+                        },
+                        "claude-ide-connection");
                 t.setDaemon(true);
                 t.start();
             } catch (IOException e) {
@@ -94,6 +138,7 @@ public final class WebSocketServer implements AutoCloseable {
         Connection c = null;
         try (socket) {
             socket.setTcpNoDelay(true);
+            socket.setSoTimeout(handshakeTimeoutMillis); // a client that never sends its request is dropped
             InputStream in = new BufferedInputStream(socket.getInputStream());
             OutputStream out = socket.getOutputStream();
             Map<String, String> headers = readRequest(in);
@@ -102,6 +147,12 @@ public final class WebSocketServer implements AutoCloseable {
                     headers.getOrDefault("upgrade", "").toLowerCase(Locale.ROOT).contains("websocket");
             if (headers.isEmpty() || key == null || !upgrade) {
                 out.write("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .getBytes(StandardCharsets.US_ASCII));
+                return;
+            }
+            if (!originAllowed(headers.get("origin"))) {
+                // Defence in depth: a browser cannot send Claude Code's token header, but a page has no business here.
+                out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                         .getBytes(StandardCharsets.US_ASCII));
                 return;
             }
@@ -117,6 +168,7 @@ public final class WebSocketServer implements AutoCloseable {
                             + "\r\n")
                     .getBytes(StandardCharsets.US_ASCII));
             out.flush();
+            socket.setSoTimeout(0); // upgraded: a connection may be quiet for as long as it likes
             c = new Connection(out);
             connections.add(c);
             handler.opened(c);
@@ -129,6 +181,30 @@ public final class WebSocketServer implements AutoCloseable {
                 c.open = false;
                 handler.closed(c);
             }
+        }
+    }
+
+    /**
+     * Whether an upgrade with this {@code Origin} header may connect: none (Claude Code sends none), or a page on the
+     * loopback interface. Pure.
+     */
+    static boolean originAllowed(@Nullable String origin) {
+        if (origin == null) {
+            return true;
+        }
+        try {
+            String host = URI.create(origin.strip()).getHost();
+            if (host == null) {
+                return false; // "null" (a sandboxed page, a file), or not a URL
+            }
+            String h = host.toLowerCase(Locale.ROOT);
+            return h.equals("localhost")
+                    || h.endsWith(".localhost")
+                    || h.equals("[::1]")
+                    || h.equals("::1")
+                    || h.matches("127(\\.\\d{1,3}){3}");
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 
@@ -218,8 +294,13 @@ public final class WebSocketServer implements AutoCloseable {
                     len = (len << 8) | readByte(in);
                 }
             }
-            if (!masked || len > MAX_MESSAGE || message.size() + len > MAX_MESSAGE) {
-                c.close(masked ? 1009 : 1002); // a client's frames are masked (RFC 6455 5.1)
+            if (!masked || len < 0) {
+                // A client's frames are masked (RFC 6455 5.1); a 64-bit length has its top bit clear (5.2).
+                c.close(1002);
+                return;
+            }
+            if (len > MAX_MESSAGE || message.size() + len > MAX_MESSAGE) {
+                c.close(1009);
                 return;
             }
             byte[] mask = in.readNBytes(4);
@@ -257,14 +338,26 @@ public final class WebSocketServer implements AutoCloseable {
         return b;
     }
 
+    /** Stops listening, says goodbye (1001) to every client, then closes every socket, so each thread ends. */
     @Override
     public void close() {
         running = false;
+        try {
+            server.close();
+        } catch (IOException e) {
+            // closing anyway
+        }
         for (Connection c : connections) {
             c.close(1001);
         }
+        for (Socket s : sockets) {
+            closeQuietly(s);
+        }
+    }
+
+    private static void closeQuietly(Socket s) {
         try {
-            server.close();
+            s.close();
         } catch (IOException e) {
             // closing anyway
         }

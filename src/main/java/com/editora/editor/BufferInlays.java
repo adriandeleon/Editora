@@ -39,7 +39,13 @@ final class BufferInlays {
         this.b = b;
     }
 
-    /** 0-based line → its hints that say something when hovered or go somewhere when Ctrl/Cmd-clicked. */
+    /** The document version the hints were set at. */
+    private long hintsVersion = -1;
+
+    /**
+     * 0-based line → its hints that say something when hovered, go somewhere when Ctrl/Cmd-clicked, or are written
+     * into the code on a double-click.
+     */
     private Map<Integer, List<EditorBuffer.InlayHint>> richHintsByLine = Map.of();
 
     private EditorBuffer.@Nullable InlayHintNavigator hintNavigator;
@@ -95,7 +101,8 @@ final class BufferInlays {
         if (hintTip != null) {
             hintTip.hide();
         }
-        if (hint == null || hint.tooltip() == null) {
+        String text = hint == null ? null : hintTipText(hint);
+        if (text == null) {
             return;
         }
         if (hintTip == null) {
@@ -103,11 +110,26 @@ final class BufferInlays {
             hintTip.setWrapText(true);
             hintTip.setMaxWidth(560);
         }
-        hintTip.setText(
-                hint.target() != null
-                        ? hint.tooltip() + "\n" + com.editora.i18n.Messages.tr("inlay.hint.goTo")
-                        : hint.tooltip());
+        hintTip.setText(text);
         hintTip.show(a, e.getScreenX() + 12, e.getScreenY() + 16);
+    }
+
+    /**
+     * What hovering {@code hint} says: its tooltip, then what Ctrl/Cmd-click and a double-click on it do, where they
+     * do anything; null when it says nothing (no tooltip and no edits). Pure.
+     */
+    static @Nullable String hintTipText(EditorBuffer.InlayHint hint) {
+        if (hint.tooltip() == null && hint.edits().isEmpty()) {
+            return null;
+        }
+        StringBuilder text = new StringBuilder(hint.tooltip() == null ? "" : hint.tooltip());
+        if (hint.target() != null) {
+            text.append(text.isEmpty() ? "" : "\n").append(com.editora.i18n.Messages.tr("inlay.hint.goTo"));
+        }
+        if (!hint.edits().isEmpty()) {
+            text.append(text.isEmpty() ? "" : "\n").append(com.editora.i18n.Messages.tr("inlay.hint.accept"));
+        }
+        return text.toString();
     }
 
     /** 0-based line → the hints on it. Read live by the areas' inlay factory. */
@@ -136,11 +158,12 @@ final class BufferInlays {
         Map<Integer, List<EditorBuffer.InlayHint>> rich = new HashMap<>();
         for (EditorBuffer.InlayHint h : hints) {
             byLine.computeIfAbsent(h.line(), k -> new ArrayList<>()).add(new Inlay(h.col(), h.label(), "inlay-hint"));
-            if (h.tooltip() != null || h.target() != null) {
+            if (h.tooltip() != null || h.target() != null || !h.edits().isEmpty()) {
                 rich.computeIfAbsent(h.line(), k -> new ArrayList<>()).add(h);
             }
         }
         richHintsByLine = rich.isEmpty() ? Map.of() : rich;
+        hintsVersion = b.docVersion(); // the hints' edits address this text (the coordinator drops older answers)
         if (byLine.equals(inlayHintsByLine)) {
             return; // the server answered what is shown (each typing pause asks again): re-laying the lines out is
             // waste
@@ -328,6 +351,14 @@ final class BufferInlays {
             if (e.getButton() != MouseButton.PRIMARY || !e.isStillSincePress()) {
                 return;
             }
+            if (e.getClickCount() == 2 && !e.isShortcutDown()) {
+                EditorBuffer.InlayHint hint = hintAt(a, e);
+                if (hint != null && !hint.edits().isEmpty()) {
+                    e.consume(); // the hint written into the code, as VS Code does on a double-click
+                    acceptHint(a, hint);
+                    return;
+                }
+            }
             EditorBuffer.InlayHintNavigator go = hintNavigator;
             if (e.isShortcutDown() && go != null) {
                 EditorBuffer.InlayHint hint = hintAt(a, e);
@@ -355,6 +386,28 @@ final class BufferInlays {
             hoverLens(a, null);
             hoverHint(a, e, null);
         });
+    }
+
+    /**
+     * Makes {@code hint}'s edits, as one undo step, or none of them when the text changed since the server sent it; the
+     * caret then sits after the text written where the hint was (else at the hint). FX thread.
+     */
+    boolean acceptHint(CodeArea a, EditorBuffer.InlayHint hint) {
+        // A position past a line's end is clamped, not refused: once the text changed, the edit would land elsewhere.
+        if (b.docVersion() != hintsVersion || !b.applyLspEditsAtomically(hint.edits())) {
+            return false;
+        }
+        int[] at = {hint.line(), hint.col()};
+        for (com.editora.text.LspTextEdit edit : hint.edits()) {
+            if (edit.startLine() == hint.line() && edit.startCol() == hint.col()) {
+                at = com.editora.editor.lsp.LspEditPlacement.endAfter(at, edit.newText());
+                break;
+            }
+        }
+        if (at[0] < a.getParagraphs().size()) {
+            a.moveTo(at[0], Math.min(at[1], a.getParagraphLength(at[0])));
+        }
+        return true;
     }
 
     /**

@@ -5,6 +5,7 @@ import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -89,6 +91,41 @@ class ClaudeIdeWindowFxTest {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * Regression: when the window closed while {@code claude-ide-start} ran, the start's {@code runLater} still attached
+     * the server to the closed window, and its lock file and server lived until the JVM exited. It is stopped and its
+     * lock file removed instead.
+     */
+    @Test
+    void aTrialThatFinishesStartingAfterItsWindowClosedIsStopped() throws Exception {
+        Thread start = onFx(() -> {
+            settings.setMcpSupport(true);
+            settings.setClaudeIdeTrial(true);
+            FxTestSupport.invoke(fx.controller, "applyMcpSupport");
+            Thread t = fx.controller.mcpSupport.claudeIdeStartForTest;
+            fx.controller.mcpSupport.stopMcpIfOwner(); // the window closes while the server starts
+            return t;
+        });
+        assertTrue(start != null, "a start was under way");
+        start.join(Await.DEFAULT_TIMEOUT);
+        assertFalse(start.isAlive(), "the start finished");
+        FxTestSupport.runOnFx(() -> {}); // the start's runLater, queued before this one, has run
+        assertEquals(
+                Map.of(),
+                onFx(() -> fx.controller.mcpSupport.terminalEnvironment()),
+                "the closed window's terminals get no port: the server is not attached to it");
+        Path ide = dir.resolve("ide");
+        Await.until(
+                () -> {
+                    try (var files = Files.list(ide)) {
+                        return files.noneMatch(f -> f.toString().endsWith(".lock"));
+                    } catch (java.io.IOException e) {
+                        return false;
+                    }
+                },
+                "the late server's lock file is removed");
     }
 
     @Test

@@ -18,7 +18,8 @@ import org.jspecify.annotations.Nullable;
  * What agents changed, turn by turn: before an agent's first write to a file in a turn, the file's text then (null
  * for a file the write created). An AI Agent turn is one prompt and its answer; MCP edits have no turns, so they
  * are grouped until {@link #MCP_QUIET_MILLIS} pass without one. The newest {@link #KEPT} turns are kept, in memory
- * only. Thread-safe: an ACP write to a closed file is recorded on the agent's thread.
+ * only, and together they hold at most {@link #BUDGET_CHARS} of text: past it the oldest turns go first. Thread-safe:
+ * an ACP write to a closed file is recorded on the agent's thread.
  */
 final class AgentChangeSets {
 
@@ -27,6 +28,13 @@ final class AgentChangeSets {
 
     /** How many turns are kept. */
     static final int KEPT = 20;
+
+    /**
+     * How much text the kept turns and the reviewed texts may hold together, in chars: 32 Mi chars, 64 MB as UTF-16.
+     * One turn could hold up to 16 MB per file it wrote, times {@link #KEPT} turns (MCP review 2026-11-29, finding
+     * 37). Past it the oldest turns are dropped, as past {@link #KEPT}; the turn being written to is always kept.
+     */
+    static final long BUDGET_CHARS = 32L * 1024 * 1024;
 
     /** The file texts before turn {@code number} of {@code agent} first wrote them, in the order written. */
     record Turn(int number, String agent, long startedAt, Map<Path, @Nullable String> before) {
@@ -48,6 +56,10 @@ final class AgentChangeSets {
     }
 
     private final LongSupplier clock;
+    private final long budgetChars;
+    /** The chars the kept turns' before-texts and {@link #reviewed} hold now. */
+    private long heldChars;
+
     private final Deque<Turn> turns = new ArrayDeque<>();
     private int next = 1;
     private @Nullable Turn acp;
@@ -55,7 +67,13 @@ final class AgentChangeSets {
     private long lastMcpEdit;
 
     AgentChangeSets(LongSupplier clock) {
+        this(clock, BUDGET_CHARS);
+    }
+
+    /** As {@link #AgentChangeSets(LongSupplier)}, holding at most {@code budgetChars} of text (a test seam). */
+    AgentChangeSets(LongSupplier clock, long budgetChars) {
         this.clock = clock;
+        this.budgetChars = budgetChars;
     }
 
     /** An AI Agent turn begins (a prompt is sent). */
@@ -155,7 +173,11 @@ final class AgentChangeSets {
 
     /** A review of agent changes opened showing these files as these texts: they are what you have seen. */
     synchronized void markReviewed(Map<Path, String> texts) {
-        reviewed.putAll(texts);
+        for (Map.Entry<Path, String> e : texts.entrySet()) {
+            String old = reviewed.put(e.getKey(), e.getValue());
+            heldChars += e.getValue().length() - (old == null ? 0 : old.length());
+        }
+        trim(null);
     }
 
     /**
@@ -185,28 +207,55 @@ final class AgentChangeSets {
         Turn t = new Turn(next++, agent, clock.getAsLong(), new LinkedHashMap<>());
         turns.addFirst(t);
         while (turns.size() > KEPT) {
-            Turn dropped = turns.removeLast();
-            for (Path file : dropped.before().keySet()) {
-                if (turns.stream().noneMatch(kept -> kept.before().containsKey(file))) {
-                    reviewed.remove(file); // what no kept turn wrote has nothing to compare against
-                }
-            }
-            if (dropped == acp) {
-                acp = null;
-            }
-            if (dropped == mcp) {
-                mcp = null;
-            }
+            drop(turns.removeLast());
         }
         return t;
     }
 
+    /**
+     * Drops the oldest turns while more than {@link #budgetChars} is held, never {@code keep} (the turn being written
+     * to) and never the newest turn.
+     */
+    private void trim(@Nullable Turn keep) {
+        while (heldChars > budgetChars && turns.size() > 1) {
+            Turn oldest = turns.peekLast();
+            if (oldest == keep) {
+                break; // the turn being written is the oldest: nothing older is left to drop
+            }
+            drop(turns.removeLast());
+        }
+    }
+
+    /** Forgets {@code dropped}, which has left {@link #turns}: its texts, and what you reviewed of its files. */
+    private void drop(Turn dropped) {
+        for (Map.Entry<Path, @Nullable String> e : dropped.before().entrySet()) {
+            heldChars -= length(e.getValue());
+            Path file = e.getKey();
+            if (turns.stream().noneMatch(kept -> kept.before().containsKey(file))) {
+                heldChars -= length(reviewed.remove(file)); // what no kept turn wrote has nothing to compare against
+            }
+        }
+        if (dropped == acp) {
+            acp = null;
+        }
+        if (dropped == mcp) {
+            mcp = null;
+        }
+        terminal.values().remove(dropped); // a terminal session still running starts a new turn
+    }
+
+    private static long length(@Nullable String text) {
+        return text == null ? 0 : text.length();
+    }
+
     /** Keeps {@code text} as {@code file}'s text before {@code t}; true on the turn's first write to it. */
-    private static boolean remember(Turn t, Path file, @Nullable String text) {
+    private boolean remember(Turn t, Path file, @Nullable String text) {
         if (t.before().containsKey(file)) {
             return false;
         }
         t.before().put(file, text); // only the first write of the turn: what the file was before the turn
+        heldChars += length(text);
+        trim(t);
         return true;
     }
 
