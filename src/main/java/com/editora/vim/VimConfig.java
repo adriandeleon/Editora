@@ -157,12 +157,15 @@ public final class VimConfig {
         Set<VimMappings.MapMode> modes = bang && c.modes() == NVO ? IC : c.modes();
         VimMappings maps = engine.mappings();
         String rest = args.strip();
-        // <silent>, <buffer>, <nowait>, <unique>: accepted and dropped. <expr> needs Vimscript.
+        // <silent>, <buffer>, <nowait>, <unique>: accepted and dropped. <expr>: the right-hand side is an expression.
+        boolean expr = false;
         while (rest.startsWith("<")) {
             int close = rest.indexOf('>');
             String special = close < 0 ? "" : rest.substring(0, close + 1).toLowerCase(Locale.ROOT);
             if (special.equals("<expr>")) {
-                return "<expr> mappings need Vimscript";
+                expr = true;
+                rest = rest.substring(close + 1).stripLeading();
+                continue;
             }
             if (!Set.of("<silent>", "<buffer>", "<nowait>", "<unique>", "<special>", "<script>")
                     .contains(special)) {
@@ -212,7 +215,7 @@ public final class VimConfig {
                 if (rhs.equalsIgnoreCase("<Nop>")) {
                     rhs = "";
                 }
-                maps.map(modes, lhs, rhs, c.noremap(), source);
+                maps.map(modes, lhs, rhs, c.noremap(), source, expr);
                 return null;
             }
         }
@@ -229,9 +232,10 @@ public final class VimConfig {
     }
 
     /**
-     * {@code let mapleader = " "} (also {@code "\<Space>"}, {@code ','}): the leader. Returns a problem, or null.
+     * {@code let mapleader = " "} (also {@code "\<Space>"}, {@code ','}): the leader. {@code let g:name = expr} (or
+     * {@code let name}) sets a variable an {@code <expr>} mapping can read. Returns a problem, or null.
      */
-    static @Nullable String runLet(VimEngine engine, String args) {
+    static @Nullable String runLet(VimEngine engine, VimHost host, String args) {
         args = withoutComment(args);
         int eq = args.indexOf('=');
         if (eq < 0) {
@@ -240,7 +244,19 @@ public final class VimConfig {
         String name = args.substring(0, eq).strip();
         String value = args.substring(eq + 1).strip();
         if (!name.equals("mapleader") && !name.equals("g:mapleader")) {
-            return name.equals("maplocalleader") || name.equals("g:maplocalleader") ? null : "only mapleader is read";
+            if (name.equals("maplocalleader") || name.equals("g:maplocalleader")) {
+                return null;
+            }
+            String var = name.startsWith("g:") ? name : "g:" + name;
+            if (!var.matches("g:[A-Za-z_][A-Za-z0-9_#]*")) {
+                return "only g: variables are set";
+            }
+            try {
+                engine.setVariable(var, VimExpr.evaluate(value, engine.exprEnv(host), new java.util.ArrayList<>()));
+                return null;
+            } catch (VimExpr.ExprException e) {
+                return e.getMessage();
+            }
         }
         String key = vimString(value);
         if (key == null) {
@@ -388,7 +404,12 @@ public final class VimConfig {
                 skipped.add((i + 1) + ": " + line);
                 continue;
             }
-            String problem = runLine(engine, host, line, source, depth);
+            String problem;
+            try {
+                problem = runLine(engine, host, line, source, depth);
+            } catch (RuntimeException e) {
+                problem = String.valueOf(e.getMessage()); // one bad line is skipped, the rest of the vimrc still read
+            }
             if (problem != null) {
                 skipped.add((i + 1) + ": " + line);
             }
@@ -411,7 +432,7 @@ public final class VimConfig {
         }
         switch (lower) {
             case "let" -> {
-                return runLet(engine, args);
+                return runLet(engine, host, args);
             }
             case "set", "se" -> {
                 return engine.quietly(host, () -> ExCommands.execute(engine, host, text));

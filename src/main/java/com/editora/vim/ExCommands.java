@@ -146,7 +146,7 @@ final class ExCommands {
             return;
         }
         if (name.equals("let")) {
-            String problem = VimConfig.runLet(engine, args);
+            String problem = VimConfig.runLet(engine, host, args);
             if (problem != null) {
                 engine.say(host, "error.badArgument", true, problem);
             }

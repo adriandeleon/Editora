@@ -128,6 +128,10 @@ public interface VimHost {
      * The offset {@code rows} screen rows below (negative: above) {@code offset} when lines wrap, keeping the
      * column on screen; -1 when the host does not wrap lines (then {@code gj} is {@code j}).
      */
+    default @Nullable String fileName() {
+        return null; // {@code expand('%')}: the document's path, or null when it has none
+    }
+
     default int displayRowMove(int offset, int rows) {
         return -1;
     }

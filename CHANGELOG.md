@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Vim mode reads `<expr>` mappings and `let`.** `nnoremap <expr> j v:count ? 'j' : 'gj'` and its kind work. The
+  expression's value is the keys. Numbers, strings, `?:`, comparisons, `v:count`, options, `g:` variables, `mode()`,
+  `getline()`, `expand()` and other common functions are read; Vimscript functions of your own are not.
 - **Vim mode has sneak and easymotion.** `:set sneak` (or a vimrc's `Plug 'justinmk/vim-sneak'`) gives vim-sneak's
   `s`/`S` two-character jumps, `z`/`Z` after an operator, and `;` / `,` to repeat. `:set easymotion` (or its `Plug`
   line) maps `<leader><leader>w`, `j`, `f` and the rest to Editora's jump labels. Both are off by default.
