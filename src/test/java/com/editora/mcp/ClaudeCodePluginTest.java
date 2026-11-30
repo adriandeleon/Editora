@@ -103,4 +103,24 @@ class ClaudeCodePluginTest {
         }
         assertEquals(McpHook.COMMAND, "hook");
     }
+
+    /**
+     * MCP review 2026-11-29, findings 34 and 35: the server hears the agent's {@code EDITORA_CONFIG_DIR} and
+     * {@code EDITORA_DEV}, so a development or custom-config Editora needs no hand-written set-up (the hooks inherit
+     * the agent's environment); a new prompt ends a turn an interrupt left open, in the background; and a subagent's
+     * end is not hooked.
+     */
+    @Test
+    void theServerHearsTheConfigVariablesAndANewPromptEndsAnOpenTurn() throws Exception {
+        JsonNode env = m.readTree(PLUGIN.resolve(".mcp.json").toFile()).at("/mcpServers/editora/env");
+        for (String name : java.util.List.of(McpStdio.CONFIG_DIR_ENV, McpStdio.DEV_ENV)) {
+            assertEquals("${" + name + ":-}", env.path(name).asText(), "passed on, empty when unset: " + name);
+        }
+        JsonNode hooks = m.readTree(PLUGIN.resolve("hooks/hooks.json").toFile()).get("hooks");
+        JsonNode prompt = hooks.at("/UserPromptSubmit/0/hooks/0");
+        assertEquals("${user_config.editora_bin}", prompt.get("command").asText());
+        assertEquals("hook", prompt.at("/args/0").asText());
+        assertTrue(prompt.get("async").asBoolean(), "never holds a prompt up");
+        assertTrue(!hooks.has("SubagentStop"), "a subagent's end is not the turn's");
+    }
 }

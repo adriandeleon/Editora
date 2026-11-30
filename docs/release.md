@@ -111,6 +111,18 @@ chore: reopen master at 0.9.8-SNAPSHOT after v0.9.7
 **Merge that pull request to finish the release.** Until then `master` still carries the release
 version.
 
+**Before merging it, add the release's config-history fixture to its branch.** Its CI fails on
+`ConfigHistoryFixtureGuardTest` until then ([config history](testing.md#config-history-every-releases-settings-still-load)):
+
+```
+git fetch origin chore/reopen-X.Y.Z && scripts/worktree.sh new chore/reopen-X.Y.Z origin/chore/reopen-X.Y.Z
+cd ../Editora-worktrees/chore-reopen-X.Y.Z
+nice java scripts/ConfigHistoryFixtures.java X.Y.Z    # about a minute: builds the tag, writes its config folder
+git add src/test/resources/com/editora/config/history/X.Y.Z
+git commit -m "test(config): X.Y.Z config-history fixture"
+git push origin HEAD:chore/reopen-X.Y.Z
+```
+
 - It is **skipped for pre-releases** (`vX.Y.Z-rcN`) — an rc is cut from the `-SNAPSHOT` line and
   must not advance it — and on `workflow_dispatch`, which is only ever a dry run. So a dry run never
   exercises it.

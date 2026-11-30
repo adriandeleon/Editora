@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inlay hints you can write into the code.** Double-click a hint the language server offers as code (rust-analyzer's
+  `: i32` after a `let`, basedpyright's type annotations) and it becomes text, as one undo step; hovering it says so.
+  A file or folder created in the Project tree (New ▸, New Folder, a template) is told to the servers that ask
+  (`didCreateFiles`).
+- **Vim mode reads `<expr>` mappings and `let`.** `nnoremap <expr> j v:count ? 'j' : 'gj'` and its kind work. The
+  expression's value is the keys. Numbers, strings, `?:`, comparisons, `v:count`, options, `g:` variables, `mode()`,
+  `getline()`, `expand()` and other common functions are read; Vimscript functions of your own are not.
 - **Vim mode has sneak and easymotion.** `:set sneak` (or a vimrc's `Plug 'justinmk/vim-sneak'`) gives vim-sneak's
   `s`/`S` two-character jumps, `z`/`Z` after an operator, and `;` / `,` to repeat. `:set easymotion` (or its `Plug`
   line) maps `<leader><leader>w`, `j`, `f` and the rest to Editora's jump labels. Both are off by default.
@@ -28,8 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Inlay hints you can hover and follow, and servers that open pages.** Hovering an inlay hint shows what the
   language server says of it; Ctrl/Cmd-click on one whose type it locates goes to that type. A server may open a
   file at a place or a web page (`window/showDocument`: rust-analyzer's Open Docs, the TypeScript server's Go to
-  Source Definition). A rename, move or delete in the Project tree is told to the servers that keep their project
-  model by it (`didRenameFiles`, `didDeleteFiles`).
+  Source Definition). A rename, move or delete in the Project tree is told to the servers that ask for it
+  (`didRenameFiles`, `didDeleteFiles`).
 - **Edit: Reindent Lines, and Vim mode's `=`.** The line, or every line of the selection, is indented the way typing
   it would have been: as Enter indents after the line above, with closing `}`, `end`, `fi` or `</tag>` lined up with
   its opener, as one undo step. Vim mode's `=`, `==` and `gg=G` run it. Python and plain text are left alone.
@@ -91,6 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changed line of the revision side, a removed line in the unified view), Show Hover and Go to Definition now ask the
   file's language server about the revision itself: its text is lent to the server as a temporary document for that
   one question and closed again. A definition inside the revision moves the diff's caret there; one elsewhere opens.
+  Checked against jdtls, Pyright and typescript-language-server: a Java revision's own methods and fields have a hover
+  and a definition too.
 - **Claude Desktop extension.** `integrations/claude-desktop` packs as an `editora.mcpb` that Claude Desktop installs
   with a double-click, giving its chats Editora's MCP tools through `editora mcp`.
 - **Claude Code in a terminal, reviewed in Editora.** The Claude Code plugin's hooks tell the running Editora before
@@ -226,6 +235,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     servers and builds do. An agent may run the folder's own hooks as it starts.
   - Nothing of an encrypted file reaches an MCP agent through `todo_scan`, `get_selection`, the
     `explain_selection` prompt or Claude Code's selection updates.
+  - Agents can read but no longer write a project's own `.editora/` folder (its language-server commands, shared
+    run configurations and reviews), through MCP or the AI Agent panel.
+  - With no project and no file open, the AI Agent starts in an empty folder of its own, which only you can open
+    and which is deleted when the session ends, rather than in your home folder.
+  - Review threads whose file lies outside the repository are skipped, and a thread's file is read only if it is a
+    regular file of at most 16 MB.
+  - Claude Code's IDE connection refuses a web page's upgrade, bounds its connections and the requests under way on
+    each, drops a client that never finishes the handshake, and refuses a malformed frame length.
+  - `editora hook` never goes through a proxy, as `editora mcp` already did.
 
 - **Import Configuration no longer changes security settings or plugin consent.** Preferences are ticked by default,
   and they copied every key of the zip's `settings.json`, so a shared zip could turn plugins on, switch off the
@@ -293,6 +311,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Undo takes back a whole completion again.** A completion (or a snippet mirror, or a paired-tag rename) whose
+  edits included the same insertion twice in a row was undone only in part, and with one more edit after it Undo
+  could go no further back than it.
+- **Undoing two multi-caret edits in a row no longer fails.** Two multi-range edits made within the undo pause could
+  be merged into one step that could not be undone ("Unexpected change received").
+- **Delete Line at two adjacent carets keeps the carets in the text.** The first caret was placed as if the next
+  line were still there, past the end of a short document.
+- **Move Lines Down keeps the selection's line break.** Whole lines selected with their line break lost it when moved
+  down past another line, and a selected empty line lost its selection.
+- **Vim mode: a line of blanks put with `p` / `P` or shifted with `>>` leaves the cursor on it,** not past its end,
+  where normal mode never rests.
 - **AceJump works in Vim mode.** A key mapped to `<Action>(nav.aceJump)`, as the Vim guide suggests, opened the
   labels, but Vim took the label you typed as a command. Vim mode now stands aside while the labels are up.
 - **Vim mode: fixes from a review of all of it.** Checked against Neovim (94 new recorded cases).
@@ -328,6 +357,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`editora hook` sees a Write of a file larger than 1 MiB.** Such a turn used to leave that file out of Review
   Changes and Revert Turn.
 - **Reverting an older agent turn says which later turns it takes back too.**
+- **MCP server and relay edge cases.**
+  - Resource subscriptions belong to the client that made them and end with its last stream. Each notification
+    stream has a bounded queue, so a client that stops reading is dropped. The watch thread ends with the last
+    stream, and stopping the server no longer spins for a second.
+  - Requests that are not JSON-RPC 2.0 are answered `-32600`, an unknown tool `-32602`, and a GET stream checks
+    `MCP-Protocol-Version`.
+  - The endpoint file is replaced in one step. After **New Token**, the old token works until the file names the
+    new one, and the streams it opened are closed.
+  - `editora mcp` keeps the order of what the client sends, so a cancel never overtakes its call. It ends promptly
+    when its input ends, cancelling calls under way. It retries a refused token while the endpoint file is being
+    rewritten.
+  - `editora mcp` and `editora hook` read `EDITORA_CONFIG_DIR` and `EDITORA_DEV`, so the Claude Code plugin and the
+    Claude Desktop extension can reach a development or custom-config Editora.
+  - A subagent finishing no longer ends the Claude Code turn in Review Changes. A new prompt ends a turn that an
+    interrupt left open.
+  - Claude Code's IDE connection answers `initialize` with a protocol version it speaks. A connection that finished
+    starting after its window closed is stopped, and its lock file removed.
+- **AI Agent panel edge cases.**
+  - Switching the window's project ends the agent session started for the old one.
+  - Revert says how many files it actually put back.
+  - A refused write is no longer kept in the turn.
+  - An agent that crashed leaves its successor nothing it had read.
+  - The turns hold at most about 64 MB of earlier text, dropping the oldest first.
+- **MCP edits and proposals.**
+  - A targeted `edit_buffer` with Windows line endings no longer makes the next edit stale.
+  - The checks of what an agent may write run off the FX thread.
+  - A proposal's editor is filled only when you open it, and is compared with the proposal only when you accept.
 
 - **Core editor review (2026-11-29).**
   - **Export to HTML** no longer writes a file that is not a picture into the page. A Markdown file naming any local

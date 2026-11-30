@@ -2,7 +2,11 @@
   "mcpServers": {
     "editora": {
       "command": "${user_config.editora_bin}",
-      "args": ["mcp"]
+      "args": ["mcp"],
+      "env": {
+        "EDITORA_CONFIG_DIR": "${EDITORA_CONFIG_DIR:-}",
+        "EDITORA_DEV": "${EDITORA_DEV:-}"
+      }
     }
   }
 }

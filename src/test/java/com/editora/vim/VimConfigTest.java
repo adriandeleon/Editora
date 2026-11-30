@@ -129,6 +129,24 @@ class VimConfigTest {
     }
 
     @Test
+    void exprMappingsAndLetVariables() {
+        VimEngineTest.Run r = load("|a\nb\nc", """
+                let g:del = 'dd'
+                let twice = 1 + 1
+                nnoremap <expr> Q v:count ? g:del : 'x'
+                nnoremap <expr> W twice . 'x'
+                nnoremap <expr> E nosuch
+                """);
+        VimEngineTest.type(r.engine(), r.host(), "Q");
+        assertEquals("|\nb\nc", r.host().marked(), "no count: x");
+        VimEngineTest.type(r.engine(), r.host(), "j1Q");
+        assertEquals("\n|c", r.host().marked(), "a count: dd");
+        VimEngineTest.type(r.engine(), r.host(), "E");
+        assertEquals("error.badExpression", r.host().lastMessage, "a bad expression says so");
+        assertEquals("\n|c", r.host().marked(), "and does nothing");
+    }
+
+    @Test
     void commandLineMappingsAndTheBangForms() {
         VimEngineTest.Run r = load("|a a", """
                 cnoremap <C-a> <Home>

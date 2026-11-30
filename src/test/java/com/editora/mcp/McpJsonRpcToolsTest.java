@@ -290,8 +290,11 @@ class McpJsonRpcToolsTest {
         assertTrue(unknown.get("error").get("message").asText().contains("completion/complete"));
         assertNull(unknown.get("result"));
 
+        // MCP review 2026-11-29, finding 19: an id with no method is not a request at all (-32600), not an unknown
+        // method (-32601).
         JsonNode missing = send("{\"jsonrpc\":\"2.0\",\"id\":2}");
-        assertEquals(JsonRpc.METHOD_NOT_FOUND, missing.get("error").get("code").asInt());
+        assertEquals(JsonRpc.INVALID_REQUEST, missing.get("error").get("code").asInt());
+        assertEquals(2, missing.get("id").asInt(), "the id is answered when it is one");
         assertEquals(List.of(), bridge.calls);
     }
 
@@ -427,10 +430,14 @@ class McpJsonRpcToolsTest {
         }
 
         int before = bridge.calls.size();
+        // MCP review 2026-11-29, finding 20: every revision (2024-11-05 to 2026-07-28) lists an unknown tool as a
+        // protocol error, -32602, not a tool result.
         for (String unlisted : List.of("write_file", "read_file", "delete_file", "run_shell", "LIST_OPEN_FILES", "")) {
-            JsonNode result = call(unlisted, "{}").get("result");
-            assertTrue(result.get("isError").asBoolean(), unlisted);
-            assertEquals("Unknown tool: " + unlisted, text(result));
+            JsonNode response = call(unlisted, "{}");
+            assertNull(response.get("result"), unlisted);
+            assertEquals(JsonRpc.INVALID_PARAMS, response.at("/error/code").asInt(), unlisted);
+            assertEquals(
+                    "Unknown tool: " + unlisted, response.at("/error/message").asText());
         }
         assertEquals(before, bridge.calls.size(), "an unknown tool reaches nothing");
     }

@@ -7,12 +7,15 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -71,8 +75,32 @@ public final class McpServer {
     /** The event streams agents hold open, and the watch behind them. */
     private final McpNotifier notifier;
 
-    /** Replaced by {@link #newToken()}; read on every request's worker thread. */
-    private volatile String token;
+    /**
+     * A bearer token. Compared by identity to tell which one let an event stream in: a New Token closes the streams
+     * the old one opened (MCP review 2026-11-29, finding 42).
+     */
+    private static final class Token {
+        final String value;
+
+        Token(String value) {
+            this.value = value;
+        }
+    }
+
+    /** The token requests are let in with; replaced by {@link #newToken()} once the endpoint file names the new one. */
+    private volatile Token token;
+
+    /**
+     * A New Token's token until the endpoint file holds it: it already lets requests in (the user may have copied it),
+     * and the old one does too until then, so a relay that is refused and reads the file again finds the new token
+     * (MCP review 2026-11-29, finding 32). Written under {@link #tokenLock}.
+     */
+    private volatile @Nullable Token pending;
+
+    private final Object tokenLock = new Object();
+
+    /** TEST SEAM — queue the endpoint file's writes as on the FX thread, instead of waiting for them. */
+    volatile boolean queueEndpointFileForTest;
 
     private volatile @Nullable HttpServer server;
     private @Nullable ExecutorService pool;
@@ -80,7 +108,7 @@ public final class McpServer {
     public McpServer(McpBridge bridge, Path configDir) {
         this.configDir = configDir;
         this.tools = new McpTools(bridge, mapper);
-        this.token = randomToken();
+        this.token = new Token(randomToken());
         this.notifier = new McpNotifier(mapper, () -> this.tools);
     }
 
@@ -109,7 +137,7 @@ public final class McpServer {
         server.createContext("/mcp", this::handle);
         server.createContext("/hook", this::hook);
         server.start();
-        writeEndpointFile();
+        writeEndpointFile(token, null);
         LOG.info("MCP server listening on " + url());
         return server.getAddress().getPort();
     }
@@ -123,19 +151,47 @@ public final class McpServer {
         return s == null ? -1 : s.getAddress().getPort();
     }
 
+    /** The token to give an agent: a New Token's from the moment it is asked for. */
     public String token() {
-        return token;
+        Token p = pending;
+        return p != null ? p.value : token.value;
     }
 
     /**
      * Replaces the bearer token (Settings → MCP "New Token"), keeping the port: an agent set up with the old
      * token is refused from now on and must be given the new endpoint command. Rewrites the endpoint file.
+     *
+     * <p>The old token is refused only once the endpoint file names the new one, and then the event streams it opened
+     * are closed. The file's write is queued when asked on the FX thread (PERF-01, Pauta 6.2.0), so before this the
+     * old token was refused while the file still held it, and a relay that read the file again after its 401 found
+     * the old token again (MCP review 2026-11-29, findings 32 and 42).
      */
     public synchronized void newToken() {
-        token = randomToken();
-        if (server != null) {
-            writeEndpointFile();
+        Token fresh = new Token(randomToken());
+        if (server == null) {
+            synchronized (tokenLock) {
+                token = fresh;
+                pending = null;
+            }
+            return;
         }
+        synchronized (tokenLock) {
+            pending = fresh;
+        }
+        writeEndpointFile(fresh, () -> tokenPublished(fresh));
+    }
+
+    /** The endpoint file names {@code fresh}: the tokens before it are refused, and their streams closed. */
+    private void tokenPublished(Token fresh) {
+        Token next;
+        synchronized (tokenLock) {
+            token = fresh;
+            if (pending == fresh) {
+                pending = null;
+            }
+            next = pending;
+        }
+        notifier.closeWhere(c -> c != fresh && c != next);
     }
 
     /** The loopback endpoint URL, or {@code ""} when not running. */
@@ -148,9 +204,10 @@ public final class McpServer {
     public synchronized void stop() {
         tasks.close(); // a proposal still waiting closes its tab
         notifier.closeAll(); // each stream says goodbye (a modern one with its final response) before the socket goes
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
-        while (notifier.streamCount() > 0 && System.nanoTime() < deadline) {
-            Thread.onSpinWait(); // the pumps are writing their last event; bounded, and only with streams open
+        try {
+            notifier.awaitNoStreams(STOP_WAIT_MILLIS); // the pumps write their last event; a wait, not a spin
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
         if (server != null) {
             server.stop(0);
@@ -161,7 +218,7 @@ public final class McpServer {
             pool = null;
         }
         Path file = configDir.resolve(ENDPOINT_FILE);
-        endpointFile(() -> {
+        endpointFile(queueEndpointFileForTest, () -> {
             BlockingSites.enter("McpServer.stop");
             try {
                 Files.deleteIfExists(file);
@@ -181,11 +238,14 @@ public final class McpServer {
         return t;
     });
 
+    /** How long {@link #stop()} waits for the event streams to write their last event. */
+    static final long STOP_WAIT_MILLIS = 1_000;
+
     /**
-     * Runs {@code work} on {@code mcp-endpoint}: queued when asked on the FX thread, waited for on any other (so a
-     * caller there finds the file as it left it, as before).
+     * Runs {@code work} on {@code mcp-endpoint}: queued when asked on the FX thread (or {@code queue}), waited for on
+     * any other (so a caller there finds the file as it left it, as before).
      */
-    private static void endpointFile(Runnable work) {
+    private static void endpointFile(boolean queue, Runnable work) {
         Future<?> done;
         try {
             done = ENDPOINT_IO.submit(work);
@@ -193,7 +253,7 @@ public final class McpServer {
             work.run();
             return;
         }
-        if (Platform.isFxApplicationThread()) {
+        if (queue || Platform.isFxApplicationThread()) {
             return;
         }
         try {
@@ -210,6 +270,17 @@ public final class McpServer {
         ENDPOINT_IO.submit(() -> {}).get(30, TimeUnit.SECONDS);
     }
 
+    /** TEST SEAM — holds the endpoint file's thread until {@code release} counts down. */
+    static void holdEndpointFileForTest(CountDownLatch release) {
+        ENDPOINT_IO.submit(() -> {
+            try {
+                release.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+
     // --- request handling -------------------------------------------------------------------------
 
     private void handle(HttpExchange ex) throws IOException {
@@ -219,12 +290,13 @@ public final class McpServer {
                 sendStatus(ex, 403); // a web page in a browser on this computer: DNS rebinding, not an agent
                 return;
             }
-            if (!authorized(ex)) {
+            Token credential = authorized(ex);
+            if (credential == null) {
                 sendStatus(ex, 401);
                 return;
             }
             if ("GET".equalsIgnoreCase(ex.getRequestMethod())) {
-                streaming = legacyStream(ex);
+                streaming = legacyStream(ex, credential);
                 return;
             }
             if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
@@ -239,44 +311,55 @@ public final class McpServer {
                 writeJson(ex, 200, JsonRpc.error(mapper, mapper.nullNode(), JsonRpc.PARSE_ERROR, "Parse error"));
                 return;
             }
-            if (req != null && req.isArray()) {
-                // JSON-RPC batching is legal but unsupported here. Without this the array has no "id", so it
-                // was taken for a notification and answered 202 with no body — leaving the client waiting
-                // forever on a response that will never come. Say so instead.
+            // A batch (legal JSON-RPC, unsupported here) has no "id", so it was taken for a notification and answered
+            // 202 with no body, leaving the client waiting forever; so did a string, null or empty body (finding 19).
+            String invalid = invalidRequest(req);
+            if (invalid != null || req == null) {
+                JsonNode rid = req != null && req.isObject() ? validId(req.get("id")) : null;
                 writeJson(
                         ex,
                         200,
                         JsonRpc.error(
                                 mapper,
-                                mapper.nullNode(),
+                                rid == null ? mapper.nullNode() : rid,
                                 JsonRpc.INVALID_REQUEST,
-                                "Batch requests are not supported"));
+                                invalid == null ? "Invalid Request" : invalid));
                 return;
             }
-            JsonNode id = req == null ? null : req.get("id");
-            String method =
-                    req != null && req.hasNonNull("method") ? req.get("method").asText() : "";
-            JsonNode params = req == null ? null : req.get("params");
+            if (!req.has("method")) {
+                sendStatus(ex, 202); // a response the client posts (this server asks nothing of it): no body
+                return;
+            }
+            JsonNode id = req.get("id");
+            String method = req.get("method").asText();
+            JsonNode params = req.get("params");
             String modern = McpProtocol.modernVersion(params);
             ObjectNode refused = refusal(ex, id, method, params, modern);
             if (refused != null) {
                 writeJson(ex, 400, refused);
                 return;
             }
-            if (id == null || (method.isEmpty() && (req.has("result") || req.has("error")))) {
-                // A notification (notifications/initialized, notifications/cancelled, …), or a response the client
-                // posts: acknowledged, no body. A cancelled plain call is stopped (a task has tasks/cancel).
-                if (id == null && method.equals("notifications/cancelled")) {
-                    cancelPlainCall(params);
+            if (id == null) {
+                // A notification (notifications/initialized, notifications/cancelled, …): acknowledged, no body. A
+                // cancelled plain call is stopped (a task has tasks/cancel).
+                if (method.equals("notifications/cancelled")) {
+                    cancelPlainCall(
+                            params, McpNotifier.client(ex.getRequestHeaders().getFirst(SESSION_HEADER)));
                 }
                 sendStatus(ex, 202);
                 return;
             }
             if (modern != null && method.equals("subscriptions/listen")) {
-                streaming = listen(ex, id, params);
+                streaming = listen(ex, id, params, credential);
                 return;
             }
-            ObjectNode response = dispatch(id, method, params, modern != null);
+            String client = McpNotifier.client(ex.getRequestHeaders().getFirst(SESSION_HEADER));
+            ObjectNode response = dispatch(id, method, params, modern != null, client);
+            if (modern == null && method.equals("initialize") && response.has("result")) {
+                // A session id, which a client sends back on its requests and its GET stream: its subscriptions go
+                // to its own streams only (finding 14). Nothing is refused without one.
+                ex.getResponseHeaders().set(SESSION_HEADER, randomToken());
+            }
             boolean unknown = response.path("error").path("code").asInt() == JsonRpc.METHOD_NOT_FOUND;
             writeJson(ex, modern != null && unknown ? 404 : 200, response);
         } catch (RuntimeException e) {
@@ -287,6 +370,39 @@ public final class McpServer {
         } finally {
             ex.close();
         }
+    }
+
+    /** The legacy transport's session header: what tells one client's subscriptions from another's. */
+    static final String SESSION_HEADER = "Mcp-Session-Id";
+
+    /**
+     * Why {@code req} is not a JSON-RPC 2.0 request, notification or response, or null when it is one (MCP review
+     * 2026-11-29, finding 19): a body that is not an object, a {@code jsonrpc} that is not {@code "2.0"}, no method
+     * (and not a response), or an id that is not a string, a number or null. Pure.
+     */
+    static @Nullable String invalidRequest(@Nullable JsonNode req) {
+        if (req == null || req.isMissingNode() || !req.isObject()) {
+            return req != null && req.isArray() ? "Batch requests are not supported" : "Invalid Request";
+        }
+        if (!req.has("method") && (req.has("result") || req.has("error"))) {
+            return null; // a response the client posts
+        }
+        if (!"2.0".equals(req.path("jsonrpc").textValue())) {
+            return "Invalid Request: jsonrpc must be \"2.0\"";
+        }
+        JsonNode method = req.get("method");
+        if (method == null || !method.isTextual()) {
+            return "Invalid Request: no method";
+        }
+        if (req.has("id") && validId(req.get("id")) == null) {
+            return "Invalid Request: an id is a string, a number or null";
+        }
+        return null;
+    }
+
+    /** {@code id} when it is one JSON-RPC allows (a string, a number, null), else null. Pure. */
+    private static @Nullable JsonNode validId(@Nullable JsonNode id) {
+        return id != null && (id.isTextual() || id.isNumber() || id.isNull()) ? id : null;
     }
 
     /**
@@ -325,7 +441,7 @@ public final class McpServer {
         return McpProtocol.unsupportedVersion(mapper, rid, versionHeader);
     }
 
-    private ObjectNode dispatch(JsonNode id, String method, @Nullable JsonNode params, boolean modern) {
+    private ObjectNode dispatch(JsonNode id, String method, @Nullable JsonNode params, boolean modern, String client) {
         McpTools t = tools;
         try {
             if (method.equals("tools/call")) {
@@ -340,9 +456,13 @@ public final class McpServer {
                 case "initialize" -> t.initializeResult(text(params, "protocolVersion"));
                 case "server/discover" -> t.discoverResult();
                 case "tools/list" -> t.listToolsResult();
-                case "tools/call" -> callPlain(id, params, t);
+                case "tools/call" -> callPlain(id, params, t, client);
                 case "resources/list" -> t.listResourcesResult();
-                case "resources/read" -> t.readResourceResult(text(params, "uri"));
+                case "resources/read" -> {
+                    String uri = text(params, "uri");
+                    // No uri is invalid params in every era; -32002 is for a uri that is not there (finding 20).
+                    yield uri == null || uri.isEmpty() ? null : t.readResourceResult(uri);
+                }
                 case "resources/templates/list" -> {
                     ObjectNode r = mapper.createObjectNode();
                     r.putArray("resourceTemplates");
@@ -354,9 +474,9 @@ public final class McpServer {
                         yield null;
                     }
                     if (method.endsWith("/subscribe")) {
-                        notifier.subscribeLegacy(uri);
+                        notifier.subscribeLegacy(client, uri);
                     } else {
-                        notifier.unsubscribeLegacy(uri);
+                        notifier.unsubscribeLegacy(client, uri);
                     }
                     yield mapper.createObjectNode();
                 }
@@ -371,7 +491,7 @@ public final class McpServer {
                         : JsonRpc.error(mapper, id, JsonRpc.METHOD_NOT_FOUND, "Method not found: " + method);
             }
             return JsonRpc.success(mapper, id, modern ? McpProtocol.modernResult(mapper, method, result) : result);
-        } catch (McpTools.PromptUnavailable e) {
+        } catch (McpTools.PromptUnavailable | McpTools.UnknownTool e) {
             return JsonRpc.error(mapper, id, JsonRpc.INVALID_PARAMS, String.valueOf(e.getMessage()));
         } catch (McpTools.ResourceNotFound e) {
             int code = modern ? JsonRpc.INVALID_PARAMS : McpProtocol.LEGACY_RESOURCE_NOT_FOUND;
@@ -488,10 +608,13 @@ public final class McpServer {
      * open for minutes after the client gave up, and an Accept then applied an edit nobody waited for (MCP review
      * 2026-11-29, finding 5).
      */
-    private ObjectNode callPlain(JsonNode id, @Nullable JsonNode params, McpTools t) {
+    private ObjectNode callPlain(JsonNode id, @Nullable JsonNode params, McpTools t, String client) {
         String key = id.toString();
         McpCall call = new McpCall(Thread.currentThread());
         plainCalls.computeIfAbsent(key, k -> new CopyOnWriteArrayList<>()).add(call);
+        if (earlyCancel(client, key)) {
+            call.cancel(); // its cancel came first, on another connection
+        }
         try {
             return ScopedValue.where(McpBridge.CALL, call).call(() -> t.callTool(params));
         } finally {
@@ -505,17 +628,56 @@ public final class McpServer {
         }
     }
 
-    /** {@code notifications/cancelled}: stops the plain call it names, when exactly one has that id. */
-    private void cancelPlainCall(@Nullable JsonNode params) {
+    /**
+     * {@code notifications/cancelled}: stops the plain call it names, when exactly one has that id. A cancel that
+     * names no call under way, from a client with a session id, is kept for {@link #EARLY_CANCEL_MILLIS}: the call
+     * and its cancel come on different connections, so the cancel can be read first (MCP review 2026-11-29,
+     * finding 33). A client without a session id could be any client, so its cancel is never kept.
+     */
+    private void cancelPlainCall(@Nullable JsonNode params, String client) {
         JsonNode requestId = params == null ? null : params.get("requestId");
         if (requestId == null || requestId.isNull()) {
             return;
         }
-        List<McpCall> calls = plainCalls.get(requestId.toString());
+        String key = requestId.toString();
+        List<McpCall> calls = plainCalls.get(key);
         if (calls != null && calls.size() == 1) {
             calls.get(0).cancel();
+        } else if (calls == null && !client.equals(McpNotifier.ANONYMOUS)) {
+            synchronized (earlyCancels) {
+                long now = System.nanoTime();
+                earlyCancels.values().removeIf(at -> now - at > EARLY_CANCEL_NANOS);
+                if (earlyCancels.size() < MAX_EARLY_CANCELS) {
+                    earlyCancels.put(client + "\n" + key, now);
+                }
+            }
+            // The call may have registered between the look above and the put: look again.
+            List<McpCall> late = plainCalls.get(key);
+            if (late != null && late.size() == 1 && earlyCancel(client, key)) {
+                late.get(0).cancel();
+            }
         }
     }
+
+    /** Whether {@code client} cancelled request {@code key} before it came; the cancel is used up. */
+    private boolean earlyCancel(String client, String key) {
+        if (client.equals(McpNotifier.ANONYMOUS)) {
+            return false;
+        }
+        synchronized (earlyCancels) {
+            Long at = earlyCancels.remove(client + "\n" + key);
+            return at != null && System.nanoTime() - at <= EARLY_CANCEL_NANOS;
+        }
+    }
+
+    /** How long a cancel that came before its call is kept. */
+    static final long EARLY_CANCEL_MILLIS = 2_000;
+
+    private static final long EARLY_CANCEL_NANOS = EARLY_CANCEL_MILLIS * 1_000_000;
+    private static final int MAX_EARLY_CANCELS = 64;
+
+    /** Cancels that came before their call, by client and request id, with when they came ({@code nanoTime}). */
+    private final Map<String, Long> earlyCancels = new HashMap<>();
 
     /** TEST SEAM — how many plain tool calls are under way. */
     int plainCallCountForTest() {
@@ -528,17 +690,27 @@ public final class McpServer {
 
     /**
      * A legacy client's GET event stream: list changes, and updates of what it subscribed to with
-     * {@code resources/subscribe}. 405 for a GET that does not ask for an event stream. Blocks until the client goes
-     * or the server stops; true once the stream's headers are sent.
+     * {@code resources/subscribe} (its own: by its {@code Mcp-Session-Id}, or shared by the clients that send none).
+     * 405 for a GET that does not ask for an event stream, 400 for one whose {@code MCP-Protocol-Version} is not a
+     * legacy revision of ours, as for a POST. Blocks until the client goes or the server stops; true once the stream's
+     * headers are sent.
      */
-    private boolean legacyStream(HttpExchange ex) throws IOException {
+    private boolean legacyStream(HttpExchange ex, Token credential) throws IOException {
         String accept = ex.getRequestHeaders().getFirst("Accept");
         if (accept == null || !accept.contains("text/event-stream")) {
             sendStatus(ex, 405);
             return false;
         }
-        McpNotifier.Stream stream = notifier.open(null, true, null);
+        ObjectNode refused = refusal(ex, null, "", null, null);
+        if (refused != null) {
+            writeJson(ex, 400, refused);
+            return false;
+        }
+        // Opened only once the client has the headers: a client gone before them left a stream that nothing ended
+        // (MCP review 2026-11-29, finding 15).
         startEventStream(ex);
+        String client = McpNotifier.client(ex.getRequestHeaders().getFirst(SESSION_HEADER));
+        McpNotifier.Stream stream = notifier.openLegacy(client, credential);
         stream.pump(ex.getResponseBody(), null, () -> null);
         return true;
     }
@@ -548,16 +720,17 @@ public final class McpServer {
      * (the filters this server honours), carries the notifications tagged with the request's id, and ends with the
      * final response when the server stops. A client closing the stream ends the subscription.
      */
-    private boolean listen(HttpExchange ex, JsonNode id, @Nullable JsonNode params) throws IOException {
+    private boolean listen(HttpExchange ex, JsonNode id, @Nullable JsonNode params, Token credential)
+            throws IOException {
         McpProtocol.Filters filters = McpProtocol.Filters.of(params);
         Set<String> uris = ConcurrentHashMap.newKeySet();
         uris.addAll(filters.resourceSubscriptions());
         ObjectNode agreed = filters.agreed(mapper);
-        McpNotifier.Stream stream = notifier.open(id, filters.resourcesListChanged(), uris);
+        startEventStream(ex); // before the stream is opened, as for a GET (finding 15)
+        McpNotifier.Stream stream = notifier.open(id, filters.resourcesListChanged(), uris, credential);
         ObjectNode ackParams = mapper.createObjectNode();
         ackParams.set("notifications", agreed);
         ObjectNode ack = notifier.notification(stream, "notifications/subscriptions/acknowledged", ackParams);
-        startEventStream(ex);
         stream.pump(ex.getResponseBody(), ack, () -> {
             ObjectNode result = mapper.createObjectNode();
             result.putObject("_meta").set(McpProtocol.META_SUBSCRIPTION, id);
@@ -586,6 +759,16 @@ public final class McpServer {
     /** TEST SEAM — runs the resource watch once, now. */
     void watchForTest() {
         notifier.tick();
+    }
+
+    /** TEST SEAM — the notifier behind the event streams. */
+    McpNotifier notifierForTest() {
+        return notifier;
+    }
+
+    /** TEST SEAM — handles one exchange as the HTTP server would. */
+    void handleForTest(HttpExchange ex) throws IOException {
+        handle(ex);
     }
 
     /**
@@ -617,7 +800,7 @@ public final class McpServer {
                 sendStatus(ex, 403);
                 return;
             }
-            if (!authorized(ex)) {
+            if (authorized(ex) == null) {
                 sendStatus(ex, 401);
                 return;
             }
@@ -639,16 +822,21 @@ public final class McpServer {
         }
     }
 
-    private boolean authorized(HttpExchange ex) {
+    /** The token the request's {@code Authorization} header names (the current one, or a New Token's), or null. */
+    private @Nullable Token authorized(HttpExchange ex) {
         String header = ex.getRequestHeaders().getFirst("Authorization");
         if (header == null) {
-            return false;
+            return null;
         }
         // Constant-time: String.equals short-circuits on the first differing char, which leaks a prefix
-        // oracle to anything that can time the loopback response.
+        // oracle to anything that can time the loopback response. Both tokens are compared, always.
         byte[] got = header.getBytes(StandardCharsets.UTF_8);
-        byte[] want = ("Bearer " + token).getBytes(StandardCharsets.UTF_8);
-        return MessageDigest.isEqual(got, want);
+        Token active = token;
+        Token next = pending;
+        boolean isActive = MessageDigest.isEqual(got, ("Bearer " + active.value).getBytes(StandardCharsets.UTF_8));
+        boolean isNext =
+                next != null && MessageDigest.isEqual(got, ("Bearer " + next.value).getBytes(StandardCharsets.UTF_8));
+        return isActive ? active : isNext ? next : null;
     }
 
     /** Cap on a request body — the app runs with a bounded heap; an unbounded readAllBytes need not oblige. */
@@ -670,28 +858,61 @@ public final class McpServer {
      * is sound; this file undid it. Elsewhere the codebase already writes secrets 0600 (InstallService, the
      * elevated-save temp).
      */
-    private void writeEndpointFile() {
+    private void writeEndpointFile(Token named, @Nullable Runnable written) {
         ObjectNode node = mapper.createObjectNode();
         node.put("url", url());
-        node.put("token", token);
+        node.put("token", named.value);
         // Stamp this process so a stale file left by a crash can be reaped at the next launch (#464): the
         // recorded pid + start instant let reapStaleEndpoint tell a live server from a dead one, safely
         // against a reused PID (mirrors ProcessRegistry.reapOrphans).
         node.put("pid", ProcessHandle.current().pid());
         Path dir = configDir;
-        endpointFile(() -> {
+        endpointFile(queueEndpointFileForTest, () -> {
             BlockingSites.enter("McpServer.writeEndpointFile");
             currentProcessStartMillis().ifPresent(ms -> node.put("startMillis", ms));
             try {
-                Path file = dir.resolve(ENDPOINT_FILE);
                 Files.createDirectories(dir);
                 restrictToOwner(dir, "rwx------");
-                mapper.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), node);
-                restrictToOwner(file, "rw-------");
+                replaceAtomically(
+                        dir,
+                        ENDPOINT_FILE,
+                        mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(node));
             } catch (IOException e) {
                 LOG.log(Level.WARNING, "Could not write " + ENDPOINT_FILE, e);
+            } finally {
+                if (written != null) {
+                    written.run(); // even unwritten: a New Token still locks the old one out
+                }
             }
         });
+    }
+
+    /**
+     * Writes {@code bytes} to an owner-only temporary file in {@code dir} and moves it over {@code dir/name} in one
+     * step, so a reader (the relay, the hook) sees the old file or the new one, never half of it (MCP review
+     * 2026-11-29, finding 32). The temporary file is 0600 from its creation: the token is never readable by others.
+     */
+    static void replaceAtomically(Path dir, String name, byte[] bytes) throws IOException {
+        Path file = dir.resolve(name);
+        boolean posix = dir.getFileSystem().supportedFileAttributeViews().contains("posix");
+        Path tmp = posix
+                ? Files.createTempFile(
+                        dir,
+                        "." + name,
+                        ".tmp",
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+                : Files.createTempFile(dir, "." + name, ".tmp");
+        try {
+            Files.write(tmp, bytes);
+            restrictToOwner(tmp, "rw-------");
+            try {
+                Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
     }
 
     /** This JVM process's start instant as epoch millis, if the OS exposes it. */

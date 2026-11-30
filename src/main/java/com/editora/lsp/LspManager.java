@@ -2994,7 +2994,37 @@ public final class LspManager {
             @Nullable String tooltip,
             @Nullable Path target,
             int targetLine,
-            int targetCol) {
+            int targetCol,
+            List<LspTextEdit> edits) {
+
+        public InlayHintSpan {
+            edits = List.copyOf(edits);
+        }
+
+        public InlayHintSpan(
+                int line,
+                int col,
+                String label,
+                boolean parameter,
+                boolean paddingLeft,
+                boolean paddingRight,
+                @Nullable String tooltip,
+                @Nullable Path target,
+                int targetLine,
+                int targetCol) {
+            this(
+                    line,
+                    col,
+                    label,
+                    parameter,
+                    paddingLeft,
+                    paddingRight,
+                    tooltip,
+                    target,
+                    targetLine,
+                    targetCol,
+                    List.of());
+        }
 
         public InlayHintSpan(
                 int line, int col, String label, boolean parameter, boolean paddingLeft, boolean paddingRight) {
@@ -4498,6 +4528,23 @@ public final class LspManager {
             Path root = s.root();
             if (root != null && file.startsWith(root)) {
                 s.didDeleteFile(file);
+            }
+        }
+    }
+
+    /**
+     * The Project tree created {@code files} ({@code folders}: New Folder; else files: New ▸, a template's files):
+     * every server whose project holds one is told ({@code workspace/didCreateFiles}, where it asked for it), once
+     * with its own, before the new file is opened. FX thread.
+     */
+    public void didCreateFiles(List<Path> files, boolean folders) {
+        for (LanguageServerSession s : sessionsByRoot.values()) {
+            Path root = s.root();
+            if (root != null) {
+                List<Path> own = files.stream().filter(f -> f.startsWith(root)).toList();
+                if (!own.isEmpty()) {
+                    s.didCreateFiles(own, folders);
+                }
             }
         }
     }

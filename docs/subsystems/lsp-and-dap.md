@@ -513,8 +513,11 @@ and a Project-tree rename are each announced with `didChangeWatchedFiles` (`Work
 `afterWorkspaceEdit`); without it the next rename skipped the file and left it broken. A Project-tree rename of
 a `.java` file, and each file of a drag-move (`ProjectPanel.moveThrough`, also Undo Move), goes through
 `workspace/willRenameFiles` first (`LspRefactoringUndo.willRenameFile`), and once done every server whose project
-holds it is told `workspace/didRenameFiles` (a delete, `didDeleteFiles`) where its registration's filters take the
-path (`LanguageServerSession.fileOperationTakes`, via `WindowProjectActions`); jdtls rewrites a moved file's package only
+holds it is told `workspace/didRenameFiles` (a delete, `didDeleteFiles`; New ▸, New Folder or a template's files,
+`didCreateFiles`, via `TemplateHost.filesCreated` and `ProjectPanel.setOnFolderCreated`, before the new file's
+`didOpen`) where its registration's filters take the path and its kind (`LanguageServerSession.fileOperationTakes`,
+`takenBy`, via `WindowProjectActions`). Probed 2026-11-29, jdtls, typescript-language-server, dart and pyright
+register `willRename` only, so the did-notices reach other servers; jdtls rewrites a moved file's package only
 for a target package it knows: the edit the
 server answers is applied and saved, and the move is recorded with it, so Undo Last Refactoring moves the
 file back and reverts the edit together. A folder rename is applied but not undoable as one. Saving a Java file
@@ -3035,6 +3038,9 @@ keyboard. The gutter's Stop on the Line and a method breakpoint's Enable / Disab
 externally, is answered as not shown. Inlay hints keep their tooltip and their first label part's location
 (`LspInlineHints.inlayTooltip`/`inlayTarget`, carried by `InlayHintSpan` and `EditorBuffer.InlayHint`):
 `BufferInlays` shows the tooltip while the pointer is over the hint's label and sends a Ctrl/Cmd-click on it to the
-navigator `LspCoordinator` sets (`ops::openAndGoto`). `inlayHint/resolve` is not declared, so servers send a hint
-whole.
+navigator `LspCoordinator` sets (`ops::openAndGoto`). A hint's `textEdits` (`LspInlineHints.inlayEdits`, a
+malformed one drops the set) are made on a double-click on it (`BufferInlays.acceptHint`), through
+`applyLspEditsAtomically`, as one undo step, and only while `docVersion` is the one the hints were set at: a position
+past a line's end is clamped, so a stale edit would land elsewhere. `inlayHint/resolve` is not declared, so servers
+send a hint whole, its edits included.
 

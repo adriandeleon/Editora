@@ -10,7 +10,7 @@ import org.fxmisc.richtext.util.UndoUtils;
 import org.fxmisc.undo.UndoManager;
 import org.fxmisc.undo.UndoManagerFactory;
 import org.fxmisc.undo.impl.ChangeQueue;
-import org.fxmisc.undo.impl.MultiChangeUndoManagerImpl;
+import org.fxmisc.undo.impl.UndoManagerImpl;
 import org.jspecify.annotations.Nullable;
 import org.reactfx.EventStream;
 
@@ -110,10 +110,47 @@ public final class CompletionUndoFactory implements UndoManagerFactory {
             Predicate<C> identity,
             Duration delay) {
         var queue = new RebasableQueue<List<C>>(capacity);
-        var delegate = new MultiChangeUndoManagerImpl<>(queue, invert, apply, merge, identity, changes, delay);
+        // UndoFX's own multi-change manager, except that two batches of several changes never merge (see merged).
+        var delegate = new UndoManagerImpl<List<C>>(
+                queue,
+                batch -> inverted(batch, invert),
+                apply,
+                (older, newer) -> merged(older, newer, merge),
+                batch -> batch.stream().allMatch(identity),
+                changes,
+                delay);
         var manager = new CompletionUndoManager<>(delegate, queue);
         queue.replaced = manager::replaceEntries;
         return manager;
+    }
+
+    /** A batch's inverse: each change inverted, last first, as UndoFX's multi-change manager makes it. */
+    private static <C> List<C> inverted(List<C> batch, Function<? super C, ? extends C> invert) {
+        List<C> out = new ArrayList<>(batch.size());
+        for (int i = batch.size() - 1; i >= 0; i--) {
+            out.add(invert.apply(batch.get(i)));
+        }
+        return out;
+    }
+
+    /**
+     * Two consecutive batches as one, when they can be. UndoFX's multi-change manager merged two batches of the
+     * same size pair by pair, but the changes of a batch are each placed after the ones before them in it, so a
+     * pair that merges on its own can make a batch whose inverse is not what the document received: the next
+     * undo then failed with "Unexpected change received" (found by {@code UndoRedoPropertyFxTest}). Only a
+     * batch of one change (typing) merges with the next one; a multi-caret or multi-range edit stays its own step.
+     */
+    private static <C> Optional<List<C>> merged(List<C> older, List<C> newer, BiFunction<C, C, Optional<C>> merge) {
+        if (older.isEmpty()) {
+            return Optional.of(newer);
+        }
+        if (newer.isEmpty()) {
+            return Optional.of(older);
+        }
+        if (older.size() != 1 || newer.size() != 1) {
+            return Optional.empty();
+        }
+        return merge.apply(older.getFirst(), newer.getFirst()).map(one -> new ArrayList<>(List.of(one)));
     }
 
     /** Delegates normal history unchanged. Rewriting happens inside push, before UndoFX invalidates its values. */

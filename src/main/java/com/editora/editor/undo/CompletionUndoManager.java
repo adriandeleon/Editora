@@ -123,8 +123,12 @@ public final class CompletionUndoManager<C> implements UndoManager<C> {
     private void begin(Group<C> group) {
         delegate.preventMerge();
         recording = group;
-        capture = delegate.nextUndoProperty().observeChanges((observable, old, change) -> {
-            if (change != null && !delegate.isPerformingAction()) {
+        // Invalidations, compared by identity: a change listener compares the entries with equals, so a second edit
+        // equal to the one before it (the same text typed at the same place) went unrecorded, and the group no
+        // longer matched the history it was undone against.
+        capture = delegate.nextUndoProperty().observeInvalidations(old -> {
+            C change = delegate.getNextUndo();
+            if (change != null && change != old && !delegate.isPerformingAction()) {
                 if (group.changes.size() >= MAX_STEPS) group.valid = false;
                 else group.changes.add(change);
                 delegate.preventMerge();

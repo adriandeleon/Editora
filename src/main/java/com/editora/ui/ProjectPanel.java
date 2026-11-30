@@ -3118,6 +3118,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         this.onNewMavenProject = onNewMavenProject;
     }
 
+    /** Hears each folder New Folder created, FX thread (the language servers are told). */
+    public void setOnFolderCreated(Consumer<Path> onFolderCreated) {
+        this.onFolderCreated = onFolderCreated == null ? p -> {} : onFolderCreated;
+    }
+
+    private Consumer<Path> onFolderCreated = p -> {};
+
     public void setOnNewFromTemplate(Consumer<Path> onNewFromTemplate) {
         this.onNewFromTemplate = onNewFromTemplate;
     }
@@ -3912,6 +3919,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                             return;
                         }
                         markLocalChange(List.of(target)); // tree re-listed below; the watcher skips its echo
+                        onFolderCreated.accept(target);
                         dirItem.setExpanded(true); // reveal the new folder under its parent
                         refreshAfterChange();
                         revealCreatedOnMap(dirItem, target);
