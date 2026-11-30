@@ -177,7 +177,10 @@ public interface McpBridge {
     /** A place in a file: an absolute path, a 1-based line and a 1-based column; or a library {@code uri}. */
     record Location(String path, int line, int column) {}
 
-    /** A workspace symbol: name, its container ("" for none), kind, and where it is (path "" for a library one). */
+    /**
+     * A workspace symbol: name, its container ("" for none), kind, and where it is (path "" for a library one; a
+     * 1-based line, 0 when the server did not say and it was not resolved).
+     */
     record WorkspaceSymbol(String name, String container, String kind, String path, int line) {}
 
     /** One Local History revision of a file, newest first: when ({@code epoch} ms), why, its label and size. */

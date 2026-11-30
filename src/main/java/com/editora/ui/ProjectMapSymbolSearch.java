@@ -156,6 +156,11 @@ final class ProjectMapSymbolSearch {
             if (file == null || !PathKeys.isAtOrUnder(file, root)) {
                 continue; // a library type (jdt://) or another project's: not on this map
             }
+            if (match.needsResolve()) {
+                // Sent without its line: resolving each of up to thousands of rows is what the server meant to
+                // spare. The index, searched alongside, has the project's own symbols with their lines.
+                continue;
+            }
             String container = match.container() == null ? "" : match.container();
             String kind = match.kind() == null ? "" : match.kind();
             out.add(ProjectMapSearchResult.Match.symbol(
