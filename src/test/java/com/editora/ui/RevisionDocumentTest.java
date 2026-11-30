@@ -127,6 +127,57 @@ class RevisionDocumentTest {
         assertNull(DiffViewerPane.hunkLines(new int[] {-1, -1}, new boolean[2], 0, 1));
     }
 
+    /**
+     * Review 2026-11-29, against jdtls 1.63: the revision declares the file's own type again, and jdtls took the name
+     * for the file's, so the revision's own members had no hover or definition. Its declaration is lent under a name
+     * of the same length (no position moves), and the hover shows the name back.
+     */
+    @Test
+    void aJavaRevisionIsLentUnderAStandInForItsOwnTypeOfTheSameLength() {
+        Path file = Path.of("/p/src/demo/App.java");
+        String text =
+                "// class App, said before\npackage demo;\n\n/** The \"class App\". */\npublic final class App {\n"
+                        + "    App() {}\n}\n";
+        String lent = RevisionDocument.lentText(file, text);
+        assertEquals(text.length(), lent.length());
+        assertEquals(text.replace("final class App {", "final class Ap$ {"), lent, "only the declaration");
+        assertEquals(
+                "record Wid_(int a) {}",
+                RevisionDocument.lentText(Path.of("/p/Wid$.java"), "record Wid$(int a) {}"),
+                "a name ending in $");
+        assertEquals("@interface Ma$ {}", RevisionDocument.lentText(Path.of("/p/Mak.java"), "@interface Mak {}"));
+        assertEquals("class Other {}", RevisionDocument.lentText(file, "class Other {}"), "no declaration of it");
+        assertEquals("class App {}", RevisionDocument.lentText(Path.of("/p/app.py"), "class App {}"), "Java only");
+        assertEquals(
+                "String s = \"\"\"\n class App\n\"\"\"; enum App {}".indexOf("App {}"),
+                RevisionDocument.javaTypeDeclaration("String s = \"\"\"\n class App\n\"\"\"; enum App {}", "App"),
+                "not in a text block");
+        assertEquals(-1, RevisionDocument.javaTypeDeclaration("new App(); App.class", "App"));
+
+        String hover = "```java\nint demo.Ap$.helper()\n```\n\nSource: *[rev](file:///p/src/demo/"
+                + "App__editora_revision_1a2b3c4d.java#8)* see [docs](https://example.com/Ap$x)";
+        assertEquals(
+                "```java\nint demo.App.helper()\n```\n\nSource: *rev* see [docs](https://example.com/Ap$x)",
+                RevisionDocument.shownHover(file, hover),
+                "the name back; a link to the revision is no link");
+    }
+
+    /** Review 2026-11-29: Go to Definition from the revision's outline, when jdtls has no place for its own member. */
+    @Test
+    void theRevisionsOutlineSaysWhereANameIsDeclared() {
+        String text =
+                "class Ap$ {\n    /** Two. */\n    @Override\n    int helper(int a) {\n        return a;\n    }\n}\n";
+        var helper = new com.editora.lsp.SymbolNode("helper(int) : int", "", "Method", 1, 5, List.of());
+        var app = new com.editora.lsp.SymbolNode("Ap$", "", "Class", 0, 6, List.of(helper));
+        assertEquals(
+                List.of(3, 8), lines(RevisionDocument.declaredIn(List.of(app), "helper", text)), "past its Javadoc");
+        assertNull(RevisionDocument.declaredIn(List.of(app), "help", text), "a whole name");
+        assertEquals("helper", RevisionDocument.identifierAt(text, 3, 10));
+        assertEquals("helper", RevisionDocument.identifierAt(text, 3, 14), "just after it");
+        assertNull(RevisionDocument.identifierAt(text, 3, 3), "on blanks");
+        assertNull(RevisionDocument.identifierAt(text, 40, 0), "past the end");
+    }
+
     private static List<Integer> lines(int[] a) {
         return a == null ? null : List.of(a[0], a[1]);
     }
