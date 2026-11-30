@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -249,6 +250,12 @@ public final class McpStdio {
     private volatile boolean closed;
     /** The revision a legacy {@code initialize} agreed on, sent as {@code MCP-Protocol-Version} from then on. */
     private volatile @Nullable String legacyVersion;
+    /**
+     * This relay's {@code Mcp-Session-Id}, sent on every legacy request and on the legacy stream: one relay is one
+     * client, so its subscriptions and its early cancels are its own, not shared with every client that sends none
+     * (MCP review 2026-11-29, findings 14 and 33). The editor accepts any id, so the same one survives its restart.
+     */
+    final String sessionId = "editora-mcp-" + UUID.randomUUID();
     /** The open modern subscriptions, by request id (as JSON text). */
     private final Map<String, Listen> listens = new ConcurrentHashMap<>();
     /** What a legacy client subscribed to, repeated to an editor that comes back. */
@@ -653,8 +660,11 @@ public final class McpStdio {
             if (name != null) {
                 h.put("Mcp-Name", headerValue(name));
             }
-        } else if (legacyVersion != null && !method.equals("initialize")) {
-            h.put("MCP-Protocol-Version", legacyVersion);
+        } else {
+            if (legacyVersion != null && !method.equals("initialize")) {
+                h.put("MCP-Protocol-Version", legacyVersion);
+            }
+            h.put("Mcp-Session-Id", sessionId);
         }
         return h;
     }
@@ -853,6 +863,7 @@ public final class McpStdio {
                     if (v != null) {
                         h.put("MCP-Protocol-Version", v);
                     }
+                    h.put("Mcp-Session-Id", sessionId);
                     try {
                         reply = transport.get(endpoint, h);
                     } catch (IOException e) {

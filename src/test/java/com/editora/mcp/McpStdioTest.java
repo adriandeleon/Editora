@@ -388,6 +388,8 @@ class McpStdioTest {
     void aLegacyStreamStillWaitingForTheEditorEndsWithTheRelay() throws Exception {
         writeEndpoint("http://127.0.0.1:4242/mcp", "t");
         java.util.concurrent.CountDownLatch getting = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CompletableFuture<Map<String, String>> streamHeaders =
+                new java.util.concurrent.CompletableFuture<>();
         McpStdio.Transport transport = new McpStdio.Transport() {
             @Override
             public McpStdio.Reply post(McpStdio.Endpoint endpoint, byte[] body, Map<String, String> headers) {
@@ -399,6 +401,7 @@ class McpStdioTest {
             @Override
             public McpStdio.Reply get(McpStdio.Endpoint endpoint, Map<String, String> headers)
                     throws InterruptedException {
+                streamHeaders.complete(headers);
                 getting.countDown();
                 new java.util.concurrent.CountDownLatch(1).await(); // the editor never answers
                 throw new AssertionError("only an interrupt ends this");
@@ -408,6 +411,10 @@ class McpStdioTest {
         relay.call(
                 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}");
         assertTrue(getting.await(30, TimeUnit.SECONDS));
+        assertEquals(
+                relay.stdio.sessionId,
+                streamHeaders.get(10, TimeUnit.SECONDS).get("Mcp-Session-Id"),
+                "the stream carries the relay's session id, so its updates are its own");
         relay.close();
         Thread legacy = relay.stdio.legacyThreadForTest();
         assertNotNull(legacy);
@@ -585,9 +592,17 @@ class McpStdioTest {
                 sent.get(0));
         relay.handle(
                 "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}");
-        assertEquals(Map.of(), sent.get(1), "the handshake comes before any revision is agreed");
+        // MCP review 2026-11-29, findings 14 and 33: a legacy client is told apart by its session id, so the relay
+        // sends one of its own on every legacy request, the handshake included.
+        assertEquals(
+                Map.of("Mcp-Session-Id", relay.sessionId),
+                sent.get(1),
+                "the handshake comes before any revision is agreed");
         relay.handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}");
-        assertEquals(Map.of("MCP-Protocol-Version", "2025-06-18"), sent.get(2), "then the one agreed");
+        assertEquals(
+                Map.of("MCP-Protocol-Version", "2025-06-18", "Mcp-Session-Id", relay.sessionId),
+                sent.get(2),
+                "then the one agreed");
         relay.close();
     }
 

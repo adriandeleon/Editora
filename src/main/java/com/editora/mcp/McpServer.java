@@ -15,6 +15,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -342,7 +343,8 @@ public final class McpServer {
                 // A notification (notifications/initialized, notifications/cancelled, …): acknowledged, no body. A
                 // cancelled plain call is stopped (a task has tasks/cancel).
                 if (method.equals("notifications/cancelled")) {
-                    cancelPlainCall(params);
+                    cancelPlainCall(
+                            params, McpNotifier.client(ex.getRequestHeaders().getFirst(SESSION_HEADER)));
                 }
                 sendStatus(ex, 202);
                 return;
@@ -454,7 +456,7 @@ public final class McpServer {
                 case "initialize" -> t.initializeResult(text(params, "protocolVersion"));
                 case "server/discover" -> t.discoverResult();
                 case "tools/list" -> t.listToolsResult();
-                case "tools/call" -> callPlain(id, params, t);
+                case "tools/call" -> callPlain(id, params, t, client);
                 case "resources/list" -> t.listResourcesResult();
                 case "resources/read" -> {
                     String uri = text(params, "uri");
@@ -606,10 +608,13 @@ public final class McpServer {
      * open for minutes after the client gave up, and an Accept then applied an edit nobody waited for (MCP review
      * 2026-11-29, finding 5).
      */
-    private ObjectNode callPlain(JsonNode id, @Nullable JsonNode params, McpTools t) {
+    private ObjectNode callPlain(JsonNode id, @Nullable JsonNode params, McpTools t, String client) {
         String key = id.toString();
         McpCall call = new McpCall(Thread.currentThread());
         plainCalls.computeIfAbsent(key, k -> new CopyOnWriteArrayList<>()).add(call);
+        if (earlyCancel(client, key)) {
+            call.cancel(); // its cancel came first, on another connection
+        }
         try {
             return ScopedValue.where(McpBridge.CALL, call).call(() -> t.callTool(params));
         } finally {
@@ -623,17 +628,56 @@ public final class McpServer {
         }
     }
 
-    /** {@code notifications/cancelled}: stops the plain call it names, when exactly one has that id. */
-    private void cancelPlainCall(@Nullable JsonNode params) {
+    /**
+     * {@code notifications/cancelled}: stops the plain call it names, when exactly one has that id. A cancel that
+     * names no call under way, from a client with a session id, is kept for {@link #EARLY_CANCEL_MILLIS}: the call
+     * and its cancel come on different connections, so the cancel can be read first (MCP review 2026-11-29,
+     * finding 33). A client without a session id could be any client, so its cancel is never kept.
+     */
+    private void cancelPlainCall(@Nullable JsonNode params, String client) {
         JsonNode requestId = params == null ? null : params.get("requestId");
         if (requestId == null || requestId.isNull()) {
             return;
         }
-        List<McpCall> calls = plainCalls.get(requestId.toString());
+        String key = requestId.toString();
+        List<McpCall> calls = plainCalls.get(key);
         if (calls != null && calls.size() == 1) {
             calls.get(0).cancel();
+        } else if (calls == null && !client.equals(McpNotifier.ANONYMOUS)) {
+            synchronized (earlyCancels) {
+                long now = System.nanoTime();
+                earlyCancels.values().removeIf(at -> now - at > EARLY_CANCEL_NANOS);
+                if (earlyCancels.size() < MAX_EARLY_CANCELS) {
+                    earlyCancels.put(client + "\n" + key, now);
+                }
+            }
+            // The call may have registered between the look above and the put: look again.
+            List<McpCall> late = plainCalls.get(key);
+            if (late != null && late.size() == 1 && earlyCancel(client, key)) {
+                late.get(0).cancel();
+            }
         }
     }
+
+    /** Whether {@code client} cancelled request {@code key} before it came; the cancel is used up. */
+    private boolean earlyCancel(String client, String key) {
+        if (client.equals(McpNotifier.ANONYMOUS)) {
+            return false;
+        }
+        synchronized (earlyCancels) {
+            Long at = earlyCancels.remove(client + "\n" + key);
+            return at != null && System.nanoTime() - at <= EARLY_CANCEL_NANOS;
+        }
+    }
+
+    /** How long a cancel that came before its call is kept. */
+    static final long EARLY_CANCEL_MILLIS = 2_000;
+
+    private static final long EARLY_CANCEL_NANOS = EARLY_CANCEL_MILLIS * 1_000_000;
+    private static final int MAX_EARLY_CANCELS = 64;
+
+    /** Cancels that came before their call, by client and request id, with when they came ({@code nanoTime}). */
+    private final Map<String, Long> earlyCancels = new HashMap<>();
 
     /** TEST SEAM — how many plain tool calls are under way. */
     int plainCallCountForTest() {
