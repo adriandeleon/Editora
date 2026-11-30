@@ -1034,6 +1034,32 @@ class LspCoordinatorCommandsFxTest {
         assertFalse(fx.ops.loading.get(fx.ops.loading.size() - 1), "the loading bar stops on failure too");
     }
 
+    /**
+     * Build Project on a file whose server reports its whole workspace on request (workspace/diagnostic): Problems
+     * switches to the project and the server is asked, rather than "no language server".
+     */
+    @Test
+    void buildWorkspaceOnAPullServerAsksItForTheWholeWorkspace() throws Exception {
+        fx.close();
+        var caps = LspTestHooks.caps();
+        caps.setDiagnosticProvider(new org.eclipse.lsp4j.DiagnosticRegistrationOptions(true, true));
+        fx = new LspCoordinatorFixture(root, caps);
+        fx.manager.configure(true, Map.of("java", "jdtls", "css", "vscode-css-language-server --stdio"));
+        FxTestSupport.runOnFx(() -> fx.coordinator.setServerAvailableForTest("css", true));
+        fx.open("site.css", "a { color: red; }\n");
+        assertFalse(fx.coordinator.isProjectWideProblems());
+
+        fx.run(() -> fx.coordinator.buildWorkspace());
+
+        assertTrue(fx.coordinator.isProjectWideProblems());
+        String said = tr("status.lsp.workspaceDiagnostics", "\u0000");
+        assertTrue(
+                fx.host.lastStatus().startsWith(said.substring(0, said.indexOf('\u0000'))),
+                "says the server checks the project: " + fx.host.lastStatus());
+        com.editora.testkit.Await.until(
+                () -> !fx.server().workspaceDiagnosticPulls.isEmpty(), "the server is asked for its workspace");
+    }
+
     // --- server lifecycle as the user sees it ----------------------------------------------------------
 
     @Test

@@ -1798,8 +1798,26 @@ final class LspCoordinator {
         EditorBuffer b = host.activeBuffer();
         Path path = b == null ? null : lspPath(b);
         if (path != null && "python".equals(lspManager.managedServerId(path))) {
+            boolean already = projectWideProblems;
             setProjectWideProblems(true); // Pyright then checks every file
+            if (already) {
+                lspManager.refreshWorkspaceDiagnostics(path); // a pull server is asked afresh
+            }
             host.setStatus(tr("status.lsp.pythonWholeProject"));
+            return;
+        }
+        if (path != null && !lspManager.hasJavaSession(path) && lspManager.workspaceDiagnosticsFor(path)) {
+            // A pull server that reports its whole workspace (workspace/diagnostic): asked afresh, its answers
+            // listed as they stream in.
+            boolean already = projectWideProblems;
+            setProjectWideProblems(true); // which asks it
+            if (already) {
+                lspManager.refreshWorkspaceDiagnostics(path); // cancels a request it holds open and asks afresh
+            }
+            String serverId = lspManager.managedServerId(path);
+            host.setStatus(tr(
+                    "status.lsp.workspaceDiagnostics",
+                    serverId == null ? "" : statusServerName(serverId, lspManager.sessionRoot(path))));
             return;
         }
         if (path == null || !lspManager.hasJavaSession(path)) {
