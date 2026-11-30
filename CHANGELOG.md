@@ -222,6 +222,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     servers and builds do. An agent may run the folder's own hooks as it starts.
   - Nothing of an encrypted file reaches an MCP agent through `todo_scan`, `get_selection`, the
     `explain_selection` prompt or Claude Code's selection updates.
+  - Agents can read but no longer write a project's own `.editora/` folder (its language-server commands, shared
+    run configurations and reviews), through MCP or the AI Agent panel.
+  - With no project and no file open, the AI Agent starts in an empty folder of its own, which only you can open
+    and which is deleted when the session ends, rather than in your home folder.
+  - Review threads whose file lies outside the repository are skipped, and a thread's file is read only if it is a
+    regular file of at most 16 MB.
+  - Claude Code's IDE connection refuses a web page's upgrade, bounds its connections and the requests under way on
+    each, drops a client that never finishes the handshake, and refuses a malformed frame length.
+  - `editora hook` never goes through a proxy, as `editora mcp` already did.
 
 - **Import Configuration no longer changes security settings or plugin consent.** Preferences are ticked by default,
   and they copied every key of the zip's `settings.json`, so a shared zip could turn plugins on, switch off the
@@ -302,6 +311,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`editora hook` sees a Write of a file larger than 1 MiB.** Such a turn used to leave that file out of Review
   Changes and Revert Turn.
 - **Reverting an older agent turn says which later turns it takes back too.**
+- **MCP server and relay edge cases.**
+  - Resource subscriptions belong to the client that made them and end with its last stream. Each notification
+    stream has a bounded queue, so a client that stops reading is dropped. The watch thread ends with the last
+    stream, and stopping the server no longer spins for a second.
+  - Requests that are not JSON-RPC 2.0 are answered `-32600`, an unknown tool `-32602`, and a GET stream checks
+    `MCP-Protocol-Version`.
+  - The endpoint file is replaced in one step. After **New Token**, the old token works until the file names the
+    new one, and the streams it opened are closed.
+  - `editora mcp` keeps the order of what the client sends, so a cancel never overtakes its call. It ends promptly
+    when its input ends, cancelling calls under way. It retries a refused token while the endpoint file is being
+    rewritten.
+  - `editora mcp` and `editora hook` read `EDITORA_CONFIG_DIR` and `EDITORA_DEV`, so the Claude Code plugin and the
+    Claude Desktop extension can reach a development or custom-config Editora.
+  - A subagent finishing no longer ends the Claude Code turn in Review Changes. A new prompt ends a turn that an
+    interrupt left open.
+  - Claude Code's IDE connection answers `initialize` with a protocol version it speaks. A connection that finished
+    starting after its window closed is stopped, and its lock file removed.
+- **AI Agent panel edge cases.**
+  - Switching the window's project ends the agent session started for the old one.
+  - Revert says how many files it actually put back.
+  - A refused write is no longer kept in the turn.
+  - An agent that crashed leaves its successor nothing it had read.
+  - The turns hold at most about 64 MB of earlier text, dropping the oldest first.
+- **MCP edits and proposals.**
+  - A targeted `edit_buffer` with Windows line endings no longer makes the next edit stale.
+  - The checks of what an agent may write run off the FX thread.
+  - A proposal's editor is filled only when you open it, and is compared with the proposal only when you accept.
 
 - **Core editor review (2026-11-29).**
   - **Export to HTML** no longer writes a file that is not a picture into the page. A Markdown file naming any local
