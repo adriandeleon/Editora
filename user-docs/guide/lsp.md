@@ -763,6 +763,22 @@ tells the Bash server not to scan such a folder for other scripts, so opening
 one loose file does not walk your whole home folder. The file itself still gets
 diagnostics, completion and navigation.
 
+**One server process can serve several roots.** A server that takes workspace
+folders as they come and go (Pyright, gopls, rust-analyzer, yaml-language-server
+and others that say so when they start) gets a second root of the same window
+as one more workspace folder instead of a second process: a Python sub-project,
+or a Go file from another repository. Each root keeps its own settings, such as
+a Python sub-project's own `.venv`, and its diagnostics and Go to Definition
+work as before. A root leaves the server's workspace three minutes after its
+last file closes, and comes back when you open one again. The Java, XML, Maven,
+HTML, Bash, TypeScript and Astro servers, which start with settings taken from
+their root, still run once per root, as does a server that does not take
+workspace folders (typescript-language-server), and every server of a project on
+a remote host, in a container or in WSL. A server that loads a project's build
+(rust-analyzer, for one) adds a root only when both are trusted folders, and
+revoking a joined root's trust restarts it. Start Editora with
+`-Deditora.lsp.multiRoot=false` to run one server per root again.
+
 Servers start **per tab, as you visit it**, rather than all at once while a
 session restores, and they **shut down when their last file closes**, after a
 three-minute grace period so reopening a file keeps the server warm.
