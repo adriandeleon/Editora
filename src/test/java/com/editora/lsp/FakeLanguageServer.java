@@ -53,6 +53,8 @@ import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
 import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.InlayHintParams;
+import org.eclipse.lsp4j.LinkedEditingRangeParams;
+import org.eclipse.lsp4j.LinkedEditingRanges;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
@@ -115,6 +117,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public final List<CompletionParams> completions = new ArrayList<>();
     public final List<HoverParams> hovers = new ArrayList<>();
     public final List<DocumentHighlightParams> highlights = new ArrayList<>();
+    public final List<LinkedEditingRangeParams> linkedEditingRanges = new ArrayList<>();
     public final List<CodeActionParams> codeActions = new ArrayList<>();
     public final List<DocumentFormattingParams> formattings = new ArrayList<>();
     public final List<DocumentRangeFormattingParams> rangeFormattings = new ArrayList<>();
@@ -391,6 +394,12 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     }
 
     @Override
+    public CompletableFuture<LinkedEditingRanges> linkedEditingRange(LinkedEditingRangeParams params) {
+        linkedEditingRanges.add(params);
+        return failEverything ? failed() : answer(linkedEditingResponse);
+    }
+
+    @Override
     public CompletableFuture<List<? extends DocumentHighlight>> documentHighlight(DocumentHighlightParams params) {
         highlights.add(params);
         return failEverything ? failed() : answer(highlightResponse);
@@ -518,6 +527,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
 
     public List<Either<Command, CodeAction>> codeActionResponse = List.of();
     public List<DocumentHighlight> highlightResponse = List.of();
+    public LinkedEditingRanges linkedEditingResponse;
     public Hover hoverResponse;
     /** When set, {@code textDocument/definition} answers in the {@code LocationLink} shape instead. */
     public List<LocationLink> definitionLinksResponse;

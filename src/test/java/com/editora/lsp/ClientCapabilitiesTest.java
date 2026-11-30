@@ -108,6 +108,7 @@ class ClientCapabilitiesTest {
         assertNotNull(td.getColorProvider(), "colour swatches (HTML review D9)");
         assertNotNull(td.getDocumentLink(), "document links: XML, and HTML href/src (HTML review B6)");
         assertNotNull(td.getDocumentHighlight(), "occurrences (#675)");
+        assertNotNull(td.getLinkedEditingRange(), "paired tag-name edits from the server");
         assertNotNull(td.getCallHierarchy(), "call hierarchy (#682)");
         assertNotNull(td.getTypeHierarchy(), "type hierarchy (#682)");
         assertNotNull(td.getDiagnostic(), "pull diagnostics — html/css/json deliver diagnostics only this way");

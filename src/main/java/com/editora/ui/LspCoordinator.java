@@ -4637,6 +4637,17 @@ final class LspCoordinator {
             if (buffer == host.activeBuffer()) popups.signatureHelp(false, ch);
         }); // '(' or ',' typed (#674, #725)
         buffer.setOccurrenceRequester(() -> requestOccurrences(buffer)); // caret at rest (#675)
+        buffer.setLinkedEditingRequester( // paired tag names from the server (linkedEditingRange)
+                () -> {
+                    Path path = lspPath(buffer);
+                    return path != null && lspManager.supportsLinkedEditing(path);
+                },
+                (line, column, answer) -> {
+                    Path path = lspPath(buffer);
+                    if (path != null) {
+                        lspManager.linkedEditingRanges(path, line, column, answer);
+                    }
+                });
         buffer.setLspChangeListener(text -> {
             Path path = lspPath(buffer);
             if (path != null && lspManager.isManaged(path)) { // the indent servers are told follows the text (B12)

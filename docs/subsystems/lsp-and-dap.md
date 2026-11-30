@@ -722,6 +722,39 @@ The fork's inlay labels are mouse-transparent, so `BufferInlays.installCodeLensC
 under the pointer by its bounds and sets the hover pseudo-class (`lens-hover`) and hand cursor itself; a
 test that fires a click must pick the area, not the label.
 
+### Linked editing (paired tag names)
+
+`textDocument/linkedEditingRange` drives auto-rename-tag wherever the buffer's server offers it: the HTML server,
+typescript-language-server (JSX/TSX tags and `<>` fragments; it answers nothing in plain `.ts`), lemminx and the Astro
+server. The client capability is declared statically (no dynamic registration: none of these registers it).
+
+- **Ask.** `TagRenameMirror` listens to each area's caret. When the caret rests in a tag name (`LinkedEdit.inTagName`
+  reads at most 128 characters before it: `<name|`, `</na|me`, `<|>`) for 120 ms in an LSP-active, unnarrowed buffer
+  with one caret, it sends the pending `didChange` and asks (`EditorBuffer.setLinkedEditingRequester`, wired by
+  `LspCoordinator.wireBuffer`; `LspAssists.linkedEditingRanges` through `LatestRequests`, so a newer ask cancels an
+  older one). An answer is kept only if the document version is the one asked about, and only if its ranges pass
+  `LinkedEdit.validate`: at least two, sorted, not overlapping, at most 1024 characters each, one holding the caret,
+  all with the same text. Anything else is kept as "nothing linked here".
+- **Edit.** `TagRenameMirror.committed` (single-range replaces, after the caret settles) checks the answer first: the
+  document must be exactly one edit past it. An edit wholly inside one range is repeated in the others, last range
+  first, inside `CompletionUndoManager.joinLastEdit`, so the keystroke and its mirrors undo as one step; the caret
+  moves by the growth of the ranges above it. The ranges move with the edit and stay linked for the next keystroke,
+  and the typing re-arms the ask, which refreshes them.
+- **Ending the link.** An edit outside the ranges, or one that leaves the edited range's text no longer matching the
+  server's `wordPattern` in full (Java's regex engine; a pattern it cannot compile, or none, as from the HTML server,
+  falls back to `[\p{L}\p{N}:\-._$]*`), ends it. An empty name always matches, as in VS Code, so lemminx's
+  `[^\s>]+` does not end the link on the Backspace that clears a name.
+- **Fallback.** The built-in `TagRename` pairing still runs for an HTML/XML edit the server has not answered about
+  (no server, the capability missing, or the answer still on its way); an answer of "nothing linked" at the edited
+  position wins over it. The `autoRenameTag` setting gates both. Multi-caret edits, undo/redo and narrowed buffers
+  are never linked.
+- **Cost.** No server: two field checks per caret move. With one: a ≤128-character read per caret move; the
+  request only after the caret rests in a tag name; per keystroke inside the link, reads of the edited range only.
+
+Tests: `LinkedEditTest` (pure), `LinkedEditingFxTest` (buffer), `LinkedEditingWiringFxTest` (coordinator over a fake
+server), `LspManagerFeatureRequestsFxTest#linkedEditingRangesMapWithTheirWordPattern`; real servers in
+`HtmlServerNodeProbeFxTest`, `TypeScriptServerNodeProbeFxTest` and `LemminxLinkedEditingProbeFxTest`.
+
 ### LspCoordinator
 
 The whole integration lives in [`ui/LspCoordinator`](../../src/main/java/com/editora/ui/LspCoordinator.java)

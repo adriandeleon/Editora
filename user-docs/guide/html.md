@@ -55,7 +55,13 @@ language in the status bar (see [Languages](/docs/languages#when-the-file-name-s
   `</p>`. Tag names match in any case. No completion list pops up while you
   type over it.
 - **Auto-rename.** Editing a start tag's name renames its end tag, and the
-  other way round.
+  other way round. Where the language server knows which tags pair up (the
+  HTML server, lemminx for XML, the TypeScript server for JSX and TSX tags,
+  fragments included, and the Astro server), Editora asks it once the caret
+  rests in a tag name, and follows its answer. Typing a space or anything else
+  that cannot be part of a name ends the pairing, so `<div class` does not
+  rename the end tag. One Undo takes back a keystroke and its renamed partner
+  together.
 - **Attribute quotes.** In a start tag, typing `=` straight after an attribute
   name inserts the quotes chosen in **Quotes after a typed or completed =**
   (Settings → Editor → Editing, beside **Auto-close HTML/XML tags**), with the
