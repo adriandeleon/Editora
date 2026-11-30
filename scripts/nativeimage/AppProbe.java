@@ -157,6 +157,23 @@ public final class AppProbe {
         }
     }
 
+    /**
+     * The probe's fresh config. The MCP server is on, and its edits and commands are not asked about: since v191 an
+     * agent's {@code edit_buffer} and {@code execute_command} wait for the user by default, and nobody answers here,
+     * so every edit timed out. {@code ci.SmokeApp} starts the packaged app with it too.
+     */
+    public static Map<String, Object> settings(int schemaVersion) {
+        var settings = new LinkedHashMap<String, Object>();
+        settings.put("schemaVersion", schemaVersion);
+        settings.put("mcpSupport", true);
+        settings.put("mcpEditsNeedApproval", false);
+        settings.put("mcpCommandsNeedApproval", false);
+        settings.put("projectSupport", true);
+        settings.put("updateCheck", false);
+        settings.put("lspSupport", false);
+        return settings;
+    }
+
     static Map<String, Object> run(List<String> application, Map<String, String> modeEnv, Path folder, int cycles)
             throws IOException, InterruptedException {
         Files.createDirectory(folder);
@@ -167,13 +184,7 @@ public final class AppProbe {
         Matcher schemaMatch = Pattern.compile("SCHEMA_VERSION = (\\d+)")
                 .matcher(TextFiles.read(Repo.root().resolve("src/main/java/com/editora/config/Settings.java")));
         require(schemaMatch.find(), "Settings.SCHEMA_VERSION not found");
-        var settings = new LinkedHashMap<String, Object>();
-        settings.put("schemaVersion", Integer.parseInt(schemaMatch.group(1)));
-        settings.put("mcpSupport", true);
-        settings.put("projectSupport", true);
-        settings.put("updateCheck", false);
-        settings.put("lspSupport", false);
-        TextFiles.write(config.resolve("settings.json"), Json.write(settings));
+        TextFiles.write(config.resolve("settings.json"), Json.write(settings(Integer.parseInt(schemaMatch.group(1)))));
         String initial = ("public class Example { int nativeProbeValue = 1; }\n" + "// filler\n".repeat(10240))
                 .substring(0, 102400);
         Path file = project.resolve("Example.java");
