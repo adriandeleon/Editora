@@ -177,6 +177,7 @@ import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
 import org.eclipse.lsp4j.PrepareRenameParams;
 import org.eclipse.lsp4j.PrepareRenameResult;
+import org.eclipse.lsp4j.PreviousResultId;
 import org.eclipse.lsp4j.ProgressParams;
 import org.eclipse.lsp4j.PublishDiagnosticsCapabilities;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
@@ -241,6 +242,9 @@ import org.eclipse.lsp4j.WorkDoneProgressCreateParams;
 import org.eclipse.lsp4j.WorkDoneProgressEnd;
 import org.eclipse.lsp4j.WorkDoneProgressReport;
 import org.eclipse.lsp4j.WorkspaceClientCapabilities;
+import org.eclipse.lsp4j.WorkspaceDiagnosticParams;
+import org.eclipse.lsp4j.WorkspaceDiagnosticReport;
+import org.eclipse.lsp4j.WorkspaceDiagnosticReportPartialResult;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.WorkspaceEditCapabilities;
 import org.eclipse.lsp4j.WorkspaceFolder;
@@ -634,6 +638,15 @@ final class LanguageServerSession implements LanguageClient {
 
     /** The {@code $/progress} tokens begun and not yet ended. */
     private final Set<String> openProgress = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Partial-result tokens of requests still on the wire, and who takes each batch: a {@code $/progress} under one
+     * of them is a part of that request's answer, not work-done progress (see {@link #workspaceDiagnostic}).
+     */
+    private final Map<String, Consumer<Object>> partialResults = new ConcurrentHashMap<>();
+
+    /** Source of partial-result tokens: unique per session, so a late batch of a cancelled request never matches. */
+    private final AtomicLong partialTokens = new AtomicLong();
 
     /** Test seam: the handshake is done, so a request's timeout counts toward "not responding". */
     void initializedForTest() {
@@ -2620,13 +2633,22 @@ final class LanguageServerSession implements LanguageClient {
      */
     @Override
     public void notifyProgress(ProgressParams params) {
-        if (params == null || params.getValue() == null || !params.getValue().isLeft()) {
+        if (params == null || params.getValue() == null) {
             return;
         }
-        var n = params.getValue().getLeft();
         String token = params.getToken() == null
                 ? ""
                 : String.valueOf(params.getToken().get());
+        Consumer<Object> partial = partialResults.get(token);
+        if (partial != null) {
+            var value = params.getValue();
+            partial.accept(value.isRight() ? value.getRight() : value.getLeft());
+            return;
+        }
+        if (!params.getValue().isLeft()) {
+            return;
+        }
+        var n = params.getValue().getLeft();
         if (n instanceof WorkDoneProgressBegin begin) {
             if (openProgress.add(token)) {
                 onStatus.accept("Progress", progressText(begin.getTitle(), begin.getMessage(), begin.getPercentage()));
@@ -3327,6 +3349,49 @@ final class LanguageServerSession implements LanguageClient {
             return CompletableFuture.completedFuture(null);
         }
         return bounded(server().getTextDocumentService().diagnostic(new DocumentDiagnosticParams(doc(uri))));
+    }
+
+    /**
+     * Pull diagnostics for the whole workspace ({@code workspace/diagnostic}), each batch the server streams under a
+     * partial-result token handed to {@code partial} (on the reader thread) as it comes. Null when the session isn't
+     * ready.
+     *
+     * <p>Not bounded by the request timeout: a server may hold the request open until something changes (a long poll;
+     * Pyright keeps it open for good and streams every change as a batch). It ends when the caller cancels it (which
+     * sends {@code $/cancelRequest}), when the server answers, or when the session goes ({@link #track}).
+     */
+    @Nullable
+    CompletableFuture<WorkspaceDiagnosticReport> workspaceDiagnostic(
+            List<PreviousResultId> previousResultIds,
+            @Nullable String identifier,
+            Consumer<WorkspaceDiagnosticReportPartialResult> partial) {
+        if (!ready()) {
+            return null;
+        }
+        String token = "editora/workspaceDiagnostic/" + partialTokens.incrementAndGet();
+        var params = new WorkspaceDiagnosticParams(previousResultIds);
+        params.setIdentifier(identifier);
+        params.setPartialResultToken(token);
+        partialResults.put(token, value -> {
+            WorkspaceDiagnosticReportPartialResult batch = WorkspaceDiagnosticReports.partial(value);
+            if (batch != null) {
+                partial.accept(batch);
+            }
+        });
+        CompletableFuture<WorkspaceDiagnosticReport> request;
+        try {
+            request = server().getWorkspaceService().diagnostic(params);
+        } catch (RuntimeException e) {
+            partialResults.remove(token);
+            return CompletableFuture.failedFuture(e);
+        }
+        request.whenComplete((report, error) -> partialResults.remove(token));
+        return track(request);
+    }
+
+    /** Partial-result tokens still listened for — package-private so a test can show an ended request drops its own. */
+    int partialResultTokens() {
+        return partialResults.size();
     }
 
     /** Semantic tokens over {@code range} ({@code textDocument/semanticTokens/range}); null when not ready. */

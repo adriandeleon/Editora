@@ -174,6 +174,9 @@ public final class LspManager {
     /** Published and pulled diagnostics, and the raw ones code actions send back. */
     private final LspDiagnostics diagnostics = new LspDiagnostics(this);
 
+    /** {@code workspace/diagnostic} pulls while Problems shows the whole project. */
+    private final WorkspaceDiagnostics workspaceDiagnostics = new WorkspaceDiagnostics(diagnostics);
+
     /** Root watchers and remote scanners, and the file changes they forward to the servers. */
     private final LspFileWatching watching = new LspFileWatching(this);
 
@@ -1574,6 +1577,7 @@ public final class LspManager {
             String uri = uri(file);
             latest.cancel(uri, "diagnostic"); // a server may judge the saved file differently: pull afresh
             s.didSave(uri, savedText);
+            workspaceDiagnostics.request(s, false, WorkspaceDiagnostics.AFTER_SAVE); // the files that depend on it
         }
     }
 
@@ -1915,6 +1919,7 @@ public final class LspManager {
      */
     private void disposeDeliberately(String key, LanguageServerSession session) {
         requestErrors.forget(key);
+        workspaceDiagnostics.forget(session);
         sharedServers.remove(key, session);
         clientOf.remove(session);
         endHere(session);
@@ -2122,6 +2127,7 @@ public final class LspManager {
             if (announcesReady(type)) {
                 // Capabilities are known now (and jdtls says this again when it has finished
                 // importing): the gates and data of this session's documents are due a refresh.
+                workspaceDiagnostics.request(session.get(), false, WorkspaceDiagnostics.AFTER_REFRESH);
                 onRefreshRequested.refreshRequested("capabilities", session.get());
             }
         });
@@ -2136,7 +2142,14 @@ public final class LspManager {
         // (so the re-open guard never restarts it), every request fails into an empty result, and LSP is silently
         // dead for the rest of the session while the status bar still names the server.
         client.onDead = () -> dropSession(key, session);
-        client.onRefresh = kind -> Platform.runLater(() -> onRefreshRequested.refreshRequested(kind, session));
+        client.onRefresh = kind -> {
+            // A registration that turns workspace diagnostics on (Pyright's workspace mode), or the server's
+            // workspace/diagnostic/refresh: off the FX thread, like the request it sends.
+            if ("capabilities".equals(kind) || "diagnostics".equals(kind)) {
+                workspaceDiagnostics.request(session, "diagnostics".equals(kind), WorkspaceDiagnostics.AFTER_REFRESH);
+            }
+            Platform.runLater(() -> onRefreshRequested.refreshRequested(kind, session));
+        };
         client.onApplyEdit =
                 (edit, respond) -> codeActions.onServerApplyEdit(session, edit, respond); // server-side fix (#670)
         client.ui = fxClientUi; // showMessageRequest and Metals' prompts, answered on the FX thread
@@ -2671,6 +2684,7 @@ public final class LspManager {
     /** Removes a session that can no longer serve requests, so the next open starts a fresh one. */
     private void dropSession(String key, LanguageServerSession session) {
         requestErrors.forget(key);
+        workspaceDiagnostics.forget(session);
         boolean wasMine = sessionsByRoot.remove(key, session);
         sharedServers.remove(key, session);
         clientOf.remove(session);
@@ -3954,6 +3968,7 @@ public final class LspManager {
             sessions.entrySet().removeIf(e -> leaveShared(e.getKey(), e.getValue()));
         }
         sessionByDocUri.clear();
+        workspaceDiagnostics.stopAll();
         diagnostics.rawDiagnostics.clear();
         diagnostics.shownDiagnostics.clear();
         semanticTokens.semanticTokenState.clear();
@@ -4047,11 +4062,41 @@ public final class LspManager {
     public void setOpenDocumentDiagnosticsOnly(boolean openDocumentsOnly) {
         diagnostics.openDocumentDiagnosticsOnly = openDocumentsOnly;
         pythonWholeProject = !openDocumentsOnly;
+        if (openDocumentsOnly) {
+            workspaceDiagnostics.stopAll(); // a server holding the request open is told to stop
+        }
         for (LanguageServerSession s : sessionsByRoot.values()) {
             if (PYTHON_SERVER_ID.equals(s.serverId())) {
-                s.setPythonWorkspaceDiagnostics(!openDocumentsOnly); // Pyright checks the closed files too (B105)
+                // Pyright checks the closed files too (B105): it then registers workspace diagnostics, and that
+                // registration asks for them.
+                s.setPythonWorkspaceDiagnostics(!openDocumentsOnly);
+            }
+            if (!openDocumentsOnly) {
+                workspaceDiagnostics.request(s, false, Duration.ZERO);
             }
         }
+    }
+
+    /** Whether the server of {@code file} reports the whole workspace's diagnostics on request ({@code workspace/diagnostic}). */
+    public boolean workspaceDiagnosticsFor(@Nullable Path file) {
+        LanguageServerSession s = file == null ? null : sessionFor(file);
+        return s != null && !s.isDisposed() && WorkspaceDiagnosticReports.supported(s.capabilities());
+    }
+
+    /**
+     * Asks the server of {@code file} for the whole workspace's diagnostics afresh, cancelling a request it holds
+     * open (Build Workspace on a pull server). A no-op unless {@link #workspaceDiagnosticsFor} says yes.
+     */
+    public void refreshWorkspaceDiagnostics(@Nullable Path file) {
+        if (file != null) {
+            workspaceDiagnostics.request(sessionFor(file), true, Duration.ZERO);
+        }
+    }
+
+    /** Test seam: the workspace-diagnostics state of the server of {@code file}, or null when it is not asked. */
+    WorkspaceDiagnostics.@Nullable State workspaceDiagnosticsStateForTest(Path file) {
+        LanguageServerSession s = sessionFor(file);
+        return s == null ? null : workspaceDiagnostics.stateForTest(s);
     }
 
     /**
