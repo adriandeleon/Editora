@@ -3,6 +3,7 @@ package com.editora.dap;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
 import com.editora.config.StopFilters;
 import org.jspecify.annotations.Nullable;
@@ -509,6 +510,52 @@ public final class DapModels {
 
         public StepTarget {
             label = label == null ? "" : label.strip();
+        }
+    }
+
+    /** Where the children of a console value come from: the session whose output event or evaluation it was. */
+    @FunctionalInterface
+    public interface VariablesSource {
+        CompletableFuture<List<VariableInfo>> variables(int variablesReference);
+    }
+
+    /** How an output event opens or closes a group of console lines ({@code console.group} and its end). */
+    public enum OutputGroup {
+        START,
+        START_COLLAPSED,
+        END
+    }
+
+    /**
+     * What an output event says besides its text: a value whose fields can be opened ({@code variablesReference},
+     * read from {@code children}), a group it opens or closes, and the source line that printed it. js-debug sends
+     * all three for a {@code console.log}; most adapters send none.
+     */
+    public record OutputDetail(
+            int variablesReference,
+            @Nullable OutputGroup group,
+            @Nullable Path source,
+            int line,
+            @Nullable VariablesSource children) {
+
+        /** Null when the event carries nothing beyond its text. */
+        public static @Nullable OutputDetail of(
+                @Nullable Integer variablesReference,
+                @Nullable OutputGroup group,
+                @Nullable Path source,
+                @Nullable Integer line,
+                @Nullable VariablesSource children) {
+            int ref = variablesReference == null ? 0 : variablesReference;
+            int at = line == null ? 0 : line;
+            if (ref <= 0 && group == null && (source == null || at <= 0)) {
+                return null;
+            }
+            return new OutputDetail(Math.max(0, ref), group, at > 0 ? source : null, Math.max(0, at), children);
+        }
+
+        /** Whether the event names its source line. */
+        public boolean located() {
+            return source != null && line > 0;
         }
     }
 }

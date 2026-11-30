@@ -191,6 +191,33 @@ says "The program ended." instead. A JavaScript program's output, including
 `process.stdout.write`, still reaches the console, but the program cannot read
 input.
 
+### Values and groups in the Debug console
+
+An object in the Debug console can be opened in place, as in the Variables
+tree. A line that starts with ▸ has fields: click it, or move the caret to it
+and press Enter, to show them indented below it. A field with fields of its own
+opens the same way, and a second click closes the value. This works for:
+
+- An expression you evaluate in the console while the program is paused, with
+  any debugger. If the debugger no longer has the value after the program
+  moves on (java-debug forgets them), opening it says so.
+- An object a JavaScript program logs (`console.log("user", user)`), when the
+  JavaScript debugger reports the call itself: in a browser, and when you
+  attach to Node.js.
+
+When the JavaScript debugger reports a `console.log`, it also shows:
+
+- **Groups.** The lines of `console.group()` are indented under its label,
+  which you can click to fold and unfold once the group has ended.
+  A `console.groupCollapsed()` group folds by itself when it ends.
+- **Source.** The file and line that printed the line, after its text
+  (`app.js:12`). Click it to open that line.
+
+A Node.js program that Editora launches shows its own output as text, so
+logged objects show as plain text there too. To open them in place, start the
+program with `--inspect` and use [Attach to Process](#attach-to-process).
+Expressions you evaluate while the program is paused open in place either way.
+
 ## Commands and menus
 
 Every debugger action is a command, so it is in the palette and can be given a

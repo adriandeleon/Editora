@@ -2558,6 +2558,23 @@ session's filters again; `DapClient.exceptionArguments` hands each conditioned f
 `supportsExceptionFilterOptions` and the filter `supportsCondition`. Conditions reach a session through
 `Host.exceptionFilterConditions` (child sessions ask the root's). Their meaning is the adapter's (js-debug evaluates
 them with the exception as `error`), so Editora's own frame-scoped exception-breakpoint conditions are not moved there.
+
+**Structured console output.** An `output` event's `variablesReference`, `group` and `source`/`line` reach the console
+as a `DapModels.OutputDetail` (`DapClient.outputDetail`, null for plain text). The detail carries a
+`VariablesSource`, the client that received the event, because a js-debug child's reference is the child's and not
+the focused session's. It travels through `SessionEvents.onOutput`, which drops Node's repeat of a group's label
+(`repeatsGroupLabel`), and through `DapOutputPump`, which never joins a chunk with a detail to its neighbours and lets
+a group's empty `end` through. It ends at `DebugPanel.appendOutput(text, category, detail)`. `ui.DebugConsoleTree`
+keeps the console one `CodeArea`. A value or group line starts with ▸/▾, and its characters carry a `dbg-node-<id>`
+style class, which is how a click or Enter finds the node again wherever earlier output moved it. Opening a value
+inserts its fields as lines; js-debug's single unnamed wrapper and its one `argN` are passed through (`wrapper`), as
+VS Code does. A group counts the lines appended while it is open (`indent`); folding cuts them out as a
+`StyledDocument`, and unfolding inserts them again. Only an ended group folds, and a `startCollapsed` one folds at its
+end. Console evaluations carry their reference too (`ConsoleEvaluation.variablesReference`), and
+`DapManager.consoleVariables` always answers, with null when the reference is gone. Node launches with Editora's
+program console (`jsClientConsole`) still drop js-debug's copy of `console.*` calls, since the pipe already carries
+them. So structure shows for browser sessions and Node attach, and for evaluations everywhere. `DebugConsoleProbeFxTest`
+(opt-in) drives both against js-debug.
 **Debug: Exception Filter Condition…** (`ExceptionBreakpointCommands.editFilterCondition`) offers the live session's
 conditional filters, prompts with the adapter's description, turns a filter that is off on when given a condition, and
 the Exception Breakpoints picker shows `if <condition>` after a filter's label.

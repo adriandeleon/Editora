@@ -121,6 +121,11 @@ public final class DapManager {
 
         void onOutput(String text, String category);
 
+        /** Output with a value, group or source line (see {@link DapModels.OutputDetail}); null detail: plain. */
+        default void onOutput(String text, String category, DapModels.@Nullable OutputDetail detail) {
+            onOutput(text, category);
+        }
+
         void onError(@Nullable String message);
 
         /**
@@ -2154,6 +2159,12 @@ public final class DapManager {
         inspection.variables(ref, filter, start, count, cb);
     }
 
+    /** See {@link InspectionRequests#consoleVariables}. */
+    public void consoleVariables(
+            DapModels.@Nullable VariablesSource source, int ref, Consumer<@Nullable List<DapModels.VariableInfo>> cb) {
+        inspection.consoleVariables(source, ref, cb);
+    }
+
     /** See {@link InspectionRequests#loadValue}. */
     public void loadValue(DapModels.VariableInfo row, Consumer<DapModels.VariableInfo> cb) {
         inspection.loadValue(row, cb);
@@ -2354,9 +2365,13 @@ public final class DapManager {
     }
 
     /** Batches adapter output onto the FX thread (see {@link DapOutputPump}); the sink runs on FX. */
-    final DapOutputPump outputPump = new DapOutputPump(Platform::runLater, (epoch, text, category) -> {
+    final DapOutputPump outputPump = new DapOutputPump(Platform::runLater, (epoch, text, category, detail) -> {
         if (isCurrent(epoch)) {
-            listener.onOutput(text, category);
+            if (detail == null) {
+                listener.onOutput(text, category);
+            } else {
+                listener.onOutput(text, category, detail);
+            }
         }
     });
 
@@ -2557,6 +2572,11 @@ public final class DapManager {
             @Override
             public void onOutput(String text, String category) {
                 sessionEvents.onOutput(epoch, text, category);
+            }
+
+            @Override
+            public void onOutput(String text, String category, DapModels.@Nullable OutputDetail detail) {
+                sessionEvents.onOutput(epoch, text, category, detail);
             }
 
             @Override

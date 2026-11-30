@@ -130,6 +130,16 @@
 /* A source location in the Debug console (a stack-trace frame): one click opens it (review C21). */
 .text.console-link,
 .editor-area .text.console-link { -fx-underline: true; -fx-cursor: hand; }
+/* Debug console structure (com.editora.ui.DebugConsoleTree): the triangle of a value or group that opens, a
+   value's field names, a group's label, and the muted source line after a console.log. */
+.text.debug-console-twisty,
+.editor-area .text.debug-console-twisty { -fx-fill: -color-fg-muted; -fx-cursor: hand; }
+.text.debug-console-name,
+.editor-area .text.debug-console-name { -fx-fill: -color-accent-fg; }
+.text.debug-console-group,
+.editor-area .text.debug-console-group { -fx-font-weight: bold; }
+.text.debug-console-location,
+.editor-area .text.debug-console-location { -fx-fill: -color-fg-muted; }
 
 /* Run console: the colours a program prints with SGR escape codes (com.editora.run.AnsiText). After the
    stderr rule and with the same `.editor-area` prefix, so a program's own colour wins over the stderr tint.
