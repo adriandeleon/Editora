@@ -77,6 +77,8 @@ import org.eclipse.lsp4j.TypeHierarchyItem;
 import org.eclipse.lsp4j.TypeHierarchyPrepareParams;
 import org.eclipse.lsp4j.TypeHierarchySubtypesParams;
 import org.eclipse.lsp4j.TypeHierarchySupertypesParams;
+import org.eclipse.lsp4j.WorkspaceDiagnosticParams;
+import org.eclipse.lsp4j.WorkspaceDiagnosticReport;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.WorkspaceSymbol;
 import org.eclipse.lsp4j.WorkspaceSymbolParams;
@@ -165,6 +167,22 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public boolean documentSymbolFault;
 
     public List<WorkspaceSymbol> workspaceSymbolResponse = List.of();
+
+    /**
+     * When set, {@code workspace/symbol} is answered by it instead: a test streams partial results from here (into
+     * the session's {@code notifyProgress}) and returns the reply, or a future it never completes.
+     */
+    public volatile Function<
+                    WorkspaceSymbolParams,
+                    CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>>>
+            workspaceSymbolHandler;
+
+    /** Every {@code workspaceSymbol/resolve} asked. */
+    public final List<WorkspaceSymbol> resolvedWorkspaceSymbols = new CopyOnWriteArrayList<>();
+
+    /** What {@code workspaceSymbol/resolve} answers with; a failure when null. */
+    public volatile Function<WorkspaceSymbol, WorkspaceSymbol> workspaceSymbolResolver;
+
     public Either3<Range, PrepareRenameResult, PrepareRenameDefaultBehavior> prepareRenameResponse;
     public WorkspaceEdit renameResponse;
     /** When set, the next request of that kind completes exceptionally — the error paths must degrade, not throw. */
@@ -671,10 +689,21 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>> symbol(
             WorkspaceSymbolParams params) {
         workspaceSymbols.add(params);
+        var handler = workspaceSymbolHandler;
+        if (handler != null) {
+            return handler.apply(params);
+        }
         if (symbolInformationResponse != null && !failEverything) {
             return CompletableFuture.completedFuture(Either.forLeft(symbolInformationResponse));
         }
         return failEverything ? failed() : CompletableFuture.completedFuture(Either.forRight(workspaceSymbolResponse));
+    }
+
+    @Override
+    public CompletableFuture<WorkspaceSymbol> resolveWorkspaceSymbol(WorkspaceSymbol unresolved) {
+        resolvedWorkspaceSymbols.add(unresolved);
+        var resolver = workspaceSymbolResolver;
+        return resolver == null ? failed() : CompletableFuture.completedFuture(resolver.apply(unresolved));
     }
 
     @Override
@@ -685,5 +714,22 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
             return CompletableFuture.completedFuture(handler.apply(params));
         }
         return failEverything ? failed() : CompletableFuture.completedFuture(executeCommandResponse);
+    }
+
+    /** Every {@code workspace/diagnostic} request, in order. */
+    public final List<WorkspaceDiagnosticParams> workspaceDiagnosticPulls =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** The futures handed back for them, in the same order: a test answers, fails or checks the cancel of each. */
+    public final List<CompletableFuture<WorkspaceDiagnosticReport>> workspaceDiagnosticReplies =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** {@code workspace/diagnostic}: held open (a long poll) until the test completes its future. */
+    @Override
+    public CompletableFuture<WorkspaceDiagnosticReport> diagnostic(WorkspaceDiagnosticParams params) {
+        workspaceDiagnosticPulls.add(params);
+        var reply = new CompletableFuture<WorkspaceDiagnosticReport>();
+        workspaceDiagnosticReplies.add(reply);
+        return reply;
     }
 }

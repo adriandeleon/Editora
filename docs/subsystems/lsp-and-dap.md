@@ -398,7 +398,37 @@ symlink-resolved path still gets its diagnostics back as `context.diagnostics`.
 
 The Problems window defaults to **Open files** and can switch to **Whole project**. In open-file mode the
 controller drops diagnostics for files without a tab; project mode retains project-wide publishes and is
-selected automatically by Build Project. The open-tab lookup matches by
+selected automatically by Build Project.
+
+On a server whose diagnostic provider says `workspaceDiagnostics`, project mode also pulls
+`workspace/diagnostic` ([`lsp/WorkspaceDiagnostics`](../../src/main/java/com/editora/lsp/WorkspaceDiagnostics.java),
+decisions in `WorkspaceDiagnosticReports`). One request per server at a time, sent from a timer thread: when the
+scope switches to the project, on the server's ready or a capability change (a dynamic registration), 1 s after a
+save, and at once on `workspace/diagnostic/refresh` or Build Project. A request the server holds open (a long poll) is
+left to report on its own; a refresh or Build Project cancels it (`$/cancelRequest`) and asks afresh, and narrowing
+the scope cancels it and forgets the result ids. It carries no request timeout. Each file's `resultId` is sent back
+as `previousResultIds`, and an `unchanged` report leaves what is shown; a result id is kept only for a file whose
+report was really delivered (or is clean), so `unchanged` never stands for diagnostics Problems dropped. Results
+stream as partial results: the request carries a `partialResultToken`, and `LanguageServerSession.notifyProgress`
+hands a `$/progress` under that token (LSP4J reads it as plain JSON) to the request instead of the work-done
+progress UI. Reports go through `LspDiagnostics.onWorkspaceReport` → the publish path, so a closed file lands where a
+closed file's publish does; an open document takes a workspace report only when its `version` is the one the editor
+holds, so the document's own pull or push stays the authority. A clean report for a file that showed nothing costs
+the FX thread nothing. `ServerCancelled` (retrigger unless `retriggerRequest: false`) and `ContentModified` are
+asked again after 1, 2, 4, 8, 16 s, then left until the next trigger. Caps: 5,000 files with problems and 1,000
+problems a file per server, 50,000 result ids. An answer that took 3 s or more and changed something was a long poll
+ended by a change, so it is asked again at once.
+
+Probed (2026-11-30): Pyright 1.1.414 registers `workspaceDiagnostics: true` (dynamically, after a
+`workspace/configuration` that says `diagnosticMode: workspace`), streams every file as a partial result about
+0.2 s after the request, streams each later change (a file edited on disk, an open document's edit, with its
+`version`) on the same request, sends no `resultId`, never answers the request (with or without a partial token), and
+does not answer a `$/cancelRequest` for it. Editora still starts Pyright with `disablePullDiagnostics`, because it then
+publishes the whole project by itself; `PyrightWorkspaceDiagnosticsProbeFxTest` starts it without that flag to drive
+the pull path for real. vscode-eslint, css, html and json advertise `workspaceDiagnostics: false`;
+typescript-language-server, yaml-language-server and clangd have no diagnostic provider.
+
+The open-tab lookup matches by
 **canonical (symlink-resolved) path** (`MainController.canonicalPath` via `Path.toRealPath`) — a server
 reports diagnostics under the file's real URI (`/private/tmp/…` for a `/tmp/…` symlink on macOS), so
 plain `normalize()` matching silently dropped every diagnostic.
@@ -442,6 +472,25 @@ internally while FX remains asynchronous, at some cost in server latency;
   fallback only borrows a symbol from a
   preceding line for a standalone Allman-style opening brace; control-flow folds must not reuse nearby
   method or call symbols.
+- **Go to Symbol in Workspace** (`WorkspaceSymbolPopup`) asks `workspace/symbol` with a
+  `partialResultToken` (`LspManager.streamWorkspaceSymbols`). Each `$/progress` batch under that token
+  (LSP4J hands the value over undecoded; `LanguageServerSession.partialSymbols` reads it with LSP4J's gson)
+  is mapped on the reader thread and gathered by `LspDocumentSymbols.SymbolStream`, which hands the popup
+  the matches so far at most once per 80 ms; the reply then delivers everything. A batch after the reply,
+  or under another token, goes nowhere. Each new query (still debounced 150 ms) cancels the one in flight
+  with `$/cancelRequest`, as does closing the picker; the popup's generation counter still drops a late
+  answer. Pyright streams every match and replies empty; typescript-language-server and clangd
+  ignore the token and answer in the reply (checked 2026-11-30). Other callers (`workspaceSymbols`: debugger
+  type jumps, member breakpoints, MCP, the Project Map) send no token.
+  The client declares `workspace.symbol.resolveSupport` (`location.range`), so a server may send a
+  `WorkspaceSymbol` with a URI-only location. Such a match is listed at line 0 carrying the server's
+  symbol (`WorkspaceSymbolMatch.unresolved`) when the server advertises `resolveProvider`, and
+  `workspaceSymbol/resolve` is asked only when it is picked (`LspManager.resolveWorkspaceSymbol`, from the
+  popup and `LspNavigation.openWorkspaceSymbol`); a failed resolve opens the file at its top. MCP's
+  `workspace_symbols` resolves the first 100 and leaves `line` out of the rest; the Project Map's `@`
+  search skips an unresolved row, since the index searched alongside has the project's symbols with lines.
+  None of the servers checked (Pyright, typescript-language-server, clangd)
+  sends URI-only symbols.
 - **Loading bar**: the status bar shows an indeterminate bar while a server starts. It is cleared when
   `initialize` resolves — `LanguageServerSession` emits a synthetic `onStatus("ServiceReady", null)` on
   success / `("Error", null)` on failure. This is universal across every server (and a clean file that

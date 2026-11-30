@@ -33,7 +33,9 @@ com.editora.lsp.JdtlsUpgradeProbeTest
 com.editora.lsp.HtmlServerNodeProbeFxTest
 com.editora.lsp.TypeScriptServerNodeProbeFxTest
 com.editora.lsp.LspMultiRootNodeProbeFxTest
+com.editora.lsp.PyrightWorkspaceSymbolProbeFxTest
 com.editora.ui.PyrightProbeFxTest
+com.editora.lsp.PyrightWorkspaceDiagnosticsProbeFxTest
 com.editora.ui.RevisionDocumentServersProbeFxTest
 com.editora.lsp.HtmlServerFormatNodeProbeFxTest
 com.editora.ui.CompactSourceDebugProbeFxTest

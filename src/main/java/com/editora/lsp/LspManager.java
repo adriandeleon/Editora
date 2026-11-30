@@ -174,6 +174,9 @@ public final class LspManager {
     /** Published and pulled diagnostics, and the raw ones code actions send back. */
     private final LspDiagnostics diagnostics = new LspDiagnostics(this);
 
+    /** {@code workspace/diagnostic} pulls while Problems shows the whole project. */
+    private final WorkspaceDiagnostics workspaceDiagnostics = new WorkspaceDiagnostics(diagnostics);
+
     /** Root watchers and remote scanners, and the file changes they forward to the servers. */
     private final LspFileWatching watching = new LspFileWatching(this);
 
@@ -1688,6 +1691,7 @@ public final class LspManager {
             String uri = uri(file);
             latest.cancel(uri, "diagnostic"); // a server may judge the saved file differently: pull afresh
             s.didSave(uri, savedText);
+            workspaceDiagnostics.request(s, false, WorkspaceDiagnostics.AFTER_SAVE); // the files that depend on it
         }
     }
 
@@ -2092,6 +2096,7 @@ public final class LspManager {
      */
     private void disposeDeliberately(String key, LanguageServerSession session) {
         requestErrors.forget(key);
+        workspaceDiagnostics.forget(session);
         sharedServers.remove(key, session);
         clientOf.remove(session);
         endHere(session);
@@ -2302,6 +2307,7 @@ public final class LspManager {
             if (announcesReady(type)) {
                 // Capabilities are known now (and jdtls says this again when it has finished
                 // importing): the gates and data of this session's documents are due a refresh.
+                workspaceDiagnostics.request(session.get(), false, WorkspaceDiagnostics.AFTER_REFRESH);
                 onRefreshRequested.refreshRequested("capabilities", session.get());
             }
         });
@@ -2316,7 +2322,14 @@ public final class LspManager {
         // (so the re-open guard never restarts it), every request fails into an empty result, and LSP is silently
         // dead for the rest of the session while the status bar still names the server.
         client.onDead = () -> dropSession(key, session);
-        client.onRefresh = kind -> Platform.runLater(() -> onRefreshRequested.refreshRequested(kind, session));
+        client.onRefresh = kind -> {
+            // A registration that turns workspace diagnostics on (Pyright's workspace mode), or the server's
+            // workspace/diagnostic/refresh: off the FX thread, like the request it sends.
+            if ("capabilities".equals(kind) || "diagnostics".equals(kind)) {
+                workspaceDiagnostics.request(session, "diagnostics".equals(kind), WorkspaceDiagnostics.AFTER_REFRESH);
+            }
+            Platform.runLater(() -> onRefreshRequested.refreshRequested(kind, session));
+        };
         client.onApplyEdit =
                 (edit, respond) -> codeActions.onServerApplyEdit(session, edit, respond); // server-side fix (#670)
         client.ui = fxClientUi; // showMessageRequest and Metals' prompts, answered on the FX thread
@@ -2864,6 +2877,7 @@ public final class LspManager {
     /** Removes a session that can no longer serve requests, so the next open starts a fresh one. */
     private void dropSession(String key, LanguageServerSession session) {
         requestErrors.forget(key);
+        workspaceDiagnostics.forget(session);
         boolean wasMine = sessionsByRoot.remove(key, session);
         folderAliases.values().removeIf(s -> s == session); // the roots that joined it go with it
         sharedServers.remove(key, session);
@@ -3599,6 +3613,10 @@ public final class LspManager {
      * A project-wide symbol match ({@code workspace/symbol}): name + container + lowercased kind + location. A
      * symbol inside a JDK or dependency class (jdtls answers those under {@code jdt://}) has no {@code file};
      * {@code libraryUri} carries its URI and it opens as library source.
+     *
+     * <p>A symbol the server sent with a URI-only location ({@code workspaceSymbol/resolve} on offer) is at line 0
+     * until resolved: {@code unresolved} carries what resolving needs, and {@link LspManager#resolveWorkspaceSymbol}
+     * turns it into one with its real position when the user picks it.
      */
     public record WorkspaceSymbolMatch(
             String name,
@@ -3607,10 +3625,32 @@ public final class LspManager {
             @Nullable Path file,
             int line,
             int character,
-            @Nullable String libraryUri) {
+            @Nullable String libraryUri,
+            @Nullable Unresolved unresolved) {
 
         public WorkspaceSymbolMatch(String name, String container, String kind, Path file, int line, int character) {
-            this(name, container, kind, file, line, character, null);
+            this(name, container, kind, file, line, character, null, null);
+        }
+
+        public WorkspaceSymbolMatch(
+                String name,
+                String container,
+                String kind,
+                @Nullable Path file,
+                int line,
+                int character,
+                @Nullable String libraryUri) {
+            this(name, container, kind, file, line, character, libraryUri, null);
+        }
+
+        /** Whether its position is still to be asked of the server ({@code workspaceSymbol/resolve}). */
+        public boolean needsResolve() {
+            return unresolved != null;
+        }
+
+        /** This match at {@code line}:{@code character}, resolved. */
+        WorkspaceSymbolMatch at(int line, int character) {
+            return new WorkspaceSymbolMatch(name, container, kind, file, line, character, libraryUri, null);
         }
 
         /** Whether this is a library symbol (no file of its own). */
@@ -3640,9 +3680,42 @@ public final class LspManager {
         return outline.supportsWorkspaceSymbols(file);
     }
 
+    /**
+     * What resolving a range-less workspace symbol needs: the server's own symbol (its {@code data} included) and
+     * the session that sent it. Opaque outside this package.
+     */
+    public static final class Unresolved {
+        final org.eclipse.lsp4j.WorkspaceSymbol symbol;
+        final LanguageServerSession session;
+
+        Unresolved(org.eclipse.lsp4j.WorkspaceSymbol symbol, LanguageServerSession session) {
+            this.symbol = symbol;
+            this.session = session;
+        }
+    }
+
     /** See {@link LspDocumentSymbols#workspaceSymbols}. */
     public void workspaceSymbols(Path anchorFile, String query, Consumer<List<WorkspaceSymbolMatch>> cb) {
         outline.workspaceSymbols(anchorFile, query, cb);
+    }
+
+    /** See {@link LspDocumentSymbols#streamWorkspaceSymbols}. */
+    public Runnable streamWorkspaceSymbols(
+            Path anchorFile,
+            String query,
+            Consumer<List<WorkspaceSymbolMatch>> partial,
+            Consumer<List<WorkspaceSymbolMatch>> done) {
+        return outline.streamWorkspaceSymbols(anchorFile, query, partial, done);
+    }
+
+    /** See {@link LspDocumentSymbols#resolveWorkspaceSymbol}. */
+    public void resolveWorkspaceSymbol(WorkspaceSymbolMatch match, Consumer<WorkspaceSymbolMatch> cb) {
+        LspDocumentSymbols.resolveWorkspaceSymbol(match, cb);
+    }
+
+    /** See {@link LspDocumentSymbols#resolveWorkspaceSymbols}. */
+    public void resolveWorkspaceSymbols(List<WorkspaceSymbolMatch> matches, Consumer<List<WorkspaceSymbolMatch>> cb) {
+        LspDocumentSymbols.resolveWorkspaceSymbols(matches, cb);
     }
 
     /** See {@link LspDocumentSymbols#javaLibraryTypes}. */
@@ -4166,6 +4239,7 @@ public final class LspManager {
             sessions.entrySet().removeIf(e -> leaveShared(e.getKey(), e.getValue()));
         }
         sessionByDocUri.clear();
+        workspaceDiagnostics.stopAll();
         diagnostics.rawDiagnostics.clear();
         diagnostics.shownDiagnostics.clear();
         semanticTokens.semanticTokenState.clear();
@@ -4259,11 +4333,41 @@ public final class LspManager {
     public void setOpenDocumentDiagnosticsOnly(boolean openDocumentsOnly) {
         diagnostics.openDocumentDiagnosticsOnly = openDocumentsOnly;
         pythonWholeProject = !openDocumentsOnly;
+        if (openDocumentsOnly) {
+            workspaceDiagnostics.stopAll(); // a server holding the request open is told to stop
+        }
         for (LanguageServerSession s : sessionsByRoot.values()) {
             if (PYTHON_SERVER_ID.equals(s.serverId())) {
-                s.setPythonWorkspaceDiagnostics(!openDocumentsOnly); // Pyright checks the closed files too (B105)
+                // Pyright checks the closed files too (B105): it then registers workspace diagnostics, and that
+                // registration asks for them.
+                s.setPythonWorkspaceDiagnostics(!openDocumentsOnly);
+            }
+            if (!openDocumentsOnly) {
+                workspaceDiagnostics.request(s, false, Duration.ZERO);
             }
         }
+    }
+
+    /** Whether the server of {@code file} reports the whole workspace's diagnostics on request ({@code workspace/diagnostic}). */
+    public boolean workspaceDiagnosticsFor(@Nullable Path file) {
+        LanguageServerSession s = file == null ? null : sessionFor(file);
+        return s != null && !s.isDisposed() && WorkspaceDiagnosticReports.supported(s.capabilities());
+    }
+
+    /**
+     * Asks the server of {@code file} for the whole workspace's diagnostics afresh, cancelling a request it holds
+     * open (Build Workspace on a pull server). A no-op unless {@link #workspaceDiagnosticsFor} says yes.
+     */
+    public void refreshWorkspaceDiagnostics(@Nullable Path file) {
+        if (file != null) {
+            workspaceDiagnostics.request(sessionFor(file), true, Duration.ZERO);
+        }
+    }
+
+    /** Test seam: the workspace-diagnostics state of the server of {@code file}, or null when it is not asked. */
+    WorkspaceDiagnostics.@Nullable State workspaceDiagnosticsStateForTest(Path file) {
+        LanguageServerSession s = sessionFor(file);
+        return s == null ? null : workspaceDiagnostics.stateForTest(s);
     }
 
     /**
