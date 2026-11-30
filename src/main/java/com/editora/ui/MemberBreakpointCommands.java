@@ -358,20 +358,24 @@ final class MemberBreakpointCommands {
             return;
         }
         lspManager.workspaceSymbols(anchor, m.member(), matches -> {
-            LspManager.WorkspaceSymbolMatch best = bestMatch(m, matches);
-            Path file = best == null ? null : best.file();
-            if (best == null || file == null) {
+            LspManager.WorkspaceSymbolMatch found = bestMatch(m, matches);
+            Path file = found == null ? null : found.file();
+            if (found == null || file == null) {
                 host.setStatus(tr("status.debug.memberNotFound", m.shortName()));
                 return;
             }
-            ops.openPath(file);
-            EditorBuffer b = ops.bufferForPath(file);
-            if (b != null) {
-                ops.afterBufferLoad(
-                        b,
-                        () -> b.jumpToLine(
-                                best.line() - b.getBreakpointManager().regionFirstLine()));
-            }
+            lspManager.resolveWorkspaceSymbol(
+                    found,
+                    best -> { // its line, if the server sent it without one
+                        ops.openPath(file);
+                        EditorBuffer b = ops.bufferForPath(file);
+                        if (b != null) {
+                            ops.afterBufferLoad(
+                                    b,
+                                    () -> b.jumpToLine(best.line()
+                                            - b.getBreakpointManager().regionFirstLine()));
+                        }
+                    });
         });
     }
 

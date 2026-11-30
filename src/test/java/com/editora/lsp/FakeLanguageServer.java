@@ -53,6 +53,8 @@ import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
 import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.InlayHintParams;
+import org.eclipse.lsp4j.InlineValue;
+import org.eclipse.lsp4j.InlineValueParams;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
@@ -112,6 +114,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public final List<DidCloseTextDocumentParams> closed = new ArrayList<>();
     public final List<SignatureHelpParams> signatureHelps = new ArrayList<>();
     public final List<InlayHintParams> inlayHints = new ArrayList<>();
+    public final List<InlineValueParams> inlineValues = new CopyOnWriteArrayList<>();
     public final List<SemanticTokensRangeParams> semanticRanges = new ArrayList<>();
     public final List<SemanticTokensParams> semanticFulls = new ArrayList<>();
     public final List<CompletionParams> completions = new ArrayList<>();
@@ -140,6 +143,11 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public CompletableFuture<SignatureHelp> signatureHelpFuture;
     public CompletableFuture<Hover> hoverFuture;
     public List<InlayHint> inlayHintResponse = List.of();
+    /** What {@code textDocument/inlineValue} answers (null: the server answered null). */
+    public volatile List<InlineValue> inlineValueResponse;
+    /** When set, answers each {@code textDocument/inlineValue} itself (a failed future: an error reply). */
+    public volatile Function<InlineValueParams, CompletableFuture<List<InlineValue>>> inlineValueHandler;
+
     public SemanticTokens semanticTokensResponse;
     public List<TextEdit> formattingResponse = List.of();
     /** Run as a formatting request arrives, before it is answered (what the server logs on the way), or null. */
@@ -167,6 +175,22 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public boolean documentSymbolFault;
 
     public List<WorkspaceSymbol> workspaceSymbolResponse = List.of();
+
+    /**
+     * When set, {@code workspace/symbol} is answered by it instead: a test streams partial results from here (into
+     * the session's {@code notifyProgress}) and returns the reply, or a future it never completes.
+     */
+    public volatile Function<
+                    WorkspaceSymbolParams,
+                    CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>>>
+            workspaceSymbolHandler;
+
+    /** Every {@code workspaceSymbol/resolve} asked. */
+    public final List<WorkspaceSymbol> resolvedWorkspaceSymbols = new CopyOnWriteArrayList<>();
+
+    /** What {@code workspaceSymbol/resolve} answers with; a failure when null. */
+    public volatile Function<WorkspaceSymbol, WorkspaceSymbol> workspaceSymbolResolver;
+
     public Either3<Range, PrepareRenameResult, PrepareRenameDefaultBehavior> prepareRenameResponse;
     public WorkspaceEdit renameResponse;
     /** When set, the next request of that kind completes exceptionally — the error paths must degrade, not throw. */
@@ -355,6 +379,13 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
         var resolved = new CodeLens(unresolved.getRange(), null, unresolved.getData());
         resolved.setCommand(new Command(unresolved.getData() + " references", "java.show.references"));
         return answer(resolved);
+    }
+
+    @Override
+    public CompletableFuture<List<InlineValue>> inlineValue(InlineValueParams params) {
+        inlineValues.add(params);
+        var handler = inlineValueHandler;
+        return handler != null ? handler.apply(params) : answer(inlineValueResponse);
     }
 
     @Override
@@ -673,10 +704,21 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>> symbol(
             WorkspaceSymbolParams params) {
         workspaceSymbols.add(params);
+        var handler = workspaceSymbolHandler;
+        if (handler != null) {
+            return handler.apply(params);
+        }
         if (symbolInformationResponse != null && !failEverything) {
             return CompletableFuture.completedFuture(Either.forLeft(symbolInformationResponse));
         }
         return failEverything ? failed() : CompletableFuture.completedFuture(Either.forRight(workspaceSymbolResponse));
+    }
+
+    @Override
+    public CompletableFuture<WorkspaceSymbol> resolveWorkspaceSymbol(WorkspaceSymbol unresolved) {
+        resolvedWorkspaceSymbols.add(unresolved);
+        var resolver = workspaceSymbolResolver;
+        return resolver == null ? failed() : CompletableFuture.completedFuture(resolver.apply(unresolved));
     }
 
     @Override
