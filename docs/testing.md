@@ -29,7 +29,8 @@ message catalogs in step (`MessagesTest`), every shipped dependency named in `NO
 test class that starts the toolkit (`FxTestTagsTest`), the shape of `CHANGELOG.md` (`ChangelogFormatTest`), colours
 from the state tokens, no fixed colour in a component rule and no contrast ratio in an FX test
 (`StyleColourGuardTest`), no NullAway report suppressed in `src/main` (`NullAwaySuppressionTest`), no test that sleeps
-(`NoSleepInTestsTest`, see [waiting](#waiting-tests-do-not-sleep)). A change anywhere can
+(`NoSleepInTestsTest`, see [waiting](#waiting-tests-do-not-sleep)), a config-history fixture for the last release
+(`ConfigHistoryFixtureGuardTest`, see [config history](#config-history-every-releases-settings-still-load)). A change anywhere can
 break one, and the narrow tests for the change never run them, so they failed first in CI: in the week to
 12 November 2026 they were the only failure in 17 of the 35 pull-request runs that failed, each a
 fifteen-minute run spent on something that takes seconds to check.
@@ -46,6 +47,32 @@ starting.
 A new test of this kind gets the tag. It qualifies when it is pure (no toolkit), reads source files,
 resources or build files rather than exercising behaviour, and takes a second or two at most. The whole suite
 still runs them in CI; the tag only makes them cheap to run first.
+
+## Config history: every release's settings still load
+
+"Migrations must preserve existing users' choices" (AGENTS.md) is checked against real files. Under
+`src/test/resources/com/editora/config/history/<version>/` there is one fixture per release from 0.20.0 on:
+`config/`, the config folder that release wrote **through its own code** (preferences with key bindings,
+session, bookmarks, breakpoints, notes, abbreviations, trusted folders, recent files, Find history), with
+every value changed from that release's default, and `choices.json`, what was changed.
+[`scripts/ConfigHistoryFixtures.java`](../scripts/ConfigHistoryFixtures.java) makes them: it checks the
+tag out into a throwaway worktree, compiles it, and runs
+[`scripts/confighistory/WriteFixture.java`](../scripts/confighistory/WriteFixture.java) against that
+build's classes. The README beside the fixtures lists how each one was made.
+
+`ConfigHistoryMigrationTest` loads each fixture with today's code and checks that it loads with no
+`ConfigLoadProblem`, ends at the current schema versions, holds every choice (or the documented equivalent,
+in `migratedSettings`, where a step renamed or reshaped a setting), loads the same twice, and keeps it all
+through a save and another load. When it fails, a change lost a user's choice: fix the migration, not the
+expectation. `ConfigHistoryFixtureGuardTest` (a guard) fails when the release that `pom.xml`'s version
+follows has no fixture, so the bump after a release needs one:
+
+```
+nice java scripts/ConfigHistoryFixtures.java X.Y.Z
+```
+
+A new setting that a migration will reshape is worth adding to `WriteFixture`'s choices, so that the next
+release's fixture carries it.
 
 ## The headless-FX harness
 
