@@ -82,11 +82,13 @@ final class MultiRootFolders {
             return null;
         }
         Path at = file.toAbsolutePath().normalize();
-        Path best = null;
+        Path best = null; // the folder as the caller holds it, so it matches their keys on every OS
+        int bestDepth = -1;
         for (Path folder : folders) {
             Path f = folder.toAbsolutePath().normalize();
-            if (at.startsWith(f) && (best == null || f.getNameCount() > best.getNameCount())) {
-                best = f;
+            if (at.startsWith(f) && f.getNameCount() > bestDepth) {
+                best = folder;
+                bestDepth = f.getNameCount();
             }
         }
         return best;
