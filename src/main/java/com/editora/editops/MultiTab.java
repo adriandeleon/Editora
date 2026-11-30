@@ -104,8 +104,8 @@ public final class MultiTab {
                 for (int k = 0; k < changeIndex[i]; k++) {
                     moved += growth(changes.get(k));
                 }
-                start = e.selStart() + moved;
-                end = e.selEnd() + moved;
+                start = own(changes, e, moved, e.selStart());
+                end = own(changes, e, moved, e.selEnd());
             } else if (e.from() == e.to() && e.replacement().isEmpty()) { // nothing to change, a caret to place
                 start = carry(changes, e.selStart());
                 end = carry(changes, e.selEnd());
@@ -116,6 +116,21 @@ public final class MultiTab {
             ranges.add(caret < anchor ? new Range(end, start) : new Range(start, end));
         }
         return new Plan(changes, ranges);
+    }
+
+    /**
+     * Where a position of an edit's own selection (in the text after that one edit) lands once every change is
+     * made. Inside its own replacement it only moves by the changes above it ({@code moved}); outside it, it is a
+     * place in the old text another caret's change may have rewritten too — Delete Line at two adjacent carets
+     * puts the first caret on the next line, which the second deletes — so it is carried through all of them.
+     */
+    private static int own(List<Change> changes, Indenter.TabEdit e, int moved, int position) {
+        int ownEnd = e.from() + e.replacement().length();
+        if (position >= e.from() && position <= ownEnd) {
+            return position + moved;
+        }
+        int old = position < e.from() ? position : position - (e.replacement().length() - (e.to() - e.from()));
+        return carry(changes, old);
     }
 
     private static int growth(Change c) {
