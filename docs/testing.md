@@ -47,6 +47,22 @@ A new test of this kind gets the tag. It qualifies when it is pure (no toolkit),
 resources or build files rather than exercising behaviour, and takes a second or two at most. The whole suite
 still runs them in CI; the tag only makes them cheap to run first.
 
+## AI review
+
+`.github/workflows/ai-review.yml` has Claude review each pull request when it opens or leaves draft, in a fresh
+context with only the repository, [AGENTS.md](../AGENTS.md) and the diff. Most changes are written by an AI
+session, and a reviewer that shares none of its reasoning catches what it missed. It looks for bugs first, then
+data loss and security (the paths in `.github/risk-paths.txt`), fixes whose test cannot fail, change-checklist
+misses and unmeasured hot-path work. It posts up to ten inline comments marked High, Medium or Low, and one
+summary comment that it updates in place. It never pushes, approves, merges or labels, and no check fails on
+what it says: it is advice to weigh, like any review.
+
+It runs once per pull request, not on every push, because each review costs Anthropic usage. Label a pull
+request `ai-review` to run it again after more commits. It needs a repository secret, either
+`CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, billed to a Claude subscription) or `ANTHROPIC_API_KEY`
+(billed per token); without one the job leaves a notice and passes. The model is set in the workflow's
+`claude_args`.
+
 ## The headless-FX harness
 
 Real controller behavior (Zen toggling chrome, Simple-mode stripping, tab/window lifecycle, the
