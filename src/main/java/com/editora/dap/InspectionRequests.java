@@ -215,6 +215,25 @@ final class InspectionRequests {
     }
 
     /**
+     * The fields of a value shown in the Debug console: an output event's ({@code source}, the session that sent it)
+     * or a console evaluation's ({@code source} null: the session evaluated in). Unlike {@link #variables}, it answers
+     * after the program moved on too: a console line is opened at any time, and gets {@code null} when the adapter no
+     * longer knows the reference (java-debug forgets them when the program resumes) or the session ended.
+     */
+    void consoleVariables(
+            DapModels.@Nullable VariablesSource source, int ref, Consumer<@Nullable List<DapModels.VariableInfo>> cb) {
+        DapClient c = dap.client;
+        if (c == null || ref <= 0) {
+            cb.accept(null);
+            return;
+        }
+        CompletableFuture<List<DapModels.VariableInfo>> asked = source != null
+                ? source.variables(ref)
+                : c.variables(ref, null, 0, 0).thenCompose(v -> repairStrings(c, v));
+        asked.whenComplete((vars, e) -> dap.fx(() -> cb.accept(e != null || dap.client != c ? null : vars)));
+    }
+
+    /**
      * Loads one row the stop's budget left unloaded ({@link DapModels.ValueNote#NOT_LOADED}): a click on it. {@code
      * cb} gets the resolved row (FX thread), or the row as it was when the adapter did not answer.
      */
@@ -296,7 +315,8 @@ final class InspectionRequests {
                                                 isTimeout(e)
                                                         ? DapManager.stillEvaluating(c.evaluationWaitSeconds())
                                                         : DapManager.msg(e))
-                                        : ConsoleEvaluation.value(r == null ? "" : r));
+                                        : ConsoleEvaluation.value(
+                                                r == null ? "" : r, full == null ? 0 : full.variablesReference()));
                     }
                 }));
     }

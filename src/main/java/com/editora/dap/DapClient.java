@@ -189,6 +189,11 @@ public final class DapClient implements IDebugProtocolClient {
 
         void onOutput(String text, String category);
 
+        /** An output event that carries more than text (see {@link DapModels.OutputDetail}); null detail: plain. */
+        default void onOutput(String text, String category, DapModels.@Nullable OutputDetail detail) {
+            onOutput(text, category);
+        }
+
         void onTerminated();
 
         void onError(String message);
@@ -1628,8 +1633,27 @@ public final class DapClient implements IDebugProtocolClient {
         if ("telemetry".equals(args.getCategory())) {
             return; // the protocol's "send to telemetry instead of showing it to the user" — not console text
         }
-        host.onOutput(args.getOutput(), args.getCategory());
+        host.onOutput(args.getOutput(), args.getCategory(), outputDetail(args));
     }
+
+    /**
+     * The event's value, group and source line, or null. The value's fields are read from this session (a child's
+     * own output names a reference of the child's), not from the one that last stopped.
+     */
+    private DapModels.@Nullable OutputDetail outputDetail(OutputEventArguments args) {
+        DapModels.OutputGroup group = args.getGroup() == null
+                ? null
+                : switch (args.getGroup()) {
+                    case START -> DapModels.OutputGroup.START;
+                    case START_COLLAPSED -> DapModels.OutputGroup.START_COLLAPSED;
+                    case END -> DapModels.OutputGroup.END;
+                };
+        Path source = args.getSource() == null ? null : sourcePath(args.getSource(), paths);
+        return DapModels.OutputDetail.of(args.getVariablesReference(), group, source, args.getLine(), ownVariables);
+    }
+
+    /** This session's {@code variables}, for the values its output events name (one object, not one per event). */
+    private final DapModels.VariablesSource ownVariables = ref -> variables(ref);
 
     /** How long a root session that has terminated waits for its children to deliver their final events. */
     private static final long CHILD_DRAIN_MILLIS = 1_000;
@@ -1859,6 +1883,11 @@ public final class DapClient implements IDebugProtocolClient {
             @Override
             public void onOutput(String text, String category) {
                 host.onOutput(text, category);
+            }
+
+            @Override
+            public void onOutput(String text, String category, DapModels.@Nullable OutputDetail detail) {
+                host.onOutput(text, category, detail);
             }
 
             @Override

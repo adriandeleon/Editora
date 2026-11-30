@@ -269,6 +269,18 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         void evaluateWatch(String expression, int frameId, Consumer<DapModels.EvalResult> cb);
 
         /**
+         * The fields of a value shown in the console (see {@link DapManager#consoleVariables}); {@code cb} (FX thread)
+         * gets null when they cannot be read any more. {@code source} is an output event's session, or null for a
+         * console evaluation's.
+         */
+        default void consoleVariables(
+                DapModels.@Nullable VariablesSource source,
+                int ref,
+                Consumer<@Nullable List<DapModels.VariableInfo>> cb) {
+            cb.accept(null);
+        }
+
+        /**
          * Evaluate {@code expression} as code (context "repl": a method call runs) keeping the expandable reference +
          * type — the evaluate field and the Evaluate window. A watch's evaluation by default.
          */
@@ -478,6 +490,9 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
     }
 
     private final ConsoleAppender appender = new ConsoleAppender(console, MAX_CONSOLE_CHARS);
+    /** The console's openable values, groups and source links (see {@link DebugConsoleTree}). */
+    private final DebugConsoleTree consoleTree = new DebugConsoleTree(console, appender, this::openLocation);
+
     private final TextField evalInput = new TextField();
 
     /** The evaluate field's history (Up / Down); every evaluate field walks the same expressions. */
@@ -1069,6 +1084,11 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             if (e.getCode() == KeyCode.TAB && !e.isControlDown() && !e.isAltDown()) {
                 (e.isShiftDown() || evalInput.isDisabled() ? variables : evalInput).requestFocus();
                 e.consume();
+            } else if (e.getCode() == KeyCode.ENTER
+                    && !e.isShortcutDown()
+                    && !e.isAltDown()
+                    && consoleTree.activateLine(console.getCurrentParagraph())) {
+                e.consume(); // Enter on a value or group line opens or closes it, as a click does
             }
         });
         ConsoleNav.installShared(console); // configured-keymap scrolling while the console has focus
@@ -1580,6 +1600,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             historyStopPending = true; // recorded when its call stack arrives
         } else if (state == DapManager.State.STARTING || state == DapManager.State.INACTIVE) {
             valueChanges.reset();
+            consoleTree.endSession(); // a group the program left open does not indent what comes next
         }
         if (state == DapManager.State.STARTING && lastState == DapManager.State.INACTIVE) {
             stopHistory.reset(); // a new session: the last one's stops were kept until now
@@ -3805,6 +3826,7 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         if (text == null) {
             return;
         }
+        text = consoleTree.indent(text); // under the open groups
         String style = "stderr".equals(category)
                 ? "run-stderr" // the program's stderr in red
                 : DapManager.COMMAND_CATEGORY.equals(category) ? "run-command" : null; // Editora's own lines, muted
@@ -3823,6 +3845,44 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             return;
         }
         appender.append(shown, DebugConsoleStyle.spans(shown, style, chunk.runs()));
+    }
+
+    /**
+     * Appends an output event that says more than its text: a value whose fields open in place, the start or end
+     * of a group, or the source line that printed it (a link after the text). Null {@code detail}: as {@link
+     * #appendOutput(String, String)}.
+     */
+    public void appendOutput(String text, String category, DapModels.@Nullable OutputDetail detail) {
+        if (detail == null || text == null) {
+            appendOutput(text, category);
+            return;
+        }
+        String style = "stderr".equals(category) ? "run-stderr" : null;
+        DapModels.OutputDetail location = detail.located() ? detail : null;
+        if (detail.group() == DapModels.OutputGroup.END) {
+            consoleTree.endGroup();
+        } else if (detail.group() != null) {
+            consoleTree.startGroup(
+                    DebugValues.stripAnsi(text),
+                    style,
+                    detail.group() == DapModels.OutputGroup.START_COLLAPSED,
+                    location);
+        } else if (detail.variablesReference() > 0) {
+            DapModels.VariablesSource source = detail.children();
+            consoleTree.appendValue(
+                    DebugValues.stripAnsi(text),
+                    style,
+                    detail.variablesReference(),
+                    (ref, cb) -> actions.consoleVariables(source, ref, cb),
+                    true,
+                    location);
+        } else if (location != null && text.endsWith("\n")) {
+            appendOutput(text.substring(0, text.length() - 1), category);
+            consoleTree.appendLocation(location);
+            appendOutput("\n", category);
+        } else {
+            appendOutput(text, category);
+        }
     }
 
     /** One ANSI parser per output category, so a colour left on in stdout does not tint stderr. */
@@ -3924,7 +3984,18 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         actions.evaluate(expr, selectedFrameId, result -> {
             String text = result == null ? "" : result.text();
             boolean failed = result != null && result.failed();
-            appendOutput(text + "\n", failed ? "stderr" : "console");
+            if (result != null && result.variablesReference() > 0) {
+                // An object: its fields open below it, as in VS Code's console (they used to be Variables' alone).
+                consoleTree.appendValue(
+                        text,
+                        null,
+                        result.variablesReference(),
+                        (ref, cb) -> actions.consoleVariables(null, ref, cb),
+                        false,
+                        null);
+            } else {
+                appendOutput(text + "\n", failed ? "stderr" : "console");
+            }
             if (!failed && lastState == DapManager.State.SUSPENDED) {
                 actions.refreshValues(); // `cnt.inc()` changed what Variables, watches and inline values show (B205)
             }
@@ -4307,13 +4378,19 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
      */
     private void installLinkClicks() {
         console.setOnMouseClicked(e -> {
-            if (onLink == null
-                    || e.getButton() != MouseButton.PRIMARY
+            if (e.getButton() != MouseButton.PRIMARY
                     || !e.isStillSincePress()
                     || console.getSelection().getLength() > 0) {
                 return;
             }
             var hit = console.hit(e.getX(), e.getY());
+            if (hit.getCharacterIndex().isPresent()
+                    && consoleTree.activate(hit.getCharacterIndex().getAsInt())) {
+                return; // a value or group opened or closed, or an output event's source line opened
+            }
+            if (onLink == null) {
+                return;
+            }
             int par = console.offsetToPosition(hit.getInsertionIndex(), TwoDimensional.Bias.Forward)
                     .getMajor();
             StackTraceLinks.Link link =
@@ -4324,10 +4401,18 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         });
     }
 
+    /** Opens the source line an output event named (its link in the console). */
+    private void openLocation(DebugConsoleTree.StackLocation at) {
+        if (onLink != null) {
+            onLink.accept(new StackTraceLinks.Link(at.file().toString(), at.line()));
+        }
+    }
+
     /** Empties the console (its context menu, and each new launch — see {@code DebugCoordinator}). */
     public void clearConsole() {
         appender.discard();
         console.clear();
+        consoleTree.reset();
         if (appender.trimmed()) {
             appender.resetTrimmed();
             refreshStatus();

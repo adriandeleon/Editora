@@ -3,6 +3,7 @@ package com.editora.dap;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -476,11 +477,36 @@ final class SessionEvents {
     }
 
     void onOutput(long epoch, String text, String category) {
+        onOutput(epoch, text, category, null);
+    }
+
+    /** The last group an output event opened: Node prints a group's label again right after it (see below). */
+    private DapModels.@Nullable OutputDetail lastGroupStart;
+
+    private @Nullable String lastGroupLabel;
+
+    void onOutput(long epoch, String text, String category, DapModels.@Nullable OutputDetail detail) {
+        if (repeatsGroupLabel(lastGroupStart, lastGroupLabel, detail, text)) {
+            lastGroupStart = null; // Node's console.group logs its label too: the group's own line already shows it
+            return;
+        }
+        boolean opens = detail != null
+                && (detail.group() == DapModels.OutputGroup.START
+                        || detail.group() == DapModels.OutputGroup.START_COLLAPSED);
+        lastGroupStart = opens ? detail : null;
+        lastGroupLabel = opens ? text : null;
         if (dap.jsSession) {
             text = jsOutput(epoch, text, category);
-            if (text == null || text.isEmpty()) {
+            if (text == null) {
                 return;
             }
+        }
+        if (detail != null && detail.group() == DapModels.OutputGroup.END) {
+            dap.outputPump.offer(epoch, text, category, detail); // no text, and still the end of the group
+            return;
+        }
+        if (text.isEmpty()) {
+            return;
         }
         String original = text;
         String shown = JavaLaunchSupport.withoutJvmVersionWarning(text);
@@ -489,8 +515,29 @@ final class SessionEvents {
         }
         if (!shown.isEmpty()) {
             dap.lastOutput = new DapManager.OutputStamp(epoch, System.nanoTime());
-            dap.outputPump.offer(epoch, shown, category);
+            dap.outputPump.offer(epoch, shown, category, detail);
         }
+    }
+
+    /**
+     * Whether {@code text} is the label of the group the previous event opened, said again: Node's
+     * {@code console.group(label)} logs {@code label} after opening the group, and js-debug passes both on (the
+     * same text from the same line).
+     */
+    static boolean repeatsGroupLabel(
+            DapModels.@Nullable OutputDetail opened,
+            @Nullable String label,
+            DapModels.@Nullable OutputDetail detail,
+            String text) {
+        return opened != null
+                && label != null
+                && detail != null
+                && detail.group() == null
+                && detail.variablesReference() == 0
+                && label.equals(text)
+                && opened.located()
+                && Objects.equals(opened.source(), detail.source())
+                && opened.line() == detail.line();
     }
 
     /** A program java-debug started itself (the program console off): its output trails its exit (E104). */

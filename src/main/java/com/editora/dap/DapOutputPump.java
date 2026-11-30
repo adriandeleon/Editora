@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 import com.editora.i18n.Messages;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Carries debug-adapter {@code output} events to the FX thread in bounded batches.
@@ -41,12 +42,12 @@ final class DapOutputPump {
         return " " + Messages.tr("debug.console.eventTruncated") + "\n";
     }
 
-    /** Receives a batch of output for one session and category. */
+    /** Receives a batch of output for one session and category; {@code detail} only ever on an event of its own. */
     interface Sink {
-        void accept(long epoch, String text, String category);
+        void accept(long epoch, String text, String category, DapModels.@Nullable OutputDetail detail);
     }
 
-    private record Chunk(long epoch, String text, String category) {}
+    private record Chunk(long epoch, String text, String category, DapModels.@Nullable OutputDetail detail) {}
 
     private final Consumer<Runnable> schedule;
     private final Sink sink;
@@ -65,13 +66,24 @@ final class DapOutputPump {
 
     /** Queues one output event of session {@code epoch}; never blocks and never runs the sink. */
     void offer(long epoch, String text, String category) {
-        if (text == null || text.isEmpty()) {
+        offer(epoch, text, category, null);
+    }
+
+    /**
+     * As {@link #offer(long, String, String)}, with what the event says besides its text. An event with a detail
+     * is delivered on its own, never joined to its neighbours, and a group's end is delivered with no text.
+     */
+    void offer(long epoch, String text, String category, DapModels.@Nullable OutputDetail detail) {
+        if (text == null) {
+            text = "";
+        }
+        if (text.isEmpty() && (detail == null || detail.group() == null)) {
             return;
         }
         String bounded = text.length() > MAX_EVENT_CHARS ? text.substring(0, MAX_EVENT_CHARS) + eventTruncated() : text;
         boolean scheduleDrain = false;
         synchronized (lock) {
-            pending.addLast(new Chunk(epoch, bounded, category));
+            pending.addLast(new Chunk(epoch, bounded, category, detail));
             pendingChars += bounded.length();
             while (pending.size() > 1 && (pendingChars > MAX_PENDING_CHARS || pending.size() > MAX_PENDING_EVENTS)) {
                 Chunk oldest = pending.removeFirst();
@@ -130,7 +142,7 @@ final class DapOutputPump {
             drainScheduled = more && maxEvents != Integer.MAX_VALUE;
         }
         if (notice) {
-            sink.accept(noticeEpoch, dropped(), "console");
+            sink.accept(noticeEpoch, dropped(), "console", null);
         }
         // Join neighbours that belong to the same session and category: one append for the whole run.
         int i = 0;
@@ -141,13 +153,13 @@ final class DapOutputPump {
                 j++;
             }
             if (j == i + 1) {
-                sink.accept(first.epoch(), first.text(), first.category());
+                sink.accept(first.epoch(), first.text(), first.category(), first.detail());
             } else {
                 StringBuilder joined = new StringBuilder();
                 for (int k = i; k < j; k++) {
                     joined.append(batch.get(k).text());
                 }
-                sink.accept(first.epoch(), joined.toString(), first.category());
+                sink.accept(first.epoch(), joined.toString(), first.category(), null);
             }
             i = j;
         }
@@ -155,6 +167,9 @@ final class DapOutputPump {
     }
 
     private static boolean sameRun(Chunk a, Chunk b) {
-        return a.epoch() == b.epoch() && Objects.equals(a.category(), b.category());
+        return a.epoch() == b.epoch()
+                && Objects.equals(a.category(), b.category())
+                && a.detail() == null
+                && b.detail() == null;
     }
 }

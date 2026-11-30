@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Objects and groups in the Debug console.** An object evaluated in the console opens its fields in place, as the
+  Variables tree does: click its ▸ line or press Enter on it. When the JavaScript debugger reports a `console.log` (a
+  browser, or an attached Node.js), a logged object opens the same way. `console.group` lines are indented under a
+  label that folds, and each line shows the file and line that printed it, which one click opens.
 - **Vim mode's command line has mappings and a caret.** `cmap`, `cnoremap`, `cunmap` and `cmapclear` (and `map!` /
   `noremap!` for insert mode and the command line) work in the vimrc and at `:`, so `cnoremap <C-a> <Home>` does. `Left`,
   `Right`, `Home`, `End`, `Ctrl-B`, `Ctrl-E` and `Delete` move and edit at a caret, and `Ctrl-P` / `Ctrl-N` go through
