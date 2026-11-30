@@ -63,6 +63,46 @@ class MultiCaretExtrasFxTest {
         });
     }
 
+    /** A word typed at several carets undoes in one step, as it does at one caret (it took one Undo a letter). */
+    @Test
+    void aWordTypedAtSeveralCaretsUndoesInOneStep() throws Exception {
+        withBuffer("one\ntwo\nthree\n", buffer -> {
+            buffer.getArea().selectRange(0, 14);
+            assertEquals(3, split(buffer, true));
+            for (String key : List.of("a", "b", "c")) {
+                type(buffer, key);
+            }
+            assertEquals("oneabc\ntwoabc\nthreeabc\n", buffer.getContent());
+            buffer.getArea().undo();
+            assertEquals("one\ntwo\nthree\n", buffer.getContent());
+            assertFalse(buffer.getArea().isUndoAvailable(), "the whole run was one step");
+            buffer.getArea().redo();
+            assertEquals("oneabc\ntwoabc\nthreeabc\n", buffer.getContent());
+        });
+    }
+
+    /** Typing then Backspace at several carets is one run too; what is left undoes in one step. */
+    @Test
+    void typingAndBackspaceAtSeveralCaretsUndoInOneStep() throws Exception {
+        withBuffer("one\ntwo\n", buffer -> {
+            buffer.getArea().selectRange(0, 8);
+            assertEquals(2, split(buffer, true));
+            for (String key : List.of("x", "y", "z")) {
+                type(buffer, key);
+            }
+            press(buffer, KeyCode.BACK_SPACE);
+            press(buffer, KeyCode.BACK_SPACE);
+            press(buffer, KeyCode.BACK_SPACE);
+            press(buffer, KeyCode.BACK_SPACE);
+            assertEquals("on\ntw\n", buffer.getContent());
+            buffer.getArea().undo();
+            assertEquals("one\ntwo\n", buffer.getContent());
+            assertFalse(buffer.getArea().isUndoAvailable(), "the typing and the deletes were one step");
+            buffer.getArea().redo();
+            assertEquals("on\ntw\n", buffer.getContent());
+        });
+    }
+
     @Test
     void caretsAtLineEndsPutABareCaretAtTheEndOfEveryLine() throws Exception {
         withBuffer("one\ntwo\nthree\n", buffer -> {
@@ -201,6 +241,10 @@ class MultiCaretExtrasFxTest {
             b.append(s[0]).append('-').append(s[1]).append(' ');
         }
         return b.toString().trim();
+    }
+
+    private static void press(EditorBuffer buffer, KeyCode code) {
+        buffer.getArea().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
     }
 
     private static void type(EditorBuffer buffer, String text) {
