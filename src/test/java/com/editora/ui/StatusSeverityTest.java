@@ -95,7 +95,11 @@ class StatusSeverityTest {
         Messages.init("pl");
         try {
             String shown = tr("status.markdownLint.configError", ".markdownlint.json");
-            assertTrue(StatusSeverity.toRegex(tr("status.debug.launchJsonInvalid")).matcher(shown).matches(), shown);
+            assertTrue(
+                    StatusSeverity.toRegex(tr("status.debug.launchJsonInvalid"))
+                            .matcher(shown)
+                            .matches(),
+                    shown);
             assertEquals(MessageLog.Severity.ERROR, StatusSeverity.of(shown), shown);
         } finally {
             Messages.init("en");
