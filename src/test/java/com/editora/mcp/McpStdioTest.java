@@ -18,6 +18,7 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 
+import com.editora.config.ConfigManager;
 import com.editora.testkit.Await;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -190,17 +191,308 @@ class McpStdioTest {
             return McpStdio.Reply.json(401, new byte[0]);
         };
         McpStdio relay = new McpStdio(dir, transport, new PrintStream(OutputStream.nullOutputStream()));
+        List<Long> pauses = new ArrayList<>();
+        relay.refusedPause = pauses::add;
         assertEquals(
                 "{}",
                 relay.handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}")
                         .get("result")
                         .toString());
         assertEquals(List.of("first", "second"), tokensSent);
+        assertEquals(List.of(), pauses, "a new token in the file is tried at once");
 
         JsonNode refused = relay.handle(toolCall(2, "list_tabs"));
         assertTrue(refused.at("/result/isError").asBoolean());
         assertTrue(refused.at("/result/content/0/text").asText().contains("refused the token"), refused.toString());
-        assertEquals(4, tokensSent.size(), "one read again, no more");
+        assertEquals(3, tokensSent.size(), "a refused token is not sent again");
+        assertEquals(List.of(50L, 100L, 200L, 400L), pauses, "the file is read again a few times, under a second");
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 32: after New Token the relay read the endpoint file once more, so a file still
+     * being rewritten (half written, or not yet holding the new token) made the call fail. It reads it again, a few
+     * times, for a moment.
+     */
+    @Test
+    void aRefusedTokenIsReadAgainWhileTheEndpointFileIsBeingRewritten() throws Exception {
+        String url = "http://127.0.0.1:4242/mcp";
+        Path file = dir.resolve(McpStdio.ENDPOINT_FILE);
+        for (boolean halfWritten : List.of(true, false)) {
+            writeEndpoint(url, "old");
+            List<String> tokensSent = new ArrayList<>();
+            McpStdio.Transport transport = (endpoint, body, headers) -> {
+                tokensSent.add(endpoint.token());
+                if (endpoint.token().equals("old")) {
+                    if (halfWritten) {
+                        Files.writeString(file, "{\"url\":\"" + url + "\",\"tok"); // New Token, mid-write
+                    }
+                    return McpStdio.Reply.json(401, new byte[0]);
+                }
+                return McpStdio.Reply.json(
+                        200, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[]}}".getBytes());
+            };
+            McpStdio relay = new McpStdio(dir, transport, new PrintStream(OutputStream.nullOutputStream()));
+            List<Long> pauses = new ArrayList<>();
+            relay.refusedPause = millis -> {
+                pauses.add(millis);
+                if (pauses.size() == 2) {
+                    try {
+                        writeEndpoint(url, "new"); // the rewrite is done
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                }
+            };
+            JsonNode answer = relay.handle(toolCall(1, "list_tabs"));
+            assertFalse(answer.at("/result/isError").asBoolean(), halfWritten + ": " + answer);
+            assertEquals(List.of("old", "new"), tokensSent, "half written: " + halfWritten);
+            assertEquals(2, pauses.size());
+        }
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 33: each line was handled on a thread of its own, so a cancel could reach the
+     * editor before the call it cancels, and an unsubscribe before its subscribe. The notifications and the
+     * (un)subscriptions now go one after another, and a cancel waits for its call to have been sent.
+     */
+    @Test
+    void aCancelNeverOvertakesItsCallAndSubscriptionsKeepTheirOrder() throws Exception {
+        writeEndpoint("http://127.0.0.1:4242/mcp", "t");
+        List<String> heard = java.util.Collections.synchronizedList(new ArrayList<>());
+        McpStdio.Transport transport = (endpoint, body, headers) -> {
+            JsonNode m = mapper.readTree(body);
+            String method = m.get("method").asText();
+            JsonNode p = m.path("params");
+            heard.add(
+                    switch (method) {
+                        case "tools/call" -> "call " + m.get("id");
+                        case "notifications/cancelled" -> "cancel " + p.get("requestId");
+                        default -> method + " " + p.path("uri").asText();
+                    });
+            return m.has("id")
+                    ? McpStdio.Reply.json(
+                            200, ("{\"jsonrpc\":\"2.0\",\"id\":" + m.get("id") + ",\"result\":{}}").getBytes())
+                    : McpStdio.Reply.json(202, new byte[0]);
+        };
+        int n = 20;
+        try (Relay relay = new Relay(transport)) {
+            for (int i = 0; i < n; i++) {
+                relay.send(toolCall(i, "propose_edit"));
+                relay.send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":" + i
+                        + "}}");
+                relay.send("{\"jsonrpc\":\"2.0\",\"id\":\"s" + i
+                        + "\",\"method\":\"resources/subscribe\",\"params\":{\"uri\":\"file:///u" + i + "\"}}");
+                relay.send("{\"jsonrpc\":\"2.0\",\"id\":\"u" + i
+                        + "\",\"method\":\"resources/unsubscribe\",\"params\":{\"uri\":\"file:///u" + i + "\"}}");
+            }
+            relay.send("{\"jsonrpc\":\"2.0\",\"id\":\"last\",\"method\":\"resources/subscribe\",\"params\":"
+                    + "{\"uri\":\"file:///last\"}}");
+            while (!relay.next().path("id").asText().equals("last")) {
+                // the answers before it; it comes after every message handled in order
+            }
+            List<String> order = List.copyOf(heard);
+            for (int i = 0; i < n; i++) {
+                int cancel = order.indexOf("cancel " + i);
+                if (cancel >= 0) {
+                    int call = order.indexOf("call " + i);
+                    assertTrue(call >= 0 && call < cancel, "the cancel of " + i + " overtook its call: " + order);
+                }
+                int subscribe = order.indexOf("resources/subscribe file:///u" + i);
+                int unsubscribe = order.indexOf("resources/unsubscribe file:///u" + i);
+                assertTrue(subscribe >= 0 && subscribe < unsubscribe, "subscribe " + i + " then unsubscribe: " + order);
+            }
+        }
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 31: a cancel read while the subscription's stream was still opening found no
+     * stream to close, and the stream then stayed open until the editor stopped.
+     */
+    @Test
+    void aCancelThatComesWhileTheSubscriptionsStreamOpensStillClosesIt() throws Exception {
+        writeEndpoint("http://127.0.0.1:4242/mcp", "t");
+        java.util.concurrent.CountDownLatch posting = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch opened = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch streamClosed = new java.util.concurrent.CountDownLatch(1);
+        PipedOutputStream editor = new PipedOutputStream();
+        PipedInputStream events = new PipedInputStream(editor, 1 << 16) {
+            @Override
+            public void close() throws IOException {
+                streamClosed.countDown();
+                super.close();
+            }
+        };
+        McpStdio.Transport transport = (endpoint, body, headers) -> {
+            posting.countDown();
+            opened.await(); // the editor has not answered yet
+            return new McpStdio.Reply(200, "text/event-stream", events);
+        };
+        try (Relay relay = new Relay(transport)) {
+            relay.send(listen("sub-1", "file:///x"));
+            assertTrue(posting.await(30, TimeUnit.SECONDS));
+            relay.send(
+                    "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":\"sub-1\"}}");
+            Await.until(() -> relay.stdio.listenCountForTest() == 0, "the relay has read the cancel");
+            opened.countDown(); // now the stream opens
+            assertTrue(streamClosed.await(10, TimeUnit.SECONDS), "the stream of a cancelled subscription is closed");
+        } finally {
+            editor.close();
+        }
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 31: when standard input ended the relay waited up to five minutes for the calls
+     * in flight. It cancels them in the editor and returns at once.
+     */
+    @Test
+    void whenStandardInputEndsACallInFlightIsCancelledAndTheRelayReturnsAtOnce() throws Exception {
+        writeEndpoint("http://127.0.0.1:4242/mcp", "t");
+        java.util.concurrent.CountDownLatch callSent = new java.util.concurrent.CountDownLatch(1);
+        List<String> cancels = java.util.Collections.synchronizedList(new ArrayList<>());
+        McpStdio.Transport transport = new McpStdio.Transport() {
+            @Override
+            public McpStdio.Reply post(McpStdio.Endpoint endpoint, byte[] body, Map<String, String> headers)
+                    throws IOException {
+                cancels.add(mapper.readTree(body).at("/params/requestId").asText());
+                return McpStdio.Reply.json(202, new byte[0]);
+            }
+
+            @Override
+            public McpStdio.Reply post(
+                    McpStdio.Endpoint endpoint,
+                    byte[] body,
+                    Map<String, String> headers,
+                    java.time.Duration timeout,
+                    Runnable sent)
+                    throws IOException, InterruptedException {
+                if (!mapper.readTree(body).path("method").asText().equals("tools/call")) {
+                    return post(endpoint, body, headers);
+                }
+                sent.run();
+                callSent.countDown();
+                new java.util.concurrent.CountDownLatch(1).await(); // the user never answers the proposal
+                throw new AssertionError("only an interrupt ends this");
+            }
+        };
+        Relay relay = new Relay(transport);
+        relay.send(toolCall(7, "propose_edit"));
+        assertTrue(callSent.await(30, TimeUnit.SECONDS));
+        relay.toRelay.close(); // the client goes
+        relay.thread.join(java.time.Duration.ofSeconds(15));
+        assertFalse(relay.thread.isAlive(), "the relay returns within seconds, not after the call's five minutes");
+        assertEquals(List.of("7"), cancels, "the editor is told the call is cancelled");
+    }
+
+    /** MCP review 2026-11-29, finding 31: a legacy GET still waiting for the editor did not end with the relay. */
+    @Test
+    void aLegacyStreamStillWaitingForTheEditorEndsWithTheRelay() throws Exception {
+        writeEndpoint("http://127.0.0.1:4242/mcp", "t");
+        java.util.concurrent.CountDownLatch getting = new java.util.concurrent.CountDownLatch(1);
+        McpStdio.Transport transport = new McpStdio.Transport() {
+            @Override
+            public McpStdio.Reply post(McpStdio.Endpoint endpoint, byte[] body, Map<String, String> headers) {
+                return McpStdio.Reply.json(
+                        200,
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\"}}".getBytes());
+            }
+
+            @Override
+            public McpStdio.Reply get(McpStdio.Endpoint endpoint, Map<String, String> headers)
+                    throws InterruptedException {
+                getting.countDown();
+                new java.util.concurrent.CountDownLatch(1).await(); // the editor never answers
+                throw new AssertionError("only an interrupt ends this");
+            }
+        };
+        Relay relay = new Relay(transport);
+        relay.call(
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\"}}");
+        assertTrue(getting.await(30, TimeUnit.SECONDS));
+        relay.close();
+        Thread legacy = relay.stdio.legacyThreadForTest();
+        assertNotNull(legacy);
+        legacy.join(java.time.Duration.ofSeconds(15));
+        assertFalse(legacy.isAlive(), "the GET is given up when the client goes");
+    }
+
+    /** MCP review 2026-11-29, finding 31: a legacy stream that opens just after the client went is closed. */
+    @Test
+    void aLegacyStreamThatOpensAfterTheClientWentIsClosed() throws Exception {
+        writeEndpoint("http://127.0.0.1:4242/mcp", "t");
+        java.util.concurrent.CountDownLatch getting = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch answer = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch streamClosed = new java.util.concurrent.CountDownLatch(1);
+        PipedOutputStream editor = new PipedOutputStream();
+        PipedInputStream events = new PipedInputStream(editor, 1 << 16) {
+            @Override
+            public void close() throws IOException {
+                streamClosed.countDown();
+                super.close();
+            }
+        };
+        McpStdio.Transport transport = new McpStdio.Transport() {
+            @Override
+            public McpStdio.Reply post(McpStdio.Endpoint endpoint, byte[] body, Map<String, String> headers) {
+                return McpStdio.Reply.json(
+                        200,
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\"}}".getBytes());
+            }
+
+            @Override
+            public McpStdio.Reply get(McpStdio.Endpoint endpoint, Map<String, String> headers) {
+                getting.countDown();
+                boolean waited = false;
+                while (!waited) {
+                    try {
+                        answer.await(); // an answer on its way, which an interrupt does not stop
+                        waited = true;
+                    } catch (InterruptedException e) {
+                        // keep waiting
+                    }
+                }
+                return new McpStdio.Reply(200, "text/event-stream", events);
+            }
+        };
+        try {
+            Relay relay = new Relay(transport);
+            relay.call("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":"
+                    + "{\"protocolVersion\":\"2025-06-18\"}}");
+            assertTrue(getting.await(30, TimeUnit.SECONDS));
+            relay.close();
+            answer.countDown(); // the editor's stream arrives after the client went
+            assertTrue(streamClosed.await(10, TimeUnit.SECONDS), "closed, not read until the editor stops");
+        } finally {
+            editor.close();
+        }
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 34: the integrations start {@code editora mcp} and {@code editora hook} without
+     * arguments, so the environment names a development or custom-config instance, as the flags would.
+     */
+    @Test
+    void theEnvironmentNamesADevelopmentOrCustomConfigEditoraAsTheFlagsDo() {
+        McpStdio.Options none = new McpStdio.Options(null, false, false);
+        Path devDir = ConfigManager.configDirFor(null, true);
+        Path usual = ConfigManager.configDirFor(null, false);
+        assertEquals(devDir, McpStdio.configDir(none, Map.of(McpStdio.DEV_ENV, "1")));
+        assertEquals(devDir, McpStdio.configDir(none, Map.of(McpStdio.DEV_ENV, "TRUE")));
+        for (String off : List.of("", "0", "false", "${user_config.editora_dev}")) {
+            assertEquals(usual, McpStdio.configDir(none, Map.of(McpStdio.DEV_ENV, off)), off);
+        }
+        assertEquals(usual, McpStdio.configDir(none, Map.of(McpStdio.CONFIG_DIR_ENV, " ")), "empty is unset");
+        Path custom = dir.resolve("custom");
+        assertEquals(
+                custom.toAbsolutePath().normalize(),
+                McpStdio.configDir(none, Map.of(McpStdio.CONFIG_DIR_ENV, custom.toString())));
+        Map<String, String> both = Map.of(McpStdio.CONFIG_DIR_ENV, custom.toString(), McpStdio.DEV_ENV, "1");
+        assertEquals(devDir, McpStdio.configDir(none, both), "dev wins over the folder variable, as --dev does");
+        Path flag = dir.resolve("flag");
+        assertEquals(
+                flag.toAbsolutePath().normalize(),
+                McpStdio.configDir(new McpStdio.Options(flag.toString(), false, false), both),
+                "--config-dir wins over both");
+        assertEquals(devDir, McpStdio.configDir(new McpStdio.Options(null, true, false), Map.of()));
     }
 
     @Test

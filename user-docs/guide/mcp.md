@@ -303,6 +303,16 @@ If `editora` is not on your `PATH`, add `--config editora_bin=` and the launcher
 **Copy Connect Command** shows. The skills pre-approve only Editora's read-only
 tools: Claude Code still asks before one that changes something.
 
+The plugin reaches the Editora that uses the usual config folder. To reach one
+started with `--dev`, start Claude Code with `EDITORA_DEV=1` set; for one started
+with another config folder, set `EDITORA_CONFIG_DIR` to that folder (as you may
+already do for Editora). The plugin's server and hooks both pass them on.
+
+The plugin's hooks tell Editora when Claude Code is about to change a file and
+when its turn ends, so **Agent: Review Changes** shows each turn. A turn you
+interrupt ends when you send the next prompt; a subagent finishing does not end
+the turn.
+
 ### Connecting over HTTP
 
 For an agent that connects to a URL instead of starting a program, **Copy HTTP
@@ -319,7 +329,10 @@ Claude Desktop can use the same tools through the **Editora** extension in
 [`integrations/claude-desktop`](https://github.com/adriandeleon/Editora/tree/master/integrations/claude-desktop).
 Open its `editora.mcpb` with Claude Desktop, and when it asks for the
 **Editora command**, keep `editora` or give the full path **Copy Connect
-Command** shows. Editora must be running, with the MCP server switched on.
+Command** shows. Editora must be running, with the MCP server switched on. For
+an Editora started with `--dev`, turn on the extension's **Development
+instance** setting; for one started with another config folder, give that
+folder as its **Config folder**.
 
 ## Claude Code's IDE connection (experimental)
 

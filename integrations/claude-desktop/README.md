@@ -16,6 +16,9 @@ nothing needs setting up again after a restart or a new token.
 3. When Claude Desktop asks for the **Editora command**, keep `editora` if that runs Editora from a terminal.
    Otherwise give the full path that **Settings → MCP Server → Copy Connect Command** shows (on Windows,
    `editora-cli.exe`).
+4. Only for an Editora started with `--dev`, turn on **Development instance**; only for one started with
+   another config folder, give it as **Config folder**. The wrapper passes them to `editora mcp` as
+   `--dev` and `--config-dir`.
 
 Editora must be running for its tools to answer. `editora mcp` needs an Editora release after 0.29.0.
 
