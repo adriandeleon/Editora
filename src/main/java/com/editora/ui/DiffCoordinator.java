@@ -1826,18 +1826,29 @@ final class DiffCoordinator {
     /**
      * Puts every file {@code turn} wrote back as it was before the turn, after asking: one undoable edit of each
      * file's buffer (a file not open is opened for it), nothing saved. A file the turn created is left for you to
-     * delete; the status says how many.
+     * delete. Once every file is done, the status says how many were put back (not a read-only, unchanged or deleted
+     * one, nor one whose edit was refused: MCP review 2026-11-29, finding 28) and how many it created.
      */
     void revertTurn(AgentChangeSets.Turn turn) {
         if (!Confirm.ask(host.window(), revertQuestion(turn, laterTurns.apply(turn)))) {
             return;
         }
-        int created = 0;
+        int created =
+                (int) turn.before().values().stream().filter(Objects::isNull).count();
         AtomicInteger reverted = new AtomicInteger();
+        // The files still to do, plus this loop until it ends; the last one done gives the status.
+        AtomicInteger pending = new AtomicInteger(1);
+        Runnable done = () -> {
+            if (pending.decrementAndGet() == 0) {
+                host.setStatus(
+                        created == 0
+                                ? tr("status.agent.reverted", reverted.get())
+                                : tr("status.agent.revertedCreated", reverted.get(), created));
+            }
+        };
         for (Map.Entry<Path, @Nullable String> e : turn.before().entrySet()) {
             String before = e.getValue();
             if (before == null) {
-                created++;
                 continue;
             }
             EditorBuffer open = ops.openBufferFor(e.getKey());
@@ -1846,17 +1857,16 @@ final class DiffCoordinator {
                     reverted.incrementAndGet();
                 }
             } else {
+                pending.incrementAndGet();
                 ops.openBackgroundBufferAsync(e.getKey(), b -> {
                     if (b != null && restore(b, before)) {
                         reverted.incrementAndGet();
                     }
+                    done.run();
                 });
             }
         }
-        host.setStatus(
-                created == 0
-                        ? tr("status.agent.reverted", turn.before().size())
-                        : tr("status.agent.revertedCreated", turn.before().size() - created, created));
+        done.run();
     }
 
     /**

@@ -138,6 +138,43 @@ class AgentChangeSetsTest {
         assertEquals("v" + (AgentChangeSets.KEPT + 4), sets.latest().before().get(a));
     }
     /**
+     * MCP review 2026-11-29, finding 37: the turns could hold up to 16 MB of before-text per file per turn, times 20
+     * turns. They now hold at most a budget of text, the reviewed texts included; past it the oldest turns go first,
+     * and the turn being written is kept whole.
+     */
+    @Test
+    void theTurnsHoldAtMostTheBudgetTheOldestGoingFirst() {
+        AgentChangeSets small = new AgentChangeSets(now::get, 100);
+        Path c = Path.of("/r/C.java");
+        String forty = "x".repeat(40);
+        small.beginTurn("A");
+        small.beforeAgentWrite(a, forty, false);
+        int first = small.endTurn().number();
+        small.beginTurn("A");
+        small.beforeAgentWrite(b, forty, false);
+        int second = small.endTurn().number();
+        assertEquals(List.of(second, first), numbers(small), "80 chars: both kept");
+
+        small.beginTurn("A");
+        small.beforeAgentWrite(c, forty, false); // 120 chars: the oldest goes
+        int third = small.endTurn().number();
+        assertEquals(List.of(third, second), numbers(small));
+
+        small.markReviewed(java.util.Map.of(b, "y".repeat(30))); // what you reviewed counts too: 110 chars
+        assertEquals(List.of(third), numbers(small));
+
+        small.beginTurn("A");
+        small.beforeAgentWrite(a, "z".repeat(150), false); // more than the budget on its own: kept whole
+        AgentChangeSets.Turn big = small.endTurn();
+        assertEquals(List.of(big.number()), numbers(small));
+        assertEquals(150, big.before().get(a).length());
+    }
+
+    private static List<Integer> numbers(AgentChangeSets sets) {
+        return sets.turns().stream().map(AgentChangeSets.Turn::number).toList();
+    }
+
+    /**
      * MCP review 2026-11-29, finding 11: reverting an older turn puts its files back as they were before it, so it
      * takes later turns' changes to them too, and the question did not say so.
      */
