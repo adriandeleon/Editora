@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inline suggestions from a language server.** A server that offers ghost text (LSP 3.18 `inlineCompletion`, such
+  as the Copilot language server) shows its suggestion at the caret after a pause in typing, several lines included.
+  Tab accepts it, Escape dismisses it, Ctrl+Right (Option+Right on macOS) takes one word, and Alt+] / Alt+[ step
+  through the others; **Edit: Trigger Inline Suggestion** asks at once. Nothing of it is in the file until accepted.
+  On by default, which changes nothing until such a server is set up; Settings → Code Completion turns it off.
 - **Inline breakpoints.** **Debug: Toggle Inline Breakpoint** stops at the position on a line the caret is at, such as
   the second call of `load(); render(items);`, rather than where the line starts. While debugging, the JavaScript and
   Java debuggers say where the line can stop; without one, JavaScript and TypeScript take the caret's word and a Java

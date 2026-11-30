@@ -872,6 +872,18 @@ final class LspCoordinator {
      */
     private final Set<EditorBuffer> refreshWhenShown = Collections.newSetFromMap(new WeakHashMap<>());
 
+    /** Runs an accepted suggestion's editor command: the completion list or signature help, at the new caret. */
+    private void inlineEditorCommand(EditorBuffer buffer, String id) {
+        if (buffer != host.activeBuffer()) {
+            return;
+        }
+        if (com.editora.completion.Completion.Protocol.TRIGGER_SUGGEST.equals(id)) {
+            buffer.triggerCompletion();
+        } else if (com.editora.completion.Completion.Protocol.TRIGGER_PARAMETER_HINTS.equals(id)) {
+            popups.signatureHelp(true);
+        }
+    }
+
     /** Re-applies every managed buffer's gates now — every server, not coalesced (the typing probe's hook). */
     private void refreshCapabilityGates() {
         EditorBuffer active = host.activeBuffer();
@@ -968,6 +980,7 @@ final class LspCoordinator {
         b.setLspImplementationAvailable(lspManager.supportsImplementation(path));
         b.setLspTypeDefinitionAvailable(lspManager.supportsTypeDefinition(path));
         b.setLspSignatureTriggerChars(lspManager.signatureTriggerCharacters(path));
+        b.setInlineCompletionAvailable(lspManager.supportsInlineCompletion(path));
         lspManager.invalidateRequests(path); // what the server answers may have changed with its capabilities
         lspManager.pullDiagnostics(path);
         requestFoldingRanges(b);
@@ -3221,6 +3234,7 @@ final class LspCoordinator {
             buffer.setLspImplementationAvailable(lspManager.supportsImplementation(path)); // #735
             buffer.setLspTypeDefinitionAvailable(lspManager.supportsTypeDefinition(path)); // #736
             buffer.setLspSignatureTriggerChars(lspManager.signatureTriggerCharacters(path));
+            buffer.setInlineCompletionAvailable(lspManager.supportsInlineCompletion(path));
             lspManager.pullDiagnostics(path);
             // Semantic highlighting: gate on the setting + the server's capability; request the initial
             // viewport (a no-op until the server reports ready, then onServerStatus refreshes it).
@@ -3254,6 +3268,7 @@ final class LspCoordinator {
             buffer.setLspTypeDefinitionAvailable(false);
             buffer.setLspFoldingRegions(List.of()); // back to the heuristic (#738)
             buffer.setLspSignatureTriggerChars(Set.of());
+            buffer.setInlineCompletionAvailable(false);
             buffer.clearOccurrenceSpans();
             buffer.setInlayHintsActive(false);
             buffer.setInlayHints(null);
@@ -4637,6 +4652,17 @@ final class LspCoordinator {
             if (buffer == host.activeBuffer()) popups.signatureHelp(false, ch);
         }); // '(' or ',' typed (#674, #725)
         buffer.setOccurrenceRequester(() -> requestOccurrences(buffer)); // caret at rest (#675)
+        // Ghost-text suggestions (textDocument/inlineCompletion, LSP 3.18): asked after a typing pause or on
+        // edit.inlineCompletion; an item's editor command (triggerSuggest / triggerParameterHints) runs here.
+        buffer.setInlineCompletionEnabled(host.settings().isLspInlineCompletion());
+        buffer.setInlineCompletionSource((line, character, invoked, selected, answer) -> {
+            Path path = lspPath(buffer);
+            if (path == null || !lspManager.isManaged(path)) {
+                return () -> {};
+            }
+            return lspManager.inlineCompletion(
+                    path, line, character, invoked, selected, id -> inlineEditorCommand(buffer, id), answer);
+        });
         buffer.setLspChangeListener(text -> {
             Path path = lspPath(buffer);
             if (path != null && lspManager.isManaged(path)) { // the indent servers are told follows the text (B12)

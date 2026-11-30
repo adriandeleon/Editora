@@ -309,6 +309,13 @@ final class BufferWiring {
                         b.semanticTokensRequester.run(); // drives semantic tokens AND inlay hints (#681)
                     }
                 });
+        // A language server's ghost-text suggestions: after the didChange above (same milestone, registered after it).
+        b.settledEdits.at(
+                Duration.ofMillis(300),
+                () -> b.completionActions.inlineCompletionActive()
+                        && b.focusedArea != null
+                        && b.focusedArea.isFocused(),
+                () -> b.completionActions.requestInlineCompletion(b.focusedArea));
         b.settledEdits.at(
                 UndoMerge.PAUSE,
                 () -> !b.disposed && !b.largeFile && b.area.getLength() <= EditorBuffer.UNDO_HISTORY_MAX_BYTES,

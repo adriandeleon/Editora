@@ -200,4 +200,9 @@ final class BufferCompletionHost implements BufferCompletion.Host {
     public int[] lspPosition(CodeArea a, int offset) {
         return LspEditPlacement.position(a, offset);
     }
+
+    @Override
+    public int tabWidth() {
+        return b.getTabSize();
+    }
 }

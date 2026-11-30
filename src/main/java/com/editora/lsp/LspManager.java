@@ -2927,6 +2927,23 @@ public final class LspManager {
         assists.signatureHelp(file, line, character, triggerChar, retrigger, activeHelp, cb);
     }
 
+    /** See {@link LspAssists#supportsInlineCompletion}. */
+    public boolean supportsInlineCompletion(Path file) {
+        return assists.supportsInlineCompletion(file);
+    }
+
+    /** See {@link LspAssists#inlineCompletion}. */
+    public Runnable inlineCompletion(
+            Path file,
+            int line,
+            int character,
+            boolean invoked,
+            com.editora.completion.InlineSuggestion.@Nullable Selected selected,
+            Consumer<String> editorCommand,
+            Consumer<List<com.editora.completion.InlineSuggestion>> cb) {
+        return assists.inlineCompletion(file, line, character, invoked, selected, editorCommand, cb);
+    }
+
     /** See {@link LspAssists#supportsDocumentHighlight}. */
     public boolean supportsDocumentHighlight(Path file) {
         return assists.supportsDocumentHighlight(file);

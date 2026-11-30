@@ -304,6 +304,34 @@ that implements or extends the expected type stays too, because jdtls ranks it
 as a match. Where the code expects no particular type, the full list opens and
 the status bar says so.
 
+**Inline suggestions** (ghost text) come from a server that offers them, such as
+the Copilot language server (LSP 3.18 `textDocument/inlineCompletion`). After a
+short pause in typing, the server's suggestion appears in muted text at the
+caret; one that spans several lines shows its other lines below the caret's line,
+over the lines there, until it is accepted or dismissed. Nothing of it is in the
+file until you accept it: saving, undo and the problems are not touched.
+
+| Action | Command | Key |
+| --- | --- | --- |
+| Accept the suggestion | — | Tab |
+| Dismiss it | — | Escape |
+| Accept its next word | `edit.inlineCompletion.acceptWord` | Ctrl+Right (macOS: Option+Right) |
+| Next / previous suggestion | `edit.inlineCompletion.next` / `.previous` | Alt+] / Alt+[ |
+| Ask now | `edit.inlineCompletion` | VS Code keymaps: Alt+\ |
+| Turn them on or off | `view.toggleInlineCompletion` | (palette) |
+
+Tab accepts only while a suggestion shows; otherwise it indents, expands a
+snippet or takes the completion list's row as before. With the completion list
+open, its row is sent along and the list keeps Tab and Enter. Text you type that
+matches the suggestion keeps the rest showing; anything else drops it, and each
+keystroke cancels the request on its way. An accepted suggestion replaces the text
+the server says it rewrites (an auto-closed `)`, drawn over while the ghost
+shows), expands as a snippet when it is one, and then runs the server's
+follow-up command. In Vim mode it shows in insert mode only. Turn it off with
+**Inline suggestions (ghost text) from the language server** in Settings → Code
+Completion; while a server of the file offers them, they replace the
+[AI inline completion](/docs/ai) there.
+
 The Problems window has an **Open files / Whole project** selector
 (`lsp.toggleProjectProblems`), plus a **Build Project** command
 (`lsp.buildWorkspace`) that recompiles the Java project and fills it; it says

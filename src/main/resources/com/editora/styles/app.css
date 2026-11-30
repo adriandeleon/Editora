@@ -4647,6 +4647,20 @@
     -fx-opacity: 0.65;
 }
 
+/* A language server's suggestion that replaces text after the caret (an auto-closed `)`): drawn over it, so the
+   text it replaces is hidden, and opaque for that. */
+.completion-ghost:covering {
+    -fx-background-color: -editor-surface;
+    -fx-opacity: 1;
+}
+
+/* The lines of a multi-line suggestion below the caret's line: over the lines there, which it hides while shown. */
+.completion-ghost-block {
+    -fx-text-fill: -color-fg-muted;
+    -fx-background-color: -editor-surface;
+    -fx-padding: 0;
+}
+
 /* ---- LSP inlay hints (#824): inline decorations laid out between the glyphs, not text.
    RichTextFX renders each as a Label carrying .inlay (every decoration) plus the caller's own
    class, .inlay-hint. Muted and italic so they read as annotation rather than as code, with a

@@ -316,6 +316,7 @@ public class SettingsWindow {
 
     private CheckBox pasteImportsCheck;
     private CheckBox smartSemicolonCheck;
+    private CheckBox inlineCompletionCheck;
 
     private CheckBox menuBarCheck;
     private CheckBox toolbarCheck;
@@ -1274,6 +1275,7 @@ public class SettingsWindow {
         onTypeFormattingCheck = viewCheck(tr("settings.onTypeFormatting"), Settings::setLspOnTypeFormatting);
         pasteImportsCheck = viewCheck(tr("settings.lspPasteImports"), Settings::setLspPasteImports);
         smartSemicolonCheck = viewCheck(tr("settings.lspSmartSemicolon"), Settings::setLspSmartSemicolon);
+        inlineCompletionCheck = viewCheck(tr("settings.lspInlineCompletion"), Settings::setLspInlineCompletion);
         javaOrganizeImportsOnSaveCheck =
                 viewCheck(tr("settings.javaOrganizeImportsOnSave"), Settings::setJavaOrganizeImportsOnSave);
         javaFormatOnSaveCheck = viewCheck(tr("settings.javaFormatOnSave"), Settings::setJavaFormatOnSave);
@@ -2703,6 +2705,12 @@ public class SettingsWindow {
                 smartSemicolonCheck,
                 null,
                 "smart semicolon detection statement end java jdtls");
+        checkRow(
+                lsp,
+                Category.COMPLETION,
+                inlineCompletionCheck,
+                tr("settings.lspInlineCompletion.note"),
+                "inline completion ghost text suggestion copilot ai lsp");
         checkRow(
                 lsp,
                 Category.COMPLETION,
@@ -4588,6 +4596,7 @@ public class SettingsWindow {
             onTypeFormattingCheck.setSelected(settings.isLspOnTypeFormatting());
             pasteImportsCheck.setSelected(settings.isLspPasteImports());
             smartSemicolonCheck.setSelected(settings.isLspSmartSemicolon());
+            inlineCompletionCheck.setSelected(settings.isLspInlineCompletion());
             javaOrganizeImportsOnSaveCheck.setSelected(settings.isJavaOrganizeImportsOnSave());
             javaFormatOnSaveCheck.setSelected(settings.isJavaFormatOnSave());
             javaCleanupOnSaveCheck.setSelected(settings.isJavaCleanupOnSave());
@@ -5038,6 +5047,7 @@ public class SettingsWindow {
             onTypeFormattingCheck.setSelected(s.isLspOnTypeFormatting());
             pasteImportsCheck.setSelected(s.isLspPasteImports());
             smartSemicolonCheck.setSelected(s.isLspSmartSemicolon());
+            inlineCompletionCheck.setSelected(s.isLspInlineCompletion());
             javaOrganizeImportsOnSaveCheck.setSelected(s.isJavaOrganizeImportsOnSave());
             javaFormatOnSaveCheck.setSelected(s.isJavaFormatOnSave());
             javaCleanupOnSaveCheck.setSelected(s.isJavaCleanupOnSave());

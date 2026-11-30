@@ -1298,6 +1298,7 @@ final class EditorSettingsCoordinator {
         buffer.codeActionBulb()
                 .setChords(id -> host.keymap() == null ? null : host.keymap().displayChord(id));
         buffer.setSmartSemicolonEnabled(s.isLspSmartSemicolon()); // #746 (inert without a jdtls session)
+        buffer.setInlineCompletionEnabled(s.isLspInlineCompletion()); // inert until a server offers suggestions
         buffer.setAutoCloseTags(s.isAutoCloseTags()); // ">" inserts the matching closer (html/xml buffers only)
         TagTyping.setAttributeQuotes(s.getHtmlAttributeQuotes()); // what a typed `=` brings
         buffer.setFillColumn(s.getFillColumn());

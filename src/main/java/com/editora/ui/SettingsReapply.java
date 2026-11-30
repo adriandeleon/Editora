@@ -49,6 +49,7 @@ final class SettingsReapply {
             "lspOnTypeFormatting",
             "lspPasteImports",
             "lspSmartSemicolon",
+            "lspInlineCompletion",
             "markdownSmartTypography",
             "markdownTocSkipTitle",
             "markdownTocOrdered",
