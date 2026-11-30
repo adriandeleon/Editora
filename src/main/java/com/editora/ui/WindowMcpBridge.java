@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
@@ -23,6 +24,7 @@ import java.util.function.Supplier;
 import javafx.application.Platform;
 import javafx.scene.control.Tab;
 
+import com.editora.agent.AcpFsGuard;
 import com.editora.command.Command;
 import com.editora.command.CommandRegistry;
 import com.editora.config.HistoryRevision;
@@ -469,13 +471,19 @@ final class WindowMcpBridge implements McpBridge {
             // Never "then replace everything": that takes replaceBuffer, which the client must ask for by name.
             return "old_text is required for a targeted edit.";
         }
-        String replacement = newText == null ? "" : newText;
+        // The area never holds a \r: the replacement is made \n-only as the whole-buffer path makes its text, also for
+        // the targeted replaceText below, which put a raw \r in (MCP review 2026-11-29, finding 22).
+        String replacement = LineEndings.toLf(newText == null ? "" : newText);
         // The match is searched for here, on the MCP thread, in the text taken on the FX thread at a version; the
         // FX thread applies the edit only to that version, else it is searched for again (PERF-01, Pauta 6.2.0).
         for (int tries = EDIT_TRIES; tries > 0; tries--) {
             Taken taken = mcpOnFx(() -> take(path));
             if (taken.refusal() != null) {
                 return taken.refusal();
+            }
+            String protectedFile = protectedFile(taken);
+            if (protectedFile != null) {
+                return protectedFile;
             }
             // read_buffer serves the whole file, so the match is made against the whole file — also when the
             // buffer is narrowed: matching the accessible region only made "exactly once" and replace_all
@@ -496,7 +504,7 @@ final class WindowMcpBridge implements McpBridge {
             EditorBuffer.PreparedEdit prepared = EditorBuffer.PreparedEdit.between(taken.version(), text, nextLf);
             Applied applied = mcpOnFx(() -> {
                 EditorBuffer b = taken.buffer();
-                if (b.isDisposed() || b.docVersion() != taken.version()) {
+                if (taken.movedOn()) {
                     return Applied.AGAIN;
                 }
                 // A buffer without undo (large-file mode) keeps a Local History copy first, or refuses.
@@ -611,7 +619,14 @@ final class WindowMcpBridge implements McpBridge {
             return new OnDisk("", Path.of(""), "", "No active buffer.");
         }
         Path file = Path.of(path).toAbsolutePath().normalize();
-        String refusal = mcpOnFx(() -> McpAccess.openRefusal(host.projectRoot(), file, false));
+        record Where(@Nullable Path root, @Nullable Path configDir) {}
+        Where where = mcpOnFx(() -> new Where(host.projectRoot(), host.configDirectory()));
+        String refusal = McpAccess.openRefusal(where.root(), file, false);
+        if (refusal == null) {
+            // A file the agent creates or rewrites is held to the rules of an open one: not the configuration
+            // directory, version-control metadata or a project's .editora folder (MCP review 2026-11-29, finding 23).
+            refusal = McpAccess.writeRefusal(where.configDir(), file);
+        }
         if (refusal != null) {
             return new OnDisk("", file, "", refusal);
         }
@@ -657,9 +672,14 @@ final class WindowMcpBridge implements McpBridge {
             if (disk.refusal() != null) {
                 return new ProposalOutcome("refused", disk.refusal());
             }
+        } else {
+            String protectedFile = protectedFile(taken); // here, not on the FX thread (MCP review 2026-11-29, 24)
+            if (protectedFile != null) {
+                return new ProposalOutcome("refused", protectedFile);
+            }
         }
         String text = disk != null ? disk.text() : taken.text();
-        String replacement = newText == null ? "" : newText;
+        String replacement = LineEndings.toLf(newText == null ? "" : newText);
         String next;
         if (wholeBuffer) {
             next = LineEndings.toLf(replacement);
@@ -756,7 +776,7 @@ final class WindowMcpBridge implements McpBridge {
         EditorBuffer.PreparedEdit prepared = EditorBuffer.PreparedEdit.between(taken.version(), text, result);
         Applied applied = mcpOnFx(() -> {
             EditorBuffer b = taken.buffer();
-            if (b.isDisposed() || b.docVersion() != taken.version()) {
+            if (taken.movedOn()) {
                 return new Applied("The buffer changed while the user looked at the proposal; nothing was applied."
                         + " Read it again and propose again.");
             }
@@ -1077,21 +1097,46 @@ final class WindowMcpBridge implements McpBridge {
     /** How many times an edit is searched for again when the buffer changed before it was applied. */
     private static final int EDIT_TRIES = 3;
 
-    /** A buffer's whole text at a version, taken on the FX thread for an edit; or why it may not be edited. */
+    /**
+     * A buffer's whole text at a version, and its file and the editor's configuration directory then, taken on the
+     * FX thread for an edit; or why it may not be edited. Whether that file may be written ({@link #protectedFile})
+     * is asked afterwards, on the MCP thread.
+     */
     private record Taken(
             @Nullable EditorBuffer buffer,
             String text,
             long version,
+            @Nullable Path file,
+            @Nullable Path configDir,
             @Nullable String refusal) {
 
         static Taken refused(String why) {
-            return new Taken(null, "", -1, why);
+            return new Taken(null, "", -1, null, null, why);
         }
 
         @Override
         public EditorBuffer buffer() {
             return Objects.requireNonNull(buffer);
         }
+
+        /**
+         * FX thread: whether the buffer is no longer what was taken — gone, edited since, or saved under another file
+         * (whose write check was not the one made).
+         */
+        boolean movedOn() {
+            EditorBuffer b = buffer();
+            return b.isDisposed() || b.docVersion() != version || !Objects.equals(b.getPath(), file);
+        }
+    }
+
+    /**
+     * MCP thread: why {@code taken}'s file may not be written for a client ({@link McpAccess#writeRefusal}), or null.
+     * It resolves links on disk, so it is asked here and not on the FX thread for every edit and save (MCP review
+     * 2026-11-29, finding 24); the FX thread applies the edit only while the buffer still has that file
+     * ({@link Taken#movedOn}).
+     */
+    private static @Nullable String protectedFile(Taken taken) {
+        return McpAccess.writeRefusal(taken.configDir(), taken.file());
     }
 
     /** What applying on the FX thread came to: {@code refusal} null when it went through. */
@@ -1109,14 +1154,10 @@ final class WindowMcpBridge implements McpBridge {
         if (!b.isEditable()) {
             return Taken.refused("Buffer is read-only.");
         }
-        String protectedFile = McpAccess.writeRefusal(host.configDirectory(), b.getPath());
-        if (protectedFile != null) {
-            return Taken.refused(protectedFile);
-        }
         if (b.encryption().isEncrypted()) {
             return Taken.refused(ENCRYPTED); // a match would tell the client what the text says
         }
-        return new Taken(b, b.getContent(), b.docVersion(), null);
+        return new Taken(b, b.getContent(), b.docVersion(), b.getPath(), host.configDirectory(), null);
     }
 
     @Override
@@ -1127,13 +1168,17 @@ final class WindowMcpBridge implements McpBridge {
             if (taken.refusal() != null) {
                 return taken.refusal();
             }
+            String protectedFile = protectedFile(taken);
+            if (protectedFile != null) {
+                return protectedFile;
+            }
             // The client sends the whole text as it believes it to be. What was typed since its read_buffer —
             // or unsaved text it never read — would be replaced without notice.
             EditorBuffer.PreparedEdit prepared =
                     EditorBuffer.PreparedEdit.between(taken.version(), taken.text(), nextLf);
             Applied applied = mcpOnFx(() -> {
                 EditorBuffer b = taken.buffer();
-                if (b.isDisposed() || b.docVersion() != taken.version()) {
+                if (taken.movedOn()) {
                     return Applied.AGAIN;
                 }
                 String stale = served.check(b, taken.text(), b.isDirty())
@@ -1160,27 +1205,45 @@ final class WindowMcpBridge implements McpBridge {
 
     @Override
     public @Nullable String saveBuffer(@Nullable String path) {
-        // FX thread: start the save. The write itself runs on the save executor, so its outcome is awaited
-        // here, on the MCP worker — "accepted for writing" is not "saved".
-        Object started = mcpOnFx(() -> {
-            EditorBuffer b = path == null ? host.activeBuffer() : openBufferForPath(path);
+        // FX thread: the buffer and its file. MCP thread: whether that file may be written (it resolves links on
+        // disk: MCP review 2026-11-29, finding 24). FX thread: start the save, while the buffer still has that file.
+        // The write itself runs on the save executor, so its outcome is awaited here, on the MCP worker — "accepted
+        // for writing" is not "saved".
+        record ToSave(
+                @Nullable EditorBuffer buffer,
+                @Nullable Path file,
+                @Nullable Path configDir,
+                String refusal) {}
+        CompletableFuture<Boolean> written = null;
+        for (int tries = EDIT_TRIES; tries > 0 && written == null; tries--) {
+            ToSave target = mcpOnFx(() -> {
+                EditorBuffer b = path == null ? host.activeBuffer() : openBufferForPath(path);
+                if (b == null) {
+                    return new ToSave(
+                            null, null, null, path == null ? "No active buffer." : "No open buffer for: " + path);
+                }
+                if (b.getPath() == null) {
+                    // save() would open a Save-As dialog — never pop UI from an agent call.
+                    return new ToSave(
+                            null, null, null, "Untitled buffer has no file path; Save As must be done in the editor.");
+                }
+                return new ToSave(b, b.getPath(), host.configDirectory(), "");
+            });
+            EditorBuffer b = target.buffer();
             if (b == null) {
-                return path == null ? "No active buffer." : "No open buffer for: " + path;
+                return target.refusal();
             }
-            if (b.getPath() == null) {
-                // save() would open a Save-As dialog — never pop UI from an agent call.
-                return "Untitled buffer has no file path; Save As must be done in the editor.";
-            }
-            String protectedFile = McpAccess.writeRefusal(host.configDirectory(), b.getPath());
+            String protectedFile = McpAccess.writeRefusal(target.configDir(), target.file());
             if (protectedFile != null) {
                 return protectedFile; // also for text the user typed there: theirs to save, not the client's
             }
-            return host.fileWorkflows().saveReportingOutcome(b);
-        });
-        if (started instanceof String refusal) {
-            return refusal;
+            written = mcpOnFx(() -> b.isDisposed() || !Objects.equals(b.getPath(), target.file())
+                    ? null // closed, or saved under another name, since: asked again
+                    : host.fileWorkflows().saveReportingOutcome(b));
         }
-        CompletableFuture<?> written = (CompletableFuture<?>) started;
+        if (written == null) {
+            return "The buffer's file kept changing while it was saved; check list_open_files and retry.";
+        }
         try {
             return Boolean.TRUE.equals(written.get(SAVE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
                     ? null
@@ -1445,7 +1508,11 @@ final class WindowMcpBridge implements McpBridge {
             return open.text();
         }
         try {
-            return Files.readString(file);
+            // A regular file of a size an agent is served anyway (AcpFsGuard's cap): a thread's file is named by
+            // reviews.json, which a clone or an agent can write (MCP review 2026-11-29, finding 21).
+            return Files.isRegularFile(file) && Files.size(file) <= AcpFsGuard.MAX_READ_BYTES
+                    ? Files.readString(file)
+                    : null;
         } catch (IOException | UncheckedIOException e) {
             return null;
         }
@@ -1458,12 +1525,20 @@ final class WindowMcpBridge implements McpBridge {
         String only = file == null ? null : place.path();
         List<ReviewThread> threads = mcpOnFx(() -> host.reviewCoordinator().threadsOf(place.repoKey()));
         Map<String, String> texts = new HashMap<>();
+        Map<String, Optional<Path>> files = new HashMap<>();
         List<ReviewThreadInfo> out = new ArrayList<>();
         for (ReviewThread t : threads) {
             if ((only != null && !only.equals(t.path())) || (!all && !t.open())) {
                 continue;
             }
-            Path abs = ReviewKeys.resolve(place.root(), t.path());
+            // A thread whose path leaves the repository (absolute, "..", or a link out of it) is skipped: its file
+            // is neither read nor told about, "outdated" included (MCP review 2026-11-29, finding 21).
+            Path abs = files.computeIfAbsent(
+                            t.path(), k -> Optional.ofNullable(ReviewKeys.resolveWithin(place.root(), k)))
+                    .orElse(null);
+            if (abs == null) {
+                continue;
+            }
             String text = texts.computeIfAbsent(t.path(), k -> {
                 String read = reviewText(abs);
                 return read == null ? "" : read;

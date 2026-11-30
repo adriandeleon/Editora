@@ -117,7 +117,8 @@ command field replaces its default command.
   runs, and its file reads and writes are confined to it. Without a project,
   the folder is that of the active file, or else your home folder. It can never
   touch Editora's own configuration, or version-control metadata such as
-  `.git/`.
+  `.git/`, and it can read but not write the project's own `.editora/` folder
+  (its language-server commands, shared run configurations and reviews).
 - In a [large file that has no undo](/docs/undo-history#files-without-undo), an
   agent edit is preceded by a Local History copy, or refused when none can be
   taken.

@@ -131,6 +131,16 @@ on disk, and an error when the save was refused, failed, or is still pending.
 `execute_command` reports only that a command ran, so an agent that needs to
 know a save reached the disk uses `save_buffer` rather than running `file.save`.
 
+`save_buffer` is never asked about, also with **Ask before applying an agent's
+edits** on. That setting guards changes to a buffer's text; a save changes no
+text, it writes what the buffer already holds: your typing and the edits
+already applied. So an agent can save any open buffer that has a file,
+including text you have typed and not saved yet. It cannot save an untitled
+buffer (that takes Save As in the editor) or a file it may not write (see
+[Which files an agent can reach](#which-files-an-agent-can-reach)). It is the
+editor's usual save, and [Local History](/docs/workspace#local-file-history),
+when on, records it as it records yours.
+
 ### Code intelligence and Local History
 
 These read tools answer as the editor would, for a file open in the window:
@@ -210,9 +220,13 @@ yourself.
 Files you open yourself, wherever they are, can be read and edited by the
 agent like any other open buffer, with one exception: `edit_buffer` and
 `save_buffer` refuse a buffer whose file is in Editora's
-[config folder](/docs/configuration) or in version-control metadata such as
-`.git/`. Settings, keymaps, plugins and Git hooks can make the editor or Git
-run commands, so they are not written on an agent's behalf. The
+[config folder](/docs/configuration), in version-control metadata such as
+`.git/`, or in a project's own `.editora/` folder. Settings, keymaps, plugins
+and Git hooks can make the editor or Git run commands, and a project's
+`.editora/` holds its language-server commands, shared run configurations and
+reviews, which Editora runs at your next Restart or Run; so none of them is
+written on an agent's behalf, a link to them included. An agent can still read
+them, and `propose_edit` refuses them too. The
 [AI Agent](/docs/ai#ai-agent) has the same limit.
 
 ### Plugins and trust

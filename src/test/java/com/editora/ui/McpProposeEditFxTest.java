@@ -153,6 +153,35 @@ class McpProposeEditFxTest {
         assertEquals(TEXT, onFx(b::getContent), "one undo takes it back");
     }
 
+    /**
+     * MCP review 2026-11-29, finding 43: the editor of the proposed text was filled for every proposal, and its
+     * listener compared the whole text with the proposal twice per keystroke on the FX thread. It is filled when
+     * Edit first shows it, a keystroke only sets a flag, and the one comparison is made on Accept: text changed and
+     * changed back is accepted as the proposal.
+     */
+    @Test
+    void theProposalsEditorIsFilledOnlyWhenShownAndComparedOnlyOnAccept() throws Exception {
+        EditorBuffer b = open("Lazy.java");
+        Asked asked = propose(b.getPath().toString(), "int b = 2;", "int b = 20;", null);
+        ProposalPane pane = asked.pane();
+        assertEquals("", onFx(() -> pane.editor().getText()), "not laid out for a proposal nobody edits");
+        String proposed = "int a = 1;\nint b = 20;\nint c = 3;\n";
+        FxTestSupport.runOnFx(() -> pane.setEditing(true));
+        assertEquals(proposed, onFx(() -> pane.editor().getText()));
+        assertTrue(!onFx(pane::editedNoteShown), "showing it is not changing it");
+        assertEquals(null, onFx(pane::edited));
+        FxTestSupport.runOnFx(() -> pane.editor().insertText(0, "x"));
+        assertTrue(onFx(pane::editedNoteShown), "a keystroke shows the note");
+        assertEquals("x" + proposed, onFx(pane::edited));
+        FxTestSupport.runOnFx(() -> {
+            pane.editor().deleteText(0, 1); // changed back
+            pane.accept();
+        });
+        McpBridge.ProposalOutcome o = asked.answer().get(10, TimeUnit.SECONDS);
+        assertEquals("accepted", o.outcome(), "the text is the proposal again: it is applied as proposed");
+        assertEquals(proposed, onFx(b::getContent));
+    }
+
     @Test
     void anEditedReviewIsAnsweredWithTheUsersTextAndLeavesTheBufferAlone() throws Exception {
         EditorBuffer b = open("EditedReview.java");
