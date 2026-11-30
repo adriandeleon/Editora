@@ -1983,6 +1983,9 @@ Right-click a thread to act on it alone:
 - **Show Frames** (`debug.showSelectedThreadFrames`), on a suspended thread, turns the switch off and shows that
   thread's call stack and variables. Enter or a double-click on the row does the
   same.
+- **Terminate Thread** (`debug.terminateSelectedThread`) ends that thread alone, after a question that names it,
+  since it can't be undone; the program goes on without it. It is there only with a debugger that can end one
+  thread, such as CodeLLDB, netcoredbg, or the JavaScript debugger for a worker. GDB can't.
 
 The list follows each stop and Continue, and threads that start or end while
 the program runs update it.
@@ -2084,6 +2087,23 @@ Memory view, press F2, or choose **Edit Bytes…** in its right-click menu, and
 type the new bytes, in hexadecimal or as "quoted text". Only the bytes you
 changed are written, and the Memory view and Variables show the new values.
 This works on CodeLLDB, GDB and Delve.
+
+When the debugger says that memory changed, for example after you set a
+variable's value, the Memory view reads its page again if the change falls on
+it.
+
+#### Data breakpoints on an address
+
+**Debug: Add Data Breakpoint at Address…** (`debug.addDataBreakpointAtAddress`),
+also in a Memory view row's right-click menu, stops the program when bytes at
+an address are written, like Visual Studio's New Data Breakpoint. It asks for
+the address (from the selected row's first byte, or typed as `0x…`) and how many
+bytes to watch, 4 at first. The Breakpoints list shows each one: Enter opens the
+Memory view at it, and Alt+D removes it. An address belongs to one run of the
+program, and moves from run to run, so these last for the debug session and are
+not saved. They need a debugger that watches memory by address (DAP's
+`supportsDataBreakpointBytes`), such as CodeLLDB; GDB's debug adapter doesn't
+offer data breakpoints, so the command says so there.
 
 #### Instruction breakpoints
 

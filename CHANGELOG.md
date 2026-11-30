@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Native debugging extras.** **Terminate Thread** in the Threads view's menu ends one thread, after a question,
+  where the debugger can (CodeLLDB, netcoredbg, the JavaScript debugger's workers). **Debug: Add Data Breakpoint at
+  Address…**, also on a Memory view row, stops when bytes at an address are written, where the debugger watches
+  addresses (CodeLLDB); these last for the session. When the debugger says memory changed, the Memory view reads
+  its page again. GDB offers none of the three.
 - **Inline breakpoints.** **Debug: Toggle Inline Breakpoint** stops at the position on a line the caret is at, such as
   the second call of `load(); render(items);`, rather than where the line starts. While debugging, the JavaScript and
   Java debuggers say where the line can stop; without one, JavaScript and TypeScript take the caret's word and a Java

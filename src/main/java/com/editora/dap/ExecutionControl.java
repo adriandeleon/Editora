@@ -153,6 +153,34 @@ final class ExecutionControl {
     }
 
     /**
+     * Threads view → Terminate Thread: ends {@code threadId} where the adapter can ({@code terminateThreads}). The
+     * Threads view lists the threads again once it answers; why it would not goes to {@code failed} (FX thread).
+     */
+    void terminateThread(int threadId, Consumer<String> failed) {
+        DapClient c = dap.client;
+        if (c == null
+                || dap.state == DapManager.State.INACTIVE
+                || dap.state == DapManager.State.STARTING
+                || !c.supportsTerminateThreads()) {
+            return;
+        }
+        long epoch = dap.sessionEpoch;
+        c.terminateThread(threadId)
+                .whenComplete((v, e) -> dap.fx(() -> {
+                    if (!dap.isCurrent(epoch, c)) {
+                        return;
+                    }
+                    if (e != null) {
+                        failed.accept(DapManager.msg(e));
+                        return;
+                    }
+                    dap.stoppedThreads.remove(threadId);
+                    dap.threadNames.clear();
+                    dap.listener.onThreadsChanged(); // the adapter's thread event may come later, or not at all
+                }));
+    }
+
+    /**
      * Threads view → Resume Thread: resumes {@code threadId} alone, the others staying as they are. When it is the
      * thread shown, the next still-suspended one is brought forward, as after Continue; when the adapter resumed the
      * whole program instead (debugpy), the session runs.

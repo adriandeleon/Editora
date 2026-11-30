@@ -212,6 +212,19 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         /** Threads view → Resume Thread: resumes {@code threadId} alone. */
         default void resumeThread(int threadId) {}
 
+        /** Whether the session's adapter can end one thread ({@code supportsTerminateThreadsRequest}). */
+        default boolean canTerminateThreads() {
+            return false;
+        }
+
+        /** Threads view → Terminate Thread, once confirmed: ends {@code threadId} alone. */
+        default void terminateThread(int threadId) {}
+
+        /** Whether the session has data breakpoints on addresses: a data breakpoint stop is then not called a field's. */
+        default boolean watchesAddresses() {
+            return false;
+        }
+
         /** Thread Dump (Threads view and call stack menus): every thread's stack, in the Thread Dump window. */
         default void threadDump() {}
 
@@ -2095,6 +2108,14 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
             pause.setOnAction(e -> actions.pauseThread(t.id()));
             menu.getItems().add(pause);
         }
+        if (actions.canTerminateThreads()) {
+            // VS Code's Terminate Thread, where the adapter offers it (CodeLLDB, netcoredbg, js-debug's workers).
+            MenuItem terminate = new MenuItem(tr("debugpanel.terminateThread"));
+            MenuChords.tag(terminate, "debug.terminateSelectedThread");
+            terminate.setGraphic(Icons.debugStop());
+            terminate.setOnAction(e -> terminateThread(t));
+            menu.getItems().add(terminate);
+        }
         menu.getItems().addAll(new SeparatorMenuItem(), threadDumpItem(), parallelStacksItem());
         menu.getItems().addAll(goroutineItems());
     }
@@ -2115,6 +2136,22 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         filter.setOnAction(e -> actions.filterGoroutines());
         MenuChords.tag(filter, "debug.filterGoroutines");
         return List.of(new SeparatorMenuItem(), hide, filter);
+    }
+
+    /** Terminate Thread: {@code thread} ended, after a question that names it (it cannot be taken back). */
+    private void terminateThread(DapModels.ThreadStatus thread) {
+        if (Confirm.ask(owner(), terminateThreadQuestion(thread.name()))) {
+            actions.terminateThread(thread.id());
+        }
+    }
+
+    /** The question before thread {@code name} is ended. Pure. */
+    static Confirm.Question terminateThreadQuestion(String name) {
+        return new Confirm.Question(
+                tr("debugpanel.terminateThread.title"),
+                null,
+                tr("debugpanel.terminateThread.confirm", name),
+                tr("confirm.action.terminate"));
     }
 
     /** Thread Dump…, in the Threads view's menu and the call stack's. */
@@ -2415,7 +2452,11 @@ public final class DebugPanel extends VBox implements ToolWindowContent {
         historyReason = reason == null ? "" : reason;
         String member = "function breakpoint".equals(reason)
                 ? "debugpanel.state.methodBreakpoint"
-                : "data breakpoint".equals(reason) ? "debugpanel.state.fieldWatchpoint" : null;
+                : "data breakpoint".equals(reason)
+                        ? (actions.watchesAddresses()
+                                ? "debugpanel.state.dataBreakpoint"
+                                : "debugpanel.state.fieldWatchpoint")
+                        : null;
         if (!Objects.equals(member, stoppedOnMember)) {
             stoppedOnMember = member;
             refreshStatus();

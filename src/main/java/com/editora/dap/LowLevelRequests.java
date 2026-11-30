@@ -149,6 +149,56 @@ final class LowLevelRequests {
     }
 
     /**
+     * What a data breakpoint on {@code bytes} bytes at {@code address} would watch (to {@code cb} on the FX thread, its
+     * {@code dataId} blank when the adapter cannot watch it; why the request failed to {@code failed}).
+     */
+    void addressWatchInfo(
+            String address, int bytes, Consumer<DapModels.DataBreakpointTarget> cb, Consumer<String> failed) {
+        DapClient c = dap.client;
+        if (c == null || !c.supportsDataBreakpointBytes()) {
+            failed.accept("");
+            return;
+        }
+        c.addressWatchInfo(address, bytes)
+                .whenComplete((target, e) -> dap.fx(() -> {
+                    if (dap.client != c) {
+                        return;
+                    }
+                    if (e != null || target == null) {
+                        failed.accept(e == null ? "" : DapManager.msg(e));
+                    } else {
+                        cb.accept(target);
+                    }
+                }));
+    }
+
+    /**
+     * Sets the shown session's data breakpoints on addresses to {@code watches} (with its field watchpoints, in the one
+     * {@code setDataBreakpoints}); what the adapter made of each goes to {@code cb} on the FX thread.
+     */
+    void setAddressWatches(
+            List<DapModels.AddressWatch> watches,
+            Consumer<List<DapModels.AddressWatchStatus>> cb,
+            Consumer<String> failed) {
+        DapClient c = dap.client;
+        if (c == null || !c.supportsDataBreakpointBytes()) {
+            failed.accept("");
+            return;
+        }
+        c.setAddressWatches(watches)
+                .whenComplete((list, e) -> dap.fx(() -> {
+                    if (dap.client != c) {
+                        return;
+                    }
+                    if (e != null || list == null) {
+                        failed.accept(e == null ? "" : DapManager.msg(e));
+                    } else {
+                        cb.accept(list);
+                    }
+                }));
+    }
+
+    /**
      * {@code count} bytes at {@code memoryReference} + {@code offset} (to {@code cb} on the FX thread; null when they
      * could not be read, with why to {@code failed}).
      */
