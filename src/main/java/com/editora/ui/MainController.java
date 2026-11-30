@@ -2416,6 +2416,10 @@ public class MainController implements McpBridge {
         editCommands.startAceJumpLine();
     }
 
+    void startAceJumpWord() {
+        editCommands.startAceJumpWord();
+    }
+
     void applyTodoLineEdit(Path file, int line, String expectedLine, String newLine, Runnable afterApply) {
         editCommands.applyTodoLineEdit(file, line, expectedLine, newLine, afterApply);
     }

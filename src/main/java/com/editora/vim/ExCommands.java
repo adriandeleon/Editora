@@ -146,7 +146,7 @@ final class ExCommands {
             return;
         }
         if (name.equals("let")) {
-            String problem = VimConfig.runLet(engine, args);
+            String problem = VimConfig.runLet(engine, host, args);
             if (problem != null) {
                 engine.say(host, "error.badArgument", true, problem);
             }
@@ -869,6 +869,8 @@ final class ExCommands {
             case "number", "nu" -> "number";
             case "wrap" -> "wrap";
             case "surround" -> "surround";
+            case "sneak" -> "sneak";
+            case "easymotion" -> "easymotion";
             default -> null;
         };
         if (canonical == null) {
@@ -899,6 +901,8 @@ final class ExCommands {
             case "incsearch" -> o.incsearch;
             case "wrapscan" -> o.wrapscan;
             case "surround" -> o.surround;
+            case "sneak" -> o.sneak;
+            case "easymotion" -> o.easymotion;
             default -> Boolean.TRUE.equals(host.option(canonical));
         };
         if (query) {
@@ -918,6 +922,8 @@ final class ExCommands {
             case "incsearch" -> o.incsearch = on;
             case "wrapscan" -> o.wrapscan = on;
             case "surround" -> o.surround = on;
+            case "sneak" -> o.sneak = on;
+            case "easymotion" -> engine.setEasymotion(on);
             default -> {
                 if (!host.setOption(canonical, on)) {
                     engine.say(host, "error.unknownOption", true, name);

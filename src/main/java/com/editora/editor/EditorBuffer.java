@@ -1293,6 +1293,11 @@ public class EditorBuffer implements TabContent {
         overlays.startAceJumpLine();
     }
 
+    /** AceJump over every visible word's start (Vim easymotion's {@code w}). */
+    public void startAceJumpWord() {
+        overlays.startAceJumpWord();
+    }
+
     /** The node to place in the scene: the read-only banner (when shown) above the editor view. */
     public Region getNode() {
         return outer;

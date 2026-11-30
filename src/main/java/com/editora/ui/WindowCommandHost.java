@@ -393,6 +393,11 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     }
 
     @Override
+    public void startAceJumpWord() {
+        mc.startAceJumpWord();
+    }
+
+    @Override
     public void applyMathSupport() {
         mc.applyMathSupport();
     }

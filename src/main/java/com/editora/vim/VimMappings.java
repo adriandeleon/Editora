@@ -30,10 +30,20 @@ public final class VimMappings {
         COMMAND_LINE
     }
 
-    /** One mapping. */
-    public record Mapping(List<String> lhs, List<String> rhs, boolean noremap, String source) {
+    /**
+     * One mapping. An {@code <expr>} mapping's {@code rhs} is one element, the expression as written; its value is
+     * the keys ({@link VimExpr}).
+     */
+    public record Mapping(List<String> lhs, List<String> rhs, boolean noremap, String source, boolean expr) {
+        public Mapping(List<String> lhs, List<String> rhs, boolean noremap, String source) {
+            this(lhs, rhs, noremap, source, false);
+        }
+
         /** The command id an {@code <Action>(id)} right-hand side runs, or null. */
         public @Nullable String action() {
+            if (expr) {
+                return null;
+            }
             String text = String.join("", rhs);
             if (text.startsWith("<Action>(") && text.endsWith(")")) {
                 return text.substring("<Action>(".length(), text.length() - 1);
@@ -83,11 +93,16 @@ public final class VimMappings {
 
     /** Defines a mapping in {@code modes}, replacing one with the same left-hand side. */
     public void map(Set<MapMode> modes, String lhs, String rhs, boolean noremap, String source) {
+        map(modes, lhs, rhs, noremap, source, false);
+    }
+
+    /** As {@link #map(Set, String, String, boolean, String)}; {@code expr}: {@code rhs} is an expression. */
+    public void map(Set<MapMode> modes, String lhs, String rhs, boolean noremap, String source, boolean expr) {
         List<String> left = keys(lhs);
         if (left.isEmpty()) {
             return;
         }
-        Mapping m = new Mapping(left, keys(rhs), noremap, source);
+        Mapping m = new Mapping(left, expr ? List.of(rhs) : keys(rhs), noremap, source, expr);
         for (MapMode mode : modes) {
             table(mode).put(left, m);
         }
@@ -101,6 +116,13 @@ public final class VimMappings {
             any |= table(mode).remove(left) != null;
         }
         return any;
+    }
+
+    /** Removes every mapping a plugin's option put in ({@code source}: {@code "easymotion"}). */
+    public void removeSource(String source) {
+        for (MapMode mode : MapMode.values()) {
+            table(mode).values().removeIf(m -> m.source().equals(source));
+        }
     }
 
     /** Removes every mapping in {@code modes}. */

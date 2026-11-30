@@ -217,6 +217,9 @@ final class VimSupport implements ModalKeys {
             }
             return false;
         }
+        if (overlayOwnsKeys(h.area)) {
+            return false; // AceJump's labels, typed while it is up
+        }
         String key = keyOf(event);
         if (key == null) {
             return false;
@@ -280,6 +283,9 @@ final class VimSupport implements ModalKeys {
                 refreshIndicators();
                 return took;
             }
+            return false;
+        }
+        if (overlayOwnsKeys(h.area)) {
             return false;
         }
         if (!engine.wantsTyping()) {
@@ -725,6 +731,11 @@ final class VimSupport implements ModalKeys {
             case PAGE_DOWN -> VimKeys.ctrl('f');
             default -> null;
         };
+    }
+
+    /** Whether something over the editor (AceJump's labels) takes every key while it is up. */
+    private static boolean overlayOwnsKeys(CodeArea area) {
+        return area.hasProperties() && Boolean.TRUE.equals(area.getProperties().get("editora.ownsKeys"));
     }
 
     /** Whether a list floating over the editor (completion, quick fixes) takes {@code token} itself. */
@@ -1375,6 +1386,12 @@ final class VimSupport implements ModalKeys {
         /** While the vimrc is applied: the files its {@code source} lines name, read off the FX thread. */
         @Nullable
         Map<String, String> prefetched;
+
+        @Override
+        public @Nullable String fileName() {
+            Path p = buffer.getPath();
+            return p == null ? null : p.toString();
+        }
 
         @Override
         public @Nullable String readFile(String path) {

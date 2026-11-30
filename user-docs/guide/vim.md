@@ -143,6 +143,17 @@ source ~/.vimrc
   press `<Space>` and wait to see your leader mappings.
 - **Editora's commands:** `<Action>(id)`, as in IdeaVim, or `<Cmd>id<CR>`. The
   [Commands](/commands) page lists every command with its id.
+- **`<expr>` mappings and `let`:** the right-hand side of an `<expr>` mapping
+  is an expression, and its value is the keys. For example,
+  `nnoremap <expr> j v:count ? 'j' : 'gj'` and `nnoremap <expr> n 'Nn'[v:searchforward]`.
+  Expressions have numbers and strings (with `"\<Esc>"` for a key), `?:`,
+  `&&`, `||`, comparisons including `=~`, arithmetic, `.` and `..`, indexing
+  and slicing, `v:count`, `v:count1`, `v:searchforward`, `v:register`, options
+  (`&ignorecase`) and variables set with `let g:name = …`. The functions are
+  `mode()`, `col()`, `line()`, `getline()`, `getcmdtype()`, `getcmdline()`,
+  `getcmdpos()`, `expand('%')` (and `%:p`, `%:t`, `%:h`, `<cword>`), `has()`,
+  `exists()`, `len()`, `empty()`, `toupper()`, `tolower()`, `repeat()` and a
+  few more. Vimscript functions of your own (`function!`) are not read.
 - **One file for every editor:** lines Vim mode cannot use are skipped and
   counted once, in the message log; plugin and display lines (`Plug`,
   `syntax`, `colorscheme`, `autocmd`, …) are passed over quietly. Lines inside
@@ -221,6 +232,26 @@ Each key does what the matching arrow key or `Enter` does in that tool window,
 so its own handling still applies. Every other key is the tool window's, as
 without Vim, and `Esc` drops a half-typed count.
 
+## Sneak and easymotion
+
+vim-sneak and vim-easymotion are built in, and off until you turn them on, as
+in IdeaVim. Use `:set sneak` and `:set easymotion`, or keep your vimrc's
+`Plug 'justinmk/vim-sneak'` and `Plug 'easymotion/vim-easymotion'` lines,
+which turn them on.
+
+- **Sneak:** `s` and two characters jump to where they come next, and `S` to
+  where they came before. It works over lines, a count picks a later match, and
+  matching is case-sensitive, as vim-sneak's default. `;` and `,` repeat the
+  last sneak (until an `f` or `t`), and `s` then `Enter` does it again. After an
+  operator it is `z` / `Z` (`dzab` deletes up to `ab`), and in visual mode
+  `s` / `Z`. While it is on, `s` and `S` are no longer Vim's substitute
+  commands; use `cl` and `cc`.
+- **easymotion:** `<leader><leader>` followed by `w`, `b`, `e`, `ge`, `W`, `B`,
+  `E` or `gE` labels every visible word (**Go: AceJump Word**). `j` or `k`
+  labels every visible line, and `f`, `F`, `t`, `T` or `s` asks for a
+  character first. Type a label to jump. The labels cover the whole visible
+  text, not only one direction, and they don't follow an operator.
+
 ## Control keys
 
 Some Control keys mean one thing to Vim and another to your keymap: `Ctrl+D`
@@ -240,8 +271,8 @@ Editora's.
 
 ## What is not there yet
 
-- Easymotion and sneak (map a key to `<Action>(nav.aceJump)` for Editora's own
-  jump), and Vimscript functions and `<expr>` mappings.
+- Sneak's label mode, easymotion after an operator, and Vimscript functions of
+  your own (`function!`), lists and dictionaries.
 - `=` in Python and plain text.
 - In text fields: block selections (a field has one selection), the search
   highlight, and `:` commands that act on files.

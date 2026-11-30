@@ -473,8 +473,17 @@ public final class VimEngine {
             host.message("error.recursiveMapping", true);
             return;
         }
-        if ((m.rhs().contains("<Plug>") || m.rhs().contains("<SID>"))
-                && mappings.match(mapModeOrNormal(), m.rhs()) == VimMappings.Match.NONE) {
+        List<String> rhs = m.rhs();
+        if (m.expr()) {
+            try {
+                rhs = VimKeys.parse(VimExpr.keys(m.rhs().getFirst(), exprEnv(host)));
+            } catch (VimExpr.ExprException | ClassCastException e) {
+                host.message("error.badExpression", true, String.valueOf(e.getMessage()));
+                return;
+            }
+        }
+        if ((rhs.contains("<Plug>") || rhs.contains("<SID>"))
+                && mappings.match(mapModeOrNormal(), rhs) == VimMappings.Match.NONE) {
             return; // a plugin's own mapping that nothing here defines: nothing happens, as in Vim
         }
         mapDepth++;
@@ -482,7 +491,7 @@ public final class VimEngine {
             mappingsOff++;
         }
         try {
-            List<String> keys = m.rhs();
+            List<String> keys = rhs;
             int own = 0;
             if (!m.noremap()
                     && keys.size() >= m.lhs().size()
@@ -1007,12 +1016,14 @@ public final class VimEngine {
         }
         List<String> savedSpec = surroundSpec;
         String savedTarget = surroundTarget;
+        String savedSneak = sneakText;
         try {
             Object parsed = parse(keys, false);
             return parsed == NEED_MORE ? Typed.MORE : parsed == INVALID ? Typed.INVALID : Typed.EACH_CARET;
         } finally {
             surroundSpec = savedSpec;
             surroundTarget = savedTarget;
+            sneakText = savedSneak;
         }
     }
 
@@ -1085,6 +1096,121 @@ public final class VimEngine {
     /** What {@code ds} / {@code cs} take away: the target key. */
     private String surroundTarget = "";
 
+    /** What a sneak reads after {@code s}: its two characters, or empty for {@code s<CR>} (the last sneak again). */
+    private String sneakText = "";
+
+    private @Nullable String lastSneak;
+    private boolean lastSneakForward = true;
+    /** Whether {@code ;} and {@code ,} repeat a sneak (the last of f, t and sneak was a sneak), as vim-sneak's do. */
+    private boolean sneakRepeats;
+
+    /**
+     * vim-sneak, ahead of the grammar ({@link VimOptions#sneak}): {@code s} / {@code S} and two characters (or
+     * {@code <CR>}, the last sneak) in normal mode, {@code s} / {@code Z} in visual mode, {@code z} / {@code Z} after
+     * an operator. Null when the keys are no sneak.
+     */
+    private @Nullable Object parseSneak(List<String> keys, boolean visual) {
+        int start = commandStart(keys);
+        if (start >= keys.size()) {
+            return null;
+        }
+        int at = -1;
+        boolean forward = true;
+        String k0 = keys.get(start);
+        if (visual ? k0.equals("s") || k0.equals("Z") : k0.equals("s") || k0.equals("S")) {
+            at = start;
+            forward = k0.equals("s");
+        } else if (!visual && start + 1 < keys.size()) {
+            int opLength = k0.equals("g") && start + 1 < keys.size() ? 2 : 1;
+            String op = opLength == 2 ? "g" + keys.get(start + 1) : k0;
+            if (OPERATORS.contains(op)) {
+                int k = start + opLength;
+                while (k < keys.size()
+                        && keys.get(k).length() == 1
+                        && Character.isDigit(keys.get(k).charAt(0))) {
+                    k++;
+                }
+                if (k < keys.size() && (keys.get(k).equals("z") || keys.get(k).equals("Z"))) {
+                    at = k;
+                    forward = keys.get(k).equals("z");
+                }
+            }
+        }
+        if (at < 0) {
+            return null;
+        }
+        List<String> rest = keys.subList(at + 1, keys.size());
+        if (rest.isEmpty()) {
+            return NEED_MORE;
+        }
+        String first = rest.getFirst();
+        if (first.equals(VimKeys.CR) && rest.size() == 1) {
+            sneakText = ""; // the last sneak again
+        } else if (!VimKeys.printable(first) || rest.size() > 2) {
+            return INVALID;
+        } else if (rest.size() == 1) {
+            return NEED_MORE;
+        } else if (!VimKeys.printable(rest.get(1))) {
+            return INVALID;
+        } else {
+            sneakText = first + rest.get(1);
+        }
+        List<String> stand = new ArrayList<>(keys.subList(0, at));
+        stand.add("l"); // the register, the count and the operator, as for any motion
+        if (!(parseCore(stand, visual) instanceof Command c)) {
+            return INVALID;
+        }
+        return new Command(
+                c.register(), c.count(), c.hasCount(), c.operator(), forward ? "sneak" : "sneakBack", -1, c.kind());
+    }
+
+    /** The {@code count}th place {@code text} starts, after the caret ({@code forward}) or before it; -1 for none. */
+    private static int sneakFind(VimBuffer b, int caret, String text, boolean forward, int count) {
+        int line = b.lineOf(caret);
+        int found = -1;
+        int left = count;
+        if (forward) {
+            int from = caret - b.lineStart(line) + 1;
+            for (int l = line; l < b.lineCount() && left > 0; l++, from = 0) {
+                String t = b.line(l);
+                for (int i = t.indexOf(text, from); i >= 0 && left > 0; i = t.indexOf(text, i + 1)) {
+                    found = b.lineStart(l) + i;
+                    left--;
+                }
+            }
+        } else {
+            int before = caret - b.lineStart(line) - 1;
+            for (int l = line; l >= 0 && left > 0; l--) {
+                String t = b.line(l);
+                int i = l == line ? (before < 0 ? -1 : t.lastIndexOf(text, before)) : t.lastIndexOf(text);
+                for (; i >= 0 && left > 0; i = i == 0 ? -1 : t.lastIndexOf(text, i - 1)) {
+                    found = b.lineStart(l) + i;
+                    left--;
+                }
+            }
+        }
+        return left == 0 ? found : -1;
+    }
+
+    /** {@code :set easymotion}: its {@code <leader><leader>} jumps go in (with the leader set now), or come out. */
+    void setEasymotion(boolean on) {
+        options.easymotion = on;
+        mappings.removeSource("easymotion");
+        if (!on) {
+            return;
+        }
+        java.util.Set<VimMappings.MapMode> n = java.util.EnumSet.of(VimMappings.MapMode.NORMAL);
+        for (String k : List.of("w", "b", "e", "ge", "W", "B", "E", "gE")) {
+            mappings.map(n, "<leader><leader>" + k, "<Action>(nav.aceJumpWord)", true, "easymotion");
+        }
+        for (String k : List.of("j", "k")) {
+            mappings.map(n, "<leader><leader>" + k, "<Action>(nav.aceJumpLine)", true, "easymotion");
+        }
+        for (String k : List.of("f", "F", "t", "T", "s")) {
+            mappings.map(n, "<leader><leader>" + k, "<Action>(nav.aceJump)", true, "easymotion");
+        }
+    }
+
     /** The index after a register name and a count at the front of {@code keys}. */
     private static int commandStart(List<String> keys) {
         int i = 0;
@@ -1123,6 +1249,12 @@ public final class VimEngine {
      * {@code cs{old}{new}}, and {@code S{c}} in visual mode. Everything else is {@link #parseCore}.
      */
     private Object parse(List<String> keys, boolean visual) {
+        if (options.sneak) {
+            Object sneak = parseSneak(keys, visual);
+            if (sneak != null) {
+                return sneak;
+            }
+        }
         int start = commandStart(keys);
         if (!options.surround || start + 1 > keys.size()) {
             return parseCore(keys, visual);
@@ -1538,7 +1670,22 @@ public final class VimEngine {
                 };
                 yield lineTarget(b, target, true);
             }
+            case "sneak", "sneakBack" -> {
+                String find = sneakText.isEmpty() ? lastSneak : sneakText;
+                if (find == null) {
+                    yield null;
+                }
+                boolean forward = sneakText.isEmpty() ? n.equals("sneak") == lastSneakForward : n.equals("sneak");
+                if (!sneakText.isEmpty()) {
+                    lastSneak = find;
+                    lastSneakForward = forward;
+                }
+                sneakRepeats = true;
+                int t = sneakFind(b, caret, find, forward, count);
+                yield t < 0 ? null : jumpExcl(t);
+            }
             case "f", "F", "t", "T" -> {
+                sneakRepeats = false;
                 boolean forward = n.equals("f") || n.equals("t");
                 boolean till = n.equals("t") || n.equals("T");
                 lastFindChar = cmd.charArg();
@@ -1548,6 +1695,11 @@ public final class VimEngine {
                 yield t < 0 ? null : forward ? incl(t) : excl(t);
             }
             case ";", "," -> {
+                String sneak = lastSneak;
+                if (sneakRepeats && sneak != null) {
+                    int t = sneakFind(b, caret, sneak, n.equals(";") == lastSneakForward, count);
+                    yield t < 0 ? null : excl(t);
+                }
                 if (lastFindChar < 0) {
                     yield null;
                 }
@@ -2716,6 +2868,149 @@ public final class VimEngine {
         } finally {
             close.run();
         }
+    }
+
+    /** {@code g:} variables, as {@code :let} sets them. */
+    private final Map<String, Object> variables = new HashMap<>();
+
+    void setVariable(String name, Object value) {
+        variables.put(name, value);
+    }
+
+    /** The count typed before the keys of a mapping ({@code v:count}): 0 without one. */
+    private long typedCount() {
+        long n = 0;
+        for (String k : pending) {
+            if (k.length() == 1 && Character.isDigit(k.charAt(0))) {
+                n = Math.min(n * 10 + (k.charAt(0) - '0'), MAX_COUNT);
+            } else if (!k.equals("\"") && n > 0) {
+                break;
+            }
+        }
+        return n;
+    }
+
+    /** What an {@code <expr>} mapping's expression reads here: the engine's state and {@code host}'s document. */
+    VimExpr.Env exprEnv(VimHost host) {
+        return new VimExpr.Env() {
+            @Override
+            public @Nullable Object variable(String name) {
+                return switch (name) {
+                    case "v:count" -> typedCount();
+                    case "v:count1" -> Math.max(1, typedCount());
+                    case "v:searchforward" -> lastSearchForward ? 1L : 0L;
+                    case "v:register" -> {
+                        int q = pending.indexOf("\"");
+                        yield q >= 0 && q + 1 < pending.size() ? pending.get(q + 1) : "\"";
+                    }
+                    case "v:version" -> null;
+                    default -> variables.get(name);
+                };
+            }
+
+            @Override
+            public @Nullable Object option(String name) {
+                return switch (name) {
+                    case "ignorecase", "ic" -> options.ignoreCase ? 1L : 0L;
+                    case "smartcase", "scs" -> options.smartCase ? 1L : 0L;
+                    case "hlsearch", "hls" -> options.hlsearch ? 1L : 0L;
+                    case "incsearch", "is" -> options.incsearch ? 1L : 0L;
+                    case "wrapscan", "ws" -> options.wrapscan ? 1L : 0L;
+                    case "timeoutlen", "tm" -> (long) options.timeoutLen;
+                    case "tabstop", "ts", "shiftwidth", "sw" -> (long) host.tabWidth();
+                    default -> {
+                        Boolean b = host.option(name);
+                        yield b == null ? null : b ? 1L : 0L;
+                    }
+                };
+            }
+
+            @Override
+            public @Nullable Object call(String name, List<Object> args) {
+                VimBuffer b = host.buffer();
+                int caret = Math.min(host.caret(), b.length());
+                int line = b.lineOf(caret);
+                String a = args.isEmpty() ? "" : VimExpr.asString(args.getFirst());
+                return switch (name) {
+                    case "mode" ->
+                        switch (mode) {
+                            case INSERT -> "i";
+                            case REPLACE -> "R";
+                            case VISUAL -> "v";
+                            case VISUAL_LINE -> "V";
+                            case VISUAL_BLOCK -> "\u0016";
+                            case COMMAND_LINE -> "c";
+                            default -> operatorPending() ? "no" : "n";
+                        };
+                    case "line" -> a.equals("$") ? (long) b.lineCount() : (long) line + 1;
+                    case "col" ->
+                        a.equals("$") ? (long) b.line(line).length() + 1 : (long) (caret - b.lineStart(line)) + 1;
+                    case "getline" -> {
+                        long n = a.equals(".") ? line + 1 : a.equals("$") ? b.lineCount() : VimExpr.asNumber(a);
+                        yield n >= 1 && n <= b.lineCount() ? b.line((int) n - 1) : "";
+                    }
+                    case "getcmdtype" -> mode == VimMode.COMMAND_LINE ? String.valueOf(cmdKind) : "";
+                    case "getcmdline" -> mode == VimMode.COMMAND_LINE ? cmdText.toString() : "";
+                    case "getcmdpos" -> (long) (cmdText.length() - cmdTail) + 1;
+                    case "pumvisible" -> 0L;
+                    case "has" -> VimConfig.condition("has('" + a + "')") ? 1L : 0L;
+                    case "exists" ->
+                        a.startsWith("&")
+                                ? (option(a.substring(1)) != null ? 1L : 0L)
+                                : variables.containsKey(a.contains(":") ? a : "g:" + a) ? 1L : 0L;
+                    case "expand" -> expand(host, a);
+                    default -> VimExpr.builtin(name, args);
+                };
+            }
+        };
+    }
+
+    /** {@code expand('%')}, {@code '%:p'}, {@code '%:t'}, {@code '%:h'}, {@code '%:e'}, {@code '%:r'}, {@code '<cword>'}. */
+    private static String expand(VimHost host, String what) {
+        if (what.equals("<cword>") || what.equals("<cWORD>")) {
+            VimBuffer b = host.buffer();
+            int line = b.lineOf(host.caret());
+            String text = b.line(line);
+            int col = Math.min(host.caret() - b.lineStart(line), Math.max(0, text.length() - 1));
+            boolean big = what.equals("<cWORD>");
+            int s0 = col;
+            while (s0 > 0 && Scan.cls(text.charAt(s0 - 1), big) == 2 - (big ? 1 : 0)) {
+                s0--;
+            }
+            int e0 = col;
+            while (e0 < text.length() && Scan.cls(text.charAt(e0), big) == 2 - (big ? 1 : 0)) {
+                e0++;
+            }
+            return text.substring(s0, e0);
+        }
+        if (!what.startsWith("%")) {
+            return what;
+        }
+        String file = host.fileName();
+        if (file == null) {
+            return "";
+        }
+        java.nio.file.Path path = java.nio.file.Path.of(file);
+        String out = file;
+        for (String mod : what.substring(1).split(":")) {
+            out = switch (mod) {
+                case "p" -> path.toAbsolutePath().toString();
+                case "t" ->
+                    path.getFileName() == null ? out : path.getFileName().toString();
+                case "h" -> path.getParent() == null ? "." : path.getParent().toString();
+                case "e" -> {
+                    int dot = out.lastIndexOf('.');
+                    yield dot < 0 ? "" : out.substring(dot + 1);
+                }
+                case "r" -> {
+                    int dot = out.lastIndexOf('.');
+                    yield dot < 0 ? out : out.substring(0, dot);
+                }
+                default -> out;
+            };
+            path = java.nio.file.Path.of(out.isEmpty() ? "." : out);
+        }
+        return out;
     }
 
     /** Set when a command failed (no motion target, no match, an error): a macro being played stops. */
