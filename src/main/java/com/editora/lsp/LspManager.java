@@ -3402,6 +3402,10 @@ public final class LspManager {
      * A project-wide symbol match ({@code workspace/symbol}): name + container + lowercased kind + location. A
      * symbol inside a JDK or dependency class (jdtls answers those under {@code jdt://}) has no {@code file};
      * {@code libraryUri} carries its URI and it opens as library source.
+     *
+     * <p>A symbol the server sent with a URI-only location ({@code workspaceSymbol/resolve} on offer) is at line 0
+     * until resolved: {@code unresolved} carries what resolving needs, and {@link LspManager#resolveWorkspaceSymbol}
+     * turns it into one with its real position when the user picks it.
      */
     public record WorkspaceSymbolMatch(
             String name,
@@ -3410,10 +3414,32 @@ public final class LspManager {
             @Nullable Path file,
             int line,
             int character,
-            @Nullable String libraryUri) {
+            @Nullable String libraryUri,
+            @Nullable Unresolved unresolved) {
 
         public WorkspaceSymbolMatch(String name, String container, String kind, Path file, int line, int character) {
-            this(name, container, kind, file, line, character, null);
+            this(name, container, kind, file, line, character, null, null);
+        }
+
+        public WorkspaceSymbolMatch(
+                String name,
+                String container,
+                String kind,
+                @Nullable Path file,
+                int line,
+                int character,
+                @Nullable String libraryUri) {
+            this(name, container, kind, file, line, character, libraryUri, null);
+        }
+
+        /** Whether its position is still to be asked of the server ({@code workspaceSymbol/resolve}). */
+        public boolean needsResolve() {
+            return unresolved != null;
+        }
+
+        /** This match at {@code line}:{@code character}, resolved. */
+        WorkspaceSymbolMatch at(int line, int character) {
+            return new WorkspaceSymbolMatch(name, container, kind, file, line, character, libraryUri, null);
         }
 
         /** Whether this is a library symbol (no file of its own). */
@@ -3443,9 +3469,42 @@ public final class LspManager {
         return outline.supportsWorkspaceSymbols(file);
     }
 
+    /**
+     * What resolving a range-less workspace symbol needs: the server's own symbol (its {@code data} included) and
+     * the session that sent it. Opaque outside this package.
+     */
+    public static final class Unresolved {
+        final org.eclipse.lsp4j.WorkspaceSymbol symbol;
+        final LanguageServerSession session;
+
+        Unresolved(org.eclipse.lsp4j.WorkspaceSymbol symbol, LanguageServerSession session) {
+            this.symbol = symbol;
+            this.session = session;
+        }
+    }
+
     /** See {@link LspDocumentSymbols#workspaceSymbols}. */
     public void workspaceSymbols(Path anchorFile, String query, Consumer<List<WorkspaceSymbolMatch>> cb) {
         outline.workspaceSymbols(anchorFile, query, cb);
+    }
+
+    /** See {@link LspDocumentSymbols#streamWorkspaceSymbols}. */
+    public Runnable streamWorkspaceSymbols(
+            Path anchorFile,
+            String query,
+            Consumer<List<WorkspaceSymbolMatch>> partial,
+            Consumer<List<WorkspaceSymbolMatch>> done) {
+        return outline.streamWorkspaceSymbols(anchorFile, query, partial, done);
+    }
+
+    /** See {@link LspDocumentSymbols#resolveWorkspaceSymbol}. */
+    public void resolveWorkspaceSymbol(WorkspaceSymbolMatch match, Consumer<WorkspaceSymbolMatch> cb) {
+        LspDocumentSymbols.resolveWorkspaceSymbol(match, cb);
+    }
+
+    /** See {@link LspDocumentSymbols#resolveWorkspaceSymbols}. */
+    public void resolveWorkspaceSymbols(List<WorkspaceSymbolMatch> matches, Consumer<List<WorkspaceSymbolMatch>> cb) {
+        LspDocumentSymbols.resolveWorkspaceSymbols(matches, cb);
     }
 
     /** See {@link LspDocumentSymbols#javaLibraryTypes}. */

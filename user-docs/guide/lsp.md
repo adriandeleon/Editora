@@ -103,7 +103,9 @@ references".
 
 **Go to Symbol in Workspace** opens a live search over every symbol in the
 project, methods included, with JDK and library types after the project's own,
-labelled with their module or jar. With a Java server running,
+labelled with their module or jar. Where the server sends its matches as it finds
+them (Pyright does), the list fills in while the search is still running, and the
+row you moved to stays selected. With a Java server running,
 [Search Everywhere](/docs/navigation#search-everywhere) lists those library
 classes too, in the same order. Where no server is running, Editora's own
 [project symbol index](/docs/code-navigation#go-to-symbol-in-project) answers the
