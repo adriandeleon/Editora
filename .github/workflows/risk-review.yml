@@ -1,0 +1,76 @@
+name: Risk review
+
+# A pull request that changes a path in .github/risk-paths.txt (saving, settings migrations, secrets, trust,
+# remote logins, agent access, the plugin API, updates and releases) waits for adl's review: the `Risk review`
+# check fails until the pull request carries the `adl-reviewed` label. A new push takes the label off, so the
+# review is of the code that merges. Everything else passes at once and merges on green CI.
+# docs/testing.md, "Risk review", says how to tune the list.
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+# The latest event decides: a label added while the check of the push before it still runs replaces that run.
+concurrency:
+  group: risk-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # The only job that writes: it takes `adl-reviewed` off when new commits arrive. The label removal it makes with
+  # the workflow's token starts no new run.
+  reset:
+    name: Take the review label off after a push
+    if: github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'adl-reviewed')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Remove adl-reviewed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$NUMBER" --remove-label adl-reviewed
+
+  gate:
+    name: Risk review
+    needs: reset
+    # Also when `reset` was skipped (no label, or not a push); never skipped itself, since a skipped required
+    # check counts as passed.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge commit and its first parent, the base the change is compared with.
+          fetch-depth: 2
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          # No Maven here (the source launcher only): read the shared cache, never save one.
+          cache: maven
+          cache-read-only: true
+
+      - name: Check the changed paths
+        env:
+          ACTION: ${{ github.event.action }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'adl-reviewed') }}
+        run: |
+          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+          # A push is never reviewed yet: `reset` has just taken the label off (this event still lists it).
+          reviewed=false
+          if [ "$ACTION" != synchronize ] && [ "$LABELLED" = true ]; then reviewed=true; fi
+          java scripts/ci/RiskPaths.java check "$RUNNER_TEMP/changed.txt" "$reviewed" | tee "$RUNNER_TEMP/out.txt"
+          status=${PIPESTATUS[0]}
+          { echo '```'; grep -v '^::' "$RUNNER_TEMP/out.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

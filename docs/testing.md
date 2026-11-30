@@ -47,6 +47,27 @@ A new test of this kind gets the tag. It qualifies when it is pure (no toolkit),
 resources or build files rather than exercising behaviour, and takes a second or two at most. The whole suite
 still runs them in CI; the tag only makes them cheap to run first.
 
+## Risk review
+
+The code is too big for one person to read every change, so review goes where a mistake costs most.
+[`.github/risk-paths.txt`](../.github/risk-paths.txt) lists those paths in groups: saving and users' files, settings
+files and their migrations, secrets and encryption, trust (what may run code), remote connections and their logins,
+what agents and other processes may reach, the plugin API, and updates, downloads and releases. A pull request that
+changes one of them fails the `Risk review` check (`.github/workflows/risk-review.yml`) until it carries the
+`adl-reviewed` label; a push after that takes the label off, so the review is of what merges. Every other pull
+request passes the check at once and merges on green CI.
+
+Only adl adds the label. `.claude/settings.json` denies the `gh` commands that would add it, and
+[AGENTS.md](../AGENTS.md) says an agent never does. The check blocks a merge only while it is one of `master`'s
+required checks (the ruleset names it `Risk review`).
+
+The globs are java.nio `PathMatcher` globs from the repository root (`*` stays in a directory, `**` crosses them),
+and a `!` line takes paths back out: `ConfigSchema.java`, whose version every new setting bumps, is out. The script
+tests (`ci.RiskPathsTest`) fail when a glob matches no tracked file, so a rename cannot drop a path from review.
+Measured against the 100 pull requests merged before 29 November 2026, the list catches 29 of them, most for
+the MCP server and the Claude IDE bridge, settings migrations and trust prompts. Tune it by that number: a list
+that catches most pull requests turns into a label added without reading.
+
 ## The headless-FX harness
 
 Real controller behavior (Zen toggling chrome, Simple-mode stripping, tab/window lifecycle, the
