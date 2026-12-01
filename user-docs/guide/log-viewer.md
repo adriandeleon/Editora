@@ -178,6 +178,8 @@ in a new tab, of the whole log even while a filter is on:
 The report is an ordinary Markdown file: preview it, edit it, or save it to
 keep it.
 
+![app.log.1 summary.md in Preview mode beside the log's own tab: a table with 20 lines, 9 records, the first and last time and a span of 1 min 58 s, then a Levels table counting FATAL, ERROR, WARN and INFO records](/screenshots/docs/log-summary.png "Log: Summarize on a short application log.")
+
 ## Merging logs
 
 **Log: Merge Logs…** (`log.mergeLogs`) opens two or more log files as one,

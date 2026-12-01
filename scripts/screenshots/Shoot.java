@@ -102,6 +102,7 @@ public final class Shoot {
             workspace = home.resolve("workspace/Editora");
             cloneWorkspace(root, workspace);
         }
+        linkJkit(home);
         Path override = scratch.resolve("override");
         writeReleaseBuildInfo(root.resolve("target/classes/com/editora/build-info.properties"), override);
         String classpath = String.join(
@@ -474,6 +475,30 @@ public final class Shoot {
         git(null, "clone", "--quiet", root.toString(), workspace.toString());
         git(workspace, "remote", "set-url", "origin", "https://github.com/adriandeleon/Editora.git");
         git(workspace, "checkout", "--quiet", "-B", "master"); // the status bar shows the branch
+    }
+
+    /**
+     * Your jkit tools in the scratch home: the workspace's {@code .jkit.toml} names a Maven, and without it the app
+     * reports "not installed" with a red badge in every picture. Nothing happens without a {@code ~/.jkit}, or where
+     * links can't be made.
+     */
+    static void linkJkit(Path home) throws IOException {
+        Path jkit = Path.of(System.getProperty("user.home"), ".jkit");
+        Path target = home.resolve(".jkit");
+        if (!Files.isDirectory(jkit) || Files.exists(target)) {
+            return;
+        }
+        Files.createDirectories(target);
+        for (String name : List.of("tools", "global", "config.toml")) {
+            Path source = jkit.resolve(name);
+            if (Files.exists(source)) {
+                try {
+                    Files.createSymbolicLink(target.resolve(name), source);
+                } catch (IOException | UnsupportedOperationException e) {
+                    System.err.println("   no link to " + source + ": " + e.getMessage());
+                }
+            }
+        }
     }
 
     /** Back to the workspace's last commit: no file a previous script edited or added is left. */

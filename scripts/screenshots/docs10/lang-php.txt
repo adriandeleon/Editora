@@ -1,0 +1,16 @@
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+set lspSupport false
+start
+project ${workspace}/samples/debug/php
+run buffer.closeAll
+open ${workspace}/samples/debug/php/shelf.php 1
+run tool.structure
+run file.run
+wait 15000
+settext .status-message
+shot ${out}/docs/lang-php${suffix}.png

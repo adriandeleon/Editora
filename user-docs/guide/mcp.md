@@ -109,6 +109,8 @@ too, and a rejection comes back to the agent as an error with your reason. It
 is on by default, and the update that made it so turned it on for an existing
 install too; turned off, `edit_buffer` applies at once.
 
+![A Proposed: Shelf.java tab: Claude Code proposes this change to Shelf.java because each subtotal should round to cents, a Why not field for a reason sent back with Reject, Edit, Reject and Accept buttons, and a side-by-side diff of the one changed line](/screenshots/docs/mcp-proposed-edit.png "An agent's proposed edit, waiting for Accept or Reject.")
+
 ### Commands an agent runs
 
 Before `execute_command` runs a command, Editora asks: *Run "Git: Push" for

@@ -8,6 +8,8 @@ order: 2
 C# gets code intelligence from `csharp-ls`, runs tests with `dotnet test`, and
 debugs with netcoredbg.
 
+![Program.cs in the editor with its top-level statements, and the Structure panel listing the Shelf class with its WriteLine, ParseQuantity and Run members](/screenshots/docs/lang-csharp.png "A C# program and its outline in the Structure panel.")
+
 ## Language server
 
 C#'s language server is `csharp-ls`. Editora finds it on the PATH or installs

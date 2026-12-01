@@ -193,6 +193,8 @@ Commands: `tool.agent` (the tool window), `agent.addSelection`, `agent.reviewCha
 `agent.selectModel`, `agent.stop`. AI is gated behind a master **Enable AI**
 switch (off by default) in **Settings → AI**.
 
+![The MCP agent: changes (2 files) tab: a Revert Turn button, the two changed files with a checkbox each and 0 of 2 viewed, and a side-by-side diff of the first file, before the agent on the left and the working tree on the right](/screenshots/docs/agent-review-changes.png "Everything an agent changed in one turn, file by file.")
+
 ## Providers
 
 Pick a provider in Settings:

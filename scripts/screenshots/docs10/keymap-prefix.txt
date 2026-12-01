@@ -1,0 +1,16 @@
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+set lspSupport false
+set keymap "emacs"
+start
+project ${workspace}/samples/debug/java
+run buffer.closeAll
+open ${workspace}/samples/debug/java/src/main/java/com/example/shelf/Shelf.java 30
+focuseditor
+key X C
+wait 2500
+shot ${out}/docs/keymap-prefix-card${suffix}.png

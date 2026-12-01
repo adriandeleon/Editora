@@ -82,6 +82,8 @@ else the program of that name on your `PATH`. A path you enter always wins.
 On a [remote host](/docs/lsp#language-servers-on-a-remote-host), in a container and in
 WSL, ShellCheck and shfmt are the ones that side's `PATH` finds.
 
+![shelf.sh with ShellCheck findings underlined and the Problems window listing three of them with their codes: item appears unused (SC2034), missing_variable is referenced but not assigned (SC2154), and Double quote to prevent globbing and word splitting (SC2086)](/screenshots/docs/shell-shellcheck.png "ShellCheck findings from the Bash server, underlined in the script and listed in Problems.")
+
 ### Bash server options
 
 The Bash / Shell card also holds the server's own settings:

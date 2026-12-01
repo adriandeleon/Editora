@@ -7,6 +7,8 @@ order: 3
 
 Clojure gets code intelligence from `clojure-lsp`, runs files with the Clojure CLI, Leiningen or Babashka, and debugs on the Java debugger.
 
+![src/shelf/core.clj in the editor with a run marker on the ns form, and the Structure panel listing the shelf.core namespace, items, checkout and parse-quantity with their argument vectors](/screenshots/docs/lang-clojure.png "A Clojure namespace and its outline in the Structure panel.")
+
 ## Language server
 
 The Clojure server is clojure-lsp. Editora uses the `clojure-lsp` on your `PATH`,

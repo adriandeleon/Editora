@@ -1,0 +1,20 @@
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set lspSupport false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+start
+project ${workspace}/samples/debug/java
+open ${workspace}/samples/debug/java/src/main/java/com/example/shelf/Shelf.java 36
+run vim.toggleVimMode
+focuseditor
+type 42G
+type V
+type jj
+type :
+type s/total/sum/g
+settext .status-message
+wait 500
+shot ${out}/docs/vim-mode${suffix}.png

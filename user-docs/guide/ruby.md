@@ -43,6 +43,8 @@ as *Serving http://127.0.0.1:3000*.
 `app/` or `config/`, such as a controller, or in a Rack app's `app.rb`, Debug
 serves the app.
 
+![shelf.rb from the Ruby sample in the editor, a run marker on line 1, the Structure panel listing its checkout and parse_quantity methods, and the Run panel below with the script's output and Process finished with exit code 0](/screenshots/docs/lang-ruby.png "Run File on a Ruby script: the output goes to the Run panel.")
+
 ## Tests
 
 **Run Test at Caret** (`test.runAtCaret`) in an RSpec or Minitest file runs

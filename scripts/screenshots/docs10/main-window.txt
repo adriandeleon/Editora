@@ -1,0 +1,20 @@
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set projectShowHidden false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1280 800
+start
+project ${workspace}
+run buffer.closeAll
+open ${workspace}/src/main/java/com/editora/command/KeymapManager.java 1
+open ${workspace}/src/main/java/com/editora/command/ChordFormat.java 65
+run tool.structure
+wait 6000
+divider 1 0.7
+focuseditor
+key DOWN
+dividers
+settext .status-message
+shot ${out}/docs/main-window${suffix}.png

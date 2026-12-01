@@ -438,6 +438,17 @@ public final class Shots {
                             }
                             settle(900);
                         }
+                        case "propose" -> { // propose <file>|<old>|<new>|<why>|<agent>: an MCP proposed edit (\n =
+                            // newline)
+                            String[] q = arg.split("\\|", -1);
+                            java.util.function.UnaryOperator<String> nl = t -> t.replace("\\n", "\n");
+                            MainController c = ctl;
+                            Thread.ofVirtual()
+                                    .start(() -> System.out.println("  proposal -> "
+                                            + c.proposeEdit(
+                                                    q[0], nl.apply(q[1]), nl.apply(q[2]), false, false, q[3], q[4])));
+                            settle(1500);
+                        }
                         case "wait" -> settle(Integer.parseInt(arg));
                         case "waitfor" -> { // waitfor <css>: until a visible node matches in any showing window (60 s)
                             String css = arg.replace('+', ' ');

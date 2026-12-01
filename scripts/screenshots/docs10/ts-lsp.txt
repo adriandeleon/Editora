@@ -1,0 +1,20 @@
+#@ needs typescript-language-server on the PATH
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+set lspSupport true
+start
+project ${workspace}/samples/debug/node
+run buffer.closeAll
+open ${workspace}/samples/debug/node/src/main.ts 21
+wait 20000
+
+focuseditor
+key RIGHT - 18
+run lsp.hover
+wait 3000
+settext .status-message
+shot ${out}/docs/ts-hover${suffix}.png

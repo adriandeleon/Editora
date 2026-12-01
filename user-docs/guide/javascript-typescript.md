@@ -109,6 +109,8 @@ with a `package.json` that lists `"workspaces"`, a `pnpm-workspace.yaml`, or a
 above, and never outside an open project. Scripts with none of these above
 them share one server, wherever they are, instead of starting one each.
 
+![main.ts with the caret on checkout and the TypeScript server's hover card: (alias) checkout(shelf: readonly Item[], limit: number): Receipt, imported from ./shelf.ts; the status bar shows LSP: TypeScript 6.0.3](/screenshots/docs/ts-hover.png "The TypeScript server's hover on an imported function.")
+
 ### A folder's own TypeScript and the trust prompt
 
 When a folder brings nothing to trust but its own TypeScript, the trust prompt

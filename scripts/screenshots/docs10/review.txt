@@ -1,0 +1,26 @@
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set lspSupport false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+start
+project ${workspace}/samples/debug/java
+open ${workspace}/samples/debug/java/src/main/java/com/example/shelf/Shelf.java 50
+run review.addComment
+wait 800
+focussel .text-area
+type Round the subtotal to cents before it goes into total.
+click Comment
+wait 800
+run review.showThread
+wait 800
+settext .status-message
+shot ${out}/docs/review-comment${suffix}.png 0 0 1200 420
+focuseditor
+key ESCAPE
+run tool.reviews
+wait 1200
+settext .status-message
+shot ${out}/docs/review-comments-window${suffix}.png

@@ -12,7 +12,7 @@ change, run the script again.
 | Script parser | `src/test/java/com/editora/ui/ShotScript.java` | Checks every line of a script before anything runs and fills in `${…}` values. |
 | 2x helper | `FxTestSupport.writeShot` / `snapshotAtShotScale` / `renderAtShotScale` | Sets the window's render scale to 2 (so canvases such as the Project Map and the terminal rasterise at 2x) and snapshots with `Transform.scale(2, 2)`. The harness and the `shot()` helpers of `SplitViewFxTest`, `SplitPaneOverlaysFxTest` and `ColumnRulerPlacementFxTest` all use it. |
 | Runner | `scripts/screenshots/Shoot.java` | A JDK source-launcher script: prepares a clean config folder, a scratch home and a workspace, applies the script's fixtures, and starts the harness once per script and theme. |
-| Command scripts | `scripts/screenshots/**/*.txt` | One per batch of pictures: `docs/` (docs pages and the hero), `docs2/`–`docs9/` (later docs rounds, most of them debugger pages), `features/` (the features gallery) and `features/map/` (the Project Map spotlight). `sample.txt` is the smallest one. |
+| Command scripts | `scripts/screenshots/**/*.txt` | One per batch of pictures: `docs/` (docs pages and the hero), `docs2/`–`docs9/` (later docs rounds, most of them debugger pages), `docs10/` (the language pages and the pages that had no picture), `features/` (the features gallery) and `features/map/` (the Project Map spotlight). `sample.txt` is the smallest one. |
 
 ## Taking them
 
@@ -74,6 +74,7 @@ One command per line; `#` starts a comment. The ops are listed in `ShotScript.OP
 | `settext <css> [text]`, `retext <regex> => <text>` | blank or rewrite text that would date the picture |
 | `shot <file> [x y w h]` | the main window with its popups and dialogs composited in, optionally cropped (logical pixels) |
 | `winshot <file>`, `winshotp <file>` | the topmost other window (Settings, a dialog), without or with its popups |
+| `propose <file>\|<old>\|<new>\|<why>\|<agent>` | an MCP agent's proposed edit of an open file, as `propose_edit` makes it (`\n` for a line break; needs `set mcpSupport true`) |
 
 Values the runner fills in: `${workspace}`, `${out}`, `${suffix}` (`""` or `.dark`), `${config}`, `${home}`,
 `${jdk}`, `${plugins}` (your `~/.editora/plugins`), `${javaDebugJar}`, `${fixtures}` (the script's folder) and
@@ -92,6 +93,8 @@ them): `write <file> <text>`, `insert <file> <line> <text>`, `replace <file> <re
 - **A fixed home.** The app's home is `target/screenshots/home/ada`, its user name `ada`, and the harness
   rewrites that folder's real path to `/home/ada` in every label and text field before each picture. Most of
   the UI already shows the home as `~`.
+  Your `~/.jkit` tools are linked into it, so the workspace's `.jkit.toml` finds its Maven instead of a red
+  "not installed" badge in every picture.
 - **A fixed workspace.** A clone of this repository at `home/ada/workspace/Editora` (on a `master` branch,
   origin pointed at GitHub, so Git Log has history), reset to its commit before every script; the debug
   sample's sources get a fixed modification time. Delete the folder to take a newer commit.
