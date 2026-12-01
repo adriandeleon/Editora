@@ -460,6 +460,12 @@ jobs:
           test -x "$HOME/.editora/plugins/lsp/java/bin/jdtls"
           compgen -G "$HOME/.editora/plugins/dap/java/com.microsoft.java.debug.plugin-*.jar"
 
+      # jdtls's own Maven (m2e) builds the probes' plugin-less poms with its default plugin versions, which the
+      # Maven cache lacks: fetched mid-probe, a throttled Maven Central (HTTP 429) stalls the import past the
+      # probes' waits. Fetched here, with the wrapper's retries, before any probe starts.
+      - name: Fetch the Maven plugins jdtls's import resolves
+        run: scripts/fetch-jdtls-maven-plugins.sh
+
       # debugpy for AttachToProcessProbeFxTest's Python program (debugpy --listen), in Editora's own folder.
       - name: Install debugpy
         run: |

@@ -5,9 +5,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import com.editora.testkit.Await;
 import org.eclipse.lsp4j.CompletionItem;
@@ -75,22 +77,26 @@ class JdtlsCompactSourceProbeTest {
             assertTrue(session.start());
             assertTrue(ready.await(70, TimeUnit.SECONDS), "JDT LS should initialize");
             session.didOpen(uri, "java", valid);
-            // Completion is the readiness signal for the imported project.
+            // Completion is the readiness signal for the imported project. jdtls can hold a completion until its
+            // Maven import ends, past the session's 30 s request timeout, which cancels it: that is "not yet", so
+            // ask again, within one budget (nightly Full tests, 2026-11-29).
             String completing = "void main() { Lis }\n";
             session.didChange(uri, completing);
             boolean offeredList = Await.holdsWithin(
                     () -> {
                         try {
                             var raw = session.completion(uri, new Position(0, "void main() { Lis".length()))
-                                    .get(30, TimeUnit.SECONDS);
+                                    .get(40, TimeUnit.SECONDS);
                             return CompletionMapper.itemsOf(raw).stream()
                                     .map(CompletionItem::getLabel)
                                     .anyMatch(label -> label.startsWith("List"));
+                        } catch (CancellationException | TimeoutException notYet) {
+                            return false;
                         } catch (Exception e) {
                             throw new IllegalStateException(e);
                         }
                     },
-                    Duration.ofSeconds(60));
+                    Duration.ofSeconds(120));
             assertTrue(offeredList, "compact source should complete automatically imported List");
 
             reports.clear();
