@@ -1,0 +1,20 @@
+#@ needs jdtls on the PATH
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+set lspSupport true
+start
+project ${workspace}/samples/debug/java
+run buffer.closeAll
+open ${workspace}/samples/debug/java/src/main/java/com/example/shelf/Main.java 22
+wait 75000
+run tool.project
+click Not now
+focuseditor
+key RIGHT - 30
+run lsp.peekDefinition
+wait 6000
+shot ${out}/docs/peek-definition${suffix}.png
