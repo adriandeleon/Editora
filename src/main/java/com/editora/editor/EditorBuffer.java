@@ -147,9 +147,14 @@ public class EditorBuffer implements TabContent {
     /** The completion popup, its keys and the typing hooks around it; told about the buffer by {@link BufferCompletionHost}. */
     final BufferCompletion completionActions = new BufferCompletion(new BufferCompletionHost(this));
 
-    /** Auto-rename-tag: mirrors an HTML/XML tag-name edit onto the paired tag once the edit has committed. */
+    /**
+     * Auto-rename-tag: mirrors a tag-name edit onto the paired tag once the edit has committed, from the language
+     * server's linked editing ranges where it offers them, else (HTML/XML) from the built-in pairing.
+     */
     final TagRenameMirror tagRename = new TagRenameMirror(
-            this::getLanguage, () -> !this.largeFile && !this.hugeFile && isEditable() && !hasMultipleCarets());
+            this::getLanguage,
+            () -> !this.largeFile && !this.hugeFile && isEditable() && !hasMultipleCarets(),
+            () -> this.docVersion);
 
     final CodeArea area = tagRename.newArea(null);
     final IndentKeys indentKeys = new IndentKeys(area, () -> this.language);
@@ -1328,6 +1333,34 @@ public class EditorBuffer implements TabContent {
 
     public void setOccurrenceRequester(Runnable requester) {
         lspAssists.setOccurrenceRequester(requester);
+    }
+
+    /** Asks the buffer's language server for the ranges linked with the one at a 0-based position. */
+    @FunctionalInterface
+    public interface LinkedEditingAsk {
+        void ask(int line, int column, Consumer<com.editora.text.LinkedEditRanges> answer);
+    }
+
+    /**
+     * Wires server-driven linked editing (paired tag names, {@code textDocument/linkedEditingRange}): a caret resting
+     * in a tag name of an LSP-active buffer whose server {@code offers} it asks {@code ask}, with the document's
+     * pending changes sent first. The auto-rename-tag setting governs it as it does the built-in tag rename.
+     */
+    public void setLinkedEditingRequester(BooleanSupplier offers, LinkedEditingAsk ask) {
+        tagRename.setLinkedRequester(new TagRenameMirror.LinkedRequester() {
+            @Override
+            public boolean available() {
+                return lspActive && !isNarrowed() && offers.getAsBoolean();
+            }
+
+            @Override
+            public void ask(int line, int column, Consumer<com.editora.text.LinkedEditRanges> answer) {
+                if (available()) {
+                    sendLspChange();
+                    ask.ask(line, column, answer);
+                }
+            }
+        });
     }
 
     public void setTodoHighlightEnabled(boolean enabled) {

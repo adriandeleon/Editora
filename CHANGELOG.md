@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tab accepts it, Escape dismisses it, Ctrl+Right (Option+Right on macOS) takes one word, and Alt+] / Alt+[ step
   through the others; **Edit: Trigger Inline Suggestion** asks at once. Nothing of it is in the file until accepted.
   On by default, which changes nothing until such a server is set up; Settings → Code Completion turns it off.
+- **Paired tags renamed by the language server, JSX and TSX too.** Where the server knows which tags pair up
+  (`linkedEditingRange`: the HTML server, the TypeScript server for JSX/TSX tags and fragments, lemminx, the Astro
+  server), renaming `<div>` renames its `</div>` from the server's answer, as one undo step; a space or other
+  non-name character ends the pairing. The built-in HTML/XML pairing still works without a server, and
+  **Auto-rename paired HTML/XML tag** turns both off.
 - **A colour picker on the colour swatches.** Click a swatch before a CSS colour, or run **LSP: Pick Color…** with the
   caret on the colour, and pick a colour with the hue, saturation, brightness and opacity sliders or by typing its hex.
   The language server lists the ways to write it (`rgb()`, hex, `hsl()`, `hwb()`, `lab()` … from the CSS server), with

@@ -4695,6 +4695,17 @@ final class LspCoordinator {
             return lspManager.inlineCompletion(
                     path, line, character, invoked, selected, id -> inlineEditorCommand(buffer, id), answer);
         });
+        buffer.setLinkedEditingRequester( // paired tag names from the server (linkedEditingRange)
+                () -> {
+                    Path path = lspPath(buffer);
+                    return path != null && lspManager.supportsLinkedEditing(path);
+                },
+                (line, column, answer) -> {
+                    Path path = lspPath(buffer);
+                    if (path != null) {
+                        lspManager.linkedEditingRanges(path, line, column, answer);
+                    }
+                });
         buffer.setLspChangeListener(text -> {
             Path path = lspPath(buffer);
             if (path != null && lspManager.isManaged(path)) { // the indent servers are told follows the text (B12)

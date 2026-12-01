@@ -176,6 +176,9 @@ import org.eclipse.lsp4j.InlineValueContext;
 import org.eclipse.lsp4j.InlineValueParams;
 import org.eclipse.lsp4j.InlineValueWorkspaceCapabilities;
 import org.eclipse.lsp4j.InsertTextMode;
+import org.eclipse.lsp4j.LinkedEditingRangeCapabilities;
+import org.eclipse.lsp4j.LinkedEditingRangeParams;
+import org.eclipse.lsp4j.LinkedEditingRanges;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.MessageActionItem;
@@ -1239,6 +1242,7 @@ final class LanguageServerSession implements LanguageClient {
         td.setFoldingRange(folding);
         td.setSelectionRange(new SelectionRangeCapabilities()); // expand/shrink (#739)
         td.setDocumentHighlight(new DocumentHighlightCapabilities()); // occurrences (#675)
+        td.setLinkedEditingRange(new LinkedEditingRangeCapabilities()); // paired tag-name edits (item 9)
         td.setInlayHint(new InlayHintCapabilities()); // parameter/type hints (#681)
         // Ghost text after a typing pause (LSP 3.18): the Copilot language server and other AI servers.
         td.setInlineCompletion(new InlineCompletionCapabilities(true));
@@ -2812,6 +2816,17 @@ final class LanguageServerSession implements LanguageClient {
         }
         var params = new InlineCompletionParams(doc(uri), pos, context);
         var request = bounded(server().getTextDocumentService().inlineCompletion(params));
+        return cancelling(request, request.exceptionally(t -> null));
+    }
+
+    /** The ranges edited together with the one at a position ({@code textDocument/linkedEditingRange}): an opening
+     *  and closing tag's names, with the server's word pattern; null when there are none or the request failed. */
+    CompletableFuture<LinkedEditingRanges> linkedEditingRange(String uri, Position pos) {
+        if (!ready()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        var params = new LinkedEditingRangeParams(doc(uri), pos);
+        var request = bounded(server().getTextDocumentService().linkedEditingRange(params));
         return cancelling(request, request.exceptionally(t -> null));
     }
 

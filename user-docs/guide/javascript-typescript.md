@@ -88,6 +88,12 @@ The hint replaces the server's ready line and stays in the status bar.
   [inlay hints](/docs/lsp#reading-the-code) are on.
 - **Code lenses**: a references count on each function, when code lenses are
   on.
+- **Paired JSX tags**: in JSX and TSX files, renaming `<div>` renames its
+  `</div>` as you type, and the other way round; typing into `<>` names the
+  fragment's `</>` too. The server says which tags pair up, a moment after the
+  caret comes to rest in a tag name. **Auto-rename paired HTML/XML tag**
+  (Settings → Editor → Editing) turns it off, as it does for
+  [HTML](/docs/html).
 
 A `tsserver` that dies restarts the server, within the
 [crash cap](/docs/lsp#while-the-server-works), and the status bar says it stopped

@@ -15,6 +15,7 @@ import com.editora.completion.CompletionEngine;
 import com.editora.completion.CompletionResult;
 import com.editora.completion.CompletionTrace;
 import com.editora.completion.InlineSuggestion;
+import com.editora.text.LinkedEditRanges;
 import com.editora.text.LspTextEdit;
 import com.editora.text.OccurrenceSpan;
 import org.eclipse.lsp4j.CompletionContext;
@@ -402,6 +403,68 @@ final class LspAssists {
             cancelled.set(true);
             request.cancel(true);
         };
+    }
+
+    /** True if {@code file}'s server is ready and advertises linked editing ranges (paired tag names). */
+    public boolean supportsLinkedEditing(Path file) {
+        LanguageServerSession s = m.sessionFor(file);
+        return s != null && linkedEditingRangeProvider(s.capabilities());
+    }
+
+    /** Pure: whether a server's capabilities include {@code linkedEditingRangeProvider} (null-safe). */
+    static boolean linkedEditingRangeProvider(org.eclipse.lsp4j.@Nullable ServerCapabilities caps) {
+        if (caps == null) {
+            return false;
+        }
+        var p = caps.getLinkedEditingRangeProvider();
+        return p != null && (p.isRight() || Boolean.TRUE.equals(p.getLeft()));
+    }
+
+    /**
+     * The ranges linked with the one at a 0-based position ({@code textDocument/linkedEditingRange}), delivered on
+     * the FX thread: {@link LinkedEditRanges#NONE} when the server has none, failed, or sent fewer than two. A newer
+     * ask for the same document cancels an unanswered older one, whose callback then never runs.
+     */
+    public void linkedEditingRanges(Path file, int line, int character, Consumer<LinkedEditRanges> cb) {
+        LanguageServerSession s = m.sessionFor(file);
+        if (s == null) {
+            Platform.runLater(() -> cb.accept(LinkedEditRanges.NONE));
+            return;
+        }
+        String uri = LspManager.uri(file);
+        Position at = new Position(line, character);
+        m.latest.issue(
+                uri,
+                "linkedEditingRange",
+                LspManager.stamp(s, uri, at),
+                true,
+                () -> s.linkedEditingRange(uri, at),
+                (result, error) -> {
+                    LinkedEditRanges ranges = error == null ? linkedRanges(result) : LinkedEditRanges.NONE;
+                    Platform.runLater(() -> cb.accept(ranges));
+                });
+    }
+
+    /** Pure: a server's linked ranges as neutral spans; {@link LinkedEditRanges#NONE} for null or fewer than two. */
+    static LinkedEditRanges linkedRanges(org.eclipse.lsp4j.@Nullable LinkedEditingRanges result) {
+        if (result == null || result.getRanges() == null) {
+            return LinkedEditRanges.NONE;
+        }
+        List<LinkedEditRanges.Span> spans = new ArrayList<>();
+        for (var r : result.getRanges()) {
+            if (r == null || r.getStart() == null || r.getEnd() == null) {
+                return LinkedEditRanges.NONE; // a broken answer links nothing rather than a part of the pair
+            }
+            spans.add(new LinkedEditRanges.Span(
+                    r.getStart().getLine(),
+                    r.getStart().getCharacter(),
+                    r.getEnd().getLine(),
+                    r.getEnd().getCharacter()));
+        }
+        if (spans.size() < 2) {
+            return LinkedEditRanges.NONE;
+        }
+        return new LinkedEditRanges(spans, result.getWordPattern());
     }
 
     public void hover(Path file, int line, int character, Consumer<String> cb) {
