@@ -5,6 +5,10 @@ response arrives, `# @assert` / `# @capture` checks and JavaScript response hand
 Everything here runs on the run's worker, one request at a time, so a value one request stores is what the next one
 sends.
 
+The `http/` classes named below are the engine's, in the editora-http library (module `com.editora.http`, vendored
+in `m2-repo/`; see [dependencies](../dependencies.md#editora-http--the-http-engine-shared-with-arana-m2-repo)); the
+`ui/` and `editor/http/` ones are Editora's.
+
 ## Pieces
 
 - **Parsing** — `http/HttpFile`: `# @assert …` and `# @capture name = …` comment lines above the request line become

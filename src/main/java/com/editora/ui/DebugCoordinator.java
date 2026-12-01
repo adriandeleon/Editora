@@ -479,6 +479,7 @@ final class DebugCoordinator {
 
     final InstructionBreakpoints instructionBreakpoints = new InstructionBreakpoints(this);
     private final MemoryEdits memoryEdits = new MemoryEdits(this);
+    final AddressWatches addressWatches = new AddressWatches(this);
 
     final DartDebugLaunch dart = new DartDebugLaunch(this); // Dart, and a Flutter app's Dart
     final ElixirDebugLaunch elixir = new ElixirDebugLaunch(this); // a Mix project's tests, scripts and app
@@ -872,6 +873,7 @@ final class DebugCoordinator {
             instructionBreakpoints.install(built.disassemblyView());
             built.memoryView().setOnGo(lowLevel::memoryGo);
             memoryEdits.install(built.memoryView());
+            addressWatches.install(built.memoryView());
             built.memoryView().setOnPage(direction -> {
                 if (s().memoryReference != null) {
                     s().memoryOffset += (long) direction * DebugMemoryView.PAGE;
@@ -2823,6 +2825,11 @@ final class DebugCoordinator {
             }
 
             @Override
+            public void onMemoryChanged(String memoryReference, long offset, long count) {
+                lowLevel.memoryChanged(memoryReference, offset, count);
+            }
+
+            @Override
             public void onProgress(@Nullable String text) {
                 s().adapterProgress = text;
                 if (shown()) {
@@ -2924,6 +2931,21 @@ final class DebugCoordinator {
             @Override
             public void resumeThread(int threadId) {
                 dap().resumeThread(threadId);
+            }
+
+            @Override
+            public boolean canTerminateThreads() {
+                return dap().supportsTerminateThreads();
+            }
+
+            @Override
+            public void terminateThread(int threadId) {
+                dap().terminateThread(threadId, why -> host.setStatus(tr("status.debug.terminateThreadFailed", why)));
+            }
+
+            @Override
+            public boolean watchesAddresses() {
+                return !dap().addressWatches().isEmpty();
             }
 
             @Override

@@ -232,6 +232,12 @@ public final class DapClient implements IDebugProtocolClient {
         default void onInvalidated(java.util.Set<String> areas, @Nullable Integer threadId) {}
 
         /**
+         * Memory the client may show changed (the adapter's {@code memory} event, DAP 1.49): {@code count} bytes from
+         * {@code offset} bytes after {@code memoryReference}.
+         */
+        default void onMemoryChanged(String memoryReference, long offset, long count) {}
+
+        /**
          * A long operation of the adapter's own (loading symbols, building, attaching): {@code progressStart},
          * {@code progressUpdate} and {@code progressEnd} by {@code id}. {@code title} is the start's (null after it),
          * {@code percent} null when not said, {@code ended} for the end.
@@ -807,20 +813,7 @@ public final class DapClient implements IDebugProtocolClient {
                 sent.add(answer);
             }
             if (Boolean.TRUE.equals(caps.getSupportsDataBreakpoints())) {
-                List<DataBreakpoint> fields = new ArrayList<>();
-                for (DapModels.MemberBreakpoint m : all) {
-                    if (m.field()) {
-                        DataBreakpoint d = new DataBreakpoint();
-                        d.setDataId(m.name());
-                        d.setAccessType(accessType(m.access()));
-                        d.setCondition(blankToNull(m.condition()));
-                        d.setHitCondition(blankToNull(m.hitCondition()));
-                        fields.add(d);
-                    }
-                }
-                SetDataBreakpointsArguments a = new SetDataBreakpointsArguments();
-                a.setBreakpoints(fields.toArray(new DataBreakpoint[0]));
-                CompletableFuture<?> answer = timed(s.setDataBreakpoints(a));
+                CompletableFuture<?> answer = sendDataBreakpoints(s, all, addressWatches);
                 ignore(answer);
                 sent.add(answer);
             }
@@ -828,6 +821,137 @@ public final class DapClient implements IDebugProtocolClient {
             LOG.log(Level.WARNING, "setFunctionBreakpoints/setDataBreakpoints failed", e);
         }
         return sent;
+    }
+
+    /**
+     * {@code setDataBreakpoints} with the field watchpoints of {@code members} and then {@code addresses}: the one
+     * request sets them all, so each send carries both.
+     */
+    private CompletableFuture<org.eclipse.lsp4j.debug.SetDataBreakpointsResponse> sendDataBreakpoints(
+            IDebugProtocolServer s, List<DapModels.MemberBreakpoint> members, List<DapModels.AddressWatch> addresses) {
+        SetDataBreakpointsArguments a = new SetDataBreakpointsArguments();
+        a.setBreakpoints(dataBreakpoints(members, addresses).toArray(new DataBreakpoint[0]));
+        return timed(s.setDataBreakpoints(a));
+    }
+
+    /** The field watchpoints of {@code members}, then {@code addresses}, as {@code setDataBreakpoints} takes them. Pure. */
+    static List<DataBreakpoint> dataBreakpoints(
+            List<DapModels.MemberBreakpoint> members, List<DapModels.AddressWatch> addresses) {
+        List<DataBreakpoint> out = new ArrayList<>();
+        for (DapModels.MemberBreakpoint m : members) {
+            if (m.field()) {
+                DataBreakpoint d = new DataBreakpoint();
+                d.setDataId(m.name());
+                d.setAccessType(accessType(m.access()));
+                d.setCondition(blankToNull(m.condition()));
+                d.setHitCondition(blankToNull(m.hitCondition()));
+                out.add(d);
+            }
+        }
+        for (DapModels.AddressWatch w : addresses) {
+            DataBreakpoint d = new DataBreakpoint();
+            d.setDataId(w.dataId());
+            d.setAccessType(accessType(w.access()));
+            out.add(d);
+        }
+        return out;
+    }
+
+    /**
+     * The data breakpoints on addresses of the session a request goes to ({@link #setAddressWatches}). Each session
+     * (each process) has its own, and they are not kept for the next run: an address is this process's.
+     */
+    public List<DapModels.AddressWatch> addressWatches() {
+        return target().addressWatches;
+    }
+
+    private volatile List<DapModels.AddressWatch> addressWatches = List.of();
+
+    /**
+     * Sets the data breakpoints on addresses of the session a request goes to to {@code watches}, sent with its field
+     * watchpoints; the answer says which of {@code watches} the adapter set.
+     */
+    public CompletableFuture<List<DapModels.AddressWatchStatus>> setAddressWatches(
+            List<DapModels.AddressWatch> watches) {
+        DapClient session = target();
+        if (session != this) {
+            return session.setAddressWatches(watches);
+        }
+        List<DapModels.AddressWatch> list = List.copyOf(watches);
+        addressWatches = list;
+        List<DapModels.MemberBreakpoint> members = memberBreakpoints;
+        int fields =
+                (int) members.stream().filter(DapModels.MemberBreakpoint::field).count();
+        return sendDataBreakpoints(server(), members, list)
+                .thenApply(r -> addressResults(list, fields, r == null ? null : r.getBreakpoints()));
+    }
+
+    /**
+     * What the adapter says of each of {@code watches}: the breakpoint at its index (after the {@code fields} field
+     * watchpoints sent before them) of its answer, or set when it gave none. Pure.
+     */
+    static List<DapModels.AddressWatchStatus> addressResults(
+            List<DapModels.AddressWatch> watches, int fields, Breakpoint @Nullable [] answer) {
+        List<DapModels.AddressWatchStatus> out = new ArrayList<>();
+        for (int i = 0; i < watches.size(); i++) {
+            int at = fields + i;
+            Breakpoint b = answer != null && at < answer.length ? answer[at] : null;
+            boolean verified = b == null || b.isVerified();
+            String message = b == null || b.getMessage() == null ? "" : b.getMessage();
+            out.add(new DapModels.AddressWatchStatus(watches.get(i), verified, message));
+        }
+        return out;
+    }
+
+    /**
+     * Whether the adapter watches memory by address ({@code supportsDataBreakpointBytes}, DAP 1.66: CodeLLDB,
+     * netcoredbg), with data breakpoints at all.
+     */
+    public boolean supportsDataBreakpointBytes() {
+        Capabilities caps = target().capabilities;
+        return caps != null
+                && Boolean.TRUE.equals(caps.getSupportsDataBreakpoints())
+                && Boolean.TRUE.equals(caps.getSupportsDataBreakpointBytes());
+    }
+
+    /**
+     * What a data breakpoint on {@code bytes} bytes at {@code address} would watch ({@code dataBreakpointInfo} with
+     * {@code asAddress}): its {@code dataId} blank when the adapter cannot watch it, the description then saying why.
+     */
+    public CompletableFuture<DapModels.DataBreakpointTarget> addressWatchInfo(String address, int bytes) {
+        DapClient session = target();
+        if (session != this) {
+            return session.addressWatchInfo(address, bytes);
+        }
+        DataBreakpointInfoArguments a = new DataBreakpointInfoArguments();
+        a.setName(address);
+        a.setAsAddress(true);
+        a.setBytes(bytes);
+        return timed(server().dataBreakpointInfo(a)).thenApply(DapClient::dataTarget);
+    }
+
+    /** {@code dataBreakpointInfo}'s answer as a target; its {@code dataId} blank when there is none. Pure. */
+    static DapModels.DataBreakpointTarget dataTarget(org.eclipse.lsp4j.debug.@Nullable DataBreakpointInfoResponse r) {
+        if (r == null) {
+            return new DapModels.DataBreakpointTarget("", "", List.of());
+        }
+        List<String> types = new ArrayList<>();
+        if (r.getAccessTypes() != null) {
+            for (DataBreakpointAccessType t : r.getAccessTypes()) {
+                if (t != null) {
+                    types.add(
+                            switch (t) {
+                                case READ -> "read";
+                                case READ_WRITE -> "readWrite";
+                                default -> "write";
+                            });
+                }
+            }
+        }
+        return new DapModels.DataBreakpointTarget(
+                r.getDataId() == null ? "" : r.getDataId(),
+                r.getDescription() == null ? "" : r.getDescription(),
+                List.copyOf(types));
     }
 
     private static @Nullable String blankToNull(@Nullable String s) {
@@ -867,24 +991,8 @@ public final class DapClient implements IDebugProtocolClient {
         a.setVariablesReference(variablesReference);
         a.setName(name);
         return timed(server().dataBreakpointInfo(a)).thenApply(r -> {
-            if (r == null || r.getDataId() == null || r.getDataId().isBlank()) {
-                return Optional.<DapModels.DataBreakpointTarget>empty();
-            }
-            List<String> types = new ArrayList<>();
-            if (r.getAccessTypes() != null) {
-                for (DataBreakpointAccessType t : r.getAccessTypes()) {
-                    if (t != null) {
-                        types.add(
-                                switch (t) {
-                                    case READ -> "read";
-                                    case READ_WRITE -> "readWrite";
-                                    default -> "write";
-                                });
-                    }
-                }
-            }
-            return Optional.of(new DapModels.DataBreakpointTarget(
-                    r.getDataId(), r.getDescription() == null ? "" : r.getDescription(), List.copyOf(types)));
+            DapModels.DataBreakpointTarget t = dataTarget(r);
+            return t.dataId().isBlank() ? Optional.<DapModels.DataBreakpointTarget>empty() : Optional.of(t);
         });
     }
 
@@ -1109,6 +1217,8 @@ public final class DapClient implements IDebugProtocolClient {
         // Lets it say its long operations (progressStart/Update/End) and that a view went stale (invalidated).
         a.setSupportsProgressReporting(true);
         a.setSupportsInvalidatedEvent(true);
+        // Lets it say memory changed (memory): an open Memory view over it is read again.
+        a.setSupportsMemoryEvent(true);
         return a;
     }
 
@@ -1601,6 +1711,17 @@ public final class DapClient implements IDebugProtocolClient {
         return p == null ? null : (int) Math.max(0, Math.min(100, Math.round(p)));
     }
 
+    /** Memory changed (DAP 1.49, after a {@code setVariable} or an evaluation wrote it): a Memory view over it reads again. */
+    @Override
+    public void memory(org.eclipse.lsp4j.debug.MemoryEventArguments args) {
+        if (!disposed && args != null && args.getMemoryReference() != null) {
+            host.onMemoryChanged(
+                    args.getMemoryReference(),
+                    args.getOffset(),
+                    Math.max(0, args.getCount())); // offset may be negative
+        }
+    }
+
     /** A thread started or exited: the Threads view lists them again. */
     @Override
     public void thread(ThreadEventArguments args) {
@@ -1971,6 +2092,11 @@ public final class DapClient implements IDebugProtocolClient {
             @Override
             public void onInvalidated(java.util.Set<String> areas, @Nullable Integer threadId) {
                 host.onInvalidated(areas, threadId);
+            }
+
+            @Override
+            public void onMemoryChanged(String memoryReference, long offset, long count) {
+                host.onMemoryChanged(memoryReference, offset, count);
             }
 
             @Override
@@ -2763,6 +2889,26 @@ public final class DapClient implements IDebugProtocolClient {
         PauseArguments a = new PauseArguments();
         a.setThreadId(threadId);
         ignore(timed(server().pause(a)));
+    }
+
+    /** Whether the adapter can end one thread of the program ({@code supportsTerminateThreadsRequest}). */
+    public boolean supportsTerminateThreads() {
+        Capabilities caps = target().capabilities;
+        return caps != null && Boolean.TRUE.equals(caps.getSupportsTerminateThreadsRequest());
+    }
+
+    /**
+     * Ends thread {@code threadId} ({@code terminateThreads}); the adapter reports it with a {@code thread} event. The
+     * future fails with the adapter's refusal.
+     */
+    public CompletableFuture<Void> terminateThread(int threadId) {
+        DapClient session = target(threadId);
+        if (session != this) {
+            return session.terminateThread(threadId);
+        }
+        org.eclipse.lsp4j.debug.TerminateThreadsArguments a = new org.eclipse.lsp4j.debug.TerminateThreadsArguments();
+        a.setThreadIds(new int[] {threadId});
+        return timed(server().terminateThreads(a)).thenApply(v -> null);
     }
 
     /**

@@ -83,7 +83,7 @@ final class HttpEnvChoice {
     static String reason(String reference, String reason, String selected, Map<String, List<String>> definedIn) {
         if (selected == null
                 || selected.isEmpty()
-                || !tr("http.unresolved.reason.undefined").equals(reason)) {
+                || !engineTr("http.unresolved.reason.undefined").equals(reason)) {
             return reason;
         }
         List<String> others = fixesFor(reference, selected, definedIn);
@@ -101,14 +101,14 @@ final class HttpEnvChoice {
         if (warnings == null || warnings.isEmpty() || definedIn == null || definedIn.isEmpty()) {
             return warnings;
         }
-        String undefined = tr("http.unresolved.reason.undefined");
+        String undefined = engineTr("http.unresolved.reason.undefined");
         boolean none = selected == null || selected.isEmpty();
         List<String> out = null;
         for (int i = 0; i < warnings.size(); i++) {
             String w = warnings.get(i);
             for (String name : definedIn.keySet()) {
                 String ref = "{{" + name + "}}";
-                if (w == null || !w.equals(tr("http.warn.unresolved", ref, undefined))) {
+                if (w == null || !w.equals(engineTr("http.warn.unresolved", ref, undefined))) {
                     continue;
                 }
                 List<String> envs = fixesFor(ref, none ? "" : selected, definedIn);
@@ -151,5 +151,13 @@ final class HttpEnvChoice {
             names.add(HttpEnv.PRIVATE_FILE);
         }
         return String.join(", ", names);
+    }
+
+    /**
+     * {@code key} as the engine writes it: its warnings and reasons come from the editora-http library's own catalog,
+     * which {@link com.editora.i18n.Messages#init} keeps on the UI language.
+     */
+    private static String engineTr(String key, Object... args) {
+        return com.editora.http.support.Messages.tr(key, args);
     }
 }

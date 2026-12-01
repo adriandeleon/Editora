@@ -191,6 +191,11 @@ class BuildHygieneTest {
     }
 
     @Test
+    void theVendoredHttpEngineJarMatchesItsRecordedChecksumAndIsTheOnlyVersion() throws Exception {
+        assertVendored(Path.of("io", "github", "adriandeleon", "editora-http"), "editora-http.version", "editora-http");
+    }
+
+    @Test
     void theVendoredJediTermJarMatchesItsRecordedChecksumAndIsTheOnlyVersion() throws Exception {
         assertVendored(Path.of("org", "jetbrains", "jediterm", "jediterm-core"), "jediterm.version", "JediTerm");
     }

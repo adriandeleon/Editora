@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 
+import com.editora.http.history.HttpHistory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -60,7 +61,9 @@ class HttpResponseHistoryTest {
         HttpResponseHistory.Stored back = new HttpResponseHistory(config).load(file);
         assertEquals("dev", back.environment);
         assertEquals(HttpResponseHistory.MAX_RESPONSES, back.responses.size(), "the last ten are kept");
-        assertEquals(response(0), back.responses.get(0));
+        // The first ten given, written newest first as every save writes them (a window's state already is).
+        assertEquals(response(9), back.responses.get(0));
+        assertEquals(response(0), back.responses.get(HttpResponseHistory.MAX_RESPONSES - 1));
         assertEquals(file.toAbsolutePath().normalize().toString(), back.file);
     }
 
@@ -235,6 +238,78 @@ class HttpResponseHistoryTest {
         store.save(file, back);
         assertTrue(Files.readString(store.fileFor(file))
                 .contains("\"schemaVersion\":" + HttpResponseHistory.SCHEMA_VERSION));
+    }
+
+    /** Another process's write: the editora-http library's {@code HttpHistory}, as Arana saves. */
+    private static void anotherProcessSaves(Path config, Path httpFile, String url, long at) throws Exception {
+        HttpHistory.Stored theirs = new HttpHistory.Stored();
+        theirs.responses.add(new HttpHistory.Response(
+                at,
+                null,
+                0,
+                "GET",
+                url,
+                List.of(),
+                "",
+                200,
+                List.of(),
+                "theirs",
+                false,
+                false,
+                "text/plain",
+                1,
+                2,
+                null,
+                List.of(),
+                false));
+        new HttpHistory(config).saveMerged(httpFile, theirs, Set.of());
+    }
+
+    private static List<String> urlsOnDisk(Path config, Path httpFile) {
+        return new HttpResponseHistory(config)
+                .load(httpFile).responses.stream()
+                        .map(HttpResponseHistory.Response::url)
+                        .toList();
+    }
+
+    @Test
+    void aSaveKeepsWhatAnotherProcessWroteAfterThisOneLoaded(@TempDir Path config, @TempDir Path work)
+            throws Exception {
+        Path file = work.resolve("api.http");
+        HttpResponseHistory store = new HttpResponseHistory(config);
+        store.acquire(file);
+        HttpResponseHistory.Response a = at(10, "http://h/a", "a");
+        store.saveMerged(file, stored(a), Set.of());
+        HttpResponseHistory.Stored shown = store.load(file);
+        assertEquals(
+                List.of("http://h/a"),
+                shown.responses.stream().map(HttpResponseHistory.Response::url).toList());
+
+        anotherProcessSaves(config, file, "http://h/theirs", 20); // the window never sees it
+
+        HttpResponseHistory.Response c = at(30, "http://h/c", "c");
+        store.saveMerged(file, stored(c, a), Set.of(HttpResponseHistory.entryKey(a)));
+        assertEquals(List.of("http://h/c", "http://h/theirs", "http://h/a"), urlsOnDisk(config, file));
+
+        // What this window removes still goes; the other process's entry still stays.
+        store.saveMerged(file, stored(c), Set.of(HttpResponseHistory.entryKey(a), HttpResponseHistory.entryKey(c)));
+        assertEquals(List.of("http://h/c", "http://h/theirs"), urlsOnDisk(config, file));
+        store.release(file);
+    }
+
+    @Test
+    void theLibraryNamesTheSameFileAndReadsWhatEditoraWrote(@TempDir Path config, @TempDir Path work) {
+        Path file = work.resolve("same.http");
+        HttpResponseHistory store = new HttpResponseHistory(config);
+        assertEquals(store.fileFor(file), new HttpHistory(config).fileFor(file));
+        HttpResponseHistory.Stored state = stored(at(5, "http://h/x", "x"));
+        state.environment = "dev";
+        store.save(file, state);
+        HttpHistory.Stored read = new HttpHistory(config).load(file);
+        assertEquals("dev", read.environment);
+        assertEquals(
+                List.of("http://h/x"),
+                read.responses.stream().map(HttpHistory.Response::url).toList());
     }
 
     @Test
