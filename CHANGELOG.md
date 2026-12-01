@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-01
+
 ### Added
 
 - **Inline suggestions from a language server.** A server that offers ghost text (LSP 3.18 `inlineCompletion`, such
@@ -363,6 +365,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Enter in a folder picker chooses the folder in the field.** Tab-completing `projects/hello` to
   `projects/hello-fx/` and pressing Enter opens `hello-fx`, not its first subfolder; move the highlight or type a
   name to pick a subfolder.
+- **Plugin support is marked Alpha.** Settings → Plugins carries an amber Alpha pill, set apart from the Beta pill
+  the six beta pages keep.
+- **Every secondary window opens centred on the editor.** Settings is centred again each time it opens rather than
+  where it was left, and a reopened window is centred at the size it has now.
 
 ### Fixed
 
@@ -672,6 +678,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The former `markdown-toc` plugin is retired like `gpg-tools`: an installed copy is removed at startup, since
   **Markdown: Insert/Update Table of Contents** is built in. `scripts/PluginSigningTool.java keygen` creates the
   private key owner-only before writing it.
+- **Typing at several carets undoes as one run.** Each letter typed at several carets took an Undo of its own; it now
+  undoes as one step, as typing at one caret does.
+- **Map ⋯ → Export ▸ PNG saves the whole map.** It saved only the part in view; it now saves every laid-out column
+  and the open cards, at twice the current zoom.
+- **Settings → MCP Server says the server runs once it does.** The page read the server's status when the switch was
+  turned on, before the server had started, and showed it as not running.
+- **Show menu bar is disabled on macOS**, where the menu always sits in the system menu bar and the setting did
+  nothing; the row says so.
+- **A `jkit.toml` or `.sdkmanrc` changed outside Editora takes effect without a restart.** After `jkit pin` in a
+  terminal, Run kept using the Java it had until Editora was restarted.
+- **Run finds a Java on Windows with nothing chosen and no `java` on PATH.** It falls back to jkit's default JDK (read
+  through jkit's junction on Windows), and with none it says that no Java was found and how to choose one, instead of
+  "Could not read the Java version".
+- **A Java file with a UTF-8 BOM gets a notice** (PowerShell 5 writes one) instead of only the compiler's "illegal
+  character: '\ufeff'"; Remove BOM keeps its CRLF line endings, and the status bar's encoding updates at once.
+- **`editora DIR` opens the folder as a project**, like `--project`, instead of reporting "Failed to open".
 
 ## [0.29.0] - 2026-11-25
 
