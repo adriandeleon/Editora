@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **One language server for several roots.** A server that takes workspace folders as they change (Pyright, gopls,
+  rust-analyzer, yaml-language-server) now serves a second root of the same window, such as a Python sub-project
+  with its own `.venv` or a file from another repository, as one more workspace folder of the process already
+  running, instead of starting another. Each root keeps its own interpreter and settings; a root leaves the workspace
+  when its last file has been closed for three minutes. Servers whose start depends on their root (Java, XML, Maven,
+  HTML, Bash, TypeScript, Astro), servers that do not take folders, and remote projects still get one server per
+  root. `-Deditora.lsp.multiRoot=false` turns it off.
 - **Native debugging extras.** **Terminate Thread** in the Threads view's menu ends one thread, after a question,
   where the debugger can (CodeLLDB, netcoredbg, the JavaScript debugger's workers). **Debug: Add Data Breakpoint at
   Address…**, also on a Memory view row, stops when bytes at an address are written, where the debugger watches

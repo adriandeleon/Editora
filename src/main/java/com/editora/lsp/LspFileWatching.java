@@ -210,7 +210,9 @@ final class LspFileWatching {
             return;
         }
         for (LanguageServerSession s : m.sessionsByRoot.values()) {
-            List<FileEvent> events = eventsUnderRoot(changes, s.root(), s.uris());
+            List<FileEvent> events = s.folderCount() == 1
+                    ? eventsUnderRoot(changes, s.root(), s.uris())
+                    : eventsUnderFolders(changes, s.folderRoots(), s.uris()); // multi-root: every folder's
             if (!events.isEmpty()) {
                 s.didChangeWatchedFiles(events);
                 buildFilesChanged(s, changes);
@@ -352,6 +354,21 @@ final class LspFileWatching {
     /** Pure: the {@code FileEvent}s for the changes under {@code root} (path-component containment). */
     static List<FileEvent> eventsUnderRoot(List<WatchedFile> changes, Path root) {
         return eventsUnderRoot(changes, root, WireUris.LOCAL);
+    }
+
+    /**
+     * Pure: the {@code FileEvent}s for the changes under any of {@code folders} (a multi-root server's), each once
+     * however the folders nest.
+     */
+    static List<FileEvent> eventsUnderFolders(List<WatchedFile> changes, List<Path> folders, WireUris uris) {
+        List<FileEvent> out = new ArrayList<>();
+        for (WatchedFile c : changes) {
+            Path folder = c == null || c.file() == null ? null : MultiRootFolders.deepestHolding(folders, c.file());
+            if (folder != null) {
+                out.addAll(eventsUnderRoot(List.of(c), folder, uris));
+            }
+        }
+        return out;
     }
 
     /** As above, with each file named the way {@code uris}'s server names it. */
