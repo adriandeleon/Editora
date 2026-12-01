@@ -1,0 +1,101 @@
+name: AI review
+
+# A second reader for every pull request, one that did not write it: Claude reviews the diff in a fresh context
+# that has only the repository, AGENTS.md and the pull request, none of the authoring session's reasoning, so it
+# is not anchored on the author's view of the change. It posts inline comments on what it finds and one summary
+# comment, and changes nothing else. It is advice, not a gate: no check fails on its findings. The Risk review
+# label stays a human's (docs/testing.md, "AI review").
+#
+# It runs when a pull request opens or leaves draft, not on every push (pushes come often and each review costs
+# Anthropic usage). Label a pull request `ai-review` to review it again after more commits.
+#
+# It needs one repository secret: CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`, billed to a Claude subscription)
+# or ANTHROPIC_API_KEY (billed per token). With neither, the job says so and passes.
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, ready_for_review, labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Claude review
+    if: >-
+      github.event.pull_request.draft == false
+      && github.actor != 'dependabot[bot]'
+      && (github.event.action != 'labeled' || github.event.label.name == 'ai-review')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+      id-token: write
+    steps:
+      - name: Check for a credential
+        id: credential
+        env:
+          OAUTH: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$OAUTH$API_KEY" ]; then
+            echo "present=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=AI review skipped::Add CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY as a repository secret to turn it on."
+            echo "present=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out repository
+        if: steps.credential.outputs.present == 'yes'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Review
+        if: steps.credential.outputs.present == 'yes'
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          use_sticky_comment: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            You are reviewing a pull request to Editora, a JavaFX programmer's text editor. Its single maintainer
+            cannot read every change, and the author of this one was usually another AI session, so your job is the
+            independent read: find what the author missed. The pull request branch is checked out in the working
+            directory. Read AGENTS.md first: its change checklist is the project's definition of a correct change.
+            Then read the diff (`gh pr diff`) and the code around it.
+
+            Look for, in this order:
+            1. Bugs: wrong behaviour, edge cases (empty file, huge file, CRLF, non-ASCII, Windows paths), races,
+               work off the JavaFX application thread that must be on it or blocking work on it, resource leaks.
+            2. Data loss or security: saving, settings migrations that drop a user's choice, secrets, trust checks,
+               remote logins, what agents and the MCP server may reach. `.github/risk-paths.txt` lists these paths.
+            3. A fix without a test that fails before it, or a test that cannot fail (asserts nothing that the change
+               decides).
+            4. Checklist misses: strings missing from one of the six message catalogs, a setting without its
+               migration, a new package without @NullMarked, user-docs/ not updated for a visible change.
+            5. Work added to a hot path (typing, rendering, scrolling, highlighting, open/save, Find) without the
+               measurement AGENTS.md asks for.
+
+            Do not comment on formatting (Spotless checks it) or on style the surrounding code already uses.
+            Report only what you are confident about after checking the code; say so when something is a question.
+            At most ten inline comments, the most severe first, each starting with **High**, **Medium** or **Low**.
+
+            Post each finding with `mcp__github_inline_comment__create_inline_comment` (with `confirmed: true`) on
+            the line it concerns, and one summary with `gh pr comment`: a verdict line, then the findings in one
+            line each. If you find nothing, the summary says so in one line. Only post GitHub comments. Never push,
+            approve, request changes, merge, or add or remove labels.
+          claude_args: |
+            --model claude-sonnet-5-5
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Read,Glob,Grep"

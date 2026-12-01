@@ -74,6 +74,22 @@ Measured against the 100 pull requests merged before 29 November 2026, the list 
 the MCP server and the Claude IDE bridge, settings migrations and trust prompts. Tune it by that number: a list
 that catches most pull requests turns into a label added without reading.
 
+## AI review
+
+`.github/workflows/ai-review.yml` has Claude review each pull request when it opens or leaves draft, in a fresh
+context with only the repository, [AGENTS.md](../AGENTS.md) and the diff. Most changes are written by an AI
+session, and a reviewer that shares none of its reasoning catches what it missed. It looks for bugs first, then
+data loss and security (the paths in `.github/risk-paths.txt`), fixes whose test cannot fail, change-checklist
+misses and unmeasured hot-path work. It posts up to ten inline comments marked High, Medium or Low, and one
+summary comment that it updates in place. It never pushes, approves, merges or labels, and no check fails on
+what it says: it is advice to weigh, like any review.
+
+It runs once per pull request, not on every push, because each review costs Anthropic usage. Label a pull
+request `ai-review` to run it again after more commits. It needs a repository secret, either
+`CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, billed to a Claude subscription) or `ANTHROPIC_API_KEY`
+(billed per token); without one the job leaves a notice and passes. The model is set in the workflow's
+`claude_args`.
+
 ## Fails before the fix
 
 Every bug fix ships a test that fails before the fix and passes after it ([AGENTS.md](../AGENTS.md)). The
