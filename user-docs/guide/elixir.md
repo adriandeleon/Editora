@@ -44,7 +44,7 @@ A file outside a Mix project runs with `elixir file`.
 
 **Run Test at Caret** (`test.runAtCaret`) in a test file runs only the test or
 `describe` at the caret (`mix test file:line`), and its results fill
-[Test Results](/docs/build-tools#test-runner) test by test. Debugging a test is
+[Test Results](/docs/test-runner) test by test. Debugging a test is
 described under [Debugging](#debugging).
 
 ## Debugging

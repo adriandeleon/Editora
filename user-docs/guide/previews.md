@@ -85,7 +85,7 @@ pom, so a `pom-template.xml` or an `effective-pom.xml` gets the same view.
 switches to the standard XML rendering and back. Settings → Editor → File
 previews turns the summary off entirely.
 
-Poms also carry a [Maven submenu](/docs/build-tools#the-maven-submenu) on their
+Poms also carry a [Maven submenu](/docs/maven#the-maven-submenu) on their
 right-click menu.
 
 ![A pom.xml in Preview mode: the artifact name shelf-debug-demo and its coordinates, then Dependencies with junit-jupiter 5.13.4 in test scope, Plugins with their versions in a column, and Properties with their values, under a row filter](/screenshots/docs/pom-preview.png "A pom.xml's summary preview: versions read down one column.")

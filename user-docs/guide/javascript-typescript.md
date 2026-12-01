@@ -314,7 +314,7 @@ the test or `describe` block the caret is in. The test at the caret is found
 from the `describe`, `context`, `suite`, `it` and `test` calls around it (with
 `.only`, `.skip`, `.each` and the like); when a name on the way isn't a plain
 string, such as a template with `${…}`, the whole file runs. The results fill
-[Test Results](/docs/build-tools#test-runner), and **Rerun Failed** and
+[Test Results](/docs/test-runner), and **Rerun Failed** and
 **Rerun This Test** run them again with the runner's own filter.
 
 **Jest and Vitest.** A package uses Vitest when it has a `vitest.config.*`

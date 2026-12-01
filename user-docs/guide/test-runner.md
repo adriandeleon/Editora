@@ -1,0 +1,174 @@
+---
+title: "Test runner"
+description: "Run and debug tests from the gutter or the Test Results window, with live results, rerunning failures, and Java, Python, JavaScript, Go, Rust and other frameworks."
+category: Run & debug
+order: 10
+---
+
+Part of [Build tools](/docs/build-tools).
+
+Running a build tool's **test** task, from the tasks tree, the palette
+(`test.run`), or a gutter icon, is intercepted and shown in a dedicated **Test
+Results** tool window (`M-g e` in the Emacs keymap) instead of only as raw console text. The same
+single process still runs, and its raw output still streams to the Output console.
+
+The window shows a status header with pass / fail / skip counts, a progress bar,
+and elapsed time, over a tree of suites and tests. Selecting a test shows its
+failure message, stack trace, and captured output in the detail pane, with
+**clickable stack frames**. Double-click or `Enter` on a test jumps to its
+source. A right-click on a test row offers **Go to Test**, **Rerun This Test**
+and **Debug This Test**; on a class row, **Go to Test Class**, **Rerun This
+Class** and **Debug This Class**. The Debug entry appears where the Java
+debugger is available. The same rows run from the keyboard on the selected test:
+`test.goToSelected`, `test.rerunSelected` and `test.debugSelected`. The
+filter buttons are `test.togglePassed`, `test.toggleFailed` and
+`test.toggleSkipped`, `test.toggleFollow` keeps the newest result in view, and
+`test.findInOutput` searches the selected test's output. A test's output, failure message and stack trace are
+kept up to 200,000 characters; past that the start and the end are shown, with
+a line between them saying how much was left out.
+
+Results are parsed per tool: Maven and Gradle read the JUnit XML reports as they
+are written (a Surefire or Failsafe `<reportsDirectory>` of the pom's own, or
+of its parent's, is read too), Go uses `go test -json`, npm reads TAP when the
+reporter emits it, and Cargo parses libtest output. For `node --test`, Test Results also reads
+node:test's own default output, so `"test": "node --test"` fills the tree with no
+reporter flag. In TAP output a `describe` block is a group, not a failed test,
+and a failure shows its error and stack.
+
+A test file that *Run File* or *Run Test at Caret* runs under its own runner
+fills Test Results too, while the Run console shows the runner's usual report:
+
+| Runner | How Test Results reads it |
+| --- | --- |
+| Jest | `--json --outputFile`, when the run ends |
+| Vitest | its `json` reporter beside the default one, when the run ends |
+| Deno | `deno test --junit-path`, when the run ends |
+| RSpec | `--format json --out` beside the console format your `.rspec` names (else `progress`), when the run ends |
+| Minitest, `bin/rails test` | the verbose console (`-v`), test by test |
+| PHPUnit | `--log-junit`, when the run ends |
+| ExUnit | `mix test --trace`, test by test |
+| `dart test`, `flutter test` | `--file-reporter json:`, when the run ends |
+| GoogleTest | `--gtest_output=xml:`, when the run ends |
+| Catch2 | its XML reporter beside the console one (Catch2 2: the XML reporter only), when the run ends |
+| doctest | its XML reporter, when the run ends (the console says little) |
+
+A row opens its test where it failed, else where it is declared. **Rerun
+Failed** and **Rerun This Test** narrow the file's run with the runner's own
+filter: `-t` for Jest and Vitest, `--filter` for Deno and PHPUnit, `--example`
+for RSpec, `-n` for Minitest, `--only test:` for ExUnit, `--name` for Dart,
+`--gtest_filter` for GoogleTest, a test spec for Catch2 and `--test-case` for
+doctest. A C or C++ test program is built again before them
+([C & C++](/docs/c-cpp#tests)).
+*Run File* on a Dart test file runs `dart test` (`flutter test` in a
+Flutter package). sbt, Mill and Scala CLI tests are not
+read yet: their output stays in the Output console. Where a structured format isn't available, the
+window says so and points at the Output console.
+
+For an unfiltered JVM run, Editora scans the project's test sources up front and
+**pre-seeds the whole expected list greyed-out**, flipping each entry green or
+red as results land, so a long run reads like a progress bar rather than classes
+appearing already finished. Parameterized and dynamic tests are left out of the
+seed, since their case ids are generated at runtime.
+
+![The Test Results tool window after a Maven run: 9 of 9 tests passed with a full green bar and 2.0 s, a filter field, the tree of ShelfTest's methods each ticked with its time, and the run summary on the right: 9 passed, 0 failed, 0 skipped](/screenshots/docs/test-results.png "Test Results after a Maven test run: counts in the header, each test in the tree.")
+
+A test that Surefire re-ran (`rerunFailingTestsCount`) shows its retries: a
+test that passed on a retry is marked **flaky ×n**, one that failed every try
+**retried ×n**, and the detail pane holds the trace of each try. A filter that
+matches nothing, such as a hand-typed `-Dtest=` in *Run custom…*, reads
+*No test matched the filter — nothing was run* rather than a failed build.
+
+JUnit test classes and methods also get a **run icon in the gutter** (with a
+tooltip naming what it runs), and a test file's right-click menu offers **Run
+Tests** for the whole class. `test.runAtCaret` and `test.runClassAtCaret` do the
+same from the keyboard (`test.debugClassAtCaret` debugs the class), and `test.rerun`, `test.rerunFailed`, and `test.stop`
+control the run. These JUnit gutter icons need a detected Maven or Gradle
+project. Kotlin and Groovy test files get them too: a JUnit test in Kotlin can
+have a backtick name (``fun `adds a book`()``), a Spock specification's feature
+methods (`def "adds a book"()`) are tests, and a Kotest spec (`StringSpec`,
+`FunSpec`, `DescribeSpec` and the other spec styles) runs as a whole class (see
+[Kotlin tests](/docs/kotlin#tests) and [Groovy tests](/docs/groovy#tests)).
+Python test files get their own, one per test (see
+[Python tests](#python-tests)). A JavaScript or TypeScript test file has one ▶ for
+the whole file, which runs it under Jest, Vitest, Deno or `node --test` (see
+[JavaScript and TypeScript tests](/docs/javascript-typescript#tests)); its
+results can be rerun one test at a time or failed-only.
+
+**Run Test at Caret** (`test.runAtCaret`) also runs one test in the other test
+files Editora debugs at the caret, without the debugger: it runs the file as
+*Run File* does, narrowed to the test the caret is in (the whole file when the
+caret is in none). That is a Go test (`-test.run`), a Rust `#[test]` (its path,
+exactly), a Dart `test` or `group` (`dart test --plain-name`), a `node:test`
+test (`--test-name-pattern`, into Test Results), a Deno test, a Jest or Vitest
+test, an RSpec example (`rspec file:line`), a Minitest test (`bin/rails test
+file:line` in a Rails app, else `-n`), a PHPUnit test (`--filter`), an ExUnit
+test (`mix test file:line`) and a C# test (`dotnet test --filter`). Its output
+goes where *Run File*'s does: the Run console, and Test Results for every one
+of these runners but Go, Rust and C#.
+
+Tests in **nested classes** have their own icons: a method inside a JUnit
+`@Nested` class, or inside a static nested test class, gets a ▶, and so does
+the nested class itself. Run and Debug address the nested class as
+`Outer$Inner`, so only that class's tests run. A class whose tests are all in
+nested classes is marked the same way.
+
+**Debug Test at Caret** (`test.debugAtCaret`) and the test-results context menu
+launch the selected JUnit method or class through Maven or Gradle with its JVM
+suspended, then attach Editora's Java debugger automatically. This needs the
+same Java debug adapter as ordinary Java debugging. On Maven, Editora picks a
+free loopback port before the launch, passes it in `-Dmaven.surefire.debug`,
+and attaches as soon as the forked JVM listens on it, because Surefire 3 prints
+the JDWP "Listening for transport" banner only after the test has run. While it
+waits, the Test Results header reads *Debug: waiting for the test JVM to open
+port N…*, and **Debug: Stop** (`debug.stop`) ends the Maven run before a session exists. After
+60 s with no listener the status says so and points at the Output window. A
+further fork of the same run (several forks, reruns) is attached after the
+first has finished; forks are debugged one at a time. The test JVM prints one
+"Debugger failed to attach: handshake failed" line in the Output console: that
+is Editora's port check, not an error. Gradle keeps its own banner. In a JavaScript or TypeScript test file,
+Debug Test at Caret debugs the test at the caret under its runner (see
+[Debugging JavaScript and TypeScript](/docs/javascript-typescript#debugging)). In a Go test file it debugs the
+test function at the caret under Delve, and in a Rust `#[test]` function that
+test alone under CodeLLDB (see [Debugging Go](/docs/go#debugging) and
+[Debugging Rust](/docs/rust#debugging)).
+
+## Python tests
+
+Python tests need no build tool. A test file (`test_*.py` or `*_test.py`) gets
+a ▶ on every test pytest would collect: each `test` function, each class named
+`Test…` or deriving from `unittest.TestCase`, and each of its `test` methods.
+The first line gets one more ▶, **Run the tests in this file**. Run File
+(`file.run`) on a test file runs its tests instead of the file. The right-click
+menu offers **Run This Test** or **Run Tests**, and **Run Test at Caret**
+(`test.runAtCaret`) and **Run Test Class at Caret** (`test.runClassAtCaret`)
+work from the keyboard. **Run Tests** (`test.run`) runs every test of the
+project when a Python file is in front, or when no build tool is found and the
+project root has a `pyproject.toml`, `setup.py`, `setup.cfg`, `pytest.ini`,
+`tox.ini` or `conftest.py`.
+
+The tests run with the same Python as Run (see
+[Python scripts](/docs/python#running)), with the project root and its
+`src/` folder on `PYTHONPATH`:
+
+- **With pytest** installed for that Python, Editora runs `python -m pytest`
+  from the project root (the file's folder when there is no project) and reads
+  its JUnit XML report into Test Results. Failure locations such as
+  `tests/test_cart.py:14` are clickable.
+- **Without pytest**, tests written with `unittest.TestCase` run with Python's
+  own `python -m unittest`, from the test file's folder (a whole-project run
+  from the project's `tests` folder, else its root), and the status line says
+  so. Their results fill Test Results as they are printed.
+- **Otherwise** the status line names the Python and how to install pytest
+  there, for example `.venv/bin/python -m pip install pytest`.
+
+The command's output streams to the **Run** console, which starts with the
+command line; Stop there or in Test Results stops the tests. **Rerun Failed
+Tests** (`test.rerunFailed`) runs only the tests that failed, and
+**Rerun This Test**, **Go to Test** and **Rerun Tests** (`test.rerun`) work as
+for JUnit; **Rerun Last** in the Run window repeats the test run too.
+**Debug This Test** and Debug Test at Caret are described under
+[Debugging](/docs/debugging). With the test runner turned off, Python
+tests still run, in the Run console only.
+
+Toggle the whole feature under **Settings → Build Tools**
+(`view.toggleTestRunner`). It's off in [Simple UI mode](/docs/workspace).

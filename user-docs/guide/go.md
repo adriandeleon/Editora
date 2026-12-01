@@ -42,7 +42,7 @@ is outside a test function. A `Benchmark…` function runs alone as a benchmark
 the package's tests.
 
 **Run Tests** (`test.run`) in a Go module runs `go test -json ./...` and fills
-the [Test Results](/docs/build-tools#test-runner) window, where failed tests
+the [Test Results](/docs/test-runner) window, where failed tests
 can be run again. Debugging a test is described under [Debugging](#debugging).
 
 ## Debugging

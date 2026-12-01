@@ -185,7 +185,7 @@ formatter found, a save says so in the status bar.
 ## Running
 
 <a id="running-scripts"></a>Run, Python [run configurations](/docs/run-debug#run-configurations), the
-[test runner](/docs/build-tools#test-runner) and the debugger all use the same
+[test runner](/docs/test-runner) and the debugger all use the same
 Python. The status-bar item on a Python file shows which one and why, for
 example `Python 3.13.5 (.venv)`; click it, or use **Python: Select
 Interpreter** (`python.selectInterpreter`), to pick another for the project
@@ -230,7 +230,7 @@ either variable differently.
 A `.pyi` stub gets no ▶, and neither do `__init__.py` and `conftest.py` unless
 they have a `__main__` guard. A guard inside a string or docstring does not
 count. A test file (`test_*.py`, `*_test.py`) gets a ▶ for each test instead,
-and Run on it runs its tests: see [Test runner](/docs/build-tools#test-runner).
+and Run on it runs its tests: see [Test runner](/docs/test-runner).
 
 ## Web apps
 
@@ -267,7 +267,7 @@ the framework, such as `app.py (Flask)`.
 
 Python tests run with pytest, or with `unittest` when pytest isn't installed,
 with a ▶ on each test, Run Test at Caret, and their results in Test Results;
-see [Python tests](/docs/build-tools#python-tests). Debugging a test is
+see [Python tests](/docs/test-runner#python-tests). Debugging a test is
 described at the end of [Debugging](#debugging).
 
 ## Debugging
@@ -322,7 +322,7 @@ A pytest test is debugged from its test file:
   (the whole file outside any test).
 - The editor's right-click menu on a test has **Debug This Test** (or **Debug
   This Class**).
-- In [Test Results](/docs/build-tools#test-runner), a Python test's
+- In [Test Results](/docs/test-runner), a Python test's
   right-click menu has **Debug This Test** (a class row: **Debug This Class**).
 
 The test runs as `python -m pytest` with its node id, from the project root (the

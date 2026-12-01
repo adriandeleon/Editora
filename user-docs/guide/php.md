@@ -40,7 +40,7 @@ serves the app that file is part of.
 **Run Test at Caret** (`test.runAtCaret`) in a PHPUnit test file runs only the
 test the caret is in (`--filter`): a method named `test…`, or marked `#[Test]`
 or `@test`. Elsewhere in the file, all its tests run. The results fill
-[Test Results](/docs/build-tools#test-runner).
+[Test Results](/docs/test-runner).
 
 ## Debugging
 
