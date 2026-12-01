@@ -139,6 +139,9 @@ Choosing **My own (Settings)** removes the project's choice from all three.
 [jkit](https://jkit-project.dev/) installs and switches JDKs, Maven, Gradle and
 sbt. Editora drives it through its `--json` output: every jkit command is in the
 Command Palette under **Java Toolchain**, and in **Tools ▸ Java Toolchain**.
+They are lit in the No Project window and in a project where Maven, Gradle,
+sbt, Mill, Scala CLI or a Clojure build was found; in any other project they
+are grayed.
 
 | Command | jkit |
 | --- | --- |
