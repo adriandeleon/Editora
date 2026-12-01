@@ -3166,6 +3166,17 @@ public final class LspManager {
         assists.documentHighlights(file, line, character, cb);
     }
 
+    /** See {@link LspAssists#supportsLinkedEditing}. */
+    public boolean supportsLinkedEditing(Path file) {
+        return assists.supportsLinkedEditing(file);
+    }
+
+    /** See {@link LspAssists#linkedEditingRanges}. */
+    public void linkedEditingRanges(
+            Path file, int line, int character, Consumer<com.editora.text.LinkedEditRanges> cb) {
+        assists.linkedEditingRanges(file, line, character, cb);
+    }
+
     // --- Watched files (#677) ------------------------------------------------------------------
 
     /** An external file change to forward to the language servers. */

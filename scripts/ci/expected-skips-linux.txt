@@ -118,6 +118,7 @@ com.editora.ui.DartDebugProbeFxTest
 com.editora.ui.KotlinServerProbeFxTest
 com.editora.ui.MenuShadowCostProbeTest
 com.editora.lsp.LemminxMavenProbeTest
+com.editora.lsp.LemminxLinkedEditingProbeFxTest
 com.editora.ui.MavenDebugTestProbeFxTest
 com.editora.ui.PlainFolderDebugProbeFxTest
 

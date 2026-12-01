@@ -13,6 +13,7 @@ import javafx.application.Platform;
 import com.editora.editops.HtmlLinks;
 import com.editora.testkit.Await;
 import com.editora.text.ColorSwatch;
+import com.editora.text.LinkedEditRanges;
 import com.editora.text.LspDiagnostic;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -28,7 +29,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * Opt-in probe against the real vscode-html-language-server: the markup check joins the
  * server's pulled diagnostics, the server's document link for {@code about.html#team} comes back split into the
  * file and its fragment (the server sends {@code about.html%23team}), and its colour provider answers with the
- * swatch for {@code red}.
+ * swatch for {@code red}, and its linked editing ranges pair {@code <a>} with {@code </a>}.
  *
  * <p>Locally: {@code ./mvnw test -Dtest=HtmlServerNodeProbeFxTest -Dgroups=node -Dnode.probe=true}, with
  * {@code vscode-html-language-server} (vscode-langservers-extracted) on the PATH.
@@ -99,6 +100,20 @@ class HtmlServerNodeProbeFxTest {
             assertEquals(1, swatches.size(), swatches.toString());
             assertEquals(1, swatches.get(0).line());
             assertEquals("ff0000ff", swatches.get(0).hex());
+
+            // Linked editing: <a> with </a>, and nothing for the unclosed <div>.
+            assertTrue(manager.supportsLinkedEditing(file), "linkedEditingRangeProvider");
+            CompletableFuture<LinkedEditRanges> anchor = new CompletableFuture<>();
+            manager.linkedEditingRanges(file, 3, 2, anchor::complete);
+            LinkedEditRanges a = anchor.get(30, TimeUnit.SECONDS);
+            assertEquals(
+                    List.of(new LinkedEditRanges.Span(3, 1, 3, 2), new LinkedEditRanges.Span(3, 38, 3, 39)),
+                    a.ranges(),
+                    "<a> and </a>");
+            assertEquals(null, a.wordPattern(), "the HTML server sends no word pattern: the default applies");
+            CompletableFuture<LinkedEditRanges> unclosed = new CompletableFuture<>();
+            manager.linkedEditingRanges(file, 4, 8, unclosed::complete);
+            assertTrue(unclosed.get(30, TimeUnit.SECONDS).isEmpty(), "the unclosed <div> links nothing");
         } finally {
             manager.close();
         }
