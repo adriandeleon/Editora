@@ -291,6 +291,9 @@ final class LanguageServerSession implements LanguageClient {
 
     private final String serverId;
     private volatile List<String> command;
+    /** {@link #command} as configured, before {@code configureStart} resolves it. */
+    private final List<String> specCommand;
+
     private final Path root;
     private final Consumer<PublishDiagnosticsParams> onDiagnostics;
     /** Server status sink: {@code accept(type, message)} — type is a JDT LS {@code language/status} type
@@ -815,7 +818,9 @@ final class LanguageServerSession implements LanguageClient {
             @Nullable Object initializationOptions) {
         this.serverId = spec.serverId();
         this.command = spec.command();
+        this.specCommand = spec.command();
         this.root = root;
+        this.folders.add(root);
         this.primary = new Client(onDiagnostics, onStatus);
         clients.add(primary);
         this.onDiagnostics = params -> {
@@ -1066,7 +1071,11 @@ final class LanguageServerSession implements LanguageClient {
                 ExecTargets.runsHere(root) ? (int) ProcessHandle.current().pid() : null);
         String uri = uris.toWire(DocumentUris.ofDirectory(root));
         ip.setRootUri(uri);
-        ip.setWorkspaceFolders(List.of(new WorkspaceFolder(uri, workspaceFolderName(root))));
+        synchronized (this) {
+            // Every folder a root that joined while this server was starting brought, too (multi-root).
+            ip.setWorkspaceFolders(wireFolders(folders));
+            foldersAnnounced = true;
+        }
         ip.setCapabilities(clientCapabilities(serverId));
         Object initializationOptions = initializationOptionsSupplier.get();
         if (initializationOptions != null) {
@@ -1081,6 +1090,7 @@ final class LanguageServerSession implements LanguageClient {
                 .thenAccept(result -> {
                     capabilities = result.getCapabilities();
                     rememberStaticCapabilities();
+                    rememberMultiRoot();
                     server().initialized(new InitializedParams());
                     pushConfiguration(); // this server's own settings only (also answered via configuration())
                     List<Pending> toRun;
@@ -1345,6 +1355,8 @@ final class LanguageServerSession implements LanguageClient {
         // ask because of it must get an answer they can live with — see LspServerSettings.
         WorkspaceClientCapabilities ws = new WorkspaceClientCapabilities();
         ws.setConfiguration(true);
+        // Multi-root: we answer workspace/workspaceFolders and send didChangeWorkspaceFolders as roots come and go.
+        ws.setWorkspaceFolders(true);
         ws.setDidChangeConfiguration(new DidChangeConfigurationCapabilities());
         // We ask workspace/symbol (Go to Symbol). A server may send a symbol without its range and fill it in
         // through workspaceSymbol/resolve when the user picks it: the cheap way to answer in a big repo.
@@ -2057,8 +2069,10 @@ final class LanguageServerSession implements LanguageClient {
         this.server = testServer;
         this.capabilities = caps;
         rememberStaticCapabilities();
+        rememberMultiRoot();
         List<Pending> toRun;
         synchronized (this) {
+            foldersAnnounced = true; // as initialize would have
             toRun = new ArrayList<>(pending);
             pending.clear();
             toRun.forEach(p -> p.action().run());
@@ -2082,6 +2096,194 @@ final class LanguageServerSession implements LanguageClient {
 
     Path root() {
         return root;
+    }
+
+    // --- Workspace folders (multi-root) ------------------------------------------------------------
+
+    /**
+     * The roots this server serves as workspace folders: {@link #root} first, then each root that joined it
+     * ({@link #addWorkspaceFolder}). Guarded by {@code this}. The root the process started on can leave the list
+     * too, when its last document closed and another folder's are still open; {@link #root} stays where it was.
+     */
+    private final List<Path> folders = new ArrayList<>();
+
+    /** Whether {@code initialize} has gone out with {@link #folders}: a later change is a notification. Guarded. */
+    private boolean foldersAnnounced;
+
+    /** The interpreter each joined Python folder analyses with ("" = none found), by normalized folder. */
+    private final Map<Path, String> folderPythonPaths = new ConcurrentHashMap<>();
+
+    /** Per server and command: whether its last session took workspace-folder changes (see {@link #knownMultiRoot}). */
+    private static final Map<String, Boolean> MULTI_ROOT_SEEN = new ConcurrentHashMap<>();
+
+    /** The roots this session serves now ({@link #folders}), a copy. */
+    synchronized List<Path> folderRoots() {
+        return List.copyOf(folders);
+    }
+
+    /** How many workspace folders this session serves (1 unless roots joined it). */
+    synchronized int folderCount() {
+        return folders.size();
+    }
+
+    /** Whether {@code folder} is one of this session's workspace folders. */
+    synchronized boolean hasFolder(Path folder) {
+        return indexOfFolder(folder) >= 0;
+    }
+
+    /** Whether {@code file} lies in one of this session's workspace folders (path-component containment). */
+    boolean holds(@Nullable Path file) {
+        return file != null && MultiRootFolders.deepestHolding(folderRoots(), file) != null;
+    }
+
+    /** The deepest workspace folder of this session that holds {@code file}, or null. */
+    @Nullable
+    Path folderHolding(@Nullable Path file) {
+        return MultiRootFolders.deepestHolding(folderRoots(), file);
+    }
+
+    private int indexOfFolder(Path folder) {
+        Path wanted = folder.toAbsolutePath().normalize();
+        for (int i = 0; i < folders.size(); i++) {
+            if (folders.get(i).toAbsolutePath().normalize().equals(wanted)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Makes {@code folder} one more workspace folder of this server. Before {@code initialize} has gone out it
+     * rides along in it; after, the server is sent {@code workspace/didChangeWorkspaceFolders} (queued behind the
+     * handshake, so ahead of the folder's first {@code didOpen}). False when it was one already.
+     */
+    boolean addWorkspaceFolder(Path folder) {
+        synchronized (this) {
+            if (indexOfFolder(folder) >= 0) {
+                return false;
+            }
+            folders.add(folder);
+            if (!foldersAnnounced) {
+                return true;
+            }
+        }
+        whenReady(() -> sendFolderChange(List.of(folder), List.of()));
+        return true;
+    }
+
+    /** Takes {@code folder} out of this server's workspace ({@code didChangeWorkspaceFolders}, removed). */
+    boolean removeWorkspaceFolder(Path folder) {
+        synchronized (this) {
+            int at = indexOfFolder(folder);
+            if (at < 0) {
+                return false;
+            }
+            folders.remove(at);
+            folderPythonPaths.remove(folder.toAbsolutePath().normalize());
+            if (!foldersAnnounced) {
+                return true;
+            }
+        }
+        whenReady(() -> sendFolderChange(List.of(), List.of(folder)));
+        return true;
+    }
+
+    private void sendFolderChange(List<Path> added, List<Path> removed) {
+        if (disposed) {
+            return;
+        }
+        try {
+            server().getWorkspaceService()
+                    .didChangeWorkspaceFolders(new DidChangeWorkspaceFoldersParams(
+                            new WorkspaceFoldersChangeEvent(wireFolders(added), wireFolders(removed))));
+        } catch (RuntimeException e) {
+            LOG.log(Level.FINE, "didChangeWorkspaceFolders failed", e);
+        }
+    }
+
+    /** {@code roots} as the server names them. */
+    private List<WorkspaceFolder> wireFolders(List<Path> roots) {
+        List<WorkspaceFolder> out = new ArrayList<>(roots.size());
+        for (Path r : roots) {
+            out.add(new WorkspaceFolder(uris.toWire(DocumentUris.ofDirectory(r)), workspaceFolderName(r)));
+        }
+        return out;
+    }
+
+    /** {@code workspace/workspaceFolders}: the folders this session serves now. */
+    @Override
+    public CompletableFuture<List<WorkspaceFolder>> workspaceFolders() {
+        return CompletableFuture.completedFuture(wireFolders(folderRoots()));
+    }
+
+    /**
+     * Whether this running server takes workspace-folder changes: said at {@code initialize}
+     * ({@link MultiRootFolders#supportsChanges}) or registered since ({@link MultiRootFolders#DID_CHANGE_FOLDERS}).
+     */
+    boolean supportsWorkspaceFolderChanges() {
+        if (MultiRootFolders.supportsChanges(capabilities)) {
+            return true;
+        }
+        for (var r : dynamicRegistrations.values()) {
+            if (MultiRootFolders.DID_CHANGE_FOLDERS.equals(r.getMethod())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void rememberMultiRoot() {
+        MULTI_ROOT_SEEN.put(multiRootKey(serverId, specCommand), supportsWorkspaceFolderChanges());
+    }
+
+    private static String multiRootKey(String serverId, List<String> command) {
+        return serverId + '\u0000' + String.join("\u0000", command);
+    }
+
+    /**
+     * Whether the last session of {@code serverId} on {@code command} in this process took workspace-folder
+     * changes: a root may then join a session of it that is still starting, instead of starting another.
+     */
+    static boolean knownMultiRoot(String serverId, List<String> command) {
+        return Boolean.TRUE.equals(MULTI_ROOT_SEEN.get(multiRootKey(serverId, command)));
+    }
+
+    /** TEST SEAM — forgets what {@link #knownMultiRoot} learned. */
+    static void forgetMultiRootForTest() {
+        MULTI_ROOT_SEEN.clear();
+    }
+
+    /** The command this session was made with (its server's configured command, before it is resolved). */
+    List<String> specCommand() {
+        return specCommand;
+    }
+
+    /**
+     * Sets the interpreter a joined Python {@code folder} analyses with; Pyright reads it per folder
+     * ({@code workspace/configuration} with that folder's {@code scopeUri}), and a running one is pushed the change
+     * so it asks again.
+     */
+    void setFolderPythonPath(Path folder, @Nullable String path) {
+        Path key = folder.toAbsolutePath().normalize();
+        String next = path == null || path.isBlank() ? "" : path;
+        String prev = folderPythonPaths.put(key, next);
+        if (!next.equals(prev) && "python".equals(serverId) && ready()) {
+            pushConfiguration();
+        }
+    }
+
+    /**
+     * The interpreter for the folder that holds {@code file}: a joined folder's own, else {@link #pythonPath}
+     * (this session's first root's, and what a file in no folder gets).
+     */
+    @Nullable
+    String pythonPathFor(@Nullable Path file) {
+        Path folder = folderHolding(file);
+        if (folder == null || folder.equals(root.toAbsolutePath().normalize())) {
+            return pythonPath;
+        }
+        String own = folderPythonPaths.get(folder);
+        return own == null || own.isEmpty() ? null : own;
     }
 
     /** TEST SEAM — simulates the server dying on its own (a crash / OOM-kill), which in production arrives
@@ -3773,6 +3975,9 @@ final class LanguageServerSession implements LanguageClient {
             for (var registration : params.getRegistrations()) {
                 if (registration != null && registration.getId() != null && registration.getMethod() != null) {
                     dynamicRegistrations.put(registration.getId(), registration);
+                    if (MultiRootFolders.DID_CHANGE_FOLDERS.equals(registration.getMethod())) {
+                        rememberMultiRoot(); // Pyright and the other vscode-languageserver servers register it
+                    }
                     changed |= applyDynamicCapabilitySafely(
                             registration.getMethod(), registration.getRegisterOptions(), true);
                 }
@@ -4066,7 +4271,11 @@ final class LanguageServerSession implements LanguageClient {
             return htmlSettings.answer(item.getSection(), indentForUri(item.getScopeUri()));
         }
         Object answer = LspServerSettings.answer(
-                serverId, item.getSection(), effectiveBashIde(), pythonPath, pythonWorkspaceDiagnostics);
+                serverId,
+                item.getSection(),
+                effectiveBashIde(),
+                pythonPathForScope(item.getScopeUri()),
+                pythonWorkspaceDiagnostics);
         if (answer == null && LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && item.getScopeUri() != null) {
             answer = LspServerSettings.javaFormatAnswer(item.getSection(), indentForUri(item.getScopeUri()));
         }
@@ -4077,6 +4286,12 @@ final class LanguageServerSession implements LanguageClient {
                     item.getScopeUri() == null ? null : indentForUri(item.getScopeUri()));
         }
         return answer;
+    }
+
+    /** The interpreter for a {@code workspace/configuration} item's {@code scopeUri}: its folder's (multi-root). */
+    private @Nullable String pythonPathForScope(@Nullable String scopeUri) {
+        Path scope = scopeUri == null || uris != WireUris.LOCAL ? null : MultiRootFolders.pathOf(scopeUri);
+        return scope == null ? pythonPath : pythonPathFor(scope);
     }
 
     /**

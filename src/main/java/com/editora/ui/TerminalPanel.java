@@ -841,6 +841,10 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
         StackPane.setAlignment(note, Pos.CENTER);
         if (factory.saysConnecting()) {
             content.getChildren().add(note);
+        } else if (content.getChildren().isEmpty()) {
+            // A local shell in a new tab: its view is there at once, to take the keyboard and hold what is typed
+            // until the shell runs (see TerminalView.startAsync).
+            content.getChildren().add(view);
         }
         connecting.put(tab, view);
         view.startAsync(
@@ -853,7 +857,7 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
                 },
                 e -> {
                     connecting.remove(tab);
-                    content.getChildren().remove(note);
+                    content.getChildren().removeAll(note, view);
                     view.close();
                     if (!views.containsKey(tab)) {
                         remove(tab); // a new tab whose shell never came
@@ -1041,8 +1045,20 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
      * Gives the keyboard to the selected terminal, or to "New Terminal" when there is none. Decided when it runs,
      * not when asked: the last tab's removal asks before the empty state is shown, and focus then fell on whatever
      * came next in the window (a toolbar button, which Space would press).
+     *
+     * <p>A terminal there already, or starting in the tab, also gets the keyboard at once: the keys typed right after
+     * the command that opened it can be dispatched before anything the command deferred, and they went into the
+     * editor. A tab pane shown by the same command has no skin yet, so its tab's content is in no scene until CSS is
+     * applied to it.
      */
     void focusActive() {
+        TerminalView now = viewToFocus();
+        if (now != null && getScene() != null) {
+            if (now.getScene() == null) {
+                tabs.applyCss();
+            }
+            now.requestFocus();
+        }
         Platform.runLater(() -> {
             TerminalView view = activeView();
             Tab tab = activeTab();
@@ -1050,10 +1066,28 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
                 view.requestFocus();
             } else if (tab != null && connecting.containsKey(tab)) {
                 focusWhenStarted = tab; // its shell is still starting: the keyboard goes there once it has
+                TerminalView starting = viewToFocus();
+                if (starting != null) {
+                    starting.requestFocus(); // it holds what is typed for the shell
+                }
             } else if (!hasTerminals() && emptyStart.isVisible()) {
                 emptyStart.requestFocus();
             }
         });
+    }
+
+    /**
+     * The selected tab's terminal; while its shell starts, the view that will run it when that is already in the tab
+     * (a local shell's, see {@link #startSlowly}). Null otherwise.
+     */
+    private @Nullable TerminalView viewToFocus() {
+        TerminalView view = activeView();
+        if (view != null) {
+            return view;
+        }
+        Tab tab = activeTab();
+        TerminalView starting = tab == null ? null : connecting.get(tab);
+        return starting != null && starting.getParent() == tab.getContent() ? starting : null;
     }
 
     /**

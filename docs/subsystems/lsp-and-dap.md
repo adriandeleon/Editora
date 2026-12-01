@@ -114,6 +114,57 @@ calls `close()` instead: it shuts everything down **and makes the manager termin
 lands afterwards (a detection probe, a settings apply, a crash-restart) cannot open a document and fork a
 server nothing owns. After `close()`, `openDocument`, `configure` and `detect` do nothing.
 
+### Multi-root: one process, several workspace folders
+
+A second root of the same server in one window does not always start a second process (debugger/LSP review
+2026-11-29, item 15). `LspManager.sessionForRoot` first asks `joinableSession(serverId, root)`: with multi-root on
+(`-Deditora.lsp.multiRoot=false` turns it off; `MultiRootFolders.KILL_SWITCH`), a server
+`MultiRootFolders.eligible`, both roots local (`ExecTargets.runsHere`) and neither the loose-files root, it is a
+session of this window that is initialised and takes folder changes (`supportsWorkspaceFolderChanges`:
+`workspace.workspaceFolders.supported` with `changeNotifications` true or a registration id, or a dynamic
+registration of `workspace/didChangeWorkspaceFolders`), or one still starting whose server took them last time in this
+process (`LanguageServerSession.knownMultiRoot`, keyed by server and configured command; the folder then rides in
+`initialize`). A server that loads the folder's build (`UntrustedBuilds.gated`: rust-analyzer, Kotlin, Groovy, …)
+joins only an initialised session started trusted, from a trusted root, so no root skips its own trust check;
+`restartForTrust` stops such a session when any of its folders loses trust.
+
+- **Kept one per root** (`MultiRootFolders.ONE_PER_ROOT`), because what they start with comes from the root and no
+  notification changes it: jdtls (`-data` per root, shared across windows, imports gated by the root's trust), lemminx
+  and the pom server (per-root trust, catalogs, Maven workspace), the HTML server (site-root settings), Bash (per-root
+  analysis limits, already one loose-files root), typescript-language-server and astro-ls (TypeScript SDK and tsserver
+  from the root's own trusted `node_modules`). typescript-language-server does not advertise folder changes anyway
+  (probed 2026-11-30); Pyright and yaml-language-server do. Remote, WSL and container roots are never joined.
+- **Keys.** The session stays in `sessionsByRoot` once, under the key of the root it started on, so every loop over
+  sessions still sees it once. A joined root's key goes into `folderAliases` (key → session); lookups by
+  `(serverId, root)` (`hasSession`, `hasLiveSession`, `isRunning`, `startupError`, …) go through `sessionAt`, which
+  drops an alias whose session left `sessionsByRoot`. `isRunning` also answers true for a root that would join a
+  running session, so no "Starting…" is announced for it. `docFolderKeys` remembers the root each document opened
+  under; `sessionRoot(file)` returns that folder on a multi-root session.
+- **The session** keeps its `folders` (the start root first). `addWorkspaceFolder`/`removeWorkspaceFolder` send
+  `workspace/didChangeWorkspaceFolders` through `whenReady`, so an added folder reaches the server before that
+  folder's first `didOpen`. `workspace/workspaceFolders` answers the current list, and the client declares
+  `workspace.workspaceFolders`. `root()` stays the start root (process directory, status source, request-error key).
+- **Eviction is per root.** Closing a root's last document arms that root's idle timer. When it fires and another
+  root of the session still has documents, only that root leaves (`removed`; an alias key is dropped, the start root
+  just leaves `folders` and is added back when one of its files opens). With no document left at all the session is
+  evicted as before. A crash and a failed start report every folder's root, so each root's files
+  reopen.
+- **Per-folder state.** Pyright reads `python.pythonPath` per folder (`workspace/configuration` with the folder's
+  `scopeUri`): a joined Python root's interpreter is resolved off the FX thread and set with `setFolderPythonPath`,
+  then pushed (`didChangeConfiguration`) so Pyright asks again; `pythonPathFor(file)` answers the file's folder.
+  `refreshPythonInterpreters` re-resolves every folder. Watched-file events, `didRenameFiles`, `didDeleteFiles` and
+  `didCreateFiles` reach a session for a file under any of its folders (`LspManager.holds`,
+  `LspFileWatching.eventsUnderFolders`), and a joined root gets its own `RootWatcher`. Not per folder: the library
+  watchers of the interpreter (`PythonLibraryWatchers`, the start root's only) and the status narration (the start
+  root's name).
+- **Perf.** Joining is a scan of the window's sessions; `servesDocumentsUnder` is the same O(documents) scan eviction
+  always made; watched-file routing is O(changes × folders) per session. Nothing scales with roots × documents on
+  the FX thread.
+- **Tests.** `LspMultiRootFxTest` (fake servers through the real wiring), `MultiRootFoldersTest` (pure), and the
+  opt-in `LspMultiRootNodeProbeFxTest` against the real Pyright (two sibling roots, and a nested sub-project with its
+  own venv: one process, each folder's diagnostics, interpreter and definitions) and typescript-language-server (two
+  processes, both working).
+
 ### `LanguageServerSession`: one process over stdio
 
 [`lsp/LanguageServerSession`](../../src/main/java/com/editora/lsp/LanguageServerSession.java) drives
