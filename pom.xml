@@ -126,18 +126,23 @@
              re-splicing the size trees on every layout pass. Source: https://github.com/adriandeleon/Flowless
              (branch editora: v0.7.4 plus our commits); its -sources.jar is vendored beside the jar. -->
         <flowless.version>0.7.4-editora.1</flowless.version>
+        <!-- The .http engine (module com.editora.http: parsing, environments, variables, auth, scripts, checks,
+             cURL import/export, request execution, the `editora http` runner), shared with Arana and vendored in
+             m2-repo like RichTextFX. Source: the editora-http repository (io.github.adriandeleon:editora-http),
+             tag v<version>; its -sources.jar is vendored beside the jar. -->
+        <editora-http.version>0.1.1</editora-http.version>
         <wellbehavedfx.version>0.3.3</wellbehavedfx.version>
     </properties>
 
-    <!-- In-project Maven repository holding the personal RichTextFX fork
-         (io.github.adriandeleon:richtextfx) and JediTerm core (org.jetbrains.jediterm:jediterm-core, which
-         is not on Maven Central). Checked into the repo so CI/CD resolves them with no external registry
+    <!-- In-project Maven repository holding the personal RichTextFX and Flowless forks
+         (io.github.adriandeleon:richtextfx, :flowless), the .http engine (io.github.adriandeleon:editora-http)
+         and JediTerm core (org.jetbrains.jediterm:jediterm-core, which is not on Maven Central). Checked into the repo so CI/CD resolves them with no external registry
          or credentials. To update: copy the new <artifact>-<version>.{jar,pom} under m2-repo/, record their
          SHA-256 beside them, and bump the version property above (BuildHygieneTest checks all three). -->
     <repositories>
         <repository>
             <id>in-project-fork</id>
-            <name>In-project vendored artifacts (RichTextFX fork, JediTerm core)</name>
+            <name>In-project vendored artifacts (RichTextFX and Flowless forks, editora-http, JediTerm core)</name>
             <url>file://${project.basedir}/m2-repo</url>
             <releases>
                 <enabled>true</enabled>
@@ -205,6 +210,11 @@
             <groupId>io.github.adriandeleon</groupId>
             <artifactId>flowless</artifactId>
             <version>${flowless.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.github.adriandeleon</groupId>
+            <artifactId>editora-http</artifactId>
+            <version>${editora-http.version}</version>
         </dependency>
         <dependency>
             <groupId>io.github.mkpaz</groupId>
@@ -876,7 +886,6 @@
                                     <includes>
                                         <include>com.editora.editor.*</include>
                                         <include>com.editora.editorconfig</include>
-                                        <include>com.editora.http</include>
                                         <include>com.editora.index</include>
                                         <include>com.editora.search</include>
                                         <include>com.editora.structured</include>

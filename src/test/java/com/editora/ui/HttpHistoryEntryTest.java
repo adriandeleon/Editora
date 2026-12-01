@@ -9,7 +9,6 @@ import java.util.List;
 
 import com.editora.config.HttpResponseHistory;
 import com.editora.http.HttpExchange;
-import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
 import org.junit.jupiter.api.Test;
 

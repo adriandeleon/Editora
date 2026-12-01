@@ -8,7 +8,6 @@ import java.util.Map;
 
 import com.editora.http.HttpExchange;
 import com.editora.http.HttpFile;
-import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
 import org.junit.jupiter.api.Test;
 

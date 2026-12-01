@@ -41,7 +41,6 @@ import com.editora.config.HttpResponseHistory;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
 import com.editora.http.HttpExchange;
-import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
 import com.editora.http.HttpTests;
 import com.editora.vfs.Vfs;

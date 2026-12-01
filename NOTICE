@@ -399,6 +399,14 @@ Flowless — io.github.adriandeleon:flowless
     License: BSD-2-Clause
     https://github.com/FXMisc/Flowless
 
+editora-http — io.github.adriandeleon:editora-http
+    The .http file engine (parsing, environments, variables, scripts,
+    checks, cURL import/export, request execution, the `editora http`
+    runner and the response-history format), split out of Editora so other
+    apps run the same engine; vendored under m2-repo/. Same author and
+    licence as Editora.
+    License: MIT
+
 AtlantaFX — io.github.mkpaz:atlantafx-base
     JavaFX CSS theme library.
     License: MIT
