@@ -16,6 +16,7 @@ run debug.toggleBreakpoint
 wait 800
 run debug.start
 wait 30000
+waittext ^Suspended\b
 open ${workspace}/samples/debug/go/shelf_test.go 8
 focuseditor
 run debug.toggleBreakpoint

@@ -18,6 +18,7 @@ open ${workspace}/samples/debug/go/main.go 12
 wait 1500
 run debug.start
 wait 30000
+waittext ^Suspended\b
 divider 0 0.48
 divider 2 0.3 0
 divider 2 0.68 1
