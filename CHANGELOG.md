@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The user guide's debugger pictures show a paused debug session again.** Six of them (pinned values, the logpoint
+  console, Loaded Sources, View as JSON, an eval source and Mark Object) showed only the editor, because the capture ran
+  before the debugger had stopped. The screenshot runner now waits for the debugger to report that it is suspended,
+  and fails the picture when it never does; it also shows the home folder as `/home/ada` in trees and consoles.
+
 ## [0.30.1] - 2026-12-01
 
 ### Changed

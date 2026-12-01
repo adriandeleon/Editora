@@ -69,8 +69,10 @@ One command per line; `#` starts a comment. The ops are listed in `ShotScript.OP
 | `type <text>`, `key <KEY> [S][C][M] [count]` | keys into the focused node (`focuseditor`, `focuslast`, `focussel <css>` first) |
 | `click <button text>`, `clicksel <css> [n]`, `menu <name>`, `menuitem <text>`, `popitem <text>` | press things |
 | `settings <CATEGORY> [language]` | after `run view.settings`: a Settings page (`DEBUG`, `LSP`, …) and, on a page with a Language picker, the language to show (`go`, `rust`, `csharp`) |
+| `ctxkey` | the Menu key / Shift+F10 at the focused node: opens its context menu (a synthetic key event cannot) |
 | `wait <ms>` | let that much of the FX thread's pulses go by (for an outside process, such as a language server) |
 | `waitfor <css>` | until a visible node matches, up to 60 s |
+| `waittext <regex>` | until visible text in any window matches, up to 180 s (`waittext ^Suspended\b` after `run debug.start`); a picture of a debug session or a language server waits for it this way, so a run that never gets there fails instead of saving a picture of the wrong thing |
 | `settext <css> [text]`, `retext <regex> => <text>` | blank or rewrite text that would date the picture |
 | `shot <file> [x y w h]` | the main window with its popups and dialogs composited in, optionally cropped (logical pixels) |
 | `winshot <file>`, `winshotp <file>` | the topmost other window (Settings, a dialog), without or with its popups |

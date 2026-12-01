@@ -31,6 +31,7 @@ run debug.toggleBreakpoint
 wait 500
 run debug.start
 wait 20000
+waittext ^Suspended\b
 divider 0 0.55
 settext .status-message
 shot ${out}/docs/debug-logpoint-console${suffix}.png

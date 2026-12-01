@@ -5,6 +5,7 @@ set lspInstallPrompts false
 set stickyScroll false
 set lspSupport true
 set debugSupport true
+set javaSourcesOffered true
 set javaDebugPluginPath "${javaDebugJar}"
 set htmlPreviewBrowser "/usr/bin/true"
 size 1280 760
@@ -18,9 +19,11 @@ open ${workspace}/samples/debug/java/src/main/java/com/example/shelf/Main.java 1
 wait 60000
 run debug.start
 wait 45000
+waittext ^Suspended\b
 shot ${out}/features/debug-1${suffix}.png
 run debug.continue
 wait 4000
+waittext ^Suspended\b
 run debug.stepOver
 wait 3000
 run debug.stepOver

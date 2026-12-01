@@ -60,6 +60,7 @@ class ShotScriptTest {
         assertTrue(message("wait soon").startsWith("line 1: "), "a wait that is no number");
         assertEquals("line 1: unknown variable ${scratch}", message("open ${scratch}/a"));
         assertTrue(message("shot a.png 0 0 10").startsWith("line 1: "), "a crop needs all four numbers");
+        assertTrue(message("waittext Suspended (in").startsWith("line 1: "), "a waittext that is no regex");
     }
 
     private static String message(String... lines) {

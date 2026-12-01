@@ -179,6 +179,7 @@ public final class Shoot {
                     "-Duser.home=" + home,
                     "-Duser.name=ada",
                     "-Deditora.shots.homeAlias=" + HOME_ALIAS,
+                    "-Deditora.shots.realHome=" + System.getProperty("user.home"),
                     "-cp",
                     classpath,
                     "com.editora.ui.Shots",

@@ -7,6 +7,7 @@ set htmlPreviewBrowser "/usr/bin/true"
 size 1280 800
 set lspSupport true
 set debugSupport true
+set javaSourcesOffered true
 set javaDebugPluginPath "${javaDebugJar}"
 start
 project ${workspace}/samples/debug/java
@@ -21,6 +22,7 @@ wait 800
 open ${workspace}/samples/debug/java/src/main/java/com/example/shelf/Main.java 18
 run debug.start
 wait 45000
+waittext ^Suspended\b
 divider 0 0.5
 fieldtext Filter|item
 wait 1500
