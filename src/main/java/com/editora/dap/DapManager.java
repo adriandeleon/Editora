@@ -355,11 +355,14 @@ public final class DapManager {
     @Nullable
     Runnable restartAction;
 
-    /** The next {@link ExternalLaunches#startExternal} is the one start again of an adapter that died booting. */
+    /** The next {@link ExternalLaunches#startExternal} is a start again of an adapter that died booting. */
     boolean bootRetrying;
 
-    /** The current external session is that start again: it is not started a third time. */
-    boolean bootRetried;
+    /**
+     * How many times the current external session is a start again of an adapter that died booting: none for a
+     * session the user started; at {@link ElixirLaunch#BOOT_RETRIES} it is not started again.
+     */
+    int bootRetries;
 
     /**
      * Whether the session that just ended is about to start again because its adapter died booting: what follows

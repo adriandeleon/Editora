@@ -28,6 +28,14 @@ public final class ElixirLaunch {
     public static final Duration LAUNCH_WAIT = Duration.ofMinutes(10);
 
     /**
+     * How many times an adapter that died of the boot race ({@link #diedBooting}) is started again before its death is
+     * reported. The starts are not independent: the race is likelier while the machine is busy (the language server
+     * compiling the same project as the adapter boots), and on CI a start and its one start again both died. Each
+     * costs a few seconds, and nothing of the program has run.
+     */
+    public static final int BOOT_RETRIES = 3;
+
+    /**
      * Whether the debug adapter whose standard error ends with {@code stderr} (as {@link AdapterStderr} keeps it, its
      * Erlang binaries as text) died of ElixirLS's boot race. Its {@code ElixirLS.DebugAdapter.main} first sends the VM's
      * output to its {@code Output} server, which starts only later: it walks {@code :erlang.processes()} setting each

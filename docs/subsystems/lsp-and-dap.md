@@ -1553,8 +1553,9 @@ the group leader of each process `:erlang.processes()` listed. One that has exit
 build lock's acceptor and compiler workers finishing) makes `:erlang.group_leader/2` raise; the error's report goes to
 the `Output` server that is not running, and the VM stops ("Runtime terminating during boot"). Unfixed upstream as of
 0.31.1. CI (OTP 27.3) lost about one start in ten to it; a crash dump (`ERL_CRASH_DUMP`) holds the reason in full.
-`SessionEvents.bootRaceRetried` starts such an adapter again once (`ElixirLaunch.diedBooting`, `DapManager.bootRetried`,
-`debug.console.bootRetry`), and `AdapterStderr` shows an Erlang term's binaries (byte lists, cut off or not) as text.
+`SessionEvents.bootRaceRetried` starts such an adapter again, up to `ElixirLaunch.BOOT_RETRIES` (3) times: a start and
+its one start again both died on CI, the race being likelier while the machine is busy (`ElixirLaunch.diedBooting`,
+`DapManager.bootRetries`, `debug.console.bootRetry`), and `AdapterStderr` shows an Erlang term's binaries (byte lists, cut off or not) as text.
 
 **PowerShell.** The `powershell` profile is PowerShell Editor Services (Microsoft, MIT; probed with 4.7.0 on pwsh
 7.5.13): its `Start-EditorServices.ps1` ([`InstalledAdapter.POWERSHELL`](../../src/main/java/com/editora/dap/InstalledAdapter.java):

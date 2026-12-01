@@ -115,15 +115,16 @@ final class SessionEvents {
 
     /**
      * Ends starting session {@code epoch} and starts it again when its ElixirLS adapter died of its boot race ({@link
-     * ElixirLaunch#diedBooting}) and this was not already the start again; false, nothing done, otherwise (FX thread).
-     * The adapter died before it answered {@code initialize}: nothing of the program has run.
+     * ElixirLaunch#diedBooting}) and it has not been started again {@link ElixirLaunch#BOOT_RETRIES} times already;
+     * false, nothing done, otherwise (FX thread). The adapter died before it answered {@code initialize}: nothing of
+     * the program has run.
      */
     private boolean bootRaceRetried(long epoch) {
         AdapterStderr stderr = dap.adapterStderr(epoch);
         Runnable again = dap.restartAction;
         if (!DebugLanguages.ELIXIR.id().equals(dap.sessionLanguage)
                 || dap.state != DapManager.State.STARTING
-                || dap.bootRetried
+                || dap.bootRetries >= ElixirLaunch.BOOT_RETRIES
                 || again == null
                 || stderr == null
                 || !ElixirLaunch.diedBooting(stderr.text())) {

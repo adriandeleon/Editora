@@ -29,9 +29,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * ElixirLS's debug adapter dying of its boot race ({@link ElixirLaunch#diedBooting}) is started again, once: on CI
- * (ElixirLS 0.31.1, OTP 27.3) about one Debug in ten failed with "The Elixir debugger exited before the program
- * started" and a "Runtime terminating during boot" line, nothing of the program run. A stand-in {@code
+ * ElixirLS's debug adapter dying of its boot race ({@link ElixirLaunch#diedBooting}) is started again, up to {@link
+ * ElixirLaunch#BOOT_RETRIES} times: on CI (ElixirLS 0.31.1, OTP 27.3) about one Debug in ten failed with "The Elixir
+ * debugger exited before the program started" and a "Runtime terminating during boot" line, nothing of the program
+ * run, and a start again once died the same way. A stand-in {@code
  * debug_adapter.sh} writes what ElixirLS wrote, as the VM writes it, and counts its starts.
  */
 @Tag("fx")
@@ -130,15 +131,19 @@ class ElixirBootRaceFxTest {
     }
 
     @Test
-    void anAdapterThatDiesOfElixirLsBootRaceIsStartedAgainOnce() throws Exception {
+    void anAdapterThatDiesOfElixirLsBootRaceIsStartedAgainUpToItsLimit() throws Exception {
         adapter("Runtime terminating during boot ({badarg,[{io,put_chars,[standard_error,[<<" + bytes(REASON));
 
         debug();
 
         await("the failure", () -> !errors.isEmpty());
         await("the session to end", () -> !states.isEmpty() && states.getLast() == DapManager.State.INACTIVE);
-        assertEquals(2, starts(), "started again after the race, and not a third time");
-        assertEquals(1, errors.size(), "the second death is reported, once: " + errors);
+        assertEquals(
+                1 + ElixirLaunch.BOOT_RETRIES,
+                starts(),
+                "started again after each race, up to its limit: a start again can die of it too");
+        assertTrue(ElixirLaunch.BOOT_RETRIES > 1, "one start again was not enough on CI");
+        assertEquals(1, errors.size(), "the last death is reported, once: " + errors);
         String error = errors.getFirst();
         assertTrue(error.startsWith(tr("debug.error.adapterDied", "Elixir")), error);
         assertTrue(error.contains(":erlang.group_leader(#PID<0.224.0>, #PID<0.223.0>)"), "said as text: " + error);
