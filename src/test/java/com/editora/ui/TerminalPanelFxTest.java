@@ -1183,6 +1183,52 @@ class TerminalPanelFxTest {
                 "the asked-for shell's focus");
     }
 
+    /**
+     * A shell asked for the keyboard while it started takes it when it comes up only if the keyboard is still on
+     * its way to it: moved to the editor in the meantime, it stays there. It went back to the terminal, so the
+     * Terminal toggle then hid the window instead of focusing it (TerminalFocusFxTest, on a loaded CI runner).
+     */
+    @Test
+    void aStartingShellDoesNotTakeBackTheKeyboardMovedElsewhere() throws Exception {
+        CountDownLatch gate = new CountDownLatch(1);
+        FakeConnector local = new FakeConnector();
+        TextField editor = fx(TextField::new);
+        fx(() -> {
+            panel = new TerminalPanel(
+                    (dir, shell) -> TerminalConnector.Factory.background((columns, rows) -> {
+                        try {
+                            gate.await();
+                        } catch (InterruptedException e) {
+                            throw new IOException(e);
+                        }
+                        return local;
+                    }),
+                    (title, programs) -> true,
+                    () -> null);
+            stage = new Stage();
+            stage.setScene(new Scene(new VBox(editor, panel), 800, 400));
+            stage.show();
+            panel.newTerminal(); // asked for: the starting view holds the keyboard
+            return null;
+        });
+        try {
+            await(() -> call(() -> panel.hasFocusWithin()), "the starting shell's view has the keyboard");
+            FxPulses.await(2); // the deferred half of focusActive, which marks the start as asked for, has run
+            fx(() -> {
+                editor.requestFocus();
+                return null;
+            });
+            assertTrue(fx(editor::isFocused));
+
+            gate.countDown();
+            await(() -> call(() -> panel.activeView() != null), "the shell started");
+            FxPulses.await(2);
+            assertTrue(fx(editor::isFocused), "the editor keeps the keyboard it was given while the shell started");
+        } finally {
+            gate.countDown();
+        }
+    }
+
     @Test
     void runningTheSameProgramAgainReusesItsEndedTab() throws Exception {
         show(fakeShells(), (title, programs) -> true, null);
