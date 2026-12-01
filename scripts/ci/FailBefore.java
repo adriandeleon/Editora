@@ -16,11 +16,13 @@ import org.w3c.dom.Element;
 /**
  * The decisions behind the "fails before" check ({@code scripts/ci/fail-before.sh}): a bug fix ships a test that
  * fails on the code before the fix (AGENTS.md, change checklist). The shell script puts the pull request's tests
- * on top of the base commit's {@code src/main}, runs them, and asks this class what the result means.
+ * on top of the base commit's code ({@link #CODE_ROOTS}), runs them, and asks this class what the result means.
  *
  * <pre>
  *   java scripts/ci/FailBefore.java applies "&lt;pr title&gt;" &lt;head branch&gt; "&lt;label,label&gt;"   yes | no: reason
  *   java scripts/ci/FailBefore.java tests &lt;name-status.txt&gt;     the test classes the change adds or edits
+ *   java scripts/ci/FailBefore.java roots                         the folders that go back to the base commit
+ *   java scripts/ci/FailBefore.java added &lt;name-status.txt&gt;     the files the change added in those folders
  *   java scripts/ci/FailBefore.java verdict &lt;surefire-reports&gt; &lt;compiled: true|partial|false&gt;
  * </pre>
  *
@@ -36,6 +38,15 @@ public final class FailBefore {
 
     private static final Pattern FIX_TITLE = Pattern.compile("^fix(\\([^)]*\\))?!?:.*", Pattern.DOTALL);
     private static final String TEST_ROOT = "src/test/java/";
+
+    /**
+     * What "the code before the fix" is: every folder a fix can change and a test can read, taken from the base
+     * commit. Not only {@code src/main}: a fix to a screenshot script, a workflow or the user guide is tested by a
+     * test that reads that file (ShotScriptTest, ReleaseSupplyChainTest, the guide guards), and with only
+     * {@code src/main} rolled back that test ran against the fixed file and passed (#1963). The tests, their
+     * resources and the build files stay as the change has them.
+     */
+    static final List<String> CODE_ROOTS = List.of("src/main/", "scripts/", ".github/", "user-docs/");
 
     /** What running the pull request's tests on the old code showed. */
     enum Verdict {
@@ -80,6 +91,22 @@ public final class FailBefore {
             }
         }
         return List.copyOf(classes);
+    }
+
+    /**
+     * The files a change adds under {@link #CODE_ROOTS}, from {@code git diff --name-status --no-renames} output.
+     * Checking the roots out of the base commit puts back what the change edited or deleted but leaves what it
+     * added, so the shell script removes these.
+     */
+    static List<String> addedCode(List<String> nameStatus) {
+        var added = new TreeSet<String>();
+        for (String line : nameStatus) {
+            String[] parts = line.strip().split("\\s+", 2);
+            if (parts.length == 2 && parts[0].equals("A") && CODE_ROOTS.stream().anyMatch(parts[1]::startsWith)) {
+                added.add(parts[1]);
+            }
+        }
+        return List.copyOf(added);
     }
 
     /** {@code partial}: some of the change's test classes did not compile on the old code and were left out. */
@@ -161,6 +188,22 @@ public final class FailBefore {
                     throw new UncheckedIOException(e);
                 }
             }
+            case "roots" -> {
+                if (args.length != 1) {
+                    usage();
+                }
+                CODE_ROOTS.forEach(System.out::println);
+            }
+            case "added" -> {
+                if (args.length != 2) {
+                    usage();
+                }
+                try {
+                    addedCode(Files.readAllLines(Path.of(args[1]))).forEach(System.out::println);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
             case "verdict" -> {
                 if (args.length != 3) {
                     usage();
@@ -177,7 +220,8 @@ public final class FailBefore {
     }
 
     private static void usage() {
-        System.err.println("usage: FailBefore applies <title> <branch> <labels> | tests <name-status.txt>"
+        System.err.println("usage: FailBefore applies <title> <branch> <labels> | tests <name-status.txt> | roots"
+                + " | added <name-status.txt>"
                 + " | verdict <surefire-reports> <compiled>");
         System.exit(2);
     }

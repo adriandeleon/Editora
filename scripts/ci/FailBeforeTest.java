@@ -2,7 +2,9 @@ package ci;
 
 import static lib.Assert.assertContains;
 import static lib.Assert.assertEquals;
+import static lib.Assert.assertFalse;
 import static lib.Assert.assertNull;
+import static lib.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -63,6 +65,34 @@ class FailBeforeTest implements AutoCloseable {
                 "M\tsrc/main/java/com/editora/vim/Vim.java",
                 "M\tscripts/ci/ShardTestsTest.java");
         assertEquals(List.of("com.editora.io.SaveFxTest", "com.editora.vim.VimDotTest"), FailBefore.testClasses(lines));
+    }
+
+    /**
+     * #1963 fixed the screenshot scripts and its ShotScriptTest failed on the old scripts, but the check rolled back
+     * only src/main, so the test ran on the fixed scripts and "passed before".
+     */
+    @Test
+    void scriptsWorkflowsAndTheGuideGoBackToTheBaseCommitToo() {
+        for (String root : List.of("src/main/", "scripts/", ".github/", "user-docs/")) {
+            assertTrue(FailBefore.CODE_ROOTS.contains(root), root + " is rolled back");
+        }
+        assertFalse(FailBefore.CODE_ROOTS.stream().anyMatch("src/test/java/a/BTest.java"::startsWith), "tests stay");
+        assertFalse(FailBefore.CODE_ROOTS.stream().anyMatch("pom.xml"::startsWith), "the build stays");
+    }
+
+    @Test
+    void filesTheChangeAddsInTheCodeRootsAreRemoved() {
+        var lines = List.of(
+                "A\tscripts/screenshots/docs4/new.txt",
+                "A\tsrc/main/java/com/editora/New.java",
+                "A\t.github/workflows/new.yml",
+                "M\tscripts/screenshots/Shoot.java",
+                "D\tscripts/old.sh",
+                "A\tsrc/test/java/com/editora/NewTest.java",
+                "A\tdocs/notes.md");
+        assertEquals(
+                List.of(".github/workflows/new.yml", "scripts/screenshots/docs4/new.txt", "src/main/java/com/editora/New.java"),
+                FailBefore.addedCode(lines));
     }
 
     @Test
