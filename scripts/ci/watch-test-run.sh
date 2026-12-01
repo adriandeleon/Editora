@@ -143,7 +143,14 @@ if $windows; then
     [ -n "$root" ] || echo "::warning::watch-test-run: WMI did not start the run; starting it from this step instead"
 fi
 if [ -z "$root" ]; then
-    bash "$runner" &
+    # A command started with & in a non-interactive shell has SIGINT and SIGQUIT ignored, and every program it starts
+    # inherits that: a test's Python then ignores the interrupt Stop sends it, and its finally and atexit never run
+    # (ProcessRegistryInterruptProcessTest failed 3/3 on the macOS pure lane). The run gets both back at their defaults.
+    if command -v perl > /dev/null 2>&1; then
+        perl -e '$SIG{INT} = $SIG{QUIT} = "DEFAULT"; exec @ARGV or die "exec: $!\n"' bash "$runner" &
+    else
+        bash "$runner" &
+    fi
     pid=$!
     root=$pid
     if $windows && [ -r "/proc/$pid/winpid" ]; then

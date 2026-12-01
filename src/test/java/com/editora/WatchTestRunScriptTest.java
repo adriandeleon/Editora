@@ -34,6 +34,17 @@ class WatchTestRunScriptTest {
         assertFalse(r.out.contains("::error::"), r.out);
     }
 
+    /**
+     * A command started with {@code &} in a non-interactive shell inherits SIGINT ignored; a test's Python then ignored
+     * Stop's interrupt and ProcessRegistryInterruptProcessTest failed 3/3 on the macOS pure lane. A shell that
+     * interrupts itself must end, not go on.
+     */
+    @Test
+    void theRunGetsInterruptsAtTheirDefault() throws Exception {
+        Result r = watch(60, "sh -c 'kill -INT $$; echo the-interrupt-was-ignored'");
+        assertFalse(r.out.contains("the-interrupt-was-ignored"), r.out);
+    }
+
     @Test
     void aRunThatOutlastsItsTimeIsStoppedAndNamesTheClassItWasIn() throws Exception {
         Path pidFile = dir.resolve("pid");
