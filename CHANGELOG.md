@@ -41,6 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from a submenu's row onto an ordinary command left the submenu open.
 - **The Markdown and Typst format bar is as wide as its buttons,** not the whole editor; in a narrow pane it still
   wraps.
+- **jdtls on the PATH is started on a Java new enough for it.** jdtls 1.63 needs Java 25 while its launcher accepts
+  21. Editora was meant to hand it a newer JDK, or to say none is installed, but the default command, a bare
+  `jdtls`, was looked for in Editora's working folder rather than on the PATH, and the Java it would pick was looked
+  for on Editora's own PATH rather than the one jdtls starts with. On a PATH that leads with a JDK 21, Java support
+  never came up: jdtls exited at every start, each one waiting out a minute before the next try.
 
 ## [0.30.0] - 2026-12-01
 

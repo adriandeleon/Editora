@@ -128,6 +128,43 @@ class JavaRuntimesTest {
     }
 
     /**
+     * jdtls is started on {@link com.editora.process.ProcessRunner#augmentedPath()}, the login shell's PATH first, so
+     * its launcher and the Java it would pick are looked up there, not on Editora's own PATH. Started from a shell
+     * whose JDK 25 led while the login shell led with a JDK 21, Editora judged the launcher's Java new enough, passed
+     * no {@code --java-executable}, and jdtls ran on 21: it exited at once, and each start waited out a minute's
+     * initialize timeout.
+     */
+    @Test
+    void theLauncherAndItsJavaAreFoundOnThePathJdtlsIsStartedWith(@TempDir Path dir) throws Exception {
+        Path plugins = Files.createDirectories(dir.resolve("jdtls/plugins"));
+        Path bin = Files.createDirectories(dir.resolve("jdtls/bin"));
+        Path launcher = Files.writeString(bin.resolve("jdtls"), "#!/bin/sh\n");
+        launcher.toFile().setExecutable(true);
+        var manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().putValue("Bundle-RequiredExecutionEnvironment", "JavaSE-27");
+        try (var out = new JarOutputStream(
+                Files.newOutputStream(plugins.resolve("org.eclipse.jdt.core_3.48.0.jar")), manifest)) {
+            out.putNextEntry(new JarEntry("a.txt"));
+            out.closeEntry();
+        }
+        Path jdkBin = Files.createDirectories(dir.resolve("jdk27/bin"));
+        Path java = Files.writeString(jdkBin.resolve(File.separatorChar == '\\' ? "java.exe" : "java"), "");
+        java.toFile().setExecutable(true);
+        Files.writeString(dir.resolve("jdk27/release"), "JAVA_VERSION=\"27\"\n");
+        com.editora.process.ProcessRunner.useAugmentedPathForTest(bin + File.pathSeparator + jdkBin);
+        try {
+            assertEquals(27, JavaRuntimes.serverMinMajor("jdtls"), "the jdtls on the launch PATH");
+            String javaHome = System.getenv("JAVA_HOME");
+            if (javaHome == null || !Files.isDirectory(Path.of(javaHome))) {
+                assertEquals(27, JavaRuntimes.launcherJavaMajor(), "the java on the launch PATH");
+            }
+        } finally {
+            com.editora.process.ProcessRunner.useAugmentedPathForTest(null);
+        }
+    }
+
+    /**
      * jdtls 1.63's bundles need Java 25 though its launcher checks for 21: the floor is read from the install, so a
      * launcher on 21 is given the 25 Editora found.
      */

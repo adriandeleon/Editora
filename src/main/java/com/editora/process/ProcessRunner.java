@@ -633,6 +633,18 @@ public final class ProcessRunner {
         }
     }
 
+    /**
+     * TEST SEAM — makes {@link #augmentedPath()} answer {@code path} without asking the login shell; null forgets it,
+     * so the next call builds it again.
+     */
+    public static void useAugmentedPathForTest(@Nullable String path) {
+        if (path == null) {
+            forgetAugmentedPathForTest();
+        } else {
+            cachedPath = path;
+        }
+    }
+
     /** TEST SEAM — forgets the built PATH, so the next {@link #augmentedPath()} builds it again. */
     static void forgetAugmentedPathForTest() {
         cachedPath = null;
