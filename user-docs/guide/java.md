@@ -2,7 +2,7 @@
 title: "Java"
 description: "The Java language server and its refactorings, Java projects, and debugging Java: hot code replace, threads, and debugging through Maven or Gradle."
 category: Languages
-order: 10
+order: 12
 ---
 
 Java gets code intelligence from Eclipse JDT LS (`jdtls`), runs a compact source file, a single-file program or any main class from the gutter, and debugs with the Java debug adapter. What every language shares is on the [language servers](/docs/lsp), [running](/docs/run-debug) and [debugging](/docs/debugging) pages; this page is what is particular to Java.
@@ -151,7 +151,7 @@ public String greet(Helper helper, int n, boolean loud = false)
 
 A line that cannot be read as a method signature is rejected and nothing
 changes. When Change Signature or Move changes other files, they are listed
-first, ticked, the way a [rename](/docs/lsp#rename-preview) is, and a file you untick is
+first, ticked, the way a [rename](/docs/lsp-editing#rename-preview) is, and a file you untick is
 left alone.
 
 ### Java-only assists
@@ -244,7 +244,7 @@ be debugged with breakpoints, stepping, and local variables. Editora maps
 breakpoints and stack frames to the original file and removes its temporary
 compiled files after the session. Java debugging needs the Java language server
 and debug adapter described below. In a folder you have not
-[trusted](/docs/workspace#trusted-folders), the Java language server runs
+[trusted](/docs/trusted-folders), the Java language server runs
 without the project's Maven or Gradle build, so trust the folder before
 debugging a project's code.
 
@@ -334,7 +334,7 @@ to a JVM listening for a debugger. The first time in a project, it asks for the
 project attached to, at most eight and the most recent first, then **Another
 address…**, which asks for one, offering the most recent, and last
 **A program on this machine…**, which opens
-[Attach to Process](/docs/debugging#attach-to-process). The list is kept
+[Attach to Process](/docs/debugging-sessions#attach-to-process). The list is kept
 with the project, so it is there after a restart. When nothing listens at the
 address, the Debug console shows the `-agentlib:jdwp` option that starts a JVM
 listening on it.
@@ -356,7 +356,7 @@ and a few more) and synthetic methods, and a frame's variables include its
 class's static fields. You can turn either off on the Java card of
 **Settings → Debugging**: **Step Into skips JDK classes and synthetic methods**
 and **Show static fields in Variables**. To have Step Into go over your own or
-a library's classes too, add them to [Don't step into](/docs/debugging#dont-step-into).
+a library's classes too, add them to [Don't step into](/docs/debugging-values#dont-step-into).
 
 When you step into JDK or library code anyway, or click such a frame in the
 call stack, its source opens in a read-only tab. A stop at a breakpoint, a
@@ -391,7 +391,7 @@ Debugging** (off by default). Continue then resumes every thread. The setting
 takes effect at the next debug session.
 
 To pause or resume one thread and leave the others as they are, use the
-[Threads view](/docs/debugging#threads-view).
+[Threads view](/docs/debugging-threads#threads-view).
 
 ### Editing during a session
 

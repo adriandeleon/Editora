@@ -2,7 +2,7 @@
 title: Remote files (SFTP)
 description: Edit files on an SSH host, and run Git, builds, language servers and debuggers there, in a container or in WSL.
 category: Workspace
-order: 4
+order: 9
 beta: true
 ---
 
@@ -105,7 +105,7 @@ open but cannot be saved until you reconnect.
 
 A remote folder is a project like a local one: it is listed with your other
 projects in the project switcher (`project.switch`), and it has its own window,
-its own saved tabs and layout, and its own [trust](/docs/workspace#trusted-folders).
+its own saved tabs and layout, and its own [trust](/docs/trusted-folders).
 A folder on a server and a local folder with the same path are trusted
 separately.
 
@@ -345,9 +345,9 @@ itself (the prompt, history, `SSH_*`, the display) are left out.
 
 These work only on files on this machine, whatever a host allows:
 
-- [Local History](/docs/workspace#local-file-history)
+- [Local History](/docs/local-history)
 - the [HTTP client](/docs/http-client) and the
-  [HTML live preview](/docs/html#live-preview): a remote HTML file has no globe,
+  [HTML live preview](/docs/html-live-preview): a remote HTML file has no globe,
   and the HTML Preview commands say it is on a remote host
 - [external tools](/docs/external-tools)
 - *Reveal in File Manager* and *Save as Administrator*
@@ -468,7 +468,7 @@ project's tools run on this machine, as for any local folder.
 | [GitHub](/docs/github) | The container's own `gh`, signed in there. |
 | [Run, builds and tests](/docs/run-debug#running-in-a-container-or-wsl) | Run on a file, a main class, run configurations, with output, input and Stop as locally; and Maven, Gradle, npm, Cargo and Go builds and test runs, with output and Stop (the Output console takes no input). Java is the container's own. |
 | [Language servers](/docs/lsp#language-servers-in-a-container-or-wsl) | Each server runs in the container, the one its `PATH` finds. Java's jdtls keeps its index in the container. In a folder you have not trusted, servers that load the project's build wait, as locally ([details](/docs/lsp#servers-that-load-a-projects-build)). |
-| [Debugging](/docs/debugging#debugging-in-a-container-or-wsl) | Python (debugpy), JavaScript (vscode-js-debug) and Java (java-debug in the container's jdtls), as on an SSH host. |
+| [Debugging](/docs/debugging-adapters#debugging-in-a-container-or-wsl) | Python (debugpy), JavaScript (vscode-js-debug) and Java (java-debug in the container's jdtls), as on an SSH host. |
 
 The tools are the ones the container's `PATH` finds; the per-host tool commands
 under **Settings → Remote → This Host** belong to saved SSH sites. Settings that

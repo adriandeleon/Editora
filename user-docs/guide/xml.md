@@ -2,7 +2,7 @@
 title: "XML & pom.xml"
 description: "The lemminx XML server, its settings, working without it, and the Maven-aware pom.xml server."
 category: Languages
-order: 22
+order: 24
 ---
 
 XML files get code intelligence from lemminx, and a Maven `pom.xml` from lemminx with its Maven extension.
@@ -142,7 +142,7 @@ change reaches the running server without a restart.
 - **Download schemas** decides whether lemminx may fetch the XSDs, DTDs and
   RELAX NG grammars a file names (`xsi:schemaLocation`, DOCTYPE, `xml-model`)
   from the internet, plain http included. With *Only in trusted folders*, a
-  file in a [trusted folder](/docs/workspace#trusted-folders) gets its
+  file in a [trusted folder](/docs/trusted-folders) gets its
   schemas, and trusting a folder turns downloads on for it. Files outside the
   open project are never in a trusted folder. When a schema was not downloaded
   because the file's folder is not trusted, the file says so with a
@@ -278,7 +278,7 @@ are left out of an artifact completion unless you typed `$`.
 **Folder trust.** To build a pom's Maven model, lemminx-maven fetches the
 parents, BOMs, plugins and extensions the pom names, from the repositories the
 pom names, and loads plugin code into its JVM. So it only serves a pom in a
-[trusted folder](/docs/workspace#trusted-folders): the folder it would run on
+[trusted folder](/docs/trusted-folders): the folder it would run on
 (the reactor's top) must be trusted. Any other `pom.xml` is edited with the
 plain XML server, which validates and completes it against the bundled POM
 schema, and its tab says *Maven-aware editing is off until you trust this

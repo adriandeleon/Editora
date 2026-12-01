@@ -43,7 +43,7 @@ C# files, then debugs it:
 - **In a project**, the nearest `.csproj` in the file's folder or above it (of
   several, the one named after the folder) is built. MSBuild runs the
   project's own build steps, so the first build asks you to
-  [trust the folder](/docs/workspace#trusted-folders).
+  [trust the folder](/docs/trusted-folders).
 - **A lone `.cs` file** is built and debugged as a .NET 10 file-based app.
   The SDK's build of it reads the `Directory.Build.props` and
   `Directory.Build.targets` of the folders above it, which are code too, so it
@@ -52,10 +52,10 @@ C# files, then debugs it:
 Declining the trust question builds and runs nothing. The program runs on `dotnet` in the project's folder, with the arguments set by
 **File: Run with Arguments…**; its output reaches the Debug console. An
 exception your code does not handle stops it, as in Visual Studio: the **C#:
-user-unhandled exceptions** [exception breakpoint](/docs/debugging#exception-breakpoints) is on
+user-unhandled exceptions** [exception breakpoint](/docs/debugging-breakpoints#exception-breakpoints) is on
 by default, and **C#: all exceptions** stops on every throw.
 
-netcoredbg doesn't log [logpoints](/docs/debugging#logpoints) itself, so Editora logs them:
+netcoredbg doesn't log [logpoints](/docs/debugging-breakpoints#logpoints) itself, so Editora logs them:
 the program pauses briefly at each hit while the message is written in the
 Debug console.
 
@@ -72,7 +72,7 @@ session's tab or the window, or an attach that fails; **Restart** runs the same
 test again.
 
 Attaching to a running .NET program isn't offered; a
-[launch.json](/docs/debugging#launchjson-configurations) `coreclr` configuration can attach
+[launch.json](/docs/debugging-sessions#launchjson-configurations) `coreclr` configuration can attach
 by process id.
 
 ## Installing netcoredbg

@@ -107,7 +107,7 @@ your system's terminal application, and the Terminal tool window is left alone.
 
 On a file or folder of a [remote project](/docs/remote), Open Terminal Here
 opens a terminal on that host, in that folder, whatever the system-terminal
-setting says. In [Simple UI mode](/docs/workspace#focus-modes) the trimmed
+setting says. In [Simple UI mode](/docs/workspace-layout#focus-modes) the trimmed
 right-click menus leave it out; the command still works.
 
 For a [deployment](/docs/deployments), **Run → Deployment → Open Terminal in

@@ -89,7 +89,7 @@ for it too. When the HTML command is your own, the tip says to clear its
 command in Settings, then click Update. Editora's own copy shows in the row by
 its program, as *vscode-html-language-server --stdio (Editora’s copy)*, rather
 than by its long path in the config folder. See
-[Installing it](/docs/html#installing-it).
+[Installing it](/docs/html-language-server#installing-it).
 
 The **Node.js** row counts the open npm-installed servers (HTML, CSS, JSON,
 YAML, Bash, Pyright…) as needing Node.js, not only JavaScript and TypeScript.

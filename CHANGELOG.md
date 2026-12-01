@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file on GitLab. Off by default: Settings → Version Control → GitLab (marked Alpha), or **GitLab: Toggle Support**.
   Editora never handles a token. GitHub and GitLab now share one implementation (`Forge`, `ForgeCli`).
 
+### Changed
+
+- **The user guide's five longest pages are split.** Debugging (2,400 lines) is now six pages under **Run & debug**:
+  starting a session, the Debug window and every command, then sessions and attaching, breakpoints, stepping and
+  values, threads and memory, and adapters and remote debugging. The Project Map has pages for reading code in cards
+  and for notes, changes and trails; Language servers has pages for navigating and for changing code; Projects,
+  windows & files gives layout and focus modes, Local file history and Trusted folders pages of their own; and HTML
+  gives its language server and its live preview a page each. Links from the other pages and Settings' help links
+  follow the sections to their new pages.
+
 ### Fixed
 
 - **The user guide's debugger pictures show a paused debug session again.** Six of them (pinned values, the logpoint

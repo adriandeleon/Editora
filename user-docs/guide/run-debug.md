@@ -436,7 +436,7 @@ window, so a pnpm workspace member runs pnpm too. The npm command set in
 Settings → Build Tools applies only when it names that same manager, or is a
 wrapper script. A package script also runs its `pre` and `post` scripts, so
 Run and Debug on an npm configuration first ask you to
-[trust the folder](/docs/workspace#trusted-folders), as the Package Scripts
+[trust the folder](/docs/trusted-folders), as the Package Scripts
 window does; declining runs nothing.
 
 A shell configuration also has **Interpreter** and **Interpreter options**.

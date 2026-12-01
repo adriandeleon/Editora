@@ -2,7 +2,7 @@
 title: "CSS & JSON"
 description: "The CSS and JSON language servers from vscode-langservers-extracted, installed with the HTML server."
 category: Languages
-order: 9
+order: 11
 ---
 
 CSS and JSON files get code intelligence from the CSS and JSON language
@@ -24,14 +24,14 @@ One install gives the CSS, JSON and HTML servers. **Install** on the banner,
 **Install…** or **Install: Language Server…** puts vscode-langservers-extracted
 **4.10.0** into Editora's own folder; where it goes, which npm and Node.js it
 uses, and how an older copy is updated are under
-[Installing it](/docs/html#installing-it) on the HTML page. The CSS and JSON
+[Installing it](/docs/html-language-server#installing-it) on the HTML page. The CSS and JSON
 servers run on the same Node.js as the HTML server: the one chosen on the
 **Node.js** card under **Settings → Build Tools**, else `node` on your `PATH`,
 never a project's `.nvmrc`.
 
 The CSS server draws a small swatch before each colour. Click the swatch, or
 run **LSP: Pick Color…** with the caret on the colour, to pick another one; see
-[Colour picker](/docs/html#colour-picker) on the HTML page.
+[Colour picker](/docs/html-language-server#colour-picker) on the HTML page.
 
 **JSON with comments.** These files allow comments and trailing commas:
 `tsconfig.json` and `jsconfig.json` (and their `tsconfig.*.json` variants),

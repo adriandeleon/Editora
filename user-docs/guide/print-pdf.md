@@ -61,7 +61,7 @@ the export too.
 - **Mermaid, Graphviz, PlantUML and Typst** PDFs are produced by those tools,
   which choose the page size themselves.
 - **The Project Map** prints and exports the whole map. See
-  [Printing and exporting the map](/docs/project-map#printing-and-exporting-the-map).
+  [Printing and exporting the map](/docs/project-map-review#printing-and-exporting-the-map).
 
 A tab with no text, such as the PDF viewer or the hex viewer, has nothing to
 print, and an empty document reports "Nothing to print".

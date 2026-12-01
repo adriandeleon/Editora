@@ -2,7 +2,7 @@
 title: "Kotlin"
 description: "JetBrains' Kotlin language server, running Kotlin files and scripts, Kotlin tests, and debugging Kotlin."
 category: Languages
-order: 12
+order: 14
 ---
 
 Kotlin gets code intelligence from JetBrains' Kotlin LSP, runs `.kt` files and `.kts` scripts from the gutter, and debugs on the Java debugger.

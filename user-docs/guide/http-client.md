@@ -2,7 +2,7 @@
 title: HTTP client
 description: Send HTTP requests from .http and .rest files, with environments, variables, and request chaining.
 category: Run & debug
-order: 4
+order: 9
 ---
 
 Open a `.http` or `.rest` file and click the green ▶ next to a request to send
@@ -217,7 +217,7 @@ when the file already exists:
 - `>>! file` replaces an existing file, but only with a complete, successful
   response. An error status, or a body that was cut short, leaves the file as it
   is. Before replacing, Editora records the previous content in
-  [Local History](/docs/workspace#local-file-history) (*Before HTTP response*), and it leaves the file alone when the file
+  [Local History](/docs/local-history) (*Before HTTP response*), and it leaves the file alone when the file
   is open in the editor with unsaved changes.
 
 The response's **Notes** tab reports what happened to every target: which files
@@ -371,7 +371,7 @@ stepping of any JavaScript session. When you continue, the request goes on.
   or in a `./check.js` script file. Elsewhere in a `.http` file there is
   nothing to stop at, so no breakpoint is set there.
 - It needs JavaScript debugging, as for a `.js` file:
-  [install vscode-js-debug](/docs/debugging#installing-adapters), and keep
+  [install vscode-js-debug](/docs/debugging-adapters#installing-adapters), and keep
   **Enable debugging (DAP)** on in **Settings → Debugging** (it is on by default).
 - A paused script is not stopped by the script timeout. If the debugger hasn't
   attached after 30 seconds, the script is stopped.

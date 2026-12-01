@@ -2,7 +2,7 @@
 title: "Shell & Bash"
 description: "The Bash language server, ShellCheck and shfmt, running shell scripts, and debugging Bash."
 category: Languages
-order: 20
+order: 22
 ---
 
 Shell scripts get code intelligence from `bash-language-server` with ShellCheck and shfmt, run from the gutter, and Bash scripts debug with bashdb. What every language shares is on the [language servers](/docs/lsp), [running](/docs/run-debug) and [debugging](/docs/debugging) pages.
@@ -244,9 +244,9 @@ shebang. A script of another shell, such as a `.zsh` or `.fish` file or a
 script and debug that.
 
 Variables lists only what bashdb gives, such as `$PWD` and `$?`. Read a
-variable in a [watch](/docs/debugging#watches), the Debug console or by hovering it: `total`,
+variable in a [watch](/docs/debugging-values#watches), the Debug console or by hovering it: `total`,
 `$total` and `${total}` all give its value. Bash has no exceptions, so there
-are no exception breakpoints. A [launch.json](/docs/debugging#launchjson-configurations)
+are no exception breakpoints. A [launch.json](/docs/debugging-sessions#launchjson-configurations)
 `bashdb` configuration launches a script as VS Code does; Bash Debug can't
 attach to a script that is already running.
 

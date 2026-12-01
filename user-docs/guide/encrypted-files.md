@@ -110,7 +110,7 @@ format. The tab switches to the encrypted file.
 The plain original stays on disk until you decide. A banner says so and offers
 **Move Original to Trash** or **Keep It**; when Git tracks the original, the
 banner adds that Git also has its earlier versions. When
-[Local History](/docs/workspace#local-file-history) holds plain copies of the
+[Local History](/docs/local-history) holds plain copies of the
 original, the banner says how many and offers **Delete History**, which asks
 before it deletes them.
 
@@ -320,7 +320,7 @@ it out of everything it would otherwise write or send elsewhere:
   never served, since every script a previewed page runs could read them. This
   covers a file you encrypt while the preview runs: after **Encrypt File…**
   the old address serves only the unencrypted file left on disk, if you kept
-  it, never your edits (see [HTML](/docs/html#encrypted-files)).
+  it, never your edits (see [HTML](/docs/html-live-preview#encrypted-files)).
 - **No Git change bars or blame**, no diagram previews (they render through
   temporary files; Mermaid blocks in an encrypted Markdown file show as code),
   and Replace in Files doesn't rewrite encrypted files that aren't open.

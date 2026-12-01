@@ -37,7 +37,7 @@ nearest folder with a `mix.exs`) runs, in the project's folder:
   configuration sets (4000 unless it says otherwise).
 
 Mix compiles the project and its dependencies, which runs their code, so
-Editora asks you to [trust the folder](/docs/workspace#trusted-folders) first.
+Editora asks you to [trust the folder](/docs/trusted-folders) first.
 A file outside a Mix project runs with `elixir file`.
 
 ## Tests

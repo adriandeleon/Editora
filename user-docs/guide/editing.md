@@ -259,7 +259,7 @@ keymaps (`Ctrl+Cmd+Shift+Right` / `Left` on macOS); `Ctrl+W` / `Ctrl+Shift+W` in
 the IntelliJ keymap (`Option+Up` / `Down` on macOS); palette-discoverable
 everywhere, and unbound in the Emacs keymap.
 
-Where a [language server](/docs/lsp#folding-and-selection) is running, the ladder
+Where a [language server](/docs/lsp-editing#folding-and-selection) is running, the ladder
 comes from the server's own parse, so it respects strings and comments. Without
 one it falls back to text-based bracket and string matching, which is the
 always-available baseline.

@@ -559,7 +559,7 @@ to SVG, PNG, or PDF with `mermaid.export`.
 ## HTML live preview
 
 The live preview of HTML files, which opens a page in your browser and reloads
-it as you edit, is described on the [HTML](/docs/html#live-preview) page.
+it as you edit, is described on the [HTML](/docs/html-live-preview) page.
 
 ## Export and print
 

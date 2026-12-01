@@ -416,7 +416,7 @@ fold that now hides it.
 All of these **merge** with the folds Editora detects, and with any a language
 server reports, rather than replacing them.
 
-Where a [language server](/docs/lsp#folding-and-selection) is running, the fold
+Where a [language server](/docs/lsp-editing#folding-and-selection) is running, the fold
 regions come from the server rather than from brace and indent scanning, so
 import blocks and javadoc fold as single regions. Collapsed regions are saved per
 file and restored with your session.

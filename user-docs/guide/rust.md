@@ -2,7 +2,7 @@
 title: "Rust"
 description: "rust-analyzer, running Rust programs and tests with Cargo, and debugging Rust with CodeLLDB: Rust values and panics."
 category: Languages
-order: 18
+order: 20
 ---
 
 Rust gets code intelligence from `rust-analyzer`, runs and tests with Cargo,
@@ -26,7 +26,7 @@ the **Run** window.
 
 A build runs the `build.rs` scripts and procedural macros of the package and
 its dependencies, so the first one in a folder asks you to
-[trust the folder](/docs/workspace#trusted-folders); declining builds nothing.
+[trust the folder](/docs/trusted-folders); declining builds nothing.
 **File: Run with Arguments…** (`file.runWithArgs`) asks for the program's
 arguments; they are kept for that file and used by every later Run File.
 
@@ -62,7 +62,7 @@ on where the caret is:
 Cargo builds first, in the Debug console, after Editora saves the package's
 edited Rust files. A build runs the `build.rs` scripts and procedural macros of
 the package and its dependencies, so the first one in a folder asks you to
-[trust the folder](/docs/workspace#trusted-folders), as a Cargo task does;
+[trust the folder](/docs/trusted-folders), as a Cargo task does;
 declining builds nothing. Stop ends the build, and a build that fails launches
 nothing. CodeLLDB then debugs the program or test binary Cargo built, with the
 arguments set by **File: Run with Arguments…**. **Restart** builds and runs
@@ -71,23 +71,23 @@ the same program or test again.
 - **Values** show as Rust values: a `String` or a `&str` reads as its text, and
   a `Vec` or a `HashMap` unfolds to its items.
 - **A panic** stops the program where it happened: the **Rust: on panic**
-  [exception breakpoint](/docs/debugging#exception-breakpoints) is on by default.
+  [exception breakpoint](/docs/debugging-breakpoints#exception-breakpoints) is on by default.
 - **Breakpoints** take conditions, hit counts and log messages, and
-  **stepping**, **Watches** and the [Threads view](/docs/debugging#threads-view) work.
+  **stepping**, **Watches** and the [Threads view](/docs/debugging-threads#threads-view) work.
 - With [program input](/docs/debugging#program-input-in-the-debug-console) on, Editora starts
   the program for CodeLLDB, so the program reads lines typed in the Debug
   console.
-- The [Disassembly and Memory views](/docs/debugging#disassembly-and-memory) show the
+- The [Disassembly and Memory views](/docs/debugging-threads#disassembly-and-memory) show the
   program's machine code and memory, and step by instruction.
 
 ![shelf.rs paused on line 49, total += subtotal, with inline values such as item: {sku:"A-2", name:"Notebook", quantity:3, …} on the lines above, and the Debug window below: the call stack at shelf::shelf::checkout, and Variables with lines, a Vec<String> of size 2, unfolded to "A-1  Pencil …" and "A-2  Notebook …", then total, item and discount = None](/screenshots/docs/debug-rust-values.png "A Rust program at a breakpoint: a Vec unfolds to its items, and each String reads as its text.")
 
-[Attach to Process](/docs/debugging#attach-to-process) attaches CodeLLDB to a Rust program
+[Attach to Process](/docs/debugging-sessions#attach-to-process) attaches CodeLLDB to a Rust program
 that is already running, on Linux, when it was built with debug information.
 Stop leaves that program running.
-[Attach to Remote Program](/docs/debugging#attach-to-a-remote-program) debugs a
+[Attach to Remote Program](/docs/debugging-sessions#attach-to-a-remote-program) debugs a
 Rust program under `gdbserver` on another machine or in a container.
-[Open Core Dump](/docs/debugging#opening-a-core-dump)
+[Open Core Dump](/docs/debugging-sessions#opening-a-core-dump)
 opens the core a crashed Rust program left in CodeLLDB.
 
 ## Installing CodeLLDB

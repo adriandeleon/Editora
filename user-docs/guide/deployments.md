@@ -2,7 +2,7 @@
 title: Deployments
 description: Keep a project on this machine and run, build and debug it on an SSH host, with what changed copied there before each run.
 category: Run & debug
-order: 5
+order: 10
 beta: true
 ---
 

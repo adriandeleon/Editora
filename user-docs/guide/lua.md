@@ -2,7 +2,7 @@
 title: "Lua"
 description: "Lua code intelligence with lua-language-server, and debugging with Local Lua Debugger."
 category: Languages
-order: 13
+order: 15
 ---
 
 Lua gets code intelligence from **lua-language-server** and debugging from

@@ -55,7 +55,7 @@ A run in a project folder loads the project's own file, which can run code of
 its own: Leiningen evaluates `project.clj` and its plugins, a `deps.edn` alias
 can add JVM options such as a `-javaagent`, and Babashka reads `bb.edn`. So
 Run and Debug on a file of such a project first ask you to
-[trust the folder](/docs/workspace#trusted-folders), as the tool's
+[trust the folder](/docs/trusted-folders), as the tool's
 [tasks window](/docs/build-tools#clojure) does; declining runs nothing, and
 Rerun asks again if you revoked the trust since. A file in no project is run
 without asking.
