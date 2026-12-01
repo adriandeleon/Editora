@@ -334,7 +334,7 @@ to a JVM listening for a debugger. The first time in a project, it asks for the
 project attached to, at most eight and the most recent first, then **Another
 address…**, which asks for one, offering the most recent, and last
 **A program on this machine…**, which opens
-[Attach to Process](/docs/debugging#attach-to-process). The list is kept
+[Attach to Process](/docs/debugging-sessions#attach-to-process). The list is kept
 with the project, so it is there after a restart. When nothing listens at the
 address, the Debug console shows the `-agentlib:jdwp` option that starts a JVM
 listening on it.
@@ -356,7 +356,7 @@ and a few more) and synthetic methods, and a frame's variables include its
 class's static fields. You can turn either off on the Java card of
 **Settings → Debugging**: **Step Into skips JDK classes and synthetic methods**
 and **Show static fields in Variables**. To have Step Into go over your own or
-a library's classes too, add them to [Don't step into](/docs/debugging#dont-step-into).
+a library's classes too, add them to [Don't step into](/docs/debugging-values#dont-step-into).
 
 When you step into JDK or library code anyway, or click such a frame in the
 call stack, its source opens in a read-only tab. A stop at a breakpoint, a
@@ -391,7 +391,7 @@ Debugging** (off by default). Continue then resumes every thread. The setting
 takes effect at the next debug session.
 
 To pause or resume one thread and leave the others as they are, use the
-[Threads view](/docs/debugging#threads-view).
+[Threads view](/docs/debugging-threads#threads-view).
 
 ### Editing during a session
 

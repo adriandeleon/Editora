@@ -76,20 +76,20 @@ program's output reaches the Debug console.
 - **Stepping**, **Variables**, **Watches**, hover values and inline values
   work. A struct, slice or map unfolds to its fields or items.
 - **Goroutines are threads.** The call stack's thread list and the
-  [Threads view](/docs/debugging#threads-view) name each one, such as
+  [Threads view](/docs/debugging-threads#threads-view) name each one, such as
   `[Go 6] main.restock.func1`. Delve lists at most 1024 goroutines. See
   [Goroutines](#goroutines) for which are listed.
 - **A panic** stops the program where it happened. Delve does that by itself,
-  so Go has no [exception breakpoints](/docs/debugging#exception-breakpoints) to choose.
+  so Go has no [exception breakpoints](/docs/debugging-breakpoints#exception-breakpoints) to choose.
 
 ![restock.go paused on line 16, restocked++, inside a goroutine that restock starts, with inline values on the lines above, and the Debug window below: the Threads view listing the program's goroutines, such as [Go 1] sync.runtime_SemacquireWaitGroup, runtime.gopark ones and the suspended main.restock.func1, Variables with w, mu, restocked and wg, and the program's output in the console](/screenshots/docs/debug-go-goroutines.png "A Go program stopped in a goroutine: each goroutine is a thread in the Threads view.")
 
-[Attach to Process](/docs/debugging#attach-to-process) attaches Delve to a Go program that is
+[Attach to Process](/docs/debugging-sessions#attach-to-process) attaches Delve to a Go program that is
 already running, on Linux and macOS. Stop leaves that program running.
-[Attach to Remote Delve](/docs/debugging#attach-to-a-remote-go-program) debugs a Go program
+[Attach to Remote Delve](/docs/debugging-sessions#attach-to-a-remote-go-program) debugs a Go program
 under Delve's headless server (`dlv debug --headless --listen=:2345`) on another machine or in a
 container, as does a launch.json `go` configuration with `"mode": "remote"`.
-[Open Core Dump](/docs/debugging#opening-a-core-dump) opens the core a crashed Go program
+[Open Core Dump](/docs/debugging-sessions#opening-a-core-dump) opens the core a crashed Go program
 left in Delve.
 
 ### Goroutines

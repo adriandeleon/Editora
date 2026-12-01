@@ -2,7 +2,7 @@
 title: Build tools
 description: Maven, npm, Cargo, Go, Gradle, sbt, Mill, Scala CLI, the Clojure CLI, Leiningen and Babashka each get an IntelliJ-style tasks tool window that streams to a shared Output console, plus a test runner with live results.
 category: Run & debug
-order: 3
+order: 8
 ---
 
 Each detected build tool gets its own **tasks tool window** (its stripe appears

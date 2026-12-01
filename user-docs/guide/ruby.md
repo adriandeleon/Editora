@@ -81,7 +81,7 @@ in its `Gemfile` (`gem "debug", group: :development`; Rails apps list it
 already): rdbg's debug server loads `irb`, which is no longer a default gem.
 Without it the Debug console shows rdbg's own message asking for it. The program's output
 reaches the Debug console. Ruby's
-[exception breakpoints](/docs/debugging#exception-breakpoints), **Ruby: any raised exception**
+[exception breakpoints](/docs/debugging-breakpoints#exception-breakpoints), **Ruby: any raised exception**
 and **Ruby: RuntimeError**, are off by default, as in VS Code.
 
 ## Installing rdbg
@@ -92,5 +92,5 @@ Debugging**, else on the PATH, else in your own gem folders (such as
 `gem install --user-install debug`, which puts it in your gem folder, since a
 system Ruby's own gem folder belongs to root.
 
-A [launch.json](/docs/debugging#launchjson-configurations) `rdbg` configuration can also run a
+A [launch.json](/docs/debugging-sessions#launchjson-configurations) `rdbg` configuration can also run a
 script under `bundle exec`, or attach to a program started with `rdbg --open`.

@@ -204,7 +204,7 @@ change the same setting or entry, the one saved last wins.
 | `notes.json` | Personal notes (per project) |
 | `reviews.json` | [Code review](/docs/code-review) threads (per repository) |
 | `breakpoints.json` | Debugger breakpoints (per project) |
-| `debug-adapters.json` | Your own [debug adapters](/docs/debugging#debug-adapters-of-your-own), opened by **Debug: Edit Debug Adapters** |
+| `debug-adapters.json` | Your own [debug adapters](/docs/debugging-adapters#debug-adapters-of-your-own), opened by **Debug: Edit Debug Adapters** |
 | `connections.json` | Saved SFTP connections (no secrets), with whether each host may [run commands](/docs/remote) and its tool commands, and which containers and WSL distributions may run a project's tools |
 | `plugins.json` + `plugins/<id>/` | Enabled plugins and their folders |
 | `dictionary.txt` | Your added spell-check words |
@@ -253,7 +253,7 @@ they can be committed and shared:
 | --- | --- |
 | `.editora/settings.json` | This project's own values for how its files are edited, its build commands, debugger programs and language servers (the list follows) |
 | `.editora/run-configurations.json` | [Run configurations](/docs/run-debug) exported for the team |
-| `.editora/debug-adapters.json` | The project's own [debug adapters](/docs/debugging#debug-adapters-of-your-own), used once the folder is trusted |
+| `.editora/debug-adapters.json` | The project's own [debug adapters](/docs/debugging-adapters#debug-adapters-of-your-own), used once the folder is trusted |
 
 A project's `.editora/settings.json` can set only these:
 
@@ -429,7 +429,7 @@ Debugging**:
 **Show toString() values** shows what each object's `toString()` returns,
 which runs your program's code at each stop; off, objects read `Type@id`. It
 takes effect at the next debug session. See
-[Inspecting values](/docs/debugging#inspecting-values).
+[Inspecting values](/docs/debugging-values#inspecting-values).
 
 **Suspend all threads when one stops** makes a breakpoint, an exception or a
 step stop every thread of the program, and Continue resume them all; off, only
@@ -475,7 +475,7 @@ See [Goroutines](/docs/go#goroutines).
 
 GDB and Python's debugger stop an expression's call after this long, and the
 program stays paused where it was. See
-[Time limit](/docs/debugging#time-limit).
+[Time limit](/docs/debugging-values#time-limit).
 
 ### Rulers and indent guides
 

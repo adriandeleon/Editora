@@ -374,10 +374,10 @@ Node.js v24.18.1)*.
   call stack, Node.js's own frames fold into one row, such as *… 7 frames of
   runtime or library code (click to show)*; click it to see them.
 - Code run through `eval` opens read-only where it stops, and takes
-  breakpoints for the session (see [Code without a file](/docs/debugging#code-without-a-file)).
+  breakpoints for the session (see [Code without a file](/docs/debugging-threads#code-without-a-file)).
   **Debug: Loaded Sources…** lists the program's scripts
-  ([Loaded Sources and Modules](/docs/debugging#loaded-sources-and-modules)).
-- [Lambda breakpoints](/docs/debugging#lambda-breakpoints) stop inside arrow functions and
+  ([Loaded Sources and Modules](/docs/debugging-threads#loaded-sources-and-modules)).
+- [Lambda breakpoints](/docs/debugging-breakpoints#lambda-breakpoints) stop inside arrow functions and
   function expressions each time they run.
 - Every breakpoint is placed before the program starts to run, so one on the
   program's first lines, or in a function it calls right away, stops on the
@@ -418,7 +418,7 @@ names the address, such as *Attached to 127.0.0.1:9229.* A program started with 
 before its first line; attaching does not start it, so press Continue. The
 list of earlier addresses is for a JVM only: on a JavaScript or TypeScript
 file, Attach and **Debug: Reattach** both ask for the inspector's address.
-[Attach to Process](/docs/debugging#attach-to-process) lists the Node.js programs started with
+[Attach to Process](/docs/debugging-sessions#attach-to-process) lists the Node.js programs started with
 `--inspect` instead, so you don't need the address.
 
 vscode-js-debug itself needs Node.js 18 or newer to run. An older Node.js
@@ -451,7 +451,7 @@ asks for the port. With Firefox chosen, it attaches to a Firefox started with
 `-start-debugger-server 6000`, whose `about:config` allows remote debugging
 (`devtools.debugger.remote-enabled` and `devtools.chrome.enabled` on,
 `devtools.debugger.prompt-connection` off). A
-[launch.json](/docs/debugging#launchjson-configurations) `chrome`, `msedge` or `firefox`
+[launch.json](/docs/debugging-sessions#launchjson-configurations) `chrome`, `msedge` or `firefox`
 configuration launches or attaches as it does in VS Code.
 
 The browser runs with a profile of Editora's own, kept between sessions, so a

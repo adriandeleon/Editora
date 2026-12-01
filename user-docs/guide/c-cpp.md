@@ -84,19 +84,19 @@ Arguments…** are passed to the program.
 - **Values:** `std::string` reads as its text, and `std::vector` and
   `std::map` unfold to their items.
 - **A thrown C++ exception** stops the program where it was thrown: the
-  **C++: on throw** [exception breakpoint](/docs/debugging#exception-breakpoints) is on by
+  **C++: on throw** [exception breakpoint](/docs/debugging-breakpoints#exception-breakpoints) is on by
   default.
 - **Breakpoints**, **stepping**, **Watches**, the
-  [Threads view](/docs/debugging#threads-view) and the
-  [Disassembly and Memory views](/docs/debugging#disassembly-and-memory) work.
+  [Threads view](/docs/debugging-threads#threads-view) and the
+  [Disassembly and Memory views](/docs/debugging-threads#disassembly-and-memory) work.
 
-[Attach to Process](/docs/debugging#attach-to-process) lists running C and C++ programs built
+[Attach to Process](/docs/debugging-sessions#attach-to-process) lists running C and C++ programs built
 with debug information, on Linux, and attaches CodeLLDB to the one you pick.
-[Open Core Dump](/docs/debugging#opening-a-core-dump) opens a crashed program's core in
-CodeLLDB. [Attach to Remote Program](/docs/debugging#attach-to-a-remote-program)
+[Open Core Dump](/docs/debugging-sessions#opening-a-core-dump) opens a crashed program's core in
+CodeLLDB. [Attach to Remote Program](/docs/debugging-sessions#attach-to-a-remote-program)
 debugs a program under `gdbserver` on another machine, in a container or on a
 board. With GDB, **Record Execution** lets you
-[step backward](/docs/debugging#stepping-backward) through what the program just did.
+[step backward](/docs/debugging-values#stepping-backward) through what the program just did.
 
 ## Installing the debugger
 

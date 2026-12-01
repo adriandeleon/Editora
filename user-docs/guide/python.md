@@ -294,14 +294,14 @@ the Python card of Settings → LSP.
 
 A process the program starts, with `multiprocessing` or as a Python
 subprocess, is debugged too, in a session of its own beside the program's (see
-[Several sessions](/docs/debugging#several-sessions)). Its tab is named as debugpy names it,
+[Several sessions](/docs/debugging-sessions#several-sessions)). Its tab is named as debugpy names it,
 such as *Subprocess 1234*. Its breakpoints stop, and the Debug window shows it
 when it stops. Stopping the program stops its subprocesses, and a subprocess's
 tab goes once it ends, unless it is the one shown. Restart isn't available in a
 subprocess's session: restart the program that started it. To run
 subprocesses without the debugger, turn off **Debug Python subprocesses** on
 the Python card of **Settings → Debugging**. A program debugged on a
-[remote host](/docs/debugging#debugging-on-a-remote-host) runs its subprocesses without the
+[remote host](/docs/debugging-adapters#debugging-on-a-remote-host) runs its subprocesses without the
 debugger.
 
 A breakpoint on a line of a **Django or Jinja template** stops on that line.
@@ -314,7 +314,7 @@ on the Python card of **Settings → Debugging** sets it for every project:
 remote folder isn't detected, so pick Django and Jinja there.
 
 A pandas DataFrame or Series, or a numpy array, opens as a table of its rows
-with [View as DataFrame or View as Array](/docs/debugging#dataframes-and-numpy-arrays).
+with [View as DataFrame or View as Array](/docs/debugging-values#dataframes-and-numpy-arrays).
 
 A pytest test is debugged from its test file:
 
