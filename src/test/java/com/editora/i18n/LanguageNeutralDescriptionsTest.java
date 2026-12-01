@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @Tag("guard")
 class LanguageNeutralDescriptionsTest {
 
-    private static final List<String> SUFFIXES = List.of("", "_de", "_es", "_fr", "_it", "_pt");
+    private static final List<String> SUFFIXES = Catalogs.SUFFIXES;
     private static final List<String> KEYS = List.of(
             "command.debug.toggleAdapter.desc",
             "command.debug.setAdapterPath.desc",

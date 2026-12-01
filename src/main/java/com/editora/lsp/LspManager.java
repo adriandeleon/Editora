@@ -156,6 +156,8 @@ public final class LspManager {
     /** Code lenses and inlay hints. */
     private final LspInlineHints inlineHints = new LspInlineHints(this);
 
+    private final LspInlineValues inlineValues = new LspInlineValues(this);
+
     /** Semantic tokens and the per-document state their deltas need. */
     final SemanticTokenRequests semanticTokens = new SemanticTokenRequests(this);
 
@@ -3309,6 +3311,26 @@ public final class LspManager {
             int lastLineLength,
             Consumer<List<InlayHintSpan>> cb) {
         inlineHints.requestInlayHints(file, startLine, endLine, lineCount, lastLineLength, cb);
+    }
+
+    /** See {@link LspInlineValues#supports}. */
+    public boolean supportsInlineValues(Path file) {
+        return inlineValues.supports(file);
+    }
+
+    /** See {@link LspInlineValues#request}; the returned future cancels the request. */
+    public CompletableFuture<?> requestInlineValues(
+            Path file,
+            int startLine,
+            int endLine,
+            int lineCount,
+            int lastLineLength,
+            int frameId,
+            int stoppedLine,
+            int stoppedColumn,
+            Consumer<@Nullable List<LspInlineValues.Span>> cb) {
+        return inlineValues.request(
+                file, startLine, endLine, lineCount, lastLineLength, frameId, stoppedLine, stoppedColumn, cb);
     }
 
     // --- Call / type hierarchy (#682) ----------------------------------------------------------

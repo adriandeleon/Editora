@@ -181,6 +181,7 @@ public final class LspTestHooks {
             case "inlayHints" -> session.refreshInlayHints();
             case "foldingRanges" -> session.refreshFoldingRanges();
             case "codeLenses" -> session.refreshCodeLenses();
+            case "inlineValues" -> session.refreshInlineValues();
             default -> throw new IllegalArgumentException("not a refresh a server can ask for: " + kind);
         }
     }

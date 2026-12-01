@@ -2889,6 +2889,29 @@ go in a helper of their own, not in the coordinator. The coordinator holds it as
 relaunch, the breakpoints sent to it and its answers, the stop shown, the exception card's stop, the Memory view's
 address, recording-breakpoint stops, code replace, the text its files were launched from.
 
+**Inline values.** `applyInlineValues` reads the frame's first cheap scope and paints its names where the text mentions
+them (`InlineValuesOverlay`, scoped to the stopped function by `InlineValueScope`, a guess from the text). Where the
+file's language server offers `inlineValueProvider` (LSP 3.17; static or registered later),
+[`ui/ServerInlineValues`](../../src/main/java/com/editora/ui/ServerInlineValues.java) asks it instead:
+`textDocument/inlineValue` (`LanguageServerSession.inlineValue`, mapped by
+[`lsp/LspInlineValues`](../../src/main/java/com/editora/lsp/LspInlineValues.java)) over the viewport and as much again
+either side (around the stop line when the editor has not scrolled there yet; at most 400 lines), with
+`context {frameId, stoppedLocation}`. Each answer is resolved against the adapter: `InlineValueText` as it is,
+`InlineValueVariableLookup` in the frame's cheap scopes (`variables`, shared per stop with the Variables view;
+`caseSensitiveLookup` honoured; the name is the range's text when the server gives none), and
+`InlineValueEvaluatableExpression` with `evaluate` context `hover`, only when `TypeRenderers.safeToRepeat` says
+evaluating it cannot change the program (no call, assignment, `++`, `new`), at most 40 per answer. The result replaces
+the guess for that file (`InlineValuesOverlay.setServerValues`, same colour, three per line, values capped). The guess
+waits up to a second for the server, so a quick answer shows without a flash; a null answer, an error, or no answer
+yet paints the guess. A request is superseded and cancelled (`$/cancelRequest`) by the next stop, frame, history view or
+resume, and its answer is dropped when the stop, the frame or the document version changed. An edit drops the
+server's values (the guess shows) and asks again 300 ms later; scrolling past the lines asked for asks again too;
+`workspace/inlineValue/refresh` (declared, `refreshSupport`) asks again through `LspCoordinator.flushRefreshes`. A
+narrowed buffer keeps the guess. Debug History records the guess's values, as before. Installed servers checked on
+2026-11-30 (pyright, typescript-language-server, the vscode-* servers, bash, yaml, docker, clangd 23, LuaLS 3.19,
+jdtls 1.63): none offers it. Roslyn's C# server does; csharp-ls, gopls, rust-analyzer and kotlin-lsp were not checked. Tests: `ServerInlineValuesFxTest` (fake jdtls + `FakeDebugAdapter` in a
+window), `LspInlineValuesTest`, `ServerInlineValuesTest`.
+
 **Several sessions.** F5 or Debug File in another file while a session runs asks *Debug Both*, *Stop and Debug* or
 Cancel (`askRetarget`; Debug Both beside a session that has started — one still getting ready is replaced or kept, as
 before). Debug Both makes a session on `DapManager.newSession()` — the same `DapSettings` — and focuses it

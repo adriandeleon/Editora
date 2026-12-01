@@ -387,6 +387,21 @@ final class BufferOverlays {
         }
     }
     /**
+     * While suspended: a language server's inline values by 0-based line, asked for lines {@code [first..last]},
+     * painted in place of the name guesses {@link #setInlineValues} set; null clears them. {@code onStale} is told once
+     * when they go stale (an edit, or the viewport past those lines).
+     */
+    void setServerInlineValues(
+            java.util.@Nullable Map<Integer, List<InlineValuesOverlay.Piece>> byLine,
+            int first,
+            int last,
+            @Nullable Runnable onStale) {
+        var shown = b.hugeFile || b.isHttpFile() ? null : byLine;
+        if (shown != null || b.inlineValues != null) {
+            b.inlineValues().setServerValues(shown, first, last, onStale);
+        }
+    }
+    /**
      * While suspended: the pinned values to paint, by line ({@code expr = value} text), after the line's own inline
      * values; null or empty clears them.
      */

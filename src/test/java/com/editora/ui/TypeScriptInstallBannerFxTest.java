@@ -156,7 +156,7 @@ class TypeScriptInstallBannerFxTest {
             // the refusal's status line, action first, is drawn whole at 1300 px in every language; it was cut off
             // before its action ("… has no tsserver. Install TypeScri...")
             try {
-                for (String locale : List.of("en", "de", "es", "fr", "it", "pt")) {
+                for (String locale : Messages.available().keySet()) {
                     Messages.init(locale);
                     for (String key : List.of("status.lsp.tsSdkWithoutTsserver", "status.lsp.tsNoSdk")) {
                         String said = tr(key, "7.0.2");

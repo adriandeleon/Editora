@@ -63,7 +63,8 @@ every language.
   are on the Advanced page.
 - The **Language** on the Appearance page sets the interface language:
   **Automatic (system)**, which follows the system's language and falls back to
-  English, or English, Spanish, French, German, Italian or Portuguese. Every
+  English, or English, Spanish, French, German, Italian, Portuguese, Dutch or
+  Polish. Every
   menu, dialog and message is translated in each of them.
 - A few settings apply only when Editora starts: the **Language** on the
   Appearance page, merging the menu bar into the title bar, and turning plugins

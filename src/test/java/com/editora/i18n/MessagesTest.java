@@ -18,6 +18,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import com.editora.config.BookmarkMnemonics;
 import org.junit.jupiter.api.Tag;
@@ -33,11 +34,13 @@ import static org.junit.jupiter.api.Assertions.fail;
 @Tag("guard")
 class MessagesTest {
 
-    /** The non-base bundled locales; each must mirror the English base's key set exactly. */
-    private static final List<String> LOCALES = List.of("it", "es", "fr", "pt", "de");
+    /** The non-base bundled locales, as {@link Messages#available} lists them; each mirrors the English key set. */
+    private static final List<String> LOCALES =
+            Messages.available().keySet().stream().filter(l -> !"en".equals(l)).toList();
 
-    /** The base catalog ("") plus every overlay — for checks that apply to all six equally. */
-    private static final List<String> ALL_CATALOGS = List.of("", "it", "es", "fr", "pt", "de");
+    /** The base catalog ("") plus every overlay — for checks that apply to all of them equally. */
+    private static final List<String> ALL_CATALOGS =
+            Stream.concat(Stream.of(""), LOCALES.stream()).toList();
 
     private static Properties loadProps(String resource) {
         Properties p = new Properties();
@@ -176,9 +179,9 @@ class MessagesTest {
      */
     @Test
     void aCommandFamilyIsEitherFullyPrefixedOrFullyBare() {
-        // Allows hyphens/apostrophes/accents ("HTML-Vorschau: ", "Fenêtre d'outils : ") and the French
-        // space-before-colon convention.
-        Pattern prefix = Pattern.compile("^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9'’\\- ]*\\s?: ");
+        // Allows hyphens/apostrophes/any letter ("HTML-Vorschau: ", "Fenêtre d'outils : ", "Zakładki: ") and the
+        // French space-before-colon convention.
+        Pattern prefix = Pattern.compile("^\\p{L}[\\p{L}0-9'’\\- ]*\\s?: ");
         for (String lang : ALL_CATALOGS) {
             Properties props =
                     loadProps("/com/editora/i18n/messages" + (lang.isEmpty() ? "" : "_" + lang) + ".properties");
@@ -669,16 +672,77 @@ class MessagesTest {
             Locale locale = Locale.forLanguageTag(name(lang));
             for (String key :
                     List.of("search.replaced", "status.markdown.imageDropped", "markdown.links.update.item")) {
-                MessageFormat format = new MessageFormat(props.getProperty(key), locale);
-                String one = format.format(new Object[] {1, 1});
-                String two = format.format(new Object[] {2, 2});
-                String none = format.format(new Object[] {0, 0});
+                String pattern = props.getProperty(key);
+                String one = Messages.format(pattern, name(lang), locale, 1, 1);
+                String two = Messages.format(pattern, name(lang), locale, 2, 2);
+                String five = Messages.format(pattern, name(lang), locale, 5, 5);
+                String none = Messages.format(pattern, name(lang), locale, 0, 0);
                 assertNotEquals(one.replace('1', '2'), two, name(lang) + " / " + key + ": one and two read alike");
-                // French says "0 fichier"; the other five say none in the plural.
-                String like = "fr".equals(lang) ? one.replace('1', '0') : two.replace('2', '0');
+                // French says "0 fichier"; Polish says none like five ("0 plików"); the others like two.
+                String like = switch (name(lang)) {
+                    case "fr" -> one.replace('1', '0');
+                    case "pl" -> five.replace('5', '0');
+                    default -> two.replace('2', '0');
+                };
                 assertEquals(like, none, name(lang) + " / " + key);
+                if ("pl".equals(name(lang))) {
+                    assertNotEquals(two.replace('2', '5'), five, "pl / " + key + ": few and many read alike");
+                }
             }
         }
+    }
+
+    /**
+     * Polish picks a count's form by its last digits: 2–4 take one form ("2 pliki", "22 pliki") and 5–21 another
+     * ("5 plików", "12 plików"), which no range of a {@link java.text.ChoiceFormat} can say. The catalog writes
+     * the limbs {@code 0#|1#|2#|5#} and {@link Messages#format} maps the count onto them.
+     */
+    @Test
+    void aPolishCountTakesTheFormItsLastDigitsCallFor() {
+        String files = "{0,choice,0#brak plików|1#1 plik|2#{0,number,#} pliki|5#{0,number,#} plików}";
+        Locale pl = Locale.forLanguageTag("pl");
+        Map<Integer, String> want = new LinkedHashMap<>();
+        want.put(0, "brak plików");
+        want.put(1, "1 plik");
+        want.put(2, "2 pliki");
+        want.put(4, "4 pliki");
+        want.put(5, "5 plików");
+        want.put(11, "11 plików");
+        want.put(12, "12 plików");
+        want.put(14, "14 plików");
+        want.put(21, "21 plików");
+        want.put(22, "22 pliki");
+        want.put(24, "24 pliki");
+        want.put(25, "25 plików");
+        want.put(102, "102 pliki");
+        want.put(112, "112 plików");
+        want.put(1004, "1004 pliki");
+        want.forEach((n, text) -> assertEquals(text, Messages.format(files, "pl", pl, n), "n = " + n));
+        assertEquals("22 pliki", Messages.format(files, "pl", pl, 22L), "a long count");
+        // Without a 0 limb, none takes the many form.
+        assertEquals("0 plików", Messages.format("{0,choice,1#1 plik|2#{0} pliki|5#{0} plików}", "pl", pl, 0));
+        // A choice that is not a count, and the other languages, keep their ranges.
+        assertEquals("; 3 więcej", Messages.format("{0,choice,0#|0<; {0} więcej}", "pl", pl, 3));
+        assertEquals("22 plików", Messages.format(files, "nl", pl, 22), "only the Polish catalog is mapped");
+    }
+
+    /** Every count in the Polish catalog is written with the four limbs {@link Messages#format} maps onto. */
+    @Test
+    void everyPolishCountHasItsFourForms() {
+        Properties en = catalog("");
+        Properties pl = catalog("pl");
+        Set<String> problems = new TreeSet<>();
+        for (String key : en.stringPropertyNames()) {
+            String english = en.getProperty(key);
+            if (!english.contains("|1<") || !english.contains("1#")) {
+                continue; // not a count in English
+            }
+            String polish = pl.getProperty(key, "");
+            if (!(polish.contains("2#") && polish.contains("5#"))) {
+                problems.add(key + " = " + polish);
+            }
+        }
+        assertTrue(problems.isEmpty(), "write a Polish count as 0#…|1#…|2#…|5#…:\n" + String.join("\n", problems));
     }
 
     /** A modifier key in another language, as a word of its own: "Umschalt" but not "Umschalter" (a switcher). */

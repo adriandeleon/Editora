@@ -4,9 +4,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.text.ChoiceFormat;
+import java.text.FieldPosition;
+import java.text.Format;
 import java.text.MessageFormat;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -38,6 +43,8 @@ public final class Messages {
         LANGUAGES.put("fr", "Français");
         LANGUAGES.put("pt", "Português");
         LANGUAGES.put("de", "Deutsch");
+        LANGUAGES.put("nl", "Nederlands");
+        LANGUAGES.put("pl", "Polski");
     }
 
     private static Map<String, String> base = Map.of();
@@ -128,9 +135,95 @@ public final class Messages {
             return pattern;
         }
         try {
-            return MessageFormat.format(pattern, args);
+            return format(pattern, currentLang, Locale.getDefault(Locale.Category.FORMAT), args);
         } catch (RuntimeException e) {
             return pattern; // a malformed pattern shouldn't crash the UI
+        }
+    }
+
+    /**
+     * Formats a catalog {@code pattern} written in {@code lang}. Polish counts have three forms, chosen by the last
+     * digits ("2 pliki", "5 plików", "22 pliki", "12 plików"), which a {@link ChoiceFormat}'s ranges cannot express.
+     * A Polish catalog writes a count as four limbs, {@code 0#…|1#…|2#…|5#…}, and each such choice here sees the
+     * count already mapped to 0, 1, 2 or 5 by {@link #polishPluralLimit}. Other choices, and other languages, are
+     * formatted as written. Pure, for unit testing.
+     */
+    public static String format(String pattern, String lang, Locale locale, @Nullable Object... args) {
+        MessageFormat mf = new MessageFormat(pattern, locale);
+        if ("pl".equals(lang) && pattern.contains(",choice,")) {
+            Format[] formats = mf.getFormats();
+            for (int i = 0; i < formats.length; i++) {
+                if (formats[i] instanceof ChoiceFormat choice && isPolishPluralChoice(choice)) {
+                    mf.setFormat(i, new PolishPluralChoice(choice));
+                }
+            }
+        }
+        return mf.format(args);
+    }
+
+    /** True for a choice whose limits are exactly the Polish plural limbs: 1, 2 and 5, and maybe 0. */
+    private static boolean isPolishPluralChoice(ChoiceFormat choice) {
+        double[] limits = choice.getLimits();
+        Set<Double> set = new HashSet<>();
+        for (double limit : limits) {
+            set.add(limit);
+        }
+        return set.containsAll(Set.of(1.0, 2.0, 5.0))
+                && Set.of(0.0, 1.0, 2.0, 5.0).containsAll(set);
+    }
+
+    /**
+     * The limb a Polish count {@code n} takes: 0 (none, when the choice has a 0 limb), 1, 2 for the "few" form
+     * (ends in 2–4, but not 12–14) or 5 for the "many" form. A fraction or a negative number is left as it is.
+     */
+    static double polishPluralLimit(double n, boolean hasZeroLimb) {
+        if (n < 0 || n != Math.rint(n) || n > Long.MAX_VALUE) {
+            return n;
+        }
+        long v = (long) n;
+        if (v == 0) {
+            return hasZeroLimb ? 0 : 5;
+        }
+        if (v == 1) {
+            return 1;
+        }
+        long lastDigit = v % 10;
+        long lastTwo = v % 100;
+        return lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14) ? 2 : 5;
+    }
+
+    /**
+     * A choice that maps the count to its Polish limb first. It stays a {@link ChoiceFormat}, because that is what
+     * makes {@link MessageFormat} format a limb's own {@code {0}} with the original arguments.
+     */
+    private static final class PolishPluralChoice extends ChoiceFormat {
+        private static final long serialVersionUID = 1L;
+        private final boolean hasZeroLimb;
+
+        PolishPluralChoice(ChoiceFormat choice) {
+            super(choice.getLimits(), (String[]) choice.getFormats());
+            this.hasZeroLimb = Arrays.stream(choice.getLimits()).anyMatch(l -> l == 0.0);
+        }
+
+        @Override
+        public StringBuffer format(double number, StringBuffer toAppendTo, FieldPosition status) {
+            return super.format(polishPluralLimit(number, hasZeroLimb), toAppendTo, status);
+        }
+
+        /** {@link ChoiceFormat} formats a {@code long} without going through the {@code double} overload. */
+        @Override
+        public StringBuffer format(long number, StringBuffer toAppendTo, FieldPosition status) {
+            return format((double) number, toAppendTo, status);
+        }
+
+        @Override
+        public boolean equals(@Nullable Object obj) {
+            return obj instanceof PolishPluralChoice other && other.hasZeroLimb == hasZeroLimb && super.equals(obj);
+        }
+
+        @Override
+        public int hashCode() {
+            return super.hashCode();
         }
     }
 

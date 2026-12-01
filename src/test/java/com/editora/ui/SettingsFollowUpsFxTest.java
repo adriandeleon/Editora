@@ -698,7 +698,7 @@ class SettingsFollowUpsFxTest {
                             - search.getInsets().getLeft()
                             - search.getInsets().getRight();
                     assertTrue(room > 100, "the field was laid out: " + room);
-                    for (String lang : List.of("en", "de", "es", "fr", "it", "pt")) {
+                    for (String lang : Messages.available().keySet()) {
                         Messages.init(lang);
                         Text prompt = new Text(tr("settings.search.prompt"));
                         prompt.setFont(search.getFont());
