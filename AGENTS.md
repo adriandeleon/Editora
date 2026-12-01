@@ -70,6 +70,11 @@ worktree so branch switches and commits cannot interfere.
   fix and passes after it. If a bug truly cannot be tested automatically, say why in the pull request and
   label it `no-regression-test`. The `fail-before` CI job checks it; run `scripts/ci/fail-before.sh
   origin/master` before pushing a fix ([fails before the fix](docs/testing.md#fails-before-the-fix)).
+- Every flaky test you meet gets fixed at its root, even when your change did not touch it: a test that fails
+  and then passes on a rerun, a flake warning in the CI summary, or a local failure that passes alone. Do not
+  just rerun the job, raise a timeout or disable the test. Fix it in its own pull request; if it will not
+  reproduce, add output that names the cause on its next failure and say so. Write new tests by the
+  [flake checklist](docs/testing.md#writing-tests-that-do-not-flake).
 - For settings changes, update defaults, persistence, UI synchronization, schema version, and a
   migration. Migrations must preserve existing users' choices.
 - Add or update strings in all six message catalogs. Do not bake key chords into text that can be

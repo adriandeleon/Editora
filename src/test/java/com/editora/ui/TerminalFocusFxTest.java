@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -46,9 +47,18 @@ class TerminalFocusFxTest {
         FxTestSupport.bootToolkit();
     }
 
+    /**
+     * A file is open, so "the editor" is a text area the keyboard can go back to: on a window that opened on the
+     * Welcome tab, {@code focusEditor} has no text area to focus, the keyboard stayed in the terminal (or on one of
+     * its buttons), and the toggle rightly hid it — which failed this test on CI whenever the shard's order left the
+     * window on Welcome.
+     */
     @Test
-    void theToggleFocusesAnOpenTerminalAndHidesOnlyAFocusedOne() throws Exception {
-        try (FxWindowFixture fx = FxWindowFixture.create()) {
+    void theToggleFocusesAnOpenTerminalAndHidesOnlyAFocusedOne(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("notes.txt");
+        Files.writeString(file, "text\n");
+        try (FxWindowFixture fx = FxWindowFixture.create(
+                dir, false, false, false, List.of(new MainController.OpenTarget(file, 0, 0)), c -> {})) {
             CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
             ToolWindowManager toolWindows = FxTestSupport.field(fx.controller, "toolWindows");
             ToolWindow window = fx.controller.terminalToolWindow;
@@ -59,7 +69,7 @@ class TerminalFocusFxTest {
             await(() -> focusOwner(fx) instanceof TerminalView, "the terminal has the keyboard");
 
             FxTestSupport.runOnFx(toolWindows::focusEditor);
-            await(() -> !(focusOwner(fx) instanceof TerminalView), "the editor has it");
+            await(() -> inEditorArea(focusOwner(fx)), "the editor has it");
 
             FxTestSupport.runOnFx(() -> registry.run("tool.terminal"));
             assertTrue(FxTestSupport.callOnFx(() -> toolWindows.isOpen(window)), "an unfocused terminal stays open");
@@ -233,6 +243,16 @@ class TerminalFocusFxTest {
     private static KeyEvent typed(char c) {
         String s = String.valueOf(c);
         return new KeyEvent(KeyEvent.KEY_TYPED, s, "", KeyCode.UNDEFINED, false, false, false, false);
+    }
+
+    /** Whether {@code n} is in an editor text area: the keyboard is out of the terminal and all its buttons. */
+    private static boolean inEditorArea(Node n) {
+        for (Node p = n; p != null; p = p.getParent()) {
+            if (p.getStyleClass().contains("editor-area")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The window's focus owner, read on the FX thread. */

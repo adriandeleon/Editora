@@ -309,6 +309,28 @@ class MarkdownEditingFxTest {
     }
 
     @Test
+    void theFormatBarIsAsWideAsItsControlsInAWidePane() throws Exception {
+        EditorFx.onFx(() -> {
+            EditorBuffer buffer = markdown("some «words» to select\n");
+            Stage stage = EditorFx.show(buffer, 1400, 300);
+            AnchorPane root = EditorFx.field(buffer, "root");
+            MarkdownFormatBar bar = new MarkdownFormatBar(buffer);
+            Pane node = (Pane) bar.node();
+            bar.showFor(buffer.getArea(), root);
+            Button bold = (Button) node.getChildren().get(0);
+            // The wrap length was the pane's width, and a FlowPane is never narrower than that: the bar
+            // stretched across the whole editor.
+            assertTrue(node.getWidth() < root.getWidth() / 2, node.getWidth() + " in " + root.getWidth());
+            node.layout();
+            for (Node n : node.getChildren()) {
+                assertTrue(n.getLayoutY() < bold.prefHeight(-1), "one row: " + n + " at y " + n.getLayoutY());
+            }
+            stage.hide();
+            buffer.dispose();
+        });
+    }
+
+    @Test
     void aTooltipNamesTheKeyBindingAndTheBarWrapsInANarrowPane() throws Exception {
         EditorFx.onFx(() -> {
             EditorBuffer buffer = markdown("some «words» to select\n");

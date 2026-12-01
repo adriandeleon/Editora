@@ -1096,13 +1096,34 @@ final class TerminalPanel extends StackPane implements ToolWindowContent {
      */
     private @Nullable Tab focusWhenStarted;
 
+    /**
+     * Gives the keyboard to {@code tab}'s shell, which has just come up, if it was asked for while the shell started
+     * and has not been taken elsewhere since: a user who moved to the editor while a slow shell started keeps the
+     * editor, and the Terminal toggle then focuses the terminal rather than hiding it.
+     */
     private void focusIfAsked(Tab tab, TerminalView view) {
         if (focusWhenStarted == tab) {
             focusWhenStarted = null;
-            if (inEditor.contains(tab) ? inView(tab) : tab.isSelected()) {
+            if ((inEditor.contains(tab) ? inView(tab) : tab.isSelected()) && keyboardStillHeadedFor(tab)) {
                 view.requestFocus();
             }
         }
+    }
+
+    /** Whether the keyboard is nowhere, in this panel, or in {@code tab}'s content (a tab moved to the editor). */
+    private boolean keyboardStillHeadedFor(Tab tab) {
+        Node content = tab.getContent();
+        var scene = content != null && content.getScene() != null ? content.getScene() : getScene();
+        Node owner = scene == null ? null : scene.getFocusOwner();
+        if (owner == null) {
+            return true;
+        }
+        for (Node n = owner; n != null; n = n.getParent()) {
+            if (n == this || n == tab.getContent()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

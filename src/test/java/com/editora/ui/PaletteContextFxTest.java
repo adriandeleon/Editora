@@ -116,6 +116,36 @@ class PaletteContextFxTest {
     }
 
     /**
+     * The window's language context, as {@link WindowGates} builds it: a Python file grays the Java- and PHP-only
+     * Run rows and keeps its breakpoints lit; the No Project window keeps the Java toolchain lit.
+     */
+    @Test
+    void aPythonFileGraysTheRunRowsOfOtherLanguages(@TempDir Path dir) throws Exception {
+        Path py = dir.resolve("app.py");
+        Files.writeString(py, "print('hi')\n");
+        FxWindowFixture fx = FxWindowFixture.create(
+                dir, false, false, false, List.of(new MainController.OpenTarget(py, 0, 0)), c -> {});
+        try {
+            Map<String, Boolean> v = FxTestSupport.callOnFx(() -> {
+                Chrome.PaletteContext c = fx.controller.paletteContext();
+                Map<String, Boolean> out = new LinkedHashMap<>();
+                for (String id : new String[] {
+                    "debug.mainClass", "debug.listenXdebug", "debug.toggleBreakpoint", "toolchain.setProjectJdk"
+                }) {
+                    out.put(id, Chrome.contextEnabled(id, c));
+                }
+                return out;
+            });
+            assertFalse(v.get("debug.mainClass"), "Debug Main Class is for Java files");
+            assertFalse(v.get("debug.listenXdebug"), "Xdebug is for PHP");
+            assertTrue(v.get("debug.toggleBreakpoint"), "the debugger stops in Python files");
+            assertTrue(v.get("toolchain.setProjectJdk"), "the No Project window keeps the Java toolchain");
+        } finally {
+            fx.dispose();
+        }
+    }
+
+    /**
      * A grayed row must explain itself, and — for a switched-off feature — name the command that turns it
      * back on, using that command's localized title rather than its raw id.
      */

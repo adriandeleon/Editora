@@ -1,10 +1,15 @@
 package com.editora.ui;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
 import com.editora.Os;
+import com.editora.dap.DebugLanguage;
+import com.editora.dap.DebugLanguages;
+import com.editora.editor.debug.LineFunctions;
 import com.editora.process.ElevatedSave;
 import org.jspecify.annotations.Nullable;
 
@@ -266,8 +271,23 @@ final class Chrome {
      * @param messageKey the {@code palette.disabled.*} catalog key
      * @param commandArg a command id whose <em>localized title</em> fills the message's {@code {0}} (the
      *     toggle that would re-enable the feature), or null for a message with no argument
+     * @param literalArg text that fills {@code {0}} as it is (a language or debugger name), when {@code commandArg}
+     *     is null
      */
-    record DisabledReason(String messageKey, @Nullable String commandArg) {}
+    record DisabledReason(
+            String messageKey,
+            @Nullable String commandArg,
+            @Nullable String literalArg) {
+
+        DisabledReason(String messageKey, @Nullable String commandArg) {
+            this(messageKey, commandArg, null);
+        }
+
+        /** A reason whose {@code {0}} is {@code text} as it stands: a language or debugger name, not a command. */
+        static DisabledReason saying(String messageKey, String text) {
+            return new DisabledReason(messageKey, null, text);
+        }
+    }
 
     /**
      * Which feature gate — if any — currently covers {@code id}, along with why. Null when no gate applies.
@@ -361,7 +381,57 @@ final class Chrome {
             boolean debugRunning,
             boolean debugPostMortem,
             boolean debugBackward,
-            boolean debugRecordable) {
+            boolean debugRecordable,
+            @Nullable LanguageContext language) {
+
+        /**
+         * A context that says nothing about languages: the neutral value for callers that are not asking which
+         * language or debugger a Run-menu row or the Java toolchain is for (no row is grayed for it).
+         */
+        PaletteContext(
+                boolean hasBuffer,
+                boolean inRepo,
+                boolean markdownLike,
+                boolean csvFile,
+                boolean httpFile,
+                boolean typstFile,
+                boolean hasPreview,
+                boolean debugActive,
+                boolean debugSuspended,
+                boolean debugRestartable,
+                boolean gitOperation,
+                boolean exportablePreview,
+                boolean printableTab,
+                boolean selection,
+                boolean projectMap,
+                boolean terminalOpen,
+                boolean debugRunning,
+                boolean debugPostMortem,
+                boolean debugBackward,
+                boolean debugRecordable) {
+            this(
+                    hasBuffer,
+                    inRepo,
+                    markdownLike,
+                    csvFile,
+                    httpFile,
+                    typstFile,
+                    hasPreview,
+                    debugActive,
+                    debugSuspended,
+                    debugRestartable,
+                    gitOperation,
+                    exportablePreview,
+                    printableTab,
+                    selection,
+                    projectMap,
+                    terminalOpen,
+                    debugRunning,
+                    debugPostMortem,
+                    debugBackward,
+                    debugRecordable,
+                    null);
+        }
 
         /**
          * A context whose session cannot run backward nor record: the neutral value for callers that are not asking
@@ -654,6 +724,172 @@ final class Chrome {
         }
     }
 
+    /** What a live debug session's adapter said it can do, of what a Run-menu row needs (DAP capabilities). */
+    enum DebugAbility {
+        STEP_IN_TARGETS,
+        INSTRUCTION_STEPPING,
+        RESTART_FRAME,
+        DISASSEMBLE,
+        READ_MEMORY,
+        LOADED_SOURCES,
+        MODULES,
+        LOG_POINTS
+    }
+
+    /**
+     * Which language the window is working in, for the rows that serve only some languages or debuggers: the Java
+     * toolchain, launching a Go, PHP, browser or native program, Java's member breakpoints, and the debugger actions
+     * an adapter may not offer (Smart Step Into, Disassembly, Modules…).
+     *
+     * <p>A launch row is grayed only when something says which language this is — a debuggable active file or a live
+     * session — and it is not the row's: with a README in front, or no tab at all, nothing does, and the row stays lit
+     * (graying what would have worked is worse than leaving one lit, see {@link PaletteContext}).
+     *
+     * @param javaToolchain the window is the No Project window, or a project a JVM build tool was detected in
+     * @param bufferLanguage the active buffer's editor language ({@code java}, {@code typescript}…), or null
+     * @param bufferAdapter the debug adapter the active buffer is debugged with ({@code java}, {@code javascript},
+     *     {@code cpp}…), or null when it cannot be debugged here
+     * @param sessionAdapter the focused debug session's adapter once it has started, or null with none
+     * @param abilities what that session's adapter offers; empty with no session
+     */
+    record LanguageContext(
+            boolean javaToolchain,
+            @Nullable String bufferLanguage,
+            @Nullable String bufferAdapter,
+            @Nullable String sessionAdapter,
+            Set<DebugAbility> abilities) {
+
+        /** Whether the active file or the live session is debugged with one of {@code adapters}. */
+        boolean uses(Set<String> adapters) {
+            return (bufferAdapter != null && adapters.contains(bufferAdapter))
+                    || (sessionAdapter != null && adapters.contains(sessionAdapter));
+        }
+
+        /** Whether anything says which language the window is working in: a debuggable file or a live session. */
+        boolean known() {
+            return bufferAdapter != null || sessionAdapter != null;
+        }
+    }
+
+    /**
+     * The Run-menu rows that serve only some debuggers, with the adapter ids they serve and the language names the
+     * menu shows beside them ({@link #languageTag}). Kept beside the gate, so a row's tag and its graying can never
+     * disagree.
+     */
+    private record LanguageRow(Set<String> adapters, String tag) {}
+
+    private static final Set<String> NATIVE = Set.of("cpp", "rust", "gdb");
+
+    private static final Map<String, LanguageRow> LANGUAGE_ROWS = Map.ofEntries(
+            Map.entry("debug.attachRemoteGo", new LanguageRow(Set.of("go"), "Go")),
+            Map.entry("debug.listenXdebug", new LanguageRow(Set.of("php"), "PHP")),
+            Map.entry("debug.browser", new LanguageRow(Set.of("javascript", "firefox"), "JavaScript")),
+            Map.entry("debug.attachBrowser", new LanguageRow(Set.of("javascript", "firefox"), "JavaScript")),
+            Map.entry("debug.attachRemote", new LanguageRow(NATIVE, "C/C++, Rust")),
+            Map.entry("debug.openCoreDump", new LanguageRow(Set.of("go", "cpp", "rust", "gdb"), "Go, C/C++, Rust")),
+            Map.entry("debug.toggleMethodBreakpoint", new LanguageRow(Set.of("java"), "Java")),
+            Map.entry("debug.toggleFieldWatchpoint", new LanguageRow(Set.of("java"), "Java")),
+            Map.entry("debug.applyCodeChanges", new LanguageRow(Set.of("java"), "Java")));
+
+    /** The commands that need a Java file in front, whatever runs: Debug Main Class reads the class from it. */
+    private static final Set<String> NEEDS_JAVA_FILE = Set.of("debug.mainClass");
+
+    /** The commands that need a Java, JavaScript or TypeScript file: they set a breakpoint on one of its lambdas. */
+    private static final Set<String> NEEDS_LAMBDA_FILE = Set.of("debug.toggleLambdaBreakpoint");
+
+    /** The breakpoint rows that act on the caret line of a file a debugger can stop in. */
+    private static final Set<String> NEEDS_DEBUGGABLE_FILE = Set.of(
+            "debug.toggleBreakpoint",
+            "debug.toggleBreakpointEnabled",
+            "debug.toggleTemporaryBreakpoint",
+            "debug.toggleRecordingBreakpoint",
+            "debug.addTriggeredBreakpoint",
+            "debug.addLogpoint",
+            "debug.editBreakpoint",
+            "debug.moveBreakpointToGroup");
+
+    /** The rows a live session's adapter has to offer, by what it has to offer. */
+    private static final Map<String, DebugAbility> NEEDS_ABILITY = Map.of(
+            "debug.smartStepInto", DebugAbility.STEP_IN_TARGETS,
+            "debug.stepOverInstruction", DebugAbility.INSTRUCTION_STEPPING,
+            "debug.stepIntoInstruction", DebugAbility.INSTRUCTION_STEPPING,
+            "debug.restartFrame", DebugAbility.RESTART_FRAME,
+            "debug.showDisassembly", DebugAbility.DISASSEMBLE,
+            "debug.showMemory", DebugAbility.READ_MEMORY,
+            "debug.loadedSources", DebugAbility.LOADED_SOURCES,
+            "debug.modules", DebugAbility.MODULES,
+            "debug.addLogpoint", DebugAbility.LOG_POINTS);
+
+    /**
+     * The languages a language-specific row is for, as the menu shows them beside its title ("Java", "Go, C/C++,
+     * Rust"), or null for a row every language has. Language names are not translated.
+     */
+    static @Nullable String languageTag(String id) {
+        if (NEEDS_JAVA_FILE.contains(id)) {
+            return "Java";
+        }
+        if (NEEDS_LAMBDA_FILE.contains(id)) {
+            return "Java, JavaScript";
+        }
+        LanguageRow row = LANGUAGE_ROWS.get(id);
+        return row == null ? null : row.tag();
+    }
+
+    /** The id of every row {@link #languageTag} names a language for: for the test that keeps them on the menu. */
+    static Set<String> languageTaggedIds() {
+        Set<String> ids = new HashSet<>(LANGUAGE_ROWS.keySet());
+        ids.addAll(NEEDS_JAVA_FILE);
+        ids.addAll(NEEDS_LAMBDA_FILE);
+        return ids;
+    }
+
+    /**
+     * Why {@code id} does not serve the language the window is working in or the debugger it runs, or null when it
+     * does (or nothing says). {@code sessionName} names the live session's debugger in the sentence.
+     */
+    private static @Nullable DisabledReason languageReason(String id, LanguageContext l, String sessionName) {
+        if (id.startsWith("toolchain.")) {
+            return l.javaToolchain() ? null : new DisabledReason("palette.disabled.needsJavaProject", null);
+        }
+        if (NEEDS_JAVA_FILE.contains(id)) {
+            return "java".equals(l.bufferLanguage())
+                    ? null
+                    : DisabledReason.saying("palette.disabled.needsLanguageFile", "Java");
+        }
+        if (NEEDS_LAMBDA_FILE.contains(id)) {
+            return LineFunctions.supports(l.bufferLanguage())
+                    ? null
+                    : DisabledReason.saying("palette.disabled.needsLanguageFile", "Java, JavaScript, TypeScript");
+        }
+        LanguageRow row = LANGUAGE_ROWS.get(id);
+        if (row != null && l.known() && !l.uses(row.adapters())) {
+            return DisabledReason.saying("palette.disabled.needsLanguage", row.tag());
+        }
+        if (NEEDS_DEBUGGABLE_FILE.contains(id) && l.bufferAdapter() == null && l.bufferLanguage() != null) {
+            return new DisabledReason("palette.disabled.needsDebuggableFile", null);
+        }
+        DebugAbility ability = NEEDS_ABILITY.get(id);
+        if (ability != null && l.sessionAdapter() != null && !l.abilities().contains(ability)) {
+            return DisabledReason.saying("palette.disabled.adapterCannot", sessionName);
+        }
+        return null;
+    }
+
+    /** The name of the debugger {@code adapterId} is ("GDB", "Go"), for a sentence; "" for none. */
+    private static String debuggerName(@Nullable String adapterId) {
+        if (adapterId == null) {
+            return "";
+        }
+        DebugLanguage l = DebugLanguages.byId(adapterId);
+        if (l == null && DebugLanguages.GDB.id().equals(adapterId)) {
+            l = DebugLanguages.GDB;
+        }
+        if (l == null && DebugLanguages.FIREFOX.id().equals(adapterId)) {
+            l = DebugLanguages.FIREFOX;
+        }
+        return l == null ? adapterId : l.displayName();
+    }
+
     /** Terminal commands that act on an open terminal. */
     private static final Set<String> TERMINAL_NEEDS_ONE = Set.of(
             "terminal.close",
@@ -798,6 +1034,13 @@ final class Chrome {
             return NEEDS_GIT_OPERATION.contains(id) && !c.gitOperation()
                     ? new DisabledReason("palette.disabled.needsGitOperation", null)
                     : null;
+        }
+        LanguageContext language = c.language();
+        if (language != null) {
+            DisabledReason reason = languageReason(id, language, debuggerName(language.sessionAdapter()));
+            if (reason != null) {
+                return reason;
+            }
         }
         if (c.debugPostMortem() && DEBUG_RUNS_PROGRAM.contains(id)) {
             return new DisabledReason("status.debug.coreCannotRun", null);

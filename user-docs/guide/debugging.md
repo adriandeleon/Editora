@@ -221,7 +221,20 @@ Expressions you evaluate while the program is paused open in place either way.
 ## Commands and menus
 
 Every debugger action is a command, so it is in the palette and can be given a
-key under Settings → Keymaps:
+key under Settings → Keymaps.
+
+The **Run** menu grays what the window cannot use, and says why when you point
+at the row:
+
+- A row for some languages only names them: **Debug Main Class (Java)…**,
+  **Attach to Remote Delve (Go)…**, **Listen for Xdebug (PHP)**, **Debug in
+  Browser (JavaScript)…**, **Toggle Method Breakpoint (Java)**. It is grayed
+  while a file of another language, or a session of another debugger, is in
+  front. With no debuggable file and no session, the launch rows stay lit.
+- The breakpoint rows are grayed in a file the debugger cannot stop in.
+- While a session runs, the rows its debugger does not offer are grayed: Smart
+  Step Into, the instruction steps, Restart Frame, Disassembly, Memory, Loaded
+  Sources, Modules and logpoints, depending on the debugger.
 
 | Action | Command | Emacs key | Other keymaps |
 | --- | --- | --- | --- |

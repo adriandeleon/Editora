@@ -693,6 +693,80 @@ class MessagesTest {
     }
 
     /**
+     * Agent: Review Changes after one MCP edit titled its tab "MCP agent: changes (1 files)" and said "Opened review
+     * for 1 files": the counts in the review tabs and their status messages were never a choice. One file reads as
+     * one file in every language, and several as several.
+     */
+    @Test
+    void aReviewOfOneFileSaysOneFile() {
+        Map<String, List<String>> want = new LinkedHashMap<>();
+        want.put("en", List.of("MCP agent: changes (1 file)", "Opened review for 1 file", "Working changes · 1 file"));
+        want.put(
+                "de",
+                List.of(
+                        "MCP agent: Änderungen (1 Datei)",
+                        "Prüfung für 1 Datei geöffnet",
+                        "Änderungen der Arbeitskopie · 1 Datei"));
+        want.put(
+                "es",
+                List.of(
+                        "MCP agent: cambios (1 archivo)",
+                        "Se abrió la revisión de 1 archivo",
+                        "Cambios de trabajo · 1 archivo"));
+        want.put(
+                "fr",
+                List.of(
+                        "MCP agent : modifications (1 fichier)",
+                        "Revue de 1 fichier ouverte",
+                        "Changements de travail · 1 fichier"));
+        want.put(
+                "it",
+                List.of("MCP agent: modifiche (1 file)", "Revisione di 1 file aperta", "Modifiche di lavoro · 1 file"));
+        want.put(
+                "nl",
+                List.of(
+                        "MCP agent: wijzigingen (1 bestand)",
+                        "Review geopend voor 1 bestand",
+                        "Werkwijzigingen · 1 bestand"));
+        want.put("pl", List.of("MCP agent: zmiany (1 plik)", "Otwarto przegląd 1 pliku", "Zmiany robocze · 1 plik"));
+        want.put(
+                "pt",
+                List.of(
+                        "MCP agent: alterações (1 arquivo)",
+                        "Revisão de 1 ficheiro aberta",
+                        "Alterações de trabalho · 1 ficheiro"));
+        assertEquals(
+                new TreeSet<>(want.keySet()),
+                new TreeSet<>(ALL_CATALOGS.stream().map(MessagesTest::name).toList()));
+        for (String lang : ALL_CATALOGS) {
+            Properties props = catalog(lang);
+            Locale locale = Locale.forLanguageTag(name(lang));
+            String title = props.getProperty("diff.title.agentChanges");
+            String opened = props.getProperty("status.diff.reviewOpened");
+            String working = props.getProperty("diff.title.gitWorkingReview");
+            List<String> one = List.of(
+                    Messages.format(title, name(lang), locale, "MCP agent", 1),
+                    Messages.format(opened, name(lang), locale, 1),
+                    Messages.format(working, name(lang), locale, 1));
+            assertEquals(want.get(name(lang)), one, name(lang));
+            if (!"it".equals(name(lang))) { // Italian "file" is the same for one and several
+                assertNotEquals(
+                        one.get(0).replace('1', '3'),
+                        Messages.format(title, name(lang), locale, "MCP agent", 3),
+                        name(lang) + ": one and three read alike");
+            }
+        }
+        assertEquals(
+                "MCP agent: changes (2 files)",
+                Messages.format(
+                        catalog("").getProperty("diff.title.agentChanges"), "en", Locale.ENGLISH, "MCP agent", 2));
+        assertEquals(
+                "Otwarto przegląd 22 plików",
+                Messages.format(
+                        catalog("pl").getProperty("status.diff.reviewOpened"), "pl", Locale.forLanguageTag("pl"), 22));
+    }
+
+    /**
      * Polish picks a count's form by its last digits: 2–4 take one form ("2 pliki", "22 pliki") and 5–21 another
      * ("5 plików", "12 plików"), which no range of a {@link java.text.ChoiceFormat} can say. The catalog writes
      * the limbs {@code 0#|1#|2#|5#} and {@link Messages#format} maps the count onto them.
