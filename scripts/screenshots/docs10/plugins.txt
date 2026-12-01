@@ -1,0 +1,28 @@
+#@ plugin fixtures/plugins/word-count
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set lspSupport false
+set pluginSupport true
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+start
+project ${workspace}/samples/markdown
+run buffer.closeAll
+open ${workspace}/samples/markdown/editing.md 1
+run plugins.enablePlugin
+wait 1500
+focuslast
+keylater ENTER
+wait 1500
+windows
+settext .status-message
+shot ${out}/docs/plugin-consent${suffix}.png
+click Cancel
+closewins
+run plugins.browse
+wait 10000
+windows
+settext .status-message
+shot ${out}/docs/plugin-browse${suffix}.png

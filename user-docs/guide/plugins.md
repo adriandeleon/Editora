@@ -49,6 +49,8 @@ Installed plugins live in your config folder under `plugins/<id>/`, where the
 folder name is the plugin's id, and the enabled set is tracked in
 `plugins.json`.
 
+![The Browse Plugins list over the editor: a filter field and the registry's plugins, each with its version, Install, publisher and description, such as Example Plugin, Lorem Ipsum, Text Tools, Insert Tools, Scratchpad and Format Runner](/screenshots/docs/plugin-browse.png "Browse plugins: the official registry's plugins.")
+
 ### Updating and removing
 
 An update replaces the plugin's folder but keeps `plugins/<id>/data/`, where a
@@ -189,6 +191,8 @@ Text from the manifest is escaped (line breaks, tabs, control and
 bidirectional characters are shown, not obeyed), names and titles are
 shortened when long, the
 list scrolls inside a fixed-height box, and **Cancel** is the default button.
+
+![The Enable Word Count 1.2.0? dialog: This plugin will run external commands, with the command's title and exact arguments, remap keyboard shortcuts, C-c w to the plugin's command in place of View: Toggle Hidden Characters, and add snippets; a note that plugins run with full access, and Cancel, the default, and Enable](/screenshots/docs/plugin-consent.png "The consent dialog of a plugin with a command, a chord and snippets.")
 
 ## What a plugin can do
 

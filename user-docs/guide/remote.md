@@ -78,6 +78,8 @@ apply. `ProxyCommand` is not supported. A config that cannot be read at all is
 ignored, and the connect goes on as if there were none. The file, and every
 file it includes, is read again when it changes.
 
+![The Connect to SFTP form over shelf.py: Host staging picked from the From ssh config menu, Port 2222 and User ada filled in from the config, Automatic (like ssh) login, Path /srv/shelf, and under the fields the line From ~/.ssh/config: HostName staging.example.com · IdentityFile /home/ada/.ssh/id_ed25519](/screenshots/docs/remote-ssh-config.png "A host from ~/.ssh/config: the form shows what the config says about it.")
+
 ### When a connect fails
 
 A connect that fails says why, in a dialog with advice and the underlying
@@ -127,6 +129,8 @@ Editora asks the server whether it is still there every 30 seconds and gives up
 after three unanswered asks, so a network that silently drops the connection is
 noticed in about a minute and a half rather than whenever the system's TCP
 timeout fires.
+
+![A project window for the remote folder shelf: the Project tree lists its Python files, test_shelf.py is open in the editor with a cloud on its tab, and the status bar shows SFTP and No Git](/screenshots/docs/remote-project.png "A remote folder open as a project in its own window.")
 
 ## Saved sites
 
@@ -244,6 +248,8 @@ wave it through, since a changed key is how an impersonation attempt looks.
 The error says so, and gives the command that removes the old entry
 (`ssh-keygen -R host`, or `ssh-keygen -R [host]:port` for a port other than
 22) for when the server was reinstalled or its key replaced on purpose.
+
+![The Unknown Host Key question: The authenticity of host staging.example.com can't be established, its ssh-ed25519 key fingerprint, advice to check it against the server's before connecting, and Cancel and Connect buttons](/screenshots/docs/remote-host-key.png "The first connect to a host asks about its key.")
 
 ## What works remotely, and what doesn't
 

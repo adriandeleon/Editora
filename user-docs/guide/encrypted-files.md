@@ -61,6 +61,8 @@ Click the item, or run **Encryption: Show Encryption Details**
 The card has **Change Recipients…**, **Remove Encryption…** and **Lock File**
 buttons.
 
+![release.md.gpg open as Markdown with a lock on its tab and Encrypted · 2 in the status bar, and the Encrypted with GnuPG card: Readable by Ada, marked You and Verified, and Sam, Verified; Format Binary (.gpg); Crash recovery Off for encrypted files; and the Change Recipients…, Remove Encryption… and Lock File buttons](/screenshots/docs/encrypted-details.png "An encrypted Markdown file and its details card.")
+
 ### Locked tabs
 
 A tab whose file isn't decrypted is *locked*: it shows what happened and the
@@ -92,6 +94,8 @@ file with unsaved changes.
 
 When an open encrypted file changes on disk, Editora reloads it the usual way
 and decrypts the new content.
+
+![A locked tab for vendor.yaml.gpg: a lock, vendor.yaml.gpg is locked, Encrypted for Release Team, None of your keys can open this file, a Show Encrypted Text button and a Details link; the status bar shows Locked](/screenshots/docs/encrypted-locked.png "A file encrypted for someone else stays locked.")
 
 ## Encrypt a file
 
@@ -289,6 +293,8 @@ To use GnuPG's own dialog instead of a terminal pinentry, install a graphical
 pinentry (`pinentry-mac`, `pinentry-gnome3` or `pinentry-qt`) and set
 `pinentry-program` in `~/.gnupg/gpg-agent.conf`. Doctor's **Passphrase prompt**
 row shows which one gpg-agent uses.
+
+![Editora's Passphrase prompt over the tab of wifi.txt.gpg, a file encrypted with a passphrase only: Enter the passphrase for wifi.txt.gpg, a passphrase field, and Cancel and Decrypt buttons](/screenshots/docs/encrypted-passphrase.png "A passphrase-only file: Editora asks for the passphrase itself.")
 
 ## What Editora keeps out of an encrypted file
 

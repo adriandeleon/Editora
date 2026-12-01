@@ -1,0 +1,22 @@
+#@ needs gpg on the PATH
+#@ gpgkey Ada
+#@ gpgkey Sam public
+#@ gpgkey Release Team public
+#@ write notes/release.md # Release 1.4 checklist\n\n- [x] Tag v1.4.0 and push the tag\n- [x] Sign the checksums file\n- [ ] Rotate the staging API token before announcing\n- [ ] Publish the Homebrew formula\n\n## Who holds what\n\n| Who | Holds |\n| --- | --- |\n| Ada | release key, PyPI token |\n| Sam | staging API token, DNS |\n
+#@ encrypt notes/release.md notes/release.md.gpg Ada,Sam
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set lspSupport false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+start
+project ${workspace}/notes
+run buffer.closeAll
+open ${workspace}/notes/release.md.gpg 1
+wait 4000
+run crypto.showInfo
+wait 1500
+settext .status-message
+shot ${out}/docs/encrypted-details${suffix}.png
