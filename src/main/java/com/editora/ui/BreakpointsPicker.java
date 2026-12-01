@@ -49,10 +49,22 @@ final class BreakpointsPicker {
             Breakpoint breakpoint,
             @Nullable EditorBuffer buffer,
             com.editora.config.@Nullable MemberBreakpoint member,
-            @Nullable String instruction) {
+            @Nullable String instruction,
+            DapModels.@Nullable AddressWatch watch) {
 
         Entry(Path file, String key, int line, Breakpoint breakpoint, @Nullable EditorBuffer buffer) {
-            this(file, key, line, breakpoint, buffer, null, null);
+            this(file, key, line, breakpoint, buffer, null, null, null);
+        }
+
+        Entry(
+                Path file,
+                String key,
+                int line,
+                Breakpoint breakpoint,
+                @Nullable EditorBuffer buffer,
+                com.editora.config.@Nullable MemberBreakpoint member,
+                @Nullable String instruction) {
+            this(file, key, line, breakpoint, buffer, member, instruction, null);
         }
 
         Entry(
@@ -76,6 +88,12 @@ final class BreakpointsPicker {
         static Entry ofInstruction(String address, DapModels.InstructionConditions conditions) {
             Breakpoint stands = new Breakpoint(-1, conditions.condition(), "", true, "", conditions.hitCondition());
             return new Entry(Path.of(""), "", -1, stands, null, null, address);
+        }
+
+        /** A data breakpoint on an address of the shown session as a row of the list. */
+        static Entry ofWatch(DapModels.AddressWatch watch) {
+            Breakpoint stands = new Breakpoint(-1, "", "", true, "", ""); // for the glyph
+            return new Entry(Path.of(""), "", -1, stands, null, null, null, watch);
         }
     }
 
@@ -103,6 +121,15 @@ final class BreakpointsPicker {
 
     /** The shown session's instruction breakpoints, listed after the rest; null: none listed. */
     private @Nullable InstructionBreakpoints instructions;
+
+    /** The shown session's data breakpoints on addresses, listed last; null: none listed. */
+    private @Nullable AddressWatches watches;
+
+    /** Lists {@code watches}' data breakpoints on addresses too. */
+    BreakpointsPicker watches(AddressWatches watches) {
+        this.watches = watches;
+        return this;
+    }
 
     /** Lists {@code breakpoints}' instruction breakpoints too. */
     BreakpointsPicker instructions(InstructionBreakpoints breakpoints) {
@@ -153,7 +180,9 @@ final class BreakpointsPicker {
                 tr("debug.breakpoints.prompt"),
                 this::entries,
                 BreakpointsPicker::label,
-                e -> detail(e, root, home, triggers),
+                e -> e.watch() != null
+                        ? watchDetail(e.watch(), watches != null && watches.isNotSet(e.watch()))
+                        : detail(e, root, home, triggers),
                 e -> label(e) + " " + groupOf(e), // typing a group's name lists its breakpoints
                 this::jump);
         // The kind in the glyph's shape and colour, as in the gutter: a logpoint is a diamond.
@@ -201,6 +230,9 @@ final class BreakpointsPicker {
         }
         if (instructions != null) {
             instructions.listed().forEach((address, conditions) -> out.add(Entry.ofInstruction(address, conditions)));
+        }
+        if (watches != null) {
+            watches.listed().forEach(w -> out.add(Entry.ofWatch(w)));
         }
         return out;
     }
@@ -256,6 +288,12 @@ final class BreakpointsPicker {
         if (e.instruction() != null) {
             return tr("debug.breakpoints.instruction", e.instruction());
         }
+        if (e.watch() != null) {
+            return tr(
+                    "debug.breakpoints.addressWatch",
+                    e.watch().bytes(),
+                    e.watch().address());
+        }
         String name = e.file().getFileName() == null
                 ? e.file().toString()
                 : e.file().getFileName().toString();
@@ -302,6 +340,9 @@ final class BreakpointsPicker {
 
     /** {@link #mark(Breakpoint)}, and for a method breakpoint ◎ (a field watchpoint ◉); hollow when disabled. */
     static String mark(Entry e) {
+        if (e.watch() != null) {
+            return "◉";
+        }
         if (e.member() == null) {
             return mark(e.breakpoint());
         }
@@ -331,12 +372,36 @@ final class BreakpointsPicker {
             parts.add(tr("debug.breakpoints.instructionDetail")); // an address is this run's: not kept
             return String.join("  ·  ", parts);
         }
+        if (e.watch() != null) {
+            return watchDetail(e.watch(), false);
+        }
         List<String> parts = new ArrayList<>(BreakpointDescription.lines(e.breakpoint(), triggers));
         String folder = folder(e.file().getParent(), projectRoot, home);
         if (!folder.isEmpty()) {
             parts.add(folder);
         }
         return String.join("  ·  ", parts);
+    }
+
+    /**
+     * A data breakpoint on an address's second line: the access it stops on, the adapter's description of it, that it
+     * is this run's alone, and whether the adapter could not set it ({@code notSet}).
+     */
+    static String watchDetail(DapModels.AddressWatch w, boolean notSet) {
+        List<String> parts = new ArrayList<>();
+        parts.add(tr("debug.breakpoints.addressWatchDetail", tr("debug.breakpoints.access." + accessKey(w.access()))));
+        if (!w.description().isBlank() && !w.description().equals(w.address())) {
+            parts.add(w.description());
+        }
+        if (notSet) {
+            parts.add(tr("debug.breakpoints.addressWatchNotSet"));
+        }
+        return String.join("  ·  ", parts);
+    }
+
+    /** The catalog key's last part for an access: {@code write}, {@code read} or {@code read_write}. Pure. */
+    static String accessKey(String access) {
+        return "read".equals(access) ? "read" : "readWrite".equals(access) ? "read_write" : "write";
     }
 
     /** A method breakpoint's or field watchpoint's second line: what it is, its class, its condition. */
@@ -382,6 +447,12 @@ final class BreakpointsPicker {
     }
 
     private void jump(Entry e) {
+        if (e.watch() != null) {
+            if (watches != null) {
+                watches.reveal(e.watch());
+            }
+            return;
+        }
         if (e.instruction() != null) {
             if (instructions != null) {
                 instructions.reveal(e.instruction());
@@ -403,6 +474,10 @@ final class BreakpointsPicker {
     }
 
     void toggleEnabled(Entry e) {
+        if (e.watch() != null) {
+            host.setStatus(tr("status.debug.addressWatchNoOff")); // DAP has no off state for one: remove it
+            return;
+        }
         if (e.instruction() != null) {
             host.setStatus(tr("status.debug.instructionBreakpointNoOff")); // DAP has no off state for one: remove it
             return;
@@ -423,6 +498,12 @@ final class BreakpointsPicker {
     }
 
     void remove(Entry e) {
+        if (e.watch() != null) {
+            if (watches != null) {
+                watches.remove(e.watch());
+            }
+            return;
+        }
         if (e.instruction() != null) {
             if (instructions != null) {
                 instructions.remove(e.instruction());
@@ -475,6 +556,9 @@ final class BreakpointsPicker {
 
     /** Puts {@code e}'s breakpoint in the group {@code group} (blank: in none). */
     void setGroup(Entry e, String group) {
+        if (e.watch() != null || e.instruction() != null) {
+            return; // this run's alone: in no group
+        }
         if (e.member() != null) {
             if (members != null) {
                 members.replace(e.member().withGroup(group));

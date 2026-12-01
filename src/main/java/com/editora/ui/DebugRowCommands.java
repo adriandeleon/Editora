@@ -51,6 +51,7 @@ final class DebugRowCommands {
             "debug.showSelectedThreadFrames",
             "debug.resumeSelectedThread",
             "debug.pauseSelectedThread",
+            "debug.terminateSelectedThread",
             "debug.toggleRuntimeGoroutines",
             "debug.filterGoroutines",
             "debug.copyCallStack",

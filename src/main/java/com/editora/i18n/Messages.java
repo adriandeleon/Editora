@@ -75,15 +75,20 @@ public final class Messages {
         if (parsedBase == null) {
             parsedBase = load("en");
         }
+        com.editora.http.support.Messages.warmBase();
     }
 
-    /** Loads the English base + the chosen language overlay (falling back to English for an unknown code). */
+    /**
+     * Loads the English base + the chosen language overlay (falling back to English for an unknown code), and has
+     * the {@code .http} engine (the editora-http library, which keeps a catalog of its own) speak the same language.
+     */
     public static synchronized void init(String lang) {
         Map<String, String> warmed = parsedBase;
         base = warmed != null ? warmed : load("en");
         currentLang = LANGUAGES.containsKey(lang) ? lang : "en";
         active = "en".equals(currentLang) ? base : load(currentLang);
         generation++;
+        com.editora.http.support.Messages.init(currentLang);
     }
 
     private static Map<String, String> load(String lang) {

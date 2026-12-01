@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Locale;
 
 import com.editora.http.HttpExchange;
-import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
 import com.editora.http.HttpTests;
 import com.editora.i18n.Messages;

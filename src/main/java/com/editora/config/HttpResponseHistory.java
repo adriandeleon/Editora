@@ -20,10 +20,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import com.editora.config.migration.ConfigLoadProblem;
 import com.editora.config.migration.ConfigMigrations;
 import com.editora.config.migration.ConfigSchema;
+import com.editora.http.history.HttpHistory;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonSetter;
@@ -50,6 +53,12 @@ import org.jspecify.annotations.Nullable;
  * window holds with what this process last knew of the file, so one window's save never drops another's
  * entries; an entry a window has seen and no longer holds was removed there (Clear, eviction) and stays gone,
  * and {@link Stored#clearedAt} keeps a Clear from being undone by a window still showing older entries.
+ *
+ * <p>Another process can write the same file: the editora-http library's {@link HttpHistory} (Arana uses it, and
+ * so does every write here). A write takes the file's lock ({@code <hash>.json.lock}), reads the file again and merges
+ * this process's state into it: an entry this process never read or wrote is another process's and is kept, one it
+ * read or wrote and no longer has was removed here and goes. That process's entries are kept on disk, not loaded into
+ * the windows; they show the next time the file's history is read.
  *
  * <p>The file lives in Editora's config folder, never beside the {@code .http} file, so nothing ends up in the
  * user's repository. Thread-safe: {@link #load} and {@link #saveMerged} block (call them off the FX thread),
@@ -503,8 +512,13 @@ public final class HttpResponseHistory {
     private static final ObjectMapper ENTRY_READER =
             new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
+    private static final Logger LOG = Logger.getLogger(HttpResponseHistory.class.getName());
+
     private final Path dir;
     private final ConfigWriter.Sink sink;
+    /** Writes each history file under its lock, merged with what is on disk (shared with other processes). */
+    private final HttpHistory shared;
+
     private final Consumer<ConfigLoadProblem> problems;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -512,6 +526,13 @@ public final class HttpResponseHistory {
     private final Map<Path, Stored> latest = new HashMap<>();
 
     private final Map<Path, Integer> holders = new HashMap<>();
+
+    /**
+     * The {@link #entryKey keys} of every entry this process has read from or written to each history file: on disk,
+     * an entry whose key is here and that this process no longer has was removed here; any other is another
+     * process's, and a write keeps it.
+     */
+    private final Map<Path, Set<String>> known = new HashMap<>();
 
     /** Waits for the reads and saves windows have queued for this store (see {@link #setPendingWork}). */
     private volatile Runnable pendingWork = () -> {};
@@ -525,6 +546,7 @@ public final class HttpResponseHistory {
         this.dir = configDir.resolve(DIR_NAME);
         this.sink = sink;
         this.problems = problems;
+        this.shared = new HttpHistory(configDir);
     }
 
     /**
@@ -573,6 +595,14 @@ public final class HttpResponseHistory {
             found.add(p);
             problems.accept(p);
         });
+        Set<String> keys = known.computeIfAbsent(file, k -> new HashSet<>());
+        if (stored.responses != null) {
+            for (Response r : stored.responses) {
+                if (r != null) {
+                    keys.add(entryKey(r)); // read here: if it is gone from a later save, it was removed here
+                }
+            }
+        }
         Stored clean = new Stored();
         clean.file = stored.file == null ? "" : stored.file;
         clean.environment = stored.environment == null ? "" : stored.environment;
@@ -598,8 +628,6 @@ public final class HttpResponseHistory {
             // problem does, so a hand edit can still be recovered.
             damagedCopy = ConfigMigrations.keepCopyOfDamaged(file);
         }
-        Stored baseline = copy(clean);
-        sink.loaded(file, () -> mapper.writeValueAsBytes(baseline));
         if (holders.containsKey(file)) {
             latest.put(file, copy(clean));
         }
@@ -612,7 +640,11 @@ public final class HttpResponseHistory {
         return clean;
     }
 
-    /** Persists {@code state} for {@code httpFile} as is (trimmed to {@link #MAX_RESPONSES}); the write is queued. */
+    /**
+     * Persists {@code state} for {@code httpFile} as this process's whole picture of it (its first {@link
+     * #MAX_RESPONSES}, written newest first); the write is queued. On disk it is merged with what other processes wrote since: their
+     * entries stay, an entry this process knew and {@code state} lacks goes.
+     */
     public synchronized void save(Path httpFile, Stored state) {
         Stored snapshot = copy(state);
         snapshot.file = httpFile.toAbsolutePath().normalize().toString();
@@ -620,7 +652,30 @@ public final class HttpResponseHistory {
         if (holders.containsKey(file)) {
             latest.put(file, copy(snapshot));
         }
-        sink.write(file, () -> mapper.writeValueAsBytes(snapshot));
+        Set<String> keys = known.computeIfAbsent(file, k -> new HashSet<>());
+        for (Response r : snapshot.responses) {
+            if (r != null) {
+                keys.add(entryKey(r));
+            }
+        }
+        Set<String> seen = Set.copyOf(keys);
+        sink.write(file, () -> {
+            writeShared(httpFile, snapshot, seen);
+            return null; // written here; nothing for the queue to write
+        });
+    }
+
+    /**
+     * Writes {@code snapshot} through the shared {@link HttpHistory}: under the file's lock, merged with the file as
+     * it is now. A file written by a newer schema, or one that cannot be read, is left as it is.
+     */
+    private void writeShared(Path httpFile, Stored snapshot, Set<String> seen) throws IOException {
+        HttpHistory.Stored mine = mapper.readValue(mapper.writeValueAsBytes(snapshot), HttpHistory.Stored.class);
+        try {
+            shared.saveMerged(httpFile, mine, seen);
+        } catch (HttpHistory.RefusedException refused) {
+            LOG.log(Level.WARNING, "HTTP history not saved: {0}", refused.getMessage());
+        }
     }
 
     /**
@@ -814,6 +869,7 @@ public final class HttpResponseHistory {
     public synchronized void delete(Path httpFile) {
         Path file = fileFor(httpFile);
         latest.remove(file);
+        known.remove(file);
         sink.delete(file);
     }
 

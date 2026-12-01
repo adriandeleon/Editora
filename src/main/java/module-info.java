@@ -25,7 +25,8 @@ module com.editora {
     requires com.github.weisj.jsvg.javafx;
     requires jlatexmath; // pure-Java LaTeX math rendering for the Markdown preview/PDF
     requires java.desktop;
-    requires java.net.http; // built-in HTTP client for .http request execution
+    requires com.editora.http; // the .http engine (io.github.adriandeleon:editora-http), shared with Arana
+    requires java.net.http; // built-in HTTP client (the AI clients, update checks, ...)
     requires jdk.httpserver; // built-in HttpServer for the HTML Live Preview (com.editora.web), loopback only
     requires java.xml; // JDK DOM parser for pom.xml discovery (com.editora.maven) — no third-party XML dependency
     // Apache PDFBox: PDF export. An automatic module (Automatic-Module-Name only) — moditect injects a

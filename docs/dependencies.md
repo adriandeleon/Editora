@@ -96,6 +96,42 @@ JavaFX. Gradle's upstream build is not used. Copy `flowless-<version>{.jar,.pom,
 `m2-repo/io/github/adriandeleon/flowless/<version>/`, record each SHA-256 beside it as for RichTextFX, delete the
 previous version's directory and bump `<flowless.version>`; `BuildHygieneTest` checks all of it.
 
+## editora-http — the `.http` engine, shared with Arana (`m2-repo/`)
+
+The `.http` engine — parsing, environments, variables, auth, scripts, `# @assert`/`# @capture` checks, cURL import
+and export, request execution and the `editora http` runner — is its own library, `io.github.adriandeleon:editora-http`
+(JPMS module `com.editora.http`), so Arana runs the same engine on the same files. It is **vendored in `m2-repo/`**
+beside the forks; the `-sources.jar` beside the jar holds exactly what was compiled. The package names are the ones
+it had inside Editora (`com.editora.http`), so Editora's UI (`ui/Http*`, `editor/http/`) imports it unchanged. Only
+releases are vendored (tag `v<version>` in the library's repository), never a `-SNAPSHOT`.
+
+- **Its own helpers.** The engine carries copies of the few Editora helpers it used, in
+  `com.editora.http.support`: `Messages`, `ProcessRunner` (environment and executable lookup only), `AtomicFileWrite`
+  (local files only), `NodeRuntimes`, `Os`, `Vfs`, `ConfigManager` (the config directory, same precedence),
+  `BlockingSites`, `PathContainment`, `BusyExecutable`, … They are separate classes with separate state from
+  Editora's: an `Os.override` in a test, a `BlockingSites` listener or Editora's warmed login-shell `PATH` do not
+  reach the engine.
+- **Its own message catalog.** The engine's strings (162 keys) are in its own `com/editora/http/i18n/` bundles, in
+  English, Italian, Spanish, French, Portuguese and German. `App` passes the chosen language to
+  `com.editora.http.support.Messages.init` beside Editora's own `Messages.init`, and `HttpCli` does for
+  `editora http`. The same keys stay in Editora's catalogs because the UI uses some of them (`HttpFailureKind`
+  matches an engine error against them), so a translation fixed in one catalog is fixed in the other too. A UI
+  language the library does not bundle shows the engine's strings in English.
+- **The response history on disk.** `config/HttpResponseHistory` keeps Editora's windows' history as before (load,
+  migrations, problems, move, prune), but every write goes through the library's `com.editora.http.history.HttpHistory`
+  (inside the queued write, which then has nothing left to write): it locks `http-history/<hash>.json.lock`, reads the
+  file again and merges, so a save keeps the entries another process (Arana) wrote since. An entry this process read or
+  wrote and no longer holds was removed here and goes; any other is the other process's and stays. A file written by a
+  newer schema or one that cannot be read is left alone. The library writes with a temporary file and an atomic move,
+  owner-only, but without Editora's `fsync`.
+
+**To update it:** build the release from a clean checkout of its tag (`git checkout v<version> && mvn clean install`
+in the library: `clean`, or the module descriptor can keep the version of an earlier build), copy
+`editora-http-<version>{.jar,-sources.jar,.pom}` from
+`~/.m2/repository/io/github/adriandeleon/editora-http/<version>/` into
+`m2-repo/io/github/adriandeleon/editora-http/<version>/`, record each file's SHA-256 as for RichTextFX, delete the
+previous version's directory and bump `<editora-http.version>`; `BuildHygieneTest` checks all of it.
+
 ## tm4e — NetBeans repackaging (signed jar)
 
 The syntax engine ships as `org.netbeans.external:org.eclipse.tm4e.core-0.14.0:RELEASE260`
