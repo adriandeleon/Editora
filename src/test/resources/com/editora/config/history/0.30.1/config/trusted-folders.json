@@ -1,0 +1,6 @@
+{
+  "schemaVersion" : 1,
+  "roots" : {
+    "/home/user/project" : true
+  }
+}
