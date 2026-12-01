@@ -90,6 +90,8 @@ import org.eclipse.lsp4j.CodeLensCapabilities;
 import org.eclipse.lsp4j.CodeLensParams;
 import org.eclipse.lsp4j.CodeLensWorkspaceCapabilities;
 import org.eclipse.lsp4j.ColorInformation;
+import org.eclipse.lsp4j.ColorPresentation;
+import org.eclipse.lsp4j.ColorPresentationParams;
 import org.eclipse.lsp4j.ColorProviderCapabilities;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionCapabilities;
@@ -169,6 +171,9 @@ import org.eclipse.lsp4j.InlineValueContext;
 import org.eclipse.lsp4j.InlineValueParams;
 import org.eclipse.lsp4j.InlineValueWorkspaceCapabilities;
 import org.eclipse.lsp4j.InsertTextMode;
+import org.eclipse.lsp4j.LinkedEditingRangeCapabilities;
+import org.eclipse.lsp4j.LinkedEditingRangeParams;
+import org.eclipse.lsp4j.LinkedEditingRanges;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.MessageActionItem;
@@ -1232,6 +1237,7 @@ final class LanguageServerSession implements LanguageClient {
         td.setFoldingRange(folding);
         td.setSelectionRange(new SelectionRangeCapabilities()); // expand/shrink (#739)
         td.setDocumentHighlight(new DocumentHighlightCapabilities()); // occurrences (#675)
+        td.setLinkedEditingRange(new LinkedEditingRangeCapabilities()); // paired tag-name edits (item 9)
         td.setInlayHint(new InlayHintCapabilities()); // parameter/type hints (#681)
         td.setCodeLens(new CodeLensCapabilities()); // reference/implementation counts
         td.setInlineValue(new InlineValueCapabilities(true)); // debugger inline values (ServerInlineValues)
@@ -2791,6 +2797,17 @@ final class LanguageServerSession implements LanguageClient {
         return cancelling(request, request.exceptionally(t -> List.of()));
     }
 
+    /** The ranges edited together with the one at a position ({@code textDocument/linkedEditingRange}): an opening
+     *  and closing tag's names, with the server's word pattern; null when there are none or the request failed. */
+    CompletableFuture<LinkedEditingRanges> linkedEditingRange(String uri, Position pos) {
+        if (!ready()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        var params = new LinkedEditingRangeParams(doc(uri), pos);
+        var request = bounded(server().getTextDocumentService().linkedEditingRange(params));
+        return cancelling(request, request.exceptionally(t -> null));
+    }
+
     /** Validates a rename at a position ({@code textDocument/prepareRename}) → the symbol range and/or
      *  placeholder, or null when renaming here is not possible (#676). */
     CompletableFuture<Either3<Range, PrepareRenameResult, PrepareRenameDefaultBehavior>> prepareRename(
@@ -3161,6 +3178,24 @@ final class LanguageServerSession implements LanguageClient {
         return cancelling(
                 request,
                 request.<List<ColorInformation>>thenApply(l -> l == null ? List.of() : List.copyOf(l))
+                        .exceptionally(t -> List.of()));
+    }
+
+    /**
+     * The ways the server would write {@code color} in place of the literal at {@code range} ({@code
+     * textDocument/colorPresentation}): {@code rgb()}, {@code hsl()}, hex and so on. Empty when unsupported.
+     */
+    CompletableFuture<List<ColorPresentation>> colorPresentation(
+            String uri, org.eclipse.lsp4j.Color color, org.eclipse.lsp4j.Range range) {
+        ServerCapabilities c = capabilities;
+        if (!ready() || c == null || c.getColorProvider() == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        var request = bounded(server().getTextDocumentService()
+                .colorPresentation(new ColorPresentationParams(doc(uri), color, range)));
+        return cancelling(
+                request,
+                request.<List<ColorPresentation>>thenApply(l -> l == null ? List.of() : List.copyOf(l))
                         .exceptionally(t -> List.of()));
     }
 

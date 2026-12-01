@@ -7,7 +7,9 @@ import java.util.Map;
 import java.util.NavigableSet;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 
 import javafx.css.PseudoClass;
 import javafx.geometry.Point2D;
@@ -311,6 +313,40 @@ final class BufferInlays {
         }
     }
 
+    /** What a click on a colour swatch does: opens the colour picker for its literal. */
+    private Consumer<ColorSwatch> swatchHandler = swatch -> {};
+
+    void setColorSwatchHandler(@Nullable Consumer<ColorSwatch> handler) {
+        this.swatchHandler = handler == null ? swatch -> {} : handler;
+    }
+
+    /** The drawn swatch whose literal holds {@code line}:{@code column}, or null. */
+    @Nullable
+    ColorSwatch colorSwatchAt(int line, int column) {
+        return swatchInlays.containing(line, column);
+    }
+
+    /** The swatch node under the pointer, or null. Looks only on a line that has swatches. */
+    private @Nullable Node swatchNodeAt(CodeArea a, MouseEvent e) {
+        if (swatchInlays.isEmpty() || !swatchInlays.hasLine(lensLineAt(a, e))) {
+            return null;
+        }
+        return labelAt(
+                a,
+                e.getSceneX(),
+                e.getSceneY(),
+                classes -> classes.stream().anyMatch(c -> c.startsWith(ColorSwatchInlays.CLASS_PREFIX)));
+    }
+
+    /** The swatch the pointer is over, or null: the one on its line nearest the insertion point under it. */
+    private @Nullable ColorSwatch swatchAt(CodeArea a, MouseEvent e) {
+        if (swatchNodeAt(a, e) == null) {
+            return null;
+        }
+        var at = a.offsetToPosition(a.hit(e.getX(), e.getY()).getInsertionIndex(), TwoDimensional.Bias.Forward);
+        return swatchInlays.nearest(lensLineAt(a, e), at.getMinor());
+    }
+
     /** The split view's area opened: it paints the swatches the first area does. */
     void attachSwatches(Parent area2) {
         swatchInlays.attach(area2);
@@ -407,6 +443,12 @@ final class BufferInlays {
                     return;
                 }
             }
+            ColorSwatch swatch = e.isShortcutDown() ? null : swatchAt(a, e);
+            if (swatch != null) {
+                e.consume(); // the colour picker for its literal, as VS Code opens it from the swatch
+                swatchHandler.accept(swatch);
+                return;
+            }
             if (reviewLensAt(a, e) != null) {
                 e.consume();
                 activateReviewLens(lensLineAt(a, e));
@@ -417,7 +459,8 @@ final class BufferInlays {
         });
         a.addEventFilter(MouseEvent.MOUSE_MOVED, e -> {
             Node review = reviewLensAt(a, e);
-            hoverLens(a, review != null ? review : lensAt(a, e));
+            Node lens = review != null ? review : lensAt(a, e);
+            hoverLens(a, lens != null ? lens : swatchNodeAt(a, e));
             hoverHint(a, e, hintAt(a, e));
         });
         a.addEventFilter(MouseEvent.MOUSE_EXITED, e -> {
@@ -482,11 +525,16 @@ final class BufferInlays {
      * lens's line.
      */
     static @Nullable Node labelAt(Node n, double sceneX, double sceneY, String styleClass) {
+        return labelAt(n, sceneX, sceneY, classes -> classes.contains(styleClass));
+    }
+
+    /** As {@link #labelAt(Node, double, double, String)}, for the node whose style classes pass {@code styled}. */
+    static @Nullable Node labelAt(Node n, double sceneX, double sceneY, Predicate<List<String>> styled) {
         Point2D at = n.sceneToLocal(sceneX, sceneY);
         if (at == null || !n.getBoundsInLocal().contains(at)) {
             return null; // a parent's bounds hold its children's, so nothing under it can be at the point
         }
-        if (n.getStyleClass().contains(styleClass)) {
+        if (styled.test(n.getStyleClass())) {
             double gap = n instanceof Region r ? r.snappedLeftInset() : 0;
             if (at.getX() >= gap && n.contains(at)) {
                 return n;
@@ -494,7 +542,7 @@ final class BufferInlays {
         }
         if (n instanceof Parent p) {
             for (Node child : p.getChildrenUnmodifiable()) {
-                Node found = labelAt(child, sceneX, sceneY, styleClass);
+                Node found = labelAt(child, sceneX, sceneY, styled);
                 if (found != null) {
                     return found;
                 }

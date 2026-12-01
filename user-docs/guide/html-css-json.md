@@ -29,7 +29,9 @@ servers run on the same Node.js as the HTML server: the one chosen on the
 **Node.js** card under **Settings → Build Tools**, else `node` on your `PATH`,
 never a project's `.nvmrc`.
 
-The CSS server draws a small swatch before each colour.
+The CSS server draws a small swatch before each colour. Click the swatch, or
+run **LSP: Pick Color…** with the caret on the colour, to pick another one; see
+[Colour picker](/docs/html#colour-picker) on the HTML page.
 
 **JSON with comments.** These files allow comments and trailing commas:
 `tsconfig.json` and `jsconfig.json` (and their `tsconfig.*.json` variants),

@@ -110,7 +110,6 @@ class ChildLocalePolicyTest {
             Map.entry("format/PythonFormatter.java", 1), // Ruff/Black on the user's file names (decision 4)
             Map.entry("git/GitService.java", 1), // user-initiated commands: they run the user's hooks
             Map.entry("github/GitHubService.java", 1), // a failed CI log, streamed to keep its tail: shown, not parsed
-            Map.entry("http/NodeResponseScripts.java", 1), // an HTTP response handler: its log is shown (minimal env)
             Map.entry("install/InstallService.java", 5), // npm/pip/gem/… installs + tar extraction
             Map.entry("container/ContainerExecTarget.java", 1), // the engine's exec client of a container command
             Map.entry("wsl/WslExecTarget.java", 1), // wsl.exe, the launcher of a command in a WSL distribution
@@ -142,7 +141,6 @@ class ChildLocalePolicyTest {
             "dap/ExternalLaunches.java", // an external adapter, applyUserEnv
             "dap/JsSessions.java", // the js-debug adapter, applyUserEnv
             "dap/PythonSessions.java", // the debugpy adapter, applyUserEnv
-            "http/NodeResponseScripts.java", // applyUserEnv, then reduced to a minimal environment
             "install/JvmLspSmoke.java", // the post-install smoke: a JVM server, applyUserEnv like a session
             "lsp/LanguageServerSession.java",
             "process/DesktopActions.java",

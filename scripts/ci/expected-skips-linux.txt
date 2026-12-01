@@ -31,6 +31,7 @@ com.editora.lsp.JdtlsSnippetProbeTest
 com.editora.lsp.JdtlsTypingProbeTest
 com.editora.lsp.JdtlsUpgradeProbeTest
 com.editora.lsp.HtmlServerNodeProbeFxTest
+com.editora.lsp.CssColorPresentationNodeProbeFxTest
 com.editora.lsp.TypeScriptServerNodeProbeFxTest
 com.editora.lsp.PyrightWorkspaceSymbolProbeFxTest
 com.editora.ui.PyrightProbeFxTest
@@ -116,6 +117,7 @@ com.editora.ui.DartDebugProbeFxTest
 com.editora.ui.KotlinServerProbeFxTest
 com.editora.ui.MenuShadowCostProbeTest
 com.editora.lsp.LemminxMavenProbeTest
+com.editora.lsp.LemminxLinkedEditingProbeFxTest
 com.editora.ui.MavenDebugTestProbeFxTest
 com.editora.ui.PlainFolderDebugProbeFxTest
 
@@ -165,7 +167,7 @@ com.editora.ui.ScalaRunDebugWindowFxTest
 
 # Needs vscode-js-debug (Debug Request of HTTP Client scripts), which the runner does not install; it runs on
 # developer machines with js-debug. HttpResponseHandlersFxTest covers the inspector handoff on CI's Node.
-com.editora.http.DebugScriptsIntegrationTest
+com.editora.dap.DebugScriptsIntegrationTest
 
 # Self-guarding: skips when the headless window does not grant focus to the Debug panel. Seen once in a
 # full run and not reproduced since; if it starts skipping regularly, the guard has stopped testing anything.

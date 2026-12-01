@@ -49,6 +49,8 @@ final class DebugMemoryView extends VBox {
     private IntConsumer onPage = direction -> {};
     private IntConsumer onEdit = row -> {};
     private BooleanSupplier writable = () -> false;
+    private Consumer<String> onWatch = address -> {};
+    private BooleanSupplier watchable = () -> false;
 
     /** What the view shows: null while it says something instead. */
     private DapModels.@Nullable MemoryBlock block;
@@ -92,6 +94,11 @@ final class DebugMemoryView extends VBox {
                         ListRowCommands.row(rows, EDIT, null, null, this::editSelected),
                         () -> writable.getAsBoolean(),
                         "row.unavailable.noMemoryWrite"),
+                // Visual Studio's New Data Breakpoint at an address: where the debugger watches addresses.
+                ListRowCommands.enabledWhen(
+                        ListRowCommands.row(rows, AddressWatches.COMMAND, null, null, this::watchSelected),
+                        () -> watchable.getAsBoolean(),
+                        "row.unavailable.noAddressWatch"),
                 ListRowCommands.copyRow(rows, () -> ListRowCommands.selectedText(rows, r -> r)));
         VBox.setVgrow(rows, Priority.ALWAYS);
         UiZoom.spacing(this, 2);
@@ -121,6 +128,35 @@ final class DebugMemoryView extends VBox {
     void setOnEdit(IntConsumer onEdit, BooleanSupplier writable) {
         this.onEdit = onEdit;
         this.writable = writable;
+    }
+
+    /**
+     * What Add Data Breakpoint… asks for: a watch from the selected row's first byte (its address), when
+     * {@code watchable} (the debugger watches addresses).
+     */
+    void setOnWatch(Consumer<String> onWatch, BooleanSupplier watchable) {
+        this.onWatch = onWatch;
+        this.watchable = watchable;
+    }
+
+    /** The address of the selected row's first byte, or null when no row is selected. */
+    @Nullable
+    String selectedAddress() {
+        int row = rows.getSelectionModel().getSelectedIndex();
+        if (block == null || row < 0 || row * ROW >= block.data().length) {
+            return null;
+        }
+        return addressOf(block, row * ROW);
+    }
+
+    /** Add Data Breakpoint… on the selected row; false when no row is selected. */
+    boolean watchSelected() {
+        String address = selectedAddress();
+        if (address == null) {
+            return false;
+        }
+        onWatch.accept(address);
+        return true;
     }
 
     /** Edit Bytes… on the selected row; false when no row is selected. */

@@ -155,6 +155,56 @@ final class DisassemblyMemoryViews {
                         why -> view.setMessage(tr("debugpanel.memory.failed", ref, why)));
     }
 
+    /** Whether a read for a {@code memory} event is already waiting for the FX thread: a burst of them reads once. */
+    private boolean memoryReread;
+
+    /**
+     * The adapter's {@code memory} event: {@code count} bytes from {@code offset} after {@code ref} changed. The Memory
+     * view reads its page again when it is shown and the change falls on it; a hidden view is read when it is shown.
+     */
+    void memoryChanged(String ref, long offset, long count) {
+        DebugPanel p = d.s().panel;
+        String shown = d.s().memoryReference;
+        if (p == null
+                || shown == null
+                || memoryReread
+                || !DebugPanel.AREA_MEMORY.equals(p.shownArea())
+                || p.memoryView().block() == null
+                || !overlaps(shown, d.s().memoryOffset, DebugMemoryView.PAGE, ref, offset, count)) {
+            return;
+        }
+        memoryReread = true;
+        javafx.application.Platform.runLater(() -> {
+            memoryReread = false;
+            if (d.dap().state() == DapManager.State.SUSPENDED) {
+                readMemory();
+            }
+        });
+    }
+
+    /**
+     * Whether {@code count} bytes from {@code offset} after {@code ref} fall on the {@code shownCount} bytes shown from
+     * {@code shownOffset} after {@code shownRef}: compared as addresses when both references are numbers, else by
+     * offset when they are the same reference. A count of 0 (none said) is taken as one byte. Pure.
+     */
+    static boolean overlaps(String shownRef, long shownOffset, int shownCount, String ref, long offset, long count) {
+        Long shownBase = DebugDisassemblyView.parseAddress(shownRef);
+        Long base = DebugDisassemblyView.parseAddress(ref);
+        long from;
+        long start;
+        if (shownBase != null && base != null) {
+            from = shownBase + shownOffset;
+            start = base + offset;
+        } else if (shownRef.strip().equals(ref.strip())) {
+            from = shownOffset;
+            start = offset;
+        } else {
+            return false;
+        }
+        long end = start + Math.max(1, count);
+        return start < from + shownCount && end > from;
+    }
+
     /** Opens {@code file} at 0-based {@code line}: a double-clicked instruction's source line. */
     void openSourceLine(Path file, int line) {
         d.ops.openPath(file);

@@ -771,6 +771,39 @@ The fork's inlay labels are mouse-transparent, so `BufferInlays.installCodeLensC
 under the pointer by its bounds and sets the hover pseudo-class (`lens-hover`) and hand cursor itself; a
 test that fires a click must pick the area, not the label.
 
+### Linked editing (paired tag names)
+
+`textDocument/linkedEditingRange` drives auto-rename-tag wherever the buffer's server offers it: the HTML server,
+typescript-language-server (JSX/TSX tags and `<>` fragments; it answers nothing in plain `.ts`), lemminx and the Astro
+server. The client capability is declared statically (no dynamic registration: none of these registers it).
+
+- **Ask.** `TagRenameMirror` listens to each area's caret. When the caret rests in a tag name (`LinkedEdit.inTagName`
+  reads at most 128 characters before it: `<name|`, `</na|me`, `<|>`) for 120 ms in an LSP-active, unnarrowed buffer
+  with one caret, it sends the pending `didChange` and asks (`EditorBuffer.setLinkedEditingRequester`, wired by
+  `LspCoordinator.wireBuffer`; `LspAssists.linkedEditingRanges` through `LatestRequests`, so a newer ask cancels an
+  older one). An answer is kept only if the document version is the one asked about, and only if its ranges pass
+  `LinkedEdit.validate`: at least two, sorted, not overlapping, at most 1024 characters each, one holding the caret,
+  all with the same text. Anything else is kept as "nothing linked here".
+- **Edit.** `TagRenameMirror.committed` (single-range replaces, after the caret settles) checks the answer first: the
+  document must be exactly one edit past it. An edit wholly inside one range is repeated in the others, last range
+  first, inside `CompletionUndoManager.joinLastEdit`, so the keystroke and its mirrors undo as one step; the caret
+  moves by the growth of the ranges above it. The ranges move with the edit and stay linked for the next keystroke,
+  and the typing re-arms the ask, which refreshes them.
+- **Ending the link.** An edit outside the ranges, or one that leaves the edited range's text no longer matching the
+  server's `wordPattern` in full (Java's regex engine; a pattern it cannot compile, or none, as from the HTML server,
+  falls back to `[\p{L}\p{N}:\-._$]*`), ends it. An empty name always matches, as in VS Code, so lemminx's
+  `[^\s>]+` does not end the link on the Backspace that clears a name.
+- **Fallback.** The built-in `TagRename` pairing still runs for an HTML/XML edit the server has not answered about
+  (no server, the capability missing, or the answer still on its way); an answer of "nothing linked" at the edited
+  position wins over it. The `autoRenameTag` setting gates both. Multi-caret edits, undo/redo and narrowed buffers
+  are never linked.
+- **Cost.** No server: two field checks per caret move. With one: a ≤128-character read per caret move; the
+  request only after the caret rests in a tag name; per keystroke inside the link, reads of the edited range only.
+
+Tests: `LinkedEditTest` (pure), `LinkedEditingFxTest` (buffer), `LinkedEditingWiringFxTest` (coordinator over a fake
+server), `LspManagerFeatureRequestsFxTest#linkedEditingRangesMapWithTheirWordPattern`; real servers in
+`HtmlServerNodeProbeFxTest`, `TypeScriptServerNodeProbeFxTest` and `LemminxLinkedEditingProbeFxTest`.
+
 ### LspCoordinator
 
 The whole integration lives in [`ui/LspCoordinator`](../../src/main/java/com/editora/ui/LspCoordinator.java)
@@ -977,7 +1010,20 @@ since no server reads that format). `textDocument/documentColor` (any server wit
 `colorProvider`: html, css) rides `requestFoldingRanges`' pulses; `EditorBuffer.setColorSwatches` draws an inlay per
 colour, painted by a per-buffer `data:` stylesheet with one class per colour (`ColorSwatchInlays`), on the text areas, not the buffer root (adding a colour re-styles only them). Between answers
 the cached colours move with each edit (`ColorSwatch.shifted`, on the area's `plainTextChanges`), so a swatch stays
-before its literal while the user types.
+before its literal while the user types; a swatch also keeps its literal's end (`ColorSwatch.endLine/endColumn`,
+moved the same way), which the colour picker rewrites. **Colour picker** (`textDocument/colorPresentation`): a click
+on a swatch (`BufferInlays.swatchAt`, found by its `swatch-` class like a lens, then the drawn swatch nearest the
+insertion point) or `lsp.pickColor` at the caret (`EditorBuffer.colorSwatchAtCaret`) opens `editor.lsp.ColorPickerPopup`
+from `HtmlLspAids.pickColor`. The popup takes the keyboard (unlike the completion and code-action lists): sliders and
+a hex field; each colour change is debounced 120 ms, then `LspManager.colorPresentations` asks through
+`LatestRequests` (kind `colorPresentation`, so a newer colour cancels an unanswered one) and the popup drops an answer
+for a colour since changed. `LspDocumentSymbols.choices` maps each presentation to a `ColorChoice`: its `textEdit`
+(else its label over the literal, as the spec says) then its `additionalTextEdits`. The chosen one is written with
+`applyLspEditsAtomically` (one undo step, all or nothing) only while `docVersion()` is the one the picker opened at.
+A server answering no form gets `ColorChoice.sameHexForm` for a `#hex` literal; swatches only ever come from a server
+with `colorProvider`, so there is no server-less picker. No new client capability: `colorProvider` already covers both
+requests. Opt-in real-server probe: `CssColorPresentationNodeProbeFxTest` (vscode-css-language-server answers eight
+forms).
 
 **HTML typing aids.** A completion item whose command is `editor.action.triggerSuggest` (a CSS property, a folder in
 `href`) re-opens the list manually after the accept; the accept's own automatic passes at that version and caret
@@ -1642,6 +1688,34 @@ view. `progressStart`/`Update`/`End` go through `dap/AdapterProgress`, which say
 ("Title — message (40%)") on the status line, the loading bar on meanwhile; the session's end clears what the adapter
 never ended. Child sessions (js-debug) forward both.
 
+**Native extras: `terminateThreads`, the `memory` event, data breakpoints by address** (review item 11, 2026-11-30).
+Each is guarded by its capability; GDB 16 (`gdb -i dap`, probed 2026-11-30) advertises none of them
+(`supportsTerminateThreadsRequest`, `supportsDataBreakpoints`/`supportsDataBreakpointBytes` absent, and its Python DAP
+server never sends `memory`), so on GDB all three stay off, which `MemoryWriteProbeFxTest#gdbWritesMemory` checks.
+CodeLLDB (not installed on the dev machine) and netcoredbg are the adapters that offer them; unprobed.
+- *Terminate Thread* (`debug.terminateSelectedThread`, a Threads view row, `DebugRowCommands`): offered only with
+  `supportsTerminateThreadsRequest` (`DapManager.supportsTerminateThreads`). It asks first (`Confirm`, "a command that
+  cannot be taken back": `DebugPanel.terminateThreadQuestion`), then `ExecutionControl.terminateThread` sends
+  `terminateThreads` for that thread to the session that owns it and lists the threads again on the answer (the
+  adapter's `thread` event may follow); a refusal goes to the status line.
+- *`memory` event*: `initialize` declares `supportsMemoryEvent`. `DapClient.memory` → `Host.onMemoryChanged` →
+  `DapManager` (current session, suspended only) → `DisassemblyMemoryViews.memoryChanged`, which reads the Memory
+  view's page again when the view is shown and the change overlaps it (`overlaps`: by address when both references
+  are numbers, else by offset from the same reference; a negative offset is allowed, a count of 0 is one byte). A
+  burst of events reads once (one `Platform.runLater`); a hidden view is read when shown, as before.
+- *Data breakpoints by address* (`ui/AddressWatches`, `debug.addDataBreakpointAtAddress`, also the Memory view's row
+  menu): with `supportsDataBreakpoints` and `supportsDataBreakpointBytes` (DAP 1.66). The address (the selected row's
+  first byte, or typed) and a byte count (1–65536, default 4) are asked for, then `dataBreakpointInfo` with
+  `asAddress` and `bytes`; a blank `dataId` is said with the adapter's description. The watch stops on `write` when
+  offered, else on the first access offered (as field watchpoints default to write). `DapClient.setAddressWatches`
+  sends them in the same `setDataBreakpoints` as the field watchpoints (fields first, then addresses: one request
+  replaces all data breakpoints, so `sendMemberBreakpointsNow` carries them too), and reads each answer at its index
+  (`addressResults`). **Session-only, by decision**: an address is one process's and moves from run to run (ASLR),
+  so like instruction breakpoints they live on the `DapClient` of the session and are not in `breakpoints.json` (no
+  schema change). The Breakpoints list shows them (`BreakpointsPicker.Entry.watch`): Enter opens the Memory view at
+  the address, Alt+D removes, Alt+E says they have no off state. A `data breakpoint` stop in a session with address
+  watches is "Suspended on a data breakpoint", not a field's.
+
 [`ui/DebugDisassemblyView`](../../src/main/java/com/editora/ui/DebugDisassemblyView.java) shows the selected frame's
 instructions. They come from `DapManager.disassemble`: 40 before the instruction pointer and 120 in all, with
 `resolveSymbols`.
@@ -1705,7 +1779,9 @@ to move between pages.
 
 `DisassemblyMemoryProbeFxTest` drives the real CodeLLDB; `GoDebugProbeFxTest` checks Delve's answers too.
 `InstructionBreakpointProbeFxTest` stops at an instruction breakpoint with a condition (`i == 3`) on CodeLLDB, GDB and
-Delve, through the window. `LowLevelViewsFxTest` drives both views and instruction breakpoints against `FakeDebugAdapter.lowLevel`.
+Delve, through the window. `LowLevelViewsFxTest` drives both views and instruction breakpoints against `FakeDebugAdapter.lowLevel`,
+and the `memory` event and data breakpoints by address (`FakeDebugAdapter.dataBreakpointBytes`); `DebugUiFlowFxTest`
+drives Terminate Thread (`FakeDebugAdapter.terminateThreads`).
 
 `GoDebugProbeFxTest`, opt-in, runs in CI's integration job with Go and a pinned Delve. It drives the real Delve
 through `DapManager`: variables, Step Over, goroutines, a test at the caret, and an attach then detach. It also

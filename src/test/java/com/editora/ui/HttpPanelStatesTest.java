@@ -9,7 +9,6 @@ import java.util.List;
 import com.editora.editor.EditorBuffer;
 import com.editora.http.HttpExchange;
 import com.editora.http.HttpFile;
-import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
 import com.editora.i18n.Messages;
 import org.junit.jupiter.api.AfterAll;

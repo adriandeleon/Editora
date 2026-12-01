@@ -19,6 +19,9 @@ import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CodeActionParams;
 import org.eclipse.lsp4j.CodeLens;
 import org.eclipse.lsp4j.CodeLensParams;
+import org.eclipse.lsp4j.ColorInformation;
+import org.eclipse.lsp4j.ColorPresentation;
+import org.eclipse.lsp4j.ColorPresentationParams;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionList;
@@ -32,6 +35,7 @@ import org.eclipse.lsp4j.DidChangeWorkspaceFoldersParams;
 import org.eclipse.lsp4j.DidCloseTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
 import org.eclipse.lsp4j.DidSaveTextDocumentParams;
+import org.eclipse.lsp4j.DocumentColorParams;
 import org.eclipse.lsp4j.DocumentDiagnosticParams;
 import org.eclipse.lsp4j.DocumentDiagnosticReport;
 import org.eclipse.lsp4j.DocumentFormattingParams;
@@ -55,6 +59,8 @@ import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.InlayHintParams;
 import org.eclipse.lsp4j.InlineValue;
 import org.eclipse.lsp4j.InlineValueParams;
+import org.eclipse.lsp4j.LinkedEditingRangeParams;
+import org.eclipse.lsp4j.LinkedEditingRanges;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
@@ -120,6 +126,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public final List<CompletionParams> completions = new ArrayList<>();
     public final List<HoverParams> hovers = new ArrayList<>();
     public final List<DocumentHighlightParams> highlights = new ArrayList<>();
+    public final List<LinkedEditingRangeParams> linkedEditingRanges = new ArrayList<>();
     public final List<CodeActionParams> codeActions = new ArrayList<>();
     public final List<DocumentFormattingParams> formattings = new ArrayList<>();
     public final List<DocumentRangeFormattingParams> rangeFormattings = new ArrayList<>();
@@ -347,6 +354,27 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
                 : CompletableFuture.completedFuture(signatureHelpResponse);
     }
 
+    /** The colours {@code textDocument/documentColor} answers with. */
+    public List<ColorInformation> documentColorResponse = List.of();
+
+    /** Each {@code textDocument/colorPresentation} asked, in order. */
+    public final List<ColorPresentationParams> colorPresentations = new CopyOnWriteArrayList<>();
+
+    /** Answers {@code textDocument/colorPresentation} per request; none by default. */
+    public volatile Function<ColorPresentationParams, List<ColorPresentation>> colorPresentationHandler =
+            params -> List.of();
+
+    @Override
+    public CompletableFuture<List<ColorInformation>> documentColor(DocumentColorParams params) {
+        return answer(documentColorResponse);
+    }
+
+    @Override
+    public CompletableFuture<List<ColorPresentation>> colorPresentation(ColorPresentationParams params) {
+        colorPresentations.add(params);
+        return CompletableFuture.completedFuture(colorPresentationHandler.apply(params));
+    }
+
     /** The links {@code textDocument/documentLink} answers with; resolve fills a missing target from data. */
     public List<DocumentLink> documentLinkResponse = List.of();
 
@@ -421,6 +449,12 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
             return hoverFuture;
         }
         return failEverything ? failed() : CompletableFuture.completedFuture(hoverResponse);
+    }
+
+    @Override
+    public CompletableFuture<LinkedEditingRanges> linkedEditingRange(LinkedEditingRangeParams params) {
+        linkedEditingRanges.add(params);
+        return failEverything ? failed() : answer(linkedEditingResponse);
     }
 
     @Override
@@ -551,6 +585,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
 
     public List<Either<Command, CodeAction>> codeActionResponse = List.of();
     public List<DocumentHighlight> highlightResponse = List.of();
+    public LinkedEditingRanges linkedEditingResponse;
     public Hover hoverResponse;
     /** When set, {@code textDocument/definition} answers in the {@code LocationLink} shape instead. */
     public List<LocationLink> definitionLinksResponse;

@@ -63,7 +63,8 @@ final class BreakpointMenus {
                         () -> d.breakpointsMuted,
                         d.memberBreakpoints())
                 .sendingClosed(this::sendClosed)
-                .instructions(d.instructionBreakpoints);
+                .instructions(d.instructionBreakpoints)
+                .watches(d.addressWatches);
     }
 
     /** Debug: Move Breakpoint to Group… — on the caret line (see {@link BreakpointGroups#moveToGroupAtCaret}). */

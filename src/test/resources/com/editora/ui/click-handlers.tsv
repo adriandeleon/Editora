@@ -21,6 +21,7 @@ com/editora/editor/fold/StickyScrollBar.java	flow	setOnMouseClicked	sticky scope
 com/editora/editor/http/HttpResultMarks.java	a	addEventFilter	the editor (a CodeArea) or a console: a click on a request result mark; http.openResponseInTab and http.runRequest are the keys
 com/editora/editor/logviewer/LogStripe.java	this	addEventHandler	a canvas stripe beside the scroll bar: a click jumps to a WARN/ERROR line; lsp.nextProblem / log.nextError do it from the keyboard
 com/editora/editor/lsp/CodeActionPopup.java	list	setOnMouseClicked	a Control: its own role and keys (Enter on the row does what the click does)
+com/editora/editor/lsp/ColorPickerPopup.java	list	setOnMouseClicked	a Control: its own role and keys (Enter writes the selected form, as the click does)
 com/editora/editor/markdown/MarkdownFormatBar.java	view	addEventFilter	the editor (a CodeArea) or a console: tracks a selection drag so the format bar waits for the release; not an action
 com/editora/editor/markdown/MarkdownLintStripe.java	this	addEventHandler	a canvas stripe: a click jumps to a lint mark; the Markdown Lint tool window and its list are the keyboard path
 com/editora/editor/markdown/MarkdownPreview.java	column	addEventHandler	preview double-click puts the editor caret on the source line; preview.goToSource does it from the keyboard
