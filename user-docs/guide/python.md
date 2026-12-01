@@ -125,6 +125,8 @@ To use another server, set the Python command in **Settings → LSP**, for examp
 `basedpyright-langserver --stdio`. If that command is not found, the banner
 names it and offers **Settings…**, rather than installing Pyright.
 
+![shelf.py with the caret on a call to checkout and Pyright's hover card: def checkout(shelf: tuple[Item, ...], limit: int) -> tuple[list[str], float] and its docstring; the status bar shows LSP: pyright-langserver and Python 3.13.5 (PATH)](/screenshots/docs/python-hover.png "Pyright's hover: the inferred signature and the docstring.")
+
 ### Python quick fixes
 
 Pyright answers a request for code actions with nothing, so Editora adds its

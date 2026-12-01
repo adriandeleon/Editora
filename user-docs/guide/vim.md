@@ -115,6 +115,8 @@ the caret. `:marks` lists the marks; pick one to jump to it. Marks keep their
 line and column as Vim's do: lines added or deleted above a mark move it, and a
 mark goes with its line when the line is deleted.
 
+![Shelf.java in Vim mode with three lines selected in Visual Line mode and the command line in the status bar reading :'<,'>s/total/sum/g](/screenshots/docs/vim-mode.png "A substitute over a Visual Line selection, typed on the command line.")
+
 ## Your vimrc
 
 Vim mode reads `vimrc` in Editora's configuration folder (`~/.editora/vimrc`).

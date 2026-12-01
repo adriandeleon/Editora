@@ -110,6 +110,8 @@ Java gets code intelligence from Eclipse JDT LS (`jdtls`), runs a compact source
   classpath it worked out, then imports the project again: the cure for a stale
   or corrupt index.
 
+![Shelf.java with the caret on a line whose type is wrong and the code actions list open at the caret: two Fix rows, Change type of label to double and Change type of total to String, then an Assist row, Add final modifier for label, each labelled in words](/screenshots/docs/lsp-code-actions.png "Code actions open at the caret: fixes first, then assists and refactorings.")
+
 ### Java refactorings that ask a question
 
 Three refactorings in the Code Actions menu need more than the caret position,
@@ -232,6 +234,8 @@ JUnit tests in a Maven or Gradle project get a ▶ in the gutter on each test
 and test class. **Run Test at Caret** (`test.runAtCaret`) runs the test the
 caret is in through the build tool, and the results fill Test Results; see the
 [test runner](/docs/build-tools#test-runner).
+
+![The Test Results tool window after a Maven run: 9 of 9 tests passed with a full green bar and 2.0 s, a filter field, the tree of ShelfTest's methods each ticked with its time, and the run summary on the right: 9 passed, 0 failed, 0 skipped](/screenshots/docs/test-results.png "Test Results after a Maven test run: counts in the header, each test in the tree.")
 
 ## Debugging
 
@@ -370,6 +374,8 @@ and pauses there. It is greyed out on the bottom frame.
 
 If the connection to the debugger is lost, Editora ends the program at once and
 says so in the Debug console and the status bar.
+
+![Shelf.java paused on line 52 in checkout, with total, subtotal and item.name() pinned to line 54, the loop's closing brace, which shows ◆ total = 4.560000 · subtotal = 8.250000 · item.name() = "Notebook", and the Debug window below with the call stack and Variables](/screenshots/docs/debug-pinned-values.png "Three values pinned to one line, evaluated at the stop.")
 
 ### Threads in a Java program
 

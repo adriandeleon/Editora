@@ -58,6 +58,8 @@ The card never takes the keyboard: the next key does what it would have done
 without it. A sequence typed at speed, such as `C-x C-s`, finishes before the
 card appears, so it never shows.
 
+![Shelf.java after C-x in the Emacs keymap: a card at the bottom of the window lists, in four columns, every key that can follow it with its command, such as C-s Save, C-f Find File…, o Other (Editor / Tool Window), and v +11 commands for a key that leads further](/screenshots/docs/keymap-prefix-card.png "The card after C-x: every next key and the command it runs.")
+
 ## Menus and buttons from the keyboard
 
 **View: Focus Menu Bar** (`view.focusMenuBar`) opens the first menu, and the

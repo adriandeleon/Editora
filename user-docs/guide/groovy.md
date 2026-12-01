@@ -7,6 +7,8 @@ order: 7
 
 Groovy gets code intelligence from `gls`, runs scripts and classes from the gutter, and debugs on the Java debugger.
 
+![shelf.groovy in the editor with a run marker on line 1, the list of items, and the Structure panel listing the checkout and parseQuantity methods with their return types](/screenshots/docs/lang-groovy.png "A Groovy script and its outline in the Structure panel.")
+
 ## Language server
 
 The Groovy server is `gls`, from the gvy project. Install it from its Settings → LSP card, the banner

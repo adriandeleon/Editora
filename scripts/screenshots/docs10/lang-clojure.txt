@@ -1,0 +1,14 @@
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+set lspSupport false
+start
+project ${workspace}/samples/debug/clojure
+run buffer.closeAll
+open ${workspace}/samples/debug/clojure/src/shelf/core.clj 1
+run tool.structure
+settext .status-message
+shot ${out}/docs/lang-clojure${suffix}.png

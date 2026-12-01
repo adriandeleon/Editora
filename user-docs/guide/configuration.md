@@ -124,6 +124,8 @@ In a project window, the **Edit settings for All projects | This project: name**
 switch at the top of the window chooses whose settings the pages edit; see
 [Inside a project](#inside-a-project).
 
+![The Settings window with Modified on: the Editor page shows only its four changed settings, Show minimap and Sticky scroll off, Wrap long lines in code on and Tab size 2, each with Reset to default, and the categories without changes greyed out in the sidebar](/screenshots/docs/settings-changed.png "Settings filtered to the values you changed.")
+
 ### Search
 
 The search box at the top of the sidebar finds a setting by its title, its

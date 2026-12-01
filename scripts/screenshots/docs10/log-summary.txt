@@ -1,0 +1,19 @@
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+set lspSupport false
+start
+project ${workspace}/samples/log
+run buffer.closeAll
+open ${workspace}/samples/log/app.log.1 1
+run log.summarize
+wait 3000
+focuseditor
+key HOME C
+run view.togglePreview
+wait 3000
+settext .status-message
+shot ${out}/docs/log-summary${suffix}.png

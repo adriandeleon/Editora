@@ -8,6 +8,8 @@ order: 5
 Elixir gets code intelligence and debugging from ElixirLS, the server and
 debugger in one, and runs with Mix.
 
+![lib/shelf.ex in the editor, a defmodule with its moduledoc, and the Structure panel listing the Shelf module's functions: main, checkout, parse_quantity and the private parse_or and format](/screenshots/docs/lang-elixir.png "An Elixir module and its outline in the Structure panel.")
+
 ## Language server
 
 Elixir's language server is ElixirLS (see

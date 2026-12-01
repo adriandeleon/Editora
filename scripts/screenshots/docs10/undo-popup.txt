@@ -1,0 +1,32 @@
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+set lspSupport false
+start
+project ${workspace}/samples/debug/python
+run buffer.closeAll
+open ${workspace}/samples/debug/python/shelf.py 37
+focuseditor
+key END
+key ENTER
+type """Check out the first limit items."""
+wait 1200
+open ${workspace}/samples/debug/python/shelf.py 55
+focuseditor
+key END
+key ENTER
+type text = text.strip()
+wait 1200
+open ${workspace}/samples/debug/python/shelf.py 63
+focuseditor
+key END
+type   # six fits one receipt
+wait 1200
+run undoHistory.jump
+wait 1500
+settext .status-message
+shot ${out}/docs/undo-history-popup${suffix}.png
+run file.revert

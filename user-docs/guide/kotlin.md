@@ -7,6 +7,8 @@ order: 12
 
 Kotlin gets code intelligence from JetBrains' Kotlin LSP, runs `.kt` files and `.kts` scripts from the gutter, and debugs on the Java debugger.
 
+![ShelfTest.kt in the editor with run markers in the gutter beside the test class and each test method, and the Structure panel listing the tests by their backtick names](/screenshots/docs/lang-kotlin.png "A JUnit 5 test class in Kotlin: each test has its own run marker.")
+
 ## Language server
 
 The Kotlin server is JetBrains' Kotlin LSP. Install it from its Settings → LSP

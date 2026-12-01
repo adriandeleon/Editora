@@ -19,6 +19,8 @@ checking as a build error, architecture rules as tests, a regression test for
 every fix): the [README](https://github.com/adriandeleon/Editora#how-its-built)
 says how, with the numbers.
 
+![The Editora window: the menu bar and toolbar, two Java tabs with ChordFormat.java in the editor, the Structure panel on the right listing the class's fields and methods, the tool-window bar along the bottom, and the status bar with the branch, caret position, language, indentation and encoding](/screenshots/docs/main-window.png "The main window: editor in the middle, tool windows at the sides and bottom, status bar under them.")
+
 ## Start here
 
 - **[Getting Started](/docs/getting-started)**: install Editora and learn the

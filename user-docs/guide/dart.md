@@ -42,6 +42,8 @@ A Dart file with a top-level `main` has a ▶ on that line. **Run File**
 The arguments set by **File: Run with Arguments…** go to the program. Dart run
 configurations run and debug the same way.
 
+![bin/shelf_sample.dart in the editor with a run marker beside main, the Structure panel listing main, and the Run panel with the program's total and restock lines and Process finished with exit code 0](/screenshots/docs/lang-dart.png "Run File on a Dart program.")
+
 ## Tests
 
 A test file (`_test.dart`) runs under `dart test`, or `flutter test` in a

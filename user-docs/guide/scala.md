@@ -7,6 +7,8 @@ order: 19
 
 Scala gets code intelligence from Metals, runs programs and `.sc` scripts from the gutter, and debugs through Metals.
 
+![Shelf.test.scala in the editor, a munit suite whose tests check out the shelf, and the Structure panel listing the ShelfSuite and the Shelf, Pricing and Restock calls inside its tests](/screenshots/docs/lang-scala.png "A munit suite in Scala and its outline in the Structure panel.")
+
 ## Language server
 
 The Scala server is [Metals](https://scalameta.org/metals/) 1.6.9. Install it

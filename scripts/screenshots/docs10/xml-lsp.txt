@@ -1,0 +1,19 @@
+#@ replace samples/structured/config.xml >Grace</author> => >Grace</autor>
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+set lspSupport true
+set xmlLspCommand "${jdk}/bin/java -cp \"${plugins}/lsp/maven/aopalliance-1.0.jar:${plugins}/lsp/maven/commons-cli-1.8.0.jar:${plugins}/lsp/maven/commons-codec-1.17.1.jar:${plugins}/lsp/maven/commons-lang3-3.21.0.jar:${plugins}/lsp/maven/failureaccess-1.0.2.jar:${plugins}/lsp/maven/gson-2.10.1.jar:${plugins}/lsp/maven/guava-33.7.2-jre.jar:${plugins}/lsp/maven/guice-5.1.0.jar:${plugins}/lsp/maven/httpclient-4.5.14.jar:${plugins}/lsp/maven/httpcore-4.4.16.jar:${plugins}/lsp/maven/isorelax-20030108.jar:${plugins}/lsp/maven/javax.annotation-api-1.3.2.jar:${plugins}/lsp/maven/javax.inject-1.jar:${plugins}/lsp/maven/jcl-over-slf4j-1.7.36.jar:${plugins}/lsp/maven/jing-20220510.jar:${plugins}/lsp/maven/jsoup-1.14.3.jar:${plugins}/lsp/maven/maven-artifact-3.9.9.jar:${plugins}/lsp/maven/maven-builder-support-3.9.9.jar:${plugins}/lsp/maven/maven-compat-3.9.9.jar:${plugins}/lsp/maven/maven-core-3.9.9.jar:${plugins}/lsp/maven/maven-embedder-3.9.9.jar:${plugins}/lsp/maven/maven-model-3.9.9.jar:${plugins}/lsp/maven/maven-model-builder-3.9.9.jar:${plugins}/lsp/maven/maven-plugin-api-3.9.9.jar:${plugins}/lsp/maven/maven-repository-metadata-3.9.9.jar:${plugins}/lsp/maven/maven-resolver-api-1.9.22.jar:${plugins}/lsp/maven/maven-resolver-connector-basic-1.9.22.jar:${plugins}/lsp/maven/maven-resolver-impl-1.9.22.jar:${plugins}/lsp/maven/maven-resolver-named-locks-1.9.22.jar:${plugins}/lsp/maven/maven-resolver-provider-3.9.9.jar:${plugins}/lsp/maven/maven-resolver-spi-1.9.22.jar:${plugins}/lsp/maven/maven-resolver-transport-http-1.9.22.jar:${plugins}/lsp/maven/maven-resolver-util-1.9.22.jar:${plugins}/lsp/maven/maven-settings-3.9.9.jar:${plugins}/lsp/maven/maven-settings-builder-3.9.9.jar:${plugins}/lsp/maven/maven-shared-utils-3.4.2.jar:${plugins}/lsp/maven/org.eclipse.lemminx-0.30.1.jar:${plugins}/lsp/maven/org.eclipse.lsp4j-0.23.1.jar:${plugins}/lsp/maven/org.eclipse.lsp4j.jsonrpc-0.23.1.jar:${plugins}/lsp/maven/org.eclipse.sisu.inject-0.9.0.M3.jar:${plugins}/lsp/maven/org.eclipse.sisu.plexus-0.9.0.M3.jar:${plugins}/lsp/maven/plexus-cipher-2.0.jar:${plugins}/lsp/maven/plexus-classworlds-2.8.0.jar:${plugins}/lsp/maven/plexus-component-annotations-2.1.0.jar:${plugins}/lsp/maven/plexus-interpolation-1.27.jar:${plugins}/lsp/maven/plexus-sec-dispatcher-2.0.jar:${plugins}/lsp/maven/plexus-utils-3.5.1.jar:${plugins}/lsp/maven/plexus-xml-3.0.0.jar:${plugins}/lsp/maven/remark-1.0.0.jar:${plugins}/lsp/maven/slf4j-api-1.7.36.jar:${plugins}/lsp/maven/wagon-provider-api-3.5.3.jar:${plugins}/lsp/maven/xercesImpl-2.12.2.jar:${plugins}/lsp/maven/xml-resolver-1.2.jar\" org.eclipse.lemminx.XMLServerLauncher"
+start
+project ${workspace}/samples/structured
+run buffer.closeAll
+open ${workspace}/samples/structured/config.xml 10
+wait 15000
+run tool.problems
+divider 0 0.55
+wait 2000
+settext .status-message
+shot ${out}/docs/xml-problems${suffix}.png

@@ -88,6 +88,8 @@ previews turns the summary off entirely.
 Poms also carry a [Maven submenu](/docs/build-tools#the-maven-submenu) on their
 right-click menu.
 
+![A pom.xml in Preview mode: the artifact name shelf-debug-demo and its coordinates, then Dependencies with junit-jupiter 5.13.4 in test scope, Plugins with their versions in a column, and Properties with their values, under a row filter](/screenshots/docs/pom-preview.png "A pom.xml's summary preview: versions read down one column.")
+
 ## Config files, decoded to plain English
 
 ![deploy.crontab in Split view: each schedule decoded on the right, such as Every 15 minutes and At 02:30, Monday through Friday, with its next run times, and a bad line flagged with minute 99 out of range](/screenshots/docs/crontab-preview.png "A crontab decoded: each schedule in plain English with its next runs, and a malformed line flagged.")

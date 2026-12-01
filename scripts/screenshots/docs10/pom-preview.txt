@@ -1,0 +1,15 @@
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+set lspSupport false
+start
+project ${workspace}/samples/debug/java
+run buffer.closeAll
+open ${workspace}/samples/debug/java/pom.xml 1
+click Preview
+wait 3000
+settext .status-message
+shot ${out}/docs/pom-preview${suffix}.png

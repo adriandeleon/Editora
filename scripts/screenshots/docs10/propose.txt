@@ -1,0 +1,29 @@
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set lspSupport false
+set mcpSupport true
+set htmlPreviewBrowser "/usr/bin/true"
+size 1360 760
+start
+project ${workspace}/samples/debug/java
+run tool.project
+open ${workspace}/samples/debug/java/src/main/java/com/example/shelf/Pricing.java 20
+propose ${workspace}/samples/debug/java/src/main/java/com/example/shelf/Pricing.java|            case Discount.Percent(int percent) -> price * (100 - percent) / 100.0;|            case Discount.Percent(int percent) -> Math.round(price * (100 - percent)) / 100.0;|Round discounted prices to cents.|Claude Code
+wait 1000
+click Accept
+wait 1200
+open ${workspace}/samples/debug/java/src/main/java/com/example/shelf/Shelf.java 36
+propose ${workspace}/samples/debug/java/src/main/java/com/example/shelf/Shelf.java|        double subtotal = price * item.quantity();|        double subtotal = Math.round(price * item.quantity() * 100) / 100.0;|Round each subtotal to cents so the receipt lines add up to the total.|Claude Code
+wait 1500
+settext .status-message
+shot ${out}/docs/mcp-proposed-edit${suffix}.png 0 0 1360 440
+click Accept
+wait 1200
+run agent.reviewChanges
+wait 1500
+divider 2 0.36
+wait 500
+settext .status-message
+shot ${out}/docs/agent-review-changes${suffix}.png 0 0 1360 440

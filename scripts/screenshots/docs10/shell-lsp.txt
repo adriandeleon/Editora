@@ -1,0 +1,19 @@
+#@ needs bash-language-server and shellcheck on the PATH
+#@ insert samples/debug/bash/shelf.sh 86 echo "restock file: "$1
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+set lspSupport true
+start
+project ${workspace}/samples/debug/bash
+run buffer.closeAll
+open ${workspace}/samples/debug/bash/shelf.sh 84
+wait 15000
+run tool.problems
+divider 0 0.5
+wait 2000
+settext .status-message
+shot ${out}/docs/shell-shellcheck${suffix}.png

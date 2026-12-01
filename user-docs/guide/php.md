@@ -33,6 +33,8 @@ is:
 [Debugging PHP](#debugging)). Pressed in a class file of a web app, Debug
 serves the app that file is part of.
 
+![shelf.php in the editor, the Structure panel listing the Item class and the checkout and parseQuantity functions with their return types, and the Run panel with the script's output and Process finished with exit code 0](/screenshots/docs/lang-php.png "A PHP script run with Run File.")
+
 ## Tests
 
 **Run Test at Caret** (`test.runAtCaret`) in a PHPUnit test file runs only the

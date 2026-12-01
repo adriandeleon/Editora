@@ -55,6 +55,8 @@ can:
 (`review.previous`) move the caret from thread to thread in the file, and
 wrap around at the ends.
 
+![A review thread open over line 50 of Shelf.java: the path and line, the comment Round the subtotal to cents before it goes into total with its author and time, a reply field, and the Reply, Resolve, Dismiss, Apply Suggestion, Fix with Agent, Edit and Delete buttons](/screenshots/docs/review-comment.png "A comment's thread, opened at its line.")
+
 ## When the code changes
 
 A thread is anchored to the text of its lines and a little of what surrounds
@@ -127,6 +129,8 @@ active file's repository, by file. Type to filter by path, text or author.
 **Resolved and dismissed** shows those too. **Enter** or a double click opens
 a thread at its lines with its card, **Delete** deletes it, and each row's
 menu has **Open**, **Resolve** or **Reopen**, and **Delete**.
+
+![Shelf.java with a comment marker and its first words at the end of line 50, and the Review Comments window on the right listing that open thread under its file, with a filter field and a Resolved toggle](/screenshots/docs/review-comments-window.png "The Review Comments window lists the project's threads by file.")
 
 ## Agents
 

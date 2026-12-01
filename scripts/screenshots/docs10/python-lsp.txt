@@ -1,0 +1,19 @@
+#@ needs pyright-langserver on the PATH
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+set lspSupport true
+start
+project ${workspace}/samples/debug/python
+run buffer.closeAll
+open ${workspace}/samples/debug/python/shelf.py 72
+wait 20000
+focuseditor
+key RIGHT - 20
+run lsp.hover
+wait 4000
+settext .status-message
+shot ${out}/docs/python-hover${suffix}.png

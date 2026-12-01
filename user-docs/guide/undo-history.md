@@ -37,6 +37,8 @@ filterable popup, each with a caret-line preview and capture time. Type to
 filter, then pick one to jump back to that state. The jump is a single undoable
 restore, so you can undo it (`edit.undo`).
 
+![The Undo History popup over shelf.py: a filter field and five checkpoints, newest first, each with the line it touched and the time it was taken](/screenshots/docs/undo-history-popup.png "The Undo History popup: pick a checkpoint to go back to it.")
+
 ## The tool window
 
 The **Undo History** tool window (`M-g u`) shows the same timeline; double-click

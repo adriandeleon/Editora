@@ -46,3 +46,5 @@ or `"scripts"` that is not an object, and completes and explains the keys and
 values inside `compilerOptions`. The tsconfig schema covers `tsconfig.json`,
 `tsconfig.*.json`, `tsconfig-*.json`, `jsconfig.json` and `jsconfig.*.json`.
 Unknown top-level keys in `package.json` are allowed, since tools add their own.
+
+![widget.css in the editor and the Structure panel listing its rules with their lines: :root, body, .widget, .count, .count.negative and .buttons button](/screenshots/docs/lang-css.png "A stylesheet's rules in the Structure panel.")
