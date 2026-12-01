@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Native debugging extras.** **Terminate Thread** in the Threads view's menu ends one thread, after a question,
+  where the debugger can (CodeLLDB, netcoredbg, the JavaScript debugger's workers). **Debug: Add Data Breakpoint at
+  Address…**, also on a Memory view row, stops when bytes at an address are written, where the debugger watches
+  addresses (CodeLLDB); these last for the session. When the debugger says memory changed, the Memory view reads
+  its page again. GDB offers none of the three.
 - **Paired tags renamed by the language server, JSX and TSX too.** Where the server knows which tags pair up
   (`linkedEditingRange`: the HTML server, the TypeScript server for JSX/TSX tags and fragments, lemminx, the Astro
   server), renaming `<div>` renames its `</div>` from the server's answer, as one undo step; a space or other

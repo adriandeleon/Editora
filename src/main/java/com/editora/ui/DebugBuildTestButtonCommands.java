@@ -23,6 +23,7 @@ final class DebugBuildTestButtonCommands {
         mc.registry.register(Command.of("debug.memoryPreviousPage", () -> memoryPage(mc, -1)));
         mc.registry.register(Command.of("debug.memoryNextPage", () -> memoryPage(mc, 1)));
         mc.registry.register(Command.of(DebugMemoryView.EDIT, () -> memoryEdit(mc)));
+        mc.registry.register(Command.of(AddressWatches.COMMAND, () -> addressWatch(mc)));
         for (BuildCoordinator c : mc.buildCoordinators) {
             if (c.tool().taskLoadLabel().isPresent()) { // Gradle, sbt and Mill: the tools whose tree has the action
                 mc.registry.register(Command.of(c.tool().id() + ".loadAllTasks", () -> loadAllTasks(mc, c)));
@@ -84,6 +85,18 @@ final class DebugBuildTestButtonCommands {
             } else if (!memory.editSelected()) {
                 mc.setStatus(tr("status.list.selectRow"));
             }
+        });
+    }
+
+    /**
+     * Add Data Breakpoint…: a watch on memory by address, from the Memory view's selected row where one is showing
+     * (else the address is typed).
+     */
+    private static void addressWatch(MainController mc) {
+        DebugCoordinator debug = mc.debugCoordinator;
+        debug.ifDebug(() -> {
+            DebugMemoryView memory = shownMemoryView(mc);
+            debug.addressWatches.add(memory == null ? null : memory.selectedAddress());
         });
     }
 

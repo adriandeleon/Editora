@@ -26,13 +26,15 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Opt-in probe of Edit Bytes… against the real adapters, in a window: a C program stops with a buffer holding
  * {@code hello}, the Memory view shows the buffer, its first row is edited to start with {@code J}, and the program
- * itself then reads {@code Jello}. On CodeLLDB and on GDB. Run with
+ * itself then reads {@code Jello}. On CodeLLDB and on GDB; on GDB, that Terminate Thread and data breakpoints on an
+ * address stay off (GDB 16 offers neither). Run with
  * {@code ./mvnw test -Dtest=MemoryWriteProbeFxTest -Dgroups=probe -Dlsp.probe=true}; needs {@code cc} with CodeLLDB
  * ({@code -Dcodelldb.path=…} or Editora's install) or {@code gdb}.
  */
@@ -61,17 +63,22 @@ class MemoryWriteProbeFxTest {
     @Test
     void codelldbWritesMemory(@TempDir Path dir) throws Exception {
         String configured = NativeDebugProbeFxTest.assumeToolsAndCodelldb("cc");
-        probe(dir, s -> s.setRustDebugPath(configured));
+        probe(dir, s -> s.setRustDebugPath(configured), false);
     }
 
     @Test
     void gdbWritesMemory(@TempDir Path dir) throws Exception {
         assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
         assumeTrue(onPath("gdb") && onPath("cc"), "needs gdb and cc");
-        probe(dir, s -> s.setCppDebugger("gdb"));
+        probe(dir, s -> s.setCppDebugger("gdb"), true);
     }
 
-    private static void probe(Path dir, Consumer<Settings> settings) throws Exception {
+    /**
+     * {@code gdb}: GDB (16) advertises neither {@code supportsTerminateThreadsRequest} nor data breakpoints (so not
+     * {@code supportsDataBreakpointBytes}), and sends no {@code memory} event: Terminate Thread and Add Data
+     * Breakpoint… stay off, and the probe checks they do.
+     */
+    private static void probe(Path dir, Consumer<Settings> settings, boolean gdb) throws Exception {
         Path file = Files.writeString(
                 Files.createDirectory(dir.resolve("word")).toRealPath().resolve("word.c"), C_BUFFER);
         Path configDir = Files.createDirectory(dir.resolve("config"));
@@ -126,6 +133,13 @@ class MemoryWriteProbeFxTest {
                     "the row read again",
                     60,
                     () -> call(() -> memory.rowList().getItems().getFirst().contains("4a 65 6c 6c 6f")));
+
+            if (gdb) {
+                assertFalse(call(dap::supportsTerminateThreads), "GDB has no terminateThreads");
+                assertFalse(call(dap::supportsDataBreakpointBytes), "GDB watches no address over DAP");
+                run(c, AddressWatches.COMMAND);
+                assertFalse(call(() -> OverlayDriver.showing(c)), "nothing asked");
+            }
 
             // The program sees it.
             int frame = call(() -> debug.panel().callStack().getFirst().id());

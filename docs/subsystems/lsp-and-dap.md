@@ -1688,6 +1688,34 @@ view. `progressStart`/`Update`/`End` go through `dap/AdapterProgress`, which say
 ("Title — message (40%)") on the status line, the loading bar on meanwhile; the session's end clears what the adapter
 never ended. Child sessions (js-debug) forward both.
 
+**Native extras: `terminateThreads`, the `memory` event, data breakpoints by address** (review item 11, 2026-11-30).
+Each is guarded by its capability; GDB 16 (`gdb -i dap`, probed 2026-11-30) advertises none of them
+(`supportsTerminateThreadsRequest`, `supportsDataBreakpoints`/`supportsDataBreakpointBytes` absent, and its Python DAP
+server never sends `memory`), so on GDB all three stay off, which `MemoryWriteProbeFxTest#gdbWritesMemory` checks.
+CodeLLDB (not installed on the dev machine) and netcoredbg are the adapters that offer them; unprobed.
+- *Terminate Thread* (`debug.terminateSelectedThread`, a Threads view row, `DebugRowCommands`): offered only with
+  `supportsTerminateThreadsRequest` (`DapManager.supportsTerminateThreads`). It asks first (`Confirm`, "a command that
+  cannot be taken back": `DebugPanel.terminateThreadQuestion`), then `ExecutionControl.terminateThread` sends
+  `terminateThreads` for that thread to the session that owns it and lists the threads again on the answer (the
+  adapter's `thread` event may follow); a refusal goes to the status line.
+- *`memory` event*: `initialize` declares `supportsMemoryEvent`. `DapClient.memory` → `Host.onMemoryChanged` →
+  `DapManager` (current session, suspended only) → `DisassemblyMemoryViews.memoryChanged`, which reads the Memory
+  view's page again when the view is shown and the change overlaps it (`overlaps`: by address when both references
+  are numbers, else by offset from the same reference; a negative offset is allowed, a count of 0 is one byte). A
+  burst of events reads once (one `Platform.runLater`); a hidden view is read when shown, as before.
+- *Data breakpoints by address* (`ui/AddressWatches`, `debug.addDataBreakpointAtAddress`, also the Memory view's row
+  menu): with `supportsDataBreakpoints` and `supportsDataBreakpointBytes` (DAP 1.66). The address (the selected row's
+  first byte, or typed) and a byte count (1–65536, default 4) are asked for, then `dataBreakpointInfo` with
+  `asAddress` and `bytes`; a blank `dataId` is said with the adapter's description. The watch stops on `write` when
+  offered, else on the first access offered (as field watchpoints default to write). `DapClient.setAddressWatches`
+  sends them in the same `setDataBreakpoints` as the field watchpoints (fields first, then addresses: one request
+  replaces all data breakpoints, so `sendMemberBreakpointsNow` carries them too), and reads each answer at its index
+  (`addressResults`). **Session-only, by decision**: an address is one process's and moves from run to run (ASLR),
+  so like instruction breakpoints they live on the `DapClient` of the session and are not in `breakpoints.json` (no
+  schema change). The Breakpoints list shows them (`BreakpointsPicker.Entry.watch`): Enter opens the Memory view at
+  the address, Alt+D removes, Alt+E says they have no off state. A `data breakpoint` stop in a session with address
+  watches is "Suspended on a data breakpoint", not a field's.
+
 [`ui/DebugDisassemblyView`](../../src/main/java/com/editora/ui/DebugDisassemblyView.java) shows the selected frame's
 instructions. They come from `DapManager.disassemble`: 40 before the instruction pointer and 120 in all, with
 `resolveSymbols`.
@@ -1751,7 +1779,9 @@ to move between pages.
 
 `DisassemblyMemoryProbeFxTest` drives the real CodeLLDB; `GoDebugProbeFxTest` checks Delve's answers too.
 `InstructionBreakpointProbeFxTest` stops at an instruction breakpoint with a condition (`i == 3`) on CodeLLDB, GDB and
-Delve, through the window. `LowLevelViewsFxTest` drives both views and instruction breakpoints against `FakeDebugAdapter.lowLevel`.
+Delve, through the window. `LowLevelViewsFxTest` drives both views and instruction breakpoints against `FakeDebugAdapter.lowLevel`,
+and the `memory` event and data breakpoints by address (`FakeDebugAdapter.dataBreakpointBytes`); `DebugUiFlowFxTest`
+drives Terminate Thread (`FakeDebugAdapter.terminateThreads`).
 
 `GoDebugProbeFxTest`, opt-in, runs in CI's integration job with Go and a pinned Delve. It drives the real Delve
 through `DapManager`: variables, Step Over, goroutines, a test at the caret, and an attach then detach. It also

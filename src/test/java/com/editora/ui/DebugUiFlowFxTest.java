@@ -448,6 +448,7 @@ class DebugUiFlowFxTest {
             FakeDebugAdapter.Session session = connect(adapter, util);
             assertEquals(Boolean.TRUE, session.initializeArgs.getSupportsInvalidatedEvent());
             assertEquals(Boolean.TRUE, session.initializeArgs.getSupportsProgressReporting());
+            assertEquals(Boolean.TRUE, session.initializeArgs.getSupportsMemoryEvent());
             session.variables.put(
                     FakeDebugAdapter.Session.LOCALS, List.of(FakeDebugAdapter.Session.variable("x", "1", 0)));
             stopAt(session, util, 2);
@@ -964,6 +965,82 @@ class DebugUiFlowFxTest {
             await("steps must go to the stopped thread again", () -> manager.currentThreadId() == 7);
             assertEquals(1, FxTestSupport.callOnFx(() -> stack().getItems().size()));
             assertEquals(List.of(1), execLines(b));
+        }
+    }
+
+    /**
+     * Terminate Thread (DAP {@code terminateThreads}): offered in the Threads view's menu only where the adapter says
+     * {@code supportsTerminateThreadsRequest}; it asks first, sends the request for the selected thread alone, and the
+     * view lists the threads again. A refusal is said on the status line; a No sends nothing.
+     */
+    @Test
+    void terminateThreadEndsTheSelectedThreadAfterAQuestion() throws Exception {
+        Path util = file("util.py", UTIL);
+        open(util);
+        try (FakeDebugAdapter plain = new FakeDebugAdapter(false)) {
+            FakeDebugAdapter.Session session = connect(plain, util);
+            session.runningThreads.add(8);
+            stopAt(session, util, 2);
+            assertFalse(FxTestSupport.callOnFx(manager::supportsTerminateThreads));
+            FxTestSupport.runOnFx(() -> {
+                panel.showThreadsView(true);
+                panel.threadList().getSelectionModel().select(1);
+            });
+            assertFalse(
+                    FxTestSupport.callOnFx(() -> panel.runMenuRow("debug.terminateSelectedThread")),
+                    "not offered without the capability");
+            FxTestSupport.runOnFx(() -> panel.showThreadsView(false));
+        }
+        FxTestSupport.runOnFx(manager::stop);
+        FxTestSupport.drainFx();
+
+        List<Confirm.Question> asked = new ArrayList<>();
+        boolean[] yes = {false};
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return yes[0];
+        });
+        try (FakeDebugAdapter adapter = new FakeDebugAdapter(false)) {
+            adapter.terminateThreads = true;
+            FakeDebugAdapter.Session session = connect(adapter, util);
+            session.runningThreads.addAll(List.of(8, 9));
+            adapter.unkillableThreads.add(9);
+            stopAt(session, util, 2);
+            assertTrue(FxTestSupport.callOnFx(manager::supportsTerminateThreads));
+            FxTestSupport.runOnFx(() -> panel.showThreadsView(true));
+            await("the threads listed", () -> panel.threadList().getItems().size() == 3);
+            FxTestSupport.runOnFx(() -> panel.threadList().getSelectionModel().select(1)); // worker-8
+
+            // No: nothing is sent.
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(fx.controller, "registry"))
+                    .run("debug.terminateSelectedThread"));
+            FxTestSupport.drainFx();
+            assertEquals(1, asked.size());
+            assertEquals(
+                    tr("debugpanel.terminateThread.confirm", "worker-8"),
+                    asked.getFirst().message());
+            assertEquals(tr("confirm.action.terminate"), asked.getFirst().action());
+            assertTrue(session.terminatedThreads.isEmpty());
+
+            // Yes: that thread alone ends, and the view lists the rest.
+            yes[0] = true;
+            assertTrue(FxTestSupport.callOnFx(() -> panel.runMenuRow("debug.terminateSelectedThread")));
+            await("terminated", () -> session.terminatedThreads.equals(List.of(8)));
+            await(
+                    "listed again without it",
+                    () -> panel.threadList().getItems().size() == 2
+                            && panel.threadList().getItems().stream().noneMatch(t -> t.id() == 8));
+
+            // A refusal is said.
+            FxTestSupport.runOnFx(() -> panel.threadList().getSelectionModel().select(1)); // worker-9
+            assertTrue(FxTestSupport.callOnFx(() -> panel.runMenuRow("debug.terminateSelectedThread")));
+            await(
+                    "the refusal said",
+                    () -> tr("status.debug.terminateThreadFailed", "Cannot terminate thread 9")
+                            .equals(status()));
+            FxTestSupport.runOnFx(() -> panel.showThreadsView(false));
+        } finally {
+            Confirm.answerWith(null);
         }
     }
 

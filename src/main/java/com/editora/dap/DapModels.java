@@ -401,6 +401,17 @@ public final class DapModels {
     public record DataBreakpointTarget(String dataId, String description, List<String> accessTypes) {}
 
     /**
+     * A data breakpoint on {@code bytes} bytes of memory at {@code address} (DAP 1.66's {@code dataBreakpointInfo}
+     * with {@code asAddress}): the {@code dataId} the adapter gave for it, how it described it, and the access it
+     * stops on ({@code write}, {@code read}, {@code readWrite}). It belongs to one session: an address is that
+     * process's, so it is not kept for the next run.
+     */
+    public record AddressWatch(String address, int bytes, String access, String dataId, String description) {}
+
+    /** What the adapter said of an {@link AddressWatch} it was sent: set or not, and its message. */
+    public record AddressWatchStatus(AddressWatch watch, boolean verified, String message) {}
+
+    /**
      * What the adapter says about one breakpoint it was sent, from a {@code setBreakpoints} response or a
      * later {@code breakpoint} event. {@code line} is the 0-based line that was <em>requested</em>;
      * {@code actualLine} the 0-based line the adapter bound it to (-1 when it named none).

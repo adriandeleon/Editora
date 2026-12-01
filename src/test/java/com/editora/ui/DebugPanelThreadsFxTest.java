@@ -55,6 +55,9 @@ class DebugPanelThreadsFxTest {
 
     private final List<String> calls = new ArrayList<>();
 
+    /** What {@code canTerminateThreads} answers: the adapter's {@code supportsTerminateThreadsRequest}. */
+    private boolean terminable;
+
     @SuppressWarnings("unchecked")
     private DebugPanel.Actions actions() {
         return (DebugPanel.Actions) Proxy.newProxyInstance(
@@ -66,6 +69,10 @@ class DebugPanelThreadsFxTest {
                         }
                         case "pauseThread" -> calls.add("pause " + a[0]);
                         case "resumeThread" -> calls.add("resume " + a[0]);
+                        case "terminateThread" -> calls.add("terminate " + a[0]);
+                        case "canTerminateThreads" -> {
+                            return terminable;
+                        }
                         case "showThread" -> calls.add("show " + ((DapModels.ThreadStatus) a[0]).id());
                         case "threadDump" -> calls.add("dump");
                         case "moreFrames" -> {
@@ -240,6 +247,49 @@ class DebugPanelThreadsFxTest {
                 }
             }
         });
+    }
+
+    /**
+     * Terminate Thread is offered only where the adapter can end a thread; it asks first, naming the thread, and ends
+     * it only on the red button.
+     */
+    @Test
+    void terminateThreadIsOfferedWhereTheAdapterCanAndAsksFirst() throws Exception {
+        List<Confirm.Question> asked = new ArrayList<>();
+        boolean[] yes = {false};
+        Confirm.answerWith(q -> {
+            asked.add(q);
+            return yes[0];
+        });
+        try {
+            FxTestSupport.runOnFx(() -> {
+                terminable = false;
+                DebugPanel panel = stopped(actions());
+                panel.showThreadsView(true);
+                panel.threadList().getSelectionModel().select(statuses.get(1)); // worker, running
+                assertFalse(menu(panel).contains(tr("debugpanel.terminateThread")), "not without the capability");
+                assertFalse(panel.runMenuRow("debug.terminateSelectedThread"));
+
+                terminable = true;
+                calls.clear();
+                assertTrue(menu(panel).contains(tr("debugpanel.terminateThread")));
+                assertTrue(panel.runMenuRow("debug.terminateSelectedThread"));
+                assertEquals(List.of(), calls, "No ends nothing");
+                yes[0] = true;
+                panel.threadList().getSelectionModel().select(statuses.get(3)); // a suspended one has it too
+                assertTrue(menu(panel).contains(tr("debugpanel.terminateThread")));
+                item(panel, tr("debugpanel.terminateThread")).fire();
+                assertEquals(List.of("terminate 4"), calls);
+                assertEquals(
+                        List.of(
+                                DebugPanel.terminateThreadQuestion("worker"),
+                                DebugPanel.terminateThreadQuestion("pool-1-thread-1")),
+                        asked);
+            });
+        } finally {
+            terminable = false;
+            Confirm.answerWith(null);
+        }
     }
 
     /** Copy Call Stack ({@code debug.copyCallStack}) is offered once there are frames, and copies them. */
