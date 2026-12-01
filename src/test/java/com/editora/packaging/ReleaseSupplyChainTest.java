@@ -170,6 +170,22 @@ class ReleaseSupplyChainTest {
     }
 
     @Test
+    void theWindowsTestRunsGoThroughTheWatcherSoAHangKeepsItsLog() throws IOException {
+        Map<String, String> jobs = jobs(read(WORKFLOWS.resolve("full-tests.yml")));
+        for (String name : List.of("pure-tests", "windows-fx-tests")) {
+            String lane = jobs.get(name);
+            assertTrue(lane != null, "full-tests.yml lost " + name);
+            int watcher = lane.indexOf("scripts/ci/watch-test-run.sh");
+            int tests = lane.indexOf("./mvnw ");
+            // 2026-11-29 on: about one Windows FX run in seven held its step's output past every limit, was
+            // cancelled at the job's, and GitHub kept no log of where it hung.
+            assertTrue(
+                    watcher >= 0 && tests > watcher,
+                    name + " must run its tests through scripts/ci/watch-test-run.sh, or a hang loses the whole log");
+        }
+    }
+
+    @Test
     void everyJobThatInstallsJdtlsFetchesItsMavenPluginsBeforeTheTestsRun() throws IOException {
         int seen = 0;
         for (Path workflow : workflows()) {

@@ -79,7 +79,10 @@ jobs:
       # The background dump fires at 23 minutes, and the step stops at 26, before the job's own 30-minute limit.
       # A job stopped at that limit ends as "cancelled", and on 15 October 2026 GitHub kept no log at all for
       # such a Windows job, so the dump printed into it was lost. A step stopped at its limit is an ordinary
-      # failure: the steps below still print the dump and upload it with the reports, as an artifact.
+      # failure: the steps below still print the dump and upload it with the reports, as an artifact. A process
+      # the tests leave running can hold the step's output and keep it from stopping at all (the Windows FX lane
+      # below, 2026-11-29), so the run goes through scripts/ci/watch-test-run.sh, which keeps the output away
+      # from it and stops the run itself at 24 minutes, printing the class, the dumps and the processes left.
       - name: Test (pure suite)
         timeout-minutes: 26
         shell: bash
@@ -93,7 +96,8 @@ jobs:
           scripts/dump-stuck-jvms.sh 1380 target-jvm-dumps.txt </dev/null >/dev/null 2>&1 &
           dumper=$!
           trap 'kill "$dumper" 2>/dev/null || true' EXIT
-          ./mvnw -B --no-transfer-progress -DexcludedGroups=fx -Djacoco.skip=true -Dsurefire.rerunFailingTestsCount=2 test
+          scripts/ci/watch-test-run.sh 1440 -- \
+            ./mvnw -B --no-transfer-progress -DexcludedGroups=fx -Djacoco.skip=true -Dsurefire.rerunFailingTestsCount=2 test
 
       - name: Thread dumps of a hung test run
         if: always()
@@ -252,12 +256,14 @@ jobs:
             **/pom.xml
             .mvn/maven.config
 
-      # As in the pure lane, with one more stop below the step's: the dump at 20 minutes, and Surefire ends its
-      # test JVM at 21 (`-Dsurefire.timeout`). On the first run here a hung test JVM outlived the step's
-      # 26-minute limit (the step could not be stopped while it held the output), the job ran into its own and
-      # was cancelled, and GitHub kept no log. Surefire's own timeout fails the build normally instead, with
-      # the class it was in, and the steps below still run. One test JVM: two saved only 3 of the 20 minutes
-      # and made two classes flaky under the load.
+      # As in the pure lane, with more stops below the step's: the dump at 20 minutes, Surefire ends its test
+      # JVM at 21 (`-Dsurefire.timeout`), and scripts/ci/watch-test-run.sh stops the whole run at 23. On the
+      # first run here a hung test JVM outlived the step's 26-minute limit (the step could not be stopped while
+      # it held the output), the job ran into its own and was cancelled, and GitHub kept no log; from
+      # 2026-11-29 that happened to about one run in seven, Surefire's timeout notwithstanding. The watcher
+      # keeps the step's output pipe away from anything the tests start, and on a hang prints the class, the
+      # thread dumps and the processes the run left, then kills them, so the step fails and the log is kept.
+      # One test JVM: two saved only 3 of the 20 minutes and made two classes flaky under the load.
       - name: Test (windows-fx subset)
         timeout-minutes: 26
         shell: bash
@@ -265,7 +271,8 @@ jobs:
           scripts/dump-stuck-jvms.sh 1200 target-jvm-dumps.txt </dev/null >/dev/null 2>&1 &
           dumper=$!
           trap 'kill "$dumper" 2>/dev/null || true' EXIT
-          ./mvnw -B --no-transfer-progress -Dgroups=windows-fx -Djacoco.skip=true -Dsurefire.rerunFailingTestsCount=2 -Dsurefire.timeout=1260 test
+          scripts/ci/watch-test-run.sh 1380 -- \
+            ./mvnw -B --no-transfer-progress -Dgroups=windows-fx -Djacoco.skip=true -Dsurefire.rerunFailingTestsCount=2 -Dsurefire.timeout=1260 test
 
       - name: Thread dumps of a hung test run
         if: always()
