@@ -4647,6 +4647,11 @@ final class LspCoordinator {
         syncText(lspManager, buffer, path);
     }
 
+    /** {@code lsp.pickColor}: the colour picker for the colour literal at the caret (see {@link HtmlLspAids}). */
+    void pickColorAtCaret() {
+        html.pickColorAtCaret(host.activeBuffer());
+    }
+
     /** Wires every LSP hook onto a freshly-added buffer (didChange/diagnostics/completion/format/nav), then
      *  opens+activates it if eligible. Called from {@code MainController.addBuffer}. */
     void wireBuffer(EditorBuffer buffer) {

@@ -71,6 +71,9 @@ class LanguageServerSessionTest {
         final List<String> asked = new ArrayList<>();
         final List<DidChangeConfigurationParams> configurations = new ArrayList<>();
         CompletableFuture<List<ColorInformation>> colors = CompletableFuture.completedFuture(List.of());
+        CompletableFuture<List<org.eclipse.lsp4j.ColorPresentation>> presentations =
+                CompletableFuture.completedFuture(List.of());
+        org.eclipse.lsp4j.ColorPresentationParams presented;
         CompletableFuture<List<DocumentLink>> links = CompletableFuture.completedFuture(List.of());
         CompletableFuture<DocumentLink> resolved = CompletableFuture.completedFuture(null);
         CompletableFuture<WorkspaceEdit> willRename = CompletableFuture.completedFuture(null);
@@ -123,6 +126,14 @@ class LanguageServerSessionTest {
         public CompletableFuture<List<ColorInformation>> documentColor(DocumentColorParams params) {
             asked.add("documentColor");
             return colors;
+        }
+
+        @Override
+        public CompletableFuture<List<org.eclipse.lsp4j.ColorPresentation>> colorPresentation(
+                org.eclipse.lsp4j.ColorPresentationParams params) {
+            asked.add("colorPresentation");
+            presented = params;
+            return presentations;
         }
 
         @Override
@@ -202,6 +213,31 @@ class LanguageServerSessionTest {
         server.colors = CompletableFuture.failedFuture(new IllegalStateException("boom"));
         assertEquals(List.of(), get(withColours.documentColor(URI)), "a failure is none");
         assertEquals(3, server.asked.size());
+    }
+
+    @Test
+    void presentationsAreAskedOnlyOfAServerThatHasColours() throws Exception {
+        Answers server = new Answers();
+        LanguageServerSession none = session("css", Path.of("/p"));
+        none.attachForTest(server, new ServerCapabilities());
+        Color blue = new Color(0, 0, 1, 0.5);
+        assertEquals(List.of(), get(none.colorPresentation(URI, blue, range(1))));
+        assertEquals(List.of(), server.asked, "no colour provider: not asked");
+
+        var caps = new ServerCapabilities();
+        caps.setColorProvider(Boolean.TRUE);
+        LanguageServerSession s = session("css", Path.of("/p"));
+        s.attachForTest(server, caps);
+        var hex = new org.eclipse.lsp4j.ColorPresentation("#0000ff80");
+        server.presentations = CompletableFuture.completedFuture(List.of(hex));
+        assertEquals(List.of(hex), get(s.colorPresentation(URI, blue, range(1))));
+        assertEquals(URI, server.presented.getTextDocument().getUri());
+        assertEquals(blue, server.presented.getColor());
+        assertEquals(range(1), server.presented.getRange());
+        server.presentations = CompletableFuture.completedFuture(null);
+        assertEquals(List.of(), get(s.colorPresentation(URI, blue, range(1))), "a null answer is none");
+        server.presentations = CompletableFuture.failedFuture(new IllegalStateException("boom"));
+        assertEquals(List.of(), get(s.colorPresentation(URI, blue, range(1))), "a failure is none");
     }
 
     @Test

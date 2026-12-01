@@ -297,6 +297,7 @@ final class MenuBarModel {
                                 SEPARATOR,
                                 "lsp.hover",
                                 "lsp.signatureHelp",
+                                "lsp.pickColor",
                                 "lsp.callHierarchy",
                                 "lsp.typeHierarchy",
                                 SEPARATOR,
