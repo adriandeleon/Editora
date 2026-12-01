@@ -84,7 +84,13 @@ final class HttpRedirectGuard implements ResponseRedirects.Guard {
                     : capture.recorded()
                             ? ResponseRedirects.Verdict.KEPT_IN_HISTORY
                             : ResponseRedirects.Verdict.NOT_KEPT;
-            completion.accept(new ResponseRedirects.Decision(verdict, capture.expectedBytes()));
+            // Decision.of when nothing was preserved: NullAway reads the engine from its jar, where it does not see
+            // the `byte @Nullable []` on Decision's constructor, so it must not be handed a nullable array.
+            byte[] expected = capture.expectedBytes();
+            completion.accept(
+                    expected == null
+                            ? ResponseRedirects.Decision.of(verdict)
+                            : new ResponseRedirects.Decision(verdict, expected));
         });
     }
 }

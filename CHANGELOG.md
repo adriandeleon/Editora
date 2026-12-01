@@ -316,6 +316,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The `.http` engine is a library of its own.** Parsing, environments, variables, auth, scripts, checks, cURL import
+  and export, request execution and `editora http` now come from `editora-http` (vendored in `m2-repo/`), which Arana
+  shares, so both run the same `.http` files the same way. Nothing changes in the HTTP Client.
+- **A `.http` file's saved responses survive another app's saves.** Editora saves a file's response history under a
+  lock, re-reading the file first, so responses another process saved to it meanwhile (Arana) are kept rather than
+  written over; they show the next time the file's history is read.
 - **Less memory on Linux.** The `.deb` and tarball menu entries, the `editora` command and the AppImage start Editora through
   `bin/editora`, which sets `MALLOC_ARENA_MAX=2` unless you have: glibc then keeps two malloc arenas instead of one per
   busy thread, and on a big project resident memory fell by about a seventh (median 761 to 656 MB after indexing).

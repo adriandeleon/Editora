@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
 import org.junit.jupiter.api.Test;
 

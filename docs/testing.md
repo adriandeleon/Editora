@@ -354,7 +354,6 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 | `lsp` | 0.92 | 93.0% |
 | `editor.*` | 0.91 | each sub-package on its own, a new one included; those measured higher have their own row |
 | `editorconfig` | 0.91 | 94.1% |
-| `http` | 0.91 | 92.2% |
 | `index` | 0.91 | 94.4% |
 | `search` | 0.91 | 94.5% |
 | `structured` | 0.91 | 94.7% |
@@ -389,7 +388,7 @@ Every package of 300 lines or more has its own line floor (Pauta QUAL-03), measu
 - Each floor is the measured level **less three points, rounded down** to two decimals — a regression
   net, not a target. A floor set earlier that is still higher stays where it is: a floor never goes
   down. Some of those now sit closer than three points (`ui` 0.89 at 90.0%, `install` 0.89 at 90.0%,
-  `lsp` 0.92 at 93.0%, `http` 0.91 at 92.2%); a drop there fails the build sooner.
+  `lsp` 0.92 at 93.0%); a drop there fails the build sooner.
 - `editor.*` holds every editor sub-package, so a new one starts with 0.91; a sub-package measured
   higher is listed again with its own floor, and the higher of the two applies.
 - Packages under 300 lines have no floor of their own (they still count towards the build's totals).

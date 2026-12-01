@@ -18,7 +18,6 @@ import javafx.scene.input.KeyEvent;
 import javafx.stage.Stage;
 
 import com.editora.http.HttpExchange;
-import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResponseFormat;
 import com.editora.http.HttpResult;
 import com.editora.i18n.Messages;
