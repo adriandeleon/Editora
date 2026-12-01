@@ -970,13 +970,22 @@ public final class JavaRuntimes {
 
     private static final Pattern EXECUTION_ENVIRONMENT = Pattern.compile("JavaSE-(?:1\\.)?(\\d+)");
 
-    /** {@code command} as a path: itself when it names a file, else the first match on the PATH; null when none. */
+    /**
+     * {@code command} as a path: itself when it names a file, else the first match on the PATH jdtls is started
+     * with ({@link ProcessRunner#augmentedPath()}, the login shell's first); null when none. Not Editora's own
+     * PATH: started from a shell whose JDK 25 led it while the login shell's PATH led with a JDK 21, Editora judged
+     * the launcher's Java new enough, and jdtls ran on 21 and exited at once, each start a minute's timeout.
+     */
     private static java.nio.file.@Nullable Path onPath(String command) {
+        return onPath(command, ProcessRunner.augmentedPath());
+    }
+
+    /** {@code command} as a path: itself when it names a file, else the first match on {@code path}. */
+    static java.nio.file.@Nullable Path onPath(String command, @Nullable String path) {
         Path p = Path.of(command);
         if (p.isAbsolute() || p.getNameCount() > 1) {
             return p;
         }
-        String path = System.getenv("PATH");
         for (String dir : path == null ? new String[0] : path.split(File.pathSeparator)) {
             Path exe = Path.of(dir, command);
             if (Files.isExecutable(exe)) {
@@ -1040,7 +1049,7 @@ public final class JavaRuntimes {
 
     /**
      * The {@code java} jdtls's launcher picks by itself, links resolved: {@code JAVA_HOME/bin/java} when it exists,
-     * else the one on the {@code PATH}; null when there is none. A {@code JAVA_HOME} that does not exist is passed
+     * else the one on the {@code PATH} jdtls is started with; null when there is none. A {@code JAVA_HOME} that does not exist is passed
      * over, as the launcher runs the {@code PATH}'s then.
      */
     public static java.nio.file.@Nullable Path launcherJava() {

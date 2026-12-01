@@ -181,11 +181,18 @@ final class JavaServerEnvironment {
             return false;
         }
         try {
-            Path real = Path.of(executable).toRealPath(); // a symlink on PATH points at the real bin/
+            // The default command is the bare name "jdtls": looked up on the PATH jdtls is started with. Taken as a
+            // path it named a file in Editora's working folder, so a jdtls on the PATH was never given the Java its
+            // bundles need, nor refused for want of one, and on an older Java it exited at every start.
+            Path exe = JavaRuntimes.onPath(executable, ProcessRunner.augmentedPath());
+            if (exe == null) {
+                return false; // a bare name not on PATH: leave it alone
+            }
+            Path real = exe.toRealPath(); // a symlink on PATH points at the real bin/
             Path dir = real.getParent();
             return dir != null && Files.isRegularFile(dir.resolve("jdtls.py"));
         } catch (IOException | RuntimeException e) {
-            return false; // not a file we can see (a bare name not on PATH): leave it alone
+            return false; // not a file we can see: leave it alone
         }
     }
 }
