@@ -19,6 +19,9 @@ import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CodeActionParams;
 import org.eclipse.lsp4j.CodeLens;
 import org.eclipse.lsp4j.CodeLensParams;
+import org.eclipse.lsp4j.ColorInformation;
+import org.eclipse.lsp4j.ColorPresentation;
+import org.eclipse.lsp4j.ColorPresentationParams;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionList;
@@ -32,6 +35,7 @@ import org.eclipse.lsp4j.DidChangeWorkspaceFoldersParams;
 import org.eclipse.lsp4j.DidCloseTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
 import org.eclipse.lsp4j.DidSaveTextDocumentParams;
+import org.eclipse.lsp4j.DocumentColorParams;
 import org.eclipse.lsp4j.DocumentDiagnosticParams;
 import org.eclipse.lsp4j.DocumentDiagnosticReport;
 import org.eclipse.lsp4j.DocumentFormattingParams;
@@ -348,6 +352,27 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
         return signatureHelpFuture != null
                 ? signatureHelpFuture
                 : CompletableFuture.completedFuture(signatureHelpResponse);
+    }
+
+    /** The colours {@code textDocument/documentColor} answers with. */
+    public List<ColorInformation> documentColorResponse = List.of();
+
+    /** Each {@code textDocument/colorPresentation} asked, in order. */
+    public final List<ColorPresentationParams> colorPresentations = new CopyOnWriteArrayList<>();
+
+    /** Answers {@code textDocument/colorPresentation} per request; none by default. */
+    public volatile Function<ColorPresentationParams, List<ColorPresentation>> colorPresentationHandler =
+            params -> List.of();
+
+    @Override
+    public CompletableFuture<List<ColorInformation>> documentColor(DocumentColorParams params) {
+        return answer(documentColorResponse);
+    }
+
+    @Override
+    public CompletableFuture<List<ColorPresentation>> colorPresentation(ColorPresentationParams params) {
+        colorPresentations.add(params);
+        return CompletableFuture.completedFuture(colorPresentationHandler.apply(params));
     }
 
     /** The links {@code textDocument/documentLink} answers with; resolve fills a missing target from data. */

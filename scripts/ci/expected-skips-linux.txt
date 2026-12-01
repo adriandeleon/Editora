@@ -31,6 +31,7 @@ com.editora.lsp.JdtlsSnippetProbeTest
 com.editora.lsp.JdtlsTypingProbeTest
 com.editora.lsp.JdtlsUpgradeProbeTest
 com.editora.lsp.HtmlServerNodeProbeFxTest
+com.editora.lsp.CssColorPresentationNodeProbeFxTest
 com.editora.lsp.TypeScriptServerNodeProbeFxTest
 com.editora.lsp.PyrightWorkspaceSymbolProbeFxTest
 com.editora.ui.PyrightProbeFxTest

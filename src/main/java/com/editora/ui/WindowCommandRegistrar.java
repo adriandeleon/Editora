@@ -2900,6 +2900,8 @@ final class WindowCommandRegistrar {
                             }
                         })));
         host.registry()
+                .register(Command.of("lsp.pickColor", () -> host.ifLsp(host.lspCoordinator()::pickColorAtCaret)));
+        host.registry()
                 .register(Command.of("lsp.restartServers", () -> host.ifLsp(host.lspCoordinator()::restartServers)));
         host.registry()
                 .register(Command.of("lsp.buildWorkspace", () -> host.ifLsp(host.lspCoordinator()::buildWorkspace)));

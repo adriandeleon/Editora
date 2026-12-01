@@ -90,6 +90,8 @@ import org.eclipse.lsp4j.CodeLensCapabilities;
 import org.eclipse.lsp4j.CodeLensParams;
 import org.eclipse.lsp4j.CodeLensWorkspaceCapabilities;
 import org.eclipse.lsp4j.ColorInformation;
+import org.eclipse.lsp4j.ColorPresentation;
+import org.eclipse.lsp4j.ColorPresentationParams;
 import org.eclipse.lsp4j.ColorProviderCapabilities;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionCapabilities;
@@ -3183,6 +3185,24 @@ final class LanguageServerSession implements LanguageClient {
         return cancelling(
                 request,
                 request.<List<ColorInformation>>thenApply(l -> l == null ? List.of() : List.copyOf(l))
+                        .exceptionally(t -> List.of()));
+    }
+
+    /**
+     * The ways the server would write {@code color} in place of the literal at {@code range} ({@code
+     * textDocument/colorPresentation}): {@code rgb()}, {@code hsl()}, hex and so on. Empty when unsupported.
+     */
+    CompletableFuture<List<ColorPresentation>> colorPresentation(
+            String uri, org.eclipse.lsp4j.Color color, org.eclipse.lsp4j.Range range) {
+        ServerCapabilities c = capabilities;
+        if (!ready() || c == null || c.getColorProvider() == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        var request = bounded(server().getTextDocumentService()
+                .colorPresentation(new ColorPresentationParams(doc(uri), color, range)));
+        return cancelling(
+                request,
+                request.<List<ColorPresentation>>thenApply(l -> l == null ? List.of() : List.copyOf(l))
                         .exceptionally(t -> List.of()));
     }
 

@@ -30,6 +30,7 @@ class RowMenuCoverageTest {
             // The overlay list of a picker or a palette: outside the rule.
             Map.entry("CompletionPopup.list", "picker"),
             Map.entry("CodeActionPopup.list", "picker"),
+            Map.entry("ColorPickerPopup.list", "picker"),
             Map.entry("BuildActionsPopup.list", "picker"),
             Map.entry("CommandPalette.list", "palette"),
             Map.entry("FileFinder.list", "picker"),

@@ -4552,6 +4552,14 @@
     -fx-border-width: 1;
     -fx-effect: dropshadow(gaussian, -shadow-strong, 10, 0.1, 0, 2);
 }
+/* The colour picker a swatch opens: the completion popup's surface, padded, since it holds controls. */
+.color-picker-popup {
+    -fx-padding: 0.75em;
+}
+.color-picker-list {
+    -fx-border-color: -color-border-muted;
+    -fx-border-width: 1;
+}
 .completion-list {
     -fx-background-color: transparent;
     -fx-background-insets: 0;

@@ -3432,6 +3432,11 @@ public final class LspManager {
         outline.documentColors(file, cb);
     }
 
+    /** See {@link LspDocumentSymbols#colorPresentations}. */
+    public void colorPresentations(Path file, ColorSwatch picked, Consumer<List<com.editora.text.ColorChoice>> cb) {
+        outline.colorPresentations(file, picked, cb);
+    }
+
     /** See {@link LspDocumentSymbols#selectionRanges}. */
     public void selectionRanges(Path file, int line, int character, int[] lineStarts, Consumer<List<int[]>> cb) {
         outline.selectionRanges(file, line, character, lineStarts, cb);
