@@ -393,7 +393,27 @@ class RevisionDocumentServersProbeFxTest {
         return d.severity() == LspDiagnostic.Severity.ERROR;
     }
 
-    private static String hover(LspManager m, Path file, int line, int col, Duration wait) {
+    /**
+     * The server's hover, asked again until it says something or {@code wait} passes: right after the loan's didOpen,
+     * jdtls may still be building and answer an empty hover, as an editor's hover would show nothing until the next.
+     */
+    private static String hover(LspManager m, Path file, int line, int col, Duration wait) throws InterruptedException {
+        long deadline = System.nanoTime() + wait.toNanos();
+        String[] last = {null};
+        Await.holdsWithin(
+                () -> {
+                    long left = deadline - System.nanoTime();
+                    if (left <= 0) {
+                        return true;
+                    }
+                    last[0] = hoverOnce(m, file, line, col, Duration.ofNanos(left));
+                    return last[0] != null && !last[0].isBlank();
+                },
+                wait);
+        return last[0];
+    }
+
+    private static String hoverOnce(LspManager m, Path file, int line, int col, Duration wait) {
         CompletableFuture<String> got = new CompletableFuture<>();
         Platform.runLater(() -> m.hoverAt(file, null, line, col, got::complete, why -> got.complete(null)));
         try {

@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Address…**, also on a Memory view row, stops when bytes at an address are written, where the debugger watches
   addresses (CodeLLDB); these last for the session. When the debugger says memory changed, the Memory view reads
   its page again. GDB offers none of the three.
+- **Dutch and Polish.** Settings ▸ Appearance ▸ Language now offers Nederlands and Polski, and a Dutch or Polish
+  system starts in its language. Every message is translated. Polish counts take the form their last digits call
+  for: "22 pliki", but "12 plików".
+
 - **Go to Symbol in Workspace fills in as the server answers.** A server that sends its matches as it finds them
   (Pyright) shows them while the search runs, and each new query cancels the one before it. A server may now send a
   symbol without its exact place and say where it is only when you pick it (`workspaceSymbol/resolve`), the quicker

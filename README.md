@@ -94,7 +94,7 @@ have the full reference.
   [AI](https://editora-project.dev/features/ai),
   [MCP](https://editora-project.dev/features/mcp))
 - **Yours to shape.** 30 themes, five bundled coding fonts, Zen, Expert and Simple UI modes,
-  settings sync through a Git repository you own, and an interface in six languages.
+  settings sync through a Git repository you own, and an interface in eight languages.
   ([themes & fonts](https://editora-project.dev/features/themes-fonts),
   [Zen mode](https://editora-project.dev/features/zen-mode),
   [settings sync](https://editora-project.dev/features/settings-sync),
@@ -226,7 +226,7 @@ What keeps the code honest is enforced by the build, not promised:
   (non-atomic volatile updates, locale-dependent case folding, a collection changed while iterated, …).
 - **Architecture rules are tests.** 36 guard test classes fail the build when, for example, the editor package
   depends on the UI, a source file passes the size cap, a test sleeps instead of waiting for what it waits on, or a
-  message is missing from one of the six languages.
+  message is missing from one of the eight languages.
 - **Every bug fix ships with a regression test** that fails before the fix and passes after it.
 - **No change may make Editora slower.** A change on a hot path is measured against `master` before its pull request
   opens, and a frame-budget test runs in CI.

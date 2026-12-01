@@ -2,7 +2,7 @@
 
 Step-by-step recipes for the things you'll add most often. Each follows the same spirit:
 register through the right system, keep the `editor`/`completion` packages free of `ui`, add
-i18n in all six catalogs, and don't regress the [hot paths](performance.md).
+i18n in every catalog, and don't regress the [hot paths](performance.md).
 
 Identifiers (class names, field names) are accurate at the time of writing — grep to confirm
 against the current code.
@@ -27,7 +27,7 @@ against the current code.
    ```
    `Command.of(id, runnable)` resolves its title lazily from `command.<id>` and its palette
    description from `command.<id>.desc`.
-2. **i18n** — add `command.edit.myThing` and `command.edit.myThing.desc` to **all six**
+2. **i18n** — add `command.edit.myThing` and `command.edit.myThing.desc` to **every catalog**
    `messages*.properties` catalogs.
 3. **Keybinding (optional)** — add a chord → id mapping in the bundled keymap JSON under
    `resources/com/editora/keymaps/`. Emacs is single-file (`emacs.json`); the GUI keymaps ship
@@ -73,7 +73,7 @@ not new logic:
 4. A `Settings.lspSupport`-style per-server `…LspCommand` + `…LspEnabled` pair, and an entry in
    `SettingsLspPage.lspServerUis()` (the LSP page is data-driven over that descriptor list), plus the
    `settings-controls.properties` rows, a schema bump with an additive migration, and the i18n keys in
-   all six catalogs — including `settings.lsp.lang.<id>`, the server's name in the page's Language picker.
+   every catalog — including `settings.lsp.lang.<id>`, the server's name in the page's Language picker.
 5. An installer, if it has one: `InstallCatalog.serverInstall` (`ARCHIVE` for a per-OS binary,
    `JVM_LSP_JAR` for one pinned jar run with `java -jar`, `JVM_LSP_ZIP` for a jar bundle — plus any
    pinned jars the bundle leaves out (`InstallCatalog.jvmLspExtraJars`, SHA-256 checked) and a
@@ -161,7 +161,7 @@ bump and the `buildToolChecks`/`buildToolCommandFields` rows in `settings-contro
 `test/` switch over the tool (`TestRunRecognizer`, `TestResultParsers`, `TestSourceLocator`, `TestRun`; a tool
 whose test output is not parsed returns false from `isTestRun`), and the `toolwindow.<id>`, `settings.<id>.hint`,
 `command.tool.<id>`, `command.<id>.{showActions,runCustom,stop,rerunLast,refresh}` and toggle keys (each with
-`.desc`) in all six catalogs. The Settings page, the tool window and the commands are data-driven from there. The
+`.desc`) in every catalog. The Settings page, the tool window and the commands are data-driven from there. The
 Clojure CLI, Leiningen and Babashka (`ClojureProjects` reads a `deps.edn`'s aliases and a `bb.edn`'s tasks) are
 the latest worked example.
 

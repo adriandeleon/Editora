@@ -35,7 +35,7 @@ class PluginLoadProblemsTest {
         PluginDescriptor id = failed(new LoadProblem(LoadProblem.Kind.ID_NOT_ALLOWED, List.of("../evil"), ""));
         PluginDescriptor code = failed(new LoadProblem(LoadProblem.Kind.CODE_NOT_LOADED, List.of(), "zip END header"));
         PluginDescriptor io = failed(new LoadProblem(LoadProblem.Kind.MANIFEST_UNREADABLE, List.of(), "denied"));
-        for (String lang : List.of("en", "de", "es", "fr", "it", "pt")) {
+        for (String lang : Messages.available().keySet()) {
             Messages.init(lang);
             assertEquals(
                     Messages.tr("settings.plugins.error.manifestInvalidAt", "4", "2"), PluginLoadProblems.text(at));
