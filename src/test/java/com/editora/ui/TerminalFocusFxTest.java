@@ -245,7 +245,6 @@ class TerminalFocusFxTest {
         return new KeyEvent(KeyEvent.KEY_TYPED, s, "", KeyCode.UNDEFINED, false, false, false, false);
     }
 
-    /** The window's focus owner, read on the FX thread. */
     /** Whether {@code n} is in an editor text area: the keyboard is out of the terminal and all its buttons. */
     private static boolean inEditorArea(Node n) {
         for (Node p = n; p != null; p = p.getParent()) {
@@ -256,6 +255,7 @@ class TerminalFocusFxTest {
         return false;
     }
 
+    /** The window's focus owner, read on the FX thread. */
     private static Node focusOwnerOnFx(FxWindowFixture fx) {
         Stage stage = FxTestSupport.field(fx.controller, "stage");
         return stage.getScene().getFocusOwner();
