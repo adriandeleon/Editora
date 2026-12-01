@@ -6,7 +6,9 @@
 #   scripts/ci/fail-before.sh [base]      base defaults to origin/master
 #
 # Takes the test classes the change adds or edits (src/test/java/**/*Test.java), puts them in a scratch worktree
-# on top of the base commit's src/main (files the change added under src/main are removed), and runs them there.
+# on top of the base commit's src/main and scripts/ (files the change added under either are removed), and runs
+# them there. scripts/ goes back too because tests read files there: a fix to the screenshot scripts, say, is
+# checked by a test that parses them, and with the fixed scripts left in place that test passes on both sides.
 # The other test classes are left out of that tree: they may use code the change adds and would stop the compile.
 #
 # Fails when the change has no test, or when every one of its tests passes on the old code. A test that does not
@@ -42,9 +44,9 @@ sed 's/^/  /' "$work/tests.txt"
 git -C "$repo" worktree add --detach --quiet "$tree" HEAD
 cd "$tree"
 
-# The code before the fix: the base commit's src/main, without what the change added there.
-git checkout --quiet "$base" -- src/main
-awk -F'\t' '$1 == "A" && $2 ~ /^src\/main\// { print $2 }' "$work/changes.txt" | xargs -r rm -f --
+# The code before the fix: the base commit's src/main and scripts/, without what the change added there.
+git checkout --quiet "$base" -- src/main scripts
+awk -F'\t' '$1 == "A" && $2 ~ /^(src\/main|scripts)\// { print $2 }' "$work/changes.txt" | xargs -r rm -f --
 
 sed 's#\.#/#g; s#^#src/test/java/#; s#$#.java#' "$work/tests.txt" > "$work/keep.txt"
 
