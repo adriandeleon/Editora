@@ -114,17 +114,23 @@ running_class() {
 
 # Windows: starts the runner through WMI, where it inherits nothing of this step; prints its Windows pid.
 start_detached() {
-    local bash_exe cmdline script
+    local bash_exe cmdline quoted_cmd dir script_file script
     bash_exe=$(cygpath -w "$(command -v bash)")
     cmdline="\"$bash_exe\" --noprofile --norc \"$(cygpath -w "$runner")\""
-    script=$(cat << PS
+    quoted_cmd=$(printf '%s' "$cmdline" | sed "s/'/''/g") # a PowerShell single-quoted string doubles its quotes
+    dir=$(cygpath -w "$PWD")
+    # Written to a file, not built in $( ... ): macOS's bash 3.2 cannot parse a here-document with quotes inside a
+    # command substitution, and this file is parsed there too (the macOS pure lane), even though only Windows runs it.
+    script_file=$(mktemp)
+    cat > "$script_file" << PS
 \$envs = [string[]](Get-ChildItem env: | ForEach-Object { "\$(\$_.Name)=\$(\$_.Value)" })
 \$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ EnvironmentVariables = \$envs; ShowWindow = [uint16]0 }
-\$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${cmdline//\'/\'\'}'; CurrentDirectory = '$(cygpath -w "$PWD")'; ProcessStartupInformation = \$si }
+\$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '$quoted_cmd'; CurrentDirectory = '$dir'; ProcessStartupInformation = \$si }
 if (\$r.ReturnValue -ne 0) { exit 1 }
 \$r.ProcessId
 PS
-    )
+    script=$(cat "$script_file")
+    rm -f "$script_file"
     timeout 120 powershell.exe -NoProfile -NonInteractive -EncodedCommand \
         "$(printf '%s' "$script" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)" 2> /dev/null |
         tr -d '\r' | grep -E '^[0-9]+$'

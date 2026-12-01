@@ -45,6 +45,32 @@ class WatchTestRunScriptTest {
         assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false), "the hung command still runs");
     }
 
+    /**
+     * macOS's {@code /bin/bash} is 3.2, which cannot parse a here-document with quotes inside a command substitution:
+     * the macOS pure lane failed to start ("unexpected EOF while looking for matching `''") although only Windows
+     * runs that part. Checked as text, so Linux's bash 5 sees it too.
+     */
+    @Test
+    void noHereDocumentInsideACommandSubstitutionForMacOsBash32() throws Exception {
+        String text = Files.readString(Path.of("scripts/ci/watch-test-run.sh"));
+        assertFalse(
+                java.util.regex.Pattern.compile("\\$\\(\\s*cat\\s*<<")
+                        .matcher(text)
+                        .find(),
+                "a $(cat << ...) here-document does not parse on macOS's bash 3.2: write it to a file first");
+    }
+
+    @Test
+    void theScriptParsesWithTheSystemBash() throws Exception {
+        Path bash = Path.of("/bin/bash"); // 3.2 on macOS, where the pure lane runs this script
+        Process p = new ProcessBuilder(bash.toString(), "-n", "scripts/ci/watch-test-run.sh")
+                .redirectErrorStream(true)
+                .start();
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(p.waitFor(30, TimeUnit.SECONDS), "bash -n did not finish");
+        assertEquals(0, p.exitValue(), out);
+    }
+
     private record Result(int status, String out) {}
 
     private Result watch(int seconds, String command) throws Exception {
