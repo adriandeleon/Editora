@@ -237,6 +237,29 @@ class InlineCompletionFxTest {
     }
 
     @Test
+    void acceptWordOnTheLastWordAcceptsTheWholeSuggestion() throws Exception {
+        answer(item("done"));
+        FxTestSupport.runOnFx(b::triggerInlineCompletion);
+        awaitGhost("done");
+        FxTestSupport.runOnFx(b::acceptInlineCompletionWord); // one word left: accepting it is accepting it all
+        assertEquals("        done", line2());
+        assertNull(ghost());
+    }
+
+    @Test
+    void aSuggestionWhoseRangeMissesTheCaretIsNeverShown() throws Exception {
+        InlineCompletionItem elsewhere = item("class B {}");
+        elsewhere.setRange(new Range(new Position(0, 0), new Position(0, 5))); // line 0: not where it was asked
+        answer(elsewhere);
+        int asked = server.inlineCompletions.size();
+        FxTestSupport.runOnFx(b::triggerInlineCompletion);
+        Await.until(() -> server.inlineCompletions.size() > asked, "the request");
+        fx.settle();
+        assertNull(ghost(), "a range must contain the position asked about");
+        assertEquals("        ", line2());
+    }
+
+    @Test
     void theRangeIsReplacedAndTheCommandGoesToTheServer() throws Exception {
         var it = item("System.exit(0);");
         it.setRange(new Range(new Position(2, 8), new Position(2, 11)));
@@ -300,6 +323,27 @@ class InlineCompletionFxTest {
         assertEquals(
                 "class A {\n    void go() {\n        if (ok) {\n            run();\n        }\n    }\n}\n",
                 FxTestSupport.callOnFx(b::text));
+        assertFalse(FxTestSupport.callOnFx(block::isVisible));
+    }
+
+    @Test
+    void tabsInTheLinesBelowAreDrawnToTheBuffersTabStopsAndTheAcceptCommandWritesThemAsTyped() throws Exception {
+        answer(item("if (ok) {\n\trun();\n}"));
+        FxTestSupport.runOnFx(b::triggerInlineCompletion);
+        awaitGhost("if (ok) {\n\trun();\n}");
+        Label block = FxTestSupport.callOnFx(() -> {
+            for (Node n : b.getNode().lookupAll(".completion-ghost-block")) {
+                if (n instanceof Label l && l.isVisible()) {
+                    return l;
+                }
+            }
+            return null;
+        });
+        assertTrue(block != null, "the lines after the first are drawn below");
+        int tab = FxTestSupport.callOnFx(b::getTabSize);
+        assertEquals(" ".repeat(tab) + "run();\n}", FxTestSupport.callOnFx(block::getText), "a tab is spaces there");
+        FxTestSupport.runOnFx(b::acceptInlineCompletion); // edit.inlineCompletion.accept, as Tab
+        assertTrue(FxTestSupport.callOnFx(b::text).contains("if (ok) {\n\trun();\n}"), "the text keeps its tab");
         assertFalse(FxTestSupport.callOnFx(block::isVisible));
     }
 
