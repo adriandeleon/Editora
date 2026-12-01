@@ -15,6 +15,7 @@ import javafx.application.Platform;
 
 import com.editora.config.PathKeys;
 import com.editora.process.ExecTargets;
+import com.editora.process.ProcessRegistry;
 import org.jspecify.annotations.Nullable;
 
 import static com.editora.i18n.Messages.tr;
@@ -67,7 +68,7 @@ final class SessionEvents {
         ProcessHandle program = adapterProgram;
         adapterProgram = null;
         if (program != null && program.isAlive()) { // isAlive also checks the start time: never a reused pid
-            program.descendants().forEach(ProcessHandle::destroyForcibly);
+            ProcessRegistry.descendantsOf(program).forEach(ProcessHandle::destroyForcibly);
             program.destroyForcibly();
         }
     }

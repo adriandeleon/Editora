@@ -9,9 +9,12 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -174,6 +177,7 @@ public final class ProcessRegistry {
             lastRemoteThreadForTest = Thread.ofVirtual().name("orphan-record").start(() -> recordRemote(remote));
             return;
         }
+        startOf(p); // remembered now, for the walk after a kill, when the process no longer says
         LedgerEntry entry = LedgerEntry.of(p);
         LEDGER.put(p.pid(), entry);
         writeLedger();
@@ -442,7 +446,7 @@ public final class ProcessRegistry {
      *  script can't reparent-orphan its real child. Snapshots descendants before touching the root. */
     private static void destroyTree(Process p, boolean force) {
         try {
-            List<ProcessHandle> tree = p.descendants().toList();
+            List<ProcessHandle> tree = descendantsOf(p);
             destroyHandles(tree, force);
             destroyRoot(p, force);
         } catch (RuntimeException ignored) {
@@ -472,13 +476,67 @@ public final class ProcessRegistry {
         }
     }
 
-    private static List<ProcessHandle> descendantsOf(Process process) {
+    /**
+     * When each local process this class may walk started, read while it ran: the walk after its grace period comes
+     * when it has been killed, and a dead process no longer says.
+     */
+    private static final Map<Process, Instant> STARTS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /**
+     * The processes {@code process} started, and theirs, that started no earlier than it did; none when its start is
+     * not known.
+     *
+     * <p>{@link Process#descendants()} goes by parent pid, and checks start times only while the root is in the
+     * process table. Once the root has exited it returns every process that names the root's pid as its parent. On
+     * Windows a process keeps the pid of a parent long gone, so that can be anyone's — and the walk after the grace
+     * period always runs on a root just killed. From 2026-11-29 the Windows FX lane's runner died about once in seven
+     * runs (no log, no heartbeat, no cancel), each time inside the Git test classes, which kill many short-lived
+     * {@code git.exe}: most likely a {@code git.exe} had reused the pid of the {@code smss.exe} instance that started
+     * {@code csrss.exe} and {@code wininit.exe} at boot, and force-killing those takes a machine down. Every genuine
+     * descendant started after its root.
+     */
+    static List<ProcessHandle> descendantsOf(Process process) {
         BlockingSites.enter("ProcessRegistry.descendants");
         try {
-            return process.descendants().toList();
+            Optional<Instant> start = startOf(process);
+            return start.isEmpty() ? List.of() : startedSince(process.descendants(), start.get());
         } catch (RuntimeException ignored) {
             return List.of();
         }
+    }
+
+    /**
+     * {@link #descendantsOf(Process)} for a process this JVM did not start (a program a debug adapter launched, a
+     * row of the ledger): those that started no earlier than {@code root}, none when its start is not known.
+     */
+    public static List<ProcessHandle> descendantsOf(ProcessHandle root) {
+        BlockingSites.enter("ProcessRegistry.descendants");
+        try {
+            Optional<Instant> start = root.info().startInstant();
+            return start.isEmpty() || !root.isAlive() ? List.of() : startedSince(root.descendants(), start.get());
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
+    private static List<ProcessHandle> startedSince(Stream<ProcessHandle> found, Instant root) {
+        return found.filter(
+                        h -> h.info().startInstant().map(s -> !s.isBefore(root)).orElse(false))
+                .toList();
+    }
+
+    /** When {@code process} started: remembered from a look while it ran, or read now if it still runs. */
+    private static Optional<Instant> startOf(Process process) {
+        Instant known = STARTS.get(process);
+        if (known != null) {
+            return Optional.of(known);
+        }
+        if (!process.isAlive()) {
+            return Optional.empty();
+        }
+        Optional<Instant> start = process.info().startInstant();
+        start.ifPresent(s -> STARTS.put(process, s));
+        return start;
     }
 
     private static void retainPending(List<ProcessHandle> handles) {
@@ -731,7 +789,7 @@ public final class ProcessRegistry {
                         && shouldReap(
                                 e, SELF, ownerNow, info.startInstant().map(Instant::toEpochMilli), info.command());
                 if (reap) {
-                    h.descendants().forEach(ProcessHandle::destroyForcibly);
+                    descendantsOf(h).forEach(ProcessHandle::destroyForcibly);
                     h.destroyForcibly();
                     reaped++;
                 }
