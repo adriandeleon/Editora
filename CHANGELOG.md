@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Address…**, also on a Memory view row, stops when bytes at an address are written, where the debugger watches
   addresses (CodeLLDB); these last for the session. When the debugger says memory changed, the Memory view reads
   its page again. GDB offers none of the three.
+- **A colour picker on the colour swatches.** Click a swatch before a CSS colour, or run **LSP: Pick Color…** with the
+  caret on the colour, and pick a colour with the hue, saturation, brightness and opacity sliders or by typing its hex.
+  The language server lists the ways to write it (`rgb()`, hex, `hsl()`, `hwb()`, `lab()` … from the CSS server), with
+  the colour's current form selected; Enter writes the chosen one over the literal as one undo step, Escape closes
+  without writing. Nothing is written when the text changed since the picker opened. A server that offers no form gets
+  a hex literal rewritten in its own form.
 - **Dutch and Polish.** Settings ▸ Appearance ▸ Language now offers Nederlands and Polski, and a Dutch or Polish
   system starts in its language. Every message is translated. Polish counts take the form their last digits call
   for: "22 pliki", but "12 plików".

@@ -37,6 +37,9 @@ public final class ColorSwatchInlays {
     static final String CLASS_PREFIX = "swatch-";
 
     private Map<Integer, List<Inlay>> byLine = Map.of();
+    /** The drawn swatches themselves, for the colour picker: what a click or the caret lands on. */
+    private List<ColorSwatch> drawn = List.of();
+
     private final Set<String> painted = new LinkedHashSet<>();
     private @Nullable String sheet;
 
@@ -56,6 +59,9 @@ public final class ColorSwatchInlays {
                         .add(new Inlay(s.column(), "", CLASS_PREFIX + hex));
             }
         }
+        drawn = swatches == null || swatches.isEmpty()
+                ? List.of()
+                : List.copyOf(swatches.size() > MAX_SWATCHES ? swatches.subList(0, MAX_SWATCHES) : swatches);
         if (next.equals(byLine)) {
             return false;
         }
@@ -98,6 +104,38 @@ public final class ColorSwatchInlays {
         all.addAll(mine);
         all.addAll(others);
         return all;
+    }
+
+    /** Whether a swatch is drawn on {@code line} (0-based). */
+    boolean hasLine(int line) {
+        return byLine.containsKey(line);
+    }
+
+    /**
+     * The drawn swatch on {@code line} whose start is nearest {@code column} (where a click on it lands), or null when
+     * the line has none.
+     */
+    @Nullable
+    ColorSwatch nearest(int line, int column) {
+        ColorSwatch best = null;
+        for (ColorSwatch s : drawn) {
+            if (s.line() == line
+                    && (best == null || Math.abs(s.column() - column) < Math.abs(best.column() - column))) {
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    /** The drawn swatch whose literal holds {@code line}:{@code column} (the caret), or null. */
+    @Nullable
+    ColorSwatch containing(int line, int column) {
+        for (ColorSwatch s : drawn) {
+            if (s.contains(line, column)) {
+                return s;
+            }
+        }
+        return null;
     }
 
     /** Whether any swatch is drawn. */

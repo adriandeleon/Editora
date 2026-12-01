@@ -5,12 +5,16 @@ import java.nio.file.Path;
 import java.util.List;
 
 import com.editora.markdown.MarkdownLint;
+import com.editora.text.ColorChoice;
 import com.editora.text.ColorSwatch;
 import com.editora.text.LspDiagnostic;
+import com.editora.text.LspTextEdit;
 import org.eclipse.lsp4j.Color;
 import org.eclipse.lsp4j.ColorInformation;
+import org.eclipse.lsp4j.ColorPresentation;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.TextEdit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -88,8 +92,32 @@ class HtmlMarkupLintTest {
         assertEquals(8, swatches.get(1).line());
         assertEquals(41, swatches.get(1).column());
         assertEquals("ff0000ff", swatches.get(1).hex());
+        assertEquals(8, swatches.get(1).endLine());
+        assertEquals(44, swatches.get(1).endColumn(), "the literal's end, which the colour picker rewrites");
         assertEquals(List.of(), LspDocumentSymbols.swatches(null));
         assertEquals("000000ff", new ColorSwatch(0, 0, -1, Double.NaN, 0, 2).hex(), "channels are clamped");
+    }
+
+    @Test
+    void theServersPresentationsBecomeChoicesWithTheirEditsInOrder() {
+        ColorSwatch literal = new ColorSwatch(3, 7, 1, 0, 0, 1, 3, 10);
+        ColorPresentation labelOnly = new ColorPresentation("rgb(255, 0, 0)");
+        ColorPresentation edited = new ColorPresentation("#f00");
+        edited.setTextEdit(new TextEdit(range(3, 7), "#f00"));
+        edited.setAdditionalTextEdits(List.of(new TextEdit(range(0, 0), "@import 'x';\n")));
+        ColorPresentation unnamed = new ColorPresentation();
+        List<ColorChoice> choices =
+                LspDocumentSymbols.choices(java.util.Arrays.asList(labelOnly, null, unnamed, edited), literal);
+        assertEquals(2, choices.size(), "a null or unlabelled presentation is skipped");
+        assertEquals(
+                List.of(new LspTextEdit(3, 7, 3, 10, "rgb(255, 0, 0)")),
+                choices.get(0).edits(),
+                "no text edit: the label over the literal");
+        assertEquals(
+                List.of(new LspTextEdit(3, 7, 3, 10, "#f00"), new LspTextEdit(0, 0, 0, 3, "@import 'x';\n")),
+                choices.get(1).edits(),
+                "its own edit first, then the additional ones");
+        assertEquals(List.of(), LspDocumentSymbols.choices(null, literal));
     }
 
     private static Range range(int line, int character) {

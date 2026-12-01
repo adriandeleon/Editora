@@ -18,9 +18,12 @@ import java.util.function.Consumer;
 import javafx.application.Platform;
 
 import com.editora.lsp.LspManager.WorkspaceSymbolMatch;
+import com.editora.text.ColorChoice;
 import com.editora.text.ColorSwatch;
 import com.editora.text.FoldRegions;
+import com.editora.text.LspTextEdit;
 import org.eclipse.lsp4j.ColorInformation;
+import org.eclipse.lsp4j.ColorPresentation;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.SymbolInformation;
@@ -268,6 +271,82 @@ final class LspDocumentSymbols {
                 });
     }
 
+    /**
+     * Asks how the server would write {@code picked} (the literal's range with the colour the user chose) in place of
+     * the literal, and delivers its choices on the FX thread, in the server's order. Empty when it has none or no
+     * colour provider. A newer request for the same document supersedes an unanswered one, whose answer is dropped.
+     */
+    public void colorPresentations(Path file, ColorSwatch picked, Consumer<List<ColorChoice>> cb) {
+        LanguageServerSession s = m.sessionFor(file);
+        if (s == null || !supportsDocumentColor(file)) {
+            Platform.runLater(() -> cb.accept(List.of()));
+            return;
+        }
+        String uri = LspManager.uri(file);
+        var range = new org.eclipse.lsp4j.Range(
+                new Position(picked.line(), picked.column()), new Position(picked.endLine(), picked.endColumn()));
+        var color = new org.eclipse.lsp4j.Color(picked.red(), picked.green(), picked.blue(), picked.alpha());
+        m.latest.issue(
+                uri,
+                "colorPresentation",
+                LspManager.stamp(s, uri, picked),
+                true,
+                () -> s.colorPresentation(uri, color, range),
+                (presentations, error) -> {
+                    List<ColorChoice> out = error == null ? choices(presentations, picked) : List.of();
+                    Platform.runLater(() -> cb.accept(out));
+                });
+    }
+
+    /**
+     * Pure: the server's presentations as choices (null-safe). A presentation without a text edit writes its label
+     * over the literal, as the protocol says; its additional edits follow the main one.
+     */
+    static List<ColorChoice> choices(@Nullable List<ColorPresentation> presentations, ColorSwatch literal) {
+        if (presentations == null || presentations.isEmpty()) {
+            return List.of();
+        }
+        List<ColorChoice> out = new ArrayList<>(presentations.size());
+        for (ColorPresentation p : presentations) {
+            if (p == null || p.getLabel() == null || p.getLabel().isEmpty()) {
+                continue;
+            }
+            List<LspTextEdit> edits = new ArrayList<>(1);
+            var main = p.getTextEdit();
+            if (placeable(main)) {
+                edits.add(edit(main));
+            } else {
+                edits.add(new LspTextEdit(
+                        literal.line(), literal.column(), literal.endLine(), literal.endColumn(), p.getLabel()));
+            }
+            if (p.getAdditionalTextEdits() != null) {
+                for (var extra : p.getAdditionalTextEdits()) {
+                    if (placeable(extra)) {
+                        edits.add(edit(extra));
+                    }
+                }
+            }
+            out.add(new ColorChoice(p.getLabel(), edits));
+        }
+        return List.copyOf(out);
+    }
+
+    private static boolean placeable(org.eclipse.lsp4j.@Nullable TextEdit e) {
+        return e != null
+                && e.getRange() != null
+                && e.getRange().getStart() != null
+                && e.getRange().getEnd() != null;
+    }
+
+    private static LspTextEdit edit(org.eclipse.lsp4j.TextEdit e) {
+        return new LspTextEdit(
+                e.getRange().getStart().getLine(),
+                e.getRange().getStart().getCharacter(),
+                e.getRange().getEnd().getLine(),
+                e.getRange().getEnd().getCharacter(),
+                e.getNewText() == null ? "" : e.getNewText());
+    }
+
     /** Pure: the server's colour informations as swatches, in document order (null-safe). */
     static List<ColorSwatch> swatches(@Nullable List<ColorInformation> colors) {
         if (colors == null || colors.isEmpty()) {
@@ -279,6 +358,7 @@ final class LspDocumentSymbols {
                 continue;
             }
             Position at = c.getRange().getStart();
+            Position end = c.getRange().getEnd() == null ? at : c.getRange().getEnd();
             var color = c.getColor();
             out.add(new ColorSwatch(
                     at.getLine(),
@@ -286,7 +366,9 @@ final class LspDocumentSymbols {
                     color.getRed(),
                     color.getGreen(),
                     color.getBlue(),
-                    color.getAlpha()));
+                    color.getAlpha(),
+                    end.getLine(),
+                    end.getCharacter()));
         }
         out.sort(Comparator.comparingInt(ColorSwatch::line).thenComparingInt(ColorSwatch::column));
         return List.copyOf(out);
