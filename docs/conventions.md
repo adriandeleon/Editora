@@ -66,8 +66,8 @@ control's constructor, a text setter or a tooltip, and fails on one with two let
 that is not a word of a language (a program's name as a prompt, the `Aa` glyph, a sample URL) goes in that
 test's `NOT_LANGUAGE` list with its reason.
 
-- **Add the key to all six** `resources/com/editora/i18n/messages[_<lang>].properties` files
-  (English base + `it/es/fr/pt/de`) with a real translation in each. `MessagesTest`'s
+- **Add the key to every** `resources/com/editora/i18n/messages[_<lang>].properties` file
+  (English base + `it/es/fr/pt/de/nl/pl`) with a real translation in each. `MessagesTest`'s
   key-parity check fails the build if any locale is missing a key.
 - A new `Command` gets its title for free from `command.<id>`, and its palette description from
   `command.<id>.desc` — **every** `command.<id>` must have a matching `.desc` (enforced by
@@ -77,7 +77,7 @@ test's `NOT_LANGUAGE` list with its reason.
   text.
 - **Apostrophes follow the value.** A value with a placeholder (`{0}`) is a `MessageFormat`
   pattern: double every literal apostrophe (`l''onglet {0}`). A value without one is shown as
-  written: a single apostrophe. `MessagesTest` enforces both in all six catalogs.
+  written: a single apostrophe. `MessagesTest` enforces both in every catalog.
 - **Identifiers are not quantities.** A plain `{0}` groups an integer's digits by locale
   ("Line 12,345"). For a line or column, a port, a pull-request number or an exit code write
   `{0,number,#}` and add the key to `MessagesTest.IDENTIFIER_ARGUMENTS`.
@@ -87,6 +87,11 @@ test's `NOT_LANGUAGE` list with its reason.
   `0#{0} fichier|2#{0} fichiers`. The caller passes the count as a number, not as text: a `choice` cannot
   read a string. A word that does not change (`{0} Vorkommen`, `{1} file` in Italian) needs no limbs.
   `MessagesTest` fails a value with a placeholder and a bracketed ending in any catalog.
+- **Polish counts have four limbs.** Polish picks a count's form by its last digits ("2 pliki", "5 plików",
+  "12 plików", "22 pliki"), which no range can say. Its catalog writes every count as
+  `{0,choice,0#{0} plików|1#1 plik|2#{0} pliki|5#{0} plików}`, and `Messages.format` maps the count to 0, 1, 2
+  (ends in 2–4, not 12–14) or 5 before the choice reads it. Only a choice with exactly those limits is mapped.
+  `MessagesTest` checks that every English count has the four limbs in Polish.
 - **Modifier keys keep their names.** `Ctrl`, `Alt`, `Shift`, and on a Mac `Control`, `Option` and the
   glyphs, read the same in every language: "Shift+Entrée", never "Maj+Entrée" or "Strg+D". The key caps, the
   keymaps and the docs use one spelling. Other keys (Enter, Esc, Home) may be translated. `MessagesTest`

@@ -699,7 +699,7 @@ works.
   null, multi-byte, …).
 - A config-schema change → a migration test if it's not additive-identity; otherwise the
   round-trip is covered by the read path.
-- New i18n keys → `MessagesTest` already enforces six-catalog parity and command/desc pairing;
+- New i18n keys → `MessagesTest` already enforces parity across every catalog and command/desc pairing;
   just keep the catalogs complete.
 - Controller-visible behavior → a `@Tag("fx")` test via `FxWindowFixture` if it can't be reduced
   to a pure helper.

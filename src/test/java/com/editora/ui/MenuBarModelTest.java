@@ -9,6 +9,7 @@ import java.util.Properties;
 import java.util.regex.Pattern;
 
 import com.editora.editor.MenuTitles;
+import com.editora.i18n.Catalogs;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -466,7 +467,7 @@ class MenuBarModelTest {
     void noMenuRowShowsAPalettePrefixInAnyLanguage() throws Exception {
         Pattern prefix = Pattern.compile("^[\\p{L}]+(?: [\\p{L}]+)?\\s?:\\s+");
         List<String> prefixed = new ArrayList<>();
-        for (String lang : List.of("", "de", "es", "fr", "it", "pt")) {
+        for (String lang : Catalogs.CODES_WITH_BASE_EMPTY) {
             Properties catalog = catalog(lang);
             Properties base = messages();
             for (String id : MenuBarModel.allCommandIds()) {
