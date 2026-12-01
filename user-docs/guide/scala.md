@@ -73,7 +73,7 @@ compiler, so it takes longer.
 Scala tests run with the build's own test task from its
 [tasks window](/docs/build-tools): `test` in sbt, `__.test` in Mill, `test` in
 Scala CLI. Their output stays in the Output console, since the
-[Test Results](/docs/build-tools#test-runner) window does not read it yet, and a
+[Test Results](/docs/test-runner) window does not read it yet, and a
 Scala test file has no ▶ per test.
 
 ## Debugging

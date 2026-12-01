@@ -52,7 +52,7 @@ only the test at the caret: for RSpec the example or group on that line
 (`rspec file:line`), in a Rails app the test on that line
 (`bin/rails test file:line`), and for plain Minitest the `def test_…` or
 `test "…"` the caret is in (`-n test_name`). Run File runs the whole file. The
-results fill [Test Results](/docs/build-tools#test-runner).
+results fill [Test Results](/docs/test-runner).
 
 ## Debugging
 

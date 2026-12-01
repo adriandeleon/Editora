@@ -233,7 +233,7 @@ JDK 24 and later print no "restricted method" warning on every run. See
 JUnit tests in a Maven or Gradle project get a ▶ in the gutter on each test
 and test class. **Run Test at Caret** (`test.runAtCaret`) runs the test the
 caret is in through the build tool, and the results fill Test Results; see the
-[test runner](/docs/build-tools#test-runner).
+[test runner](/docs/test-runner).
 
 ![The Test Results tool window after a Maven run: 9 of 9 tests passed with a full green bar and 2.0 s, a filter field, the tree of ShelfTest's methods each ticked with its time, and the run summary on the right: 9 passed, 0 failed, 0 skipped](/screenshots/docs/test-results.png "Test Results after a Maven test run: counts in the header, each test in the tree.")
 
@@ -251,7 +251,7 @@ debugging a project's code.
 JUnit tests are debugged from their gutter icon, with *Debug Test at Caret*, or
 with Debug in the test file (see [Starting a Java session](#starting-a-java-session)),
 including tests inside `@Nested` classes; see the
-[test runner](/docs/build-tools#test-runner).
+[test runner](/docs/test-runner).
 
 ### Starting a Java session
 
@@ -467,7 +467,7 @@ build still running after 45 seconds with no banner says the app may have
 started without the agent and points at *Debug Main Class* or the plugin's
 configuration.
 
-For [Debug Test](/docs/build-tools#test-runner) and Debug via Build Tool, in
+For [Debug Test](/docs/test-runner) and Debug via Build Tool, in
 Maven and in Gradle, every JVM the build starts listens on a free port, so a
 busy port 5005 does not get in the way. Gradle and `spring-boot:run` print the
 JDWP banner, which Editora reads for the port. A Maven test JVM is different:

@@ -47,7 +47,7 @@ configurations run and debug the same way.
 ## Tests
 
 A test file (`_test.dart`) runs under `dart test`, or `flutter test` in a
-Flutter package, and its results go to [Test Results](/docs/build-tools#test-runner).
+Flutter package, and its results go to [Test Results](/docs/test-runner).
 **Run Test at Caret** (`test.runAtCaret`) runs only the `test`, `testWidgets`
 or `group` the caret is in (`--plain-name`); outside them, every test of the
 file.

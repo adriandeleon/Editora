@@ -18,7 +18,7 @@ each waits until you trust the folder. Trust is one list, shared by all of them:
 | The [Maven `pom.xml` server](/docs/xml#pomxml-and-the-maven-server) resolve parents, plugins and repositories | The pom is edited with the plain XML server |
 | The XML server download the schemas a file names (with *Download schemas* at *Only in trusted folders*) | No schemas are fetched |
 | [ESLint](/docs/javascript-typescript#eslint) load the project's configuration and plugins, and Prettier or Biome format | ESLint says once that it is not running; the *Auto* formatter uses the TypeScript server, and an explicit Prettier or Biome choice says it needs trust |
-| An `.http` file's [response handlers](/docs/http-client#response-handlers) run, and read [secrets](/docs/http-client#secrets-and-trusted-folders) from the environment or `.env` | Editora asks before the first run |
+| An `.http` file's [response handlers](/docs/http-client-scripts#response-handlers) run, and read [secrets](/docs/http-client#secrets-and-trusted-folders) from the environment or `.env` | Editora asks before the first run |
 | Git's [background auto-fetch](/docs/git) run (also after you fetch, pull or push there yourself) | No background fetch |
 | Python use the folder's own [virtual environment](/docs/python#the-python-interpreter) (`.venv`, `venv`, …) for Pyright, the status bar, Doctor and formatting: its `python` is whatever the folder ships | Your setting or `PATH`'s Python; the status item's tooltip says the folder's environment waits for trust. An interpreter you pick yourself is used either way |
 

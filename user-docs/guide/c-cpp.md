@@ -47,7 +47,7 @@ GoogleTest, the test's name as a Catch2 test spec, `--test-case` for doctest.
 - **Debug Test at Caret** (`test.debugAtCaret`), and **Debug Test** in a ▶'s
   menu, debug the program on CodeLLDB or GDB, run with the test's filter.
 
-The results fill [Test Results](/docs/build-tools#test-runner): each test
+The results fill [Test Results](/docs/test-runner): each test
 passed, failed or skipped, a failed check with its values and its section, and
 a row that opens the line where it failed. **Rerun**, **Rerun Failed** and
 **Rerun This Test** build the program again first. The test frameworks aren't

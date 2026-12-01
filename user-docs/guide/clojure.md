@@ -76,7 +76,7 @@ Clojure CLI is best used under WSL; see
 Clojure tests run from the [Clojure CLI, Leiningen or Babashka
 window](/docs/build-tools#clojure), such as the `-M:test` alias or `lein test`.
 Their output stays in the Output console, since the
-[Test Results](/docs/build-tools#test-runner) window does not read Clojure test
+[Test Results](/docs/test-runner) window does not read Clojure test
 runners' output, and a Clojure test file has no ▶ per test.
 
 ## Debugging

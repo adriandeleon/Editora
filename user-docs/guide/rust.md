@@ -38,7 +38,7 @@ with `--test name` for an integration test in `tests/`) and runs that test
 alone, by its path, exactly. Its output goes to the Run window.
 
 **Run Tests** (`test.run`) in a Cargo project runs `cargo test` and fills the
-[Test Results](/docs/build-tools#test-runner) window, where failed tests can be
+[Test Results](/docs/test-runner) window, where failed tests can be
 run again. Debugging a test is described under [Debugging](#debugging).
 
 ## Debugging

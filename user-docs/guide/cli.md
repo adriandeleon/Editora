@@ -98,7 +98,7 @@ editora http api.http
 Each file runs as **Run All** runs it in the editor: its requests in order, one
 cookie jar, later requests reading earlier responses, and each request's
 `# @assert` checks and JavaScript handlers after its response (see the
-[HTTP client](/docs/http-client#tests-and-response-handlers)). It prints each
+[HTTP client](/docs/http-client-scripts)). It prints each
 response and each test result. Environment files are found as the editor finds
 them.
 
