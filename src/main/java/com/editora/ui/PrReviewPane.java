@@ -25,13 +25,12 @@ import com.editora.editor.LazyTooltip;
 import com.editora.editor.TabContent;
 import com.editora.editor.UiZoom;
 import com.editora.editor.markdown.MarkdownRenderer;
+import com.editora.github.Forge;
 import com.editora.github.PrReviewSummary;
 import com.editora.github.PrReviewSummary.FileRow;
 import com.editora.github.PrViewParser.PrDetail;
 import com.editora.github.PrViewed;
 import org.jspecify.annotations.Nullable;
-
-import static com.editora.i18n.Messages.tr;
 
 /**
  * A GitHub "Files changed"-style review tab for a pull request — a {@link TabContent} built like
@@ -97,6 +96,9 @@ public final class PrReviewPane extends Region implements TabContent {
     private final StackPane centerHost = new StackPane(content);
     private final ScrollPane scroll = new ScrollPane(centerHost);
 
+    /** The forge the pull request is on: its words, and the ids of the tab's commands. */
+    private final Forge forge;
+
     PrReviewPane(
             int prNumber,
             Consumer<FilePatch> onOpenFile,
@@ -104,6 +106,18 @@ public final class PrReviewPane extends Region implements TabContent {
             Consumer<String> onOpenUrl,
             Runnable onRefresh,
             Runnable onSubmitReview) {
+        this(Forge.GITHUB, prNumber, onOpenFile, onOpenAll, onOpenUrl, onRefresh, onSubmitReview);
+    }
+
+    PrReviewPane(
+            Forge forge,
+            int prNumber,
+            Consumer<FilePatch> onOpenFile,
+            Runnable onOpenAll,
+            Consumer<String> onOpenUrl,
+            Runnable onRefresh,
+            Runnable onSubmitReview) {
+        this.forge = forge;
         this.prNumber = prNumber;
         this.onOpenFile = onOpenFile;
         this.onOpenAll = onOpenAll;
@@ -177,7 +191,7 @@ public final class PrReviewPane extends Region implements TabContent {
 
     @Override
     public String closeSaveActionKey() {
-        return "github.review.keepDrafts";
+        return forge.key("github.review.keepDrafts");
     }
 
     /** The current file list (so the injected "Open all" action reads fresh data after a Refresh). */
@@ -244,7 +258,8 @@ public final class PrReviewPane extends Region implements TabContent {
         }
         List<Node> unplaced = unplacedThreads.get();
         if (!unplaced.isEmpty()) {
-            VBox outdated = UiZoom.spacing(new VBox(caption(tr("github.review.outdatedThreads", unplaced.size()))), 6);
+            VBox outdated =
+                    UiZoom.spacing(new VBox(caption(forge.tr("github.review.outdatedThreads", unplaced.size()))), 6);
             outdated.getStyleClass().add("pr-review-outdated");
             outdated.getChildren().addAll(unplaced);
             content.getChildren().add(outdated);
@@ -254,7 +269,7 @@ public final class PrReviewPane extends Region implements TabContent {
             content.getChildren().add(description);
         }
         if (files.isEmpty()) {
-            content.getChildren().add(caption(tr("github.review.noFiles")));
+            content.getChildren().add(caption(forge.tr("github.review.noFiles")));
             return;
         }
         content.getChildren().add(fileList(rows));
@@ -284,7 +299,7 @@ public final class PrReviewPane extends Region implements TabContent {
                         ? body
                         : PrReviewSummary.collapseDescription(body, DESC_COLLAPSED_LINES, DESC_COLLAPSED_CHARS);
                 rendered.getChildren().setAll(renderMarkdown(shown, onOpenUrl));
-                toggle.setText(tr(bodyExpanded ? "github.review.showLess" : "github.review.showMore"));
+                toggle.setText(forge.tr(bodyExpanded ? "github.review.showLess" : "github.review.showMore"));
                 toggle.setGraphic(bodyExpanded ? Icons.arrowUp() : Icons.arrowDown());
             };
             sync.run();
@@ -322,8 +337,9 @@ public final class PrReviewPane extends Region implements TabContent {
 
         Label num = new Label("#" + prNumber);
         num.getStyleClass().add("pr-review-number");
-        String titleText =
-                detail != null && !detail.title().isBlank() ? detail.title() : tr("github.review.title", prNumber);
+        String titleText = detail != null && !detail.title().isBlank()
+                ? detail.title()
+                : forge.tr("github.review.title", prNumber);
         Label title = new Label(titleText);
         title.getStyleClass().add("pr-review-title");
         title.setWrapText(true);
@@ -355,14 +371,17 @@ public final class PrReviewPane extends Region implements TabContent {
     }
 
     private Node statsLine(List<FileRow> rows) {
-        int adds = detail != null ? detail.additions() : PrReviewSummary.totalAdditions(rows);
-        int dels = detail != null ? detail.deletions() : PrReviewSummary.totalDeletions(rows);
-        Label filesLabel = new Label(tr("github.review.filesChanged", files.size()));
+        // GitLab counts no added and removed lines for a merge request: the files' own counts are the totals then.
+        boolean counted = detail != null && (detail.additions() > 0 || detail.deletions() > 0 || forge == Forge.GITHUB);
+        int adds = counted && detail != null ? detail.additions() : PrReviewSummary.totalAdditions(rows);
+        int dels = counted && detail != null ? detail.deletions() : PrReviewSummary.totalDeletions(rows);
+        Label filesLabel = new Label(forge.tr("github.review.filesChanged", files.size()));
         filesLabel.getStyleClass().add("pr-review-stats");
         HBox line = UiZoom.spacing(new HBox(filesLabel, adds(adds), dels(dels)), 10);
         if (!viewed.prId().isBlank()) {
             List<String> paths = rows.stream().map(FileRow::path).toList();
-            Label progress = new Label(tr("github.review.viewedProgress", viewed.viewedCount(paths), paths.size()));
+            Label progress =
+                    new Label(forge.tr("github.review.viewedProgress", viewed.viewedCount(paths), paths.size()));
             progress.getStyleClass().add("pr-review-stats");
             line.getChildren().add(progress);
         }
@@ -379,21 +398,24 @@ public final class PrReviewPane extends Region implements TabContent {
         if (shown != null && !shown.url().isBlank()) {
             row.getChildren()
                     .add(FocusCommands.press(
-                            link(tr("github.review.openOnGitHub"), () -> onOpenUrl.accept(shown.url())),
-                            "github.openReviewedPr"));
+                            link(forge.tr("github.review.openOnGitHub"), () -> onOpenUrl.accept(shown.url())),
+                            forge.cmd("openReviewedPr")));
         }
         if (files.size() > 1) {
             row.getChildren()
                     .add(FocusCommands.press(
-                            link(tr("github.review.openAll", files.size()), onOpenAll), "github.openReviewedFiles"));
+                            link(forge.tr("github.review.openAll", files.size()), onOpenAll),
+                            forge.cmd("openReviewedFiles")));
         }
         if (shown != null && viewed.changedSinceReview(shown.headRefOid())) {
-            row.getChildren().add(link(tr("github.review.sinceReview"), onSinceReview));
+            row.getChildren().add(link(forge.tr("github.review.sinceReview"), onSinceReview));
         }
         row.getChildren()
-                .add(FocusCommands.press(link(tr("github.review.submit"), onSubmitReview), "github.submitReviewedPr"));
+                .add(FocusCommands.press(
+                        link(forge.tr("github.review.submit"), onSubmitReview), forge.cmd("submitReviewedPr")));
         row.getChildren()
-                .add(FocusCommands.press(link(tr("github.review.refresh"), onRefresh), "github.refreshReviewedPr"));
+                .add(FocusCommands.press(
+                        link(forge.tr("github.review.refresh"), onRefresh), forge.cmd("refreshReviewedPr")));
         return row;
     }
 
@@ -405,7 +427,7 @@ public final class PrReviewPane extends Region implements TabContent {
             box.getChildren().add(fileRow(rows.get(i)));
         }
         if (rows.size() > MAX_REVIEW_ROWS) {
-            box.getChildren().add(caption(tr("github.review.truncated", rows.size() - MAX_REVIEW_ROWS)));
+            box.getChildren().add(caption(forge.tr("github.review.truncated", rows.size() - MAX_REVIEW_ROWS)));
         }
         return box;
     }
@@ -431,11 +453,11 @@ public final class PrReviewPane extends Region implements TabContent {
                 UiZoom.spacing(new HBox(status, iconHolder, link, spacer, adds(r.additions()), dels(r.deletions())), 6);
         BiConsumer<String, Boolean> mark = onViewed;
         if (mark != null && !viewed.prId().isBlank()) {
-            CheckBox box = new CheckBox(tr("github.review.viewed"));
+            CheckBox box = new CheckBox(forge.tr("github.review.viewed"));
             box.getStyleClass().add("pr-review-viewed");
             box.setUserData(r.path()); // found again after a rebuild, to keep the keyboard on it
             box.setSelected(viewed.viewed(r.path()));
-            box.setAccessibleText(tr("github.review.viewedFile", r.displayPath()));
+            box.setAccessibleText(forge.tr("github.review.viewedFile", r.displayPath()));
             box.setOnAction(e -> mark.accept(r.path(), box.isSelected()));
             box.addEventHandler(MouseEvent.MOUSE_CLICKED, Event::consume); // not the row's open
             row.getChildren().add(box);
@@ -491,12 +513,12 @@ public final class PrReviewPane extends Region implements TabContent {
 
     @Override
     public String title() {
-        return tr("github.review.tab", prNumber);
+        return forge.tr("github.review.tab", prNumber);
     }
 
     @Override
     public Node icon() {
-        return Icons.github();
+        return forge == Forge.GITLAB ? Icons.gitlab() : Icons.github();
     }
 
     /** Scales the tab's text to the editor text-zoom factor (em-relative CSS), like {@link WelcomePane}. */

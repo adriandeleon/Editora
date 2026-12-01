@@ -69,6 +69,7 @@ class NoLiteralUiTextTest {
             Map.entry("flutter", "the name of a program, as a prompt in its path field"),
             Map.entry("git", "the name of a program, as a prompt in its path field"),
             Map.entry("gh", "the name of a program, as a prompt in its path field"),
+            Map.entry("glab", "the name of a program, as a prompt in its path field"),
             Map.entry("mmdc", "the name of a program, as a prompt in its path field"),
             Map.entry("dot", "the name of a program, as a prompt in its path field"),
             Map.entry("plantuml", "the name of a program, as a prompt in its path field"),

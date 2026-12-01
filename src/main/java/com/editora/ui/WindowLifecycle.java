@@ -108,6 +108,7 @@ final class WindowLifecycle {
                 mc.debugCoordinator == null ? null : () -> mc.debugCoordinator.shutdown(), // its before-launch build
                 () -> mc.git.shutdown(),
                 () -> mc.github.shutdown(), // stop the gh worker thread
+                () -> mc.gitlab.shutdown(), // and the glab one
                 () -> mc.indexCoordinator.dispose(), // stop the symbol-index walker
                 mc.historyCoordinator == null ? null : () -> mc.historyCoordinator.shutdown(),
                 () -> mc.searchCoordinator.shutdown(),
@@ -166,6 +167,7 @@ final class WindowLifecycle {
             pdf.dispose();
         } else if (tab.getUserData() instanceof PrReviewPane pr) {
             mc.github.onReviewPaneClosed(pr); // drop it from the coordinator's per-PR map (no resource to release)
+            mc.gitlab.onReviewPaneClosed(pr); // a merge request's tab is the GitLab coordinator's
         } else if (tab.getUserData() instanceof TerminalEditorTab terminal) {
             mc.terminalCoordinator.editorTabClosed(terminal); // its shell ends, unless it went back to the panel
         }

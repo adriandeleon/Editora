@@ -92,6 +92,16 @@ final class GitWindowHost implements GitWindowCoordinator.Host {
     }
 
     @Override
+    public GitHubCoordinator gitlab() {
+        return mc.gitlab;
+    }
+
+    @Override
+    public GitHubPanel gitlabPanel() {
+        return mc.gitlabPanel();
+    }
+
+    @Override
     public @Nullable EditorBuffer openBufferFor(Path target) {
         return mc.openBufferFor(target);
     }

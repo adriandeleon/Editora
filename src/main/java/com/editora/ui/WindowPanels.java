@@ -16,6 +16,7 @@ import javafx.scene.layout.StackPane;
 import com.editora.config.PathKeys;
 import com.editora.config.Settings;
 import com.editora.editor.EditorBuffer;
+import com.editora.github.Forge;
 import com.editora.vfs.Vfs;
 
 import static com.editora.i18n.Messages.tr;
@@ -114,6 +115,14 @@ final class WindowPanels {
             mc.gitLogPanel = new GitLogPanel(mc.gitLogOps);
         }
         return mc.gitLogPanel;
+    }
+
+    /** The GitLab panel, built on its first use (the window's open fetches its list). */
+    GitHubPanel gitlabPanel() {
+        if (mc.gitlabPanel == null) {
+            mc.gitlabPanel = new GitHubPanel(Forge.GITLAB, mc.gitWindows.forgeActions(Forge.GITLAB));
+        }
+        return mc.gitlabPanel;
     }
 
     /** The GitHub panel, built on its first use (the window's open fetches its list). */

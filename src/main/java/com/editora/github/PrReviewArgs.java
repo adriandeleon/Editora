@@ -41,6 +41,26 @@ public final class PrReviewArgs {
         }
     }
 
+    /**
+     * A review as the form submitted it, whatever the forge: the pull request, the action, the body, the head commit
+     * the review tab loaded ({@code ""}: not pinned), the pull request's web address ({@code ""}: unknown), and the
+     * line comments drafted in the tab.
+     */
+    public record Request(
+            int number, ReviewAction action, String body, String commitId, String prUrl, List<PrLineDraft> drafts) {
+        public Request {
+            body = body == null ? "" : body;
+            commitId = commitId == null ? "" : commitId.strip();
+            prUrl = prUrl == null ? "" : prUrl.strip();
+            drafts = drafts == null ? List.of() : List.copyOf(drafts);
+        }
+
+        /** GitHub's call for this review ({@link #invocation(int, ReviewAction, String, String, String, List)}). */
+        public GhInvocation ghInvocation() {
+            return invocation(number, action, body, commitId, prUrl, drafts);
+        }
+    }
+
     /** Whether {@code action} requires a non-blank body (everything except a bare approve). */
     public static boolean bodyRequired(ReviewAction action) {
         return action != ReviewAction.APPROVE;

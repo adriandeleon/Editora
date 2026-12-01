@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 195;
+    public static final int SCHEMA_VERSION = 196;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -464,6 +464,12 @@ public class Settings {
     private boolean githubSupport = true;
     /** Path/command for the GitHub CLI; blank = resolve {@code gh} on PATH. */
     private String ghPath = "";
+    /** GitLab integration via the {@code glab} CLI — the GitHub integration's twin for GitLab (merge requests,
+     *  issues, pipelines). An alpha: off by default. Self-gates like GitHub's: inert until {@code glab} is on PATH
+     *  and signed in. Editora never handles a token. */
+    private boolean gitlabSupport;
+    /** Path/command for the GitLab CLI; blank = resolve {@code glab} on PATH. */
+    private String glabPath = "";
     /** git command/path override; blank = the {@code git} found on the (augmented) PATH. */
     private String gitPath = "";
     /**
@@ -3234,6 +3240,22 @@ public class Settings {
 
     public void setGhPath(String ghPath) {
         this.ghPath = ghPath == null ? "" : ghPath;
+    }
+
+    public boolean isGitlabSupport() {
+        return gitlabSupport;
+    }
+
+    public void setGitlabSupport(boolean gitlabSupport) {
+        this.gitlabSupport = gitlabSupport;
+    }
+
+    public String getGlabPath() {
+        return glabPath;
+    }
+
+    public void setGlabPath(String glabPath) {
+        this.glabPath = glabPath == null ? "" : glabPath;
     }
 
     public String getGitPath() {

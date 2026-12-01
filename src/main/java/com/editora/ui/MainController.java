@@ -65,6 +65,7 @@ import com.editora.editor.UiZoom;
 import com.editora.editor.undo.UndoHistory;
 import com.editora.editorconfig.EditorConfigProperties;
 import com.editora.git.GitFileStatus;
+import com.editora.github.Forge;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.RootResolver;
 import com.editora.mcp.McpBridge;
@@ -449,6 +450,12 @@ public class MainController implements McpBridge {
 
     ToolWindow githubToolWindow;
 
+    /** GitLab MR/issue/pipeline tool window (an alpha); available only inside a GitLab repo. */
+    @Nullable
+    GitHubPanel gitlabPanel;
+
+    ToolWindow gitlabToolWindow;
+
     /** Local File History: snapshots local files on save/auto-save/external reload (off-thread). */
     HistoryCoordinator historyCoordinator; // read by TabContextMenu
     /** Gate for programmatic bulk edits in a buffer without undo; installed on every buffer in addBuffer. */
@@ -828,6 +835,7 @@ public class MainController implements McpBridge {
                 appActions::showDebugLog);
         this.settingsWindow.setPluginManager(pluginManager); // shared; lists discovered plugins on the Plugins page
         this.settingsWindow.setStatusSink(this::setStatus);
+        this.settingsWindow.setGitlabService(gitlab.service());
         this.settingsWindow.setRemovalUndo(removalUndo); // a removal made in Settings is undone from this window
         this.settingsWindow.setMarkdownLintConfigNote(() -> previews.markdownLintConfigNote());
         this.settingsWindow.setHistoryLimits((perFile, ageDays, totalMb, owner, done) ->
@@ -902,6 +910,7 @@ public class MainController implements McpBridge {
         applyProjectSupport(); // hide project UI when disabled (default)
         git.applySupport(); // hide Git UI when disabled (default)
         github.applySupport(); // detect gh + gate the GitHub PR/issue surfaces (on by default, inert until gh is found)
+        gitlab.applySupport(); // the same for glab and GitLab (an alpha: off by default)
         refreshBuildTools(); // initial marker detection; each toolbar button stays hidden until one is found
         historyCoordinator.applySupport(); // Local File History tool window availability + list (on by default)
         notesCoordinator.applySupport(); // hide Personal Notes UI when disabled (default)
@@ -1191,6 +1200,7 @@ public class MainController implements McpBridge {
         gitWindows.listenTo(git);
         gitLogToolWindow = WindowPanels.toolWindow("gitLog", ToolWindow.Side.BOTTOM, Icons::gitLog, this::gitLogPanel);
         githubToolWindow = WindowPanels.toolWindow("github", ToolWindow.Side.BOTTOM, Icons::github, this::githubPanel);
+        gitlabToolWindow = WindowPanels.toolWindow("gitlab", ToolWindow.Side.BOTTOM, Icons::gitlab, this::gitlabPanel);
         historyCoordinator =
                 new HistoryCoordinator(coordinatorHost, diffCoordinator, new HistoryOpsHost(this), config.shared());
         noUndoGuard = new NoUndoGuard(historyCoordinator::recordSafetyCopy, coordinatorHost::setStatus);
@@ -1287,6 +1297,8 @@ public class MainController implements McpBridge {
         toolWindows.register(gitLogToolWindow);
         toolWindows.register(githubToolWindow, false); // stripe off by default; available inside a GitHub repo
         toolWindows.setAvailable(githubToolWindow, false);
+        toolWindows.register(gitlabToolWindow, false); // likewise inside a GitLab repo, with GitLab support on
+        toolWindows.setAvailable(gitlabToolWindow, false);
         toolWindows.setAvailable(
                 gitLogToolWindow, false); // shown only inside a repo (gated by GitCoordinator#applyState)
         toolWindows.register(fileHistoryToolWindow);
@@ -1346,6 +1358,12 @@ public class MainController implements McpBridge {
             if (tw == githubToolWindow) {
                 if (opened && github.isEnabled()) {
                     gitWindows.reloadGithubPanel(); // fetch the current mode's list when the window is opened
+                }
+                return;
+            }
+            if (tw == gitlabToolWindow) {
+                if (opened && gitlab.isEnabled()) {
+                    gitWindows.reloadForgePanel(Forge.GITLAB);
                 }
                 return;
             }
@@ -1498,7 +1516,32 @@ public class MainController implements McpBridge {
     /** The GitHub integration (gh-backed); see {@link GitHubCoordinator}. Rides on {@code git} for the repo
      *  root and reuses {@code diffCoordinator} for PR diff review. */
     final GitHubCoordinator github =
-            new GitHubCoordinator(coordinatorHost, git, diffCoordinator, new GitHubOpsHost(this));
+            new GitHubCoordinator(coordinatorHost, git, diffCoordinator, new GitHubOpsHost(this, Forge.GITHUB));
+
+    /** The GitLab integration (glab-backed, an alpha): the same coordinator, for GitLab. Off by default. */
+    final GitHubCoordinator gitlab = new GitHubCoordinator(
+            coordinatorHost, git, diffCoordinator, new GitHubOpsHost(this, Forge.GITLAB), Forge.GITLAB);
+
+    /** The coordinator of {@code forge}'s integration. */
+    GitHubCoordinator forge(Forge forge) {
+        return forge == Forge.GITLAB ? gitlab : github;
+    }
+
+    /** {@code forge}'s tool window. */
+    ToolWindow forgeToolWindow(Forge forge) {
+        return forge == Forge.GITLAB ? gitlabToolWindow : githubToolWindow;
+    }
+
+    /** {@code forge}'s tool-window panel, built on first use. */
+    GitHubPanel forgePanel(Forge forge) {
+        return forge == Forge.GITLAB ? gitlabPanel() : githubPanel();
+    }
+
+    /** {@code forge}'s panel when it has been built, else {@code null}. */
+    @Nullable
+    GitHubPanel forgePanelIfBuilt(Forge forge) {
+        return forge == Forge.GITLAB ? gitlabPanel : githubPanel;
+    }
 
     // --- Mermaid (mmdc render/export + maid lint) ----------------------------------------------------
 
@@ -2763,6 +2806,10 @@ public class MainController implements McpBridge {
 
     GitHubPanel githubPanel() {
         return panels.githubPanel();
+    }
+
+    GitHubPanel gitlabPanel() {
+        return panels.gitlabPanel();
     }
 
     StructurePanel structurePanel() {

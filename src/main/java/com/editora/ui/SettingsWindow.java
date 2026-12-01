@@ -197,6 +197,7 @@ public class SettingsWindow {
         // Version control
         GIT(tr("settings.cat.git"), Group.VERSION_CONTROL, SettingsIcons::git),
         GITHUB(tr("settings.cat.github"), Group.VERSION_CONTROL, SettingsIcons::github),
+        GITLAB(tr("settings.cat.gitlab"), Group.VERSION_CONTROL, SettingsIcons::gitlab, SettingsFrameBits.Stage.ALPHA),
         // System
         KEYMAPS(tr("settings.cat.keymaps"), Group.SYSTEM, SettingsIcons::keymaps),
         MACROS(tr("settings.cat.macros"), Group.SYSTEM, SettingsIcons::macros),
@@ -545,6 +546,11 @@ public class SettingsWindow {
         pluginsPage.setPluginManager(pluginManager);
     }
 
+    /** The window's GitLab service, whose probe the GitLab page shows (set by {@code MainController}). */
+    public void setGitlabService(GitHubService gitlabService) {
+        gitPages.setGitlabService(gitlabService);
+    }
+
     /** Where a message about something this window did goes: the owning window's status bar. */
     public void setStatusSink(Consumer<String> onStatus) {
         this.onStatus = onStatus;
@@ -714,6 +720,7 @@ public class SettingsWindow {
         Category target = switch (page) {
             case "git" -> Category.GIT;
             case "github" -> Category.GITHUB;
+            case "gitlab" -> Category.GITLAB;
             case "search" -> Category.SEARCH;
             case "mermaid" -> Category.MERMAID;
             case "diagrams" -> Category.DIAGRAMS;
@@ -786,6 +793,7 @@ public class SettingsWindow {
         debugPage.refreshDebugStatus();
         renderPages.refreshMermaidStatus();
         gitPages.refreshGithubStatus();
+        gitPages.refreshGitlabStatus();
         refreshBuildToolStatus();
         aiPages.refreshAgentClientStatus();
     }
@@ -1713,6 +1721,7 @@ public class SettingsWindow {
         // Version control
         pages.put(Category.GIT, gitPages.gitPage());
         pages.put(Category.GITHUB, gitPages.githubPage());
+        pages.put(Category.GITLAB, gitPages.gitlabPage());
         // System
         pages.put(Category.KEYMAPS, keymapsPage.keymapsPage());
         pages.put(Category.MACROS, keymapsPage.macrosPage());
@@ -4666,6 +4675,7 @@ public class SettingsWindow {
             gitPages.loadGit(settings);
             syncPage.load(settings);
             gitPages.loadGithub(settings);
+            gitPages.loadGitlab(settings);
             updateCheckCheck.setSelected(settings.isUpdateCheck());
             localHistoryCheck.setSelected(settings.isLocalHistory());
             crashRecoveryCheck.setSelected(settings.isCrashRecovery());

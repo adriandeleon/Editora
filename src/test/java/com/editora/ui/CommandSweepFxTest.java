@@ -597,6 +597,7 @@ class CommandSweepFxTest {
             String missing = Path.of(System.getProperty("java.io.tmpdir"), "editora-sweep-no-such-tool")
                     .toString();
             settings.setGhPath(missing);
+            settings.setGlabPath(missing);
             settings.setMmdcPath(missing);
             settings.setMaidPath(missing);
             settings.setDotPath(missing);

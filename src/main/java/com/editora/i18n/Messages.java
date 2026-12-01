@@ -110,6 +110,11 @@ public final class Messages {
         return m;
     }
 
+    /** Whether the English catalog has {@code key} — every key the app shows is there first. */
+    public static boolean has(String key) {
+        return base.containsKey(key);
+    }
+
     /** The localized string for {@code key} (active → English → the key itself). */
     public static String tr(String key) {
         String v = active.get(key);

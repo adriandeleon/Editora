@@ -46,6 +46,8 @@ import com.editora.git.GitService;
 import com.editora.git.SshHosts;
 import com.editora.github.ChecksParser;
 import com.editora.github.ChecksPoll;
+import com.editora.github.Forge;
+import com.editora.github.ForgeReview;
 import com.editora.github.GhInvocation;
 import com.editora.github.GhVersion;
 import com.editora.github.GitHubListQuery;
@@ -68,8 +70,6 @@ import com.editora.perf.AfterFirstPaint;
 import com.editora.process.ProcessRunner;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
-
-import static com.editora.i18n.Messages.tr;
 
 /**
  * The stateful core of the GitHub integration (native {@code gh} CLI), the {@code GitCoordinator} analogue.
@@ -143,45 +143,62 @@ final class GitHubCoordinator {
     private final GitCoordinator git;
     private final DiffCoordinator diff;
     private final WindowOps ops;
-    private final GitHubService service = new GitHubService();
+    /** The forge this coordinator serves: GitHub ({@code gh}) or GitLab ({@code glab}, an alpha). */
+    private final Forge forge;
+
+    private final GitHubService service;
 
     /** Line comments on pull requests: their threads on GitHub and the drafts of a review not yet sent. */
-    private final PrInlineReview inline = new PrInlineReview(new PrInlineReview.Host() {
-        @Override
-        public OverlayHost overlayHost() {
-            return host.overlayHost();
-        }
+    private final PrInlineReview inline = newInlineReview();
 
-        @Override
-        public void setStatus(String message) {
-            host.setStatus(message);
-        }
+    private PrInlineReview newInlineReview() {
+        return new PrInlineReview(new PrInlineReview.Host() {
+            @Override
+            public OverlayHost overlayHost() {
+                return host.overlayHost();
+            }
 
-        @Override
-        public void gh(Path dir, GhInvocation call, Consumer<ProcessRunner.Result> done) {
-            service.prThreads(dir, call, done);
-        }
+            @Override
+            public void setStatus(String message) {
+                host.setStatus(message);
+            }
 
-        @Override
-        public void installKeys(TextInputControl control) {
-            TextInputKeymap.install(control, ops.keymap());
-        }
+            @Override
+            public void gh(Path dir, GhInvocation call, Consumer<ProcessRunner.Result> done) {
+                service.prThreads(dir, call, done);
+            }
 
-        @Override
-        public void openUrl(String url) {
-            GitHubCoordinator.this.openUrl(url);
-        }
+            @Override
+            public ForgeReview review() {
+                return forge.review();
+            }
 
-        @Override
-        public boolean confirm(Confirm.Question question) {
-            return Confirm.ask(host.window(), question);
-        }
+            @Override
+            public String text(String key, Object... args) {
+                return forge.tr(key, args);
+            }
 
-        @Override
-        public @Nullable SharedConfig shared() {
-            return ops.sharedConfig();
-        }
-    });
+            @Override
+            public void installKeys(TextInputControl control) {
+                TextInputKeymap.install(control, ops.keymap());
+            }
+
+            @Override
+            public void openUrl(String url) {
+                GitHubCoordinator.this.openUrl(url);
+            }
+
+            @Override
+            public boolean confirm(Confirm.Question question) {
+                return Confirm.ask(host.window(), question);
+            }
+
+            @Override
+            public @Nullable SharedConfig shared() {
+                return ops.sharedConfig();
+            }
+        });
+    }
 
     /** The repo root whose remotes have been read (so the async check runs once per root). */
     private @Nullable Path remoteCheckedRoot;
@@ -253,10 +270,26 @@ final class GitHubCoordinator {
     private boolean activityStale;
 
     GitHubCoordinator(CoordinatorHost host, GitCoordinator git, DiffCoordinator diff, WindowOps ops) {
+        this(host, git, diff, ops, Forge.GITHUB);
+    }
+
+    GitHubCoordinator(CoordinatorHost host, GitCoordinator git, DiffCoordinator diff, WindowOps ops, Forge forge) {
         this.host = host;
         this.git = git;
         this.diff = diff;
         this.ops = ops;
+        this.forge = forge;
+        this.service = new GitHubService(forge);
+    }
+
+    /** The forge this coordinator serves. */
+    Forge forge() {
+        return forge;
+    }
+
+    /** {@code key}'s text in this forge's words ({@link Forge#tr}): the GitLab catalog keys for GitLab. */
+    private String tr(String key, Object... args) {
+        return forge.tr(key, args);
     }
 
     /** The off-thread {@code gh} facade (the slice-2 panel + slice-3 checks read through it). */
@@ -266,7 +299,7 @@ final class GitHubCoordinator {
 
     /** Whether the GitHub integration is enabled in Settings. Off in Simple UI mode (like Git). */
     boolean isEnabled() {
-        return host.settings().isGithubSupport() && !host.simpleModeActive();
+        return forge.enabled(host.settings()) && !host.simpleModeActive();
     }
 
     /**
@@ -319,7 +352,7 @@ final class GitHubCoordinator {
         // changed; a good answer for the same command is simply re-applied (no gh process per save), and
         // anything else is re-probed with the last answer left standing meanwhile — so an open tool window
         // is not closed, nor a command answered "Checking for the gh CLI…", by an unrelated setting.
-        boolean commandChanged = service.setCommand(host.settings().getGhPath());
+        boolean commandChanged = service.setCommand(forge.configuredPath(host.settings()));
         GitHubService.Availability cached = service.availability();
         Consumer<GitHubService.Availability> apply = a -> {
             // Installation, not authentication, determines the first-run visibility default. Availability
@@ -409,7 +442,7 @@ final class GitHubCoordinator {
                         String h = GitHubRemote.hostAmong(remoteUrls, known == null ? List.of() : known.hosts());
                         host.setStatus(tr(
                                 "status.github.ssoRequired",
-                                h.isEmpty() ? "github.com" : h,
+                                h.isEmpty() ? forge == Forge.GITLAB ? "gitlab.com" : "github.com" : h,
                                 tr("command.github.refresh")));
                     }
                     applyGating();
@@ -486,7 +519,7 @@ final class GitHubCoordinator {
             });
         }
         GitHubService.Availability a = service.availability();
-        return GitHubRemote.anyGitHub(remoteUrls, a == null ? List.of() : a.hosts());
+        return GitHubRemote.anyOn(forge, remoteUrls, a == null ? List.of() : a.hosts());
     }
 
     /**
@@ -562,7 +595,7 @@ final class GitHubCoordinator {
     }
 
     /** Why {@code gh} cannot be used, for an availability that is not {@link GitHubService.Availability#ready()}. */
-    private static String notReadyReason(GitHubService.Availability a) {
+    private String notReadyReason(GitHubService.Availability a) {
         if (!a.found()) {
             return tr("status.github.ghNotFound");
         }
@@ -661,11 +694,11 @@ final class GitHubCoordinator {
     /** Flips the {@code githubSupport} setting (the {@code view.toggleGithub} palette command). */
     void toggleSupport() {
         Settings s = host.settings();
-        s.setGithubSupport(!s.isGithubSupport());
+        forge.setEnabled(s, !forge.enabled(s));
         host.requestSave();
         applySupport();
         host.syncSettingsWindow();
-        host.setStatus(tr("status.toggle.github", tr(s.isGithubSupport() ? "common.on" : "common.off")));
+        host.setStatus(tr("status.toggle.github", tr(forge.enabled(s) ? "common.on" : "common.off")));
     }
 
     // --- PR checkout -----------------------------------------------------------------------------
@@ -797,7 +830,7 @@ final class GitHubCoordinator {
                     ghError(tr("status.github.diffFailed"), files.error());
                     return;
                 }
-                String notice = fallbackNotice(files.files());
+                String notice = fallbackNotice(forge, files.files());
                 if (files.truncated()) { // the API's answer itself passed the capture limit
                     notice += " " + tr("status.github.diffCannotShowAll");
                 }
@@ -875,12 +908,17 @@ final class GitHubCoordinator {
 
     /** What the review tab says when its files came from the files API instead of {@code gh pr diff}. */
     static String fallbackNotice(PrFilesParser.Result files) {
-        String notice = tr("github.review.fallback");
+        return fallbackNotice(Forge.GITHUB, files);
+    }
+
+    /** {@link #fallbackNotice(PrFilesParser.Result)} in {@code forge}'s words. */
+    static String fallbackNotice(Forge forge, PrFilesParser.Result files) {
+        String notice = forge.tr("github.review.fallback");
         if (files.withoutPatch() > 0) {
-            notice += " " + tr("github.review.fallbackNoPatch", files.withoutPatch());
+            notice += " " + forge.tr("github.review.fallbackNoPatch", files.withoutPatch());
         }
         if (files.capped()) {
-            notice += " " + tr("github.review.fallbackCapped", PrFilesParser.API_FILE_LIMIT);
+            notice += " " + forge.tr("github.review.fallbackCapped", PrFilesParser.API_FILE_LIMIT);
         }
         return notice;
     }
@@ -936,6 +974,7 @@ final class GitHubCoordinator {
             return;
         }
         PrReviewPane pane = new PrReviewPane(
+                forge,
                 number,
                 fp -> openFileDiff(key, fp),
                 () -> {
@@ -960,8 +999,10 @@ final class GitHubCoordinator {
             inline.pinned(st, detail.headRefOid(), detail.url());
         }
         inline.loadThreads(st);
-        pane.setViewedActions((path, now) -> markViewed(key, pane, path, now), () -> openSinceReview(key, pane));
-        loadViewed(key, pane);
+        if (forge.supportsViewedFiles()) {
+            pane.setViewedActions((path, now) -> markViewed(key, pane, path, now), () -> openSinceReview(key, pane));
+            loadViewed(key, pane);
+        }
         ops.addReviewTab(pane);
     }
 
@@ -969,6 +1010,9 @@ final class GitHubCoordinator {
 
     /** Reads which files you viewed and your last reviewed commit, and shows them in {@code pane}. */
     private void loadViewed(ReviewKey key, PrReviewPane pane) {
+        if (!forge.supportsViewedFiles()) {
+            return; // GitLab keeps no per-user viewed marks it would tell an API client
+        }
         PrViewParser.PrDetail d = pane.detail();
         GhInvocation call = d == null ? null : PrViewed.read(d.url(), key.number());
         if (call == null) {
@@ -1254,7 +1298,8 @@ final class GitHubCoordinator {
             cancelCiLogFetch(); // a log still downloading is superseded: stop its gh
             long gen = ciLogGen;
             // Stop kills gh (a large log takes a while to download) and drops the pending delivery.
-            ops.ciLogStarted(tr("github.ci.header", workflowName, runId), this::cancelCiLogFetch);
+            ops.ciLogStarted(
+                    tr("github.ci.header", workflowName, forge.cli().displayId(runId)), this::cancelCiLogFetch);
             ciLogCall = service.runFailedLog(dir, runId, res -> {
                 if (gen != ciLogGen) {
                     return; // superseded by another request, or stopped
@@ -1332,7 +1377,7 @@ final class GitHubCoordinator {
      */
     void cancelRun(long runId) {
         readyIn(panelDir, dir -> {
-            if (!Confirm.ask(host.window(), cancelRunQuestion(runId))) {
+            if (!Confirm.ask(host.window(), cancelRunQuestion(forge, runId))) {
                 return;
             }
             host.setStatus(tr("status.github.cancelling", runId));
@@ -1349,11 +1394,16 @@ final class GitHubCoordinator {
 
     /** What is asked before a workflow run is cancelled. Pure but for the language. */
     static Confirm.Question cancelRunQuestion(long runId) {
+        return cancelRunQuestion(Forge.GITHUB, runId);
+    }
+
+    /** {@link #cancelRunQuestion(long)} in {@code forge}'s words. */
+    static Confirm.Question cancelRunQuestion(Forge forge, long runId) {
         return new Confirm.Question(
-                tr("dialog.github.title"),
+                forge.tr("dialog.github.title"),
                 null,
-                tr("dialog.github.cancelRun", runId),
-                tr("dialog.github.cancelRunAction"));
+                forge.tr("dialog.github.cancelRun", runId),
+                forge.tr("dialog.github.cancelRunAction"));
     }
 
     /** Opens a GitHub URL in the browser (a panel row's "Open on GitHub"). */
@@ -1570,23 +1620,28 @@ final class GitHubCoordinator {
             host.setStatus(tr("status.github.checksCannotUseGh", GhVersion.number(gh.version()), GhVersion.MINIMUM));
             return;
         }
-        service.branchChecks(dir, res -> host.setStatus(checksElsewhereLine(res)));
+        service.branchChecks(dir, res -> host.setStatus(checksElsewhereLine(forge, res)));
     }
 
     /** What a lookup of another repository's checks says in the status line. Pure but for the catalogs. */
     static String checksElsewhereLine(GitHubService.BranchChecks res) {
+        return checksElsewhereLine(Forge.GITHUB, res);
+    }
+
+    /** {@link #checksElsewhereLine(GitHubService.BranchChecks)} in {@code forge}'s words. */
+    static String checksElsewhereLine(Forge forge, GitHubService.BranchChecks res) {
         if (res.failed()) {
-            return failureLine(tr("status.github.checksFailed"), res.error());
+            return failureLine(forge.tr("status.github.checksFailed"), res.error());
         }
         if (!res.ok() || res.runs().isEmpty()) {
-            return tr("github.checks.none");
+            return forge.tr("github.checks.none");
         }
         ChecksParser.ChecksSummary sum = ChecksParser.ChecksSummary.of(res.runs());
         int number = res.pr() == null ? 0 : res.pr().number();
-        return tr(
+        return forge.tr(
                 "status.github.checksElsewhere",
                 number,
-                tr("github.checks.summary", sum.pass(), sum.fail(), sum.pending(), sum.skipped()));
+                forge.tr("github.checks.summary", sum.pass(), sum.fail(), sum.pending(), sum.skipped()));
     }
 
     /** Why the last checks lookup failed ({@code ""} when it did not); the open card says it. */
@@ -1742,7 +1797,7 @@ final class GitHubCoordinator {
                 return;
             }
             Path dir = shownChecksDir;
-            ChecksListCard card = new ChecksListCard(new ChecksListCard.Actions() {
+            ChecksListCard card = new ChecksListCard(forge, new ChecksListCard.Actions() {
                 @Override
                 public void open(String url) {
                     openUrl(url);
@@ -2034,7 +2089,7 @@ final class GitHubCoordinator {
                 tr("dialog.createPr.button"),
                 valid,
                 submission -> {
-                    GhInvocation args = PrCreateArgs.invocation(
+                    PrCreateArgs.Request args = new PrCreateArgs.Request(
                             titleField.getText(),
                             bodyField.getText(),
                             baseBox.getEditor().getText(),
@@ -2061,7 +2116,7 @@ final class GitHubCoordinator {
     }
 
     /** Runs {@code gh pr create} with the form's argv and opens the created PR; the form waits for the result. */
-    private void runPrCreate(Path dir, GhInvocation args, OverlayInput.Submission submission) {
+    private void runPrCreate(Path dir, PrCreateArgs.Request args, OverlayInput.Submission submission) {
         host.setStatus(tr("status.github.creatingPr"));
         service.prCreate(dir, args, r -> {
             String url = r.out() == null ? "" : r.out().strip();
@@ -2111,13 +2166,13 @@ final class GitHubCoordinator {
         // A review from its tab carries the line comments drafted there.
         PrInlineReview.State state = key == null ? null : inline.state(key);
         List<PrLineDraft> drafts = state == null ? List.of() : inline.drafts(state);
-        if (!drafts.isEmpty() && !PrReviewArgs.canCarryDrafts(commitId, prUrl, number)) {
+        if (!drafts.isEmpty() && !forge.review().canCarryDrafts(commitId, prUrl, number)) {
             host.setStatus(tr("status.github.draftsNeedPin"));
             return;
         }
         KeymapManager keymap = ops.keymap();
         ComboBox<PrReviewArgs.ReviewAction> actionBox = new ComboBox<>();
-        actionBox.getItems().setAll(PrReviewArgs.ReviewAction.values());
+        actionBox.getItems().setAll(reviewActions(forge));
         actionBox.getSelectionModel().select(PrReviewArgs.ReviewAction.COMMENT);
         actionBox.setConverter(new StringConverter<>() {
             @Override
@@ -2176,7 +2231,7 @@ final class GitHubCoordinator {
                 tr("dialog.review.button"),
                 valid,
                 submission -> {
-                    GhInvocation call = PrReviewArgs.invocation(
+                    PrReviewArgs.Request call = new PrReviewArgs.Request(
                             number, actionBox.getValue(), body.getText(), commitId, prUrl, drafts);
                     host.setStatus(tr("status.github.reviewing", number));
                     service.prReview(dir, call, r -> {
@@ -2198,6 +2253,16 @@ final class GitHubCoordinator {
                     });
                 },
                 true);
+    }
+
+    /**
+     * The review actions the form offers: GitHub's three; GitLab's comment and approve — a GitLab review has no
+     * "request changes" that an API client can send. Pure.
+     */
+    static List<PrReviewArgs.ReviewAction> reviewActions(Forge forge) {
+        return forge == Forge.GITLAB
+                ? List.of(PrReviewArgs.ReviewAction.APPROVE, PrReviewArgs.ReviewAction.COMMENT)
+                : List.of(PrReviewArgs.ReviewAction.values());
     }
 
     // --- shared helpers --------------------------------------------------------------------------

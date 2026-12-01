@@ -29,6 +29,39 @@ public final class PrThreads {
 
     private PrThreads() {}
 
+    /** GitHub's review threads as a {@link ForgeReview}. */
+    static final ForgeReview REVIEW = new ForgeReview() {
+        @Override
+        public @Nullable GhInvocation read(@Nullable String prUrl, int number) {
+            return PrThreads.read(prUrl, number);
+        }
+
+        @Override
+        public @Nullable GhInvocation reply(@Nullable String prUrl, int number, String threadId, String body) {
+            return PrThreads.reply(prUrl, number, threadId, body);
+        }
+
+        @Override
+        public @Nullable GhInvocation resolve(@Nullable String prUrl, int number, String threadId, boolean resolve) {
+            return PrThreads.resolve(prUrl, number, threadId, resolve);
+        }
+
+        @Override
+        public List<Thread> parse(@Nullable String out) {
+            return PrThreads.parse(out);
+        }
+
+        @Override
+        public boolean failed(@Nullable String out) {
+            return PrThreads.failed(out);
+        }
+
+        @Override
+        public boolean canCarryDrafts(@Nullable String commitId, @Nullable String prUrl, int number) {
+            return PrReviewArgs.canCarryDrafts(commitId, prUrl, number);
+        }
+    };
+
     /** One comment of a thread. */
     public record Comment(String author, String body, String createdAt, String url) {}
 

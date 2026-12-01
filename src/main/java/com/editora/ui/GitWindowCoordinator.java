@@ -30,6 +30,7 @@ import com.editora.git.GitRefNames;
 import com.editora.git.GitRemotes;
 import com.editora.git.GitSafety;
 import com.editora.git.GitService;
+import com.editora.github.Forge;
 import com.editora.github.GitHubListQuery;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
@@ -67,6 +68,16 @@ final class GitWindowCoordinator {
         DiffCoordinator diffCoordinator();
 
         GitHubCoordinator github();
+
+        /** The GitLab integration (an alpha); {@code null} in a host that has none (a test's). */
+        default @Nullable GitHubCoordinator gitlab() {
+            return null;
+        }
+
+        /** The GitLab tool window's panel, built on first use; {@code null} in a host that has none. */
+        default @Nullable GitHubPanel gitlabPanel() {
+            return null;
+        }
 
         @Nullable
         EditorBuffer openBufferFor(Path target);
@@ -539,96 +550,124 @@ final class GitWindowCoordinator {
 
     /** The {@link GitHubPanel.Actions} the GitHub tool window routes user actions through. */
     GitHubPanel.Actions githubActions() {
+        return forgeActions(Forge.GITHUB);
+    }
+
+    /** The coordinator of {@code forge}'s integration. */
+    private GitHubCoordinator coordinator(Forge forge) {
+        GitHubCoordinator c = forge == Forge.GITLAB ? host.gitlab() : host.github();
+        return c != null ? c : host.github();
+    }
+
+    /** The panel of {@code forge}'s tool window. */
+    private GitHubPanel panel(Forge forge) {
+        GitHubPanel p = forge == Forge.GITLAB ? host.gitlabPanel() : null;
+        return p != null ? p : host.githubPanel();
+    }
+
+    /** The {@link GitHubPanel.Actions} {@code forge}'s tool window routes user actions through. */
+    GitHubPanel.Actions forgeActions(Forge forge) {
         return new GitHubPanel.Actions() {
             @Override
             public void refresh() {
-                reloadGithubPanel();
+                reloadForgePanel(forge);
             }
 
             @Override
             public void createPr() {
-                host.github().createPr();
+                coordinator(forge).createPr();
             }
 
             @Override
             public void showPrs() {
-                fetchGithub(GitHubPanel.Mode.PRS);
+                fetchForge(forge, GitHubPanel.Mode.PRS);
             }
 
             @Override
             public void showIssues() {
-                fetchGithub(GitHubPanel.Mode.ISSUES);
+                fetchForge(forge, GitHubPanel.Mode.ISSUES);
             }
 
             @Override
             public void showRuns() {
-                fetchGithub(GitHubPanel.Mode.RUNS);
+                fetchForge(forge, GitHubPanel.Mode.RUNS);
             }
 
             @Override
             public void viewRunLog(long runId, String workflowName) {
-                host.github().viewRunLog(runId, workflowName);
+                coordinator(forge).viewRunLog(runId, workflowName);
             }
 
             @Override
             public void rerunRun(long runId, boolean failedOnly) {
-                host.github().rerunRun(runId, failedOnly);
+                coordinator(forge).rerunRun(runId, failedOnly);
             }
 
             @Override
             public void cancelRun(long runId) {
-                host.github().cancelRun(runId);
+                coordinator(forge).cancelRun(runId);
             }
 
             @Override
             public void checkoutPr(int number) {
-                host.github().checkoutNumber(number);
+                coordinator(forge).checkoutNumber(number);
             }
 
             @Override
             public void reviewPr(int number) {
-                host.github().reviewPrNumber(number);
+                coordinator(forge).reviewPrNumber(number);
             }
 
             @Override
             public void openUrl(String url) {
-                host.github().openUrl(url);
+                coordinator(forge).openUrl(url);
             }
 
             @Override
             public void copyUrl(String url) {
-                host.github().copyUrl(url);
+                coordinator(forge).copyUrl(url);
             }
         };
     }
 
-    /** Whether the GitHub panel's busy indicator follows {@code GitHubCoordinator.callsInFlightProperty()} yet. */
-    private boolean githubBusyBound;
+    /** The forges whose panel's busy indicator follows {@code GitHubCoordinator.callsInFlightProperty()} yet. */
+    private final java.util.EnumSet<Forge> busyBound = java.util.EnumSet.noneOf(Forge.class);
 
     /** Re-fetches the GitHub tool window's current segment (PRs, Issues, or Runs). */
     void reloadGithubPanel() {
-        host.githubPanel().showLoading();
-        fetchGithub(host.githubPanel().mode());
+        reloadForgePanel(Forge.GITHUB);
+    }
+
+    /** Re-fetches {@code forge}'s tool window's current segment. */
+    void reloadForgePanel(Forge forge) {
+        GitHubPanel panel = panel(forge);
+        panel.showLoading();
+        fetchForge(forge, panel.mode());
     }
 
     /** Fetches one segment of the GitHub tool window; a failure is shown in the list, not as an empty one. */
     void fetchGithub(GitHubPanel.Mode mode) {
-        GitHubPanel panel = host.githubPanel();
-        if (!githubBusyBound) {
+        fetchForge(Forge.GITHUB, mode);
+    }
+
+    /** Fetches one segment of {@code forge}'s tool window; a failure is shown in the list, not as an empty one. */
+    void fetchForge(Forge forge, GitHubPanel.Mode mode) {
+        GitHubPanel panel = panel(forge);
+        if (busyBound.add(forge)) {
             // The toolbar spinner follows the user's gh calls queued or running (not the background polls).
-            githubBusyBound = true;
-            ReadOnlyIntegerProperty calls = host.github().callsInFlightProperty();
+            ReadOnlyIntegerProperty calls = coordinator(forge).callsInFlightProperty();
             calls.addListener((o, was, now) -> panel.setBusy(now.intValue() > 0));
             panel.setBusy(calls.get() > 0);
         }
         Consumer<String> failed = message -> panel.showError(mode, message);
         GitHubListQuery query = panel.query(mode); // state / mine / how many rows
         switch (mode) {
-            case PRS -> host.github().fetchPrs(query, page -> panel.setPrs(page.items(), page.more()), failed);
-            case ISSUES -> host.github().fetchIssues(query, page -> panel.setIssues(page.items(), page.more()), failed);
-            case RUNS -> host.github().fetchRuns(query, page -> panel.setRuns(page.items(), page.more()), failed);
+            case PRS -> coordinator(forge).fetchPrs(query, page -> panel.setPrs(page.items(), page.more()), failed);
+            case ISSUES ->
+                coordinator(forge).fetchIssues(query, page -> panel.setIssues(page.items(), page.more()), failed);
+            case RUNS -> coordinator(forge).fetchRuns(query, page -> panel.setRuns(page.items(), page.more()), failed);
         }
-        host.github().panelContext(panel::setContext); // whose rows these are (the repository is cached)
+        coordinator(forge).panelContext(panel::setContext); // whose rows these are (the repository is cached)
     }
 
     /**
@@ -1640,6 +1679,9 @@ final class GitWindowCoordinator {
     void repositoryChanged(Path root, String branch) {
         if (host.github() != null) {
             host.github().repositoryChanged(root, branch); // re-gate the GitHub window, drop stale CI checks
+        }
+        if (host.gitlab() != null) {
+            host.gitlab().repositoryChanged(root, branch); // and the GitLab one
         }
         boolean sameRoot = Objects.equals(root, gitLogRoot);
         if (sameRoot && Objects.equals(branch, gitLogBranch)) {

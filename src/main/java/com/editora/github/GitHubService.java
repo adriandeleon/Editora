@@ -55,14 +55,14 @@ import org.jspecify.annotations.Nullable;
  */
 public final class GitHubService {
 
-    private static final Duration QUICK = Duration.ofSeconds(10);
-    private static final Duration NETWORK = Duration.ofSeconds(120);
+    static final Duration QUICK = Duration.ofSeconds(10);
+    static final Duration NETWORK = Duration.ofSeconds(120);
     /** Ceiling for one background probe call: nobody is waiting for it, and two more may queue behind it. */
-    private static final Duration PROBE = Duration.ofSeconds(20);
+    static final Duration PROBE = Duration.ofSeconds(20);
     /** Ceiling for one call on the lookup lane: a single small JSON answer. */
-    private static final Duration LOOKUP = Duration.ofSeconds(30);
+    static final Duration LOOKUP = Duration.ofSeconds(30);
     /** Ceiling for downloading a failed run's log — long, because the fetch can be stopped ({@link #runFailedLog}). */
-    private static final Duration LOG = Duration.ofMinutes(5);
+    static final Duration LOG = Duration.ofMinutes(5);
     /**
      * Ceiling for {@code gh pr checkout}: a fetch plus a branch switch. It rewrites the working tree, so —
      * like {@code GitService}'s mutations — killing it after two minutes on a large repository or a slow link
@@ -70,35 +70,53 @@ public final class GitHubService {
      */
     static final Duration CHECKOUT = Duration.ofMinutes(30);
 
-    /**
-     * The child environment for every {@code gh} call: never prompt, never page, never colorize, never phone
-     * home for update notifications — so output parses cleanly and nothing can block waiting for a TTY.
-     * ({@link ProcessRunner} closes the child's stdin, so a would-be prompt EOFs immediately.)
-     */
-    private static final Map<String, String> GH_ENV = Map.of(
-            "GH_PROMPT_DISABLED", "1",
-            "GH_NO_UPDATE_NOTIFIER", "1",
-            "GH_PAGER", "cat",
-            "CLICOLOR", "0",
-            "NO_COLOR", "1");
+    /** The forge this service talks to, and the client strategy that builds its calls and reads its answers. */
+    private final Forge forge;
+
+    private final ForgeCli cli;
+
+    /** The service for GitHub ({@code gh}). */
+    public GitHubService() {
+        this(Forge.GITHUB);
+    }
+
+    /** The service for {@code forge}'s client ({@code gh} or {@code glab}). */
+    public GitHubService(Forge forge) {
+        this.forge = forge;
+        this.cli = forge.cli();
+        this.command = List.of(forge.command());
+        String lane = forge.id();
+        this.exec = lane(lane + "-service");
+        this.reads = lane(lane + "-read");
+        this.downloads = lane(lane + "-download");
+        this.logs = lane(lane + "-log");
+        this.ssh = lane(lane + "-ssh");
+        this.probes = lane(lane + "-probe");
+        this.lookups = lane(lane + "-lookup");
+    }
+
+    /** Which forge this service talks to. */
+    public Forge forge() {
+        return forge;
+    }
 
     /** The mutation lane: {@code gh pr checkout / create / review}, {@code gh run rerun / cancel}, in order. */
-    private final ThreadPoolExecutor exec = lane("github-service");
+    private final ThreadPoolExecutor exec;
 
     /** The read lane, so a list never waits behind a long checkout. */
-    private final ThreadPoolExecutor reads = lane("github-read");
+    private final ThreadPoolExecutor reads;
 
     /** The download lane: a PR's whole diff or its files from the API, which can take a while on a big PR. */
-    private final ThreadPoolExecutor downloads = lane("github-download");
+    private final ThreadPoolExecutor downloads;
 
     /** The CI-log lane: a failed run's log can take minutes to download; nothing else waits behind it. */
-    private final ThreadPoolExecutor logs = lane("github-log");
+    private final ThreadPoolExecutor logs;
 
     /** Resolves SSH host aliases of remotes ({@code ssh -G}), off the FX thread and off the other lanes. */
-    private final ThreadPoolExecutor ssh = lane("github-ssh");
+    private final ThreadPoolExecutor ssh;
 
     /** The probe lane ({@link #detect}, {@link #openActivity}): background checks never delay a user's call. */
-    private final ThreadPoolExecutor probes = lane("github-probe");
+    private final ThreadPoolExecutor probes;
 
     /**
      * The lookup lane: small metadata queries that something is waiting on but that must neither wait behind
@@ -107,7 +125,7 @@ public final class GitHubService {
      * ({@link #prCreateContext}). They queue only behind each other, and each is short ({@link #LOOKUP}).
      * (Not the probe lane: a checks poll there would hold up the "is gh usable" answer commands wait for.)
      */
-    private final ThreadPoolExecutor lookups = lane("github-lookup");
+    private final ThreadPoolExecutor lookups;
 
     private static ThreadPoolExecutor lane(String name) {
         return new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(), r -> {
@@ -121,7 +139,7 @@ public final class GitHubService {
     private final AtomicInteger runningMutations = new AtomicInteger();
 
     /** The configured {@code gh} command tokens (default {@code ["gh"]}); a blank override resets to gh. */
-    private volatile List<String> command = List.of("gh");
+    private volatile List<String> command;
 
     /**
      * null = not yet probed (for the current {@link #command}, on the host of {@link #location}); cached by
@@ -299,7 +317,7 @@ public final class GitHubService {
 
         /** Whether this gh has {@code pr checks --json} (gh {@value GhVersion#MINIMUM}+) — the CI-checks roll-up. */
         public boolean supportsChecks() {
-            return GhVersion.supportsChecksJson(version);
+            return GlabCli.isGlab(version) || GhVersion.supportsChecksJson(version);
         }
     }
 
@@ -311,7 +329,7 @@ public final class GitHubService {
     public boolean setCommand(String configured) {
         lastConfigured = configured == null ? "" : configured.strip();
         ConfiguredCommand.onLearned(commandLearned);
-        List<String> next = commandTokens(configured);
+        List<String> next = ConfiguredCommand.tokens(configured, forge.command());
         synchronized (probeLock) {
             if (next.equals(command)) {
                 return false;
@@ -377,8 +395,8 @@ public final class GitHubService {
         if (ExecTargets.runsHere(dir)) {
             return command;
         }
-        String configured = ExecTargets.remoteTool(dir, "gh");
-        return configured == null ? List.of("gh") : commandTokens(configured);
+        String configured = ExecTargets.remoteTool(dir, forge.command());
+        return configured == null ? List.of(forge.command()) : ConfiguredCommand.tokens(configured, forge.command());
     }
 
     /**
@@ -446,7 +464,7 @@ public final class GitHubService {
                         : at.getFileSystem() == FileSystems.getDefault()
                                 ? at.toAbsolutePath()
                                 : at.toAbsolutePath().getRoot();
-                Availability fresh = probe(probed, anchor, QUICK);
+                Availability fresh = probe(forge, probed, anchor, QUICK);
                 synchronized (probeLock) {
                     if (configured != command) {
                         continue; // the command changed while gh ran: that answer is about another program
@@ -503,44 +521,52 @@ public final class GitHubService {
 
     /** {@link #probe(List, Duration)} run in {@code dir}: on the machine {@code dir} is on. */
     static @Nullable Availability probe(List<String> command, @Nullable Path dir, Duration timeout) {
-        ProcessRunner.Result v;
-        try {
-            v = run(command, dir, timeout, null, "--version");
-        } catch (RuntimeException notLaunchable) {
-            return Availability.UNKNOWN;
-        }
-        if (v.timedOut()) {
-            return null;
-        }
-        if (!v.ok()) {
-            return Availability.UNKNOWN;
-        }
-        String version = firstLine(v.out());
-        try {
-            ProcessRunner.Result json = run(command, dir, timeout, null, "auth", "status", "--json", "hosts");
-            if (json.timedOut()) {
-                return Availability.found(version, AuthState.UNVERIFIED, List.of(), "");
+        return probe(Forge.GITHUB, command, dir, timeout);
+    }
+
+    /** {@code forge}'s availability probe ({@link ForgeCli#probe}) for {@code command}, run in {@code dir}. */
+    public static @Nullable Availability probe(
+            Forge forge, List<String> command, @Nullable Path dir, Duration timeout) {
+        return forge.cli().probe(probeCalls(forge, command, dir), timeout);
+    }
+
+    /** {@link ForgeCli.Calls} for a probe: {@code command} run silently in {@code dir}, never cancelled. */
+    private static ForgeCli.Calls probeCalls(Forge forge, List<String> command, @Nullable Path dir) {
+        return new ForgeCli.Calls() {
+            @Override
+            public @Nullable Path dir() {
+                return dir;
             }
-            GhAuthStatus.Parsed parsed = json.ok() ? GhAuthStatus.parse(json.out()) : null;
-            if (parsed != null) {
-                return Availability.found(
-                        version,
-                        authState(parsed.state()),
-                        parsed.hosts(),
-                        parsed.detail(),
-                        parsed.accounts(),
-                        parsed.rejected());
+
+            @Override
+            public ProcessRunner.Result logged(Duration timeout, String... args) {
+                return silent(timeout, args);
             }
-            ProcessRunner.Result plain = run(command, dir, timeout, null, "auth", "status");
-            if (plain.ok()) {
-                return Availability.found(version, AuthState.SIGNED_IN, List.of(), "");
+
+            @Override
+            public ProcessRunner.Result silent(Duration timeout, String... args) {
+                return ProcessRunner.run(
+                        dir, timeout, argv(command, args), forge.env(), (ProcessRunner.Cancellation) null);
             }
-            String said = (plain.err() + "\n" + plain.out()).toLowerCase(Locale.ROOT);
-            boolean noLogin = !plain.timedOut() && said.contains("not logged in");
-            return Availability.found(version, noLogin ? AuthState.SIGNED_OUT : AuthState.UNVERIFIED, List.of(), "");
-        } catch (RuntimeException failed) {
-            return Availability.found(version, AuthState.UNVERIFIED, List.of(), "");
-        }
+
+            @Override
+            public ProcessRunner.Result tail(Duration timeout, TailLines tail, String... args) {
+                return silent(timeout, args);
+            }
+
+            @Override
+            public ProcessRunner.Result invoke(Duration timeout, GhInvocation invocation) {
+                String[] args = invocation.args().toArray(new String[0]);
+                return invocation.stdin() == null
+                        ? silent(timeout, args)
+                        : ProcessRunner.run(dir, timeout, argv(command, args), forge.env(), invocation.stdin());
+            }
+
+            @Override
+            public boolean cancelled() {
+                return false;
+            }
+        };
     }
 
     /**
@@ -549,14 +575,15 @@ public final class GitHubService {
      */
     public static List<String> logins(List<String> command, String host, Duration timeout) {
         try {
-            ProcessRunner.Result json = run(command, null, timeout, null, "auth", "status", "--json", "hosts");
+            ProcessRunner.Result json =
+                    run(Forge.GITHUB, command, null, timeout, null, "auth", "status", "--json", "hosts");
             return json.timedOut() ? List.of() : GhAuthStatus.logins(json.out(), host);
         } catch (RuntimeException notLaunchable) {
             return List.of();
         }
     }
 
-    private static AuthState authState(GhAuthStatus.State state) {
+    static AuthState authState(GhAuthStatus.State state) {
         return switch (state) {
             case SIGNED_IN -> AuthState.SIGNED_IN;
             case UNVERIFIED -> AuthState.UNVERIFIED;
@@ -592,36 +619,18 @@ public final class GitHubService {
             GitHubListQuery query,
             @Nullable AtomicReference<ProcessRunner.Cancellation> slot,
             Consumer<PrListResult> onResult) {
-        return read(
-                slot,
-                cancel -> {
-                    ProcessRunner.Result r =
-                            gh(dir, NETWORK, cancel, query.prArgs().toArray(new String[0]));
-                    return r.ok()
-                            ? new PrListResult(true, PrListParser.parse(r.out()), "")
-                            : new PrListResult(false, List.of(), r.message());
-                },
-                onResult);
+        return read(slot, cancel -> cli.listPrs(calls(dir, cancel), query), onResult);
     }
 
     /** The fields asked of {@code gh pr view} ({@link PrViewParser}). */
-    static final String PR_VIEW_FIELDS =
-            "number,title,body,author,baseRefName,headRefName,headRefOid,state,url,additions,deletions";
+    static final String PR_VIEW_FIELDS = GhCli.PR_VIEW_FIELDS;
 
     /** A PR's detail, or why it could not be read ({@code detail == null}). */
     public record PrViewResult(PrViewParser.@Nullable PrDetail detail, String error) {}
 
     /** A PR's detail ({@code gh pr view <n> --json …}); a failure posts gh's reason with no detail. */
     public ProcessRunner.Cancellation prView(Path dir, int number, Consumer<PrViewResult> onResult) {
-        return read(
-                null,
-                cancel -> {
-                    ProcessRunner.Result r =
-                            gh(dir, NETWORK, cancel, "pr", "view", String.valueOf(number), "--json", PR_VIEW_FIELDS);
-                    PrViewParser.PrDetail d = r.ok() ? PrViewParser.parse(r.out()) : null;
-                    return new PrViewResult(d, d != null ? "" : r.message());
-                },
-                onResult);
+        return read(null, cancel -> cli.prView(calls(dir, cancel), number), onResult);
     }
 
     /**
@@ -630,14 +639,7 @@ public final class GitHubService {
      * between them (the diff would then not be the one of the head the detail names).
      */
     public ProcessRunner.Cancellation prHead(Path dir, int number, Consumer<@Nullable String> onResult) {
-        return read(
-                null,
-                cancel -> {
-                    ProcessRunner.Result r =
-                            gh(dir, NETWORK, cancel, "pr", "view", String.valueOf(number), "--json", "headRefOid");
-                    return r.ok() ? PrViewParser.headRefOid(r.out()) : null;
-                },
-                onResult);
+        return read(null, cancel -> cli.prHead(calls(dir, cancel), number), onResult);
     }
 
     /**
@@ -653,19 +655,7 @@ public final class GitHubService {
 
     /** Fetches a PR's whole unified diff ({@code gh pr diff <n>}) and parses it off-thread into file patches. */
     public ProcessRunner.Cancellation prDiff(Path dir, int number, Consumer<DiffResult> onResult) {
-        return call(
-                downloads,
-                true,
-                null,
-                cancel -> {
-                    ProcessRunner.Result r = gh(dir, NETWORK, cancel, "pr", "diff", String.valueOf(number));
-                    if (!r.ok()) {
-                        return new DiffResult(false, List.of(), r.message());
-                    }
-                    String text = r.outTruncated() ? wholeFileSections(r.out()) : r.out();
-                    return new DiffResult(true, PatchParser.parseAllSections(text), "", r.outTruncated());
-                },
-                onResult);
+        return call(downloads, true, null, cancel -> cli.prDiff(calls(dir, cancel), number), onResult);
     }
 
     /**
@@ -697,23 +687,7 @@ public final class GitHubService {
      * into the user's repository.
      */
     public ProcessRunner.Cancellation prFiles(Path dir, int number, Consumer<PrFilesResult> onResult) {
-        return call(
-                downloads,
-                true,
-                null,
-                cancel -> {
-                    ProcessRunner.Result r = gh(
-                            dir,
-                            NETWORK,
-                            cancel,
-                            "api",
-                            "repos/{owner}/{repo}/pulls/" + number + "/files?per_page=100",
-                            "--paginate");
-                    return r.ok()
-                            ? new PrFilesResult(true, PrFilesParser.parse(r.out()), "", r.outTruncated())
-                            : new PrFilesResult(false, new PrFilesParser.Result(List.of(), 0), r.message());
-                },
-                onResult);
+        return call(downloads, true, null, cancel -> cli.prFiles(calls(dir, cancel), number), onResult);
     }
 
     /** Checks out a PR branch ({@code gh pr checkout <n>}); posts the raw result for status/error reporting. */
@@ -722,7 +696,7 @@ public final class GitHubService {
             runningMutations.incrementAndGet();
             ProcessRunner.Result r;
             try {
-                r = gh(dir, CHECKOUT, null, "pr", "checkout", String.valueOf(number));
+                r = cli.prCheckout(calls(dir, null), number);
             } finally {
                 runningMutations.decrementAndGet();
             }
@@ -800,27 +774,27 @@ public final class GitHubService {
     }
 
     /**
-     * Creates a PR ({@code gh pr create …}, the arguments and the body from {@link PrCreateArgs}); posts the raw
-     * result (the created PR URL is on stdout). The body goes to gh's standard input ({@code --body-file -}).
+     * Creates a pull request (merge request) from the create form ({@link ForgeCli#prCreate}); posts the raw result
+     * (the created request's URL is on stdout). The body goes to the client's standard input.
      */
-    public void prCreate(Path dir, GhInvocation invocation, Consumer<ProcessRunner.Result> onResult) {
-        run(dir, NETWORK, onResult, invocation);
+    public void prCreate(Path dir, PrCreateArgs.Request request, Consumer<ProcessRunner.Result> onResult) {
+        mutation(dir, onResult, c -> cli.prCreate(c, request));
     }
 
     /**
-     * Submits a top-level PR review — {@code gh api …/reviews} pinned to the commit the user saw, or
-     * {@code gh pr review} ({@link PrReviewArgs}); posts the raw result. The body goes on standard input.
+     * Submits a top-level review with its line comments ({@link ForgeCli#prReview}); posts the raw result. The body
+     * goes on standard input.
      */
-    public void prReview(Path dir, GhInvocation invocation, Consumer<ProcessRunner.Result> onResult) {
-        run(dir, NETWORK, onResult, invocation);
+    public void prReview(Path dir, PrReviewArgs.Request request, Consumer<ProcessRunner.Result> onResult) {
+        mutation(dir, onResult, c -> cli.prReview(c, request));
     }
 
     /**
-     * A pull request's review threads: read, replied to, resolved ({@link PrThreads}); posts the raw result (the
-     * GraphQL answer on stdout). A reply's body goes on standard input.
+     * A pull request's review threads: read, replied to, resolved ({@link ForgeReview}); posts the raw result. A
+     * reply's body goes on standard input.
      */
     public void prThreads(Path dir, GhInvocation invocation, Consumer<ProcessRunner.Result> onResult) {
-        run(dir, NETWORK, onResult, invocation);
+        mutation(dir, onResult, c -> cli.threads(c, invocation));
     }
 
     /**
@@ -877,43 +851,7 @@ public final class GitHubService {
      * would bury the commands the user ran), and a newer request kills an older one still running.
      */
     public ProcessRunner.Cancellation branchChecks(Path dir, Consumer<BranchChecks> onResult) {
-        return call(
-                lookups,
-                false,
-                branchChecksCall,
-                cancel -> {
-                    ProcessRunner.Result view = ghSilent(dir, LOOKUP, cancel, "pr", "view", "--json", PR_VIEW_FIELDS);
-                    if (!view.ok()) {
-                        return noPullRequest(view.message()) ? BranchChecks.NONE : BranchChecks.failed(view.message());
-                    }
-                    PrViewParser.PrDetail pr = PrViewParser.parse(view.out());
-                    if (pr == null || pr.number() <= 0) {
-                        return BranchChecks.NONE;
-                    }
-                    ProcessRunner.Result r = ghSilent(
-                            dir,
-                            LOOKUP,
-                            cancel,
-                            "pr",
-                            "checks",
-                            String.valueOf(pr.number()),
-                            "--json",
-                            "name,state,bucket,link,workflow");
-                    List<ChecksParser.CheckRun> runs = ChecksParser.parse(r.out());
-                    if (runs.isEmpty() && !r.ok() && !noChecks(r.message())) {
-                        return BranchChecks.failed(r.message()); // exit 1 / 8 still print the JSON
-                    }
-                    return new BranchChecks(true, pr, runs);
-                },
-                onResult);
-    }
-
-    /** The pull request of the checked-out branch, or {@code null} when it has none. Runs on the lane. */
-    private PrViewParser.@Nullable PrDetail currentBranchPr(
-            Path dir, ProcessRunner.Cancellation cancel, boolean logged) {
-        String[] args = {"pr", "view", "--json", PR_VIEW_FIELDS};
-        ProcessRunner.Result r = logged ? gh(dir, LOOKUP, cancel, args) : ghSilent(dir, LOOKUP, cancel, args);
-        return r.ok() ? PrViewParser.parse(r.out()) : null;
+        return call(lookups, false, branchChecksCall, cancel -> cli.branchChecks(calls(dir, cancel)), onResult);
     }
 
     // --- issues ----------------------------------------------------------------------------------
@@ -926,16 +864,7 @@ public final class GitHubService {
      * an older one. See {@link #listPrs(Path, GitHubListQuery, Consumer)}.
      */
     public ProcessRunner.Cancellation listIssues(Path dir, GitHubListQuery query, Consumer<IssueListResult> onResult) {
-        return read(
-                issueListCall,
-                cancel -> {
-                    ProcessRunner.Result r =
-                            gh(dir, NETWORK, cancel, query.issueArgs().toArray(new String[0]));
-                    return r.ok()
-                            ? new IssueListResult(true, IssueListParser.parse(r.out()), "")
-                            : new IssueListResult(false, List.of(), r.message());
-                },
-                onResult);
+        return read(issueListCall, cancel -> cli.listIssues(calls(dir, cancel), query), onResult);
     }
 
     // --- workflow runs (GitHub Actions) ----------------------------------------------------------
@@ -961,16 +890,7 @@ public final class GitHubService {
             GitHubListQuery query,
             @Nullable AtomicReference<ProcessRunner.Cancellation> slot,
             Consumer<RunListResult> onResult) {
-        return read(
-                slot,
-                cancel -> {
-                    ProcessRunner.Result r =
-                            gh(dir, NETWORK, cancel, query.runArgs().toArray(new String[0]));
-                    return r.ok()
-                            ? new RunListResult(true, RunListParser.parse(r.out()), "")
-                            : new RunListResult(false, List.of(), r.message());
-                },
-                onResult);
+        return read(slot, cancel -> cli.listRuns(calls(dir, cancel), query), onResult);
     }
 
     /** How many trailing log lines are kept — the failure tail is what matters, and this keeps the FX thread
@@ -991,29 +911,18 @@ public final class GitHubService {
                 logs,
                 true,
                 null,
-                cancel -> {
-                    TailLines tail = new TailLines(MAX_LOG_LINES);
-                    ProcessRunner.Result r =
-                            ghTail(dir, LOG, cancel, tail, "run", "view", String.valueOf(id), "--log-failed");
-                    return r.ok()
-                            ? new RunLogResult(true, tail.lines(), tail.truncated(), "")
-                            : new RunLogResult(false, List.of(), false, r.message());
-                },
+                cancel -> cli.runFailedLog(calls(dir, cancel), id, new TailLines(MAX_LOG_LINES)),
                 onResult);
     }
 
     /** Re-runs a workflow run ({@code gh run rerun <id> [--failed]}); posts the raw result. */
     public void runRerun(Path dir, long id, boolean failedOnly, Consumer<ProcessRunner.Result> onResult) {
-        if (failedOnly) {
-            run(dir, NETWORK, onResult, "run", "rerun", String.valueOf(id), "--failed");
-        } else {
-            run(dir, NETWORK, onResult, "run", "rerun", String.valueOf(id));
-        }
+        run(dir, onResult, c -> cli.runRerun(c, id, failedOnly));
     }
 
     /** Cancels an in-flight workflow run ({@code gh run cancel <id>}); posts the raw result. */
     public void runCancel(Path dir, long id, Consumer<ProcessRunner.Result> onResult) {
-        run(dir, NETWORK, onResult, "run", "cancel", String.valueOf(id));
+        run(dir, onResult, c -> cli.runCancel(c, id));
     }
 
     // --- availability probe (does the repo have anything to review?) -----------------------------
@@ -1064,20 +973,7 @@ public final class GitHubService {
     }
 
     private Activity probeActivity(Path dir) {
-        ProcessRunner.Result prs = ghSilent(dir, PROBE, null, "pr", "list", "--limit", "1", "--json", "number");
-        if (!prs.ok()) {
-            return ssoRefused(prs.message()) ? Activity.DENIED : Activity.UNKNOWN;
-        }
-        if (!PrListParser.parse(prs.out()).isEmpty()) {
-            return Activity.YES;
-        }
-        ProcessRunner.Result issues = ghSilent(dir, PROBE, null, "issue", "list", "--limit", "1", "--json", "number");
-        if (issues.ok() && !IssueListParser.parse(issues.out()).isEmpty()) {
-            return Activity.YES;
-        }
-        // Whether the repo has at least one workflow run (Actions enabled + something has run).
-        ProcessRunner.Result runs = ghSilent(dir, PROBE, null, "run", "list", "--limit", "1", "--json", "databaseId");
-        return runs.ok() && !RunListParser.parse(runs.out()).isEmpty() ? Activity.YES : Activity.NONE;
+        return cli.activity(silentCalls(dir));
     }
 
     // --- the resolved repository, and what the create-PR form needs to know ----------------------
@@ -1094,9 +990,7 @@ public final class GitHubService {
     }
 
     private RepoViewParser.@Nullable RepoInfo repoInfoNow(Path dir, ProcessRunner.Cancellation cancel, boolean logged) {
-        String[] args = {"repo", "view", "--json", "nameWithOwner,defaultBranchRef,url"};
-        ProcessRunner.Result r = logged ? gh(dir, LOOKUP, cancel, args) : ghSilent(dir, LOOKUP, cancel, args);
-        return r.ok() ? RepoViewParser.parse(r.out()) : null;
+        return cli.repoInfo(calls(dir, cancel), logged);
     }
 
     /**
@@ -1120,7 +1014,9 @@ public final class GitHubService {
                 true,
                 null,
                 cancel -> new CreateContext(
-                        repoInfoNow(dir, cancel, true), currentBranchPr(dir, cancel, true), PrDraft.template(root)),
+                        repoInfoNow(dir, cancel, true),
+                        cli.currentBranchPr(calls(dir, cancel), true),
+                        forge == Forge.GITLAB ? PrDraft.gitlabTemplate(root) : PrDraft.template(root)),
                 onResult);
     }
 
@@ -1132,8 +1028,7 @@ public final class GitHubService {
      * Routing through gh gets GHES hosts, renamed default branches, and permalink escaping right for free.
      */
     public void browse(Path dir, String repoRelWithLine, String branch, Consumer<ProcessRunner.Result> onResult) {
-        List<String> args = browseArgs(repoRelWithLine, branch);
-        read(null, cancel -> gh(dir, QUICK, cancel, args.toArray(new String[0])), onResult);
+        read(null, cancel -> cli.browse(calls(dir, cancel), repoRelWithLine, branch), onResult);
     }
 
     /**
@@ -1238,32 +1133,111 @@ public final class GitHubService {
         return cancel;
     }
 
-    private void run(Path dir, Duration timeout, Consumer<ProcessRunner.Result> onResult, String... args) {
+    /** Runs {@code work} on the mutation lane and posts its result. */
+    private void run(
+            Path dir, Consumer<ProcessRunner.Result> onResult, Function<ForgeCli.Calls, ProcessRunner.Result> work) {
         submitCall(exec, () -> {
-            ProcessRunner.Result r = gh(dir, timeout, null, args);
+            ProcessRunner.Result r = work.apply(calls(dir, null));
             Platform.runLater(() -> onResult.accept(r));
         });
     }
 
-    /** {@link #run(Path, Duration, Consumer, String...)} for an invocation that feeds gh's standard input. */
-    private void run(Path dir, Duration timeout, Consumer<ProcessRunner.Result> onResult, GhInvocation invocation) {
+    /**
+     * {@link #run(Path, Consumer, Function)} for a review, a reply, a resolve or a viewed mark: closing the window
+     * lets it finish rather than kill the client halfway ({@link #shutdown}), as a checkout is.
+     */
+    private void mutation(
+            Path dir, Consumer<ProcessRunner.Result> onResult, Function<ForgeCli.Calls, ProcessRunner.Result> work) {
         submitCall(exec, () -> {
-            String[] args = invocation.args().toArray(new String[0]);
-            long startNanos = System.nanoTime();
-            // A review, a reply, a resolve or a viewed mark: closing the window lets it finish rather than kill gh
-            // halfway (shutdown), as a checkout is.
             runningMutations.incrementAndGet();
             ProcessRunner.Result r;
             try {
-                r = invocation.stdin() == null
-                        ? ghSilent(dir, timeout, null, args)
-                        : ProcessRunner.run(dir, timeout, argv(commandFor(dir), args), GH_ENV, invocation.stdin());
+                r = work.apply(calls(dir, null));
             } finally {
                 runningMutations.decrementAndGet();
             }
-            record(r, r.out(), startNanos, dir, args);
             Platform.runLater(() -> onResult.accept(r));
         });
+    }
+
+    /** The {@link ForgeCli.Calls} of one call in {@code dir}: logged to the transcript unless asked otherwise. */
+    private ForgeCli.Calls calls(@Nullable Path dir, ProcessRunner.@Nullable Cancellation cancel) {
+        return new ForgeCli.Calls() {
+            @Override
+            public @Nullable Path dir() {
+                return dir;
+            }
+
+            @Override
+            public ProcessRunner.Result logged(Duration timeout, String... args) {
+                return gh(dir, timeout, cancel, args);
+            }
+
+            @Override
+            public ProcessRunner.Result silent(Duration timeout, String... args) {
+                return ghSilent(dir, timeout, cancel, args);
+            }
+
+            @Override
+            public ProcessRunner.Result tail(Duration timeout, TailLines tail, String... args) {
+                return ghTail(dir, timeout, cancel == null ? new ProcessRunner.Cancellation() : cancel, tail, args);
+            }
+
+            @Override
+            public ProcessRunner.Result invoke(Duration timeout, GhInvocation invocation) {
+                String[] args = invocation.args().toArray(new String[0]);
+                if (cancel != null && cancel.cancelled()) {
+                    return new ProcessRunner.Result(-1, "", ProcessRunner.CANCELLED);
+                }
+                long startNanos = System.nanoTime();
+                ProcessRunner.Result r = invocation.stdin() == null
+                        ? ghSilent(dir, timeout, cancel, args)
+                        : ProcessRunner.run(dir, timeout, argv(commandFor(dir), args), forge.env(), invocation.stdin());
+                record(r, r.out(), startNanos, dir, args);
+                return r;
+            }
+
+            @Override
+            public boolean cancelled() {
+                return cancel != null && cancel.cancelled();
+            }
+        };
+    }
+
+    /** {@link #calls} that write nothing to the transcript (the activity probe). */
+    private ForgeCli.Calls silentCalls(Path dir) {
+        ForgeCli.Calls inner = calls(dir, null);
+        return new ForgeCli.Calls() {
+            @Override
+            public @Nullable Path dir() {
+                return dir;
+            }
+
+            @Override
+            public ProcessRunner.Result logged(Duration timeout, String... args) {
+                return inner.silent(timeout, args);
+            }
+
+            @Override
+            public ProcessRunner.Result silent(Duration timeout, String... args) {
+                return inner.silent(timeout, args);
+            }
+
+            @Override
+            public ProcessRunner.Result tail(Duration timeout, TailLines tail, String... args) {
+                return inner.silent(timeout, args);
+            }
+
+            @Override
+            public ProcessRunner.Result invoke(Duration timeout, GhInvocation invocation) {
+                return inner.invoke(timeout, invocation);
+            }
+
+            @Override
+            public boolean cancelled() {
+                return false;
+            }
+        };
     }
 
     /**
@@ -1305,7 +1279,7 @@ public final class GitHubService {
      * leaves the locale alone — this output is shown, not parsed.)
      */
     private ProcessRunner.Result ghTail(
-            Path dir, Duration timeout, ProcessRunner.Cancellation cancel, TailLines tail, String... args) {
+            @Nullable Path dir, Duration timeout, ProcessRunner.Cancellation cancel, TailLines tail, String... args) {
         long startNanos = System.nanoTime();
         ProcessRunner.Result r;
         if (cancel.cancelled()) {
@@ -1315,7 +1289,7 @@ public final class GitHubService {
                     dir,
                     timeout,
                     argv(commandFor(dir), args),
-                    GH_ENV,
+                    forge.env(),
                     (line, transientLine) -> {
                         if (!transientLine) {
                             tail.add(line);
@@ -1365,16 +1339,17 @@ public final class GitHubService {
         if (cancel != null && cancel.cancelled()) {
             return new ProcessRunner.Result(-1, "", ProcessRunner.CANCELLED);
         }
-        return run(commandFor(dir), dir, timeout, cancel, args);
+        return run(forge, commandFor(dir), dir, timeout, cancel, args);
     }
 
     private static ProcessRunner.Result run(
+            Forge forge,
             List<String> command,
             @Nullable Path dir,
             Duration timeout,
             ProcessRunner.@Nullable Cancellation cancel,
             String... args) {
-        return ProcessRunner.run(dir, timeout, argv(command, args), GH_ENV, cancel);
+        return ProcessRunner.run(dir, timeout, argv(command, args), forge.env(), cancel);
     }
 
     private static List<String> argv(List<String> command, String... args) {
@@ -1383,7 +1358,7 @@ public final class GitHubService {
         return cmd;
     }
 
-    private static String firstLine(String s) {
+    static String firstLine(String s) {
         if (s == null) {
             return "";
         }

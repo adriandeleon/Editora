@@ -1,0 +1,127 @@
+package com.editora.github;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+
+import com.editora.process.ProcessRunner;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * What one forge's command-line client is asked, and how its answers are read: the strategy {@link GitHubService}
+ * runs on its lanes. {@link GhCli} speaks {@code gh}, {@link GlabCli} speaks {@code glab}; both answer in the same
+ * records ({@link PrListParser.PullRequest}, {@link PrViewParser.PrDetail}, {@link RunListParser.WorkflowRun}, …),
+ * so the tool window, the review tab and the status bar's checks do not know which forge they show.
+ *
+ * <p>Every method runs on a service lane, never the FX thread, through the {@link Calls} it is handed: those run
+ * the client in the call's directory, on the right machine, with the forge's environment, killed when the call is
+ * cancelled. Nothing here keeps state.
+ */
+public interface ForgeCli {
+
+    /** One call's way of running the client — in its directory, logged or not, cancelled with it. */
+    interface Calls {
+        /** The working directory (the repository); {@code null} for a call that has none (creating a repository). */
+        @Nullable
+        Path dir();
+
+        /** Runs the client and writes the command to the Output console's transcript. */
+        ProcessRunner.Result logged(Duration timeout, String... args);
+
+        /** Runs the client without writing to the transcript (polls, probes). */
+        ProcessRunner.Result silent(Duration timeout, String... args);
+
+        /** Runs the client with each output line handed to {@code tail} as it is written (a CI log of any size). */
+        ProcessRunner.Result tail(Duration timeout, TailLines tail, String... args);
+
+        /** Runs {@code invocation}, its standard input fed from {@link GhInvocation#stdin()}; logged. */
+        ProcessRunner.Result invoke(Duration timeout, GhInvocation invocation);
+
+        /** Whether the call was cancelled (a step of a sequence stops there). */
+        boolean cancelled();
+    }
+
+    /** Which forge this client serves. */
+    Forge forge();
+
+    /**
+     * Whether the client is installed and signed in: its version, then its sign-in state. {@code null} when it did
+     * not answer in time — inconclusive, not evidence that it is missing.
+     */
+    GitHubService.@Nullable Availability probe(Calls c, Duration timeout);
+
+    GitHubService.PrListResult listPrs(Calls c, GitHubListQuery query);
+
+    GitHubService.PrViewResult prView(Calls c, int number);
+
+    /** The pull request's head commit as it is now, or {@code null} when it could not be read. */
+    @Nullable
+    String prHead(Calls c, int number);
+
+    GitHubService.DiffResult prDiff(Calls c, int number);
+
+    /** The files of a pull request whose whole diff the forge refused for its size. */
+    GitHubService.PrFilesResult prFiles(Calls c, int number);
+
+    ProcessRunner.Result prCheckout(Calls c, int number);
+
+    ProcessRunner.Result prCreate(Calls c, PrCreateArgs.Request request);
+
+    /**
+     * Submits a review: the action, its body, and the line comments drafted in the review tab. Pinned to
+     * {@code commitId} when it is known. May be several calls (GitLab); stops at the first that fails.
+     */
+    ProcessRunner.Result prReview(Calls c, PrReviewArgs.Request request);
+
+    /** Runs a review-thread call that {@link ForgeReview} built (read, reply, resolve, the viewed marks). */
+    default ProcessRunner.Result threads(Calls c, GhInvocation invocation) {
+        return c.invoke(GitHubService.NETWORK, invocation);
+    }
+
+    /** The checked-out branch's pull request and its checks (the status bar's roll-up). */
+    GitHubService.BranchChecks branchChecks(Calls c);
+
+    /** The checked-out branch's pull request, or {@code null} when it has none. */
+    PrViewParser.@Nullable PrDetail currentBranchPr(Calls c, boolean logged);
+
+    GitHubService.IssueListResult listIssues(Calls c, GitHubListQuery query);
+
+    GitHubService.RunListResult listRuns(Calls c, GitHubListQuery query);
+
+    /** A failed run's log, its last lines kept by {@code tail}. */
+    GitHubService.RunLogResult runFailedLog(Calls c, long id, TailLines tail);
+
+    ProcessRunner.Result runRerun(Calls c, long id, boolean failedOnly);
+
+    ProcessRunner.Result runCancel(Calls c, long id);
+
+    /** Whether the repository has anything for the tool window to show. */
+    GitHubService.Activity activity(Calls c);
+
+    /** The repository the client resolves for the call's directory, or {@code null} when it cannot tell. */
+    RepoViewParser.@Nullable RepoInfo repoInfo(Calls c, boolean logged);
+
+    /** The web address of {@code repoRelWithLine} ({@code path:line}) on {@code branch}, on stdout. */
+    ProcessRunner.Result browse(Calls c, String repoRelWithLine, String branch);
+
+    /**
+     * The id {@link #runFailedLog} takes for the log behind a check's {@code link} (a failed check's "view log"), or
+     * a value {@code <= 0} when the link names none.
+     */
+    default long logIdOfCheck(@Nullable String link) {
+        return link == null ? -1 : ChecksPoll.runId(link);
+    }
+
+    /** The id a log header shows for log id {@code id} ({@link #runFailedLog}'s; a run's id as it is). */
+    default long displayId(long id) {
+        return id;
+    }
+
+    /** Whether the version line is a client recent enough for the checks roll-up. */
+    boolean supportsChecks(String versionLine);
+
+    /** The arguments of the client's sign-in command, for the messages that name it ({@code gh auth login}). */
+    default List<String> loginCommand() {
+        return List.of(forge().command(), "auth", "login");
+    }
+}
