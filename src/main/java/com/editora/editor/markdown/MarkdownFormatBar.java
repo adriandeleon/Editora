@@ -6,6 +6,7 @@ import java.util.Map;
 import javafx.collections.FXCollections;
 import javafx.css.PseudoClass;
 import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
@@ -195,9 +196,11 @@ public final class MarkdownFormatBar {
             node.applyCss();
         }
         // In a pane narrower than the bar the controls wrap onto a second row instead of being cut off.
+        // A FlowPane's pref width is never less than its wrap length, so the wrap length is the controls' own
+        // single-row width, capped at the pane: set to the pane's width, the bar spanned the whole editor.
         double room = Math.max(UiZoom.px(60), pane.getWidth());
-        node.setPrefWrapLength(
-                room - node.getInsets().getLeft() - node.getInsets().getRight());
+        Insets in = node.getInsets();
+        node.setPrefWrapLength(Math.min(rowWidth(), room - in.getLeft() - in.getRight()));
         double w = Math.min(node.prefWidth(-1), room);
         double h = node.prefHeight(w);
         var sel = view.getSelection();
@@ -210,6 +213,19 @@ public final class MarkdownFormatBar {
         node.resizeRelocate(x, placeY(local.getMinY(), local.getMaxY(), h, pane.getHeight(), below), w, h);
         node.toFront();
         return true;
+    }
+
+    /** The width of the controls laid out in one row, gaps included and the bar's insets not. */
+    private double rowWidth() {
+        double sum = 0;
+        int shown = 0;
+        for (Node n : node.getChildren()) {
+            if (n.isManaged()) {
+                sum += Math.ceil(n.prefWidth(-1)); // whole pixels, as the pane snaps them: no wrap by a hair
+                shown++;
+            }
+        }
+        return sum + Math.max(0, shown - 1) * Math.ceil(node.getHgap()) + 1;
     }
 
     /** Makes the controls say what the selection already is: lit marker buttons, the line's heading level. */
