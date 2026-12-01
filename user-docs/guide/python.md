@@ -2,7 +2,7 @@
 title: "Python"
 description: "Pyright and the Python interpreter, sub-projects and formatting, running scripts, and debugging Python with debugpy."
 category: Languages
-order: 16
+order: 18
 ---
 
 Python gets code intelligence from Pyright, runs a script from its `__main__` guard, and debugs with debugpy. What every language shares is on the [language servers](/docs/lsp), [running](/docs/run-debug) and [debugging](/docs/debugging) pages; this page is what is particular to Python.
@@ -33,7 +33,7 @@ The first match wins:
    folder with a `pyvenv.cfg`, looked for from the file's folder up to the
    project root. Pyright and the status-bar item look from the folder Pyright
    is rooted at, so a [Python sub-project](#python-sub-projects) finds its own.
-   Only in a [trusted folder](/docs/workspace#trusted-folders): the environment's
+   Only in a [trusted folder](/docs/trusted-folders): the environment's
    `python` is whatever the folder ships, and Pyright runs the interpreter it is
    told. Until then the next steps answer, and the status item's tooltip says
    the folder's environment waits for trust;

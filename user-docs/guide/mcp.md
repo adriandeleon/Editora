@@ -140,7 +140,7 @@ already applied. So an agent can save any open buffer that has a file,
 including text you have typed and not saved yet. It cannot save an untitled
 buffer (that takes Save As in the editor) or a file it may not write (see
 [Which files an agent can reach](#which-files-an-agent-can-reach)). It is the
-editor's usual save, and [Local History](/docs/workspace#local-file-history),
+editor's usual save, and [Local History](/docs/local-history),
 when on, records it as it records yours.
 
 ### Code intelligence and Local History

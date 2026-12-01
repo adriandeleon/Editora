@@ -2,7 +2,7 @@
 title: "Ruby"
 description: "Running Ruby files, RSpec, Minitest and Rails, and debugging Ruby."
 category: Languages
-order: 17
+order: 19
 ---
 
 Ruby gets code intelligence from `ruby-lsp`, runs scripts, tests and web apps
@@ -13,7 +13,7 @@ from the gutter, and debugs with rdbg.
 Ruby's language server is `ruby-lsp`. Editora finds it on the PATH or installs
 it for you; see [language servers](/docs/lsp#servers-are-auto-detected-never-bundled).
 
-It starts only in a [trusted folder](/docs/workspace#trusted-folders): it loads
+It starts only in a [trusted folder](/docs/trusted-folders): it loads
 every Ruby LSP add-on (`ruby_lsp/**/addon.rb`) in the folder and runs Bundler on
 the project's `Gemfile`, both code from the folder. A Ruby file in a folder you
 have not trusted says so, with **Trust Folder**.

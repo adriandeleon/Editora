@@ -76,7 +76,7 @@ files:
   open its source file instead.
 
 CMake and Make run the project's own code, so the first build asks you to
-[trust the folder](/docs/workspace#trusted-folders), as Maven and Cargo do. A
+[trust the folder](/docs/trusted-folders), as Maven and Cargo do. A
 lone file compiled with `cc` asks nothing. A build that fails launches nothing.
 **Restart** builds again, and the arguments set by **File: Run with
 Arguments…** are passed to the program.

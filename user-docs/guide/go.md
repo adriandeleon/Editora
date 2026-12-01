@@ -28,7 +28,7 @@ The build command and the program's output stream into the **Run** window.
 **File: Run with Arguments…** (`file.runWithArgs`) asks for the program's
 arguments; they are kept for that file and used by every later Run File.
 **Rerun Last** builds and runs it again. Go builds don't ask you to
-[trust the folder](/docs/workspace#trusted-folders). A file on a
+[trust the folder](/docs/trusted-folders). A file on a
 [remote host](/docs/remote) doesn't run.
 
 ## Tests

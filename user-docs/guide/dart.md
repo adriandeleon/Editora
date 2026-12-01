@@ -23,7 +23,7 @@ rename and formatting. Its card is **Dart** on **Settings → LSP**;
 a blank command runs the `dart` on your `PATH`.
 
 An `analysis_options.yaml` can name analyzer plugins, which the server runs, so
-in a folder you have not [trusted](/docs/workspace#trusted-folders) the server
+in a folder you have not [trusted](/docs/trusted-folders) the server
 waits while the folder has one
 (see [Servers that load a project's build](/docs/lsp#servers-that-load-a-projects-build)).
 

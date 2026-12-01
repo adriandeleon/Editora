@@ -85,7 +85,7 @@ before it answered*, or *Format failed:* with the server's own error.
 
 ## Java shows errors on every import, or a server never starts
 
-In a folder you have not [trusted](/docs/workspace#trusted-folders), language
+In a folder you have not [trusted](/docs/trusted-folders), language
 servers that would run the project's build to load it are held back. Java's
 jdtls starts without the Maven or Gradle build, so the project's dependencies
 and other modules don't resolve; the Kotlin, Scala, Rust, Ruby, C# and Clojure
@@ -103,7 +103,7 @@ vscode-langservers-extracted installed with npm on its own, such as
 so does Doctor's HTML row: click **Update** on either, or **Install…** on the
 HTML card in Settings → LSP, to install Editora's own copy, and leave the HTML
 command blank so it is used. See
-[Installing it](/docs/html#installing-it).
+[Installing it](/docs/html-language-server#installing-it).
 
 ## Language servers run the wrong Node.js
 

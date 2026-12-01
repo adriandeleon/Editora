@@ -43,7 +43,7 @@ opens the editable comparison instead: the full diff viewer, including line,
 hunk, whole-file, Result, Undo, and Save controls. See
 [Git history of one file](#git-history-of-one-file). Revisions Editora records
 itself on every save are a separate feature,
-[Local History](/docs/workspace#local-file-history).
+[Local History](/docs/local-history).
 
 | Action | Command | Emacs key | Other keymaps |
 | --- | --- | --- | --- |
@@ -87,7 +87,7 @@ Branch switch, pull, and push reload unmodified open buffers whose files changed
 on disk. Branch switches, discard, and stash never silently replace a dirty open
 copy; deleted and edited buffers remain available for recovery. Rolling back or
 discarding a file's changes keeps its current text in
-[Local History](/docs/workspace#local-file-history) first, and is refused if that
+[Local History](/docs/local-history) first, and is refused if that
 copy cannot be made. Git paths are
 passed literally, including names that look like options or contain unusual
 characters, and conflicted entries remain visible while a merge is unresolved.
@@ -136,7 +136,7 @@ branch with no upstream keeps the header's `↑ publish` alone.
   the whole group. Group menus offer **Stage All in Group**, **Unstage All**
   (`git.unstageAll`), and **Discard All Changes…** (`git.discardAll`), which
   returns tracked files to the last commit and deletes untracked files after a
-  confirmation. Both keep a [Local History](/docs/workspace#local-file-history)
+  confirmation. Both keep a [Local History](/docs/local-history)
   copy of each file first, and nothing is discarded if a copy cannot be made.
 - **Amend** (`git.commitAmend`) makes the next commit replace the last one.
   Nothing needs to be staged to change only its message. If the commit is
@@ -576,7 +576,7 @@ Git 2.45 or newer (or a 2.39.4–2.44.1 maintenance release), and older versions
 ignore it.
 
 Filter drivers, selected through `.gitattributes`, run when Git has to re-hash
-a modified file. In a folder you have not [trusted](/docs/workspace#trusted-folders),
+a modified file. In a folder you have not [trusted](/docs/trusted-folders),
 the background reads empty the ones the repository's own `.git/config` defines,
 so a repository unpacked from an archive can't name a program to run that way;
 the ones in your own Git configuration (Git LFS, for example) run as usual. A

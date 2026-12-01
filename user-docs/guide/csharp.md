@@ -43,7 +43,7 @@ C# files, then debugs it:
 - **In a project**, the nearest `.csproj` in the file's folder or above it (of
   several, the one named after the folder) is built. MSBuild runs the
   project's own build steps, so the first build asks you to
-  [trust the folder](/docs/workspace#trusted-folders).
+  [trust the folder](/docs/trusted-folders).
 - **A lone `.cs` file** is built and debugged as a .NET 10 file-based app.
   The SDK's build of it reads the `Directory.Build.props` and
   `Directory.Build.targets` of the folders above it, which are code too, so it

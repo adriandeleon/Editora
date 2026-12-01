@@ -29,10 +29,10 @@ final class SettingsFrameBits {
      */
     private static final Map<String, String> DOCS = Map.ofEntries(
             Map.entry("APPEARANCE", "themes-fonts"),
-            Map.entry("INTERFACE", "workspace"),
-            Map.entry("TOOLBAR", "workspace"),
+            Map.entry("INTERFACE", "workspace-layout#window-chrome"),
+            Map.entry("TOOLBAR", "workspace-layout#the-toolbar"),
             Map.entry("WORKSPACE", "workspace"),
-            Map.entry("TOOL_WINDOWS", "workspace"),
+            Map.entry("TOOL_WINDOWS", "workspace-layout#tool-window-layout"),
             Map.entry("EDITOR", "editing"),
             Map.entry("COMPLETION", "languages#autocomplete"),
             Map.entry("SNIPPETS", "snippets-templates"),

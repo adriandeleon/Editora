@@ -2,7 +2,7 @@
 title: "JavaScript & TypeScript"
 description: "The TypeScript server, ESLint and formatting, running Node.js and Deno scripts, Jest, Vitest, Deno and node:test tests, and debugging Node.js, Deno and browser code."
 category: Languages
-order: 11
+order: 13
 ---
 
 JavaScript and TypeScript get code intelligence from `typescript-language-server`, run under Node.js (or Deno) from the gutter, run tests with Jest, Vitest, Deno or `node --test`, and debug with VS Code's js-debug, in Node.js or in a browser. What every language shares is on the [language servers](/docs/lsp), [running](/docs/run-debug) and [debugging](/docs/debugging) pages; this page is what is particular to JavaScript and TypeScript.
@@ -28,7 +28,7 @@ on it. TypeScript 5.9 has neither problem.
 **Which TypeScript runs**, in this order:
 
 1. The folder's own `node_modules/typescript`, in a
-   [trusted folder](/docs/workspace#trusted-folders).
+   [trusted folder](/docs/trusted-folders).
 2. Editora's own TypeScript 5.9.3, when it is installed, even for a server
    you installed yourself or a command you set.
 3. The TypeScript installed beside the server.
@@ -85,7 +85,7 @@ The hint replaces the server's ready line and stays in the status bar.
   the signature, such as the method's parameters or where an auto-import
   comes from.
 - **Inlay hints** for parameter names, return types and enum values, when
-  [inlay hints](/docs/lsp#reading-the-code) are on.
+  [inlay hints](/docs/lsp-navigation#reading-the-code) are on.
 - **Code lenses**: a references count on each function, when code lenses are
   on.
 - **Paired JSX tags**: in JSX and TSX files, renaming `<div>` renames its
@@ -150,7 +150,7 @@ configuration's folder, on the project's Node.js, and only from the project's
   since ESLint checked it*; try again a moment later.
 
 ESLint loads the project's configuration and plugins, which are code, so it
-runs only in a [trusted folder](/docs/workspace#trusted-folders). In an
+runs only in a [trusted folder](/docs/trusted-folders). In an
 untrusted one, the first JavaScript or TypeScript file of the project says so
 once per window, with **Trust Folder** and **Not now**. A project with a
 configuration but no ESLint installed stays quiet; Doctor's **ESLint** row
@@ -441,7 +441,7 @@ the editor (*This page: …*), the pages you debugged before, and **Another
 page…**, which asks for a URL, such as your dev server's `localhost:5173`.
 
 **Debug: Start / Continue** (`debug.start`) on an HTML file serves its folder the way the
-[live preview](/docs/html#live-preview) does and opens the page in the
+[live preview](/docs/html-live-preview) does and opens the page in the
 browser. An HTML file takes breakpoints in its inline scripts.
 
 **Debug: Attach to Browser…** (`debug.attachBrowser`, also in **Run ▸ Launch

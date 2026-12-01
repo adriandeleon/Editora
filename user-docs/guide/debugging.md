@@ -352,6 +352,6 @@ For sending HTTP requests from `.http` files, see the
 [HTTP client](/docs/http-client). For Maven, Gradle, npm, Cargo, Go, sbt,
 Mill, Scala CLI, Clojure CLI, Leiningen and Babashka tasks, see
 [Build tools](/docs/build-tools). The first build in a folder, wrapper or
-not, asks you to [trust the folder](/docs/workspace#trusted-folders) first,
+not, asks you to [trust the folder](/docs/trusted-folders) first,
 because the build runs code the repository supplies; only Go builds are not
 asked about, since `go build` never runs a module's code.

@@ -3,7 +3,10 @@ package com.editora.ui;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 import com.editora.AppInfo;
 import com.editora.i18n.Messages;
@@ -41,7 +44,33 @@ class SettingsFrameBitsTest {
             String page = link.contains("#") ? link.substring(0, link.indexOf('#')) : link;
             Path file = guide.resolve(page + ".md");
             assertTrue(Files.isRegularFile(file), "Settings links docs page " + page + ", which user-docs/guide lacks");
+            if (link.contains("#")) {
+                String anchor = link.substring(link.indexOf('#') + 1);
+                assertTrue(
+                        headingAnchors(Files.readString(file)).contains(anchor),
+                        "Settings links " + link + ", but " + page + ".md has no heading with that anchor");
+            }
         }
+    }
+
+    @Test
+    void layoutSettingsLinkTheirSectionsOfTheLayoutPage() {
+        String docs = AppInfo.docsUrl();
+        assertEquals(docs + "/workspace-layout#window-chrome", SettingsFrameBits.helpUrl("INTERFACE"));
+        assertEquals(docs + "/workspace-layout#the-toolbar", SettingsFrameBits.helpUrl("TOOLBAR"));
+        assertEquals(docs + "/workspace-layout#tool-window-layout", SettingsFrameBits.helpUrl("TOOL_WINDOWS"));
+    }
+
+    /** The anchors the website gives a page's headings: lower case, punctuation dropped, spaces to hyphens. */
+    private static Set<String> headingAnchors(String markdown) {
+        Set<String> anchors = new HashSet<>();
+        for (String line : markdown.split("\n")) {
+            if (line.startsWith("#")) {
+                String text = line.replaceFirst("^#+\\s+", "").strip().toLowerCase(Locale.ROOT);
+                anchors.add(text.replaceAll("[^\\p{L}\\p{N}\\s_-]", "").replaceAll("\\s", "-"));
+            }
+        }
+        return anchors;
     }
 
     @Test

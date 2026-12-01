@@ -7,7 +7,7 @@ order: 6
 
 Editora keeps an in-session **timeline of checkpoints** as you edit, one per
 typing burst. It's finer-grained than save-based
-[Local History](/docs/workspace#local-file-history), and session-only
+[Local History](/docs/local-history), and session-only
 (it's not persisted, and it's off in large-file mode and for documents over a
 million characters).
 
@@ -60,7 +60,7 @@ the MCP server or a plugin, a language-server edit, and applying a change from
 a diff.
 
 Before such an edit Editora saves the file's current text, unsaved changes
-included, to [Local History](/docs/workspace#local-file-history) as a
+included, to [Local History](/docs/local-history) as a
 revision labelled "Before ‹operation› (no undo)", and the status bar says where
 the copy is. The edit waits a moment for the copy to reach the disk. If the
 copy cannot be taken (Local History is off, the file is untitled, remote or
@@ -161,6 +161,6 @@ paused state or its mnemonic. It has no key until you give it one.
 
 This complements **word/line-level undo**, where one undo removes a word or line
 rather than a whole contiguous burst. For longer-term recovery across sessions,
-see [Local History](/docs/workspace#local-file-history), which records
+see [Local History](/docs/local-history), which records
 saves; [crash recovery](#crash-recovery) is the only one of the three that
 covers text you have not saved.

@@ -98,7 +98,7 @@ command field replaces its default command.
 - Its edits to open files apply as **undoable buffer edits** that you review and
   save.
 - A write to a file that is **not open** goes to disk. The file's previous text
-  is saved to [local file history](/docs/workspace#local-file-history) first
+  is saved to [local file history](/docs/local-history) first
   (a row named *Before agent write*), and the write is refused if that copy
   cannot be made. With Local History off, the write goes ahead without a copy.
   The file keeps its encoding, byte-order mark and line endings.
@@ -183,7 +183,7 @@ is gone can no longer be reviewed or reverted. A write the agent was refused,
 or that failed, is not part of its turn. With more than one turn kept, both
 commands first ask which turn, the newest at the top.
 
-Before a turn first changes a file that is open, [File History](/docs/workspace#local-file-history)
+Before a turn first changes a file that is open, [File History](/docs/local-history)
 keeps the file as it was, labelled with the turn (for example *Before Turn 3 ·
 Claude Code*), so the turn has a restore point after the window closes too. A
 file written while it was not open already gets a *Before agent write* row.

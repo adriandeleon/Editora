@@ -2,7 +2,7 @@
 title: "PHP"
 description: "Running PHP scripts, web apps and PHPUnit tests, and debugging PHP with Xdebug."
 category: Languages
-order: 14
+order: 16
 ---
 
 PHP gets code intelligence from `phpactor`, runs scripts, web apps and PHPUnit

@@ -2,7 +2,7 @@
 title: "PowerShell"
 description: "PowerShell code intelligence and debugging with PowerShell Editor Services."
 category: Languages
-order: 15
+order: 17
 ---
 
 PowerShell gets code intelligence and debugging from PowerShell Editor Services

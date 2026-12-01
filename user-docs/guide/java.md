@@ -2,7 +2,7 @@
 title: "Java"
 description: "The Java language server and its refactorings, Java projects, and debugging Java: hot code replace, threads, and debugging through Maven or Gradle."
 category: Languages
-order: 10
+order: 12
 ---
 
 Java gets code intelligence from Eclipse JDT LS (`jdtls`), runs a compact source file, a single-file program or any main class from the gutter, and debugs with the Java debug adapter. What every language shares is on the [language servers](/docs/lsp), [running](/docs/run-debug) and [debugging](/docs/debugging) pages; this page is what is particular to Java.
@@ -151,7 +151,7 @@ public String greet(Helper helper, int n, boolean loud = false)
 
 A line that cannot be read as a method signature is rejected and nothing
 changes. When Change Signature or Move changes other files, they are listed
-first, ticked, the way a [rename](/docs/lsp#rename-preview) is, and a file you untick is
+first, ticked, the way a [rename](/docs/lsp-editing#rename-preview) is, and a file you untick is
 left alone.
 
 ### Java-only assists
@@ -244,7 +244,7 @@ be debugged with breakpoints, stepping, and local variables. Editora maps
 breakpoints and stack frames to the original file and removes its temporary
 compiled files after the session. Java debugging needs the Java language server
 and debug adapter described below. In a folder you have not
-[trusted](/docs/workspace#trusted-folders), the Java language server runs
+[trusted](/docs/trusted-folders), the Java language server runs
 without the project's Maven or Gradle build, so trust the folder before
 debugging a project's code.
 

@@ -111,7 +111,7 @@ configuration for Python or Node.js is sent as written, so its
   `process` command runs first, in the Debug console, after Editora saves the
   folder's edited files. The command is the folder's own code, so in a folder
   you have not trusted it first asks you to
-  [trust the folder](/docs/workspace#trusted-folders), naming the command;
+  [trust the folder](/docs/trusted-folders), naming the command;
   declining runs nothing. **Restart** runs the task again. It runs in the
   folder its `options.cwd` names, with its `options.env`, and an `${input:…}`
   it uses is asked for too. Any other kind of task, or one with `dependsOn`,

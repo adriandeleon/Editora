@@ -164,7 +164,7 @@ Needs a [language server](/docs/lsp) for the file.
 ## Go to Definition in a Split
 
 **LSP: Go to Definition in Split** (`lsp.gotoDefinitionInSplit`) puts the
-definition in a new [editor group](/docs/workspace#editor-groups-two-files-at-once) and leaves the
+definition in a new [editor group](/docs/workspace-layout#editor-groups-two-files-at-once) and leaves the
 origin where it was, so the call and the thing called are on screen together.
 
 A definition in the *same file* jumps without splitting: there's only one tab, so

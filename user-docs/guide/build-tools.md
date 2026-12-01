@@ -80,7 +80,7 @@ the build before Run and Debug, Run and Debug on a file of a Leiningen,
 [run configuration](/docs/run-debug#what-a-configuration-can-launch), and
 Maven's classpath fallback. Declining cancels the run; nothing quieter runs
 instead. Review or revoke trust under
-[Trusted folders](/docs/workspace#trusted-folders). Only Go builds are not
+[Trusted folders](/docs/trusted-folders). Only Go builds are not
 asked about: `go build` never runs a module's code, and `go run` and `go test`
 run it because that is the task you picked.
 
@@ -112,7 +112,7 @@ opens it builds with the same versions. Editora reads them, in this order for
 each tool:
 
 1. **Editora's project settings** (`toolchain` in `.editora/settings.json`),
-   applied only in a [trusted folder](/docs/workspace#trusted-folders).
+   applied only in a [trusted folder](/docs/trusted-folders).
 2. **The project's files**, the way [jkit](https://jkit-project.dev/) reads
    them: `jkit.toml` (or `.jkit.toml`), or else `.sdkmanrc`, `.tool-versions`
    (asdf, mise) and `.java-version` together. When jkit is installed, Editora
@@ -256,7 +256,7 @@ bound twice runs the execution you picked, not both. A pom that does not parse
 keeps the **Lifecycle** section, so `clean` or `compile` still run, and shows
 the parse error under the tree with an **Open pom.xml** link. **Run** in the
 mini toolbar is greyed until a task row is selected and while a build runs.
-In [Simple UI mode](/docs/workspace#focus-modes) the build tools are off, and
+In [Simple UI mode](/docs/workspace-layout#focus-modes) the build tools are off, and
 a build command says so.
 
 ### Profiles

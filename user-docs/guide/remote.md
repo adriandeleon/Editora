@@ -2,7 +2,7 @@
 title: Remote files (SFTP)
 description: Edit files on an SSH host, and run Git, builds, language servers and debuggers there, in a container or in WSL.
 category: Workspace
-order: 4
+order: 9
 beta: true
 ---
 
@@ -103,7 +103,7 @@ open but cannot be saved until you reconnect.
 
 A remote folder is a project like a local one: it is listed with your other
 projects in the project switcher (`project.switch`), and it has its own window,
-its own saved tabs and layout, and its own [trust](/docs/workspace#trusted-folders).
+its own saved tabs and layout, and its own [trust](/docs/trusted-folders).
 A folder on a server and a local folder with the same path are trusted
 separately.
 
@@ -339,9 +339,9 @@ itself (the prompt, history, `SSH_*`, the display) are left out.
 
 These work only on files on this machine, whatever a host allows:
 
-- [Local History](/docs/workspace#local-file-history)
+- [Local History](/docs/local-history)
 - the [HTTP client](/docs/http-client) and the
-  [HTML live preview](/docs/html#live-preview): a remote HTML file has no globe,
+  [HTML live preview](/docs/html-live-preview): a remote HTML file has no globe,
   and the HTML Preview commands say it is on a remote host
 - [external tools](/docs/external-tools)
 - *Reveal in File Manager* and *Save as Administrator*

@@ -2,7 +2,7 @@
 title: "Shell & Bash"
 description: "The Bash language server, ShellCheck and shfmt, running shell scripts, and debugging Bash."
 category: Languages
-order: 20
+order: 22
 ---
 
 Shell scripts get code intelligence from `bash-language-server` with ShellCheck and shfmt, run from the gutter, and Bash scripts debug with bashdb. What every language shares is on the [language servers](/docs/lsp), [running](/docs/run-debug) and [debugging](/docs/debugging) pages.

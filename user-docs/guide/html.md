@@ -1,6 +1,6 @@
 ---
 title: HTML
-description: Tag auto-close and rename, comments and indentation inside style and script, links you can follow, markup checks, templates, the HTML language server, and a live preview in your browser.
+description: Tag auto-close and rename, comments and indentation inside style and script, links you can follow, markup checks, templates and formatting.
 category: Languages
 order: 8
 ---
@@ -9,9 +9,9 @@ Files ending in `.html`, `.htm` and `.xhtml` open as HTML. Most of what this
 page describes works out of the box: highlighting, tag editing, comments,
 folding, Structure, spell checking, snippets, following links, markup checks
 and Format Document need nothing installed. The
-[HTML language server](#the-html-language-server) adds completion, hover,
+[HTML language server](/docs/html-language-server) adds completion, hover,
 problems in embedded CSS and JavaScript, and its own formatter. The
-[live preview](#live-preview) opens the page in your browser and reloads it as
+[live preview](/docs/html-live-preview) opens the page in your browser and reloads it as
 you edit.
 
 ## Opening HTML files
@@ -177,7 +177,7 @@ folds them itself: tag names match in any case (`<DIV>`…`</div>`), void
 elements open nothing, and the content of `<script>` and `<style>` is skipped,
 so a script holding `a < b` does not break the folds below it. With the server
 running, its folding ranges are used (see
-[Folding and selection](/docs/lsp#folding-and-selection)).
+[Folding and selection](/docs/lsp-editing#folding-and-selection)).
 
 **Structure** outlines the page:
 
@@ -234,12 +234,12 @@ language server only when that names nothing on disk:
   uses `<base href>` and a file named `C#notes.html` (linked as
   `C%23notes.html`) open their file, with the HTML server running too.
 - A root-relative link (`/css/site.css`) starts from the root the
-  [HTML language server](#the-html-language-server) has for the page, whether
+  [HTML language server](/docs/html-language-server) has for the page, whether
   or not a server is running: the project for a page in it. For a page outside
   the project, it is the nearest folder, from the page's own up, with a
   `package.json` or `.git` (one in your home folder or above it does not
   count), else the page's own site, the folder holding its top `index.html`,
-  as the [live preview](#what-is-served) finds it. The
+  as the [live preview](/docs/html-live-preview#what-is-served) finds it. The
   [markup checks](#markup-checks) use the same root.
 - A link with a `#fragment` opens the file at the element whose `id` (or `<a
   name>`) matches. A link that is only `#top` moves within the page. A fragment
@@ -345,7 +345,7 @@ Shift+Alt+F in the VS Code, CUA and Sublime keymaps, Ctrl+Alt+L in IntelliJ's)
 formats an HTML file with or without the language server.
 
 **With the server**, its formatter is used, with the settings on the
-[HTML card](#settings--lsp--html):
+[HTML card](/docs/html-language-server#settings--lsp--html):
 
 - The content of `<pre>`, `<code>` and `<textarea>` is left exactly as written,
   so code samples and a textarea's default value keep their spaces. `<script>`
@@ -400,380 +400,7 @@ Template file (Jinja, Twig, ERB…), which no server reads, Format Document says
 *No formatter available for this file*, with LSP on or off. Handlebars files
 (`.hbs`) still format with the server.
 
-## The HTML language server
+## More on HTML
 
-The HTML server is **vscode-html-language-server**, from the
-**vscode-langservers-extracted** npm package: the HTML, CSS and JSON servers
-taken out of VS Code. One install gives all three
-(`vscode-css-language-server` and `vscode-json-language-server` too). It is a
-Node.js program, so it needs **Node.js**.
-
-If language servers are off, the first HTML (or CSS) file a window opens asks
-**Turn on HTML code intelligence?**, with **Turn on** and **Not now**. The
-switch is **Enable LSP (language servers)** in Settings → LSP. See
-[Language servers](/docs/lsp).
-
-The server reads `.html`, `.htm` and `.xhtml` files and Handlebars files, not
-HTML Templates. It runs once per workspace root: the project, else the nearest
-folder with a `package.json` or `.git` (one in your home folder or above it
-does not count). A loose page of a static site with neither is rooted at its
-[site root](#what-is-served), the same folder the live preview serves. Which
-cases share a root with the preview is under
-[What is served](#what-is-served). HTML files keep their server up to 50,000
-lines.
-
-### Installing it
-
-**Install** on the banner of an HTML file, **Install…** on the HTML card in
-Settings → LSP, Doctor's **Install…**, or **Install: Language Server…**
-(`install.languageServer`) runs npm to put **vscode-langservers-extracted
-4.10.0** into Editora's own folder, `plugins/lsp/web` under the
-[config folder](/docs/configuration), not `npm install -g`. 4.10.0 is the
-version Editora is tested with, not npm's latest. Only Node.js and npm are
-needed. The banner says what Install does before you click:
-
-> The HTML language server isn’t installed. Install adds
-> vscode-langservers-extracted 4.10.0 with npm (it needs Node.js) to Editora’s
-> own folder; the one package brings the HTML, CSS and JSON servers.
-
-When a Node.js is chosen in the **Node.js** card under **Settings → Build
-Tools** and has npm beside it, Install uses that npm, so it works with
-nothing on your `PATH`; otherwise it uses the npm on your `PATH`. When neither
-is found, the banner says so before you click: npm *was found neither on PATH
-nor beside the Node.js chosen in Settings*, with the advice to install Node.js
-or choose one in Settings.
-
-The install also links the TypeScript libraries the HTML server looks for, so
-JavaScript in a page gets the DOM and the standard library. A copy installed
-with npm on its own (`npm install -g vscode-langservers-extracted`) cannot load
-them: nothing completes after `document.` and there is no parameter help.
-When the HTML server in use is such a copy, the first HTML page a window opens
-says so on a banner, once:
-
-> This copy of the HTML language server (from an earlier npm install) cannot
-> load TypeScript’s libraries, so JavaScript in \<script\> gets no DOM or
-> standard library completion. Update installs Editora’s own copy, which has
-> them.
-
-Its **Update** installs Editora's copy and moves the running servers to it.
-The banner is not shown when the HTML command is your own.
-[Doctor](/docs/doctor)'s HTML row warns about such a copy too
-and offers **Update**.
-
-With the HTML, CSS and JSON commands left blank in Settings → LSP, Editora
-runs its own copy first, then one on your `PATH`. A command you set always
-wins; a command that is just the default text
-(`vscode-html-language-server --stdio`) counts as blank. The server runs on the
-Node.js chosen in the **Node.js** card under **Settings → Build Tools**, else
-`node` on your `PATH`. A project's `.nvmrc` or `.node-version` does not
-change it, so an old Node.js pinned for the project cannot break the server.
-
-### What the server adds
-
-- **Completion** of elements, attributes and their values, with each item's
-  MDN documentation beside the list as formatted text with a working **MDN
-  Reference** link. CSS in a `<style>` or `style=""` completes like a
-  stylesheet, and JavaScript in a `<script>` or `on…=""` attribute gets the DOM
-  and standard library: completion after `document.`, parameter help and
-  hovers. With auto-close on, the list does not offer the end tag Editora has
-  already inserted. **Enter** and **Tab** accept the selected item while the
-  documentation shows; links in it open with a click. The documentation panel
-  is as tall as its text, up to a limit, so a long description is not cut
-  short.
-- **Two-step completions.** Accepting a CSS property opens the list of its
-  values, and accepting a folder in an `href` or `src` opens the list of its
-  files. The second list stays open, as if you had asked for completion
-  there.
-- **Hover** documentation for elements, attributes and CSS properties, opening
-  at the start of its text.
-- **Problems** in embedded scripts and styles (each can be switched off, below),
-  with Editora's [markup checks](#markup-checks) added.
-- **Colour swatches.** A colour in a `<style>`, a `style=""` attribute or a CSS
-  file shows a small square in its colour before it. The squares move with the
-  text as you type before them; a square whose colour you replace disappears
-  until the server answers again. A square opens the
-  [colour picker](#colour-picker).
-- **Structure** of every element, as [above](#folding-and-structure).
-- **Format Document** and **Format Selection**, as [above](#formatting).
-
-### Colour picker
-
-Click a colour's swatch, or run **LSP: Pick Color…** (in the **Code** menu)
-with the caret on or just after the colour, to change it:
-
-- Pick the colour with the **Hue**, **Saturation**, **Brightness** and
-  **Opacity** sliders, or type it in the hex field (`#f00`, `#ff000080` …).
-- **Write as** lists the ways the language server writes that colour. The CSS
-  server offers `rgb()`, hex, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()` and
-  `oklch()`; the form the colour is written in now is selected.
-- **Enter** writes the selected form over the colour, as one undo step;
-  **Escape**, or a click outside, closes without writing. **Tab** moves
-  between the hex field, the sliders and the list, and **Up** and **Down** in
-  the hex field move through the list.
-
-Nothing is written if the file changed while the picker was open. A server
-that offers no form for a colour still lets you rewrite a hex colour in its
-own form (`#f00` stays three digits when the new colour fits).
-
-### Settings → LSP → HTML
-
-The HTML card in Settings → LSP has the server's switch, its command and
-**Detected** line, and two groups of the server's own settings:
-
-| Setting | Default | What it does |
-| --- | --- | --- |
-| **Formatting (HTML server)** | | |
-| Wrap lines at column | 120 | Format Document wraps lines longer than this; 0 never wraps. A file's EditorConfig `max_line_length` wins |
-| Attributes when formatting | Wrap only when the line is too long | How an element's attributes are laid out: also *One per line after the first*, *One per line, aligned with the first*, *One per line, each on a new line*, *Wrap when too long, aligned with the first*, *Keep as written* and *Keep as written, aligned with the first* |
-| Keep content as written in | `pre`, `code`, `textarea` | The elements whose content Format Document leaves exactly as written, separated by commas. `<script>` code is always formatted as JavaScript, never as HTML |
-| **Embedded code (HTML server)** | | |
-| Check embedded scripts | On | Report problems in the `<script>` elements of an HTML file |
-| Check embedded styles | On | Report problems in the `<style>` elements of an HTML file |
-
-The quotes an attribute gets after its `=`, typed or chosen from completion,
-are set in Settings → Editor → Editing, with **Quotes after a typed or completed
-=** beside **Auto-close HTML/XML tags** (see [Attribute quotes](#editing-tags)).
-Searching Settings for *attribute quotes* finds it.
-
-A project can set them for everyone who opens it, with an `html` object in its
-`.editora/settings.json` (see
-[Configuration](/docs/configuration#inside-a-project)). It uses the names of
-VS Code's `html.*` settings, without the `html.` prefix:
-
-```json
-{
-  "html": {
-    "format": { "wrapAttributes": "force-aligned", "wrapLineLength": 100 },
-    "validate": { "scripts": false }
-  }
-}
-```
-
-VS Code's dotted keys work too, inside the object (`"format.wrapAttributes"`)
-or at the top level of the file with the prefix, as in a VS Code
-`settings.json`:
-
-```json
-{
-  "html.format.wrapAttributes": "force-aligned",
-  "html.validate.scripts": false
-}
-```
-
-The keys are a `format` object (`wrapLineLength`, `wrapAttributes`,
-`contentUnformatted`, `unformatted`, `indentInnerHtml`, `preserveNewLines`,
-`maxPreserveNewLines`, `indentHandlebars`, `extraLiners`, `templating`,
-`unformattedContentDelimiter`, `endWithNewline`, `wrapAttributesIndentSize`,
-`indentScripts`), `validate` (`scripts`, `styles`), `suggest` (`html5`),
-`hover` (`documentation`, `references`) and `completion`
-(`attributeDefaultValue`). `format.endWithNewline` is not sent to the server:
-it is Editora's own final-newline choice when the file's EditorConfig says
-nothing (see [Formatting](#formatting)). A key the project leaves out keeps your
-own setting.
-
-The project's `html` settings apply as soon as its window opens a page, the
-first one included, so Format Document uses them from the start.
-
-A key Editora does not use, or a value of the wrong type, is ignored, and the
-status bar names it once, as soon as the window opens a page, here for a
-misspelt key: *Not used from
-.editora/settings.json (html): format.wrapAtributes*. That includes
-`customData` and `dataPaths`, which are not supported, and `autoClosingTags`,
-which always follows Editora's own **Auto-close HTML/XML tags** switch.
-
-Nothing in the object runs a program, so it applies in untrusted folders too.
-It applies
-only to the project's own files: a page from another folder opened in the same
-window keeps your settings. A file's EditorConfig `max_line_length` and
-`insert_final_newline` still win.
-
-### What it does not do
-
-- **No markup validation.** The server reports no unknown elements or
-  attributes, wrong nesting or broken anchors; its only problems come from
-  embedded `<style>` and `<script>`. Editora's own
-  [markup checks](#markup-checks) cover unclosed elements, stray end tags and
-  missing local files.
-- **No Emmet.** Abbreviations such as `ul>li*3` are not expanded. Use the
-  [snippets](#snippets-and-new-files) instead.
-- **No templates.** HTML Templates (Jinja, Twig, ERB…) are not sent to the
-  server.
-
-## Live preview
-
-On an HTML file, a floating **globe** button at the top right of the editor
-opens the page in a browser, served by a small web server inside Editora that
-only this machine can reach. The page reloads as you edit.
-
-- **HTML Preview: Open in Browser** (`htmlPreview.open`) opens the page in the
-  browser you used last, or the one chosen in Settings.
-- **HTML Preview: Open in Browser…** (`htmlPreview.openIn`) picks one of the
-  detected browsers.
-- The preview is **on by default**. Turn it off with **Enable HTML Live
-  Preview** on the **HTML Preview** card in Settings → Web, or with *View:
-  Toggle HTML Live Preview* (`view.toggleHtmlPreview`). **Open the preview in**
-  on the same card chooses the browser (the system default until you choose
-  one).
-
-The globe shows on `.html`, `.htm` and `.xhtml` files and on a file that opens
-as HTML from its first lines or its modeline, not on templates or
-[encrypted files](#encrypted-files). A new, untitled
-page must be saved once, so its stylesheets and images have a folder to load
-from: *Save the HTML file first so its assets can load.*
-
-The preview follows a file to its new name. After **Save As**, **Encrypt
-File…** or a rename (from the tab menu or the Project tree, a folder moved with
-the file in it included), the old address serves the file on disk, or nothing
-once it is gone, and the new name serves your edits; the site reloads. After
-Encrypt File… the new `.gpg` name is never served and your edits reach neither
-name (see [Encrypted files](#encrypted-files)).
-
-### What is served
-
-The preview serves the page's whole **site**, so `../css/site.css` and
-root-relative `/img/logo.png` links load. The site root is:
-
-- for a file in the project, the project folder;
-- otherwise, the folder found by climbing from the file's folder: the nearest
-  folder that holds an `index.html`, then on up while the folder above holds
-  one too. `site/blog/post.html` is served from `site/` when both `site/` and
-  `site/blog/` have an `index.html`, and a saved page higher up, in Downloads
-  or `~/src`, is not reached past a folder without one. The climb never goes
-  into your home folder or above, Downloads, Desktop, Documents or a temporary
-  folder;
-- otherwise, the file's own folder.
-
-[Go to Definition](#following-links) on a `/css/…` link, the
-[markup checks](#markup-checks) and the
-[HTML language server](#the-html-language-server) start from the same folder,
-and so open the file the browser loads, in these cases:
-
-- a page in the project, unless the project is your home folder, Downloads,
-  Desktop, Documents or a temporary folder: the preview then uses the rules
-  for a loose file, while Ctrl-click and the server start from the project;
-- a page outside the project with no `package.json` or `.git` in its folder or
-  any folder above it (one in your home folder or above it does not count):
-  both use the site root above.
-
-When such a page does have a `package.json` or `.git` above it, Ctrl-click and
-the server start from that folder, and the preview still serves the site root.
-The two agree only when that folder is the site root; for a page in a
-repository's `docs/` folder, for example, the preview serves `docs/`, while
-Ctrl-click looks for `/css/site.css` at the top of the repository.
-
-Folder addresses work as on a static host: `/` and a folder link such as
-`blog/` serve that folder's `index.html`, and `blog` without the slash
-redirects to `blog/`. There is no folder listing: a folder without an
-`index.html`, the site root included, is not found.
-
-Some files are never served, whatever the page asks for; they answer *not
-found*:
-
-- hidden files and folders (`.env`, `.git/`, `.ssh/`, `.npmrc`…), except
-  `.well-known`;
-- private keys: `*.pem`, `*.key`, and `id_rsa`-style files without an
-  extension or ending in `.pub`;
-- certificate and password stores (`*.p12`, `*.pfx`, `*.kdbx`), Terraform
-  state and variables (`*.tfstate`, `*.tfstate.backup`, `*.tfvars`),
-  databases (`*.sqlite`, `*.sqlite3`, `*.db`), `credentials*.json` and
-  `secrets.*`;
-- [encrypted files](#encrypted-files) (`*.gpg`, `*.asc`, `*.pgp`).
-
-A page you preview in a hidden folder, such as `.github/` or `.vitepress/`, is
-served with the files of its own folder, still without the dotfiles and
-secrets in it. Nothing in `.git`, `.ssh`, `.gnupg`, `.aws`, `.docker`, `.kube`
-or a `.env…` folder is ever served.
-
-A page sitting directly in your home folder, Downloads, Desktop or Documents
-(also their OneDrive forms, under `~/OneDrive` or the folders `%OneDrive%`
-names on Windows), in a temporary folder (`/tmp`, `/var/tmp`, `/dev/shm`,
-macOS's `/private/tmp` and the system's own), or at the top of a drive, is
-refused, because the whole folder would be served: *Not serving …: the preview
-server exposes the file's whole folder. Move the HTML file into its own folder
-first.* When the project is your home folder, the rules for a loose file apply
-instead.
-
-Video and audio play and seek (Safari included), because files are streamed
-with byte ranges. Only HTML pages up to 20 MB and the unsaved text of open
-files are put together in Editora's memory, a few at a time; everything else is
-streamed from disk, text files included. If something requests such pages and
-stops reading them, other pages wait at most 10 seconds for their turn and then
-answer *503 Service Unavailable* instead of hanging; they load again once those
-connections close. Streamed files and live reload are not held up. A file open
-in [large-file mode](/docs/troubleshooting#performance), or with more than
-about 4 million characters, is served from disk without its unsaved edits. Each
-page keeps its own character encoding.
-
-### Live reload
-
-The page reloads when you edit it, when you save it, and when you edit or save
-any other file of its site that is open in Editora: a stylesheet, a script,
-another page. Opening a file without editing it reloads nothing. Unsaved edits
-are served as you type. An edit to a stylesheet only swaps the page's own
-stylesheets without a reload, so the page keeps its scroll position and state;
-stylesheets from a CDN or another site are left alone. Closing a file serves
-it from disk again. Files changed outside Editora, such as a build tool writing
-`dist/`, are not watched.
-
-Each previewed site has its own address, with its own port on `127.0.0.1` and
-its own random path. The browser keeps sites at different addresses apart, so
-a page you preview later, such as a downloaded one, cannot read another site's
-files or unsaved edits. Previewing a page of a site already served reuses it.
-Up to 32 sites are served at once; past that, the one served least recently
-stops. Each **Open** opens a new browser tab. The tabs keep working until the
-server stops: when the preview is turned off or the window closes. The address
-changes every time the server starts. A tab whose server has stopped backs off
-and then says *Editora's preview server has stopped. Open the preview again
-from Editora.*
-
-### Browsers
-
-Editora detects Safari, Google Chrome, Chromium, Firefox, Firefox Developer
-Edition, Microsoft Edge, Brave, Vivaldi, Opera and Arc. On Linux it also finds
-Flatpak and Snap installs and other web browsers by their desktop launchers: a
-launcher in the `WebBrowser` category (or one that opens both web addresses and
-HTML files) that is not hidden and is meant for your desktop. A launcher whose
-`TryExec` program is gone is not listed, whether it names a program on your
-`PATH` or a path such as an AppImage or a browser in `/opt`, so a browser you
-removed drops out of the browser menu and Doctor. An app that only opens links,
-such as a chat app, is not listed. On Windows it finds per-user installs too. A
-browser installed later shows up without reopening the window. Doctor's **Web
-Browsers** row lists what was found.
-
-If the browser you chose is no longer installed, **Open** uses the system
-default browser and says *Brave wasn't found, so the default browser opened
-the preview at …*. Your choice is kept, so Settings → Web shows it as *Brave
-(not found)* until you choose another or reinstall it.
-
-### Status messages
-
-The status bar says what happened:
-
-- *Opening in Firefox…*, then *HTML preview at http://127.0.0.1:…*.
-- *Couldn't start the preview server: …* for a server problem.
-- *Couldn't open the browser: …* for a browser that could not be started.
-- *Brave wasn't found, so the default browser opened the preview at …* when the
-  chosen browser has gone.
-- *Firefox quit right away (exit code 1). The preview is at …*, with the
-  address to open by hand.
-
-### Encrypted files
-
-The preview never serves an [encrypted file](/docs/encrypted-files), because
-every script the page runs, a CDN or analytics script included, could read
-what it is given. An encrypted page has no globe, and the HTML Preview commands
-say *HTML Live Preview doesn't serve encrypted files: every script the page
-runs could read the decrypted text.* The decrypted text of an encrypted file
-you have open never reaches the preview, and the encrypted file itself is not
-found.
-
-That holds when a file becomes encrypted while the preview runs, too. After
-**Encrypt File…**, the old address no longer serves your edits: it serves the
-unencrypted file still on disk, if you kept it, and nothing once it is deleted.
-Text you typed before encrypting and never saved unencrypted is not served.
-
-### Remote files
-
-The preview serves local files only. A file on an [SFTP host](/docs/remote) has
-no globe, and the HTML Preview commands say *HTML Live Preview serves local
-files only; this file is on a remote host.*
+- [HTML language server](/docs/html-language-server): installing the HTML language server, the completion, hover and checks it adds, the colour picker, its settings, and what it does not do.
+- [HTML live preview](/docs/html-live-preview): open an HTML page in your browser from Editora's local server and have it reload as you type, for local, encrypted and remote files.

@@ -2,7 +2,7 @@
 title: "Rust"
 description: "rust-analyzer, running Rust programs and tests with Cargo, and debugging Rust with CodeLLDB: Rust values and panics."
 category: Languages
-order: 18
+order: 20
 ---
 
 Rust gets code intelligence from `rust-analyzer`, runs and tests with Cargo,
@@ -26,7 +26,7 @@ the **Run** window.
 
 A build runs the `build.rs` scripts and procedural macros of the package and
 its dependencies, so the first one in a folder asks you to
-[trust the folder](/docs/workspace#trusted-folders); declining builds nothing.
+[trust the folder](/docs/trusted-folders); declining builds nothing.
 **File: Run with Arguments…** (`file.runWithArgs`) asks for the program's
 arguments; they are kept for that file and used by every later Run File.
 
@@ -62,7 +62,7 @@ on where the caret is:
 Cargo builds first, in the Debug console, after Editora saves the package's
 edited Rust files. A build runs the `build.rs` scripts and procedural macros of
 the package and its dependencies, so the first one in a folder asks you to
-[trust the folder](/docs/workspace#trusted-folders), as a Cargo task does;
+[trust the folder](/docs/trusted-folders), as a Cargo task does;
 declining builds nothing. Stop ends the build, and a build that fails launches
 nothing. CodeLLDB then debugs the program or test binary Cargo built, with the
 arguments set by **File: Run with Arguments…**. **Restart** builds and runs

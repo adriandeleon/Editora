@@ -210,10 +210,10 @@ change the same setting or entry, the one saved last wins.
 | `dictionary.txt` | Your added spell-check words |
 | `macros.json` | Saved keyboard macros (format version 2; an older file is converted when it is read, and its key bindings are kept) |
 | `abbreviations.json` | Your abbreviations |
-| `trusted-folders.json` | Folders you have trusted: their builds, project settings, JavaScript tools and HTTP scripts may run, and language servers may load their builds ([what trust allows](/docs/workspace#trusted-folders)) |
+| `trusted-folders.json` | Folders you have trusted: their builds, project settings, JavaScript tools and HTTP scripts may run, and language servers may load their builds ([what trust allows](/docs/trusted-folders)) |
 | `snippets/<lang>.json`, `templates/*.json` | Your snippets and file templates |
 | `themes/*.css`, `editor-themes/*.css` | Your [own themes](/docs/themes-fonts) |
-| `history/` | [Local History](/docs/workspace#local-file-history) |
+| `history/` | [Local History](/docs/local-history) |
 | `http-history/` | The [HTTP client](/docs/http-client)'s last responses and chosen environment for each `.http` file |
 | `keys/secrets.enc` + `keys/secrets.key` | AI API keys, encrypted with AES-256-GCM, only where no system keychain answers (see [where API keys are kept](/docs/ai#where-api-keys-are-kept)). Settings export leaves the folder out |
 | `cache/` | Data Editora downloads or builds and can rebuild: XML schemas, the Maven archetype catalog, compiled Kotlin scripts, the HTTP client's script runner. Settings export leaves it out |
@@ -268,7 +268,7 @@ A project's `.editora/settings.json` can set only these:
 | The program of the Java, Python, JavaScript, Go, Rust, C#, Ruby and PHP debuggers, and GDB | `debugTools`, by debugger |
 | Which language server to run for a language, and whether to run it | `lspCommands`, `lspEnabled`, by server |
 | The [Bash server's options](/docs/shell#bash-server-options) | `bashIde` |
-| The [HTML server's options](/docs/html#settings--lsp--html) (VS Code's `html.*` names) | `html`, or VS Code's dotted `html.…` keys at the top level |
+| The [HTML server's options](/docs/html-language-server#settings--lsp--html) (VS Code's `html.*` names) | `html`, or VS Code's dotted `html.…` keys at the top level |
 
 ```json
 {

@@ -73,7 +73,7 @@ from the extracted folder. For arm64, use `linux-arm64` in the file name and
 
 The `.deb` also adds a second menu entry, *Editora Expert Mode*, which opens a
 file in one window with minimal chrome (see
-[focus modes](/docs/workspace#focus-modes)), and makes it the system-wide
+[focus modes](/docs/workspace-layout#focus-modes)), and makes it the system-wide
 default for text and source files. Your own per-user choice still wins, and the
 previous defaults are put back when you uninstall the package. See the
 [command-line reference](/docs/cli) for where the launcher lives in each
@@ -376,12 +376,12 @@ whose language server is missing shows a banner that offers to install it. Run
 *View: Doctor* to see what was found; see
 [Doctor](/docs/doctor).
 
-In a folder you have not [trusted](/docs/workspace#trusted-folders), a language
+In a folder you have not [trusted](/docs/trusted-folders), a language
 server that would have to run the project's build to load it waits: Java starts
 without its Maven or Gradle build, and the Kotlin, Scala, Rust, Ruby, C# and
 Clojure servers start once you click **Trust Folder**.
 
 Projects, the **[HTTP client](/docs/http-client)**,
-**[HTML preview](/docs/html#live-preview)**, and
+**[HTML preview](/docs/html-live-preview)**, and
 **[Personal notes](/docs/bookmarks-notes)** are on from the start and need
 nothing else.

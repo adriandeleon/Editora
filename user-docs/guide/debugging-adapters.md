@@ -123,7 +123,7 @@ written with a commented example the first time. Each adapter says:
 }
 ```
 
-A [trusted](/docs/workspace#trusted-folders) project can bring its own in
+A [trusted](/docs/trusted-folders) project can bring its own in
 `.editora/debug-adapters.json`; they replace yours of the same type. An entry
 that can't be read is named in the status bar, and the others still work.
 
