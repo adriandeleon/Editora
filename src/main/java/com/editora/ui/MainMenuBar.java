@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import javafx.beans.binding.Bindings;
+import javafx.event.EventHandler;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -23,6 +24,7 @@ import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -336,7 +338,42 @@ final class MainMenuBar {
         chord.getStyleClass().add("menu-item-chord");
         CustomMenuItem item = new CustomMenuItem(rowContent(iconColumn(commandId), title, chord));
         item.setHideOnClick(true);
+        closeSiblingSubmenusOnHover(item);
         return new Row(danger(item, commandId), title, chord);
+    }
+
+    /**
+     * Makes pointing at a command row close a sibling submenu that is open, as pointing at a plain row does.
+     *
+     * <p>JavaFX's popup closes the open submenu when the pointer enters a plain {@link MenuItem}, but for a
+     * {@link CustomMenuItem} it only moves the focus — so moving from "Open Recent" down onto "Save" left the
+     * recent list hanging beside it. Every in-window command row is a CustomMenuItem, so the bar does it here:
+     * the row's content sits directly in the popup's row container, and entering that container hides the
+     * sibling, the same {@link Menu#hide()} JavaFX calls for plain rows.
+     */
+    private static void closeSiblingSubmenusOnHover(CustomMenuItem item) {
+        EventHandler<MouseEvent> close = event -> hideOpenSiblingSubmenus(item);
+        item.getContent().parentProperty().addListener((observable, old, now) -> {
+            if (old != null) {
+                old.removeEventHandler(MouseEvent.MOUSE_ENTERED, close);
+            }
+            if (now != null) {
+                now.addEventHandler(MouseEvent.MOUSE_ENTERED, close);
+            }
+        });
+    }
+
+    /** Hides every submenu beside {@code item} in its parent menu that is showing. */
+    static void hideOpenSiblingSubmenus(MenuItem item) {
+        Menu parent = item.getParentMenu();
+        if (parent == null) {
+            return;
+        }
+        for (MenuItem sibling : parent.getItems()) {
+            if (sibling != item && sibling instanceof Menu submenu && submenu.isShowing()) {
+                submenu.hide();
+            }
+        }
     }
 
     /**

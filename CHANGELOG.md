@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Disassembly, Memory, Loaded Sources, Modules, logpoints) is grayed, with the reason on the row.
 - **Tools ▸ Java Toolchain is lit only in the No Project window and in Java projects** (a Maven, Gradle, sbt, Mill,
   Scala CLI or Clojure build), and grayed in other projects.
+- **Internal: JavaFX 27.0.1 → 27.0.1.1.** A hotfix release whose fixes are all in WebView and media (a WebSocket
+  `UnsatisfiedLinkError` on Linux, GStreamer 1.28.8, ICU4C 79.1), modules Editora does not ship; taken to stay on
+  the current 27 line. Nothing a user sees changes.
 
 ## [0.30.0] - 2026-12-01
 
