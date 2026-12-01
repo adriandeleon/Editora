@@ -16,10 +16,12 @@ import javafx.util.Duration;
 import com.editora.editops.HtmlLinks;
 import com.editora.editor.EditorBuffer;
 import com.editora.editor.http.HttpVariableMarks;
+import com.editora.editor.lsp.ColorPickerPopup;
 import com.editora.lsp.HtmlMarkupLint;
 import com.editora.lsp.HtmlServerSettings;
 import com.editora.lsp.LspManager;
 import com.editora.lsp.RootResolver;
+import com.editora.text.ColorChoice;
 import com.editora.text.ColorSwatch;
 import org.fxmisc.richtext.model.TwoDimensional;
 import org.jspecify.annotations.Nullable;
@@ -35,7 +37,9 @@ import static com.editora.i18n.Messages.tr;
  *   <li>the markup check (D5): joined to the HTML server's diagnostics by {@link LspManager}, and shown on the
  *       buffer's own squiggle overlay while no server serves the page;
  *   <li>colour swatches (D9): {@code textDocument/documentColor} of the HTML and CSS servers (any server with a
- *       colour provider), asked on the same pulses as folding ranges and bounded to the lines around the viewport.
+ *       colour provider), asked on the same pulses as folding ranges and bounded to the lines around the viewport;
+ *   <li>the colour picker a swatch opens ({@link #pickColor}): the server's {@code textDocument/colorPresentation}
+ *       forms of the picked colour, the chosen one written as one undo step.
  * </ul>
  */
 final class HtmlLspAids {
@@ -74,6 +78,9 @@ final class HtmlLspAids {
     private @Nullable PauseTransition linkRecheck;
 
     private static final Logger LOG = Logger.getLogger(HtmlLspAids.class.getName());
+
+    /** The colour picker; built on first use. */
+    private @Nullable ColorPickerPopup picker;
 
     HtmlLspAids(CoordinatorHost host, LspManager lsp, LspCoordinator.Ops ops) {
         this.host = host;
@@ -222,6 +229,7 @@ final class HtmlLspAids {
         if (followed.put(buffer, Boolean.TRUE) != null) {
             return;
         }
+        buffer.setColorSwatchHandler(swatch -> pickColor(buffer, swatch));
         var area = buffer.getArea();
         area.plainTextChanges().subscribe(change -> {
             List<ColorSwatch> all = colors.get(buffer);
@@ -244,5 +252,76 @@ final class HtmlLspAids {
                 settle.playFromStart();
             }
         });
+    }
+
+    /** {@code lsp.pickColor}: the colour picker for the colour literal at the caret, or a status saying there is none. */
+    void pickColorAtCaret(@Nullable EditorBuffer buffer) {
+        ColorSwatch swatch = buffer == null ? null : buffer.colorSwatchAtCaret();
+        if (buffer == null || swatch == null) {
+            host.setStatus(tr("status.colorPicker.none"));
+            return;
+        }
+        pickColor(buffer, swatch);
+    }
+
+    /**
+     * Opens the colour picker for {@code swatch}'s literal in {@code buffer}. Each colour picked asks the server how to
+     * write it ({@code textDocument/colorPresentation}); when it offers nothing, a hex literal is offered in its own
+     * form. The chosen form's edits are made all-or-nothing as one undo step, and not at all when the text changed
+     * since the picker opened: the server's positions were for the text it saw then.
+     */
+    void pickColor(EditorBuffer buffer, ColorSwatch swatch) {
+        Path path = buffer.getPath();
+        var area = buffer.getFocusedArea();
+        if (!buffer.isEditable() || buffer.isNarrowed()) {
+            return; // nothing could be written (a narrowed area's lines are not the server's either)
+        }
+        if (path == null
+                || !lsp.supportsDocumentColor(path)
+                || swatch.line() >= area.getParagraphs().size()
+                || swatch.endLine() >= area.getParagraphs().size()) {
+            host.setStatus(tr("status.colorPicker.none"));
+            return;
+        }
+        int start = area.getAbsolutePosition(
+                swatch.line(), Math.min(swatch.column(), area.getParagraphLength(swatch.line())));
+        int end = area.getAbsolutePosition(
+                swatch.endLine(), Math.min(swatch.endColumn(), area.getParagraphLength(swatch.endLine())));
+        String literal = end > start ? area.getText(start, end) : "";
+        var anchor = area.getCharacterBoundsOnScreen(start, Math.max(end, Math.min(start + 1, area.getLength())))
+                .or(area::getCaretBounds)
+                .orElse(null);
+        if (anchor == null) {
+            return; // not on screen
+        }
+        long version = buffer.docVersion();
+        ColorPickerPopup popup = picker != null ? picker : (picker = new ColorPickerPopup());
+        popup.show(
+                area,
+                anchor,
+                swatch,
+                literal,
+                (picked, answer) -> {
+                    if (buffer.docVersion() != version) {
+                        answer.accept(List.of());
+                        return;
+                    }
+                    LspCoordinator.syncText(lsp, buffer, path);
+                    lsp.colorPresentations(path, picked, forms -> {
+                        if (!forms.isEmpty()) {
+                            answer.accept(forms);
+                            return;
+                        }
+                        ColorChoice own = ColorChoice.sameHexForm(literal, picked);
+                        answer.accept(own == null ? List.of() : List.of(own));
+                    });
+                },
+                chosen -> {
+                    if (buffer.docVersion() != version || !buffer.applyLspEditsAtomically(chosen.edits())) {
+                        host.setStatus(tr("status.colorPicker.stale"));
+                        return;
+                    }
+                    host.setStatus(tr("status.colorPicker.written", chosen.label()));
+                });
     }
 }
