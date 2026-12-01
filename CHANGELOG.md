@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **GitLab, as an alpha.** Merge requests, issues and pipelines through your own `glab` CLI, with the GitHub
+  integration's tool window, review tab, line comments and status-bar checks: review a merge request's diff, check it
+  out, create one, comment and approve (pinned to the commit you read), reply to and resolve diff discussions, follow
+  the head pipeline's jobs in the status bar, read failed jobs' logs, retry, run again and cancel pipelines, and open a
+  file on GitLab. Off by default: Settings → Version Control → GitLab (marked Alpha), or **GitLab: Toggle Support**.
+  Editora never handles a token. GitHub and GitLab now share one implementation (`Forge`, `ForgeCli`).
+
 ## [0.30.0] - 2026-12-01
 
 ### Added

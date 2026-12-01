@@ -130,6 +130,7 @@ final class Chrome {
             boolean projects,
             boolean git,
             boolean github,
+            boolean gitlab,
             boolean notes,
             boolean mermaid,
             boolean diagram,
@@ -195,6 +196,7 @@ final class Chrome {
             "lsp.changeSetting",
             "agent.setClientCommand",
             "github.setCommand",
+            "gitlab.setCommand",
             "spell.setDefaultLanguage",
             "ai.setApiKey",
             "markdownLint.setRuleSeverity");
@@ -220,6 +222,7 @@ final class Chrome {
             simpleRule(PaletteGates::symbolIndex, "index.", "view.toggleSymbolIndex"),
             simpleRule(PaletteGates::git, "git.", "view.toggleGit", "tool.commit", "tool.gitLog"),
             simpleRule(PaletteGates::github, "github.", "view.toggleGithub", "tool.github"),
+            simpleRule(PaletteGates::gitlab, "gitlab.", "view.toggleGitlab", "tool.gitlab"),
             rule(PaletteGates::notes, "notes.", "view.toggleNotes", "tool.notes"),
             rule(PaletteGates::mermaid, "mermaid.", "view.toggleMermaid"),
             rule(PaletteGates::diagram, "diagram.", "view.toggleDiagramSupport"),

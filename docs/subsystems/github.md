@@ -205,3 +205,38 @@ Three fake-`gh` shell scripts (POSIX only, skipped on Windows), each steered by 
 The GitHub window's Only Mine toggle and its last row are `github.toggleMine` and `github.loadMore`; a pull
 request's review tab's links are `github.openReviewedPr`, `github.openReviewedFiles`, `github.submitReviewedPr` and
 `github.refreshReviewedPr`.
+
+## GitLab (`glab`, an alpha) — the same integration for a second forge
+
+GitLab is not a copy of the above: `GitHubService`, `GitHubCoordinator`, `GitHubPanel`, `PrReviewPane`,
+`PrInlineReview`, `ChecksListCard` and `GitHubOpsHost` take a `github/Forge` (`GITHUB`, `GITLAB`) and the window
+holds one of each per forge (`MainController.github` / `gitlab`, tool windows `github` / `gitlab`). What differs per
+forge lives behind three seams:
+
+- **`ForgeCli`** — the arguments of every call and how each answer is read. `GhCli` is the `gh` code that was inline in
+  `GitHubService`; `GlabCli` reads through `glab api` and the GitLab REST API (stable across glab releases), with
+  `glab mr checkout` and `glab mr create` for what glab does better. `GitHubService` keeps the lanes, cancellation,
+  probing and logging, and hands each call a `ForgeCli.Calls` (logged / silent / tail / stdin, in the call's directory,
+  cancelled with it). The records the UI shows are GitHub's: a merge request is a `PullRequest` / `PrDetail` (its
+  `iid` the number, `diff_refs.head_sha` the head), a pipeline a `WorkflowRun`, the head pipeline's jobs the checks
+  (`GlabJson`).
+- **`ForgeReview`** — review threads: GitHub's GraphQL (`PrThreads.REVIEW`) or GitLab's diff discussions
+  (`GlDiscussions`, on the merge request's own project and instance, read from its web address by `GlabTarget`). A
+  GitLab review (`GlabCli.prReview`) is several calls, stopping at the first that fails: each draft as a discussion
+  positioned with both line numbers (`GlPositions` walks the merge request's hunks; a range carries `line_code`s),
+  the body as a note, then `approve` with `sha` — after checking `diff_refs` still name the head the tab loaded.
+- **Message keys** — the shared classes look text up through `Forge.tr`, written with GitHub's keys; for GitLab a
+  key is its `gitlab` twin (`status.github.x` → `status.gitlab.x`, `dialog.createPr.title` →
+  `gitlab.dialog.createPr.title`), falling back to the shared key when it names no forge. The GitLab block at the end
+  of each catalog was generated from the GitHub keys (merge request, pipeline, glab) and hand-fixed; `ForgeCatalogTest`
+  fails when a GitHub text a shared class shows has no GitLab twin.
+
+GitLab specifics: `glab auth status --all --output json` (state `success`/`error`; `token_source: none` is signed
+out, a 401 rejected, anything else unverified); a failed job's log from the checks card has the id
+`GlabCli.JOB_FLAG | jobId`, a pipeline row's is the pipeline id (its failed jobs' traces, those allowed to fail left
+out); "request changes" and the per-file viewed marks are GitHub-only (`GitHubCoordinator.reviewActions`,
+`Forge.supportsViewedFiles`); the status bar's one checks segment shows the forge that has a roll-up
+(`StatusBar.setForgeChecks`, GitHub first). `glab api --hostname` takes no port, so a merge request on `host:port`
+is addressed through `:fullpath`. Tests: `GlabJsonTest`, `GlabCliTest`, `GlPositionsTest`, `GlDiscussionsTest`,
+`ForgeTest`, `ForgeCatalogTest`, and `GitLabServiceFxTest` (a fake `glab`; the argument shapes were checked against
+glab 1.134 and a logging HTTP stand-in).

@@ -116,6 +116,20 @@ final class SettingsGitPages {
             ghPathField.setDisable(!now);
             refreshGithubStatus();
         });
+        gitlabCheck = new CheckBox(tr("settings.enableGitlab"));
+        gitlabCheck.selectedProperty().addListener((obs, was, now) -> {
+            config.getSettings().setGitlabSupport(now);
+            w.apply();
+            glabPathField.setDisable(!now);
+            refreshGitlabStatus();
+        });
+        glabPathField = new TextField();
+        glabPathField.setPromptText("glab");
+        w.commitOnEnterOrBlur(glabPathField, () -> config.getSettings().getGlabPath(), now -> {
+            config.getSettings().setGlabPath(now);
+            w.apply();
+            refreshGitlabStatus();
+        });
         ghPathField = new TextField();
         ghPathField.setPromptText("gh");
         w.commitOnEnterOrBlur(ghPathField, () -> config.getSettings().getGhPath(), now -> {
@@ -130,6 +144,17 @@ final class SettingsGitPages {
     private CheckBox githubCheck;
     private TextField ghPathField;
     private @Nullable Label githubStatusLabel;
+    private CheckBox gitlabCheck;
+    private TextField glabPathField;
+    private @Nullable Label gitlabStatusLabel;
+
+    /** The window's GitLab service (its probe is what the page shows); null until the window hands it over. */
+    private @Nullable GitHubService gitlabService;
+
+    void setGitlabService(GitHubService service) {
+        this.gitlabService = service;
+        refreshGitlabStatus();
+    }
 
     private @Nullable Label gitStatusLabel;
     private TextField gitPathField;
@@ -245,6 +270,103 @@ final class SettingsGitPages {
                 "github gh cli found installed authenticated not found");
         refreshGithubStatus();
         return p;
+    }
+
+    /** The GitLab page (an alpha): its switch, the {@code glab} path, and what the probe found. */
+    VBox gitlabPage() {
+        VBox p = w.page(tr("settings.cat.gitlab"), tr("settings.gitlab.subtitle"));
+        Card c = w.card(p, null);
+        gitlabStatusLabel = new Label(tr("settings.gitlab.checking"));
+        gitlabStatusLabel.getStyleClass().add("settings-git-status");
+        gitlabStatusLabel.setWrapText(true);
+        UiZoom.maxWidth(gitlabStatusLabel, 340);
+        w.checkRow(
+                c,
+                Category.GITLAB,
+                gitlabCheck,
+                tr("settings.gitlab.hint"),
+                "gitlab glab merge request mr enable alpha");
+        Button glabBrowse = w.browseButton(tr("settings.gitlab.glabPath"), glabPathField);
+        UiZoom.prefWidth(glabPathField, SettingsWindow.PATH_FIELD_WIDTH);
+        w.controlRow(
+                c,
+                Category.GITLAB,
+                tr("settings.gitlab.glabPath"),
+                null,
+                UiZoom.spacing(new HBox(glabPathField, glabBrowse), 6),
+                "gitlab glab path executable command");
+        w.controlRow(
+                c,
+                Category.GITLAB,
+                tr("settings.git.detected"),
+                null,
+                gitlabStatusLabel,
+                "gitlab glab cli found installed authenticated not found");
+        refreshGitlabStatus();
+        return p;
+    }
+
+    void refreshGitlabStatus() {
+        Label label = gitlabStatusLabel;
+        GitHubService service = gitlabService;
+        if (label == null || service == null) {
+            return;
+        }
+        if (!config.getSettings().isGitlabSupport()) {
+            label.getStyleClass().setAll("settings-git-status");
+            label.setText(tr("settings.gitlab.off"));
+            return; // an alpha that is off runs no glab
+        }
+        if (!config.getSettings().isGitSupport()) {
+            label.getStyleClass().setAll("settings-git-status", "settings-git-missing");
+            label.setText(tr("settings.gitlab.needsGit"));
+            return;
+        }
+        service.setCommand(config.getSettings().getGlabPath());
+        GitHubService.Availability cached = service.availability();
+        if (cached == null) {
+            label.getStyleClass().setAll("settings-git-status");
+            label.setText(tr("settings.gitlab.checking"));
+        } else {
+            showGitlabStatus(cached);
+        }
+        service.detect(this::showGitlabStatus);
+    }
+
+    private void showGitlabStatus(GitHubService.Availability a) {
+        Label label = gitlabStatusLabel;
+        if (label == null) {
+            return;
+        }
+        String[] verdict = gitlabStatus(a, config.getSettings().getGlabPath());
+        label.getStyleClass().setAll("settings-git-status", verdict[0]);
+        label.setText(verdict[1]);
+    }
+
+    /** The GitLab page's status row for a probe result: {@code [style class, text]}. Pure — unit-tested. */
+    static String[] gitlabStatus(GitHubService.Availability a, String glabPath) {
+        String missing = "settings-git-missing";
+        if (!a.found()) {
+            return new String[] {
+                missing,
+                glabPath == null || glabPath.isBlank()
+                        ? tr("settings.gitlab.notFound")
+                        : tr("settings.gitlab.notFoundAt", glabPath.strip())
+            };
+        }
+        return switch (a.auth()) {
+            case SIGNED_OUT -> new String[] {missing, tr("settings.gitlab.foundNoAuth")};
+            case REJECTED -> new String[] {missing, tr("settings.gitlab.foundRejected")};
+            case UNVERIFIED -> new String[] {"settings-git-found", tr("settings.gitlab.foundUnverified", a.version())};
+            case SIGNED_IN -> new String[] {"settings-git-found", tr("settings.gitlab.found", a.version())};
+        };
+    }
+
+    void loadGitlab(Settings settings) {
+        gitlabCheck.setSelected(settings.isGitlabSupport());
+        glabPathField.setText(settings.getGlabPath());
+        glabPathField.setDisable(!settings.isGitlabSupport());
+        refreshGitlabStatus();
     }
 
     void refreshGithubStatus() {

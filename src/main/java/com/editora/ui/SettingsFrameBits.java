@@ -55,6 +55,7 @@ final class SettingsFrameBits {
             Map.entry("EXTERNAL_TOOLS", "external-tools"),
             Map.entry("GIT", "git"),
             Map.entry("GITHUB", "github"),
+            Map.entry("GITLAB", "gitlab"),
             Map.entry("KEYMAPS", "keymaps"),
             Map.entry("MACROS", "macros"),
             Map.entry("REMOTE", "remote"),

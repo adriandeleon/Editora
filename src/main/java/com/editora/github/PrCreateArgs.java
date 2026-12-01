@@ -24,6 +24,28 @@ public final class PrCreateArgs {
 
     private PrCreateArgs() {}
 
+    /**
+     * What the create-PR form asked for, whatever the forge: the title, the description, the base (target) branch
+     * ({@code ""}: the repository's default), whether it is a draft, and the raw comma-separated reviewers, assignees
+     * and labels.
+     */
+    public record Request(
+            String title, String body, String base, boolean draft, String reviewers, String assignees, String labels) {
+        public Request {
+            title = title == null ? "" : title;
+            body = body == null ? "" : body;
+            base = base == null ? "" : base.strip();
+            reviewers = reviewers == null ? "" : reviewers;
+            assignees = assignees == null ? "" : assignees;
+            labels = labels == null ? "" : labels;
+        }
+
+        /** The {@code gh pr create} call for this request. */
+        public GhInvocation ghInvocation() {
+            return invocation(title, body, base, draft, reviewers, assignees, labels);
+        }
+    }
+
     /** The {@code gh} sub-args (i.e. without the leading {@code "gh"}) for creating a PR. */
     public static List<String> build(String title, String body, String base, boolean draft) {
         return build(title, body, base, draft, null, null, null);

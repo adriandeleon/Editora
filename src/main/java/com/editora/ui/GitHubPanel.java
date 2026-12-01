@@ -42,6 +42,7 @@ import javafx.util.StringConverter;
 import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
 import com.editora.editor.UiZoom;
+import com.editora.github.Forge;
 import com.editora.github.GitHubItemFilter;
 import com.editora.github.GitHubListQuery;
 import com.editora.github.IssueListParser.Issue;
@@ -49,8 +50,6 @@ import com.editora.github.PrListParser.PullRequest;
 import com.editora.github.RunListParser.RunState;
 import com.editora.github.RunListParser.WorkflowRun;
 import org.jspecify.annotations.Nullable;
-
-import static com.editora.i18n.Messages.tr;
 
 /**
  * The GitHub tool window: a segmented <b>Pull Requests | Issues | Runs</b> list. Selecting a segment asks the
@@ -210,9 +209,9 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
     }
 
     private final Actions actions;
-    private final ToggleButton prsToggle = new ToggleButton(tr("github.panel.prs"));
-    private final ToggleButton issuesToggle = new ToggleButton(tr("github.panel.issues"));
-    private final ToggleButton runsToggle = new ToggleButton(tr("github.panel.runs"));
+    private final ToggleButton prsToggle = new ToggleButton();
+    private final ToggleButton issuesToggle = new ToggleButton();
+    private final ToggleButton runsToggle = new ToggleButton();
     private final TextField filterField = new TextField();
     /**
      * Unfiltered rows for the showing segment; {@link #list} renders a {@link FilteredList} view over this,
@@ -222,8 +221,8 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
 
     private final FilteredList<Object> visibleItems = new FilteredList<>(allItems, i -> true);
     private final ListView<Object> list = new ListView<>();
-    private final Label placeholder = new Label(tr("github.panel.noPrs"));
-    private final VBox loading = buildLoading();
+    private final Label placeholder = new Label();
+    private final VBox loading;
 
     /**
      * What the rows belong to; each part is {@code ""} while unknown.
@@ -258,7 +257,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
     private final HBox contextRow = UiZoom.spacing(new HBox(repository, branch, account), 14);
 
     private final ChoiceBox<GitHubListQuery.State> stateFilter = new ChoiceBox<>();
-    private final ToggleButton mineToggle = new ToggleButton(tr("github.panel.mine"));
+    private final ToggleButton mineToggle = new ToggleButton();
     private final ProgressIndicator busy = new ProgressIndicator();
 
     /** The state filter and the row limit of each segment; "mine" is shared by pull requests and issues. */
@@ -276,8 +275,22 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
      */
     private Mode requested = Mode.PRS;
 
+    /** The forge this window lists: its words, and the ids of its commands. */
+    private final Forge forge;
+
     public GitHubPanel(Actions actions) {
+        this(Forge.GITHUB, actions);
+    }
+
+    public GitHubPanel(Forge forge, Actions actions) {
+        this.forge = forge;
         this.actions = actions;
+        prsToggle.setText(forge.tr("github.panel.prs"));
+        issuesToggle.setText(forge.tr("github.panel.issues"));
+        runsToggle.setText(forge.tr("github.panel.runs"));
+        placeholder.setText(forge.tr("github.panel.noPrs"));
+        mineToggle.setText(forge.tr("github.panel.mine"));
+        this.loading = buildLoading();
         getStyleClass().add("git-log-panel");
         getProperties().put("editora.ownsKeys", Boolean.TRUE);
         UiZoom.spacing(this, 4);
@@ -308,33 +321,33 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             actions.showRuns();
         });
 
-        Button createPr = commandButton(Icons.newFile(), "github.createPr", actions::createPr);
-        Button refresh = commandButton(Icons.refresh(), "github.refreshList", this::refreshList);
+        Button createPr = commandButton(Icons.newFile(), forge.cmd("createPr"), actions::createPr);
+        Button refresh = commandButton(Icons.refresh(), forge.cmd("refreshList"), this::refreshList);
         repository.getStyleClass().add("github-repository");
-        repository.setGraphic(Icons.github());
+        repository.setGraphic(forgeIcon());
         repository.setMinWidth(0);
         repository.setTextOverrun(OverrunStyle.LEADING_ELLIPSIS);
-        ControlNames.tip(repository, tr("github.panel.repositoryTip"));
+        ControlNames.tip(repository, forge.tr("github.panel.repositoryTip"));
         repository.setOnAction(e -> {
             repository.setVisited(false);
             repositoryAction(true);
         });
         repository.setContextMenu(new ContextMenu(
                 item(
-                        tr("github.panel.menu.open"),
-                        Icons.github(),
+                        forge.tr("github.panel.menu.open"),
+                        forgeIcon(),
                         () -> actions.openUrl(context.url()),
-                        "github.openRepository"),
+                        forge.cmd("openRepository")),
                 item(
-                        tr("github.panel.menu.copyUrl"),
+                        forge.tr("github.panel.menu.copyUrl"),
                         Icons.copy(),
                         () -> actions.copyUrl(context.url()),
-                        "github.copyRepositoryUrl")));
+                        forge.cmd("copyRepositoryUrl"))));
         branch.setGraphic(Icons.git());
-        ControlNames.tip(branch, tr("github.panel.branchTip"));
+        ControlNames.tip(branch, forge.tr("github.panel.branchTip"));
         branch.setMinWidth(Region.USE_PREF_SIZE);
         account.setGraphic(Icons.account());
-        ControlNames.tip(account, tr("github.panel.accountTip"));
+        ControlNames.tip(account, forge.tr("github.panel.accountTip"));
         account.setMinWidth(Region.USE_PREF_SIZE);
         contextRow.getStyleClass().add("github-context");
         contextRow.setAlignment(Pos.CENTER_LEFT);
@@ -347,7 +360,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             public String toString(GitHubListQuery.State state) {
                 return state == null
                         ? ""
-                        : tr("github.panel.state." + state.name().toLowerCase(Locale.ROOT));
+                        : forge.tr("github.panel.state." + state.name().toLowerCase(Locale.ROOT));
             }
 
             @Override
@@ -355,9 +368,9 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                 return null;
             }
         });
-        stateFilter.setAccessibleText(tr("github.panel.stateTip"));
-        FocusCommands.bind(this, "github.filterByState", stateFilter::show); // the choices, in the drop-down itself
-        ControlNames.tip(stateFilter, tr("github.panel.stateTip"));
+        stateFilter.setAccessibleText(forge.tr("github.panel.stateTip"));
+        FocusCommands.bind(this, forge.cmd("filterByState"), stateFilter::show); // the choices, in the drop-down itself
+        ControlNames.tip(stateFilter, forge.tr("github.panel.stateTip"));
         stateFilter.getStyleClass().add("github-state-filter");
         // A fixed width: sized from its items it shrank below its own label when the segment's items changed.
         UiZoom.prefWidth(stateFilter, 112);
@@ -369,10 +382,10 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             }
         });
         mineToggle.getStyleClass().add("github-tab");
-        ControlNames.tip(mineToggle, tr("github.panel.mineTip"));
+        ControlNames.tip(mineToggle, forge.tr("github.panel.mineTip"));
         mineToggle.setOnAction(e -> filterChanged());
-        FocusCommands.bind(this, "github.toggleMine", mineToggle::fire);
-        FocusCommands.bindIf(this, "github.loadMore", () -> {
+        FocusCommands.bind(this, forge.cmd("toggleMine"), mineToggle::fire);
+        FocusCommands.bindIf(this, forge.cmd("loadMore"), () -> {
             for (Object item : list.getItems()) {
                 if (item instanceof MoreRow more) {
                     loadMore(more);
@@ -398,8 +411,8 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
 
         // Filter row: narrows the showing segment's rows as you type, with a trailing clear ("✕") button.
         // Typing here can't clash with the list's bare n/p nav — that handler is on the ListView, not the field.
-        filterField.setPromptText(tr("github.panel.filterPrompt"));
-        filterField.setAccessibleText(tr("github.panel.filterPrompt"));
+        filterField.setPromptText(forge.tr("github.panel.filterPrompt"));
+        filterField.setAccessibleText(forge.tr("github.panel.filterPrompt"));
         filterField.getStyleClass().add("git-log-filter");
         filterField.textProperty().addListener((o, w, n) -> applyFilter(n));
         HBox.setHgrow(filterField, Priority.ALWAYS);
@@ -410,7 +423,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         FilterFieldNav.install(filterField, list, this::activateSelected);
 
         list.getStyleClass().add("git-tree");
-        list.setAccessibleText(tr("toolwindow.github"));
+        list.setAccessibleText(forge.tr("toolwindow.github"));
         list.setItems(visibleItems);
         list.setCellFactory(v -> new ItemCell());
         list.setPlaceholder(placeholder);
@@ -567,9 +580,9 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                 && (q.state() != GitHubListQuery.State.OPEN
                         || q.mine()
                         || !q.search().isEmpty())) {
-            return tr("github.panel.noMatches");
+            return forge.tr("github.panel.noMatches");
         }
-        return tr(
+        return forge.tr(
                 switch (mode) {
                     case PRS -> "github.panel.noPrs";
                     case ISSUES -> "github.panel.noIssues";
@@ -755,11 +768,16 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
         actions.refresh();
     }
 
-    private static VBox buildLoading() {
+    /** The forge's mark: on the repository link and the rows' "Open on …". */
+    private Node forgeIcon() {
+        return forge == Forge.GITLAB ? Icons.gitlab() : Icons.github();
+    }
+
+    private VBox buildLoading() {
         ProgressIndicator spinner = new ProgressIndicator();
         UiZoom.prefSize(spinner, 28, 28);
         UiZoom.maxSize(spinner, 28, 28);
-        Label label = new Label(tr("github.panel.loading"));
+        Label label = new Label(forge.tr("github.panel.loading"));
         label.getStyleClass().add("tool-window-placeholder");
         VBox box = UiZoom.spacing(new VBox(spinner, label), 8);
         box.setAlignment(Pos.CENTER);
@@ -981,7 +999,7 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             setTooltip(null);
             setContextMenu(null);
             if (item instanceof MoreRow more) {
-                Label text = new Label(tr("github.panel.more", more.shown()));
+                Label text = new Label(forge.tr("github.panel.more", more.shown()));
                 text.getStyleClass().add("github-more-row");
                 text.setMaxWidth(Double.MAX_VALUE);
                 text.setOnMouseClicked(e -> loadMore(more)); // one click, like the link it reads as
@@ -990,8 +1008,8 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
                 int number = GitHubListQuery.itemNumber(row.text());
                 Label text = new Label(
                         number > 0 && mode() == Mode.PRS
-                                ? tr("github.panel.openNumber", number)
-                                : tr("github.panel.search", row.text()));
+                                ? forge.tr("github.panel.openNumber", number)
+                                : forge.tr("github.panel.search", row.text()));
                 text.getStyleClass().add("github-more-row");
                 text.setMaxWidth(Double.MAX_VALUE);
                 text.setOnMouseClicked(e -> search(row));
@@ -1017,44 +1035,47 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             List<MenuItem> items = new ArrayList<>();
             if (state.failed()) {
                 items.add(item(
-                        tr("github.panel.menu.viewLog"),
+                        forge.tr("github.panel.menu.viewLog"),
                         Icons.terminal(),
                         () -> actions.viewRunLog(run.databaseId(), run.workflowName()),
-                        "github.viewSelectedRunLog"));
+                        forge.cmd("viewSelectedRunLog")));
                 items.add(item(
-                        tr("github.panel.menu.rerunFailed"),
+                        forge.tr("github.panel.menu.rerunFailed"),
                         Icons.refresh(),
                         () -> actions.rerunRun(run.databaseId(), true),
-                        "github.rerunFailedJobs"));
+                        forge.cmd("rerunFailedJobs")));
             }
             // A run awaiting approval is approved on GitHub, not here: its page (Open, below) is its one action.
             if (!state.active() && !state.awaitingApproval()) {
                 items.add(item(
-                        tr("github.panel.menu.rerun"),
+                        forge.tr("github.panel.menu.rerun"),
                         Icons.refresh(),
                         () -> actions.rerunRun(run.databaseId(), false),
-                        "github.rerunRun"));
+                        forge.cmd("rerunRun")));
             } else if (state.active()) {
                 items.add(item(
-                        tr("github.panel.menu.cancel"),
+                        forge.tr("github.panel.menu.cancel"),
                         Icons.stopSquare(),
                         () -> actions.cancelRun(run.databaseId()),
-                        "github.cancelRun"));
+                        forge.cmd("cancelRun")));
             }
             items.add(item(
-                    tr("github.panel.menu.open"),
-                    Icons.github(),
+                    forge.tr("github.panel.menu.open"),
+                    forgeIcon(),
                     () -> actions.openUrl(run.url()),
-                    "github.openSelected"));
+                    forge.cmd("openSelected")));
             items.add(item(
-                    tr("github.panel.menu.copyUrl"), Icons.copy(), () -> actions.copyUrl(run.url()), "github.copyUrl"));
+                    forge.tr("github.panel.menu.copyUrl"),
+                    Icons.copy(),
+                    () -> actions.copyUrl(run.url()),
+                    forge.cmd("copyUrl")));
             setContextMenu(new ContextMenu(items.toArray(new MenuItem[0])));
         }
 
         private void renderPr(PullRequest pr) {
             Label number = new Label("#" + pr.number());
             number.getStyleClass().add("git-log-hash");
-            String title = pr.draft() ? pr.title() + "  " + tr("github.draft") : pr.title();
+            String title = pr.draft() ? pr.title() + "  " + forge.tr("github.draft") : pr.title();
             // With a state filter other than "open" the rows are of mixed states: say which.
             String state = pr.state() == null ? "" : pr.state().toLowerCase(Locale.ROOT);
             if (!state.isEmpty() && !state.equals("open")) {
@@ -1064,22 +1085,25 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             setTooltip(ControlNames.tooltip(pr.authorLogin() + " · " + pr.headRefName() + " → " + pr.baseRefName()
                     + "\n" + when(pr.updatedAt())));
             MenuItem checkout = item(
-                    tr("github.panel.menu.checkout"),
+                    forge.tr("github.panel.menu.checkout"),
                     Icons.git(),
                     () -> actions.checkoutPr(pr.number()),
-                    "github.checkoutSelectedPr");
+                    forge.cmd("checkoutSelectedPr"));
             MenuItem review = item(
-                    tr("github.panel.menu.review"),
+                    forge.tr("github.panel.menu.review"),
                     Icons.diff(),
                     () -> actions.reviewPr(pr.number()),
-                    "github.reviewSelectedPr");
+                    forge.cmd("reviewSelectedPr"));
             MenuItem open = item(
-                    tr("github.panel.menu.open"),
-                    Icons.github(),
+                    forge.tr("github.panel.menu.open"),
+                    forgeIcon(),
                     () -> actions.openUrl(pr.url()),
-                    "github.openSelected");
+                    forge.cmd("openSelected"));
             MenuItem copy = item(
-                    tr("github.panel.menu.copyUrl"), Icons.copy(), () -> actions.copyUrl(pr.url()), "github.copyUrl");
+                    forge.tr("github.panel.menu.copyUrl"),
+                    Icons.copy(),
+                    () -> actions.copyUrl(pr.url()),
+                    forge.cmd("copyUrl"));
             setContextMenu(new ContextMenu(checkout, review, open, copy));
         }
 
@@ -1093,23 +1117,23 @@ public final class GitHubPanel extends VBox implements ToolWindowContent {
             setTooltip(ControlNames.tooltip(
                     issue.authorLogin() + " · " + stateWord(state) + "\n" + when(issue.updatedAt())));
             MenuItem open = item(
-                    tr("github.panel.menu.open"),
-                    Icons.github(),
+                    forge.tr("github.panel.menu.open"),
+                    forgeIcon(),
                     () -> actions.openUrl(issue.url()),
-                    "github.openSelected");
+                    forge.cmd("openSelected"));
             MenuItem copy = item(
-                    tr("github.panel.menu.copyUrl"),
+                    forge.tr("github.panel.menu.copyUrl"),
                     Icons.copy(),
                     () -> actions.copyUrl(issue.url()),
-                    "github.copyUrl");
+                    forge.cmd("copyUrl"));
             setContextMenu(new ContextMenu(open, copy));
         }
     }
 
     /** The localized word for {@code gh}'s lower-cased item state; an unknown one is shown as it is. */
-    private static String stateWord(String state) {
+    private String stateWord(String state) {
         return switch (state) {
-            case "open", "closed", "merged" -> tr("github.panel.state." + state);
+            case "open", "closed", "merged" -> forge.tr("github.panel.state." + state);
             default -> state;
         };
     }

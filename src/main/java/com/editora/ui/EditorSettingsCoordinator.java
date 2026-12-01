@@ -114,6 +114,11 @@ final class EditorSettingsCoordinator {
 
         GitHubCoordinator github();
 
+        /** The GitLab integration; {@code null} in a host that has none (a test's). */
+        default @Nullable GitHubCoordinator gitlab() {
+            return null;
+        }
+
         MermaidCoordinator mermaid();
 
         DiagramCoordinator diagram();
@@ -1558,6 +1563,10 @@ final class EditorSettingsCoordinator {
         host.applyProjectSupport();
         host.git().applySupport();
         host.github().applySupport(); // re-detect gh + re-gate the GitHub surfaces
+        GitHubCoordinator gitlab = host.gitlab();
+        if (gitlab != null) {
+            gitlab.applySupport(); // and glab / GitLab
+        }
         host.historyCoordinator().applySupport(); // re-gate the Local File History tool window + refresh its list
         host.git()
                 .applyBlame(); // (re)apply inline blame to the active buffer (effective gate: git + setting + !simple)

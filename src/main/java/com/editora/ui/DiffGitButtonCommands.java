@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import com.editora.command.Command;
+import com.editora.github.Forge;
 import com.editora.i18n.Messages;
 
 import static com.editora.i18n.Messages.tr;
@@ -97,7 +98,8 @@ final class DiffGitButtonCommands {
                     }
                 })));
         mc.registry.register(Command.of("git.log.refresh", () -> withGitLog(mc, GitLogPanel::refreshLog)));
-        mc.registry.register(Command.of("github.refreshList", () -> refreshGithubList(mc)));
+        mc.registry.register(Command.of("github.refreshList", () -> refreshForgeList(mc, Forge.GITHUB)));
+        mc.registry.register(Command.of("gitlab.refreshList", () -> refreshForgeList(mc, Forge.GITLAB)));
         mc.registry.register(Command.of("history.backToFile", () -> backToFileHistory(mc)));
     }
 
@@ -122,12 +124,12 @@ final class DiffGitButtonCommands {
         });
     }
 
-    /** The GitHub window's shown list, while the window is open; a closed one has no list to fetch again. */
-    private static void refreshGithubList(MainController mc) {
-        mc.github.ifEnabled(() -> {
-            GitHubPanel panel = mc.githubPanel;
-            if (panel == null || !mc.toolWindows.isOpen(mc.githubToolWindow)) {
-                mc.setStatus(tr("status.github.notOpen"));
+    /** {@code forge}'s window's shown list, while the window is open; a closed one has no list to fetch again. */
+    private static void refreshForgeList(MainController mc, Forge forge) {
+        mc.forge(forge).ifEnabled(() -> {
+            GitHubPanel panel = mc.forgePanelIfBuilt(forge);
+            if (panel == null || !mc.toolWindows.isOpen(mc.forgeToolWindow(forge))) {
+                mc.setStatus(forge.tr("status.github.notOpen"));
             } else {
                 panel.refreshList();
             }

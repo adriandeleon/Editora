@@ -44,6 +44,7 @@ import com.editora.doctor.DoctorStatus;
 import com.editora.doctor.NodeRuntimeRow;
 import com.editora.format.PythonFormatter;
 import com.editora.git.GitService;
+import com.editora.github.Forge;
 import com.editora.github.GhVersion;
 import com.editora.github.GitHubService;
 import com.editora.http.HttpNodeChoice;
@@ -481,6 +482,7 @@ final class DoctorCoordinator {
         switch (key) {
             case "git" -> toggleIfOff(s.isGitSupport(), "view.toggleGit");
             case "github" -> toggleIfOff(s.isGithubSupport(), "view.toggleGithub");
+            case "gitlab" -> toggleIfOff(s.isGitlabSupport(), "view.toggleGitlab");
             case "search" -> toggleIfOff(s.isRipgrepSearch(), "view.toggleRipgrep");
             case "mermaid" -> toggleIfOff(s.isMermaidSupport(), "view.toggleMermaid");
             case "diagrams" -> toggleIfOff(s.isDiagramSupport(), "view.toggleDiagramSupport");
@@ -650,6 +652,19 @@ final class DoctorCoordinator {
         } else {
             // With Git off, GitHub cannot be turned on alone: the Git row's Turn on comes first.
             specs.add(terminal(offRow(gh, gitOn && !simple ? "github" : "")));
+        }
+        // GitLab (an alpha, off by default): its glab, probed only while it is on.
+        boolean glabOn = gitOn && s.isGitlabSupport();
+        List<String> glabCmd = com.editora.process.ConfiguredCommand.tokens(s.getGlabPath(), "glab");
+        DoctorCheck glab = DoctorCheck.checking("gitlab", "vcs", "GitLab CLI", String.join(" ", glabCmd))
+                .withSettings("gitlab");
+        if (glabOn) {
+            specs.add(probe(
+                    glab,
+                    base -> glabCheck(
+                            base, glabCmd.get(0), GitHubService.probe(Forge.GITLAB, glabCmd, null, GH_PROBE_TIMEOUT))));
+        } else {
+            specs.add(terminal(offRow(glab, gitOn && !simple ? "gitlab" : "")));
         }
 
         // Search ----------------------------------------------------------------------------------
@@ -1970,6 +1985,18 @@ final class DoctorCoordinator {
                 a.supportsChecks()
                         ? base.ok(a.version())
                         : base.warn(a.version(), "doctor.tip.ghOld", GhVersion.MINIMUM);
+        };
+    }
+
+    /** The glab row for a probe result ({@code null} = glab did not answer in time): {@link #ghCheck}'s twin. Pure. */
+    static DoctorCheck glabCheck(DoctorCheck base, String executable, GitHubService.@Nullable Availability a) {
+        if (a == null || !a.found()) {
+            return base.missing("doctor.tip.missing", executable);
+        }
+        return switch (a.auth()) {
+            case SIGNED_OUT, REJECTED -> base.warn(a.version(), "doctor.tip.glabAuth");
+            case UNVERIFIED -> base.warn(a.version(), "doctor.tip.glabUnverified");
+            case SIGNED_IN -> base.ok(a.version());
         };
     }
 

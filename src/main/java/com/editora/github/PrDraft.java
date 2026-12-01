@@ -167,4 +167,35 @@ public final class PrDraft {
         }
         return "";
     }
+
+    /**
+     * The repository's default merge-request template on GitLab: {@code .gitlab/merge_request_templates/Default.md}
+     * (any letter case) — the one GitLab itself fills a new merge request's description with. {@code ""} when there is
+     * none, it is not readable, or it is implausibly large. Other templates in that folder are not chosen from.
+     */
+    public static String gitlabTemplate(Path root) {
+        if (root == null) {
+            return "";
+        }
+        Path folder = root.resolve(".gitlab").resolve("merge_request_templates");
+        if (!Files.isDirectory(folder)) {
+            return "";
+        }
+        try (Stream<Path> entries = Files.list(folder)) {
+            Path found = entries.filter(p ->
+                            p.getFileName().toString().toLowerCase(Locale.ROOT).equals("default.md"))
+                    .filter(Files::isRegularFile)
+                    .sorted()
+                    .findFirst()
+                    .orElse(null);
+            if (found == null) {
+                return "";
+            }
+            return Files.size(found) > TEMPLATE_MAX_BYTES
+                    ? ""
+                    : Files.readString(found, StandardCharsets.UTF_8).strip();
+        } catch (IOException | RuntimeException unreadable) {
+            return "";
+        }
+    }
 }

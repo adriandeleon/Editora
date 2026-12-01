@@ -23,11 +23,9 @@ import com.editora.editor.ControlNames;
 import com.editora.editor.UiZoom;
 import com.editora.github.ChecksParser;
 import com.editora.github.ChecksParser.CheckRun;
-import com.editora.github.ChecksPoll;
+import com.editora.github.Forge;
 import com.editora.github.GitHubService;
 import org.jspecify.annotations.Nullable;
-
-import static com.editora.i18n.Messages.tr;
 
 /**
  * The list behind the status bar's pull-request checks segment: one row per check — state glyph, name, its
@@ -61,9 +59,18 @@ final class ChecksListCard extends VBox {
     private final Label title = new Label();
     private final Label summary = new Label();
     private final ListView<CheckRun> list = new ListView<>();
-    private final Button refresh = new Button(tr("github.checks.refresh"));
+    private final Button refresh;
+
+    /** The forge whose checks these are: its words, and how a check's link names its log. */
+    private final Forge forge;
 
     ChecksListCard(Actions actions) {
+        this(Forge.GITHUB, actions);
+    }
+
+    ChecksListCard(Forge forge, Actions actions) {
+        this.forge = forge;
+        this.refresh = new Button(forge.tr("github.checks.refresh"));
         this.actions = actions;
         getStyleClass().addAll("command-palette", "overlay-form", "github-checks-card");
         getProperties().put("editora.ownsKeys", Boolean.TRUE);
@@ -92,7 +99,7 @@ final class ChecksListCard extends VBox {
         showRows(0);
 
         refresh.setOnAction(e -> actions.refresh());
-        Button close = new Button(tr("dialog.close"));
+        Button close = new Button(forge.tr("dialog.close"));
         close.setOnAction(e -> actions.close());
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -115,7 +122,7 @@ final class ChecksListCard extends VBox {
 
     /** Runs {@code run}'s first action: its failure log when it has one, else its page; false when it has neither. */
     private boolean activate(CheckRun run) {
-        long runId = ChecksPoll.runId(run.link());
+        long runId = forge.cli().logIdOfCheck(run.link());
         if ("fail".equalsIgnoreCase(run.bucket()) && runId > 0) {
             actions.viewFailedLog(runId, run.name());
             return true;
@@ -141,15 +148,15 @@ final class ChecksListCard extends VBox {
         title.setTooltip(null);
         if (checks == null || checks.pr() == null) {
             list.getItems().clear();
-            title.setText(tr("github.checks.none"));
+            title.setText(forge.tr("github.checks.none"));
             summary.setText("");
             showRows(0);
             return;
         }
-        title.setText(
-                tr("github.checks.title", checks.pr().number(), checks.pr().title()));
+        title.setText(forge.tr(
+                "github.checks.title", checks.pr().number(), checks.pr().title()));
         ChecksParser.ChecksSummary s = ChecksParser.ChecksSummary.of(checks.runs());
-        summary.setText(tr("github.checks.summary", s.pass(), s.fail(), s.pending(), s.skipped()));
+        summary.setText(forge.tr("github.checks.summary", s.pass(), s.fail(), s.pending(), s.skipped()));
         // A poll updates the open card in place: the row the keyboard is on stays the one it is on.
         int selected = list.getSelectionModel().getSelectedIndex();
         list.getItems().setAll(ordered(checks.runs()));
@@ -223,17 +230,17 @@ final class ChecksListCard extends VBox {
         box.setAlignment(Pos.CENTER_LEFT);
         UiZoom.minHeight(box, ROW_HEIGHT - 2);
         box.getStyleClass().addAll("git-tree", "github-check-row");
-        long runId = ChecksPoll.runId(run.link());
+        long runId = forge.cli().logIdOfCheck(run.link());
         if ("fail".equalsIgnoreCase(run.bucket()) && runId > 0) {
-            Hyperlink log = new Hyperlink(tr("github.checks.viewLog"));
+            Hyperlink log = new Hyperlink(forge.tr("github.checks.viewLog"));
             log.setMinWidth(Region.USE_PREF_SIZE);
             log.setOnAction(e -> actions.viewFailedLog(runId, run.name()));
             box.getChildren().add(log);
         }
         if (run.link() != null && !run.link().isBlank()) {
-            Hyperlink open = new Hyperlink(tr("github.checks.open"));
+            Hyperlink open = new Hyperlink(forge.tr("github.checks.open"));
             open.setMinWidth(Region.USE_PREF_SIZE);
-            open.setAccessibleText(tr("github.checks.openNamed", run.name()));
+            open.setAccessibleText(forge.tr("github.checks.openNamed", run.name()));
             open.setOnAction(e -> actions.open(run.link()));
             box.getChildren().add(open);
         }

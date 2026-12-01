@@ -40,6 +40,7 @@ import com.editora.editops.TextNav;
 import com.editora.editops.Transposer;
 import com.editora.editor.EditorBuffer;
 import com.editora.git.GitPullMode;
+import com.editora.github.Forge;
 import com.editora.install.InstallCatalog;
 import com.editora.lsp.LspServerRegistry;
 import com.editora.markdown.MarkdownTable;
@@ -185,6 +186,21 @@ final class WindowCommandRegistrar {
         GitHubPanel githubPanel();
 
         ToolWindow githubToolWindow();
+
+        /** {@code forge}'s coordinator; a host without GitLab answers GitHub's (its commands are then not added). */
+        default GitHubCoordinator forge(Forge forge) {
+            return github();
+        }
+
+        /** {@code forge}'s tool-window panel. */
+        default GitHubPanel forgePanel(Forge forge) {
+            return githubPanel();
+        }
+
+        /** {@code forge}'s tool window. */
+        default ToolWindow forgeToolWindow(Forge forge) {
+            return githubToolWindow();
+        }
 
         HistoryCoordinator historyCoordinator();
 
@@ -3343,42 +3359,12 @@ final class WindowCommandRegistrar {
                             host.git().invalidateCaches();
                             host.git().afterMutation();
                         })));
-        // GitHub (native `gh` CLI). Gated by the "Enable GitHub" setting (on by default, inert until gh is
-        // found + authenticated). Each flow reports the precise reason when gh isn't usable / not a GitHub repo.
-        host.registry().register(Command.of("github.checkoutPr", host.github()::checkoutPr));
-        host.registry().register(Command.of("github.viewPrDiff", host.github()::viewPrDiff));
-        host.registry().register(Command.of("github.createPr", host.github()::createPr));
-        host.registry().register(Command.of("github.submitReview", host.github()::submitReviewPicked));
-        host.registry().register(Command.of("github.openOnGitHub", host.github()::openOnGitHub));
-        host.registry().register(Command.of("github.showPrs", () -> showGithubSegment(GitHubPanel.Mode.PRS)));
-        host.registry().register(Command.of("github.showIssues", () -> showGithubSegment(GitHubPanel.Mode.ISSUES)));
-        host.registry().register(Command.of("github.showRuns", () -> showGithubSegment(GitHubPanel.Mode.RUNS)));
-        host.registry().register(Command.of("github.viewRunLog", host.github()::viewRunLogPicked));
-        // The run actions of the tool window's row menu, on the selected row (never on a hidden selection).
-        host.registry().register(Command.of("github.rerunRun", () -> onGithubRow(GitHubPanel.RowAction.RERUN)));
-        host.registry()
-                .register(Command.of("github.rerunFailedJobs", () -> onGithubRow(GitHubPanel.RowAction.RERUN_FAILED)));
-        host.registry().register(Command.of("github.cancelRun", () -> onGithubRow(GitHubPanel.RowAction.CANCEL)));
-        host.registry().register(Command.of("github.copyUrl", () -> onGithubRow(GitHubPanel.RowAction.COPY_URL)));
-        // The rest of the list's right-click rows, on the selected row as those are.
-        host.registry().register(Command.of("github.openSelected", () -> onGithubRow(GitHubPanel.RowAction.OPEN_URL)));
-        host.registry()
-                .register(Command.of("github.viewSelectedRunLog", () -> onGithubRow(GitHubPanel.RowAction.VIEW_LOG)));
-        host.registry()
-                .register(
-                        Command.of("github.checkoutSelectedPr", () -> onGithubRow(GitHubPanel.RowAction.CHECKOUT_PR)));
-        host.registry()
-                .register(Command.of("github.reviewSelectedPr", () -> onGithubRow(GitHubPanel.RowAction.REVIEW_PR)));
-        // The repository link at the top of the window, and its menu.
-        host.registry().register(Command.of("github.openRepository", () -> githubRepository(true)));
-        host.registry().register(Command.of("github.copyRepositoryUrl", () -> githubRepository(false)));
-        host.registry().register(Command.of("github.showChecks", host.github()::showChecks));
-        host.registry().register(Command.of("github.refresh", host.github()::refresh));
-        host.registry().register(Command.of("view.toggleGithub", host.github()::toggleSupport));
-        host.registry()
-                .register(Command.of(
-                        "tool.github",
-                        () -> host.github().ifEnabled(() -> host.toolWindows().toggle(host.githubToolWindow()))));
+        // GitHub (native `gh` CLI) and GitLab (`glab`, an alpha): one set of commands per forge, each gated by its
+        // setting. Each flow reports the precise reason when the client isn't usable / not that forge's repository.
+        registerForgeCommands(Forge.GITHUB);
+        if (host.forge(Forge.GITLAB) != host.github()) {
+            registerForgeCommands(Forge.GITLAB);
+        }
         // History / Log, blame, and stash (Core-trio parity with IntelliJ/VSCode).
         host.registry()
                 .register(Command.of("tool.gitLog", () -> host.git().ifEnabled(host.gitWindows()::toggleGitLog)));
@@ -4078,12 +4064,66 @@ final class WindowCommandRegistrar {
                 host.registry().register(Command.of(id, () -> host.git().ifEnabled(action))));
     }
 
-    /** Opens the GitHub tool window on {@code mode}'s segment (the {@code github.show*} commands). */
-    private void showGithubSegment(GitHubPanel.Mode mode) {
-        host.github().ifEnabled(() -> {
-            host.toolWindows().open(host.githubToolWindow(), true);
-            host.githubPanel().select(mode);
-            host.gitWindows().fetchGithub(mode);
+    /**
+     * {@code forge}'s commands: {@code github.*} or {@code gitlab.*}, its tool window's {@code tool.<forge>} and its
+     * {@code view.toggle<Forge>}.
+     */
+    private void registerForgeCommands(Forge f) {
+        GitHubCoordinator c = host.forge(f);
+        host.registry().register(Command.of(f.cmd("checkoutPr"), c::checkoutPr));
+        host.registry().register(Command.of(f.cmd("viewPrDiff"), c::viewPrDiff));
+        host.registry().register(Command.of(f.cmd("createPr"), c::createPr));
+        host.registry().register(Command.of(f.cmd("submitReview"), c::submitReviewPicked));
+        host.registry().register(Command.of(openOnForgeId(f), c::openOnGitHub));
+        host.registry().register(Command.of(f.cmd("showPrs"), () -> showForgeSegment(f, GitHubPanel.Mode.PRS)));
+        host.registry().register(Command.of(f.cmd("showIssues"), () -> showForgeSegment(f, GitHubPanel.Mode.ISSUES)));
+        host.registry().register(Command.of(f.cmd("showRuns"), () -> showForgeSegment(f, GitHubPanel.Mode.RUNS)));
+        host.registry().register(Command.of(f.cmd("viewRunLog"), c::viewRunLogPicked));
+        // The run actions of the tool window's row menu, on the selected row (never on a hidden selection).
+        host.registry().register(Command.of(f.cmd("rerunRun"), () -> onForgeRow(f, GitHubPanel.RowAction.RERUN)));
+        host.registry()
+                .register(
+                        Command.of(f.cmd("rerunFailedJobs"), () -> onForgeRow(f, GitHubPanel.RowAction.RERUN_FAILED)));
+        host.registry().register(Command.of(f.cmd("cancelRun"), () -> onForgeRow(f, GitHubPanel.RowAction.CANCEL)));
+        host.registry().register(Command.of(f.cmd("copyUrl"), () -> onForgeRow(f, GitHubPanel.RowAction.COPY_URL)));
+        // The rest of the list's right-click rows, on the selected row as those are.
+        host.registry()
+                .register(Command.of(f.cmd("openSelected"), () -> onForgeRow(f, GitHubPanel.RowAction.OPEN_URL)));
+        host.registry()
+                .register(Command.of(f.cmd("viewSelectedRunLog"), () -> onForgeRow(f, GitHubPanel.RowAction.VIEW_LOG)));
+        host.registry()
+                .register(Command.of(
+                        f.cmd("checkoutSelectedPr"), () -> onForgeRow(f, GitHubPanel.RowAction.CHECKOUT_PR)));
+        host.registry()
+                .register(Command.of(f.cmd("reviewSelectedPr"), () -> onForgeRow(f, GitHubPanel.RowAction.REVIEW_PR)));
+        // The repository link at the top of the window, and its menu.
+        host.registry().register(Command.of(f.cmd("openRepository"), () -> forgeRepository(f, true)));
+        host.registry().register(Command.of(f.cmd("copyRepositoryUrl"), () -> forgeRepository(f, false)));
+        host.registry().register(Command.of(f.cmd("showChecks"), c::showChecks));
+        host.registry().register(Command.of(f.cmd("refresh"), c::refresh));
+        host.registry().register(Command.of(toggleForgeId(f), c::toggleSupport));
+        host.registry()
+                .register(Command.of(
+                        "tool." + f.id(),
+                        () -> c.ifEnabled(() -> host.toolWindows().toggle(host.forgeToolWindow(f)))));
+    }
+
+    /** {@code forge}'s Open on GitHub / Open on GitLab command id. */
+    static String openOnForgeId(Forge forge) {
+        return forge == Forge.GITLAB ? "gitlab.openOnGitLab" : "github.openOnGitHub";
+    }
+
+    /** {@code forge}'s enable toggle: {@code view.toggleGithub} / {@code view.toggleGitlab}. */
+    static String toggleForgeId(Forge forge) {
+        return forge == Forge.GITLAB ? "view.toggleGitlab" : "view.toggleGithub";
+    }
+
+    /** Opens {@code forge}'s tool window on {@code mode}'s segment (the {@code <forge>.show*} commands). */
+    private void showForgeSegment(Forge f, GitHubPanel.Mode mode) {
+        host.forge(f).ifEnabled(() -> {
+            host.toolWindows().open(host.forgeToolWindow(f), true);
+            host.forgePanel(f).select(mode);
+            host.gitWindows().fetchForge(f, mode);
         });
     }
 
@@ -4091,25 +4131,25 @@ final class WindowCommandRegistrar {
      * Runs a palette command on the GitHub tool window's selected row. With the window closed it is opened
      * instead and the user asked to choose — a command must not act on a selection nobody can see.
      */
-    private void onGithubRow(GitHubPanel.RowAction action) {
-        host.github().ifEnabled(() -> {
-            GitHubPanel panel = host.githubPanel();
+    private void onForgeRow(Forge f, GitHubPanel.RowAction action) {
+        host.forge(f).ifEnabled(() -> {
+            GitHubPanel panel = host.forgePanel(f);
             GitHubPanel.RowAnswer answer =
-                    panel.rowAnswer(action, host.toolWindows().isOpen(host.githubToolWindow()));
+                    panel.rowAnswer(action, host.toolWindows().isOpen(host.forgeToolWindow(f)));
             if (answer == GitHubPanel.RowAnswer.RUN) {
                 panel.perform(action);
                 return;
             }
-            host.toolWindows().open(host.githubToolWindow(), true); // opening it loads the list
-            host.setStatus(tr(answer.messageKey()));
+            host.toolWindows().open(host.forgeToolWindow(f), true); // opening it loads the list
+            host.setStatus(f.tr(answer.messageKey()));
         });
     }
 
     /** Opens or copies the URL of the repository the GitHub window shows; says so when it shows none. */
-    private void githubRepository(boolean open) {
-        host.github().ifEnabled(() -> {
-            if (!host.githubPanel().repositoryAction(open)) {
-                host.setStatus(tr("status.github.noRepository"));
+    private void forgeRepository(Forge f, boolean open) {
+        host.forge(f).ifEnabled(() -> {
+            if (!host.forgePanel(f).repositoryAction(open)) {
+                host.setStatus(f.tr("status.github.noRepository"));
             }
         });
     }

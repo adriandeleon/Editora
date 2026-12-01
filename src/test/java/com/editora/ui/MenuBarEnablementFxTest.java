@@ -230,8 +230,8 @@ class MenuBarEnablementFxTest {
     /** Everything on: this test is about the context half of the gate, not the feature half. */
     private static Chrome.PaletteGates allFeaturesOn() {
         return new Chrome.PaletteGates(
-                true, true, true, true, true, true, true, Set.of(), true, true, true, true, true, true, true, true,
-                true, true, true, true, true, true, true, true, true, true, true, true, false);
+                true, true, true, true, true, true, true, true, Set.of(), true, true, true, true, true, true, true,
+                true, true, true, true, true, true, true, true, true, true, true, true, true, false);
     }
 
     /** A context with nothing to act on except, optionally, being inside a Git repository. */

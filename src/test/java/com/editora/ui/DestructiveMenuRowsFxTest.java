@@ -204,7 +204,7 @@ class DestructiveMenuRowsFxTest {
 
     private static Chrome.PaletteGates allFeaturesOn() {
         return new Chrome.PaletteGates(
-                true, true, true, true, true, true, true, Set.of(), true, true, true, true, true, true, true, true,
-                true, true, true, true, true, true, true, true, true, true, true, true, false);
+                true, true, true, true, true, true, true, true, Set.of(), true, true, true, true, true, true, true,
+                true, true, true, true, true, true, true, true, true, true, true, true, true, false);
     }
 }

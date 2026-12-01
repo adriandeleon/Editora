@@ -157,6 +157,11 @@ final class EditorSettingsHost implements EditorSettingsCoordinator.Host {
     }
 
     @Override
+    public GitHubCoordinator gitlab() {
+        return mc.gitlab;
+    }
+
+    @Override
     public MermaidCoordinator mermaid() {
         return mc.mermaid;
     }
