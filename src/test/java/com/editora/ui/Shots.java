@@ -213,8 +213,9 @@ public final class Shots {
                         case "click" -> {
                             boolean[] hit = new boolean[1];
                             FxTestSupport.runOnFx(() -> {
-                                for (Window win : Window.getWindows()) {
-                                    if (!win.isShowing() || win.getScene() == null) continue;
+                                // A copy: a button that closes its window (an Alert's) changes the live list.
+                                for (Window win : List.copyOf(Window.getWindows())) {
+                                    if (hit[0] || !win.isShowing() || win.getScene() == null) continue;
                                     for (Node n : win.getScene().getRoot().lookupAll("*")) {
                                         if (!hit[0]
                                                 && n instanceof ButtonBase b
@@ -500,6 +501,13 @@ public final class Shots {
                                 PulseChecks.pulses(1); // one key a frame, as a typist's keys reach the scene
                             }
                             settle(500);
+                        }
+                        case "keylater" -> { // keylater <KEY>: a key whose handler opens a modal dialog (not waited
+                            // for)
+                            KeyCode code = KeyCode.valueOf(arg.strip());
+                            Platform.runLater(() -> fireNow(
+                                    new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false)));
+                            settle(900);
                         }
                         case "key" -> {
                             String[] s = arg.split("\\s+");
@@ -958,7 +966,11 @@ public final class Shots {
     }
 
     private void fire(KeyEvent ev) throws Exception {
-        FxTestSupport.runOnFx(() -> {
+        FxTestSupport.runOnFx(() -> fireNow(ev));
+    }
+
+    private void fireNow(KeyEvent ev) {
+        {
             Window target = stage;
             for (Window win : Window.getWindows()) {
                 if (win.isShowing() && win.isFocused() && win != stage) target = win;
@@ -967,7 +979,7 @@ public final class Shots {
             Scene sc = target.getScene();
             Node owner = sc.getFocusOwner();
             Event.fireEvent(owner != null ? owner : sc.getRoot(), ev);
-        });
+        }
     }
 
     /** Canvases (the Project Map, the terminal) rasterise at the window's render scale, so match the snapshot scale. */

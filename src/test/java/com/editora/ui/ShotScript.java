@@ -39,6 +39,7 @@ final class ShotScript {
             Map.entry("runfast", 1),
             Map.entry("wait", 1),
             Map.entry("propose", 1),
+            Map.entry("keylater", 1),
             Map.entry("waitfor", 1),
             Map.entry("waittext", 1),
             Map.entry("type", 0),

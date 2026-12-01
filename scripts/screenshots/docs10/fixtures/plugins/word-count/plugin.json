@@ -1,0 +1,16 @@
+{
+  "id": "word-count",
+  "name": "Word Count",
+  "version": "1.2.0",
+  "apiVersion": 1,
+  "keymap": {
+    "C-c w": "count"
+  },
+  "commands": [
+    {
+      "id": "count",
+      "title": "Word Count: Count Words in the Project's Markdown",
+      "run": ["bash", "-c", "find . -name '*.md' -print0 | xargs -0 wc -w | tail -n 1"]
+    }
+  ]
+}

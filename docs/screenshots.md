@@ -67,6 +67,7 @@ One command per line; `#` starts a comment. The ops are listed in `ShotScript.OP
 | `project <dir>`, `open <file> [line]` | open a project (in its own window) or a file at a line |
 | `run <command.id>` | run a palette command |
 | `type <text>`, `key <KEY> [S][C][M] [count]` | keys into the focused node (`focuseditor`, `focuslast`, `focussel <css>` first) |
+| `keylater <KEY>` | one key whose handler opens a modal dialog (`key` would wait for the dialog to close) |
 | `click <button text>`, `clicksel <css> [n]`, `menu <name>`, `menuitem <text>`, `popitem <text>` | press things |
 | `settings <CATEGORY> [language]` | after `run view.settings`: a Settings page (`DEBUG`, `LSP`, …) and, on a page with a Language picker, the language to show (`go`, `rust`, `csharp`) |
 | `ctxkey` | the Menu key / Shift+F10 at the focused node: opens its context menu (a synthetic key event cannot) |
@@ -87,6 +88,23 @@ them): `write <file> <text>`, `insert <file> <line> <text>`, `replace <file> <re
 `copy <fixture> <file>`, plus `trust none` (no trusted folders, for the trust question), `trust <folder>`,
 `timeout <seconds>` (240), `http <port>` (the order server the HTTP Client shot calls) and `needs <tool>`
 (printed: something the script cannot provide itself).
+
+Three more set things up outside the workspace:
+
+- `gpgkey <Name> [public]` makes a throwaway GnuPG key with no passphrase (`Name <name@example.com>`) in the
+  scratch home's keyring, and with `public` deletes its secret part, so a file encrypted for it stays locked.
+  The keyring is `home/ada/.gnupg-shots`, given to the app as `GNUPGHOME`; it is not `~/.gnupg` because gpg
+  keeps the agent socket of a default home in one place per user, and the app would reach your own agent.
+- `encrypt <file> <file.gpg|file.asc> <Name,Name|passphrase=word>` encrypts a workspace file for those keys
+  (`_` for a space in a name), or with a passphrase, and deletes the plain file.
+- `plugin <fixture folder>` copies a plugin folder into the config's `plugins/`, so the plugin is listed but
+  not yet agreed to (`docs10/plugins.txt` shows its consent dialog).
+
+`docs10/remote.txt` needs an SSH server, which the runner does not start: any `sshd` on `127.0.0.1:2222` that
+takes the scratch home's `~/.ssh/id_ed25519`, a `Host staging` for it in that home's `~/.ssh/config`, and the
+folder it opens in `SHOTS_REMOTE_DIR`. A user's own `sshd -f <config>` with its own host key, `UsePAM no` and
+`Subsystem sftp internal-sftp` is enough. Delete the scratch `~/.ssh/known_hosts` before each theme, or the
+host-key question does not come up.
 
 ## What makes two runs alike
 

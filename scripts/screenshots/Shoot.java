@@ -63,6 +63,7 @@ public final class Shoot {
     private static final Pattern INSERT = Pattern.compile("(\\S+) (\\d+) (.*)");
     private static final Pattern REPLACE = Pattern.compile("(\\S+) (.+?) => (.*)");
     private static final Pattern PAIR = Pattern.compile("(\\S+) (.*)");
+    private static final Pattern ENCRYPT = Pattern.compile("(\\S+) (\\S+) (passphrase=\\S+|[^=\\s][^\\s]*)");
 
     public static void main(String[] args) throws Exception {
         Path root = Repo.root();
@@ -155,6 +156,9 @@ public final class Shoot {
                 }
                 applyFixture(d, script.getParent(), workspace);
             }
+            for (Directive d : directives) {
+                applyHomeFixture(d, script.getParent(), workspace, home, config);
+            }
             stampSampleTimes(workspace);
             Files.writeString(config.resolve("trusted-folders.json"), trustedFolders(workspace, directives));
             Map<String, String> values = new LinkedHashMap<>();
@@ -189,6 +193,7 @@ public final class Shoot {
             ProcessBuilder pb = new ProcessBuilder(command).redirectErrorStream(false);
             pb.environment().put("HOME", home.toString());
             pb.environment().put("USERPROFILE", home.toString());
+            pb.environment().put("GNUPGHOME", gnupgHome(home).toString());
             Path log = scratch.resolve("logs").resolve(name + ".err");
             Files.createDirectories(log.getParent());
             pb.redirectError(log.toFile());
@@ -261,7 +266,11 @@ public final class Shoot {
      * {@code timeout <seconds>} (240), {@code needs <what>} (printed: a tool the script relies on), {@code http
      * <port>} (the order server the HTTP Client shot calls), and the workspace fixtures {@code write <file>
      * <text>}, {@code insert <file> <line> <text>}, {@code replace <file> <regex> => <replacement>}, {@code readonly
-     * <file>}, {@code copy <fixture> <file>}. In text and replacements {@code \n}, {@code \r} and {@code \t} are
+     * <file>}, {@code copy <fixture> <file>}; and in the scratch home and config folder {@code gpgkey <Name>
+     * [public]} (a throwaway GnuPG key with no passphrase, its secret part deleted with {@code public}), {@code
+     * encrypt <file> <file.gpg|.asc> <Name,Name|passphrase=word>} (encrypts a workspace file and deletes the plain
+     * one) and {@code plugin <fixture folder>} (copied to the config's {@code plugins/<folder name>}). In text and
+     * replacements {@code \n}, {@code \r} and {@code \t} are
      * escapes. Paths are relative to the workspace; a fixture is relative to the script.
      *
      * @throws IllegalArgumentException naming the first line that is not one of these
@@ -281,6 +290,9 @@ public final class Shoot {
                 case "trust", "needs", "readonly" -> !rest.isBlank();
                 case "timeout", "http" -> rest.strip().matches("\\d+");
                 case "write", "copy" -> PAIR.matcher(rest).matches();
+                case "gpgkey" -> rest.strip().matches("[A-Z][A-Za-z ]*?( public)?");
+                case "encrypt" -> ENCRYPT.matcher(rest).matches();
+                case "plugin" -> rest.strip().matches("[\\w./-]+");
                 case "insert" -> INSERT.matcher(rest).matches();
                 case "replace" -> REPLACE.matcher(rest).matches() && compiles(REPLACE.matcher(rest));
                 default -> false;
@@ -345,6 +357,105 @@ public final class Shoot {
                 // not a workspace fixture
             }
         }
+    }
+
+    /** Applies one fixture that lives outside the workspace (GnuPG keys, encrypted files, plugins). */
+    static void applyHomeFixture(Directive d, Path scriptDir, Path workspace, Path home, Path config)
+            throws IOException, InterruptedException {
+        switch (d.name()) {
+            case "gpgkey" -> {
+                String rest = d.rest().strip();
+                boolean publicOnly = rest.endsWith(" public");
+                String name = publicOnly ? rest.substring(0, rest.length() - " public".length()) : rest;
+                String uid = name + " <" + name.toLowerCase(java.util.Locale.ROOT).replace(' ', '.') + "@example.com>";
+                if (gpg(home, null, "--list-keys", uid) != 0) {
+                    gpg(home, null, "--pinentry-mode", "loopback", "--passphrase", "", "--quick-gen-key", uid,
+                            "future-default", "default", "never");
+                }
+                if (publicOnly && gpg(home, null, "--list-secret-keys", uid) == 0) {
+                    String fpr = fingerprint(home, uid);
+                    gpg(home, null, "--yes", "--delete-secret-keys", fpr);
+                }
+            }
+            case "encrypt" -> {
+                Matcher m = matched(ENCRYPT, d);
+                Path plain = workspace.resolve(m.group(1));
+                Path sealed = workspace.resolve(m.group(2));
+                List<String> args = new ArrayList<>(List.of("--yes", "--trust-model", "always", "-o",
+                        sealed.toString()));
+                if (sealed.toString().endsWith(".asc")) {
+                    args.add("--armor");
+                }
+                if (m.group(3).startsWith("passphrase=")) {
+                    args.addAll(List.of("--pinentry-mode", "loopback", "--passphrase",
+                            m.group(3).substring("passphrase=".length()), "--symmetric"));
+                } else {
+                    args.add("--encrypt");
+                    for (String r : m.group(3).split(",")) {
+                        args.addAll(List.of("-r", r.replace('_', ' ')));
+                    }
+                }
+                args.add(plain.toString());
+                if (gpg(home, null, args.toArray(String[]::new)) != 0) {
+                    throw new IllegalStateException("line " + d.line() + ": gpg could not encrypt " + plain);
+                }
+                Files.delete(plain);
+            }
+            case "plugin" -> {
+                Path from = scriptDir.resolve(d.rest().strip());
+                Path to = config.resolve("plugins").resolve(from.getFileName().toString());
+                try (Stream<Path> all = Files.walk(from)) {
+                    for (Path p : all.toList()) {
+                        Path target = to.resolve(from.relativize(p).toString());
+                        if (Files.isDirectory(p)) {
+                            Files.createDirectories(target);
+                        } else {
+                            Files.copy(p, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        }
+                    }
+                }
+            }
+            default -> {
+                // a workspace fixture, or not a fixture
+            }
+        }
+    }
+
+    /**
+     * The throwaway keyring. Not {@code ~/.gnupg}: gpg keeps the agent socket of its default home in one place per
+     * user, so the app would reach your own gpg-agent and your own secret keys. Any other folder gets its own agent.
+     */
+    static Path gnupgHome(Path home) {
+        return home.resolve(".gnupg-shots");
+    }
+
+    /** Runs {@code gpg --batch} on the scratch home's keyring; the exit code. */
+    private static int gpg(Path home, StringBuilder output, String... args) throws IOException, InterruptedException {
+        Path gnupg = gnupgHome(home);
+        Files.createDirectories(gnupg);
+        try {
+            Files.setPosixFilePermissions(gnupg, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+        } catch (UnsupportedOperationException e) {
+            // Windows: gpg does not check
+        }
+        List<String> command = new ArrayList<>(List.of("gpg", "--batch", "--homedir", gnupg.toString()));
+        command.addAll(List.of(args));
+        Process p = new ProcessBuilder(command).redirectErrorStream(true).start();
+        String text = new String(p.getInputStream().readAllBytes());
+        if (output != null) {
+            output.append(text);
+        }
+        return p.waitFor();
+    }
+
+    private static String fingerprint(Path home, String uid) throws IOException, InterruptedException {
+        StringBuilder out = new StringBuilder();
+        gpg(home, out, "--with-colons", "--fingerprint", uid);
+        return out.toString().lines()
+                .filter(l -> l.startsWith("fpr:"))
+                .map(l -> l.split(":")[9])
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("no fingerprint for " + uid));
     }
 
     private static Matcher matched(Pattern p, Directive d) {

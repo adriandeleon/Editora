@@ -1,0 +1,48 @@
+#@ needs an sshd on 127.0.0.1:2222 that takes ~/.ssh/id_ed25519 of the scratch home, a Host staging in its ~/.ssh/config, and the folder ${env:SHOTS_REMOTE_DIR} on it; delete its ~/.ssh/known_hosts before each theme so the host-key question shows
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set lspSupport false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+start
+project ${workspace}/samples/debug/python
+run buffer.closeAll
+open ${workspace}/samples/debug/python/shelf.py 1
+run remote.connect
+wait 1500
+click From ssh config
+wait 800
+popitem staging
+wait 800
+fieldtext /home/user (blank = home directory)|${env:SHOTS_REMOTE_DIR}
+retext ${env:SHOTS_REMOTE_DIR} => /srv/shelf
+retext HostName 127\.0\.0\.1 => HostName staging.example.com
+retext ^${env:USER}$ => ada
+wait 500
+settext .status-message
+shot ${out}/docs/remote-ssh-config${suffix}.png
+retext ^ada$ => ${env:USER}
+retext ^/srv/shelf$ => ${env:SHOTS_REMOTE_DIR}
+click Connect
+wait 4000
+windows
+retext 127\.0\.0\.1:2222 => staging.example.com
+retext 127\.0\.0\.1 => staging.example.com
+winshot ${out}/docs/remote-host-key${suffix}.png
+click Connect
+wait 6000
+windows
+focussel .tree-view
+key HOME
+key RIGHT
+wait 1500
+key DOWN - 4
+key ENTER
+wait 3000
+retext ${env:SHOTS_REMOTE_DIR} => /srv/shelf
+retext ${env:USER}@127\.0\.0\.1(:2222)? => ada@staging.example.com
+retext 127\.0\.0\.1(:2222)? => staging.example.com
+settext .status-message
+winshot ${out}/docs/remote-project${suffix}.png
