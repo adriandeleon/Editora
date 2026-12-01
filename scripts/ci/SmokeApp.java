@@ -481,6 +481,7 @@ public final class SmokeApp {
         } catch (RuntimeException e) {
             System.out.println("FAIL  " + (e instanceof Failed ? e.getMessage() : e.toString()));
             screenshot(work);
+            diagnose(s);
         } finally {
             if (s.process.isAlive()) {
                 s.process.descendants().forEach(ProcessHandle::destroyForcibly);
@@ -512,19 +513,67 @@ public final class SmokeApp {
         System.out.println("PASS");
     }
 
-    /** A picture of the display for the failure artifact, when ImageMagick is there. */
+    /**
+     * A picture of the display for the failure artifact, taken with AWT's {@link java.awt.Robot}: it needs nothing
+     * but the X display the run already has (ImageMagick's {@code import}, used before, left no picture on CI).
+     * Read from X itself: run from a Wayland desktop, the Robot would otherwise ask the desktop portal, which waits
+     * on a permission prompt nobody sees. On a thread of its own, bounded, so a stuck capture cannot hold the job.
+     */
     private static void screenshot(Path work) {
+        Path png = work.resolve("failure.png");
+        System.setProperty("awt.robot.screenshotMethod", "x11");
+        Thread capture = Thread.ofPlatform().daemon().start(() -> {
+            try {
+                var robot = new java.awt.Robot();
+                var screen = java.awt.Toolkit.getDefaultToolkit().getScreenSize();
+                var image = robot.createScreenCapture(new java.awt.Rectangle(screen));
+                javax.imageio.ImageIO.write(image, "png", png.toFile());
+                System.out.println("saved " + png);
+            } catch (Exception | LinkageError e) {
+                System.out.println("no screenshot: " + e);
+            }
+        });
         try {
-            Process p = new ProcessBuilder("import", "-window", "root", work.resolve("failure.png").toString())
-                    .redirectErrorStream(true)
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .start();
-            p.waitFor(20, TimeUnit.SECONDS);
-        } catch (IOException e) {
-            // no ImageMagick: the logs have to do
+            if (!capture.join(Duration.ofSeconds(20))) {
+                System.out.println("no screenshot: the capture did not finish in 20 s");
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /**
+     * After a failure: where the keyboard was and what the app had open, so a failed step that typed says where its
+     * keys went. Each part is best effort; the app may be gone.
+     */
+    private static void diagnose(Session s) {
+        System.out.println("\n===== state at the failure =====");
+        report("focused window", () -> {
+            String id = s.xdotool("getwindowfocus").strip();
+            return id + " \"" + s.xdotool("getwindowname", id).strip() + "\" (editor window " + s.window + ")";
+        });
+        report("tabs", () -> Json.write(s.tool("list_tabs").get("value")));
+        report("open files", () -> Json.write(s.tool("list_open_files").get("value")));
+        report(FILE, () -> {
+            Map<String, Object> b = s.tool("read_buffer", "path", s.file.toString());
+            return "dirty=" + b.get("dirty") + " text=" + Json.write(b.get("text"));
+        });
+        report("selection", () -> Json.write(s.tool("get_selection")));
+        report("shells", () -> shells(s.process).stream()
+                .map(p -> p.pid() + " " + read(Path.of("/proc/" + p.pid() + "/stat")).strip() + " wchan="
+                        + read(Path.of("/proc/" + p.pid() + "/wchan")))
+                .toList()
+                .toString());
+    }
+
+    private static void report(String what, Supplier<String> value) {
+        String text;
+        try {
+            text = value.get();
+        } catch (RuntimeException e) {
+            text = "(" + e.getMessage() + ")";
+        }
+        System.out.println(what + ": " + text);
     }
 
     public static void main(String[] args) throws IOException {

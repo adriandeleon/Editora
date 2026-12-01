@@ -420,12 +420,14 @@ public final class TerminalView extends Region {
     public void startAsync(TerminalConnector.Factory connectors, Runnable onStarted, Consumer<Exception> onFailed) {
         int openColumns = columns;
         int openRows = rows;
+        heldKeys = new ArrayList<>();
         Thread.ofVirtual().name("terminal-connect").start(() -> {
             TerminalConnector opened;
             try {
                 opened = connectors.open(openColumns, openRows);
             } catch (IOException | RuntimeException e) {
                 Platform.runLater(() -> {
+                    heldKeys = null;
                     if (!closed) onFailed.accept(e);
                 });
                 return;
@@ -436,9 +438,54 @@ public final class TerminalView extends Region {
                     return;
                 }
                 attach(opened, openColumns, openRows);
+                sendHeldKeys();
                 onStarted.run();
             });
         });
+    }
+
+    /**
+     * The keys typed into this view while its shell was starting ({@link #startAsync} until the session runs), in
+     * order, for the shell once it runs; null when it is not starting. A local shell starts off the FX thread too,
+     * and the keys typed right after New Terminal belong to it: dropped, or left to go to the editor, the first
+     * letters of the first command were lost. Bounded, so a start that hangs holds little.
+     */
+    private @Nullable List<KeyEvent> heldKeys;
+
+    private static final int MAX_HELD_KEYS = 4096;
+
+    /** Any key code encodes, for asking whether a key would go to the shell before there is a session to ask. */
+    private static final KeyEncoding.CodeLookup ANY_CODE = (key, modifiers) -> new byte[] {0};
+
+    /**
+     * Holds {@code e} for the starting shell when it would go to a running one (the same test the handlers make),
+     * and consumes it, as they would, so it does not act on the window meanwhile.
+     */
+    private void holdWhileStarting(KeyEvent e) {
+        List<KeyEvent> held = heldKeys;
+        if (held == null || closed) return;
+        byte[] sent = e.getEventType() == KeyEvent.KEY_TYPED
+                ? KeyEncoding.encodeTyped(e, altIsMeta, ctrlAltIsMeta())
+                : KeyEncoding.encodePressed(e, ANY_CODE, altIsMeta, ctrlAltIsMeta());
+        if (sent == null) return;
+        if (held.size() < MAX_HELD_KEYS) {
+            held.add(e.copyFor(this, this));
+        }
+        e.consume();
+    }
+
+    /** Types the held keys into the session that now runs, through the handlers a key typed now would take. */
+    private void sendHeldKeys() {
+        List<KeyEvent> held = heldKeys;
+        heldKeys = null;
+        if (held == null) return;
+        for (KeyEvent e : held) {
+            if (e.getEventType() == KeyEvent.KEY_TYPED) {
+                onKeyTyped(e);
+            } else {
+                onKeyPressed(e);
+            }
+        }
     }
 
     /** Whether {@link #close} ran. */
@@ -514,6 +561,7 @@ public final class TerminalView extends Region {
 
     public void close() {
         closed = true;
+        heldKeys = null;
         painter.stop();
         painting.set(false);
         // Before the session: the watcher polls by pid, and a pid is reused. Left running past the
@@ -1191,7 +1239,11 @@ public final class TerminalView extends Region {
                 return;
             }
         }
-        if (session == null || !session.isRunning()) return;
+        if (session == null) {
+            holdWhileStarting(e);
+            return;
+        }
+        if (!session.isRunning()) return;
         if (scrollbackKey(e) || clipboardKey(e)) {
             e.consume();
             return;
@@ -1315,7 +1367,11 @@ public final class TerminalView extends Region {
     }
 
     private void onKeyTyped(KeyEvent e) {
-        if (session == null || !session.isRunning()) return;
+        if (session == null) {
+            holdWhileStarting(e);
+            return;
+        }
+        if (!session.isRunning()) return;
         int kittyFlags = session.keyboardFlags(display.isAlternateScreen());
         if (kittyFlags != 0) {
             byte[] kitty = kittyInput.typed(e, kittyFlags);

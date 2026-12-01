@@ -57,7 +57,11 @@ Debug can run a program in a tab instead of their consoles.
 - **Focus:** the panel is a `ToolWindowContent`, so every path that shows it (stripe, float, jump, the
   next-window command) focuses the selected shell, not the panel. A shell still starting takes the keyboard when
   it comes up only if something asked for it: the shell a restored window starts by itself
-  (`newTerminalQuietly`) leaves the editor its keys. A floating terminal's stage gets the window's
+  (`newTerminalQuietly`) leaves the editor its keys. An asked-for focus is given at once as well as a pulse later
+  (`focusActive`, applying CSS first when the tab pane was only just shown), because the keys typed right after the
+  command are dispatched before anything it deferred; a local shell's view is in its tab while the shell starts,
+  and `TerminalView` holds the keys it gets until the session runs (`heldKeys`), so `echo` typed straight after
+  New Terminal reaches the shell instead of the editor. A floating terminal's stage gets the window's
   `KeyDispatcher` (`ToolWindowManager.setFloatingSceneSetup`). When the last tab goes, the tool window hides.
 - **Where a shell starts:** the project folder (on its host for a remote project), else the active file's
   folder, else home. A local shell is opened off the FX thread too (`Factory.background`: the fork, and the

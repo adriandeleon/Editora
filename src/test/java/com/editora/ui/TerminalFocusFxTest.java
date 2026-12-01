@@ -1,5 +1,8 @@
 package com.editora.ui;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -24,6 +27,7 @@ import com.editora.testkit.Await;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -63,6 +67,58 @@ class TerminalFocusFxTest {
 
             FxTestSupport.runOnFx(() -> registry.run("tool.terminal"));
             assertFalse(FxTestSupport.callOnFx(() -> toolWindows.isOpen(window)), "a focused one is hidden");
+        }
+    }
+
+    /**
+     * The keys typed right after New Terminal belong to the shell. Keys queued behind the command can be dispatched
+     * before anything it deferred, and before the shell, which starts off the FX thread, runs: the keyboard was
+     * given to the terminal only once it ran, so the first keys typed went into the editor (the packaged-app smoke
+     * test's {@code echo} lost its first letters), and a key the terminal got before its shell ran was dropped.
+     */
+    @Test
+    void theKeysTypedRightAfterNewTerminalReachItsShell(@TempDir Path dir) throws Exception {
+        try (FxWindowFixture fx = FxWindowFixture.create()) {
+            CommandRegistry registry = FxTestSupport.field(fx.controller, "registry");
+            ToolWindowManager toolWindows = FxTestSupport.field(fx.controller, "toolWindows");
+            fx.controller.config.getSettings().setTerminalShell(SHELL);
+            FxTestSupport.runOnFx(() -> fx.controller.terminalCoordinator.applySettings());
+
+            // The first opens the window, the second a tab in the open window. The keys go in the command's own
+            // FX turn, so they come before its shell can run.
+            for (int n = 1; n <= 2; n++) {
+                Path out = dir.resolve("typed-" + n + ".txt");
+                String command = "echo held-" + n + "> \"" + out + "\"";
+                Node owner = FxTestSupport.callOnFx(() -> {
+                    registry.run("terminal.new");
+                    Node focused = focusOwnerOnFx(fx);
+                    for (char c : command.toCharArray()) {
+                        Event.fireEvent(focused, typed(c));
+                    }
+                    Event.fireEvent(
+                            focused,
+                            new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+                    return focused;
+                });
+                assertTrue(owner instanceof TerminalView, "terminal.new left the keyboard in " + owner);
+                int tab = n;
+                await(
+                        () -> {
+                            try {
+                                return Files.readString(out).strip().equals("held-" + tab);
+                            } catch (IOException notYet) {
+                                return false;
+                            }
+                        },
+                        "the shell ran the command typed as it started");
+            }
+            FxTestSupport.runOnFx(() -> toolWindows.close(fx.controller.terminalToolWindow));
+            FxTestSupport.runOnFx(toolWindows::focusEditor);
+            Node owner = FxTestSupport.callOnFx(() -> {
+                registry.run("tool.terminal");
+                return focusOwnerOnFx(fx);
+            });
+            assertTrue(owner instanceof TerminalView, "tool.terminal left the keyboard in " + owner);
         }
     }
 
@@ -165,6 +221,17 @@ class TerminalFocusFxTest {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private static KeyEvent typed(char c) {
+        String s = String.valueOf(c);
+        return new KeyEvent(KeyEvent.KEY_TYPED, s, "", KeyCode.UNDEFINED, false, false, false, false);
+    }
+
+    /** The window's focus owner, read on the FX thread. */
+    private static Node focusOwnerOnFx(FxWindowFixture fx) {
+        Stage stage = FxTestSupport.field(fx.controller, "stage");
+        return stage.getScene().getFocusOwner();
     }
 
     private static boolean call(Callable<Boolean> c) {
