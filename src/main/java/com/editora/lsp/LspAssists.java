@@ -14,6 +14,8 @@ import javafx.application.Platform;
 import com.editora.completion.CompletionEngine;
 import com.editora.completion.CompletionResult;
 import com.editora.completion.CompletionTrace;
+import com.editora.completion.InlineSuggestion;
+import com.editora.text.LinkedEditRanges;
 import com.editora.text.LspTextEdit;
 import com.editora.text.OccurrenceSpan;
 import org.eclipse.lsp4j.CompletionContext;
@@ -21,8 +23,12 @@ import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionTriggerKind;
 import org.eclipse.lsp4j.DocumentHighlightKind;
 import org.eclipse.lsp4j.Hover;
+import org.eclipse.lsp4j.InlineCompletionContext;
+import org.eclipse.lsp4j.InlineCompletionTriggerKind;
 import org.eclipse.lsp4j.MarkupKind;
 import org.eclipse.lsp4j.Position;
+import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.SelectedCompletionInfo;
 import org.eclipse.lsp4j.SignatureHelp;
 import org.eclipse.lsp4j.TextEdit;
 import org.jspecify.annotations.Nullable;
@@ -323,6 +329,142 @@ final class LspAssists {
                     }
                     Platform.runLater(() -> cb.accept(spans));
                 });
+    }
+
+    /** True if {@code file}'s server is ready and offers ghost-text suggestions ({@code inlineCompletionProvider}). */
+    public boolean supportsInlineCompletion(Path file) {
+        LanguageServerSession s = m.sessionFor(file);
+        return s != null && inlineCompletionProvider(s.capabilities());
+    }
+
+    /** Pure: whether a server's capabilities include {@code inlineCompletionProvider} (null-safe). */
+    static boolean inlineCompletionProvider(org.eclipse.lsp4j.@Nullable ServerCapabilities caps) {
+        if (caps == null) {
+            return false;
+        }
+        var p = caps.getInlineCompletionProvider();
+        return p != null && (p.isRight() || Boolean.TRUE.equals(p.getLeft()));
+    }
+
+    /**
+     * Asks {@code file}'s server for ghost-text suggestions at a 0-based position ({@code textDocument/inlineCompletion}):
+     * {@code invoked} for the explicit command, else after a typing pause; {@code selected} is the completion-list row
+     * selected while the list is open. The suggestions reach {@code cb} on the FX thread, in the server's order; an
+     * item's command runs after its accept — on the server when it lists it, in the editor ({@code editorCommand})
+     * when it is one of the editor's own ({@code editor.action.triggerSuggest}…). The returned action cancels the
+     * request ({@code $/cancelRequest}) and drops its answer.
+     */
+    public Runnable inlineCompletion(
+            Path file,
+            int line,
+            int character,
+            boolean invoked,
+            InlineSuggestion.@Nullable Selected selected,
+            Consumer<String> editorCommand,
+            Consumer<List<InlineSuggestion>> cb) {
+        LanguageServerSession s = m.sessionFor(file);
+        if (s == null) {
+            return () -> {};
+        }
+        var context = new InlineCompletionContext(
+                invoked ? InlineCompletionTriggerKind.Invoked : InlineCompletionTriggerKind.Automatic);
+        if (selected != null) {
+            var r = selected.range();
+            context.setSelectedCompletionInfo(new SelectedCompletionInfo(
+                    new Range(
+                            new Position(r.startLine(), r.startCharacter()),
+                            new Position(r.endLine(), r.endCharacter())),
+                    selected.text()));
+        }
+        var request = s.inlineCompletion(LspManager.uri(file), new Position(line, character), context);
+        var cancelled = new AtomicBoolean();
+        request.whenComplete((result, error) -> {
+            if (cancelled.get()) {
+                return;
+            }
+            List<InlineSuggestion> items = error != null
+                    ? List.of()
+                    : InlineCompletionMapper.map(result, command -> () -> {
+                        String id = command.getCommand();
+                        if (com.editora.completion.Completion.Protocol.editorCommand(id)) {
+                            editorCommand.accept(id);
+                        } else if (m.supportsCommand(file, id)) {
+                            List<Object> args = command.getArguments() == null ? List.of() : command.getArguments();
+                            m.executeCommand(file, id, args, (r, e) -> {});
+                        }
+                    });
+            Platform.runLater(() -> {
+                if (!cancelled.get() && m.sessionFor(file) == s) {
+                    cb.accept(items);
+                }
+            });
+        });
+        return () -> {
+            cancelled.set(true);
+            request.cancel(true);
+        };
+    }
+
+    /** True if {@code file}'s server is ready and advertises linked editing ranges (paired tag names). */
+    public boolean supportsLinkedEditing(Path file) {
+        LanguageServerSession s = m.sessionFor(file);
+        return s != null && linkedEditingRangeProvider(s.capabilities());
+    }
+
+    /** Pure: whether a server's capabilities include {@code linkedEditingRangeProvider} (null-safe). */
+    static boolean linkedEditingRangeProvider(org.eclipse.lsp4j.@Nullable ServerCapabilities caps) {
+        if (caps == null) {
+            return false;
+        }
+        var p = caps.getLinkedEditingRangeProvider();
+        return p != null && (p.isRight() || Boolean.TRUE.equals(p.getLeft()));
+    }
+
+    /**
+     * The ranges linked with the one at a 0-based position ({@code textDocument/linkedEditingRange}), delivered on
+     * the FX thread: {@link LinkedEditRanges#NONE} when the server has none, failed, or sent fewer than two. A newer
+     * ask for the same document cancels an unanswered older one, whose callback then never runs.
+     */
+    public void linkedEditingRanges(Path file, int line, int character, Consumer<LinkedEditRanges> cb) {
+        LanguageServerSession s = m.sessionFor(file);
+        if (s == null) {
+            Platform.runLater(() -> cb.accept(LinkedEditRanges.NONE));
+            return;
+        }
+        String uri = LspManager.uri(file);
+        Position at = new Position(line, character);
+        m.latest.issue(
+                uri,
+                "linkedEditingRange",
+                LspManager.stamp(s, uri, at),
+                true,
+                () -> s.linkedEditingRange(uri, at),
+                (result, error) -> {
+                    LinkedEditRanges ranges = error == null ? linkedRanges(result) : LinkedEditRanges.NONE;
+                    Platform.runLater(() -> cb.accept(ranges));
+                });
+    }
+
+    /** Pure: a server's linked ranges as neutral spans; {@link LinkedEditRanges#NONE} for null or fewer than two. */
+    static LinkedEditRanges linkedRanges(org.eclipse.lsp4j.@Nullable LinkedEditingRanges result) {
+        if (result == null || result.getRanges() == null) {
+            return LinkedEditRanges.NONE;
+        }
+        List<LinkedEditRanges.Span> spans = new ArrayList<>();
+        for (var r : result.getRanges()) {
+            if (r == null || r.getStart() == null || r.getEnd() == null) {
+                return LinkedEditRanges.NONE; // a broken answer links nothing rather than a part of the pair
+            }
+            spans.add(new LinkedEditRanges.Span(
+                    r.getStart().getLine(),
+                    r.getStart().getCharacter(),
+                    r.getEnd().getLine(),
+                    r.getEnd().getCharacter()));
+        }
+        if (spans.size() < 2) {
+            return LinkedEditRanges.NONE;
+        }
+        return new LinkedEditRanges(spans, result.getWordPattern());
     }
 
     public void hover(Path file, int line, int character, Consumer<String> cb) {

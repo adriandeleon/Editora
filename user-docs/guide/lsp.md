@@ -103,7 +103,9 @@ references".
 
 **Go to Symbol in Workspace** opens a live search over every symbol in the
 project, methods included, with JDK and library types after the project's own,
-labelled with their module or jar. With a Java server running,
+labelled with their module or jar. Where the server sends its matches as it finds
+them (Pyright does), the list fills in while the search is still running, and the
+row you moved to stays selected. With a Java server running,
 [Search Everywhere](/docs/navigation#search-everywhere) lists those library
 classes too, in the same order. Where no server is running, Editora's own
 [project symbol index](/docs/code-navigation#go-to-symbol-in-project) answers the
@@ -173,7 +175,10 @@ Code Completion or with `Toggle Inlay Hints`. A hint keeps the space the server
 asks for, so a lambda's type reads `String s ->`. Hovering a hint shows what the
 server says of it (rust-analyzer and the TypeScript server explain a type
 there), and Ctrl-click (Cmd-click on macOS) on a hint whose type the server
-locates goes to that type's definition. By default a parameter-name hint
+locates goes to that type's definition. A hint the server can write into the
+code (rust-analyzer's `: i32` after a `let`, basedpyright's type annotations)
+says so when hovered: double-click it and it becomes text, as one undo step. By
+default a parameter-name hint
 appears only where the argument is a literal; **LSP: Set Inlay Hint Filter**
 (`lsp.setInlayHintMode`) switches between that and hints on all arguments. Type hints are never filtered; in Java
 they show the inferred type of a `var` and of a lambda's parameters. Arguments
@@ -301,6 +306,34 @@ that implements or extends the expected type stays too, because jdtls ranks it
 as a match. Where the code expects no particular type, the full list opens and
 the status bar says so.
 
+**Inline suggestions** (ghost text) come from a server that offers them, such as
+the Copilot language server (LSP 3.18 `textDocument/inlineCompletion`). After a
+short pause in typing, the server's suggestion appears in muted text at the
+caret; one that spans several lines shows its other lines below the caret's line,
+over the lines there, until it is accepted or dismissed. Nothing of it is in the
+file until you accept it: saving, undo and the problems are not touched.
+
+| Action | Command | Key |
+| --- | --- | --- |
+| Accept the suggestion | — | Tab |
+| Dismiss it | — | Escape |
+| Accept its next word | `edit.inlineCompletion.acceptWord` | Ctrl+Right (macOS: Option+Right) |
+| Next / previous suggestion | `edit.inlineCompletion.next` / `.previous` | Alt+] / Alt+[ |
+| Ask now | `edit.inlineCompletion` | VS Code keymaps: Alt+\ |
+| Turn them on or off | `view.toggleInlineCompletion` | (palette) |
+
+Tab accepts only while a suggestion shows; otherwise it indents, expands a
+snippet or takes the completion list's row as before. With the completion list
+open, its row is sent along and the list keeps Tab and Enter. Text you type that
+matches the suggestion keeps the rest showing; anything else drops it, and each
+keystroke cancels the request on its way. An accepted suggestion replaces the text
+the server says it rewrites (an auto-closed `)`, drawn over while the ghost
+shows), expands as a snippet when it is one, and then runs the server's
+follow-up command. In Vim mode it shows in insert mode only. Turn it off with
+**Inline suggestions (ghost text) from the language server** in Settings → Code
+Completion; while a server of the file offers them, they replace the
+[AI inline completion](/docs/ai) there.
+
 The Problems window has an **Open files / Whole project** selector
 (`lsp.toggleProjectProblems`), plus a **Build Project** command
 (`lsp.buildWorkspace`) that recompiles the Java project and fills it; it says
@@ -317,6 +350,13 @@ For Python, **Whole project** has Pyright check every Python file of the
 project, opened or not, which can take a while on a large one; **Open files**
 has it check only the open ones. **Build Project** on a Python file switches
 Problems to Whole project and says so in the status bar.
+
+A language server that reports its whole project on request (LSP's workspace
+diagnostics, offered by servers such as basedpyright, vtsls and Roslyn) fills
+**Whole project** the same way: the files are listed as the server checks them,
+a save asks again for what it changed, and **Build Project** on one of its files
+asks it afresh. An open file keeps the problems the server gives for its current
+text. At most 5,000 files with problems are listed per server.
 
 Problems of the project rather than of a file, such as a JDK version the build
 expects and the machine does not have, are reported after a Maven or Gradle
@@ -759,6 +799,22 @@ a drive (`~/.bashrc`, `/tmp/x.sh`) has that whole folder as its root. Editora
 tells the Bash server not to scan such a folder for other scripts, so opening
 one loose file does not walk your whole home folder. The file itself still gets
 diagnostics, completion and navigation.
+
+**One server process can serve several roots.** A server that takes workspace
+folders as they come and go (Pyright, gopls, rust-analyzer, yaml-language-server
+and others that say so when they start) gets a second root of the same window
+as one more workspace folder instead of a second process: a Python sub-project,
+or a Go file from another repository. Each root keeps its own settings, such as
+a Python sub-project's own `.venv`, and its diagnostics and Go to Definition
+work as before. A root leaves the server's workspace three minutes after its
+last file closes, and comes back when you open one again. The Java, XML, Maven,
+HTML, Bash, TypeScript and Astro servers, which start with settings taken from
+their root, still run once per root, as does a server that does not take
+workspace folders (typescript-language-server), and every server of a project on
+a remote host, in a container or in WSL. A server that loads a project's build
+(rust-analyzer, for one) adds a root only when both are trusted folders, and
+revoking a joined root's trust restarts it. Start Editora with
+`-Deditora.lsp.multiRoot=false` to run one server per root again.
 
 Servers start **per tab, as you visit it**, rather than all at once while a
 session restores, and they **shut down when their last file closes**, after a

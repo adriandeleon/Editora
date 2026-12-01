@@ -101,7 +101,7 @@ public final class ConfigExporter {
      *   <li>a staging file of an atomic write that is in flight ({@code .<name>-<random>.tmp});
      *   <li>{@code http-history/} — the HTTP Client's saved responses: bodies, full URLs (a query may hold a
      *       key) and whatever a server sent back — unless the user asked for it at export time
-     *       ({@code includeHttpHistory});
+     *       ({@code includeHttpHistory}), and even then not the lock files its saves hold ({@code <hash>.json.lock});
      *   <li>the plugin installer's own entries under {@code plugins/} — {@code .installing-*} staging folders
      *       (one a crash left could be a whole plugin), {@code .pending-<id>} updates and {@code .remove-<id>}
      *       markers: they belong to this installation's next start, not to a configuration;
@@ -158,6 +158,9 @@ public final class ConfigExporter {
         String name = relative.substring(relative.lastIndexOf('/') + 1);
         if (name.startsWith(".") && name.endsWith(".tmp")) {
             return false;
+        }
+        if (relative.startsWith(HTTP_HISTORY_DIR + "/") && name.endsWith(".json.lock")) {
+            return false; // the lock a history save holds while it merges (HttpHistory); empty, never content
         }
         return relative.contains("/") || !RUNTIME_FILES.contains(relative);
     }

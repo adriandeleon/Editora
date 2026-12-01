@@ -484,7 +484,10 @@ public enum ConfigSchema {
                     // v193→194: + vimMode (off) — Vim's modal editing over the active keymap; + vimCtrlKeys (empty)
                     // — who gets each Control chord Vim knows, where the user changed it. A hand-written
                     // "keymap": "vim" (an unknown keymap until now) becomes Vim mode over VS Code. Safe to repeat.
-                    Map.entry(193, (Migration) ConfigMigrations::vimKeymapToVimMode)),
+                    Map.entry(193, (Migration) ConfigMigrations::vimKeymapToVimMode),
+                    // v194→195: + lspInlineCompletion (on) — a language server's ghost-text suggestions, where one
+                    // offers them. Additive: absent is the default.
+                    Map.entry(194, (Migration) ConfigMigrations::identity)),
             // Keys that first appear in a settings file of the given version. Each one sits just after a
             // step that is not safe to repeat (v49→50 TODO keywords, v77→78 AI key split, v80→81 keybinding
             // split, v88→89 Projects on, v100→101 Recent in the toolbar), so a current-shape file without
@@ -604,37 +607,30 @@ public enum ConfigSchema {
     BREAKPOINTS(
             BreakpointStore.SCHEMA_VERSION,
             1,
-            Map.of(
-                    1,
-                    ConfigMigrations::identity,
-                    2,
-                    ConfigMigrations::identity,
-                    3,
-                    ConfigMigrations::identity,
-                    4,
-                    ConfigMigrations::identity,
-                    5,
-                    ConfigMigrations::identity,
+            Map.ofEntries(
+                    Map.entry(1, ConfigMigrations::identity),
+                    Map.entry(2, ConfigMigrations::identity),
+                    Map.entry(3, ConfigMigrations::identity),
+                    Map.entry(4, ConfigMigrations::identity),
+                    Map.entry(5, ConfigMigrations::identity),
                     // v6 → v7: + Breakpoint.recording (Debug History records the stop and the program goes on).
                     // Additive: absent is a breakpoint that stops.
-                    6,
-                    ConfigMigrations::identity,
+                    Map.entry(6, ConfigMigrations::identity),
                     // v7 → v8: + Breakpoint.id and Breakpoint.triggeredBy (a breakpoint that waits for another to be
                     // hit). Additive: absent is a breakpoint no other waits for, that waits for none.
-                    7,
-                    ConfigMigrations::identity,
+                    Map.entry(7, ConfigMigrations::identity),
                     // v8 → v9: + Breakpoint.group and MemberBreakpoint.group (breakpoints turned on and off as one).
                     // Additive: absent is a breakpoint in no group.
-                    8,
-                    ConfigMigrations::identity,
+                    Map.entry(8, ConfigMigrations::identity),
                     // v9 → v10: + Breakpoint.filters (a thread, a caller, a marked object where its hits count).
                     // Additive: absent is a breakpoint with no filters.
-                    9,
-                    ConfigMigrations::identity,
+                    Map.entry(9, ConfigMigrations::identity),
                     // v10 → v11: + exceptionBreakpoints, the exception breakpoints per project. Additive: absent is
                     // none.
-                    10,
-                    ConfigMigrations::identity)),
+                    Map.entry(10, ConfigMigrations::identity),
+                    // v11 → v12: + Breakpoint.columns, the inline positions of its line it stops at. Additive:
+                    // absent is a breakpoint with none.
+                    Map.entry(11, ConfigMigrations::identity))),
     // v1 → v2 added openProjectIds (the multi-window open-set), seeded from the old activeProjectId.
     PROJECTS(ProjectManager.Index.SCHEMA_VERSION, 1, Map.of(1, ConfigMigrations::seedOpenProjectIds)),
     /** Legacy {@code recent-files.json} was a bare JSON array (v0); v1 wraps it in an object. */

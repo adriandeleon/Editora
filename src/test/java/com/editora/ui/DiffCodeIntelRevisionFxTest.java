@@ -87,6 +87,7 @@ class DiffCodeIntelRevisionFxTest {
         ServerCapabilities caps = LspTestHooks.caps();
         caps.setHoverProvider(true);
         caps.setDefinitionProvider(true);
+        caps.setDocumentSymbolProvider(true);
         @SuppressWarnings("unchecked")
         List<FakeLanguageServer>[] made = new List[1];
         fx = FxWindowFixture.create(cfg, false, false, false, List.of(), controller -> {
@@ -185,7 +186,12 @@ class DiffCodeIntelRevisionFxTest {
                 .filter(p -> docUri.equals(p.getTextDocument().getUri()))
                 .findFirst()
                 .orElseThrow();
-        assertEquals(REVISION, open.getTextDocument().getText(), "the revision's whole text");
+        // Review 2026-11-29, real servers: jdtls took the revision's class App for the file's, so the revision's own
+        // members had no hover or definition. Its declaration is lent under a name of the same length.
+        assertEquals(
+                REVISION.replace("class App", "class Ap$"),
+                open.getTextDocument().getText(),
+                "the whole text");
         assertEquals("java", open.getTextDocument().getLanguageId());
         var asked = FakeLanguageServer.last(fake().hovers);
         assertEquals(docUri, asked.getTextDocument().getUri());
@@ -231,6 +237,42 @@ class DiffCodeIntelRevisionFxTest {
         assertEquals(new Position(2, 22), asked.getPosition());
         Await.until(() -> count(closed(), docUri) == 1, "the revision's document closed");
         assertTrue(onFx(() -> new DiffOpsHost(fx.controller).activeDiffPane()) == pane, "the diff stays");
+    }
+
+    /**
+     * Review 2026-11-29, real servers: jdtls finds the revision's own method but gives no place for it (the revision is
+     * not on disk), so Go to Definition said there was none. The revision's outline has it.
+     */
+    @Test
+    void aDefinitionTheServerHasNoPlaceForComesFromTheRevisionsOutline() throws Exception {
+        String docUri = LspTestHooks.uri(RevisionDocument.documentFor(file, REVISION));
+        fake().definitionHandler = p -> List.of();
+        var one = new org.eclipse.lsp4j.DocumentSymbol(
+                "one()",
+                org.eclipse.lsp4j.SymbolKind.Method,
+                new Range(new Position(1, 2), new Position(1, 25)),
+                new Range(new Position(1, 6), new Position(1, 9)));
+        var app = new org.eclipse.lsp4j.DocumentSymbol(
+                "Ap$",
+                org.eclipse.lsp4j.SymbolKind.Class,
+                new Range(new Position(0, 0), new Position(3, 1)),
+                new Range(new Position(0, 6), new Position(0, 9)),
+                null,
+                List.of(one));
+        fake().documentSymbolByUri.put(docUri, List.of(org.eclipse.lsp4j.jsonrpc.messages.Either.forRight(app)));
+        DiffViewerPane pane = diffOnRevisionLine("App.java", 3, 22); // on "one" in "return one();"
+        CodeArea left = onFx(() -> FxTestSupport.field(pane, "leftArea"));
+        assertTrue(onFx(() -> fx.controller.diffIntel.definition(() -> {})));
+        int row = rowOf(pane, 2);
+        Await.until(() -> onFx(left::getCurrentParagraph) == row, "the caret on the revision's line 2");
+        assertEquals(6, onFx(left::getCaretColumn));
+        assertEquals(tr("status.diff.inRevision", 2), status());
+        assertEquals(
+                docUri,
+                FakeLanguageServer.last(fake().documentSymbols)
+                        .getTextDocument()
+                        .getUri());
+        Await.until(() -> count(closed(), docUri) == 1, "the revision's document closed after its outline");
     }
 
     @Test

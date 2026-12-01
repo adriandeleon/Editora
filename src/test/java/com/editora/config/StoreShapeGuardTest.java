@@ -67,10 +67,10 @@ class StoreShapeGuardTest {
         ROOTS.put(ConfigSchema.TRUST, TrustStore.class);
         ROOTS.put(ConfigSchema.HTTP_HISTORY, HttpResponseHistory.Stored.class);
 
-        PINNED.put(ConfigSchema.SETTINGS, "194:5ebc94b64b4c6882");
+        PINNED.put(ConfigSchema.SETTINGS, "195:38369c1ea40b68f5");
         PINNED.put(ConfigSchema.WORKSPACE, "39:5c7a5a36f43d97ac");
         PINNED.put(ConfigSchema.BOOKMARKS, "2:c932fc9b729bab63");
-        PINNED.put(ConfigSchema.BREAKPOINTS, "11:611592304befb22b");
+        PINNED.put(ConfigSchema.BREAKPOINTS, "12:9d8d9091fbbd3b8c");
         PINNED.put(ConfigSchema.PROJECTS, "2:a373bb1579a65406");
         PINNED.put(ConfigSchema.RECENT, "1:d784f4ce61c5c2a8");
         PINNED.put(ConfigSchema.NOTES, "2:f89de7207bb41420");

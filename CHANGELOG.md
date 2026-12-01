@@ -9,6 +9,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inline suggestions from a language server.** A server that offers ghost text (LSP 3.18 `inlineCompletion`, such
+  as the Copilot language server) shows its suggestion at the caret after a pause in typing, several lines included.
+  Tab accepts it, Escape dismisses it, Ctrl+Right (Option+Right on macOS) takes one word, and Alt+] / Alt+[ step
+  through the others; **Edit: Trigger Inline Suggestion** asks at once. Nothing of it is in the file until accepted.
+  On by default, which changes nothing until such a server is set up; Settings → Code Completion turns it off.
+- **One language server for several roots.** A server that takes workspace folders as they change (Pyright, gopls,
+  rust-analyzer, yaml-language-server) now serves a second root of the same window, such as a Python sub-project
+  with its own `.venv` or a file from another repository, as one more workspace folder of the process already
+  running, instead of starting another. Each root keeps its own interpreter and settings; a root leaves the workspace
+  when its last file has been closed for three minutes. Servers whose start depends on their root (Java, XML, Maven,
+  HTML, Bash, TypeScript, Astro), servers that do not take folders, and remote projects still get one server per
+  root. `-Deditora.lsp.multiRoot=false` turns it off.
+- **Native debugging extras.** **Terminate Thread** in the Threads view's menu ends one thread, after a question,
+  where the debugger can (CodeLLDB, netcoredbg, the JavaScript debugger's workers). **Debug: Add Data Breakpoint at
+  Address…**, also on a Memory view row, stops when bytes at an address are written, where the debugger watches
+  addresses (CodeLLDB); these last for the session. When the debugger says memory changed, the Memory view reads
+  its page again. GDB offers none of the three.
+- **Paired tags renamed by the language server, JSX and TSX too.** Where the server knows which tags pair up
+  (`linkedEditingRange`: the HTML server, the TypeScript server for JSX/TSX tags and fragments, lemminx, the Astro
+  server), renaming `<div>` renames its `</div>` from the server's answer, as one undo step; a space or other
+  non-name character ends the pairing. The built-in HTML/XML pairing still works without a server, and
+  **Auto-rename paired HTML/XML tag** turns both off.
+- **A colour picker on the colour swatches.** Click a swatch before a CSS colour, or run **LSP: Pick Color…** with the
+  caret on the colour, and pick a colour with the hue, saturation, brightness and opacity sliders or by typing its hex.
+  The language server lists the ways to write it (`rgb()`, hex, `hsl()`, `hwb()`, `lab()` … from the CSS server), with
+  the colour's current form selected; Enter writes the chosen one over the literal as one undo step, Escape closes
+  without writing. Nothing is written when the text changed since the picker opened. A server that offers no form gets
+  a hex literal rewritten in its own form.
+- **Dutch and Polish.** Settings ▸ Appearance ▸ Language now offers Nederlands and Polski, and a Dutch or Polish
+  system starts in its language. Every message is translated. Polish counts take the form their last digits call
+  for: "22 pliki", but "12 plików".
+
+- **Go to Symbol in Workspace fills in as the server answers.** A server that sends its matches as it finds them
+  (Pyright) shows them while the search runs, and each new query cancels the one before it. A server may now send a
+  symbol without its exact place and say where it is only when you pick it (`workspaceSymbol/resolve`), the quicker
+  way to answer in a big project.
+- **Whole-project problems from pull servers.** A language server that reports its whole project on request (LSP
+  workspace diagnostics, as basedpyright, vtsls and Roslyn offer) now fills Problems ▸ Whole project: files are listed
+  as the server checks them, a save asks again for what changed, and Build Project asks afresh. An open file keeps the
+  problems the server gives for its current text.
+- **Inline values from the language server.** While debugging, a language server that computes inline values (LSP
+  `textDocument/inlineValue`, such as Roslyn's C# server set as the C# server) now decides which values are shown on
+  which lines, in place of Editora's guess from the text. Expressions it names are evaluated only when that cannot
+  change the program. Servers without it keep the guess.
+- **Inline breakpoints.** **Debug: Toggle Inline Breakpoint** stops at the position on a line the caret is at, such as
+  the second call of `load(); render(items);`, rather than where the line starts. While debugging, the JavaScript and
+  Java debuggers say where the line can stop; without one, JavaScript and TypeScript take the caret's word and a Java
+  caret in a lambda gets a lambda breakpoint. A small red dot marks each position in the code, and it follows typing
+  on its line.
+- **Inlay hints you can write into the code.** Double-click a hint the language server offers as code (rust-analyzer's
+  `: i32` after a `let`, basedpyright's type annotations) and it becomes text, as one undo step; hovering it says so.
+  A file or folder created in the Project tree (New ▸, New Folder, a template) is told to the servers that ask
+  (`didCreateFiles`).
 - **Vim mode reads `<expr>` mappings and `let`.** `nnoremap <expr> j v:count ? 'j' : 'gj'` and its kind work. The
   expression's value is the keys. Numbers, strings, `?:`, comparisons, `v:count`, options, `g:` variables, `mode()`,
   `getline()`, `expand()` and other common functions are read; Vimscript functions of your own are not.
@@ -31,8 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Inlay hints you can hover and follow, and servers that open pages.** Hovering an inlay hint shows what the
   language server says of it; Ctrl/Cmd-click on one whose type it locates goes to that type. A server may open a
   file at a place or a web page (`window/showDocument`: rust-analyzer's Open Docs, the TypeScript server's Go to
-  Source Definition). A rename, move or delete in the Project tree is told to the servers that keep their project
-  model by it (`didRenameFiles`, `didDeleteFiles`).
+  Source Definition). A rename, move or delete in the Project tree is told to the servers that ask for it
+  (`didRenameFiles`, `didDeleteFiles`).
 - **Edit: Reindent Lines, and Vim mode's `=`.** The line, or every line of the selection, is indented the way typing
   it would have been: as Enter indents after the line above, with closing `}`, `end`, `fi` or `</tag>` lined up with
   its opener, as one undo step. Vim mode's `=`, `==` and `gg=G` run it. Python and plain text are left alone.
@@ -94,6 +147,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changed line of the revision side, a removed line in the unified view), Show Hover and Go to Definition now ask the
   file's language server about the revision itself: its text is lent to the server as a temporary document for that
   one question and closed again. A definition inside the revision moves the diff's caret there; one elsewhere opens.
+  Checked against jdtls, Pyright and typescript-language-server: a Java revision's own methods and fields have a hover
+  and a definition too.
 - **Claude Desktop extension.** `integrations/claude-desktop` packs as an `editora.mcpb` that Claude Desktop installs
   with a double-click, giving its chats Editora's MCP tools through `editora mcp`.
 - **Claude Code in a terminal, reviewed in Editora.** The Claude Code plugin's hooks tell the running Editora before
@@ -229,6 +284,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     servers and builds do. An agent may run the folder's own hooks as it starts.
   - Nothing of an encrypted file reaches an MCP agent through `todo_scan`, `get_selection`, the
     `explain_selection` prompt or Claude Code's selection updates.
+  - Agents can read but no longer write a project's own `.editora/` folder (its language-server commands, shared
+    run configurations and reviews), through MCP or the AI Agent panel.
+  - With no project and no file open, the AI Agent starts in an empty folder of its own, which only you can open
+    and which is deleted when the session ends, rather than in your home folder.
+  - Review threads whose file lies outside the repository are skipped, and a thread's file is read only if it is a
+    regular file of at most 16 MB.
+  - Claude Code's IDE connection refuses a web page's upgrade, bounds its connections and the requests under way on
+    each, drops a client that never finishes the handshake, and refuses a malformed frame length.
+  - `editora hook` never goes through a proxy, as `editora mcp` already did.
 
 - **Import Configuration no longer changes security settings or plugin consent.** Preferences are ticked by default,
   and they copied every key of the zip's `settings.json`, so a shared zip could turn plugins on, switch off the
@@ -269,6 +333,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The `.http` engine is a library of its own.** Parsing, environments, variables, auth, scripts, checks, cURL import
+  and export, request execution and `editora http` now come from `editora-http` (vendored in `m2-repo/`), which Arana
+  shares, so both run the same `.http` files the same way. Nothing changes in the HTTP Client.
+- **A `.http` file's saved responses survive another app's saves.** Editora saves a file's response history under a
+  lock, re-reading the file first, so responses another process saved to it meanwhile (Arana) are kept rather than
+  written over; they show the next time the file's history is read.
 - **Less memory on Linux.** The `.deb` and tarball menu entries, the `editora` command and the AppImage start Editora through
   `bin/editora`, which sets `MALLOC_ARENA_MAX=2` unless you have: glibc then keeps two malloc arenas instead of one per
   busy thread, and on a big project resident memory fell by about a seventh (median 761 to 656 MB after indexing).
@@ -296,6 +366,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **What you type right after opening a terminal goes to the terminal.** The first keys typed after New Terminal (or
+  the Terminal tool window's shortcut) could land in the editor, changing the open file, while the shell was still
+  starting; the terminal now has the keyboard at once and passes them to the shell when it is up.
+- **Undo takes back a whole completion again.** A completion (or a snippet mirror, or a paired-tag rename) whose
+  edits included the same insertion twice in a row was undone only in part, and with one more edit after it Undo
+  could go no further back than it.
+- **Undoing two multi-caret edits in a row no longer fails.** Two multi-range edits made within the undo pause could
+  be merged into one step that could not be undone ("Unexpected change received").
+- **Delete Line at two adjacent carets keeps the carets in the text.** The first caret was placed as if the next
+  line were still there, past the end of a short document.
+- **Move Lines Down keeps the selection's line break.** Whole lines selected with their line break lost it when moved
+  down past another line, and a selected empty line lost its selection.
+- **Vim mode: a line of blanks put with `p` / `P` or shifted with `>>` leaves the cursor on it,** not past its end,
+  where normal mode never rests.
 - **AceJump works in Vim mode.** A key mapped to `<Action>(nav.aceJump)`, as the Vim guide suggests, opened the
   labels, but Vim took the label you typed as a command. Vim mode now stands aside while the labels are up.
 - **Vim mode: fixes from a review of all of it.** Checked against Neovim (94 new recorded cases).
@@ -331,6 +415,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`editora hook` sees a Write of a file larger than 1 MiB.** Such a turn used to leave that file out of Review
   Changes and Revert Turn.
 - **Reverting an older agent turn says which later turns it takes back too.**
+- **MCP server and relay edge cases.**
+  - Resource subscriptions belong to the client that made them and end with its last stream. Each notification
+    stream has a bounded queue, so a client that stops reading is dropped. The watch thread ends with the last
+    stream, and stopping the server no longer spins for a second.
+  - Requests that are not JSON-RPC 2.0 are answered `-32600`, an unknown tool `-32602`, and a GET stream checks
+    `MCP-Protocol-Version`.
+  - The endpoint file is replaced in one step. After **New Token**, the old token works until the file names the
+    new one, and the streams it opened are closed.
+  - `editora mcp` keeps the order of what the client sends, so a cancel never overtakes its call. It ends promptly
+    when its input ends, cancelling calls under way. It retries a refused token while the endpoint file is being
+    rewritten.
+  - `editora mcp` and `editora hook` read `EDITORA_CONFIG_DIR` and `EDITORA_DEV`, so the Claude Code plugin and the
+    Claude Desktop extension can reach a development or custom-config Editora.
+  - A subagent finishing no longer ends the Claude Code turn in Review Changes. A new prompt ends a turn that an
+    interrupt left open.
+  - Claude Code's IDE connection answers `initialize` with a protocol version it speaks. A connection that finished
+    starting after its window closed is stopped, and its lock file removed.
+- **AI Agent panel edge cases.**
+  - Switching the window's project ends the agent session started for the old one.
+  - Revert says how many files it actually put back.
+  - A refused write is no longer kept in the turn.
+  - An agent that crashed leaves its successor nothing it had read.
+  - The turns hold at most about 64 MB of earlier text, dropping the oldest first.
+- **MCP edits and proposals.**
+  - A targeted `edit_buffer` with Windows line endings no longer makes the next edit stale.
+  - The checks of what an agent may write run off the FX thread.
+  - A proposal's editor is filled only when you open it, and is compared with the proposal only when you accept.
 
 - **Core editor review (2026-11-29).**
   - **Export to HTML** no longer writes a file that is not a picture into the page. A Markdown file naming any local

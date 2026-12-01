@@ -1180,11 +1180,21 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         String seed = selected != null && !selected.isBlank() && !selected.contains("\n") ? selected.strip() : "";
         new WorkspaceSymbolPopup(mapWindow().overlayHost(), new WorkspaceSymbolPopup.Ops() {
                     @Override
-                    public void query(String text, Consumer<List<LspManager.WorkspaceSymbolMatch>> cb) {
-                        servers.workspaceSymbols(
+                    public Runnable query(
+                            String text,
+                            Consumer<List<LspManager.WorkspaceSymbolMatch>> partial,
+                            Consumer<List<LspManager.WorkspaceSymbolMatch>> done) {
+                        return servers.streamWorkspaceSymbols(
                                 asked,
                                 text,
-                                ms -> cb.accept(SymbolRanking.withoutExcluded(ms, servers.javaFilteredTypes())));
+                                ms -> partial.accept(SymbolRanking.withoutExcluded(ms, servers.javaFilteredTypes())),
+                                ms -> done.accept(SymbolRanking.withoutExcluded(ms, servers.javaFilteredTypes())));
+                    }
+
+                    @Override
+                    public void resolve(
+                            LspManager.WorkspaceSymbolMatch match, Consumer<LspManager.WorkspaceSymbolMatch> cb) {
+                        servers.resolveWorkspaceSymbol(match, cb);
                     }
 
                     @Override
@@ -3118,6 +3128,13 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
         this.onNewMavenProject = onNewMavenProject;
     }
 
+    /** Hears each folder New Folder created, FX thread (the language servers are told). */
+    public void setOnFolderCreated(Consumer<Path> onFolderCreated) {
+        this.onFolderCreated = onFolderCreated == null ? p -> {} : onFolderCreated;
+    }
+
+    private Consumer<Path> onFolderCreated = p -> {};
+
     public void setOnNewFromTemplate(Consumer<Path> onNewFromTemplate) {
         this.onNewFromTemplate = onNewFromTemplate;
     }
@@ -3912,6 +3929,7 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                             return;
                         }
                         markLocalChange(List.of(target)); // tree re-listed below; the watcher skips its echo
+                        onFolderCreated.accept(target);
                         dirItem.setExpanded(true); // reveal the new folder under its parent
                         refreshAfterChange();
                         revealCreatedOnMap(dirItem, target);

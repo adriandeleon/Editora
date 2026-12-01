@@ -149,6 +149,12 @@ public final class DapManager {
         default void onInvalidated(java.util.Set<String> areas, @Nullable Integer threadId) {}
 
         /**
+         * Memory changed while suspended (the adapter's {@code memory} event): {@code count} bytes from {@code offset}
+         * bytes after {@code memoryReference} (FX thread).
+         */
+        default void onMemoryChanged(String memoryReference, long offset, long count) {}
+
+        /**
          * The adapter's long operations: {@code text} what to say while one runs ("Loading symbols — 40%"), null once
          * none does (FX thread).
          */
@@ -1786,6 +1792,17 @@ public final class DapManager {
         execution.pauseThread(threadId);
     }
 
+    /** Whether the session's adapter can end one thread ({@code supportsTerminateThreadsRequest}). */
+    public boolean supportsTerminateThreads() {
+        DapClient c = client;
+        return c != null && state != State.INACTIVE && c.supportsTerminateThreads();
+    }
+
+    /** See {@link ExecutionControl#terminateThread}. */
+    public void terminateThread(int threadId, Consumer<String> failed) {
+        execution.terminateThread(threadId, failed);
+    }
+
     /** See {@link ExecutionControl#resumeThread}. */
     public void resumeThread(int threadId) {
         execution.resumeThread(threadId);
@@ -1896,6 +1913,21 @@ public final class DapManager {
     public boolean supportsJumpToLine() {
         DapClient c = client;
         return c != null && c.supportsGotoTargets();
+    }
+
+    /**
+     * Where on 0-based {@code line} of {@code file} the running session's adapter can stop: {@code cb} hears, on the FX
+     * thread, its 0-based columns (see {@link DapClient#breakpointLocations}), or null when there is no session, its
+     * adapter does not say ({@link DapClient#supportsBreakpointLocations}), or the request failed.
+     */
+    public void breakpointLocations(Path file, int line, Consumer<@Nullable List<Integer>> cb) {
+        DapClient c = client;
+        if (c == null || !c.supportsBreakpointLocations() || file == null) {
+            fx(() -> cb.accept(null));
+            return;
+        }
+        c.breakpointLocations(file, line)
+                .whenComplete((columns, e) -> fx(() -> cb.accept(e != null || client != c ? null : columns)));
     }
 
     /** See {@link ExecutionControl#jumpToLine}. */
@@ -2013,6 +2045,32 @@ public final class DapManager {
     /** See {@link LowLevelRequests#parseAddress}. */
     public static @Nullable Long parseAddress(@Nullable String address) {
         return LowLevelRequests.parseAddress(address);
+    }
+
+    /** Whether the shown session's adapter watches memory by address ({@code supportsDataBreakpointBytes}). */
+    public boolean supportsDataBreakpointBytes() {
+        DapClient c = client;
+        return c != null && state != State.INACTIVE && c.supportsDataBreakpointBytes();
+    }
+
+    /** The shown session's data breakpoints on addresses, as they were last set. */
+    public List<DapModels.AddressWatch> addressWatches() {
+        DapClient c = client;
+        return c == null ? List.of() : c.addressWatches();
+    }
+
+    /** See {@link LowLevelRequests#addressWatchInfo}. */
+    public void addressWatchInfo(
+            String address, int bytes, Consumer<DapModels.DataBreakpointTarget> cb, Consumer<String> failed) {
+        lowLevel.addressWatchInfo(address, bytes, cb, failed);
+    }
+
+    /** See {@link LowLevelRequests#setAddressWatches}. */
+    public void setAddressWatches(
+            List<DapModels.AddressWatch> watches,
+            Consumer<List<DapModels.AddressWatchStatus>> cb,
+            Consumer<String> failed) {
+        lowLevel.setAddressWatches(watches, cb, failed);
     }
 
     /** See {@link LowLevelRequests#readMemory}. */
@@ -2631,6 +2689,15 @@ public final class DapManager {
                     if (isCurrent(epoch) && state == State.SUSPENDED) {
                         lazyValues.clear(); // the answers held for this stop are what went stale
                         listener.onInvalidated(areas, threadId);
+                    }
+                });
+            }
+
+            @Override
+            public void onMemoryChanged(String memoryReference, long offset, long count) {
+                fx(() -> {
+                    if (isCurrent(epoch) && state == State.SUSPENDED) {
+                        listener.onMemoryChanged(memoryReference, offset, count);
                     }
                 });
             }

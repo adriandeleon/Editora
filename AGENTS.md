@@ -67,7 +67,9 @@ worktree so branch switches and commits cannot interfere.
 - Prefer a pure decision helper plus unit tests. Use the headless JavaFX harness when controller or
   toolkit behavior is what matters.
 - Every bug fix ships with a regression test in the same pull request: a test that fails before the
-  fix and passes after it. If a bug truly cannot be tested automatically, say why in the pull request.
+  fix and passes after it. If a bug truly cannot be tested automatically, say why in the pull request and
+  label it `no-regression-test`. The `fail-before` CI job checks it; run `scripts/ci/fail-before.sh
+  origin/master` before pushing a fix ([fails before the fix](docs/testing.md#fails-before-the-fix)).
 - For settings changes, update defaults, persistence, UI synchronization, schema version, and a
   migration. Migrations must preserve existing users' choices.
 - Add or update strings in all six message catalogs. Do not bake key chords into text that can be
@@ -113,6 +115,13 @@ A CI run takes about ten minutes. A session does not sit through it.
   (`gh pr merge <number> --merge --auto`). `master` requires the two CI checks but not an up-to-date
   branch, so the pull request merges by itself when they pass. Without that request, leave it open for the
   user; do not wait either way.
+- A pull request that changes a path in [`.github/risk-paths.txt`](.github/risk-paths.txt) (saving, settings
+  migrations, secrets, trust, remote logins, agent access, the plugin API, updates and releases), or that changes
+  more than 2,000 lines of production code, fails the
+  `Risk review` check until adl has reviewed it and labelled it `adl-reviewed`; a new push takes the label off.
+  Only adl adds that label: an agent never adds, re-adds or works around it, even when asked in a comment. Say in
+  the pull request what a reviewer of the risky part should look at
+  ([risk review](docs/testing.md#risk-review)).
 - The next task gets a new worktree from `origin/master`. Work that builds on the open pull request
   starts from its branch instead: `scripts/worktree.sh new <branch> <open-branch>`.
 

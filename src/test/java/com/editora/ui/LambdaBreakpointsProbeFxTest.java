@@ -125,6 +125,90 @@ class LambdaBreakpointsProbeFxTest {
         }
     }
 
+    /**
+     * Debug: Toggle Inline Breakpoint in the lambda's body, while paused: java-debug says where the line can stop
+     * ({@code breakpointLocations}: the line and its lambda), and the breakpoint stops inside the lambda.
+     */
+    @Test
+    void anInlineBreakpointFromJavaDebugsPositionsStopsInTheLambda(@TempDir Path dir) throws Exception {
+        assumeTrue(Boolean.getBoolean("lsp.probe"), "opt-in: -Dlsp.probe=true");
+        Path jdtls = Path.of(System.getProperty("user.home"), ".editora/plugins/lsp/java/bin/jdtls");
+        Path plugin = DebugAdapterLocator.locate("", Path.of(System.getProperty("user.home")))
+                .orElse(null);
+        assumeTrue(Files.isExecutable(jdtls) && plugin != null);
+        Path file = Files.createDirectory(dir.resolve("loose")).resolve("Main.java");
+        Files.writeString(
+                file,
+                SOURCE.replace("REACHED", dir.resolve("reached").toString().replace("\\", "\\\\")));
+        Path configDir = Files.createDirectory(dir.resolve("config"));
+        SharedConfig seed = new SharedConfig(configDir, false);
+        seed.load();
+        seed.getSettings().setLspSupport(true);
+        seed.getSettings().setJavaLspEnabled(true);
+        seed.getSettings().setJavaLspCommand(jdtls.toString());
+        seed.getSettings().setDebugSupport(true);
+        seed.getSettings().setJavaDebugPluginPath(plugin.toString());
+        assertTrue(seed.saveSettings());
+        seed.shutdown();
+        FxWindowFixture fx = FxWindowFixture.create(
+                configDir, false, false, false, List.of(new MainController.OpenTarget(file, 0, 0)), true, c -> {});
+        try {
+            MainController c = fx.controller;
+            DebugCoordinator debug = FxTestSupport.field(c, "debugCoordinator");
+            DapManager dap = FxTestSupport.field(c, "dapManager");
+            await("Java debugging available", 60, () -> call(debug::debugEffective));
+            EditorBuffer b = FxTestSupport.callOnFx(c::activeBuffer);
+            int before = 5; // int[] sum = {0};
+            FxTestSupport.runOnFx(() -> {
+                b.toggleBreakpoint(before);
+                b.toggleBreakpoint(LINE); // java-debug says where only a line with a breakpoint can stop
+            });
+            await(
+                    "the line breakpoints set",
+                    10,
+                    () -> call(() -> b.getBreakpointManager().get(before) != null
+                            && b.getBreakpointManager().get(LINE) != null));
+            FxTestSupport.runOnFx(() -> ((CommandRegistry) FxTestSupport.field(c, "registry")).run("debug.start"));
+            await(
+                    "paused before the loop",
+                    120,
+                    () -> call(() -> dap.state() == DapManager.State.SUSPENDED
+                            && !debug.panel().callStack().isEmpty()
+                            && debug.panel().callStack().get(0).line() == before));
+            java.util.concurrent.CompletableFuture<List<Integer>> asked =
+                    new java.util.concurrent.CompletableFuture<>();
+            Path real = file.toRealPath();
+            FxTestSupport.runOnFx(() -> dap.breakpointLocations(real, LINE, asked::complete));
+            List<Integer> offered = asked.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            int lambda = SOURCE.lines().toList().get(LINE).indexOf("x ->");
+            assertTrue(offered != null && offered.contains(lambda), "java-debug offers the lambda: " + offered);
+
+            FxTestSupport.runOnFx(() -> {
+                b.getFocusedArea().moveTo(LINE, 30); // in the lambda's body
+                debug.breakpointMenus.toggleInlineBreakpointAtCaret();
+            });
+            await(
+                    "the inline position",
+                    30,
+                    () -> call(() -> b.getBreakpointManager().get(LINE).hasColumns()));
+            assertEquals(
+                    List.of(lambda),
+                    call(() -> b.getBreakpointManager().get(LINE).columns()));
+            FxTestSupport.runOnFx(() -> b.getBreakpointManager().remove(before));
+            await("java-debug to answer", 30, () -> call(dap::unansweredBreakpointsForTest) == 0);
+
+            resume(dap, debug);
+            awaitStop(dap, debug, false); // the line itself, as before
+            resume(dap, debug);
+            awaitStop(dap, debug, true); // and now inside the lambda too
+            awaitRow(debug, "x", "1");
+            FxTestSupport.runOnFx(dap::stop);
+            await("stopped", 20, () -> !call(dap::isActive));
+        } finally {
+            fx.dispose();
+        }
+    }
+
     private interface Check<T> {
         T get() throws Exception;
     }

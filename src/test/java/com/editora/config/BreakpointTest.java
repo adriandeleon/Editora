@@ -250,4 +250,28 @@ class BreakpointTest {
                 List.of(Messages.tr("debug.breakpoint.group", "Checkout flow")),
                 BreakpointDescription.lines(Breakpoint.plain(1, "x").withGroup("Checkout flow")));
     }
+
+    @Test
+    void inlinePositionsAreKeptSortedOnceAndAnOnlyWithNoneStopsOnTheLine() throws Exception {
+        Breakpoint b = Breakpoint.plain(2, "a(); b();");
+        assertFalse(b.hasColumns());
+        Breakpoint at = b.withColumns(Arrays.asList(5, null, 5, -1, 0), true);
+        assertEquals(List.of(0, 5), at.columns());
+        assertTrue(at.lambdasOnly());
+        assertFalse(at.stopsOnLine(), "only at its positions");
+        assertTrue(at.carriesDetails(), "toggling it off loses them");
+        assertTrue(b.withColumns(List.of(), true).stopsOnLine(), "none: it stops on the line");
+        assertEquals(
+                at.columns(),
+                at.withLine(4).withCondition("x").withLambdas(List.of(1), true).columns());
+        assertEquals(List.of(1), at.withLambdas(List.of(1), true).lambdas(), "and a lambda keeps them");
+
+        var json = new ObjectMapper();
+        assertEquals(at, json.readValue(json.writeValueAsString(at), Breakpoint.class));
+        Breakpoint old = json.readValue(
+                "{\"line\":2,\"lambdas\":[1],\"lambdasOnly\":true,\"lineText\":\"x\"}", Breakpoint.class);
+        assertEquals(List.of(), old.columns(), "breakpoints.json written before inline breakpoints");
+        assertTrue(old.lambdasOnly());
+        assertEquals(List.of(Messages.tr("debug.breakpoint.columnsOnly", "1, 6")), BreakpointDescription.lines(at));
+    }
 }

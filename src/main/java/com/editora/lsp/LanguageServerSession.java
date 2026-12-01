@@ -90,6 +90,8 @@ import org.eclipse.lsp4j.CodeLensCapabilities;
 import org.eclipse.lsp4j.CodeLensParams;
 import org.eclipse.lsp4j.CodeLensWorkspaceCapabilities;
 import org.eclipse.lsp4j.ColorInformation;
+import org.eclipse.lsp4j.ColorPresentation;
+import org.eclipse.lsp4j.ColorPresentationParams;
 import org.eclipse.lsp4j.ColorProviderCapabilities;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionCapabilities;
@@ -163,7 +165,20 @@ import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.InlayHintCapabilities;
 import org.eclipse.lsp4j.InlayHintParams;
 import org.eclipse.lsp4j.InlayHintWorkspaceCapabilities;
+import org.eclipse.lsp4j.InlineCompletionCapabilities;
+import org.eclipse.lsp4j.InlineCompletionContext;
+import org.eclipse.lsp4j.InlineCompletionItem;
+import org.eclipse.lsp4j.InlineCompletionList;
+import org.eclipse.lsp4j.InlineCompletionParams;
+import org.eclipse.lsp4j.InlineValue;
+import org.eclipse.lsp4j.InlineValueCapabilities;
+import org.eclipse.lsp4j.InlineValueContext;
+import org.eclipse.lsp4j.InlineValueParams;
+import org.eclipse.lsp4j.InlineValueWorkspaceCapabilities;
 import org.eclipse.lsp4j.InsertTextMode;
+import org.eclipse.lsp4j.LinkedEditingRangeCapabilities;
+import org.eclipse.lsp4j.LinkedEditingRangeParams;
+import org.eclipse.lsp4j.LinkedEditingRanges;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.MessageActionItem;
@@ -175,6 +190,7 @@ import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
 import org.eclipse.lsp4j.PrepareRenameParams;
 import org.eclipse.lsp4j.PrepareRenameResult;
+import org.eclipse.lsp4j.PreviousResultId;
 import org.eclipse.lsp4j.ProgressParams;
 import org.eclipse.lsp4j.PublishDiagnosticsCapabilities;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
@@ -239,6 +255,9 @@ import org.eclipse.lsp4j.WorkDoneProgressCreateParams;
 import org.eclipse.lsp4j.WorkDoneProgressEnd;
 import org.eclipse.lsp4j.WorkDoneProgressReport;
 import org.eclipse.lsp4j.WorkspaceClientCapabilities;
+import org.eclipse.lsp4j.WorkspaceDiagnosticParams;
+import org.eclipse.lsp4j.WorkspaceDiagnosticReport;
+import org.eclipse.lsp4j.WorkspaceDiagnosticReportPartialResult;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.WorkspaceEditCapabilities;
 import org.eclipse.lsp4j.WorkspaceFolder;
@@ -272,6 +291,9 @@ final class LanguageServerSession implements LanguageClient {
 
     private final String serverId;
     private volatile List<String> command;
+    /** {@link #command} as configured, before {@code configureStart} resolves it. */
+    private final List<String> specCommand;
+
     private final Path root;
     private final Consumer<PublishDiagnosticsParams> onDiagnostics;
     /** Server status sink: {@code accept(type, message)} — type is a JDT LS {@code language/status} type
@@ -633,6 +655,15 @@ final class LanguageServerSession implements LanguageClient {
     /** The {@code $/progress} tokens begun and not yet ended. */
     private final Set<String> openProgress = ConcurrentHashMap.newKeySet();
 
+    /**
+     * Partial-result tokens of requests still on the wire, and who takes each batch: a {@code $/progress} under one
+     * of them is a part of that request's answer, not work-done progress (see {@link #workspaceDiagnostic}).
+     */
+    private final Map<String, Consumer<Object>> partialResults = new ConcurrentHashMap<>();
+
+    /** Source of partial-result tokens: unique per session, so a late batch of a cancelled request never matches. */
+    private final AtomicLong partialTokens = new AtomicLong();
+
     /** Test seam: the handshake is done, so a request's timeout counts toward "not responding". */
     void initializedForTest() {
         initialized = true;
@@ -787,7 +818,9 @@ final class LanguageServerSession implements LanguageClient {
             @Nullable Object initializationOptions) {
         this.serverId = spec.serverId();
         this.command = spec.command();
+        this.specCommand = spec.command();
         this.root = root;
+        this.folders.add(root);
         this.primary = new Client(onDiagnostics, onStatus);
         clients.add(primary);
         this.onDiagnostics = params -> {
@@ -1038,7 +1071,11 @@ final class LanguageServerSession implements LanguageClient {
                 ExecTargets.runsHere(root) ? (int) ProcessHandle.current().pid() : null);
         String uri = uris.toWire(DocumentUris.ofDirectory(root));
         ip.setRootUri(uri);
-        ip.setWorkspaceFolders(List.of(new WorkspaceFolder(uri, workspaceFolderName(root))));
+        synchronized (this) {
+            // Every folder a root that joined while this server was starting brought, too (multi-root).
+            ip.setWorkspaceFolders(wireFolders(folders));
+            foldersAnnounced = true;
+        }
         ip.setCapabilities(clientCapabilities(serverId));
         Object initializationOptions = initializationOptionsSupplier.get();
         if (initializationOptions != null) {
@@ -1053,6 +1090,7 @@ final class LanguageServerSession implements LanguageClient {
                 .thenAccept(result -> {
                     capabilities = result.getCapabilities();
                     rememberStaticCapabilities();
+                    rememberMultiRoot();
                     server().initialized(new InitializedParams());
                     pushConfiguration(); // this server's own settings only (also answered via configuration())
                     List<Pending> toRun;
@@ -1214,8 +1252,12 @@ final class LanguageServerSession implements LanguageClient {
         td.setFoldingRange(folding);
         td.setSelectionRange(new SelectionRangeCapabilities()); // expand/shrink (#739)
         td.setDocumentHighlight(new DocumentHighlightCapabilities()); // occurrences (#675)
+        td.setLinkedEditingRange(new LinkedEditingRangeCapabilities()); // paired tag-name edits (item 9)
         td.setInlayHint(new InlayHintCapabilities()); // parameter/type hints (#681)
+        // Ghost text after a typing pause (LSP 3.18): the Copilot language server and other AI servers.
+        td.setInlineCompletion(new InlineCompletionCapabilities(true));
         td.setCodeLens(new CodeLensCapabilities()); // reference/implementation counts
+        td.setInlineValue(new InlineValueCapabilities(true)); // debugger inline values (ServerInlineValues)
         td.setCallHierarchy(new CallHierarchyCapabilities()); // who-calls-this (#682)
         td.setTypeHierarchy(new TypeHierarchyCapabilities()); // super/subtypes (#682)
         // Rename (#676): prepareSupport lets the server validate the position + hand us the placeholder.
@@ -1313,8 +1355,15 @@ final class LanguageServerSession implements LanguageClient {
         // ask because of it must get an answer they can live with — see LspServerSettings.
         WorkspaceClientCapabilities ws = new WorkspaceClientCapabilities();
         ws.setConfiguration(true);
+        // Multi-root: we answer workspace/workspaceFolders and send didChangeWorkspaceFolders as roots come and go.
+        ws.setWorkspaceFolders(true);
         ws.setDidChangeConfiguration(new DidChangeConfigurationCapabilities());
-        ws.setSymbol(new SymbolCapabilities()); // we answer workspace/symbol (Go to Symbol)
+        // We ask workspace/symbol (Go to Symbol). A server may send a symbol without its range and fill it in
+        // through workspaceSymbol/resolve when the user picks it: the cheap way to answer in a big repo.
+        var symbol = new SymbolCapabilities();
+        symbol.setResolveSupport(
+                new org.eclipse.lsp4j.WorkspaceSymbolResolveSupportCapabilities(List.of("location.range")));
+        ws.setSymbol(symbol);
         // We push watched-file events (#677) — without them a git checkout / CLI build leaves the server's
         // project model stale until restart. Static push only (no dynamic watcher registration).
         ws.setDidChangeWatchedFiles(new DidChangeWatchedFilesCapabilities(false));
@@ -1322,10 +1371,12 @@ final class LanguageServerSession implements LanguageClient {
         // with its .java file, or updates the package declarations and imports of a moved folder.
         var fileOperations = new FileOperationsWorkspaceCapabilities();
         fileOperations.setWillRename(true);
-        // ...and told once it is done, as a file deleted there is (rust-analyzer, typescript and dart keep their
-        // project model by these; the watcher's events come later and say less).
+        // ...and told once it is done, as a file deleted or created there is, where the server registers for it.
+        // Probed 2026-11-29: jdtls, typescript-language-server, dart and pyright register willRename only; these
+        // notices go to the servers that do register them, ahead of the watcher's events, which say less.
         fileOperations.setDidRename(true);
         fileOperations.setDidDelete(true);
+        fileOperations.setDidCreate(true);
         ws.setFileOperations(fileOperations);
         // We answer workspace/applyEdit (#670) — how a server-side command (a jdtls quick fix routed
         // through executeCommand) actually lands its edits in the editor. documentChanges=true because
@@ -1352,6 +1403,7 @@ final class LanguageServerSession implements LanguageClient {
         ws.setDiagnostics(new DiagnosticWorkspaceCapabilities(true));
         ws.setFoldingRange(new FoldingRangeWorkspaceCapabilities(true));
         ws.setCodeLens(new CodeLensWorkspaceCapabilities(true)); // jdtls asks too (B2)
+        ws.setInlineValue(new InlineValueWorkspaceCapabilities(true)); // refreshInlineValues below
         cc.setWorkspace(ws);
         return cc;
     }
@@ -2017,8 +2069,10 @@ final class LanguageServerSession implements LanguageClient {
         this.server = testServer;
         this.capabilities = caps;
         rememberStaticCapabilities();
+        rememberMultiRoot();
         List<Pending> toRun;
         synchronized (this) {
+            foldersAnnounced = true; // as initialize would have
             toRun = new ArrayList<>(pending);
             pending.clear();
             toRun.forEach(p -> p.action().run());
@@ -2042,6 +2096,194 @@ final class LanguageServerSession implements LanguageClient {
 
     Path root() {
         return root;
+    }
+
+    // --- Workspace folders (multi-root) ------------------------------------------------------------
+
+    /**
+     * The roots this server serves as workspace folders: {@link #root} first, then each root that joined it
+     * ({@link #addWorkspaceFolder}). Guarded by {@code this}. The root the process started on can leave the list
+     * too, when its last document closed and another folder's are still open; {@link #root} stays where it was.
+     */
+    private final List<Path> folders = new ArrayList<>();
+
+    /** Whether {@code initialize} has gone out with {@link #folders}: a later change is a notification. Guarded. */
+    private boolean foldersAnnounced;
+
+    /** The interpreter each joined Python folder analyses with ("" = none found), by normalized folder. */
+    private final Map<Path, String> folderPythonPaths = new ConcurrentHashMap<>();
+
+    /** Per server and command: whether its last session took workspace-folder changes (see {@link #knownMultiRoot}). */
+    private static final Map<String, Boolean> MULTI_ROOT_SEEN = new ConcurrentHashMap<>();
+
+    /** The roots this session serves now ({@link #folders}), a copy. */
+    synchronized List<Path> folderRoots() {
+        return List.copyOf(folders);
+    }
+
+    /** How many workspace folders this session serves (1 unless roots joined it). */
+    synchronized int folderCount() {
+        return folders.size();
+    }
+
+    /** Whether {@code folder} is one of this session's workspace folders. */
+    synchronized boolean hasFolder(Path folder) {
+        return indexOfFolder(folder) >= 0;
+    }
+
+    /** Whether {@code file} lies in one of this session's workspace folders (path-component containment). */
+    boolean holds(@Nullable Path file) {
+        return file != null && MultiRootFolders.deepestHolding(folderRoots(), file) != null;
+    }
+
+    /** The deepest workspace folder of this session that holds {@code file}, or null. */
+    @Nullable
+    Path folderHolding(@Nullable Path file) {
+        return MultiRootFolders.deepestHolding(folderRoots(), file);
+    }
+
+    private int indexOfFolder(Path folder) {
+        Path wanted = folder.toAbsolutePath().normalize();
+        for (int i = 0; i < folders.size(); i++) {
+            if (folders.get(i).toAbsolutePath().normalize().equals(wanted)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Makes {@code folder} one more workspace folder of this server. Before {@code initialize} has gone out it
+     * rides along in it; after, the server is sent {@code workspace/didChangeWorkspaceFolders} (queued behind the
+     * handshake, so ahead of the folder's first {@code didOpen}). False when it was one already.
+     */
+    boolean addWorkspaceFolder(Path folder) {
+        synchronized (this) {
+            if (indexOfFolder(folder) >= 0) {
+                return false;
+            }
+            folders.add(folder);
+            if (!foldersAnnounced) {
+                return true;
+            }
+        }
+        whenReady(() -> sendFolderChange(List.of(folder), List.of()));
+        return true;
+    }
+
+    /** Takes {@code folder} out of this server's workspace ({@code didChangeWorkspaceFolders}, removed). */
+    boolean removeWorkspaceFolder(Path folder) {
+        synchronized (this) {
+            int at = indexOfFolder(folder);
+            if (at < 0) {
+                return false;
+            }
+            folders.remove(at);
+            folderPythonPaths.remove(folder.toAbsolutePath().normalize());
+            if (!foldersAnnounced) {
+                return true;
+            }
+        }
+        whenReady(() -> sendFolderChange(List.of(), List.of(folder)));
+        return true;
+    }
+
+    private void sendFolderChange(List<Path> added, List<Path> removed) {
+        if (disposed) {
+            return;
+        }
+        try {
+            server().getWorkspaceService()
+                    .didChangeWorkspaceFolders(new DidChangeWorkspaceFoldersParams(
+                            new WorkspaceFoldersChangeEvent(wireFolders(added), wireFolders(removed))));
+        } catch (RuntimeException e) {
+            LOG.log(Level.FINE, "didChangeWorkspaceFolders failed", e);
+        }
+    }
+
+    /** {@code roots} as the server names them. */
+    private List<WorkspaceFolder> wireFolders(List<Path> roots) {
+        List<WorkspaceFolder> out = new ArrayList<>(roots.size());
+        for (Path r : roots) {
+            out.add(new WorkspaceFolder(uris.toWire(DocumentUris.ofDirectory(r)), workspaceFolderName(r)));
+        }
+        return out;
+    }
+
+    /** {@code workspace/workspaceFolders}: the folders this session serves now. */
+    @Override
+    public CompletableFuture<List<WorkspaceFolder>> workspaceFolders() {
+        return CompletableFuture.completedFuture(wireFolders(folderRoots()));
+    }
+
+    /**
+     * Whether this running server takes workspace-folder changes: said at {@code initialize}
+     * ({@link MultiRootFolders#supportsChanges}) or registered since ({@link MultiRootFolders#DID_CHANGE_FOLDERS}).
+     */
+    boolean supportsWorkspaceFolderChanges() {
+        if (MultiRootFolders.supportsChanges(capabilities)) {
+            return true;
+        }
+        for (var r : dynamicRegistrations.values()) {
+            if (MultiRootFolders.DID_CHANGE_FOLDERS.equals(r.getMethod())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void rememberMultiRoot() {
+        MULTI_ROOT_SEEN.put(multiRootKey(serverId, specCommand), supportsWorkspaceFolderChanges());
+    }
+
+    private static String multiRootKey(String serverId, List<String> command) {
+        return serverId + '\u0000' + String.join("\u0000", command);
+    }
+
+    /**
+     * Whether the last session of {@code serverId} on {@code command} in this process took workspace-folder
+     * changes: a root may then join a session of it that is still starting, instead of starting another.
+     */
+    static boolean knownMultiRoot(String serverId, List<String> command) {
+        return Boolean.TRUE.equals(MULTI_ROOT_SEEN.get(multiRootKey(serverId, command)));
+    }
+
+    /** TEST SEAM — forgets what {@link #knownMultiRoot} learned. */
+    static void forgetMultiRootForTest() {
+        MULTI_ROOT_SEEN.clear();
+    }
+
+    /** The command this session was made with (its server's configured command, before it is resolved). */
+    List<String> specCommand() {
+        return specCommand;
+    }
+
+    /**
+     * Sets the interpreter a joined Python {@code folder} analyses with; Pyright reads it per folder
+     * ({@code workspace/configuration} with that folder's {@code scopeUri}), and a running one is pushed the change
+     * so it asks again.
+     */
+    void setFolderPythonPath(Path folder, @Nullable String path) {
+        Path key = folder.toAbsolutePath().normalize();
+        String next = path == null || path.isBlank() ? "" : path;
+        String prev = folderPythonPaths.put(key, next);
+        if (!next.equals(prev) && "python".equals(serverId) && ready()) {
+            pushConfiguration();
+        }
+    }
+
+    /**
+     * The interpreter for the folder that holds {@code file}: a joined folder's own, else {@link #pythonPath}
+     * (this session's first root's, and what a file in no folder gets).
+     */
+    @Nullable
+    String pythonPathFor(@Nullable Path file) {
+        Path folder = folderHolding(file);
+        if (folder == null || folder.equals(root.toAbsolutePath().normalize())) {
+            return pythonPath;
+        }
+        String own = folderPythonPaths.get(folder);
+        return own == null || own.isEmpty() ? null : own;
     }
 
     /** TEST SEAM — simulates the server dying on its own (a crash / OOM-kill), which in production arrives
@@ -2616,13 +2858,22 @@ final class LanguageServerSession implements LanguageClient {
      */
     @Override
     public void notifyProgress(ProgressParams params) {
-        if (params == null || params.getValue() == null || !params.getValue().isLeft()) {
+        if (params == null || params.getValue() == null) {
             return;
         }
-        var n = params.getValue().getLeft();
         String token = params.getToken() == null
                 ? ""
                 : String.valueOf(params.getToken().get());
+        Consumer<Object> partial = partialResults.get(token);
+        if (partial != null) {
+            var value = params.getValue();
+            partial.accept(value.isRight() ? value.getRight() : value.getLeft());
+            return;
+        }
+        if (!params.getValue().isLeft()) {
+            return;
+        }
+        var n = params.getValue().getLeft();
         if (n instanceof WorkDoneProgressBegin begin) {
             if (openProgress.add(token)) {
                 onStatus.accept("Progress", progressText(begin.getTitle(), begin.getMessage(), begin.getPercentage()));
@@ -2755,6 +3006,32 @@ final class LanguageServerSession implements LanguageClient {
         return cancelling(request, request.exceptionally(t -> List.of()));
     }
 
+    /**
+     * Ghost-text suggestions at a position ({@code textDocument/inlineCompletion}, LSP 3.18) → the server's items
+     * (a bare array or a list), or null when it has none or fails. Cancelling the returned future cancels the
+     * request on the server ({@code $/cancelRequest}): the editor does so on every keystroke.
+     */
+    CompletableFuture<Either<List<InlineCompletionItem>, InlineCompletionList>> inlineCompletion(
+            String uri, Position pos, InlineCompletionContext context) {
+        if (!ready()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        var params = new InlineCompletionParams(doc(uri), pos, context);
+        var request = bounded(server().getTextDocumentService().inlineCompletion(params));
+        return cancelling(request, request.exceptionally(t -> null));
+    }
+
+    /** The ranges edited together with the one at a position ({@code textDocument/linkedEditingRange}): an opening
+     *  and closing tag's names, with the server's word pattern; null when there are none or the request failed. */
+    CompletableFuture<LinkedEditingRanges> linkedEditingRange(String uri, Position pos) {
+        if (!ready()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        var params = new LinkedEditingRangeParams(doc(uri), pos);
+        var request = bounded(server().getTextDocumentService().linkedEditingRange(params));
+        return cancelling(request, request.exceptionally(t -> null));
+    }
+
     /** Validates a rename at a position ({@code textDocument/prepareRename}) → the symbol range and/or
      *  placeholder, or null when renaming here is not possible (#676). */
     CompletableFuture<Either3<Range, PrepareRenameResult, PrepareRenameDefaultBehavior>> prepareRename(
@@ -2802,6 +3079,25 @@ final class LanguageServerSession implements LanguageClient {
                 request,
                 request.<List<InlayHint>>thenApply(l -> l == null ? List.of() : List.copyOf(l))
                         .exceptionally(t -> List.of()));
+    }
+
+    /**
+     * The inline values ({@code textDocument/inlineValue}) the server computes over {@code range} for debug frame
+     * {@code frameId}, stopped at {@code stopped}: what to show beside the code while the debugger is paused. Null
+     * when the server answered null or the request failed, so the caller keeps its own guess.
+     */
+    CompletableFuture<@Nullable List<InlineValue>> inlineValue(String uri, Range range, int frameId, Range stopped) {
+        if (!ready()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        var params = new InlineValueParams(doc(uri), range, new InlineValueContext(frameId, stopped));
+        var request = bounded(server().getTextDocumentService().inlineValue(params));
+        return cancelling(
+                request,
+                request.<@Nullable List<InlineValue>>thenApply(l -> l == null
+                                ? null
+                                : l.stream().filter(Objects::nonNull).toList())
+                        .exceptionally(t -> null));
     }
 
     /** The most lenses resolved for one window; each resolve is a search on the server. */
@@ -3109,6 +3405,24 @@ final class LanguageServerSession implements LanguageClient {
                         .exceptionally(t -> List.of()));
     }
 
+    /**
+     * The ways the server would write {@code color} in place of the literal at {@code range} ({@code
+     * textDocument/colorPresentation}): {@code rgb()}, {@code hsl()}, hex and so on. Empty when unsupported.
+     */
+    CompletableFuture<List<ColorPresentation>> colorPresentation(
+            String uri, org.eclipse.lsp4j.Color color, org.eclipse.lsp4j.Range range) {
+        ServerCapabilities c = capabilities;
+        if (!ready() || c == null || c.getColorProvider() == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        var request = bounded(server().getTextDocumentService()
+                .colorPresentation(new ColorPresentationParams(doc(uri), color, range)));
+        return cancelling(
+                request,
+                request.<List<ColorPresentation>>thenApply(l -> l == null ? List.of() : List.copyOf(l))
+                        .exceptionally(t -> List.of()));
+    }
+
     /** The nested selection-range chain at {@code positions} ({@code textDocument/selectionRange}, #739). */
     CompletableFuture<List<SelectionRange>> selectionRange(String uri, List<Position> positions) {
         if (!ready()) {
@@ -3199,11 +3513,47 @@ final class LanguageServerSession implements LanguageClient {
     }
 
     /**
+     * {@code workspace/didCreateFiles}: {@code files} ({@code folders}, or files; paths of this session's machine)
+     * were created in the Project tree. Sent once, with the ones the server's filters take, only to a server that
+     * asked for it.
+     */
+    void didCreateFiles(List<Path> files, boolean folders) {
+        ServerCapabilities c = capabilities;
+        var ops =
+                c == null || c.getWorkspace() == null ? null : c.getWorkspace().getFileOperations();
+        if (!ready() || ops == null || ops.getDidCreate() == null) {
+            return;
+        }
+        List<Path> taken = takenBy(ops.getDidCreate(), files, folders);
+        if (!taken.isEmpty()) {
+            server().getWorkspaceService()
+                    .didCreateFiles(new org.eclipse.lsp4j.CreateFilesParams(taken.stream()
+                            .map(f -> new org.eclipse.lsp4j.FileCreate(uris().toWire(LspManager.uri(f))))
+                            .toList()));
+        }
+    }
+
+    /** The ones of {@code files} ({@code folders}, or files) a registration's filters take, in order. Pure. */
+    static List<Path> takenBy(
+            org.eclipse.lsp4j.@Nullable FileOperationOptions options, List<Path> files, boolean folders) {
+        return files.stream()
+                .filter(f -> fileOperationTakes(options, f, folders))
+                .toList();
+    }
+
+    /** As {@link #fileOperationTakes(org.eclipse.lsp4j.FileOperationOptions, Path, Boolean)}, the kind unknown. */
+    static boolean fileOperationTakes(org.eclipse.lsp4j.@Nullable FileOperationOptions options, Path path) {
+        return fileOperationTakes(options, path, null);
+    }
+
+    /**
      * Whether a server's registration for a file operation ({@code options}; null: none) takes {@code path}: one of
      * its filters' globs matches the path (with {@code /} separators), or it names none. A filter for another scheme
-     * than {@code file} does not. Pure.
+     * than {@code file} does not, nor one for files only ({@code matches: "file"}) when {@code folder} says the path
+     * is a folder, or the other way round; a null {@code folder} (the path is gone) passes either. Pure.
      */
-    static boolean fileOperationTakes(org.eclipse.lsp4j.@Nullable FileOperationOptions options, Path path) {
+    static boolean fileOperationTakes(
+            org.eclipse.lsp4j.@Nullable FileOperationOptions options, Path path, @Nullable Boolean folder) {
         if (options == null) {
             return false;
         }
@@ -3217,6 +3567,10 @@ final class LanguageServerSession implements LanguageClient {
                 continue;
             }
             if (f.getScheme() != null && !"file".equals(f.getScheme())) {
+                continue;
+            }
+            String kind = f.getPattern().getMatches();
+            if (folder != null && kind != null && !kind.equals(folder ? "folder" : "file")) {
                 continue;
             }
             boolean ignoreCase = f.getPattern().getOptions() != null
@@ -3242,11 +3596,93 @@ final class LanguageServerSession implements LanguageClient {
     /** Project-wide symbol search ({@code workspace/symbol}) for {@code query}; empty when not ready/on error. */
     CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>> workspaceSymbol(
             String query) {
+        return workspaceSymbol(query, null).exceptionally(t -> Either.forLeft(List.of()));
+    }
+
+    /**
+     * {@code workspace/symbol} for {@code query} that, given {@code partial}, asks the server to stream its answer:
+     * the request carries a {@code partialResultToken}, and each {@code $/progress} batch under it reaches
+     * {@code partial} on the reader thread, before the reply (Pyright sends every match that way and replies
+     * empty). The returned future is the request itself: cancelling it sends {@code $/cancelRequest}, and it
+     * fails on an error. Completed empty when not ready.
+     */
+    CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>> workspaceSymbol(
+            String query, @Nullable Consumer<List<WorkspaceSymbol>> partial) {
         if (!ready()) {
             return CompletableFuture.completedFuture(Either.forLeft(List.of()));
         }
-        return bounded(server().getWorkspaceService().symbol(new WorkspaceSymbolParams(query)))
-                .exceptionally(t -> Either.forLeft(List.of()));
+        var params = new WorkspaceSymbolParams(query);
+        String token = null;
+        if (partial != null) {
+            token = PARTIAL_TOKEN_PREFIX + PARTIAL_TOKENS.incrementAndGet();
+            params.setPartialResultToken(Either.forLeft(token));
+            partialResults.put(token, value -> {
+                List<WorkspaceSymbol> batch = partialSymbols(value);
+                if (!batch.isEmpty()) {
+                    partial.accept(batch);
+                }
+            });
+        }
+        var request = bounded(server().getWorkspaceService().symbol(params));
+        if (token != null) {
+            String sent = token;
+            request.whenComplete((result, error) -> partialResults.remove(sent)); // a late batch is dropped
+        }
+        return request;
+    }
+
+    /** Partial-result tokens Editora made: none is a work-done progress token, so none drives the loading bar. */
+    static final String PARTIAL_TOKEN_PREFIX = "editora/partial/";
+
+    private static final AtomicLong PARTIAL_TOKENS = new AtomicLong();
+
+    /** Streamed requests still waiting on their reply — package-private for tests. */
+    int partialResultSinks() {
+        return partialResults.size();
+    }
+
+    /**
+     * Pure: a {@code workspace/symbol} partial result — an array of {@code SymbolInformation} or
+     * {@code WorkspaceSymbol}, which LSP4J hands over undecoded — as {@code WorkspaceSymbol}s (a
+     * {@code SymbolInformation} reads as one whose location has a range). An element that is neither is skipped.
+     */
+    static List<WorkspaceSymbol> partialSymbols(@Nullable Object value) {
+        JsonElement json = value instanceof JsonElement e ? e : value == null ? null : LSP_GSON.toJsonTree(value);
+        if (json == null || !json.isJsonArray()) {
+            return List.of();
+        }
+        List<WorkspaceSymbol> out = new ArrayList<>(json.getAsJsonArray().size());
+        for (JsonElement e : json.getAsJsonArray()) {
+            try {
+                WorkspaceSymbol s = e.isJsonObject() ? LSP_GSON.fromJson(e, WorkspaceSymbol.class) : null;
+                if (s != null && s.getName() != null && s.getLocation() != null) {
+                    out.add(s);
+                }
+            } catch (RuntimeException malformed) { // JsonParseException, or an Either neither side reads
+                // not a symbol: skipped, the rest of the batch still counts
+            }
+        }
+        return out;
+    }
+
+    /** Whether the server resolves a range-less {@code WorkspaceSymbol} ({@code workspaceSymbol/resolve}). */
+    static boolean workspaceSymbolResolveProvider(org.eclipse.lsp4j.@Nullable ServerCapabilities caps) {
+        var provider = caps == null ? null : caps.getWorkspaceSymbolProvider();
+        return provider != null
+                && provider.isRight()
+                && provider.getRight() != null
+                && Boolean.TRUE.equals(provider.getRight().getResolveProvider());
+    }
+
+    /**
+     * {@code workspaceSymbol/resolve}: fills in the range of a symbol the server sent with a URI-only location.
+     * The symbol unchanged when not ready; the request's failure otherwise.
+     */
+    CompletableFuture<WorkspaceSymbol> resolveWorkspaceSymbol(WorkspaceSymbol symbol) {
+        if (!ready()) {
+            return CompletableFuture.completedFuture(symbol);
+        }
+        return bounded(server().getWorkspaceService().resolveWorkspaceSymbol(symbol));
     }
 
     /** Document symbols ({@code textDocument/documentSymbol}) for {@code uri} — empty when not ready/on error. */
@@ -3265,6 +3701,49 @@ final class LanguageServerSession implements LanguageClient {
             return CompletableFuture.completedFuture(null);
         }
         return bounded(server().getTextDocumentService().diagnostic(new DocumentDiagnosticParams(doc(uri))));
+    }
+
+    /**
+     * Pull diagnostics for the whole workspace ({@code workspace/diagnostic}), each batch the server streams under a
+     * partial-result token handed to {@code partial} (on the reader thread) as it comes. Null when the session isn't
+     * ready.
+     *
+     * <p>Not bounded by the request timeout: a server may hold the request open until something changes (a long poll;
+     * Pyright keeps it open for good and streams every change as a batch). It ends when the caller cancels it (which
+     * sends {@code $/cancelRequest}), when the server answers, or when the session goes ({@link #track}).
+     */
+    @Nullable
+    CompletableFuture<WorkspaceDiagnosticReport> workspaceDiagnostic(
+            List<PreviousResultId> previousResultIds,
+            @Nullable String identifier,
+            Consumer<WorkspaceDiagnosticReportPartialResult> partial) {
+        if (!ready()) {
+            return null;
+        }
+        String token = "editora/workspaceDiagnostic/" + partialTokens.incrementAndGet();
+        var params = new WorkspaceDiagnosticParams(previousResultIds);
+        params.setIdentifier(identifier);
+        params.setPartialResultToken(token);
+        partialResults.put(token, value -> {
+            WorkspaceDiagnosticReportPartialResult batch = WorkspaceDiagnosticReports.partial(value);
+            if (batch != null) {
+                partial.accept(batch);
+            }
+        });
+        CompletableFuture<WorkspaceDiagnosticReport> request;
+        try {
+            request = server().getWorkspaceService().diagnostic(params);
+        } catch (RuntimeException e) {
+            partialResults.remove(token);
+            return CompletableFuture.failedFuture(e);
+        }
+        request.whenComplete((report, error) -> partialResults.remove(token));
+        return track(request);
+    }
+
+    /** Partial-result tokens still listened for — package-private so a test can show an ended request drops its own. */
+    int partialResultTokens() {
+        return partialResults.size();
     }
 
     /** Semantic tokens over {@code range} ({@code textDocument/semanticTokens/range}); null when not ready. */
@@ -3457,6 +3936,13 @@ final class LanguageServerSession implements LanguageClient {
         return CompletableFuture.completedFuture(null);
     }
 
+    /** {@code workspace/inlineValue/refresh}: the debugger's inline values are asked again. */
+    @Override
+    public CompletableFuture<Void> refreshInlineValues() {
+        refresh("inlineValues");
+        return CompletableFuture.completedFuture(null);
+    }
+
     @Override
     public CompletableFuture<Void> refreshFoldingRanges() {
         refresh("foldingRanges");
@@ -3489,6 +3975,9 @@ final class LanguageServerSession implements LanguageClient {
             for (var registration : params.getRegistrations()) {
                 if (registration != null && registration.getId() != null && registration.getMethod() != null) {
                     dynamicRegistrations.put(registration.getId(), registration);
+                    if (MultiRootFolders.DID_CHANGE_FOLDERS.equals(registration.getMethod())) {
+                        rememberMultiRoot(); // Pyright and the other vscode-languageserver servers register it
+                    }
                     changed |= applyDynamicCapabilitySafely(
                             registration.getMethod(), registration.getRegisterOptions(), true);
                 }
@@ -3583,6 +4072,8 @@ final class LanguageServerSession implements LanguageClient {
             "textDocument/prepareCallHierarchy",
             "textDocument/prepareTypeHierarchy",
             "textDocument/inlayHint",
+            "textDocument/inlineCompletion",
+            "textDocument/inlineValue",
             "textDocument/semanticTokens",
             "textDocument/diagnostic",
             "workspace/symbol",
@@ -3614,6 +4105,8 @@ final class LanguageServerSession implements LanguageClient {
             case "textDocument/prepareCallHierarchy" -> enabled(c.getCallHierarchyProvider());
             case "textDocument/prepareTypeHierarchy" -> enabled(c.getTypeHierarchyProvider());
             case "textDocument/inlayHint" -> enabled(c.getInlayHintProvider());
+            case "textDocument/inlineCompletion" -> enabled(c.getInlineCompletionProvider());
+            case "textDocument/inlineValue" -> enabled(c.getInlineValueProvider());
             case "textDocument/semanticTokens" -> c.getSemanticTokensProvider() != null;
             case "textDocument/diagnostic" -> c.getDiagnosticProvider() != null;
             case "workspace/symbol" -> enabled(c.getWorkspaceSymbolProvider());
@@ -3689,6 +4182,8 @@ final class LanguageServerSession implements LanguageClient {
             case "textDocument/prepareCallHierarchy" -> c.setCallHierarchyProvider(enabled);
             case "textDocument/prepareTypeHierarchy" -> c.setTypeHierarchyProvider(enabled);
             case "textDocument/inlayHint" -> c.setInlayHintProvider(enabled);
+            case "textDocument/inlineCompletion" -> c.setInlineCompletionProvider(enabled);
+            case "textDocument/inlineValue" -> c.setInlineValueProvider(enabled);
             case "textDocument/semanticTokens" ->
                 c.setSemanticTokensProvider(
                         enabled ? dynamicOptions(options, SemanticTokensWithRegistrationOptions.class) : null);
@@ -3776,7 +4271,11 @@ final class LanguageServerSession implements LanguageClient {
             return htmlSettings.answer(item.getSection(), indentForUri(item.getScopeUri()));
         }
         Object answer = LspServerSettings.answer(
-                serverId, item.getSection(), effectiveBashIde(), pythonPath, pythonWorkspaceDiagnostics);
+                serverId,
+                item.getSection(),
+                effectiveBashIde(),
+                pythonPathForScope(item.getScopeUri()),
+                pythonWorkspaceDiagnostics);
         if (answer == null && LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && item.getScopeUri() != null) {
             answer = LspServerSettings.javaFormatAnswer(item.getSection(), indentForUri(item.getScopeUri()));
         }
@@ -3787,6 +4286,12 @@ final class LanguageServerSession implements LanguageClient {
                     item.getScopeUri() == null ? null : indentForUri(item.getScopeUri()));
         }
         return answer;
+    }
+
+    /** The interpreter for a {@code workspace/configuration} item's {@code scopeUri}: its folder's (multi-root). */
+    private @Nullable String pythonPathForScope(@Nullable String scopeUri) {
+        Path scope = scopeUri == null || uris != WireUris.LOCAL ? null : MultiRootFolders.pathOf(scopeUri);
+        return scope == null ? pythonPath : pythonPathFor(scope);
     }
 
     /**

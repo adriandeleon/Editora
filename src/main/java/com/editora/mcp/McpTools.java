@@ -519,7 +519,20 @@ final class McpTools {
         };
     }
 
-    /** Dispatches {@code tools/call} params {@code {name, arguments}} → an MCP tool result node. */
+    /**
+     * A {@code tools/call} naming no tool of ours: a protocol error (-32602), not a tool result, in every revision
+     * from 2024-11-05 to 2026-07-28 (MCP review 2026-11-29, finding 20).
+     */
+    static final class UnknownTool extends RuntimeException {
+        UnknownTool(String name) {
+            super("Unknown tool: " + name);
+        }
+    }
+
+    /**
+     * Dispatches {@code tools/call} params {@code {name, arguments}} → an MCP tool result node; throws {@link
+     * UnknownTool} for a name that is not a tool.
+     */
     ObjectNode callTool(@Nullable JsonNode params) {
         if (params == null || !params.hasNonNull("name")) {
             return errorResult("Missing tool name.");
@@ -567,7 +580,7 @@ final class McpTools {
             case "resolve_review_comment" ->
                 reviewTool(
                         () -> done(bridge.resolveReview(req(args, "thread_id"), req(args, "note"), agentName(params))));
-            default -> errorResult("Unknown tool: " + name);
+            default -> throw new UnknownTool(name);
         };
     }
 
@@ -844,7 +857,10 @@ final class McpTools {
             if (!s.container().isEmpty()) {
                 o.put("container", s.container());
             }
-            o.put("kind", s.kind()).put("path", s.path()).put("line", s.line());
+            o.put("kind", s.kind()).put("path", s.path());
+            if (s.line() > 0) { // 0: the server sent it without one, and it was not resolved
+                o.put("line", s.line());
+            }
             arr.add(o);
         }
         return textResult(arr);

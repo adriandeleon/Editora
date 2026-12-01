@@ -19,6 +19,9 @@ import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CodeActionParams;
 import org.eclipse.lsp4j.CodeLens;
 import org.eclipse.lsp4j.CodeLensParams;
+import org.eclipse.lsp4j.ColorInformation;
+import org.eclipse.lsp4j.ColorPresentation;
+import org.eclipse.lsp4j.ColorPresentationParams;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionList;
@@ -32,6 +35,7 @@ import org.eclipse.lsp4j.DidChangeWorkspaceFoldersParams;
 import org.eclipse.lsp4j.DidCloseTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
 import org.eclipse.lsp4j.DidSaveTextDocumentParams;
+import org.eclipse.lsp4j.DocumentColorParams;
 import org.eclipse.lsp4j.DocumentDiagnosticParams;
 import org.eclipse.lsp4j.DocumentDiagnosticReport;
 import org.eclipse.lsp4j.DocumentFormattingParams;
@@ -53,6 +57,13 @@ import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
 import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.InlayHintParams;
+import org.eclipse.lsp4j.InlineCompletionItem;
+import org.eclipse.lsp4j.InlineCompletionList;
+import org.eclipse.lsp4j.InlineCompletionParams;
+import org.eclipse.lsp4j.InlineValue;
+import org.eclipse.lsp4j.InlineValueParams;
+import org.eclipse.lsp4j.LinkedEditingRangeParams;
+import org.eclipse.lsp4j.LinkedEditingRanges;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.LocationLink;
 import org.eclipse.lsp4j.PrepareRenameDefaultBehavior;
@@ -77,6 +88,8 @@ import org.eclipse.lsp4j.TypeHierarchyItem;
 import org.eclipse.lsp4j.TypeHierarchyPrepareParams;
 import org.eclipse.lsp4j.TypeHierarchySubtypesParams;
 import org.eclipse.lsp4j.TypeHierarchySupertypesParams;
+import org.eclipse.lsp4j.WorkspaceDiagnosticParams;
+import org.eclipse.lsp4j.WorkspaceDiagnosticReport;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.WorkspaceSymbol;
 import org.eclipse.lsp4j.WorkspaceSymbolParams;
@@ -110,16 +123,18 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public final List<DidCloseTextDocumentParams> closed = new ArrayList<>();
     public final List<SignatureHelpParams> signatureHelps = new ArrayList<>();
     public final List<InlayHintParams> inlayHints = new ArrayList<>();
+    public final List<InlineValueParams> inlineValues = new CopyOnWriteArrayList<>();
     public final List<SemanticTokensRangeParams> semanticRanges = new ArrayList<>();
     public final List<SemanticTokensParams> semanticFulls = new ArrayList<>();
     public final List<CompletionParams> completions = new ArrayList<>();
     public final List<HoverParams> hovers = new ArrayList<>();
     public final List<DocumentHighlightParams> highlights = new ArrayList<>();
+    public final List<LinkedEditingRangeParams> linkedEditingRanges = new ArrayList<>();
     public final List<CodeActionParams> codeActions = new ArrayList<>();
     public final List<DocumentFormattingParams> formattings = new ArrayList<>();
     public final List<DocumentRangeFormattingParams> rangeFormattings = new ArrayList<>();
     public final List<DocumentOnTypeFormattingParams> onTypeFormattings = new ArrayList<>();
-    public final List<ExecuteCommandParams> executedCommands = new ArrayList<>();
+    public final List<ExecuteCommandParams> executedCommands = new CopyOnWriteArrayList<>();
     public final List<DidChangeConfigurationParams> configurations = new ArrayList<>();
     public final List<DidChangeWatchedFilesParams> watchedFiles = new ArrayList<>();
     public final List<DefinitionParams> definitions = new ArrayList<>();
@@ -138,6 +153,11 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public CompletableFuture<SignatureHelp> signatureHelpFuture;
     public CompletableFuture<Hover> hoverFuture;
     public List<InlayHint> inlayHintResponse = List.of();
+    /** What {@code textDocument/inlineValue} answers (null: the server answered null). */
+    public volatile List<InlineValue> inlineValueResponse;
+    /** When set, answers each {@code textDocument/inlineValue} itself (a failed future: an error reply). */
+    public volatile Function<InlineValueParams, CompletableFuture<List<InlineValue>>> inlineValueHandler;
+
     public SemanticTokens semanticTokensResponse;
     public List<TextEdit> formattingResponse = List.of();
     /** Run as a formatting request arrives, before it is answered (what the server logs on the way), or null. */
@@ -165,6 +185,22 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public boolean documentSymbolFault;
 
     public List<WorkspaceSymbol> workspaceSymbolResponse = List.of();
+
+    /**
+     * When set, {@code workspace/symbol} is answered by it instead: a test streams partial results from here (into
+     * the session's {@code notifyProgress}) and returns the reply, or a future it never completes.
+     */
+    public volatile Function<
+                    WorkspaceSymbolParams,
+                    CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>>>
+            workspaceSymbolHandler;
+
+    /** Every {@code workspaceSymbol/resolve} asked. */
+    public final List<WorkspaceSymbol> resolvedWorkspaceSymbols = new CopyOnWriteArrayList<>();
+
+    /** What {@code workspaceSymbol/resolve} answers with; a failure when null. */
+    public volatile Function<WorkspaceSymbol, WorkspaceSymbol> workspaceSymbolResolver;
+
     public Either3<Range, PrepareRenameResult, PrepareRenameDefaultBehavior> prepareRenameResponse;
     public WorkspaceEdit renameResponse;
     /** When set, the next request of that kind completes exceptionally — the error paths must degrade, not throw. */
@@ -321,6 +357,27 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
                 : CompletableFuture.completedFuture(signatureHelpResponse);
     }
 
+    /** The colours {@code textDocument/documentColor} answers with. */
+    public List<ColorInformation> documentColorResponse = List.of();
+
+    /** Each {@code textDocument/colorPresentation} asked, in order. */
+    public final List<ColorPresentationParams> colorPresentations = new CopyOnWriteArrayList<>();
+
+    /** Answers {@code textDocument/colorPresentation} per request; none by default. */
+    public volatile Function<ColorPresentationParams, List<ColorPresentation>> colorPresentationHandler =
+            params -> List.of();
+
+    @Override
+    public CompletableFuture<List<ColorInformation>> documentColor(DocumentColorParams params) {
+        return answer(documentColorResponse);
+    }
+
+    @Override
+    public CompletableFuture<List<ColorPresentation>> colorPresentation(ColorPresentationParams params) {
+        colorPresentations.add(params);
+        return CompletableFuture.completedFuture(colorPresentationHandler.apply(params));
+    }
+
     /** The links {@code textDocument/documentLink} answers with; resolve fills a missing target from data. */
     public List<DocumentLink> documentLinkResponse = List.of();
 
@@ -353,6 +410,13 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
         var resolved = new CodeLens(unresolved.getRange(), null, unresolved.getData());
         resolved.setCommand(new Command(unresolved.getData() + " references", "java.show.references"));
         return answer(resolved);
+    }
+
+    @Override
+    public CompletableFuture<List<InlineValue>> inlineValue(InlineValueParams params) {
+        inlineValues.add(params);
+        var handler = inlineValueHandler;
+        return handler != null ? handler.apply(params) : answer(inlineValueResponse);
     }
 
     @Override
@@ -391,9 +455,41 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     }
 
     @Override
+    public CompletableFuture<LinkedEditingRanges> linkedEditingRange(LinkedEditingRangeParams params) {
+        linkedEditingRanges.add(params);
+        return failEverything ? failed() : answer(linkedEditingResponse);
+    }
+
+    @Override
     public CompletableFuture<List<? extends DocumentHighlight>> documentHighlight(DocumentHighlightParams params) {
         highlights.add(params);
         return failEverything ? failed() : answer(highlightResponse);
+    }
+
+    // --- textDocument/inlineCompletion (LSP 3.18) --------------------------------------------------------------
+
+    /** Every inline-completion request, in arrival order (thread-safe: a wired fake hears it on LSP4J's thread). */
+    public final List<InlineCompletionParams> inlineCompletions = new CopyOnWriteArrayList<>();
+
+    /** What {@code textDocument/inlineCompletion} answers with: an array (left) or a list (right); null for none. */
+    public volatile Either<List<InlineCompletionItem>, InlineCompletionList> inlineCompletionResponse;
+
+    /** When set, inline-completion requests are recorded and kept open in {@link #heldInline} (a slow AI server). */
+    public volatile boolean holdInlineCompletions;
+
+    public final List<CompletableFuture<Either<List<InlineCompletionItem>, InlineCompletionList>>> heldInline =
+            new CopyOnWriteArrayList<>();
+
+    @Override
+    public CompletableFuture<Either<List<InlineCompletionItem>, InlineCompletionList>> inlineCompletion(
+            InlineCompletionParams params) {
+        inlineCompletions.add(params);
+        if (holdInlineCompletions) {
+            var open = new CompletableFuture<Either<List<InlineCompletionItem>, InlineCompletionList>>();
+            heldInline.add(open);
+            return open;
+        }
+        return failEverything ? failed() : CompletableFuture.completedFuture(inlineCompletionResponse);
     }
 
     @Override
@@ -518,6 +614,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
 
     public List<Either<Command, CodeAction>> codeActionResponse = List.of();
     public List<DocumentHighlight> highlightResponse = List.of();
+    public LinkedEditingRanges linkedEditingResponse;
     public Hover hoverResponse;
     /** When set, {@code textDocument/definition} answers in the {@code LocationLink} shape instead. */
     public List<LocationLink> definitionLinksResponse;
@@ -671,10 +768,21 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public CompletableFuture<Either<List<? extends SymbolInformation>, List<? extends WorkspaceSymbol>>> symbol(
             WorkspaceSymbolParams params) {
         workspaceSymbols.add(params);
+        var handler = workspaceSymbolHandler;
+        if (handler != null) {
+            return handler.apply(params);
+        }
         if (symbolInformationResponse != null && !failEverything) {
             return CompletableFuture.completedFuture(Either.forLeft(symbolInformationResponse));
         }
         return failEverything ? failed() : CompletableFuture.completedFuture(Either.forRight(workspaceSymbolResponse));
+    }
+
+    @Override
+    public CompletableFuture<WorkspaceSymbol> resolveWorkspaceSymbol(WorkspaceSymbol unresolved) {
+        resolvedWorkspaceSymbols.add(unresolved);
+        var resolver = workspaceSymbolResolver;
+        return resolver == null ? failed() : CompletableFuture.completedFuture(resolver.apply(unresolved));
     }
 
     @Override
@@ -685,5 +793,22 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
             return CompletableFuture.completedFuture(handler.apply(params));
         }
         return failEverything ? failed() : CompletableFuture.completedFuture(executeCommandResponse);
+    }
+
+    /** Every {@code workspace/diagnostic} request, in order. */
+    public final List<WorkspaceDiagnosticParams> workspaceDiagnosticPulls =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** The futures handed back for them, in the same order: a test answers, fails or checks the cancel of each. */
+    public final List<CompletableFuture<WorkspaceDiagnosticReport>> workspaceDiagnosticReplies =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** {@code workspace/diagnostic}: held open (a long poll) until the test completes its future. */
+    @Override
+    public CompletableFuture<WorkspaceDiagnosticReport> diagnostic(WorkspaceDiagnosticParams params) {
+        workspaceDiagnosticPulls.add(params);
+        var reply = new CompletableFuture<WorkspaceDiagnosticReport>();
+        workspaceDiagnosticReplies.add(reply);
+        return reply;
     }
 }

@@ -31,8 +31,13 @@ com.editora.lsp.JdtlsSnippetProbeTest
 com.editora.lsp.JdtlsTypingProbeTest
 com.editora.lsp.JdtlsUpgradeProbeTest
 com.editora.lsp.HtmlServerNodeProbeFxTest
+com.editora.lsp.CssColorPresentationNodeProbeFxTest
 com.editora.lsp.TypeScriptServerNodeProbeFxTest
+com.editora.lsp.LspMultiRootNodeProbeFxTest
+com.editora.lsp.PyrightWorkspaceSymbolProbeFxTest
 com.editora.ui.PyrightProbeFxTest
+com.editora.lsp.PyrightWorkspaceDiagnosticsProbeFxTest
+com.editora.ui.RevisionDocumentServersProbeFxTest
 com.editora.lsp.HtmlServerFormatNodeProbeFxTest
 com.editora.ui.CompactSourceDebugProbeFxTest
 com.editora.ui.ClojureServerProbeFxTest
@@ -79,6 +84,7 @@ com.editora.ui.ReturnValueProbeFxTest
 com.editora.ui.DebugHistoryProbeFxTest
 com.editora.ui.EvaluateProbeFxTest
 com.editora.ui.JsColumnBreakpointsProbeFxTest
+com.editora.ui.InlineBreakpointsProbeFxTest
 com.editora.ui.SeveralSessionsProbeFxTest
 com.editora.ui.TriggeredBreakpointsProbeFxTest
 com.editora.ui.LoadedSourcesProbeFxTest
@@ -112,6 +118,7 @@ com.editora.ui.DartDebugProbeFxTest
 com.editora.ui.KotlinServerProbeFxTest
 com.editora.ui.MenuShadowCostProbeTest
 com.editora.lsp.LemminxMavenProbeTest
+com.editora.lsp.LemminxLinkedEditingProbeFxTest
 com.editora.ui.MavenDebugTestProbeFxTest
 com.editora.ui.PlainFolderDebugProbeFxTest
 
@@ -123,6 +130,11 @@ com.editora.maven.ArchetypeCatalogParserTest#parsesTheRealCentralCatalogWhenACop
 # Measurement harnesses, @Disabled by design.
 com.editora.index.SearchEverywhereBenchmarkTest
 com.editora.ui.TypingLatencyBenchmarkTest
+
+# Known bugs a property test found, @Disabled("bug: …") until fixed (TODO.md, Editing).
+com.editora.editops.MultiCaretLineCommandOverlapTest#deleteLineAtACaretOnEachOfTheLastTwoLinesDeletesBoth
+com.editora.editops.MultiCaretLineCommandOverlapTest#deleteLineWithTwoSelectionsSharingALineDeletesAllTheirLines
+com.editora.editops.MultiCaretLineCommandOverlapTest#indentLinesWithTwoSelectionsSharingALineIndentsAllTheirLinesOnce
 
 # Needs a case-insensitive volume; ext4 is not one.
 com.editora.io.CaseOnlyRenameTest#onAVolumeThatIgnoresCaseTheOtherSpellingIsAnAliasAndCanBeRenamed
@@ -156,7 +168,7 @@ com.editora.ui.ScalaRunDebugWindowFxTest
 
 # Needs vscode-js-debug (Debug Request of HTTP Client scripts), which the runner does not install; it runs on
 # developer machines with js-debug. HttpResponseHandlersFxTest covers the inspector handoff on CI's Node.
-com.editora.http.DebugScriptsIntegrationTest
+com.editora.dap.DebugScriptsIntegrationTest
 
 # Self-guarding: skips when the headless window does not grant focus to the Debug panel. Seen once in a
 # full run and not reproduced since; if it starts skipping regularly, the guard has stopped testing anything.

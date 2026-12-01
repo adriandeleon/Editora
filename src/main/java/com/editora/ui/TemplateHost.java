@@ -1,5 +1,7 @@
 package com.editora.ui;
 
+import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Consumer;
 
 import javafx.scene.control.Tab;
@@ -89,6 +91,11 @@ final class TemplateHost implements TemplateCoordinator.Host {
     @Override
     public void setError(String message) {
         mc.setError(message);
+    }
+
+    @Override
+    public void filesCreated(List<Path> files) {
+        mc.lspManager.didCreateFiles(files, false);
     }
 
     @Override

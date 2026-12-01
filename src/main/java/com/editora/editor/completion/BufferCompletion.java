@@ -42,6 +42,7 @@ import com.editora.completion.CompletionSession;
 import com.editora.completion.CompletionSource;
 import com.editora.completion.CompletionTrace;
 import com.editora.completion.DictionaryWords;
+import com.editora.completion.InlineSuggestion;
 import com.editora.completion.JavaCompletionInsertion;
 import com.editora.completion.ShellBufferNames;
 import com.editora.editops.Abbrev;
@@ -158,6 +159,11 @@ public final class BufferCompletion {
         int lspOffset(CodeArea a, int line, int col);
 
         int[] lspPosition(CodeArea a, int offset);
+
+        /** How many columns a tab advances, for a ghost drawn with tabs in it. */
+        default int tabWidth() {
+            return 4;
+        }
     }
 
     /** Resolves completions for the typed prefix; injected by the controller (default: none). */
@@ -169,7 +175,11 @@ public final class BufferCompletion {
 
     public BufferCompletion(Host host) {
         this.host = host;
+        this.inline = new InlineCompletions(this, host);
     }
+
+    /** A language server's ghost-text suggestions ({@code textDocument/inlineCompletion}). */
+    final InlineCompletions inline;
 
     /** When false the whole autocomplete feature is inert (master Settings toggle). */
     boolean autocompleteEnabled = true;
@@ -302,6 +312,13 @@ public final class BufferCompletion {
 
     /** The abbreviation the ghost previews (Tab expands it), or null for any other ghost. */
     Abbrev.@Nullable Edit ghostAbbrev;
+
+    /** Whether the ghost shows a language server's suggestion ({@link InlineCompletions}). */
+    boolean ghostInline;
+
+    /** The lines of a multi-line ghost below the caret's line; created with the first one. */
+    @Nullable
+    Label ghostBlock;
 
     /** The two document offsets currently carrying the {@code brace-match} style, or null. */
     int @Nullable [] braceMatch;
@@ -457,6 +474,7 @@ public final class BufferCompletion {
         if (docPopupActive) {
             scheduleDoc(c);
         }
+        inline.selectionChanged();
     }
 
     /** Debounced per-selection doc fetch (so arrowing quickly doesn't hammer the resolver). */
@@ -731,7 +749,13 @@ public final class BufferCompletion {
             }
             // Inline ghost text (prose): Tab accepts, Esc dismisses; anything else lets the caret move
             // (the caret listener then clears it and the debounce recomputes).
-            if (ghostVisible()) {
+            // A server's suggestion shown beside an open completion list leaves the list its keys: Tab and Enter take
+            // the selected row, and the suggestion keeps showing after it where it extends that row.
+            if (ghostVisible() && !(ghostInline && completionPopupShowing())) {
+                if (ghostInline && inlineKey(e)) {
+                    e.consume();
+                    return;
+                }
                 switch (e.getCode()) {
                     case TAB -> {
                         if (e.isShiftDown() || e.isControlDown() || e.isAltDown() || e.isMetaDown()) {
@@ -742,6 +766,9 @@ public final class BufferCompletion {
                         }
                     }
                     case ESCAPE -> {
+                        if (ghostInline) {
+                            inline.dismiss();
+                        }
                         hideGhost();
                         e.consume();
                     }
@@ -814,6 +841,7 @@ public final class BufferCompletion {
                 return;
             }
             if (e.getCode() == KeyCode.ESCAPE) {
+                inline.dismiss();
                 boolean hadCompletion = session != null || completionPopupShowing();
                 suppressCompletionAtVersion = host.docVersion();
                 hideCompletion();
@@ -899,8 +927,35 @@ public final class BufferCompletion {
         a.focusedProperty().addListener((obs, was, now) -> {
             if (!now) {
                 hideCompletion();
+                inline.dismiss();
             }
         });
+    }
+
+    /**
+     * The keys a server's suggestion takes besides Tab and Escape: accept its next word (the word-right chord, Ctrl+Right
+     * or, on macOS, Option+Right) and step through the answer's suggestions (Alt+] and Alt+[). True when taken.
+     */
+    private boolean inlineKey(KeyEvent e) {
+        boolean mac = com.editora.Os.isMac();
+        boolean wordRight = e.getCode() == KeyCode.RIGHT
+                && !e.isShiftDown()
+                && !e.isMetaDown()
+                && (mac ? e.isAltDown() && !e.isControlDown() : e.isControlDown() && !e.isAltDown());
+        if (wordRight) {
+            inline.acceptWord();
+            return true;
+        }
+        boolean altOnly = e.isAltDown() && !e.isControlDown() && !e.isMetaDown() && !e.isShiftDown();
+        if (altOnly && e.getCode() == KeyCode.CLOSE_BRACKET) {
+            inline.cycle(1);
+            return true;
+        }
+        if (altOnly && e.getCode() == KeyCode.OPEN_BRACKET) {
+            inline.cycle(-1);
+            return true;
+        }
+        return false;
     }
 
     /** Installs the immediate completion/signature lifecycle hooks for one view. Settled completion and
@@ -911,12 +966,20 @@ public final class BufferCompletion {
         // when off; the request itself is deferred a pulse so the triggering insertion's caret settles
         // first (the maybeAutoFill lesson) — reading the caret inside the change emission sees a stale
         // position (#674).
-        a.multiPlainChanges().subscribe(changes -> maybeTriggerSignatureHelp(a, changes));
+        a.multiPlainChanges().subscribe(changes -> {
+            inline.textChanged(a, changes); // one null check unless a server's suggestions are kept
+            maybeTriggerSignatureHelp(a, changes);
+        });
+        // Vim's normal mode (a pseudo-class VimSupport sets) shows no server suggestion.
+        a.getPseudoClassStates().addListener((javafx.collections.SetChangeListener<javafx.css.PseudoClass>) change -> {
+            if (InlineCompletions.VIM_NORMAL.equals(change.getElementAdded())) inline.modeChanged(a);
+        });
         // Any caret move or scroll invalidates the inline ghost's position; clear it (the debounce
         // re-shows it after the next pause in typing). The popup manages its own key/caret handling.
         a.caretPositionProperty().addListener((o, ov, nv) -> {
             if (!a.isFocused()) return; // the inactive split has an independent caret on the shared document
             hideGhost();
+            inline.caretMoved(a); // cancels the request in flight; keeps what still applies after the move
             // The quick-fix list is about one caret position. A chord that ran its command (they all reach
             // the keymap now) moved the caret without passing the list's own key filter.
             if (codeActionsShowing()) hideCodeActions();
@@ -1013,6 +1076,7 @@ public final class BufferCompletion {
     public void cancelCompletion() {
         suppressCompletionAtVersion = host.docVersion();
         hideCompletion();
+        inline.dismiss();
         if (codeActionsShowing()) hideCodeActions(); // also the dispose path: a closed tab keeps no popup
     }
 
@@ -1516,6 +1580,7 @@ public final class BufferCompletion {
      */
     public void maybeRequestAiCompletion(CodeArea a) {
         if (!aiCompletionEnabled
+                || inline.active() // the language server's own suggestions take the ghost
                 || aiCompletionProvider == null
                 || host.largeFile()
                 || !host.isEditable()
@@ -1594,49 +1659,223 @@ public final class BufferCompletion {
 
     /** Draws the ghost suffix as a muted overlay label starting exactly at the caret. */
     void showGhost(CodeArea a, String suffix) {
+        showGhost(a, suffix, 0);
+    }
+
+    /**
+     * Draws {@code text} as a muted overlay starting exactly at the caret: its first line on the caret's line, any
+     * further lines in a block just below it (over the lines there, which it hides while it shows). The
+     * {@code covered} characters after the caret — what accepting it replaces — are drawn over, so they are hidden.
+     * Nothing of it is in the document.
+     */
+    void showGhost(CodeArea a, String text, int covered) {
         ghostSnippet = null;
         ghostAbbrev = null;
+        ghostInline = false;
         int caret = a.getCaretPosition();
-        // At end-of-line there's no glyph *at* the caret, so measure the char *before* it and use its
-        // right edge as the start x (getCharacterBoundsOnScreen(caret, caret) would be empty there).
-        boolean usePrev = caret > 0;
-        Bounds screen = (usePrev
-                        ? a.getCharacterBoundsOnScreen(caret - 1, caret)
-                        : a.getCharacterBoundsOnScreen(caret, caret + 1))
-                .orElse(null);
-        if (screen == null) {
-            return;
-        }
+        // The caret's own x: the right edge of the character before it at the end of a line, the left edge of the
+        // one at it elsewhere (at a line's start the character before it is on the line above).
+        Bounds screen = caretAnchorBounds(a);
         AnchorPane split = host.root2();
         AnchorPane target = (a == host.area2() && split != null) ? split : host.root();
         Bounds local = target.screenToLocal(screen);
         if (local == null) {
             return;
         }
+        int lineBreak = text.indexOf('\n');
+        String first = lineBreak < 0 ? text : text.substring(0, lineBreak);
         Label g = ghostLabel();
-        if (g.getParent() != target) {
-            if (g.getParent() instanceof AnchorPane ap) {
-                ap.getChildren().remove(g);
-            }
-            target.getChildren().add(g);
-        }
-        g.setFont(Font.font(host.fontFamily(), host.fontSize()));
-        g.setText(suffix);
+        place(g, target);
+        Font font = Font.font(host.fontFamily(), host.fontSize());
+        g.setFont(font);
+        g.setText(expandTabs(first));
+        g.pseudoClassStateChanged(GHOST_COVERING, covered > 0);
         // Unmanaged node: AnchorPane won't lay it out, so size + place it ourselves. applyCss() first so
         // the Label's skin exists and prefWidth reflects the text (otherwise it stays 0×0). Use the
         // measured line-box height and let the Label center the text in it, so it aligns with the line.
         g.applyCss();
         double w = Math.ceil(g.prefWidth(-1));
+        if (covered > 0) {
+            int to = Math.min(a.getLength(), caret + covered);
+            Bounds hidden = a.getCharacterBoundsOnScreen(caret, to).orElse(null);
+            if (hidden != null) {
+                w = Math.max(w, Math.ceil(hidden.getMaxX() - screen.getMinX()));
+            }
+        }
         double h = local.getHeight() > 0 ? local.getHeight() : Math.ceil(g.prefHeight(w));
-        g.resizeRelocate(usePrev ? local.getMaxX() : local.getMinX(), local.getMinY(), w, h);
+        g.resizeRelocate(local.getMinX(), local.getMinY(), w, h);
         g.setVisible(true);
         g.toFront();
-        ghostSuffix = suffix;
+        if (lineBreak >= 0) {
+            showGhostBlock(a, target, font, text.substring(lineBreak + 1), local.getMaxY(), h);
+        } else if (ghostBlock != null) {
+            ghostBlock.setVisible(false);
+        }
+        ghostSuffix = text;
         ghostArea = a;
+    }
+
+    /** {@code .completion-ghost:covering}: the ghost hides the text it is drawn over. */
+    private static final javafx.css.PseudoClass GHOST_COVERING = javafx.css.PseudoClass.getPseudoClass("covering");
+
+    private static void place(Label label, AnchorPane target) {
+        if (label.getParent() != target) {
+            if (label.getParent() instanceof AnchorPane ap) {
+                ap.getChildren().remove(label);
+            }
+            target.getChildren().add(label);
+        }
+    }
+
+    /** The lines of a multi-line ghost after its first, from the caret line's left edge, just below it. */
+    private void showGhostBlock(CodeArea a, AnchorPane target, Font font, String lines, double top, double lineHeight) {
+        int line = a.getCurrentParagraph();
+        int lineStart = a.getAbsolutePosition(line, 0);
+        Bounds start = a.getParagraphLength(line) > 0
+                ? a.getCharacterBoundsOnScreen(lineStart, lineStart + 1).orElse(null)
+                : caretAnchorBounds(a);
+        Bounds left = start == null ? null : target.screenToLocal(start);
+        if (left == null) {
+            return;
+        }
+        if (ghostBlock == null) {
+            ghostBlock = new Label();
+            ghostBlock.getStyleClass().add("completion-ghost-block");
+            ghostBlock.setMouseTransparent(true);
+            ghostBlock.setManaged(false);
+            ghostBlock.setFocusTraversable(false);
+            ghostBlock.setAlignment(Pos.TOP_LEFT);
+        }
+        Label block = ghostBlock;
+        place(block, target);
+        block.setFont(font);
+        block.setText(expandTabs(lines));
+        block.applyCss();
+        double w = Math.ceil(block.prefWidth(-1));
+        long count = lines.chars().filter(c -> c == '\n').count() + 1;
+        double h = Math.max(Math.ceil(block.prefHeight(w)), count * lineHeight);
+        block.resizeRelocate(left.getMinX(), top, w, h);
+        block.setVisible(true);
+        block.toFront();
+    }
+
+    /** Tabs as spaces to the buffer's tab stops (a label's own are eight wide). */
+    private String expandTabs(String text) {
+        if (text.indexOf('\t') < 0) {
+            return text;
+        }
+        int width = Math.max(1, host.tabWidth());
+        StringBuilder out = new StringBuilder(text.length() + 16);
+        int column = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\t') {
+                int pad = width - (column % width);
+                out.append(" ".repeat(pad));
+                column += pad;
+            } else {
+                out.append(c);
+                column = c == '\n' ? 0 : column + 1;
+            }
+        }
+        return out.toString();
+    }
+
+    /** The text the ghost shows (the first line and any below), or null when none shows. */
+    public @Nullable String ghostText() {
+        return ghostVisible() ? ghostSuffix : null;
+    }
+
+    /** Whether the ghost shows a language server's suggestion. */
+    public boolean inlineSuggestionShowing() {
+        return inline.showing();
+    }
+
+    // --- a language server's ghost-text suggestions (textDocument/inlineCompletion) -------------------------------
+
+    /** Injects how this buffer asks its server for suggestions (set by the controller); null: never asked. */
+    public void setInlineCompletionSource(InlineSuggestion.@Nullable Source source) {
+        inline.setSource(source);
+    }
+
+    /** Whether the buffer's server offers suggestions ({@code inlineCompletionProvider}), pushed on capability changes. */
+    public void setInlineCompletionAvailable(boolean available) {
+        inline.setAvailable(available);
+    }
+
+    /** The {@code lspInlineCompletion} setting. */
+    public void setInlineCompletionEnabled(boolean enabled) {
+        inline.setEnabled(enabled);
+    }
+
+    /** Whether suggestions are asked for in this buffer (a source, a server offering them, the setting on). */
+    public boolean inlineCompletionActive() {
+        return inline.active();
+    }
+
+    /** The settled-edit milestone: asks for suggestions at the caret of {@code a} (automatic). */
+    public void requestInlineCompletion(@Nullable CodeArea a) {
+        inline.afterPause(a);
+    }
+
+    /** The {@code edit.inlineCompletion} command: asks for suggestions at the focused view's caret (invoked). */
+    public void triggerInlineCompletion() {
+        inline.trigger(host.getFocusedArea());
+    }
+
+    /** {@code edit.inlineCompletion.next} / {@code .previous}: shows another suggestion of the last answer. */
+    public void cycleInlineCompletion(int step) {
+        inline.cycle(step);
+    }
+
+    /** {@code edit.inlineCompletion.acceptWord}: types the next word of the suggestion shown. */
+    public void acceptInlineCompletionWord() {
+        if (inline.showing()) {
+            inline.acceptWord();
+        }
+    }
+
+    /** {@code edit.inlineCompletion.accept}: accepts the suggestion shown, as Tab does. */
+    public void acceptInlineCompletion() {
+        if (inline.showing()) {
+            inline.accept();
+        }
+    }
+
+    /**
+     * The completion-list row selected while the list is open, as an inline request's {@code
+     * selectedCompletionInfo}: the range accepting it replaces and its text. Null while the list is closed.
+     */
+    InlineSuggestion.@Nullable Selected selectedForInline(CodeArea a) {
+        CompletionPopup popup = completionPopup;
+        if (popup == null || !popup.isShowing() || !popup.hasRows()) {
+            return null;
+        }
+        Completion sel = popup.selected();
+        if (sel == null) {
+            return null;
+        }
+        int caret = a.getCaretPosition();
+        int[] end = host.lspPosition(a, caret);
+        Completion.ReplaceRange server = sel.replaceRange() != null
+                ? sel.replaceRange()
+                : sel.protocol() == null ? null : sel.protocol().replaceRange();
+        int from = Math.max(0, caret - PREFIX_LOOKBACK);
+        String before = a.getText(from, caret);
+        int k = before.length();
+        while (k > 0 && isCompletionPrefixChar(before.charAt(k - 1))) {
+            k--;
+        }
+        int[] start = host.lspPosition(a, from + k);
+        return InlineCompletions.selected(sel, start, end, server);
     }
 
     /** Inserts the pending ghost suffix at the caret (the Tab-accept path for inline completion). */
     public void acceptGhost() {
+        if (ghostInline) {
+            inline.accept();
+            return;
+        }
         if (ghostSuffix == null || ghostArea == null) {
             return;
         }
@@ -1688,6 +1927,10 @@ public final class BufferCompletion {
         if (ghostLabel != null) {
             ghostLabel.setVisible(false);
         }
+        if (ghostBlock != null) {
+            ghostBlock.setVisible(false);
+        }
+        ghostInline = false;
         ghostSuffix = null;
         ghostArea = null;
         ghostSnippet = null;

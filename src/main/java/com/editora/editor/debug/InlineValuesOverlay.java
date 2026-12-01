@@ -34,6 +34,9 @@ import org.jspecify.annotations.Nullable;
  * {@code WhitespaceOverlay}: only visible paragraphs are scanned (via the pure
  * {@link DebugIdentifiers#matchesIn}), redraws coalesce to one per pulse, and when no values are set
  * the canvas is 1×1 and invisible — zero cost outside a paused debug session.
+ *
+ * <p>Where the file's language server computes inline values ({@code textDocument/inlineValue}), its answer is set
+ * with {@link #setServerValues} and painted in place of the name guesses, by line, in the same style and limits.
  */
 public final class InlineValuesOverlay extends Region implements SecondaryPane.Followed, TabSurface {
 
@@ -45,6 +48,20 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
     private Canvas canvas = new Canvas(1, 1);
     /** Variable name → rendered value for the suspended frame; null = inactive. */
     private @Nullable Map<String, String> values;
+
+    /** One value a language server placed on a line: {@code name: value}, or {@code value} alone (null name). */
+    public record Piece(@Nullable String name, String value) {}
+
+    /** A language server's values by 0-based line, painted in place of {@link #values}' guesses; null = none. */
+    private @Nullable Map<Integer, List<Piece>> serverValues;
+
+    /** The lines {@link #serverValues} were asked for; a viewport outside them makes them stale. */
+    private int serverFirst;
+
+    private int serverLast;
+
+    /** Told once when the server's values go stale (the text edited, or scrolled past the lines asked for). */
+    private @Nullable Runnable onServerStale;
 
     /** Line → its pinned values ({@code expr = value}), painted after the line's own values; null = none. */
     private @Nullable Map<Integer, String> pinned;
@@ -83,7 +100,16 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
         setVisible(false);
         getChildren().add(canvas);
         area.viewportDirtyEvents().subscribe(ignore -> scheduleRedraw());
-        area.multiPlainChanges().subscribe(ignore -> scheduleRedraw());
+        area.multiPlainChanges().subscribe(ignore -> {
+            if (serverValues != null) {
+                // Their lines were computed for the text before this edit: the guesses show until they are asked again.
+                serverValues = null;
+                serverStale();
+                activate();
+                return;
+            }
+            scheduleRedraw();
+        });
         area.estimatedScrollXProperty().addListener((o, a, b) -> scheduleRedraw());
         area.estimatedScrollYProperty().addListener((o, a, b) -> scheduleRedraw());
         OverlayPalette.track(area, getChildren(), palette -> {
@@ -99,6 +125,9 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
         second.font = font;
         second.setRenderingActive(rendering);
         second.setValues(values, frameLine);
+        second.serverValues = serverValues;
+        second.serverFirst = serverFirst;
+        second.serverLast = serverLast;
         second.setPinned(pinned);
         second.setElapsed(elapsedLine, elapsed);
         follower = second;
@@ -133,7 +162,7 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
     }
 
     private boolean active() {
-        return values != null || pinned != null || elapsed != null;
+        return values != null || serverValues != null || pinned != null || elapsed != null;
     }
 
     /** Paints {@code text} (how long the program ran to this stop) last on 0-based {@code line}; null clears it. */
@@ -185,7 +214,40 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
         }
         this.values = (v == null || v.isEmpty()) ? null : Map.copyOf(v);
         this.frameLine = frameLine;
+        this.serverValues = null; // another stop, or none: a server's values are set again after these
+        this.onServerStale = null;
         activate();
+    }
+
+    /**
+     * Sets a language server's inline values for lines {@code [first..last]} (by 0-based line), painted in place of
+     * the name guesses; null clears them and the guesses show again. {@code onStale} is told once when they go stale:
+     * the text is edited, or the viewport leaves those lines.
+     */
+    public void setServerValues(
+            @Nullable Map<Integer, List<Piece>> byLine, int first, int last, @Nullable Runnable onStale) {
+        if (follower != null) {
+            follower.setServerValues(byLine, first, last, null); // the first view tells its owner, once
+        }
+        this.serverValues = byLine == null ? null : Map.copyOf(byLine);
+        this.serverFirst = first;
+        this.serverLast = last;
+        this.onServerStale = byLine == null ? null : onStale;
+        activate();
+    }
+
+    /** The server's values, for tests and the split's second view; null when the guesses are shown. */
+    @Nullable
+    Map<Integer, List<Piece>> serverValues() {
+        return serverValues;
+    }
+
+    private void serverStale() {
+        Runnable told = onServerStale;
+        onServerStale = null;
+        if (told != null) {
+            told.run();
+        }
     }
 
     /** Keeps the annotation font in step with the editor font (italic variant). */
@@ -222,6 +284,7 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
         g.clearRect(0, 0, w, h);
         Map<String, String> vals = values;
         Map<String, String> known = vals == null ? Map.of() : vals;
+        Map<Integer, List<Piece>> fromServer = serverValues;
         Map<Integer, String> pins = pinned;
         String took = elapsed;
         int tookLine = elapsedLine;
@@ -235,19 +298,28 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
             }
             int first = Math.max(0, area.firstVisibleParToAllParIndex());
             int last = Math.min(total - 1, area.lastVisibleParToAllParIndex());
+            if (fromServer != null && (first < serverFirst || last > serverLast)) {
+                serverStale(); // scrolled past the lines asked for: its owner asks again (these stay until then)
+            }
             g.setFill(colors.inlineValue());
             g.setFont(font);
             g.setTextBaseline(VPos.CENTER);
             g.setTextAlign(TextAlignment.LEFT);
             // The frame's function header: a lambda opened on another line declares its own parameters there.
-            int frameHeader = vals == null || frameLine < 0
+            int frameHeader = vals == null || frameLine < 0 || fromServer != null
                     ? InlineValueScope.UNKNOWN
                     : InlineValueScope.headerOf(this::codeLine, frameLine);
             for (int p = first; p <= last; p++) {
                 String pin = pins == null ? null : pins.get(p);
                 String tookHere = p == tookLine ? took : null;
-                boolean valuesHere = vals != null && !(frameLine >= 0 && p > frameLine); // below the stop: not yet run
-                if ((!valuesHere && pin == null && tookHere == null) || area.isFolded(p)) {
+                boolean valuesHere = fromServer == null
+                        && vals != null
+                        && !(frameLine >= 0 && p > frameLine); // below the stop: not yet run
+                List<Piece> served = fromServer == null ? null : fromServer.get(p);
+                if (served != null && lineFilter != null && !lineFilter.test(p)) {
+                    served = null;
+                }
+                if ((!valuesHere && served == null && pin == null && tookHere == null) || area.isFolded(p)) {
                     continue;
                 }
                 String line = area.getParagraph(p).getText();
@@ -265,7 +337,7 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
                 if (lineFilter != null && !lineFilter.test(p)) {
                     names = List.of();
                 }
-                if (names.isEmpty() && pin == null && tookHere == null) {
+                if (names.isEmpty() && served == null && pin == null && tookHere == null) {
                     continue;
                 }
                 double y;
@@ -293,8 +365,9 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
                 if (x < 0 || x > w) {
                     continue;
                 }
-                if (!names.isEmpty()) {
-                    String text = annotation(names, known);
+                String text =
+                        served != null ? serverAnnotation(served) : names.isEmpty() ? "" : annotation(names, known);
+                if (!text.isEmpty()) {
                     g.setFill(colors.inlineValue());
                     g.fillText(text, x, y);
                     x += textWidth(text) + 16;
@@ -365,6 +438,36 @@ public final class InlineValuesOverlay extends Region implements SecondaryPane.F
         measure.setFont(font);
         measure.setText(text);
         return measure.getLayoutBounds().getWidth();
+    }
+
+    /**
+     * Pure: a server's values on one line as {@code name: value  text} for up to {@link #MAX_PER_LINE}, each value
+     * capped, as {@link #annotation} does for the guessed names.
+     */
+    static String serverAnnotation(List<Piece> pieces) {
+        StringBuilder sb = new StringBuilder();
+        int shown = 0;
+        for (Piece piece : pieces) {
+            if (shown == MAX_PER_LINE) {
+                sb.append("  …");
+                break;
+            }
+            String v = capped(piece.value());
+            if (sb.length() > 0) {
+                sb.append("  ");
+            }
+            if (piece.name() != null) {
+                sb.append(piece.name()).append(": ");
+            }
+            sb.append(v);
+            shown++;
+        }
+        return sb.toString();
+    }
+
+    private static String capped(String value) {
+        String v = value.replace('\n', ' ');
+        return v.length() > MAX_VALUE_CHARS ? v.substring(0, MAX_VALUE_CHARS) + "…" : v;
     }
 
     /** {@code name: value  name2: value2} for up to {@link #MAX_PER_LINE} names, values capped. */

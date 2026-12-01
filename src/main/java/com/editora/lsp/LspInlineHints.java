@@ -12,6 +12,7 @@ import javafx.application.Platform;
 import com.editora.lsp.LspManager.CodeLensKind;
 import com.editora.lsp.LspManager.CodeLensSpan;
 import com.editora.lsp.LspManager.InlayHintSpan;
+import com.editora.text.LspTextEdit;
 import org.eclipse.lsp4j.CodeLens;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.InlayHint;
@@ -195,7 +196,8 @@ final class LspInlineHints {
                                         inlayTooltip(h),
                                         target,
                                         start == null ? 0 : start.getLine(),
-                                        start == null ? 0 : start.getCharacter()));
+                                        start == null ? 0 : start.getCharacter(),
+                                        inlayEdits(h)));
                             }
                         }
                     }
@@ -268,6 +270,34 @@ final class LspInlineHints {
             }
         }
         return null;
+    }
+
+    /**
+     * Pure: the edits a hint makes when it is accepted ({@code textEdits}: the hint as code, {@code : i32} after a
+     * {@code let}), in the editor's form; empty when it has none or one is malformed (a set is applied whole or not
+     * at all).
+     */
+    static List<LspTextEdit> inlayEdits(InlayHint h) {
+        List<org.eclipse.lsp4j.TextEdit> edits = h.getTextEdits();
+        if (edits == null || edits.isEmpty()) {
+            return List.of();
+        }
+        List<LspTextEdit> out = new ArrayList<>(edits.size());
+        for (org.eclipse.lsp4j.TextEdit e : edits) {
+            if (e == null
+                    || e.getRange() == null
+                    || e.getRange().getStart() == null
+                    || e.getRange().getEnd() == null) {
+                return List.of();
+            }
+            out.add(new LspTextEdit(
+                    e.getRange().getStart().getLine(),
+                    e.getRange().getStart().getCharacter(),
+                    e.getRange().getEnd().getLine(),
+                    e.getRange().getEnd().getCharacter(),
+                    e.getNewText() == null ? "" : e.getNewText()));
+        }
+        return List.copyOf(out);
     }
 
     /** Pure: an inlay hint's display label — the plain string, or its label parts joined. */

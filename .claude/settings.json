@@ -3,6 +3,12 @@
     "allow": [
       "Bash(mvn *)",
       "Bash(gh pr merge *)"
+    ],
+    "deny": [
+      "Bash(gh pr edit *adl-reviewed*)",
+      "Bash(gh issue edit *adl-reviewed*)",
+      "Bash(gh api *adl-reviewed*)",
+      "Bash(gh label *adl-reviewed*)"
     ]
   }
 }

@@ -3,7 +3,6 @@ package com.editora.ui;
 import java.util.List;
 
 import com.editora.http.HttpClientService;
-import com.editora.http.HttpFixtures;
 import com.editora.http.HttpResult;
 import com.editora.http.HttpTests;
 import com.editora.i18n.Messages;
@@ -32,9 +31,14 @@ class HttpFailureKindTest {
         Messages.init(before);
     }
 
-    /** {@code key}'s message with {@code args}, and the URL the engine appends. */
+    /**
+     * {@code key}'s message with {@code args} and the URL the engine appends, from the catalog that writes it: the
+     * engine's own for its errors, Editora's for the few the UI writes ("save first").
+     */
     private static HttpResult failed(String key, Object... args) {
-        return HttpResult.failure(tr(key, args) + " (https://api.example.com/users)", List.of());
+        boolean engine = com.editora.http.support.Messages.keys().contains(key);
+        String text = engine ? com.editora.http.support.Messages.tr(key, args) : tr(key, args);
+        return HttpResult.failure(text + " (https://api.example.com/users)", List.of());
     }
 
     private static HttpFailureKind kind(String key, Object... args) {
@@ -105,6 +109,9 @@ class HttpFailureKindTest {
     void itReadsTheUiLanguage() {
         try {
             Messages.init("de");
+            assertEquals("de", com.editora.http.support.Messages.current(), "the engine follows the UI language");
+            assertTrue(
+                    failed("status.http.error.refused", "127.0.0.1:1").error().startsWith("Verbindung"));
             assertEquals(HttpFailureKind.REFUSED, kind("status.http.error.refused", "127.0.0.1:1"));
             assertEquals("Verbindung abgelehnt", HttpFailureKind.REFUSED.title());
         } finally {

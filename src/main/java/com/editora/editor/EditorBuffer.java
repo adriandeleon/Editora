@@ -147,9 +147,14 @@ public class EditorBuffer implements TabContent {
     /** The completion popup, its keys and the typing hooks around it; told about the buffer by {@link BufferCompletionHost}. */
     final BufferCompletion completionActions = new BufferCompletion(new BufferCompletionHost(this));
 
-    /** Auto-rename-tag: mirrors an HTML/XML tag-name edit onto the paired tag once the edit has committed. */
+    /**
+     * Auto-rename-tag: mirrors a tag-name edit onto the paired tag once the edit has committed, from the language
+     * server's linked editing ranges where it offers them, else (HTML/XML) from the built-in pairing.
+     */
     final TagRenameMirror tagRename = new TagRenameMirror(
-            this::getLanguage, () -> !this.largeFile && !this.hugeFile && isEditable() && !hasMultipleCarets());
+            this::getLanguage,
+            () -> !this.largeFile && !this.hugeFile && isEditable() && !hasMultipleCarets(),
+            () -> this.docVersion);
 
     final CodeArea area = tagRename.newArea(null);
     final IndentKeys indentKeys = new IndentKeys(area, () -> this.language);
@@ -661,6 +666,56 @@ public class EditorBuffer implements TabContent {
         completionActions.setAiCompletionEnabled(enabled);
     }
 
+    /** How this buffer asks its language server for ghost-text suggestions ({@code textDocument/inlineCompletion}). */
+    public void setInlineCompletionSource(com.editora.completion.InlineSuggestion.@Nullable Source source) {
+        completionActions.setInlineCompletionSource(source);
+    }
+
+    /** Whether this buffer's server offers ghost-text suggestions. */
+    public void setInlineCompletionAvailable(boolean available) {
+        completionActions.setInlineCompletionAvailable(available);
+    }
+
+    /** The {@code lspInlineCompletion} setting. */
+    public void setInlineCompletionEnabled(boolean enabled) {
+        completionActions.setInlineCompletionEnabled(enabled);
+    }
+
+    /** Whether ghost-text suggestions are asked for here (a server offering them and the setting on). */
+    public boolean inlineCompletionActive() {
+        return completionActions.inlineCompletionActive();
+    }
+
+    /** {@code edit.inlineCompletion}: asks the server for suggestions at the caret now. */
+    public void triggerInlineCompletion() {
+        completionActions.triggerInlineCompletion();
+    }
+
+    /** {@code edit.inlineCompletion.next} ({@code step} 1) / {@code .previous} (-1). */
+    public void cycleInlineCompletion(int step) {
+        completionActions.cycleInlineCompletion(step);
+    }
+
+    /** {@code edit.inlineCompletion.acceptWord}. */
+    public void acceptInlineCompletionWord() {
+        completionActions.acceptInlineCompletionWord();
+    }
+
+    /** {@code edit.inlineCompletion.accept}: as Tab over a suggestion. */
+    public void acceptInlineCompletion() {
+        completionActions.acceptInlineCompletion();
+    }
+
+    /** Whether a language server's suggestion shows as ghost text. */
+    public boolean inlineSuggestionShowing() {
+        return completionActions.inlineSuggestionShowing();
+    }
+
+    /** The ghost text on screen (any kind), or null. */
+    public @Nullable String ghostText() {
+        return completionActions.ghostText();
+    }
+
     public void setCompletionDocResolver(BiConsumer<Object, Consumer<String>> resolver) {
         completionActions.setCompletionDocResolver(resolver);
     }
@@ -1165,7 +1220,8 @@ public class EditorBuffer implements TabContent {
     /**
      * One LSP inlay hint, positioned: 0-based line + column, and the label to render there; what hovering it says
      * ({@code tooltip}, null: nothing) and where Ctrl/Cmd-click on it goes ({@code target}'s 0-based line and
-     * column; null: nowhere).
+     * column; null: nowhere); and the {@code edits} a double-click on it makes (the hint written into the code, as
+     * rust-analyzer's and typescript's type hints offer; empty: none).
      */
     public record InlayHint(
             int line,
@@ -1174,7 +1230,23 @@ public class EditorBuffer implements TabContent {
             @Nullable String tooltip,
             java.nio.file.@Nullable Path target,
             int targetLine,
-            int targetCol) {
+            int targetCol,
+            List<LspTextEdit> edits) {
+
+        public InlayHint {
+            edits = List.copyOf(edits);
+        }
+
+        public InlayHint(
+                int line,
+                int col,
+                String label,
+                @Nullable String tooltip,
+                java.nio.file.@Nullable Path target,
+                int targetLine,
+                int targetCol) {
+            this(line, col, label, tooltip, target, targetLine, targetCol, List.of());
+        }
 
         public InlayHint(int line, int col, String label) {
             this(line, col, label, null, null, 0, 0);
@@ -1198,6 +1270,17 @@ public class EditorBuffer implements TabContent {
 
     public void setColorSwatches(java.util.@Nullable List<ColorSwatch> swatches) {
         inlayDecor.setColorSwatches(swatches);
+    }
+
+    /** Sets what a click on a colour swatch does (opens the colour picker for its literal); null for nothing. */
+    public void setColorSwatchHandler(java.util.function.@Nullable Consumer<ColorSwatch> handler) {
+        inlayDecor.setColorSwatchHandler(handler);
+    }
+
+    /** The drawn colour swatch whose literal holds the caret (either end counts), or null. */
+    public @Nullable ColorSwatch colorSwatchAtCaret() {
+        CodeArea a = getFocusedArea();
+        return inlayDecor.colorSwatchAt(a.getCurrentParagraph(), a.getCaretColumn());
     }
 
     /** One code lens: its 0-based line, its text ({@code 3 references}) and the click handler's own token. */
@@ -1250,6 +1333,34 @@ public class EditorBuffer implements TabContent {
 
     public void setOccurrenceRequester(Runnable requester) {
         lspAssists.setOccurrenceRequester(requester);
+    }
+
+    /** Asks the buffer's language server for the ranges linked with the one at a 0-based position. */
+    @FunctionalInterface
+    public interface LinkedEditingAsk {
+        void ask(int line, int column, Consumer<com.editora.text.LinkedEditRanges> answer);
+    }
+
+    /**
+     * Wires server-driven linked editing (paired tag names, {@code textDocument/linkedEditingRange}): a caret resting
+     * in a tag name of an LSP-active buffer whose server {@code offers} it asks {@code ask}, with the document's
+     * pending changes sent first. The auto-rename-tag setting governs it as it does the built-in tag rename.
+     */
+    public void setLinkedEditingRequester(BooleanSupplier offers, LinkedEditingAsk ask) {
+        tagRename.setLinkedRequester(new TagRenameMirror.LinkedRequester() {
+            @Override
+            public boolean available() {
+                return lspActive && !isNarrowed() && offers.getAsBoolean();
+            }
+
+            @Override
+            public void ask(int line, int column, Consumer<com.editora.text.LinkedEditRanges> answer) {
+                if (available()) {
+                    sendLspChange();
+                    ask.ask(line, column, answer);
+                }
+            }
+        });
     }
 
     public void setTodoHighlightEnabled(boolean enabled) {
@@ -2072,6 +2183,15 @@ public class EditorBuffer implements TabContent {
 
     public void setInlineValues(java.util.@Nullable Map<String, String> values, int frameLine) {
         overlays.setInlineValues(values, frameLine);
+    }
+
+    /** See {@link BufferOverlays#setServerInlineValues}. */
+    public void setServerInlineValues(
+            java.util.@Nullable Map<Integer, List<InlineValuesOverlay.Piece>> byLine,
+            int first,
+            int last,
+            @Nullable Runnable onStale) {
+        overlays.setServerInlineValues(byLine, first, last, onStale);
     }
 
     public void setPinnedValues(java.util.@Nullable Map<Integer, String> shown) {

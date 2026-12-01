@@ -180,6 +180,9 @@ public final class FakeDebugAdapter implements AutoCloseable {
     /** When set (before the client connects), sessions advertise {@code supportsGotoTargetsRequest}. */
     public volatile boolean gotoTargets;
 
+    /** When set (before the client connects), sessions advertise {@code supportsBreakpointLocationsRequest}. */
+    public volatile boolean breakpointLocations;
+
     /** When set (before the client connects), sessions advertise {@code supportsRestartFrame}, as java-debug. */
     public volatile boolean restartFrame;
 
@@ -233,6 +236,30 @@ public final class FakeDebugAdapter implements AutoCloseable {
      * {@code dataBreakpointInfo} names the field {@code count} of every container {@code demo.Args#count}.
      */
     public volatile boolean memberBreakpoints;
+
+    /**
+     * When set (before the client connects), sessions advertise {@code supportsTerminateThreadsRequest}, as CodeLLDB
+     * and netcoredbg do, and answer {@code terminateThreads} (refused for a thread listed in
+     * {@link #unkillableThreads}).
+     */
+    public volatile boolean terminateThreads;
+
+    /** Threads {@code terminateThreads} refuses to end. */
+    public final List<Integer> unkillableThreads = new CopyOnWriteArrayList<>();
+
+    /**
+     * When set (before the client connects), sessions advertise data breakpoints with {@code supportsDataBreakpointBytes}
+     * (DAP 1.66, CodeLLDB): {@code dataBreakpointInfo} with {@code asAddress} answers {@code mem:<address>:<bytes>}
+     * for write and read accesses, nothing for {@link #unwatchableAddress}, and {@code setDataBreakpoints} leaves
+     * unset a breakpoint on {@link #unsettableWatch}.
+     */
+    public volatile boolean dataBreakpointBytes;
+
+    /** The address {@code dataBreakpointInfo} by address cannot watch (its description says why). */
+    public volatile String unwatchableAddress = "";
+
+    /** The address whose data breakpoint {@code setDataBreakpoints} does not set. */
+    public volatile String unsettableWatch = "";
 
     /**
      * When set (before the client connects), sessions advertise {@code supportsLogPoints}, as java-debug, js-debug and
@@ -758,6 +785,9 @@ public final class FakeDebugAdapter implements AutoCloseable {
             if (gotoTargets) {
                 capabilities.setSupportsGotoTargetsRequest(true);
             }
+            if (breakpointLocations) {
+                capabilities.setSupportsBreakpointLocationsRequest(true);
+            }
             if (restartFrame) {
                 capabilities.setSupportsRestartFrame(true);
             }
@@ -791,6 +821,13 @@ public final class FakeDebugAdapter implements AutoCloseable {
             if (memberBreakpoints) {
                 capabilities.setSupportsFunctionBreakpoints(true);
                 capabilities.setSupportsDataBreakpoints(true);
+            }
+            if (dataBreakpointBytes) {
+                capabilities.setSupportsDataBreakpoints(true);
+                capabilities.setSupportsDataBreakpointBytes(true);
+            }
+            if (terminateThreads) {
+                capabilities.setSupportsTerminateThreadsRequest(true);
             }
             if (completions != null) {
                 capabilities.setSupportsCompletionsRequest(true);
@@ -927,13 +964,38 @@ public final class FakeDebugAdapter implements AutoCloseable {
             record("setDataBreakpoints");
             CompletableFuture<Void> gate = memberBreakpointGate;
             var answer = new SetDataBreakpointsResponse();
+            List<Breakpoint> set = new ArrayList<>();
+            for (var b : args.getBreakpoints()) {
+                boolean unset = !unsettableWatch.isEmpty() && b.getDataId().startsWith("mem:" + unsettableWatch + ":");
+                Breakpoint one = new Breakpoint();
+                one.setVerified(!unset);
+                if (unset) {
+                    one.setMessage("no hardware watchpoint left");
+                }
+                set.add(one);
+            }
+            answer.setBreakpoints(set.toArray(new Breakpoint[0]));
             return gate == null ? CompletableFuture.completedFuture(answer) : gate.thenApply(v -> answer);
         }
 
         @Override
         public CompletableFuture<DataBreakpointInfoResponse> dataBreakpointInfo(DataBreakpointInfoArguments args) {
             record("dataBreakpointInfo");
+            dataInfoRequests.add(args);
             var r = new DataBreakpointInfoResponse();
+            if (Boolean.TRUE.equals(args.getAsAddress())) {
+                if (args.getName().equals(unwatchableAddress)) {
+                    r.setDescription("Cannot watch an unmapped address");
+                    return CompletableFuture.completedFuture(r);
+                }
+                r.setDataId("mem:" + args.getName() + ":" + args.getBytes());
+                r.setDescription(args.getBytes() + " bytes at " + args.getName());
+                r.setAccessTypes(new org.eclipse.lsp4j.debug.DataBreakpointAccessType[] {
+                    org.eclipse.lsp4j.debug.DataBreakpointAccessType.READ,
+                    org.eclipse.lsp4j.debug.DataBreakpointAccessType.WRITE
+                });
+                return CompletableFuture.completedFuture(r);
+            }
             r.setDescription(args.getName());
             if ("count".equals(args.getName())) {
                 r.setDataId("demo.Args#count");
@@ -1369,11 +1431,65 @@ public final class FakeDebugAdapter implements AutoCloseable {
             client.continued(event);
         }
 
+        /** Every {@code dataBreakpointInfo} request, in arrival order. */
+        public final List<DataBreakpointInfoArguments> dataInfoRequests = new CopyOnWriteArrayList<>();
+
+        /** The threads {@code terminateThreads} was asked to end, in order. */
+        public final List<Integer> terminatedThreads = new CopyOnWriteArrayList<>();
+
+        @Override
+        public CompletableFuture<Void> terminateThreads(org.eclipse.lsp4j.debug.TerminateThreadsArguments args) {
+            record("terminateThreads");
+            for (int id : args.getThreadIds()) {
+                if (unkillableThreads.contains(id)) {
+                    return refused("Cannot terminate thread " + id);
+                }
+            }
+            for (int id : args.getThreadIds()) {
+                terminatedThreads.add(id);
+                runningThreads.remove(Integer.valueOf(id));
+                idleThreads.remove(Integer.valueOf(id));
+            }
+            return CompletableFuture.completedFuture(null);
+        }
+
+        /** A {@code memory} event: {@code count} bytes from {@code offset} after {@code reference} changed. */
+        public void memory(String reference, int offset, int count) {
+            org.eclipse.lsp4j.debug.MemoryEventArguments a = new org.eclipse.lsp4j.debug.MemoryEventArguments();
+            a.setMemoryReference(reference);
+            a.setOffset(offset);
+            a.setCount(count);
+            client.memory(a);
+        }
+
         @Override
         public CompletableFuture<Void> pause(PauseArguments args) {
             pausedThreads.add(args.getThreadId());
             record("pause");
             return CompletableFuture.completedFuture(null);
+        }
+
+        /** The 1-based columns {@code breakpointLocations} answers on the line asked for; empty: none. */
+        public volatile List<Integer> locationColumns = List.of();
+        /** Every {@code breakpointLocations} request, in arrival order. */
+        public final List<org.eclipse.lsp4j.debug.BreakpointLocationsArguments> locationRequests =
+                new CopyOnWriteArrayList<>();
+
+        @Override
+        public CompletableFuture<org.eclipse.lsp4j.debug.BreakpointLocationsResponse> breakpointLocations(
+                org.eclipse.lsp4j.debug.BreakpointLocationsArguments args) {
+            locationRequests.add(args);
+            record("breakpointLocations");
+            List<org.eclipse.lsp4j.debug.BreakpointLocation> out = new ArrayList<>();
+            for (int column : locationColumns) {
+                var at = new org.eclipse.lsp4j.debug.BreakpointLocation();
+                at.setLine(args.getLine());
+                at.setColumn(column);
+                out.add(at);
+            }
+            var response = new org.eclipse.lsp4j.debug.BreakpointLocationsResponse();
+            response.setBreakpoints(out.toArray(new org.eclipse.lsp4j.debug.BreakpointLocation[0]));
+            return CompletableFuture.completedFuture(response);
         }
 
         @Override

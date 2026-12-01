@@ -245,7 +245,7 @@ final class WindowProjectActions {
     }
 
     void onProjectFileRenamed(Path old, Path target, boolean oldLspAlreadyClosed) {
-        mc.lspManager.didRenameFile(old, target); // the servers that keep their project by it (rust-analyzer, ts)
+        mc.lspManager.didRenameFile(old, target); // the servers that registered for it
         if (mc.windowManager != null) {
             mc.windowManager.fileRenamedAcrossWindows(mc, old, target, oldLspAlreadyClosed);
         } else {

@@ -12,9 +12,11 @@ import static com.editora.i18n.Messages.tr;
 /**
  * What kind of failure a request that got no response met — connection refused, unknown host, a timeout, a
  * certificate… — named by the title of the response view's error card ({@link HttpErrorCard}). A result keeps only
- * its error text, so the kind is read back from it: each {@link com.editora.http.HttpErrors} message of the UI
- * language is matched as a pattern (its arguments as wildcards). An error saved in another language reads as {@link
- * #OTHER}. Pure apart from the message catalog — tested by {@code HttpFailureKindTest}.
+ * its error text, so the kind is read back from it: each {@link com.editora.http.HttpErrors} message is matched as a
+ * pattern (its arguments as wildcards) in the language the engine writes it in, from the engine's own catalog (the
+ * editora-http library's {@code com.editora.http.support.Messages}, which {@link com.editora.i18n.Messages#init} keeps
+ * on the UI language). An error saved in another language reads as {@link #OTHER}. Pure apart from the message
+ * catalogs — tested by {@code HttpFailureKindTest}.
  */
 enum HttpFailureKind {
     REFUSED("httppanel.failure.refused", "status.http.error.refused"),
@@ -100,11 +102,11 @@ enum HttpFailureKind {
     }
 
     /**
-     * {@code key}'s message as a pattern: its text quoted, each argument any text, followed by anything (the engine
-     * appends the URL in brackets).
+     * {@code key}'s engine message as a pattern: its text quoted, each argument any text, followed by anything (the
+     * engine appends the URL in brackets).
      */
     static Pattern pattern(String key) {
-        String shown = tr(key, ARG, ARG, ARG);
+        String shown = com.editora.http.support.Messages.tr(key, ARG, ARG, ARG);
         String[] parts = shown.split(ARG, -1);
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < parts.length; i++) {

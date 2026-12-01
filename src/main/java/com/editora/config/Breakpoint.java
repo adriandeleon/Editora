@@ -15,7 +15,9 @@ import org.jspecify.annotations.Nullable;
  * captured snapshot of the line's text (so breakpoints can be re-anchored to their content when a file is
  * edited outside the editor). On a line of Java that starts lambdas, it can also stop inside some of them
  * ({@code lambdas}: their numbers on the line, from 1, left to right), or only there ({@code lambdasOnly}): the
- * Java debugger's lambda breakpoints. Persisted per file path, bucketed per project, in {@link BreakpointStore}
+ * Java debugger's lambda breakpoints. It can also stop at inline positions of its line ({@code columns}: 0-based, as
+ * the debugger's {@code breakpointLocations} offer them, VS Code's inline breakpoints), again with or instead of the
+ * line. Persisted per file path, bucketed per project, in {@link BreakpointStore}
  * ({@code breakpoints.json}). A {@code recording} one does not stay stopped: Debug History keeps the stop's values and
  * the program goes on. A breakpoint with a {@code triggeredBy} waits in each debug session until the breakpoint with
  * that {@code id} is hit (a triggered breakpoint). A breakpoint can be in a named {@code group}, turned on and off as one.
@@ -38,7 +40,8 @@ public record Breakpoint(
         String id,
         String triggeredBy,
         String group,
-        StopFilters filters) {
+        StopFilters filters,
+        List<Integer> columns) {
 
     /** Max stored length of the captured line snapshot. */
     public static final int MAX_LINE_TEXT = 200;
@@ -64,7 +67,51 @@ public record Breakpoint(
             }
         }
         lambdas = List.copyOf(numbers);
-        lambdasOnly = lambdasOnly && !lambdas.isEmpty(); // with no lambda it stops on the line
+        TreeSet<Integer> at = new TreeSet<>();
+        if (columns != null) {
+            for (Integer c : columns) {
+                if (c != null && c >= 0 && at.size() < MAX_LAMBDA) {
+                    at.add(c);
+                }
+            }
+        }
+        columns = List.copyOf(at);
+        // with no lambda and no inline position it stops on the line
+        lambdasOnly = lambdasOnly && (!lambdas.isEmpty() || !columns.isEmpty());
+    }
+
+    /** A breakpoint with no inline positions. */
+    public Breakpoint(
+            int line,
+            String condition,
+            String logMessage,
+            boolean enabled,
+            String lineText,
+            String hitCondition,
+            boolean temporary,
+            List<Integer> lambdas,
+            boolean lambdasOnly,
+            boolean recording,
+            String id,
+            String triggeredBy,
+            String group,
+            StopFilters filters) {
+        this(
+                line,
+                condition,
+                logMessage,
+                enabled,
+                lineText,
+                hitCondition,
+                temporary,
+                lambdas,
+                lambdasOnly,
+                recording,
+                id,
+                triggeredBy,
+                group,
+                filters,
+                List.of());
     }
 
     /** A breakpoint without filters. */
@@ -161,7 +208,8 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 newGroup,
-                filters);
+                filters,
+                columns);
     }
 
     /** A breakpoint with no id, that waits for no other one. */
@@ -286,7 +334,8 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 group,
-                filters);
+                filters,
+                columns);
     }
 
     /** This breakpoint with a fresh snapshot of its line's text (the line was edited in place). */
@@ -305,7 +354,8 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 group,
-                filters);
+                filters,
+                columns);
     }
 
     public Breakpoint withCondition(String newCondition) {
@@ -323,7 +373,8 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 group,
-                filters);
+                filters,
+                columns);
     }
 
     public Breakpoint withLogMessage(String newLog) {
@@ -341,7 +392,8 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 group,
-                filters);
+                filters,
+                columns);
     }
 
     public Breakpoint withEnabled(boolean newEnabled) {
@@ -359,7 +411,8 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 group,
-                filters);
+                filters,
+                columns);
     }
 
     /**
@@ -381,7 +434,8 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 group,
-                filters);
+                filters,
+                columns);
     }
 
     /**
@@ -403,7 +457,8 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 group,
-                filters);
+                filters,
+                columns);
     }
 
     /**
@@ -425,7 +480,31 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 group,
-                filters);
+                filters,
+                columns);
+    }
+
+    /**
+     * This breakpoint stopping at the inline positions {@code newColumns} of its line (0-based columns: a second call,
+     * a chained method, as the debugger offers them) as well as on the line, or ({@code only}) instead of on it.
+     */
+    public Breakpoint withColumns(List<Integer> newColumns, boolean only) {
+        return new Breakpoint(
+                line,
+                condition,
+                logMessage,
+                enabled,
+                lineText,
+                hitCondition,
+                temporary,
+                lambdas,
+                only,
+                recording,
+                id,
+                triggeredBy,
+                group,
+                filters,
+                newColumns);
     }
 
     /**
@@ -447,7 +526,8 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 group,
-                filters);
+                filters,
+                columns);
     }
 
     /**
@@ -469,7 +549,8 @@ public record Breakpoint(
                 newId,
                 triggeredBy,
                 group,
-                filters);
+                filters,
+                columns);
     }
 
     /**
@@ -492,7 +573,8 @@ public record Breakpoint(
                 id,
                 trigger,
                 group,
-                filters);
+                filters,
+                columns);
     }
 
     /**
@@ -514,7 +596,8 @@ public record Breakpoint(
                 id,
                 triggeredBy,
                 group,
-                newFilters);
+                newFilters,
+                columns);
     }
 
     /**
@@ -529,7 +612,8 @@ public record Breakpoint(
                 || !group.isEmpty()
                 || !triggeredBy.isEmpty()
                 || !id.isEmpty()
-                || !lambdas.isEmpty();
+                || !lambdas.isEmpty()
+                || !columns.isEmpty();
     }
 
     /** Whether a filter says where its hits count. */
@@ -561,7 +645,13 @@ public record Breakpoint(
         return !lambdas.isEmpty();
     }
 
-    /** Whether it stops on the line itself (and not only inside its lambdas). */
+    /** Whether it stops at any inline position of its line. */
+    @JsonIgnore
+    public boolean hasColumns() {
+        return !columns.isEmpty();
+    }
+
+    /** Whether it stops on the line itself (and not only inside its lambdas or at its inline positions). */
     @JsonIgnore
     public boolean stopsOnLine() {
         return !lambdasOnly;

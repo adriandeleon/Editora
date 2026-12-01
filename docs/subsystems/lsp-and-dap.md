@@ -114,6 +114,57 @@ calls `close()` instead: it shuts everything down **and makes the manager termin
 lands afterwards (a detection probe, a settings apply, a crash-restart) cannot open a document and fork a
 server nothing owns. After `close()`, `openDocument`, `configure` and `detect` do nothing.
 
+### Multi-root: one process, several workspace folders
+
+A second root of the same server in one window does not always start a second process (debugger/LSP review
+2026-11-29, item 15). `LspManager.sessionForRoot` first asks `joinableSession(serverId, root)`: with multi-root on
+(`-Deditora.lsp.multiRoot=false` turns it off; `MultiRootFolders.KILL_SWITCH`), a server
+`MultiRootFolders.eligible`, both roots local (`ExecTargets.runsHere`) and neither the loose-files root, it is a
+session of this window that is initialised and takes folder changes (`supportsWorkspaceFolderChanges`:
+`workspace.workspaceFolders.supported` with `changeNotifications` true or a registration id, or a dynamic
+registration of `workspace/didChangeWorkspaceFolders`), or one still starting whose server took them last time in this
+process (`LanguageServerSession.knownMultiRoot`, keyed by server and configured command; the folder then rides in
+`initialize`). A server that loads the folder's build (`UntrustedBuilds.gated`: rust-analyzer, Kotlin, Groovy, …)
+joins only an initialised session started trusted, from a trusted root, so no root skips its own trust check;
+`restartForTrust` stops such a session when any of its folders loses trust.
+
+- **Kept one per root** (`MultiRootFolders.ONE_PER_ROOT`), because what they start with comes from the root and no
+  notification changes it: jdtls (`-data` per root, shared across windows, imports gated by the root's trust), lemminx
+  and the pom server (per-root trust, catalogs, Maven workspace), the HTML server (site-root settings), Bash (per-root
+  analysis limits, already one loose-files root), typescript-language-server and astro-ls (TypeScript SDK and tsserver
+  from the root's own trusted `node_modules`). typescript-language-server does not advertise folder changes anyway
+  (probed 2026-11-30); Pyright and yaml-language-server do. Remote, WSL and container roots are never joined.
+- **Keys.** The session stays in `sessionsByRoot` once, under the key of the root it started on, so every loop over
+  sessions still sees it once. A joined root's key goes into `folderAliases` (key → session); lookups by
+  `(serverId, root)` (`hasSession`, `hasLiveSession`, `isRunning`, `startupError`, …) go through `sessionAt`, which
+  drops an alias whose session left `sessionsByRoot`. `isRunning` also answers true for a root that would join a
+  running session, so no "Starting…" is announced for it. `docFolderKeys` remembers the root each document opened
+  under; `sessionRoot(file)` returns that folder on a multi-root session.
+- **The session** keeps its `folders` (the start root first). `addWorkspaceFolder`/`removeWorkspaceFolder` send
+  `workspace/didChangeWorkspaceFolders` through `whenReady`, so an added folder reaches the server before that
+  folder's first `didOpen`. `workspace/workspaceFolders` answers the current list, and the client declares
+  `workspace.workspaceFolders`. `root()` stays the start root (process directory, status source, request-error key).
+- **Eviction is per root.** Closing a root's last document arms that root's idle timer. When it fires and another
+  root of the session still has documents, only that root leaves (`removed`; an alias key is dropped, the start root
+  just leaves `folders` and is added back when one of its files opens). With no document left at all the session is
+  evicted as before. A crash and a failed start report every folder's root, so each root's files
+  reopen.
+- **Per-folder state.** Pyright reads `python.pythonPath` per folder (`workspace/configuration` with the folder's
+  `scopeUri`): a joined Python root's interpreter is resolved off the FX thread and set with `setFolderPythonPath`,
+  then pushed (`didChangeConfiguration`) so Pyright asks again; `pythonPathFor(file)` answers the file's folder.
+  `refreshPythonInterpreters` re-resolves every folder. Watched-file events, `didRenameFiles`, `didDeleteFiles` and
+  `didCreateFiles` reach a session for a file under any of its folders (`LspManager.holds`,
+  `LspFileWatching.eventsUnderFolders`), and a joined root gets its own `RootWatcher`. Not per folder: the library
+  watchers of the interpreter (`PythonLibraryWatchers`, the start root's only) and the status narration (the start
+  root's name).
+- **Perf.** Joining is a scan of the window's sessions; `servesDocumentsUnder` is the same O(documents) scan eviction
+  always made; watched-file routing is O(changes × folders) per session. Nothing scales with roots × documents on
+  the FX thread.
+- **Tests.** `LspMultiRootFxTest` (fake servers through the real wiring), `MultiRootFoldersTest` (pure), and the
+  opt-in `LspMultiRootNodeProbeFxTest` against the real Pyright (two sibling roots, and a nested sub-project with its
+  own venv: one process, each folder's diagnostics, interpreter and definitions) and typescript-language-server (two
+  processes, both working).
+
 ### `LanguageServerSession`: one process over stdio
 
 [`lsp/LanguageServerSession`](../../src/main/java/com/editora/lsp/LanguageServerSession.java) drives
@@ -347,7 +398,37 @@ symlink-resolved path still gets its diagnostics back as `context.diagnostics`.
 
 The Problems window defaults to **Open files** and can switch to **Whole project**. In open-file mode the
 controller drops diagnostics for files without a tab; project mode retains project-wide publishes and is
-selected automatically by Build Project. The open-tab lookup matches by
+selected automatically by Build Project.
+
+On a server whose diagnostic provider says `workspaceDiagnostics`, project mode also pulls
+`workspace/diagnostic` ([`lsp/WorkspaceDiagnostics`](../../src/main/java/com/editora/lsp/WorkspaceDiagnostics.java),
+decisions in `WorkspaceDiagnosticReports`). One request per server at a time, sent from a timer thread: when the
+scope switches to the project, on the server's ready or a capability change (a dynamic registration), 1 s after a
+save, and at once on `workspace/diagnostic/refresh` or Build Project. A request the server holds open (a long poll) is
+left to report on its own; a refresh or Build Project cancels it (`$/cancelRequest`) and asks afresh, and narrowing
+the scope cancels it and forgets the result ids. It carries no request timeout. Each file's `resultId` is sent back
+as `previousResultIds`, and an `unchanged` report leaves what is shown; a result id is kept only for a file whose
+report was really delivered (or is clean), so `unchanged` never stands for diagnostics Problems dropped. Results
+stream as partial results: the request carries a `partialResultToken`, and `LanguageServerSession.notifyProgress`
+hands a `$/progress` under that token (LSP4J reads it as plain JSON) to the request instead of the work-done
+progress UI. Reports go through `LspDiagnostics.onWorkspaceReport` → the publish path, so a closed file lands where a
+closed file's publish does; an open document takes a workspace report only when its `version` is the one the editor
+holds, so the document's own pull or push stays the authority. A clean report for a file that showed nothing costs
+the FX thread nothing. `ServerCancelled` (retrigger unless `retriggerRequest: false`) and `ContentModified` are
+asked again after 1, 2, 4, 8, 16 s, then left until the next trigger. Caps: 5,000 files with problems and 1,000
+problems a file per server, 50,000 result ids. An answer that took 3 s or more and changed something was a long poll
+ended by a change, so it is asked again at once.
+
+Probed (2026-11-30): Pyright 1.1.414 registers `workspaceDiagnostics: true` (dynamically, after a
+`workspace/configuration` that says `diagnosticMode: workspace`), streams every file as a partial result about
+0.2 s after the request, streams each later change (a file edited on disk, an open document's edit, with its
+`version`) on the same request, sends no `resultId`, never answers the request (with or without a partial token), and
+does not answer a `$/cancelRequest` for it. Editora still starts Pyright with `disablePullDiagnostics`, because it then
+publishes the whole project by itself; `PyrightWorkspaceDiagnosticsProbeFxTest` starts it without that flag to drive
+the pull path for real. vscode-eslint, css, html and json advertise `workspaceDiagnostics: false`;
+typescript-language-server, yaml-language-server and clangd have no diagnostic provider.
+
+The open-tab lookup matches by
 **canonical (symlink-resolved) path** (`MainController.canonicalPath` via `Path.toRealPath`) — a server
 reports diagnostics under the file's real URI (`/private/tmp/…` for a `/tmp/…` symlink on macOS), so
 plain `normalize()` matching silently dropped every diagnostic.
@@ -382,6 +463,31 @@ internally while FX remains asynchronous, at some cost in server latency;
   the only place that touches lsp4j's `CompletionItemKind`/tags, mapping items into the editor's
   `Completion` popup entries (icon, detail, sort/preselect, deprecated flag, and the raw item as an
   opaque resolve token for the doc popup).
+- **Inline suggestions** (`textDocument/inlineCompletion`, LSP 3.18; lsp4j 1.0.0 has the types). The client
+  capability is declared with `dynamicRegistration`, and the method is in `DYNAMIC_METHODS`, so a server may offer
+  `inlineCompletionProvider` statically or register it later; `LspAssists.supportsInlineCompletion` is the gate
+  `LspCoordinator` pushes to the buffer with the other capability gates. `lsp/InlineCompletionMapper` is the only
+  reader of the lsp4j types: an array or an `InlineCompletionList`, `insertText` as a string or a `StringValue`
+  (`kind: "snippet"` expands through the snippet engine; another kind is plain text), `range`, `filterText`, and
+  `command`, which runs after the accept on the server (`workspace/executeCommand`, only when its
+  `executeCommandProvider` lists it) or in the editor (`editor.action.triggerSuggest` / `triggerParameterHints`).
+  `InlineCompletionMapperTest` holds lsp4j's JSON to the specification (`triggerKind` 1/2,
+  `selectedCompletionInfo`, both answer shapes). The editor side is `editor/completion/InlineCompletions`, owned by
+  `BufferCompletion`, and draws through `BufferCompletion`'s one ghost (the same overlay prose words and AI
+  completion use; a multi-line ghost adds a block label below the caret line, and a ghost that replaces text after
+  the caret, `:covering`, is opaque over it). An automatic request rides the 300 ms settled-edit milestone, after
+  that milestone's `didChange`; `edit.inlineCompletion` asks with `Invoked`; with the completion list open, its
+  selected row goes as `selectedCompletionInfo` and a selection change asks again (only once the pause has asked
+  since the last edit). Every caret move cancels the request in flight (`$/cancelRequest`), and an answer is shown
+  only for the version and caret it was asked at. The answer's items are kept against document offsets (their
+  range's start and end, moved by each `PlainTextChange` after the start; an edit before it drops them), so typing
+  what the ghost says, an accepted word or an accepted list row keeps the rest showing without a round trip. Tab
+  replaces the range in one completion-undo step. Not asked: in a large file, with a selection, several carets, a
+  snippet session (Tab is its), or Vim's normal mode (the `vim-normal` pseudo-class). While a buffer's server offers
+  suggestions, the AI provider's inline completion is not asked there. `Settings.lspInlineCompletion` (on) turns it
+  off. Tests: `InlineSuggestionTest` (what shows), `LspInlineCompletionFxTest` (the request over a pipe, cancel,
+  commands, dynamic registration) and `ui/InlineCompletionFxTest` (the coordinator and the buffer). No server
+  installed here offers it; the Copilot language server needs a GitHub sign-in, so it has not been run against one.
 - **Structure outline** comes from `textDocument/documentSymbol`, mapped by
   [`lsp/DocumentSymbolMapper`](../../src/main/java/com/editora/lsp/DocumentSymbolMapper.java) into the
   neutral `SymbolNode` tree (handling both the hierarchical `DocumentSymbol` and legacy flat
@@ -391,6 +497,25 @@ internally while FX remains asynchronous, at some cost in server latency;
   fallback only borrows a symbol from a
   preceding line for a standalone Allman-style opening brace; control-flow folds must not reuse nearby
   method or call symbols.
+- **Go to Symbol in Workspace** (`WorkspaceSymbolPopup`) asks `workspace/symbol` with a
+  `partialResultToken` (`LspManager.streamWorkspaceSymbols`). Each `$/progress` batch under that token
+  (LSP4J hands the value over undecoded; `LanguageServerSession.partialSymbols` reads it with LSP4J's gson)
+  is mapped on the reader thread and gathered by `LspDocumentSymbols.SymbolStream`, which hands the popup
+  the matches so far at most once per 80 ms; the reply then delivers everything. A batch after the reply,
+  or under another token, goes nowhere. Each new query (still debounced 150 ms) cancels the one in flight
+  with `$/cancelRequest`, as does closing the picker; the popup's generation counter still drops a late
+  answer. Pyright streams every match and replies empty; typescript-language-server and clangd
+  ignore the token and answer in the reply (checked 2026-11-30). Other callers (`workspaceSymbols`: debugger
+  type jumps, member breakpoints, MCP, the Project Map) send no token.
+  The client declares `workspace.symbol.resolveSupport` (`location.range`), so a server may send a
+  `WorkspaceSymbol` with a URI-only location. Such a match is listed at line 0 carrying the server's
+  symbol (`WorkspaceSymbolMatch.unresolved`) when the server advertises `resolveProvider`, and
+  `workspaceSymbol/resolve` is asked only when it is picked (`LspManager.resolveWorkspaceSymbol`, from the
+  popup and `LspNavigation.openWorkspaceSymbol`); a failed resolve opens the file at its top. MCP's
+  `workspace_symbols` resolves the first 100 and leaves `line` out of the rest; the Project Map's `@`
+  search skips an unresolved row, since the index searched alongside has the project's symbols with lines.
+  None of the servers checked (Pyright, typescript-language-server, clangd)
+  sends URI-only symbols.
 - **Loading bar**: the status bar shows an indeterminate bar while a server starts. It is cleared when
   `initialize` resolves — `LanguageServerSession` emits a synthetic `onStatus("ServiceReady", null)` on
   success / `("Error", null)` on failure. This is universal across every server (and a clean file that
@@ -513,8 +638,11 @@ and a Project-tree rename are each announced with `didChangeWatchedFiles` (`Work
 `afterWorkspaceEdit`); without it the next rename skipped the file and left it broken. A Project-tree rename of
 a `.java` file, and each file of a drag-move (`ProjectPanel.moveThrough`, also Undo Move), goes through
 `workspace/willRenameFiles` first (`LspRefactoringUndo.willRenameFile`), and once done every server whose project
-holds it is told `workspace/didRenameFiles` (a delete, `didDeleteFiles`) where its registration's filters take the
-path (`LanguageServerSession.fileOperationTakes`, via `WindowProjectActions`); jdtls rewrites a moved file's package only
+holds it is told `workspace/didRenameFiles` (a delete, `didDeleteFiles`; New ▸, New Folder or a template's files,
+`didCreateFiles`, via `TemplateHost.filesCreated` and `ProjectPanel.setOnFolderCreated`, before the new file's
+`didOpen`) where its registration's filters take the path and its kind (`LanguageServerSession.fileOperationTakes`,
+`takenBy`, via `WindowProjectActions`). Probed 2026-11-29, jdtls, typescript-language-server, dart and pyright
+register `willRename` only, so the did-notices reach other servers; jdtls rewrites a moved file's package only
 for a target package it knows: the edit the
 server answers is applied and saved, and the move is recorded with it, so Undo Last Refactoring moves the
 file back and reverts the edit together. A folder rename is applied but not undoable as one. Saving a Java file
@@ -718,6 +846,39 @@ References tool window — also for one reference (the command jumps straight th
 The fork's inlay labels are mouse-transparent, so `BufferInlays.installCodeLensClick` finds the lens
 under the pointer by its bounds and sets the hover pseudo-class (`lens-hover`) and hand cursor itself; a
 test that fires a click must pick the area, not the label.
+
+### Linked editing (paired tag names)
+
+`textDocument/linkedEditingRange` drives auto-rename-tag wherever the buffer's server offers it: the HTML server,
+typescript-language-server (JSX/TSX tags and `<>` fragments; it answers nothing in plain `.ts`), lemminx and the Astro
+server. The client capability is declared statically (no dynamic registration: none of these registers it).
+
+- **Ask.** `TagRenameMirror` listens to each area's caret. When the caret rests in a tag name (`LinkedEdit.inTagName`
+  reads at most 128 characters before it: `<name|`, `</na|me`, `<|>`) for 120 ms in an LSP-active, unnarrowed buffer
+  with one caret, it sends the pending `didChange` and asks (`EditorBuffer.setLinkedEditingRequester`, wired by
+  `LspCoordinator.wireBuffer`; `LspAssists.linkedEditingRanges` through `LatestRequests`, so a newer ask cancels an
+  older one). An answer is kept only if the document version is the one asked about, and only if its ranges pass
+  `LinkedEdit.validate`: at least two, sorted, not overlapping, at most 1024 characters each, one holding the caret,
+  all with the same text. Anything else is kept as "nothing linked here".
+- **Edit.** `TagRenameMirror.committed` (single-range replaces, after the caret settles) checks the answer first: the
+  document must be exactly one edit past it. An edit wholly inside one range is repeated in the others, last range
+  first, inside `CompletionUndoManager.joinLastEdit`, so the keystroke and its mirrors undo as one step; the caret
+  moves by the growth of the ranges above it. The ranges move with the edit and stay linked for the next keystroke,
+  and the typing re-arms the ask, which refreshes them.
+- **Ending the link.** An edit outside the ranges, or one that leaves the edited range's text no longer matching the
+  server's `wordPattern` in full (Java's regex engine; a pattern it cannot compile, or none, as from the HTML server,
+  falls back to `[\p{L}\p{N}:\-._$]*`), ends it. An empty name always matches, as in VS Code, so lemminx's
+  `[^\s>]+` does not end the link on the Backspace that clears a name.
+- **Fallback.** The built-in `TagRename` pairing still runs for an HTML/XML edit the server has not answered about
+  (no server, the capability missing, or the answer still on its way); an answer of "nothing linked" at the edited
+  position wins over it. The `autoRenameTag` setting gates both. Multi-caret edits, undo/redo and narrowed buffers
+  are never linked.
+- **Cost.** No server: two field checks per caret move. With one: a ≤128-character read per caret move; the
+  request only after the caret rests in a tag name; per keystroke inside the link, reads of the edited range only.
+
+Tests: `LinkedEditTest` (pure), `LinkedEditingFxTest` (buffer), `LinkedEditingWiringFxTest` (coordinator over a fake
+server), `LspManagerFeatureRequestsFxTest#linkedEditingRangesMapWithTheirWordPattern`; real servers in
+`HtmlServerNodeProbeFxTest`, `TypeScriptServerNodeProbeFxTest` and `LemminxLinkedEditingProbeFxTest`.
 
 ### LspCoordinator
 
@@ -925,7 +1086,20 @@ since no server reads that format). `textDocument/documentColor` (any server wit
 `colorProvider`: html, css) rides `requestFoldingRanges`' pulses; `EditorBuffer.setColorSwatches` draws an inlay per
 colour, painted by a per-buffer `data:` stylesheet with one class per colour (`ColorSwatchInlays`), on the text areas, not the buffer root (adding a colour re-styles only them). Between answers
 the cached colours move with each edit (`ColorSwatch.shifted`, on the area's `plainTextChanges`), so a swatch stays
-before its literal while the user types.
+before its literal while the user types; a swatch also keeps its literal's end (`ColorSwatch.endLine/endColumn`,
+moved the same way), which the colour picker rewrites. **Colour picker** (`textDocument/colorPresentation`): a click
+on a swatch (`BufferInlays.swatchAt`, found by its `swatch-` class like a lens, then the drawn swatch nearest the
+insertion point) or `lsp.pickColor` at the caret (`EditorBuffer.colorSwatchAtCaret`) opens `editor.lsp.ColorPickerPopup`
+from `HtmlLspAids.pickColor`. The popup takes the keyboard (unlike the completion and code-action lists): sliders and
+a hex field; each colour change is debounced 120 ms, then `LspManager.colorPresentations` asks through
+`LatestRequests` (kind `colorPresentation`, so a newer colour cancels an unanswered one) and the popup drops an answer
+for a colour since changed. `LspDocumentSymbols.choices` maps each presentation to a `ColorChoice`: its `textEdit`
+(else its label over the literal, as the spec says) then its `additionalTextEdits`. The chosen one is written with
+`applyLspEditsAtomically` (one undo step, all or nothing) only while `docVersion()` is the one the picker opened at.
+A server answering no form gets `ColorChoice.sameHexForm` for a `#hex` literal; swatches only ever come from a server
+with `colorProvider`, so there is no server-less picker. No new client capability: `colorProvider` already covers both
+requests. Opt-in real-server probe: `CssColorPresentationNodeProbeFxTest` (vscode-css-language-server answers eight
+forms).
 
 **HTML typing aids.** A completion item whose command is `editor.action.triggerSuggest` (a CSS property, a folder in
 `href`) re-opens the list manually after the accept; the accept's own automatic passes at that version and caret
@@ -1590,6 +1764,34 @@ view. `progressStart`/`Update`/`End` go through `dap/AdapterProgress`, which say
 ("Title — message (40%)") on the status line, the loading bar on meanwhile; the session's end clears what the adapter
 never ended. Child sessions (js-debug) forward both.
 
+**Native extras: `terminateThreads`, the `memory` event, data breakpoints by address** (review item 11, 2026-11-30).
+Each is guarded by its capability; GDB 16 (`gdb -i dap`, probed 2026-11-30) advertises none of them
+(`supportsTerminateThreadsRequest`, `supportsDataBreakpoints`/`supportsDataBreakpointBytes` absent, and its Python DAP
+server never sends `memory`), so on GDB all three stay off, which `MemoryWriteProbeFxTest#gdbWritesMemory` checks.
+CodeLLDB (not installed on the dev machine) and netcoredbg are the adapters that offer them; unprobed.
+- *Terminate Thread* (`debug.terminateSelectedThread`, a Threads view row, `DebugRowCommands`): offered only with
+  `supportsTerminateThreadsRequest` (`DapManager.supportsTerminateThreads`). It asks first (`Confirm`, "a command that
+  cannot be taken back": `DebugPanel.terminateThreadQuestion`), then `ExecutionControl.terminateThread` sends
+  `terminateThreads` for that thread to the session that owns it and lists the threads again on the answer (the
+  adapter's `thread` event may follow); a refusal goes to the status line.
+- *`memory` event*: `initialize` declares `supportsMemoryEvent`. `DapClient.memory` → `Host.onMemoryChanged` →
+  `DapManager` (current session, suspended only) → `DisassemblyMemoryViews.memoryChanged`, which reads the Memory
+  view's page again when the view is shown and the change overlaps it (`overlaps`: by address when both references
+  are numbers, else by offset from the same reference; a negative offset is allowed, a count of 0 is one byte). A
+  burst of events reads once (one `Platform.runLater`); a hidden view is read when shown, as before.
+- *Data breakpoints by address* (`ui/AddressWatches`, `debug.addDataBreakpointAtAddress`, also the Memory view's row
+  menu): with `supportsDataBreakpoints` and `supportsDataBreakpointBytes` (DAP 1.66). The address (the selected row's
+  first byte, or typed) and a byte count (1–65536, default 4) are asked for, then `dataBreakpointInfo` with
+  `asAddress` and `bytes`; a blank `dataId` is said with the adapter's description. The watch stops on `write` when
+  offered, else on the first access offered (as field watchpoints default to write). `DapClient.setAddressWatches`
+  sends them in the same `setDataBreakpoints` as the field watchpoints (fields first, then addresses: one request
+  replaces all data breakpoints, so `sendMemberBreakpointsNow` carries them too), and reads each answer at its index
+  (`addressResults`). **Session-only, by decision**: an address is one process's and moves from run to run (ASLR),
+  so like instruction breakpoints they live on the `DapClient` of the session and are not in `breakpoints.json` (no
+  schema change). The Breakpoints list shows them (`BreakpointsPicker.Entry.watch`): Enter opens the Memory view at
+  the address, Alt+D removes, Alt+E says they have no off state. A `data breakpoint` stop in a session with address
+  watches is "Suspended on a data breakpoint", not a field's.
+
 [`ui/DebugDisassemblyView`](../../src/main/java/com/editora/ui/DebugDisassemblyView.java) shows the selected frame's
 instructions. They come from `DapManager.disassemble`: 40 before the instruction pointer and 120 in all, with
 `resolveSymbols`.
@@ -1653,7 +1855,9 @@ to move between pages.
 
 `DisassemblyMemoryProbeFxTest` drives the real CodeLLDB; `GoDebugProbeFxTest` checks Delve's answers too.
 `InstructionBreakpointProbeFxTest` stops at an instruction breakpoint with a condition (`i == 3`) on CodeLLDB, GDB and
-Delve, through the window. `LowLevelViewsFxTest` drives both views and instruction breakpoints against `FakeDebugAdapter.lowLevel`.
+Delve, through the window. `LowLevelViewsFxTest` drives both views and instruction breakpoints against `FakeDebugAdapter.lowLevel`,
+and the `memory` event and data breakpoints by address (`FakeDebugAdapter.dataBreakpointBytes`); `DebugUiFlowFxTest`
+drives Terminate Thread (`FakeDebugAdapter.terminateThreads`).
 
 `GoDebugProbeFxTest`, opt-in, runs in CI's integration job with Go and a pinned Delve. It drives the real Delve
 through `DapManager`: variables, Step Over, goroutines, a test at the caret, and an attach then detach. It also
@@ -2339,6 +2543,22 @@ else the first statement after its `{`, or this line's end when the body goes on
 caret and its number go by. [`editor/debug/LineFunctions`](../../src/main/java/com/editora/editor/debug/LineFunctions.java)
 dispatches by language (and by file extension for a file with no tab, `languageOf`); `BreakpointTargets.of` sends each
 function's stop column. The opt-in `JsColumnBreakpointsProbeFxTest` checks both kinds against js-debug.
+**Inline breakpoints** (`debug.toggleInlineBreakpoint`, `BreakpointMenus.toggleInlineBreakpointAtCaret`) keep 0-based
+columns of their line in `Breakpoint.columns`, beside the lambdas' numbers; `lambdasOnly` then means "not the line
+itself" for either. `BreakpointTargets.of` sends one column breakpoint per position not already a lambda's, while the
+line is long enough. Where one goes: `DapManager.breakpointLocations` (`DapClient.breakpointLocations`, gated on
+`supportsBreakpointLocationsRequest`, the line converted through `lineMap(…).toLaunched`) and
+`LambdaBreakpoints.positionAt`, the last offered column at or before the caret. Probed 2026-11-29: js-debug answers every
+statement and call position; java-debug answers only for a line that already has a breakpoint, with the lambdas its
+`BreakpointLocationLocator` found setting it; GDB answers lines with no column; debugpy and CodeLLDB do not support the
+request. With no answer, a JavaScript caret goes to `tokenStart` (js-debug snaps a column breakpoint itself) and a Java
+caret in a lambda toggles that lambda. `BreakpointManager.shiftColumnsFor` moves the columns on a same-line edit
+(`shiftColumns`; one after a line break typed or removed there is dropped) before the line tracking runs, and
+`setOnColumnsChanged` redraws the markers: `BufferInlays.setInlineBreakpoints`, an inlay per position
+(`inline-breakpoint`, `inline-breakpoint-disabled`). Tests: `BreakpointLocationsTest`, `BreakpointTargetsTest`,
+`BreakpointManagerTest`, `DebugCoordinatorCommandsFxTest#anInlineBreakpointGoesWhereTheDebuggerSaysTheLineCanStop`; the
+opt-in `InlineBreakpointsProbeFxTest` (js-debug, a second call on a line) and
+`LambdaBreakpointsProbeFxTest#anInlineBreakpointFromJavaDebugsPositionsStopsInTheLambda`.
 The **Threads view** (the Call Stack area's Threads switch, `debug.threads`) lists `DapManager.threadStatuses`: the
 adapter's `threads`, each marked suspended when it is in `stoppedThreads` (with its stop reason), is the thread shown,
 or — after a whole-program suspend (`allSuspended`) — was not resumed on its own since (`resumedSinceSuspendAll`).
@@ -2770,6 +2990,29 @@ go in a helper of their own, not in the coordinator. The coordinator holds it as
 relaunch, the breakpoints sent to it and its answers, the stop shown, the exception card's stop, the Memory view's
 address, recording-breakpoint stops, code replace, the text its files were launched from.
 
+**Inline values.** `applyInlineValues` reads the frame's first cheap scope and paints its names where the text mentions
+them (`InlineValuesOverlay`, scoped to the stopped function by `InlineValueScope`, a guess from the text). Where the
+file's language server offers `inlineValueProvider` (LSP 3.17; static or registered later),
+[`ui/ServerInlineValues`](../../src/main/java/com/editora/ui/ServerInlineValues.java) asks it instead:
+`textDocument/inlineValue` (`LanguageServerSession.inlineValue`, mapped by
+[`lsp/LspInlineValues`](../../src/main/java/com/editora/lsp/LspInlineValues.java)) over the viewport and as much again
+either side (around the stop line when the editor has not scrolled there yet; at most 400 lines), with
+`context {frameId, stoppedLocation}`. Each answer is resolved against the adapter: `InlineValueText` as it is,
+`InlineValueVariableLookup` in the frame's cheap scopes (`variables`, shared per stop with the Variables view;
+`caseSensitiveLookup` honoured; the name is the range's text when the server gives none), and
+`InlineValueEvaluatableExpression` with `evaluate` context `hover`, only when `TypeRenderers.safeToRepeat` says
+evaluating it cannot change the program (no call, assignment, `++`, `new`), at most 40 per answer. The result replaces
+the guess for that file (`InlineValuesOverlay.setServerValues`, same colour, three per line, values capped). The guess
+waits up to a second for the server, so a quick answer shows without a flash; a null answer, an error, or no answer
+yet paints the guess. A request is superseded and cancelled (`$/cancelRequest`) by the next stop, frame, history view or
+resume, and its answer is dropped when the stop, the frame or the document version changed. An edit drops the
+server's values (the guess shows) and asks again 300 ms later; scrolling past the lines asked for asks again too;
+`workspace/inlineValue/refresh` (declared, `refreshSupport`) asks again through `LspCoordinator.flushRefreshes`. A
+narrowed buffer keeps the guess. Debug History records the guess's values, as before. Installed servers checked on
+2026-11-30 (pyright, typescript-language-server, the vscode-* servers, bash, yaml, docker, clangd 23, LuaLS 3.19,
+jdtls 1.63): none offers it. Roslyn's C# server does; csharp-ls, gopls, rust-analyzer and kotlin-lsp were not checked. Tests: `ServerInlineValuesFxTest` (fake jdtls + `FakeDebugAdapter` in a
+window), `LspInlineValuesTest`, `ServerInlineValuesTest`.
+
 **Several sessions.** F5 or Debug File in another file while a session runs asks *Debug Both*, *Stop and Debug* or
 Cancel (`askRetarget`; Debug Both beside a session that has started — one still getting ready is replaced or kept, as
 before). Debug Both makes a session on `DapManager.newSession()` — the same `DapSettings` — and focuses it
@@ -3035,6 +3278,9 @@ keyboard. The gutter's Stop on the Line and a method breakpoint's Enable / Disab
 externally, is answered as not shown. Inlay hints keep their tooltip and their first label part's location
 (`LspInlineHints.inlayTooltip`/`inlayTarget`, carried by `InlayHintSpan` and `EditorBuffer.InlayHint`):
 `BufferInlays` shows the tooltip while the pointer is over the hint's label and sends a Ctrl/Cmd-click on it to the
-navigator `LspCoordinator` sets (`ops::openAndGoto`). `inlayHint/resolve` is not declared, so servers send a hint
-whole.
+navigator `LspCoordinator` sets (`ops::openAndGoto`). A hint's `textEdits` (`LspInlineHints.inlayEdits`, a
+malformed one drops the set) are made on a double-click on it (`BufferInlays.acceptHint`), through
+`applyLspEditsAtomically`, as one undo step, and only while `docVersion` is the one the hints were set at: a position
+past a line's end is clamped, so a stale edit would land elsewhere. `inlayHint/resolve` is not declared, so servers
+send a hint whole, its edits included.
 

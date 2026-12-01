@@ -1,0 +1,16 @@
+{
+  "schemaVersion" : 1,
+  "byProject" : {
+    "" : {
+      "/home/user/project/src/Main.java" : [ {
+        "line" : 52,
+        "condition" : "count > 3",
+        "logMessage" : "",
+        "enabled" : false,
+        "lineText" : "count++;",
+        "logpoint" : false,
+        "conditional" : true
+      } ]
+    }
+  }
+}

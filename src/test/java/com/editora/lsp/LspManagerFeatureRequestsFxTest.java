@@ -920,6 +920,44 @@ class LspManagerFeatureRequestsFxTest {
     }
 
     @Test
+    void linkedEditingRangesMapWithTheirWordPattern() throws Exception {
+        capabilities.setLinkedEditingRangeProvider(true);
+        var fake = open();
+        fake.linkedEditingResponse =
+                new org.eclipse.lsp4j.LinkedEditingRanges(List.of(range(0, 1, 4), range(2, 2, 5)), "[a-z]*");
+
+        assertTrue(manager.supportsLinkedEditing(file));
+        com.editora.text.LinkedEditRanges got = await(cb -> manager.linkedEditingRanges(file, 0, 2, cb));
+        assertEquals(
+                new com.editora.text.LinkedEditRanges(
+                        List.of(
+                                new com.editora.text.LinkedEditRanges.Span(0, 1, 0, 4),
+                                new com.editora.text.LinkedEditRanges.Span(2, 2, 2, 5)),
+                        "[a-z]*"),
+                got);
+        assertEquals(new Position(0, 2), fake.linkedEditingRanges.getLast().getPosition());
+
+        fake.linkedEditingResponse = new org.eclipse.lsp4j.LinkedEditingRanges(List.of(range(0, 1, 4)));
+        assertSame(
+                com.editora.text.LinkedEditRanges.NONE,
+                this.<com.editora.text.LinkedEditRanges>await(cb -> manager.linkedEditingRanges(file, 0, 3, cb)),
+                "one range links nothing");
+        fake.linkedEditingResponse = null;
+        assertSame(
+                com.editora.text.LinkedEditRanges.NONE,
+                this.<com.editora.text.LinkedEditRanges>await(cb -> manager.linkedEditingRanges(file, 0, 1, cb)));
+        fake.failEverything = true;
+        assertSame(
+                com.editora.text.LinkedEditRanges.NONE,
+                this.<com.editora.text.LinkedEditRanges>await(cb -> manager.linkedEditingRanges(file, 0, 2, cb)));
+        Path other = unopened();
+        assertFalse(manager.supportsLinkedEditing(other));
+        assertSame(
+                com.editora.text.LinkedEditRanges.NONE,
+                this.<com.editora.text.LinkedEditRanges>await(cb -> manager.linkedEditingRanges(other, 0, 2, cb)));
+    }
+
+    @Test
     void definitionReadsTheLocationLinkShape() throws Exception {
         var fake = open();
         Path target = root.resolve("B.java");

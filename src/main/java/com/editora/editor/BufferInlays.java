@@ -7,7 +7,9 @@ import java.util.Map;
 import java.util.NavigableSet;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 
 import javafx.css.PseudoClass;
 import javafx.geometry.Point2D;
@@ -39,7 +41,13 @@ final class BufferInlays {
         this.b = b;
     }
 
-    /** 0-based line → its hints that say something when hovered or go somewhere when Ctrl/Cmd-clicked. */
+    /** The document version the hints were set at. */
+    private long hintsVersion = -1;
+
+    /**
+     * 0-based line → its hints that say something when hovered, go somewhere when Ctrl/Cmd-clicked, or are written
+     * into the code on a double-click.
+     */
     private Map<Integer, List<EditorBuffer.InlayHint>> richHintsByLine = Map.of();
 
     private EditorBuffer.@Nullable InlayHintNavigator hintNavigator;
@@ -95,7 +103,8 @@ final class BufferInlays {
         if (hintTip != null) {
             hintTip.hide();
         }
-        if (hint == null || hint.tooltip() == null) {
+        String text = hint == null ? null : hintTipText(hint);
+        if (text == null) {
             return;
         }
         if (hintTip == null) {
@@ -103,11 +112,26 @@ final class BufferInlays {
             hintTip.setWrapText(true);
             hintTip.setMaxWidth(560);
         }
-        hintTip.setText(
-                hint.target() != null
-                        ? hint.tooltip() + "\n" + com.editora.i18n.Messages.tr("inlay.hint.goTo")
-                        : hint.tooltip());
+        hintTip.setText(text);
         hintTip.show(a, e.getScreenX() + 12, e.getScreenY() + 16);
+    }
+
+    /**
+     * What hovering {@code hint} says: its tooltip, then what Ctrl/Cmd-click and a double-click on it do, where they
+     * do anything; null when it says nothing (no tooltip and no edits). Pure.
+     */
+    static @Nullable String hintTipText(EditorBuffer.InlayHint hint) {
+        if (hint.tooltip() == null && hint.edits().isEmpty()) {
+            return null;
+        }
+        StringBuilder text = new StringBuilder(hint.tooltip() == null ? "" : hint.tooltip());
+        if (hint.target() != null) {
+            text.append(text.isEmpty() ? "" : "\n").append(com.editora.i18n.Messages.tr("inlay.hint.goTo"));
+        }
+        if (!hint.edits().isEmpty()) {
+            text.append(text.isEmpty() ? "" : "\n").append(com.editora.i18n.Messages.tr("inlay.hint.accept"));
+        }
+        return text.toString();
     }
 
     /** 0-based line → the hints on it. Read live by the areas' inlay factory. */
@@ -136,11 +160,12 @@ final class BufferInlays {
         Map<Integer, List<EditorBuffer.InlayHint>> rich = new HashMap<>();
         for (EditorBuffer.InlayHint h : hints) {
             byLine.computeIfAbsent(h.line(), k -> new ArrayList<>()).add(new Inlay(h.col(), h.label(), "inlay-hint"));
-            if (h.tooltip() != null || h.target() != null) {
+            if (h.tooltip() != null || h.target() != null || !h.edits().isEmpty()) {
                 rich.computeIfAbsent(h.line(), k -> new ArrayList<>()).add(h);
             }
         }
         richHintsByLine = rich.isEmpty() ? Map.of() : rich;
+        hintsVersion = b.docVersion(); // the hints' edits address this text (the coordinator drops older answers)
         if (byLine.equals(inlayHintsByLine)) {
             return; // the server answered what is shown (each typing pause asks again): re-laying the lines out is
             // waste
@@ -183,6 +208,14 @@ final class BufferInlays {
      */
     private java.util.@Nullable List<Inlay> lspInlaysOn(int line) {
         List<Inlay> hints = swatchInlays.merged(line, inlayHintsByLine.get(line));
+        List<Inlay> inline = inlineBreakpointsByLine.get(line);
+        if (inline != null) {
+            List<Inlay> all = new ArrayList<>(inline);
+            if (hints != null) {
+                all.addAll(hints);
+            }
+            hints = all;
+        }
         if (line < 0 || line >= b.area.getParagraphs().size()) {
             return hints;
         }
@@ -200,6 +233,36 @@ final class BufferInlays {
     }
 
     private static final String REVIEW_LENS_STYLE = "review-lens";
+
+    /** The marker drawn before an inline breakpoint's position. */
+    static final String INLINE_BREAKPOINT = "●";
+
+    /** 0-based line → the markers of its breakpoint's inline positions. Read live by the areas' inlay factory. */
+    private Map<Integer, List<Inlay>> inlineBreakpointsByLine = Map.of();
+
+    /**
+     * Draws a marker before each inline position of {@code byLine}'s breakpoints (0-based line → its breakpoint),
+     * greyed when the breakpoint is off. Empty clears them; the same markers again refresh nothing.
+     */
+    void setInlineBreakpoints(Map<Integer, com.editora.config.Breakpoint> byLine) {
+        Map<Integer, List<Inlay>> next = new HashMap<>();
+        if (!b.largeFile) {
+            byLine.forEach((line, bp) -> next.put(
+                    line,
+                    bp.columns().stream()
+                            .map(c -> new Inlay(
+                                    c,
+                                    INLINE_BREAKPOINT,
+                                    bp.enabled() ? "inline-breakpoint" : "inline-breakpoint-disabled"))
+                            .toList()));
+        }
+        if (next.equals(inlineBreakpointsByLine)) {
+            return;
+        }
+        inlineBreakpointsByLine = next;
+        ensureInlayFactory();
+        refreshInlayAreas();
+    }
 
     /** 0-based line → the review threads whose last line it is. Read live by the areas' inlay factory. */
     private Map<Integer, List<EditorBuffer.ReviewLens>> reviewLensByLine = Map.of();
@@ -248,6 +311,40 @@ final class BufferInlays {
             ensureInlayFactory();
             refreshInlayAreas();
         }
+    }
+
+    /** What a click on a colour swatch does: opens the colour picker for its literal. */
+    private Consumer<ColorSwatch> swatchHandler = swatch -> {};
+
+    void setColorSwatchHandler(@Nullable Consumer<ColorSwatch> handler) {
+        this.swatchHandler = handler == null ? swatch -> {} : handler;
+    }
+
+    /** The drawn swatch whose literal holds {@code line}:{@code column}, or null. */
+    @Nullable
+    ColorSwatch colorSwatchAt(int line, int column) {
+        return swatchInlays.containing(line, column);
+    }
+
+    /** The swatch node under the pointer, or null. Looks only on a line that has swatches. */
+    private @Nullable Node swatchNodeAt(CodeArea a, MouseEvent e) {
+        if (swatchInlays.isEmpty() || !swatchInlays.hasLine(lensLineAt(a, e))) {
+            return null;
+        }
+        return labelAt(
+                a,
+                e.getSceneX(),
+                e.getSceneY(),
+                classes -> classes.stream().anyMatch(c -> c.startsWith(ColorSwatchInlays.CLASS_PREFIX)));
+    }
+
+    /** The swatch the pointer is over, or null: the one on its line nearest the insertion point under it. */
+    private @Nullable ColorSwatch swatchAt(CodeArea a, MouseEvent e) {
+        if (swatchNodeAt(a, e) == null) {
+            return null;
+        }
+        var at = a.offsetToPosition(a.hit(e.getX(), e.getY()).getInsertionIndex(), TwoDimensional.Bias.Forward);
+        return swatchInlays.nearest(lensLineAt(a, e), at.getMinor());
     }
 
     /** The split view's area opened: it paints the swatches the first area does. */
@@ -328,6 +425,14 @@ final class BufferInlays {
             if (e.getButton() != MouseButton.PRIMARY || !e.isStillSincePress()) {
                 return;
             }
+            if (e.getClickCount() == 2 && !e.isShortcutDown()) {
+                EditorBuffer.InlayHint hint = hintAt(a, e);
+                if (hint != null && !hint.edits().isEmpty()) {
+                    e.consume(); // the hint written into the code, as VS Code does on a double-click
+                    acceptHint(a, hint);
+                    return;
+                }
+            }
             EditorBuffer.InlayHintNavigator go = hintNavigator;
             if (e.isShortcutDown() && go != null) {
                 EditorBuffer.InlayHint hint = hintAt(a, e);
@@ -337,6 +442,12 @@ final class BufferInlays {
                     go.open(target, hint.targetLine(), hint.targetCol());
                     return;
                 }
+            }
+            ColorSwatch swatch = e.isShortcutDown() ? null : swatchAt(a, e);
+            if (swatch != null) {
+                e.consume(); // the colour picker for its literal, as VS Code opens it from the swatch
+                swatchHandler.accept(swatch);
+                return;
             }
             if (reviewLensAt(a, e) != null) {
                 e.consume();
@@ -348,13 +459,36 @@ final class BufferInlays {
         });
         a.addEventFilter(MouseEvent.MOUSE_MOVED, e -> {
             Node review = reviewLensAt(a, e);
-            hoverLens(a, review != null ? review : lensAt(a, e));
+            Node lens = review != null ? review : lensAt(a, e);
+            hoverLens(a, lens != null ? lens : swatchNodeAt(a, e));
             hoverHint(a, e, hintAt(a, e));
         });
         a.addEventFilter(MouseEvent.MOUSE_EXITED, e -> {
             hoverLens(a, null);
             hoverHint(a, e, null);
         });
+    }
+
+    /**
+     * Makes {@code hint}'s edits, as one undo step, or none of them when the text changed since the server sent it; the
+     * caret then sits after the text written where the hint was (else at the hint). FX thread.
+     */
+    boolean acceptHint(CodeArea a, EditorBuffer.InlayHint hint) {
+        // A position past a line's end is clamped, not refused: once the text changed, the edit would land elsewhere.
+        if (b.docVersion() != hintsVersion || !b.applyLspEditsAtomically(hint.edits())) {
+            return false;
+        }
+        int[] at = {hint.line(), hint.col()};
+        for (com.editora.text.LspTextEdit edit : hint.edits()) {
+            if (edit.startLine() == hint.line() && edit.startCol() == hint.col()) {
+                at = com.editora.editor.lsp.LspEditPlacement.endAfter(at, edit.newText());
+                break;
+            }
+        }
+        if (at[0] < a.getParagraphs().size()) {
+            a.moveTo(at[0], Math.min(at[1], a.getParagraphLength(at[0])));
+        }
+        return true;
     }
 
     /**
@@ -391,11 +525,16 @@ final class BufferInlays {
      * lens's line.
      */
     static @Nullable Node labelAt(Node n, double sceneX, double sceneY, String styleClass) {
+        return labelAt(n, sceneX, sceneY, classes -> classes.contains(styleClass));
+    }
+
+    /** As {@link #labelAt(Node, double, double, String)}, for the node whose style classes pass {@code styled}. */
+    static @Nullable Node labelAt(Node n, double sceneX, double sceneY, Predicate<List<String>> styled) {
         Point2D at = n.sceneToLocal(sceneX, sceneY);
         if (at == null || !n.getBoundsInLocal().contains(at)) {
             return null; // a parent's bounds hold its children's, so nothing under it can be at the point
         }
-        if (n.getStyleClass().contains(styleClass)) {
+        if (styled.test(n.getStyleClass())) {
             double gap = n instanceof Region r ? r.snappedLeftInset() : 0;
             if (at.getX() >= gap && n.contains(at)) {
                 return n;
@@ -403,7 +542,7 @@ final class BufferInlays {
         }
         if (n instanceof Parent p) {
             for (Node child : p.getChildrenUnmodifiable()) {
-                Node found = labelAt(child, sceneX, sceneY, styleClass);
+                Node found = labelAt(child, sceneX, sceneY, styled);
                 if (found != null) {
                     return found;
                 }

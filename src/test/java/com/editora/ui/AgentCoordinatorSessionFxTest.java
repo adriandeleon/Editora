@@ -170,18 +170,68 @@ class AgentCoordinatorSessionFxTest {
         }
     }
 
+    /**
+     * MCP review 2026-11-29, finding 27: with no project and no file, the agent started in the home folder, and its
+     * file requests were confined to all of it ({@code ~/.ssh}, {@code ~/.bashrc}). It starts in a private, empty
+     * folder of its own instead, which goes with the session. With a file, it starts in the file's folder.
+     */
     @Test
-    void withoutAProjectTheSessionRunsInTheActiveFilesFolderElseTheHomeFolder(@TempDir Path dir) throws Exception {
+    void withoutAProjectTheSessionRunsInTheActiveFilesFolderElseAPrivateEmptyFolder(
+            @TempDir Path dir, @TempDir Path outside) throws Exception {
         try (Rig rig = new Rig(null, "ok")) {
             rig.prompt("#nostop");
-            assertEquals(
-                    System.getProperty("user.home"), rig.ops.remembered.get(0).cwd());
+            Path folder = Path.of(rig.ops.remembered.get(0).cwd());
+            assertTrue(AgentCoordinator.isPrivateFolder(folder), "not the home folder: " + folder);
+            assertTrue(Files.isDirectory(folder));
+            try (var entries = Files.list(folder)) {
+                assertEquals(0, entries.count(), "an empty folder");
+            }
+            if (folder.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                assertEquals(
+                        java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"),
+                        Files.getPosixFilePermissions(folder),
+                        "only you may open it");
+            }
+            Path secret = Files.writeString(outside.resolve("secret.txt"), "not for the agent");
+            rig.prompt("#read " + secret);
+            assertTrue(rig.lastLine().strip().startsWith("REFUSED["), "confined to its folder: " + rig.lastLine());
+
+            FxTestSupport.runOnFx(rig.coordinator::newSession);
+            Await.until(() -> !Files.exists(folder), "the private folder is deleted with its session");
         }
         try (Rig rig = new Rig(null, "ok")) {
             rig.host.active = rig.buffer(dir.resolve("f.txt"), "x");
             rig.prompt("#nostop");
             assertEquals(
                     dir.toAbsolutePath().toString(), rig.ops.remembered.get(0).cwd());
+        }
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 26: after the window's project changed, the session went on in the old project
+     * (its folder and file confinement) while its context was named against the new one. The change ends it, and the
+     * next prompt starts one in the new project, after asking about that folder.
+     */
+    @Test
+    void anotherProjectEndsTheSessionAndTheNextPromptStartsOneThere(@TempDir Path a, @TempDir Path b) throws Exception {
+        try (Rig rig = new Rig(a, "ok")) {
+            rig.prompt("one #nostop");
+            assertFalse(rig.agents().isEmpty(), "the agent runs");
+
+            rig.ops.root = b; // Projects switched off and on in Settings, say
+            FxTestSupport.runOnFx(rig.coordinator::applySupport);
+            Await.until(() -> rig.agents().isEmpty(), "the old project's agent is stopped");
+            assertEquals(tr("status.agent.projectChanged"), rig.host.lastStatus());
+            assertEquals(tr("status.agent.projectChanged"), rig.lastLine(), "the panel says so too");
+
+            rig.prompt("two #nostop");
+            assertEquals(b.toString(), rig.ops.remembered.get(1).cwd(), "a new session in the new project");
+            assertEquals(List.of(a, b), rig.ops.trustAsked, "its folder was asked about");
+
+            rig.ops.root = a; // seen at the next prompt even without a settings apply
+            rig.prompt("three #nostop");
+            assertEquals(a.toString(), rig.ops.remembered.get(2).cwd());
+            assertEquals(List.of(a, b, a), rig.ops.trustAsked);
         }
     }
 
@@ -855,7 +905,9 @@ class AgentCoordinatorSessionFxTest {
     }
 
     private static final class Ops implements AgentCoordinator.Ops {
-        final Path root;
+        /** This window's project; a test may switch it. */
+        volatile Path root;
+
         final List<Remembered> remembered = new CopyOnWriteArrayList<>();
         final ObservableList<AgentSessionHistory.Entry> history = FXCollections.observableArrayList();
         final AtomicInteger toggles = new AtomicInteger();

@@ -28,6 +28,7 @@ import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
 import com.editora.editor.debug.BreakpointManager;
 import com.editora.editor.debug.DebugExpressions;
+import com.editora.editor.debug.LineFunctions;
 import com.editora.vfs.Vfs;
 import org.jspecify.annotations.Nullable;
 
@@ -62,7 +63,8 @@ final class BreakpointMenus {
                         () -> d.breakpointsMuted,
                         d.memberBreakpoints())
                 .sendingClosed(this::sendClosed)
-                .instructions(d.instructionBreakpoints);
+                .instructions(d.instructionBreakpoints)
+                .watches(d.addressWatches);
     }
 
     /** Debug: Move Breakpoint to Group… — on the caret line (see {@link BreakpointGroups#moveToGroupAtCaret}). */
@@ -272,6 +274,76 @@ final class BreakpointMenus {
                                 b, b.getFocusedArea().getCurrentParagraph(), this::toggleLambdaBreakpointAtCaret))) {
             d.lambdaBreakpoints().toggleAtCaret(b);
         }
+    }
+
+    /**
+     * Debug: Toggle Inline Breakpoint — VS Code's inline breakpoint: one that stops at the position on the caret's line
+     * the caret is at (a second call, a chained method), not where the line starts. A running debugger that says where
+     * its lines can stop ({@code breakpointLocations}: js-debug, java-debug) gives the position at or before the caret;
+     * without one, JavaScript and TypeScript take the caret's column, which js-debug moves to the nearest position
+     * itself, a Java caret in a lambda stops in that lambda (java-debug says where only a line with a breakpoint can
+     * stop), and other languages are told to start the debugger first.
+     */
+    void toggleInlineBreakpointAtCaret() {
+        EditorBuffer b = d.breakpointBuffer();
+        if (b == null) {
+            return;
+        }
+        var area = b.getFocusedArea();
+        int line = area.getCurrentParagraph();
+        if (!d.breakpointAllowed(b, line, d.onSameLine(b, line, this::toggleInlineBreakpointAtCaret))
+                || !d.linesKnown(b, d.onSameLine(b, line, this::toggleInlineBreakpointAtCaret))) {
+            return;
+        }
+        int caret = area.getCaretColumn();
+        String text = area.getParagraph(line).getText();
+        java.nio.file.Path file = b.getPath();
+        int launched = d.lineMap(b).toLaunched(DebugCoordinator.fileLineAtCaret(b));
+        if (file == null || launched < 0) {
+            withoutLocations(b, line, caret, text);
+            return;
+        }
+        d.dap().breakpointLocations(file, launched, columns -> {
+            if (line >= b.getFocusedArea().getParagraphs().size()
+                    || !text.equals(b.getFocusedArea().getParagraph(line).getText())) {
+                return; // the line changed while the debugger answered: the caret is somewhere else now
+            }
+            if (columns == null) {
+                withoutLocations(b, line, caret, text);
+            } else if (columns.isEmpty()) {
+                // java-debug says where only a line with a breakpoint can stop (the lambdas it found setting it)
+                if (!inLambda(b, line, caret, text)) {
+                    d.host.setStatus(tr("status.debug.noInlineHere", line + 1));
+                }
+            } else {
+                d.lambdaBreakpoints().toggleColumn(b, line, LambdaBreakpoints.positionAt(columns, caret));
+            }
+        });
+    }
+
+    /**
+     * An inline breakpoint with no debugger to say where: at the caret in JavaScript and TypeScript (js-debug moves it
+     * to the nearest position), in the lambda the caret is in on a line of Java, else refused.
+     */
+    private void withoutLocations(EditorBuffer b, int line, int caret, String text) {
+        if (LineFunctions.javascript(b.getLanguage())) {
+            d.lambdaBreakpoints().toggleColumn(b, line, LambdaBreakpoints.tokenStart(text, caret));
+        } else if (!inLambda(b, line, caret, text)) {
+            d.host.setStatus(tr("status.debug.inlineNeedsDebugger", line + 1));
+        }
+    }
+
+    /**
+     * When the caret is in a function starting on its line (a Java lambda), toggles the breakpoint in it, as Toggle
+     * Lambda Breakpoint does, and says true; false when it is in none.
+     */
+    private boolean inLambda(EditorBuffer b, int line, int caret, String text) {
+        var found = LineFunctions.on(b.getLanguage(), text);
+        if (found.isEmpty() || caret < found.getFirst().start()) {
+            return false;
+        }
+        d.lambdaBreakpoints().toggle(b, line, LineFunctions.numberAt(found, caret));
+        return true;
     }
 
     /** Debug: Enable / Disable Breakpoint — flips the caret line's breakpoint without removing it. */
@@ -559,6 +631,9 @@ final class BreakpointMenus {
                 menuItem("debug.toggleRecordingBreakpoint", breakpointGlyph(), this::toggleRecordingBreakpointAtCaret));
         if (LambdaBreakpoints.caretLineHasLambdas(b)) {
             items.add(menuItem("debug.toggleLambdaBreakpoint", breakpointGlyph(), this::toggleLambdaBreakpointAtCaret));
+        }
+        if (LineFunctions.supports(b.getLanguage())) { // where it works without a debugger that says where
+            items.add(menuItem("debug.toggleInlineBreakpoint", breakpointGlyph(), this::toggleInlineBreakpointAtCaret));
         }
         items.add(menuItem("debug.addLogpoint", logpointGlyph(), d.caretBreakpoints::addLogpointAtCaret));
         items.add(menuItem(

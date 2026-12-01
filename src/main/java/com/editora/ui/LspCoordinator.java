@@ -831,6 +831,7 @@ final class LspCoordinator {
                     case "inlayHints" -> requestInlayHints(buffer);
                     case "foldingRanges" -> requestFoldingRanges(buffer);
                     case "codeLenses" -> requestCodeLens(buffer); // XML review 2 B2
+                    case "inlineValues" -> inlineValuesRefresh.accept(path); // the debugger asks again
                     default -> {
                         // Future server refresh kinds are ignored until the corresponding UI feature exists.
                     }
@@ -843,6 +844,14 @@ final class LspCoordinator {
             }
             ops.onServerCapabilitiesReady();
         }
+    }
+
+    /** Told the file whose server sent {@code workspace/inlineValue/refresh} (set by {@link DebugCoordinator}). */
+    private Consumer<Path> inlineValuesRefresh = path -> {};
+
+    /** Sets what a {@code workspace/inlineValue/refresh} for a file does: the paused debugger asks again. */
+    void setOnInlineValuesRefresh(Consumer<Path> onRefresh) {
+        inlineValuesRefresh = onRefresh;
     }
 
     private boolean servedByAny(Path path, java.util.@Nullable Set<Object> origins) {
@@ -871,6 +880,18 @@ final class LspCoordinator {
      * was not made (its reply would have been dropped), so it is owed when the tab is next shown.
      */
     private final Set<EditorBuffer> refreshWhenShown = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /** Runs an accepted suggestion's editor command: the completion list or signature help, at the new caret. */
+    private void inlineEditorCommand(EditorBuffer buffer, String id) {
+        if (buffer != host.activeBuffer()) {
+            return;
+        }
+        if (com.editora.completion.Completion.Protocol.TRIGGER_SUGGEST.equals(id)) {
+            buffer.triggerCompletion();
+        } else if (com.editora.completion.Completion.Protocol.TRIGGER_PARAMETER_HINTS.equals(id)) {
+            popups.signatureHelp(true);
+        }
+    }
 
     /** Re-applies every managed buffer's gates now — every server, not coalesced (the typing probe's hook). */
     private void refreshCapabilityGates() {
@@ -968,6 +989,7 @@ final class LspCoordinator {
         b.setLspImplementationAvailable(lspManager.supportsImplementation(path));
         b.setLspTypeDefinitionAvailable(lspManager.supportsTypeDefinition(path));
         b.setLspSignatureTriggerChars(lspManager.signatureTriggerCharacters(path));
+        b.setInlineCompletionAvailable(lspManager.supportsInlineCompletion(path));
         lspManager.invalidateRequests(path); // what the server answers may have changed with its capabilities
         lspManager.pullDiagnostics(path);
         requestFoldingRanges(b);
@@ -1789,8 +1811,26 @@ final class LspCoordinator {
         EditorBuffer b = host.activeBuffer();
         Path path = b == null ? null : lspPath(b);
         if (path != null && "python".equals(lspManager.managedServerId(path))) {
+            boolean already = projectWideProblems;
             setProjectWideProblems(true); // Pyright then checks every file
+            if (already) {
+                lspManager.refreshWorkspaceDiagnostics(path); // a pull server is asked afresh
+            }
             host.setStatus(tr("status.lsp.pythonWholeProject"));
+            return;
+        }
+        if (path != null && !lspManager.hasJavaSession(path) && lspManager.workspaceDiagnosticsFor(path)) {
+            // A pull server that reports its whole workspace (workspace/diagnostic): asked afresh, its answers
+            // listed as they stream in.
+            boolean already = projectWideProblems;
+            setProjectWideProblems(true); // which asks it
+            if (already) {
+                lspManager.refreshWorkspaceDiagnostics(path); // cancels a request it holds open and asks afresh
+            }
+            String serverId = lspManager.managedServerId(path);
+            host.setStatus(tr(
+                    "status.lsp.workspaceDiagnostics",
+                    serverId == null ? "" : statusServerName(serverId, lspManager.sessionRoot(path))));
             return;
         }
         if (path == null || !lspManager.hasJavaSession(path)) {
@@ -2860,7 +2900,14 @@ final class LspCoordinator {
         List<EditorBuffer.InlayHint> out = new ArrayList<>(sorted.size());
         for (var s : sorted) {
             out.add(new EditorBuffer.InlayHint(
-                    s.line(), s.col(), s.paddedLabel(), s.tooltip(), s.target(), s.targetLine(), s.targetCol()));
+                    s.line(),
+                    s.col(),
+                    s.paddedLabel(),
+                    s.tooltip(),
+                    s.target(),
+                    s.targetLine(),
+                    s.targetCol(),
+                    s.edits()));
         }
         return out;
     }
@@ -3214,6 +3261,7 @@ final class LspCoordinator {
             buffer.setLspImplementationAvailable(lspManager.supportsImplementation(path)); // #735
             buffer.setLspTypeDefinitionAvailable(lspManager.supportsTypeDefinition(path)); // #736
             buffer.setLspSignatureTriggerChars(lspManager.signatureTriggerCharacters(path));
+            buffer.setInlineCompletionAvailable(lspManager.supportsInlineCompletion(path));
             lspManager.pullDiagnostics(path);
             // Semantic highlighting: gate on the setting + the server's capability; request the initial
             // viewport (a no-op until the server reports ready, then onServerStatus refreshes it).
@@ -3247,6 +3295,7 @@ final class LspCoordinator {
             buffer.setLspTypeDefinitionAvailable(false);
             buffer.setLspFoldingRegions(List.of()); // back to the heuristic (#738)
             buffer.setLspSignatureTriggerChars(Set.of());
+            buffer.setInlineCompletionAvailable(false);
             buffer.clearOccurrenceSpans();
             buffer.setInlayHintsActive(false);
             buffer.setInlayHints(null);
@@ -4613,6 +4662,11 @@ final class LspCoordinator {
         syncText(lspManager, buffer, path);
     }
 
+    /** {@code lsp.pickColor}: the colour picker for the colour literal at the caret (see {@link HtmlLspAids}). */
+    void pickColorAtCaret() {
+        html.pickColorAtCaret(host.activeBuffer());
+    }
+
     /** Wires every LSP hook onto a freshly-added buffer (didChange/diagnostics/completion/format/nav), then
      *  opens+activates it if eligible. Called from {@code MainController.addBuffer}. */
     void wireBuffer(EditorBuffer buffer) {
@@ -4630,6 +4684,28 @@ final class LspCoordinator {
             if (buffer == host.activeBuffer()) popups.signatureHelp(false, ch);
         }); // '(' or ',' typed (#674, #725)
         buffer.setOccurrenceRequester(() -> requestOccurrences(buffer)); // caret at rest (#675)
+        // Ghost-text suggestions (textDocument/inlineCompletion, LSP 3.18): asked after a typing pause or on
+        // edit.inlineCompletion; an item's editor command (triggerSuggest / triggerParameterHints) runs here.
+        buffer.setInlineCompletionEnabled(host.settings().isLspInlineCompletion());
+        buffer.setInlineCompletionSource((line, character, invoked, selected, answer) -> {
+            Path path = lspPath(buffer);
+            if (path == null || !lspManager.isManaged(path)) {
+                return () -> {};
+            }
+            return lspManager.inlineCompletion(
+                    path, line, character, invoked, selected, id -> inlineEditorCommand(buffer, id), answer);
+        });
+        buffer.setLinkedEditingRequester( // paired tag names from the server (linkedEditingRange)
+                () -> {
+                    Path path = lspPath(buffer);
+                    return path != null && lspManager.supportsLinkedEditing(path);
+                },
+                (line, column, answer) -> {
+                    Path path = lspPath(buffer);
+                    if (path != null) {
+                        lspManager.linkedEditingRanges(path, line, column, answer);
+                    }
+                });
         buffer.setLspChangeListener(text -> {
             Path path = lspPath(buffer);
             if (path != null && lspManager.isManaged(path)) { // the indent servers are told follows the text (B12)

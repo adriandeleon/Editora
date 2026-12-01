@@ -156,6 +156,8 @@ public final class LspManager {
     /** Code lenses and inlay hints. */
     private final LspInlineHints inlineHints = new LspInlineHints(this);
 
+    private final LspInlineValues inlineValues = new LspInlineValues(this);
+
     /** Semantic tokens and the per-document state their deltas need. */
     final SemanticTokenRequests semanticTokens = new SemanticTokenRequests(this);
 
@@ -173,6 +175,9 @@ public final class LspManager {
 
     /** Published and pulled diagnostics, and the raw ones code actions send back. */
     private final LspDiagnostics diagnostics = new LspDiagnostics(this);
+
+    /** {@code workspace/diagnostic} pulls while Problems shows the whole project. */
+    private final WorkspaceDiagnostics workspaceDiagnostics = new WorkspaceDiagnostics(diagnostics);
 
     /** Root watchers and remote scanners, and the file changes they forward to the servers. */
     private final LspFileWatching watching = new LspFileWatching(this);
@@ -224,6 +229,102 @@ public final class LspManager {
 
     final Map<String, LanguageServerSession> sessionsByRoot = new ConcurrentHashMap<>();
     final Map<String, LanguageServerSession> sessionByDocUri = new ConcurrentHashMap<>();
+
+    /**
+     * Multi-root: the session key of a root that joined another root's server as one more workspace folder →
+     * that session (which {@link #sessionsByRoot} holds under its own first root's key, once). Lookups by
+     * {@code (server, root)} go through {@link #sessionAt}; an entry whose session left {@link #sessionsByRoot} is
+     * stale and dropped there.
+     */
+    final Map<String, LanguageServerSession> folderAliases = new ConcurrentHashMap<>();
+
+    /** Document key → the session key of the root it was opened under (its folder on a multi-root session). */
+    private final Map<String, String> docFolderKeys = new ConcurrentHashMap<>();
+
+    /** Whether a new root may join a running server that takes workspace-folder changes ({@link MultiRootFolders}). */
+    private volatile boolean multiRootFolders = MultiRootFolders.enabledByDefault();
+
+    /** Turns multi-root sessions on or off for roots opened from now on (tests; the kill switch is a property). */
+    void setMultiRootFolders(boolean on) {
+        multiRootFolders = on;
+    }
+
+    /** The session serving {@code key}'s root: its own, or the one it joined as a workspace folder; else null. */
+    private @Nullable LanguageServerSession sessionAt(String key) {
+        LanguageServerSession own = sessionsByRoot.get(key);
+        if (own != null) {
+            return own;
+        }
+        LanguageServerSession joined = folderAliases.get(key);
+        if (joined == null) {
+            return null;
+        }
+        if (joined.isDisposed() || !sessionsByRoot.containsValue(joined)) {
+            folderAliases.remove(key, joined); // its server stopped meanwhile
+            return null;
+        }
+        return joined;
+    }
+
+    /**
+     * The running session of this window that {@code root} would join as one more workspace folder instead of
+     * starting a server of its own, or null: multi-root on, a server that may ({@link MultiRootFolders#eligible}),
+     * both roots on this machine and neither the loose-files root, the session initialised and taking
+     * workspace-folder changes — or still starting a server that took them last time. A server that runs the
+     * folder's build ({@link UntrustedBuilds#gated}) joins only a session started trusted, from a trusted root, so
+     * no root's trust check is skipped. Cheap: a scan of this window's sessions; FX thread.
+     */
+    private @Nullable LanguageServerSession joinableSession(String serverId, Path root) {
+        if (!multiRootFolders
+                || !MultiRootFolders.eligible(serverId)
+                || !ExecTargets.runsHere(root)
+                || isLooseRoot(root)) {
+            return null;
+        }
+        boolean gated = UntrustedBuilds.gated(serverId);
+        if (gated && !folderTrust.test(root)) {
+            return null;
+        }
+        String prefix = sessionKeyPrefix(serverId);
+        for (Map.Entry<String, LanguageServerSession> e : sessionsByRoot.entrySet()) {
+            LanguageServerSession s = e.getValue();
+            if (!e.getKey().startsWith(prefix)
+                    || s.isDisposed()
+                    || !ExecTargets.runsHere(s.root())
+                    || isLooseRoot(s.root())) {
+                continue;
+            }
+            boolean takesFolders = s.isInitialized()
+                    ? s.supportsWorkspaceFolderChanges() && (!gated || s.startedTrusted())
+                    : !gated && LanguageServerSession.knownMultiRoot(serverId, s.specCommand());
+            if (takesFolders) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    private boolean isLooseRoot(Path root) {
+        Path loose = looseRoot;
+        return loose != null && root.toAbsolutePath().normalize().equals(loose);
+    }
+
+    /**
+     * Joins {@code root} to {@code session} as one more workspace folder: the server is told
+     * ({@code didChangeWorkspaceFolders}), the root gets its file watcher, and a Python root its own interpreter
+     * (found off the FX thread; Pyright asks for it per folder).
+     */
+    private void joinFolder(String key, LanguageServerSession session, Path root) {
+        folderAliases.put(key, session);
+        session.addWorkspaceFolder(root);
+        String serverId = session.serverId();
+        BlockingTasks.named("lsp-root-watcher").execute(() -> {
+            watching.ensureRootWatcher(root, serverId);
+            if (PYTHON_SERVER_ID.equals(serverId) && !session.isDisposed()) {
+                session.setFolderPythonPath(root, resolvePythonPath(root));
+            }
+        });
+    }
 
     /**
      * The Java servers of every window in this process, by session key. A second window on a
@@ -630,7 +731,7 @@ public final class LspManager {
      * next is its own.
      */
     public void forgetServerError(@Nullable String serverId, @Nullable Path root) {
-        LanguageServerSession s = root == null ? null : sessionsByRoot.get(sessionKey(String.valueOf(serverId), root));
+        LanguageServerSession s = root == null ? null : sessionAt(sessionKey(String.valueOf(serverId), root));
         if (s != null) {
             s.forgetLastErrorLog();
         }
@@ -641,7 +742,7 @@ public final class LspManager {
      * files then have no project, under a ready line. Null when it threw nothing.
      */
     public @Nullable String startupError(@Nullable String serverId, @Nullable Path root) {
-        LanguageServerSession s = root == null ? null : sessionsByRoot.get(sessionKey(String.valueOf(serverId), root));
+        LanguageServerSession s = root == null ? null : sessionAt(sessionKey(String.valueOf(serverId), root));
         return s == null ? null : s.startupError();
     }
 
@@ -650,7 +751,7 @@ public final class LspManager {
         if (root == null) {
             return lastServerError(serverId);
         }
-        LanguageServerSession s = sessionsByRoot.get(sessionKey(String.valueOf(serverId), root));
+        LanguageServerSession s = sessionAt(sessionKey(String.valueOf(serverId), root));
         return s == null ? null : s.lastErrorLog();
     }
 
@@ -989,6 +1090,12 @@ public final class LspManager {
                 if (!s.isDisposed()) {
                     s.setPythonPath(resolvePythonPath(s.root()));
                     pythonLibraries.update(s);
+                    Path first = s.root().toAbsolutePath().normalize();
+                    for (Path folder : s.folderRoots()) {
+                        if (!folder.toAbsolutePath().normalize().equals(first)) {
+                            s.setFolderPythonPath(folder, resolvePythonPath(folder)); // a joined root's own
+                        }
+                    }
                 }
             }
         });
@@ -1022,10 +1129,20 @@ public final class LspManager {
         return watching.watchedRoots();
     }
 
-    /** The workspace root of the session serving {@code file}, or null when none does. */
+    /**
+     * The workspace root of the session serving {@code file}, or null when none does: on a server that serves
+     * several roots (multi-root), the workspace folder that holds the file.
+     */
     public @Nullable Path sessionRoot(Path file) {
         LanguageServerSession s = sessionFor(file);
-        return s == null ? null : s.root();
+        if (s == null) {
+            return null;
+        }
+        if (s.folderCount() == 1) {
+            return s.root();
+        }
+        Path folder = s.folderHolding(file);
+        return folder == null ? s.root() : folder;
     }
 
     /**
@@ -1040,7 +1157,7 @@ public final class LspManager {
     /** The interpreter a local Python session was given ({@code null} = none, or no such session). */
     public @Nullable String pythonPathFor(Path file) {
         LanguageServerSession s = sessionFor(file);
-        return s == null ? null : s.pythonPath();
+        return s == null ? null : s.pythonPathFor(file); // a joined folder's own (multi-root)
     }
 
     private void putCommand(String serverId, String command) {
@@ -1422,8 +1539,10 @@ public final class LspManager {
         if (session == null) {
             return;
         }
-        cancelEviction(session); // a reopened document keeps an idle session alive (#669)
+        String folderKey = sessionKey(session.serverId(), root);
+        cancelEviction(folderKey); // a reopened document keeps an idle session (or its folder) alive (#669)
         String uri = uri(file);
+        docFolderKeys.put(uri, folderKey);
         sessionByDocUri.put(uri, session);
         if (session.isDisposed()) {
             // The start executor withheld or failed this session's start while this thread was between
@@ -1574,6 +1693,7 @@ public final class LspManager {
             String uri = uri(file);
             latest.cancel(uri, "diagnostic"); // a server may judge the saved file differently: pull afresh
             s.didSave(uri, savedText);
+            workspaceDiagnostics.request(s, false, WorkspaceDiagnostics.AFTER_SAVE); // the files that depend on it
         }
     }
 
@@ -1587,6 +1707,7 @@ public final class LspManager {
         }
         String uri = uri(file);
         LanguageServerSession s = sessionByDocUri.remove(uri);
+        String folderKey = docFolderKeys.remove(uri);
         documentIndents.remove(uri);
         semanticTokens.semanticTokenState.remove(uri); // the next open starts from a full request (#679)
         semanticTokens.semanticRequestGeneration.remove(uri);
@@ -1605,7 +1726,7 @@ public final class LspManager {
         }
         if (s != null) {
             s.didClose(uri, this);
-            maybeScheduleEviction(s);
+            maybeScheduleEviction(s, folderKey);
         }
     }
 
@@ -1833,28 +1954,51 @@ public final class LspManager {
         }
         String prefix = sessionKeyPrefix(serverId);
         LanguageServerSession best = null;
+        Path bestFolder = null;
         for (Map.Entry<String, LanguageServerSession> entry : sessionsByRoot.entrySet()) {
             LanguageServerSession s = entry.getValue();
+            if (!entry.getKey().startsWith(prefix) || s.isDisposed() || !s.isInitialized()) {
+                continue;
+            }
             Path sessionRoot = s.root();
-            if (entry.getKey().startsWith(prefix)
-                    && !s.isDisposed()
-                    && s.isInitialized()
-                    && PathKeys.isAtOrUnder(file, sessionRoot)
-                    && (best == null || sessionRoot.getNameCount() > best.root().getNameCount())) {
+            // a server's folders: the deepest that holds the file (multi-root), else its root as before
+            Path folder = s.folderCount() == 1
+                    ? (PathKeys.isAtOrUnder(file, sessionRoot) ? sessionRoot : null)
+                    : s.folderHolding(file);
+            if (folder != null && (bestFolder == null || folder.getNameCount() > bestFolder.getNameCount())) {
                 best = s;
+                bestFolder = folder;
             }
         }
         return best;
     }
 
-    /** Starts the idle-eviction timer for {@code session} if it no longer serves any open document. */
+    /** Starts the idle-eviction timer of each of {@code session}'s roots that no longer has an open document. */
     private void maybeScheduleEviction(LanguageServerSession session) {
-        if (sessionByDocUri.containsValue(session) || retained.containsKey(session)) {
-            return; // still serving other open documents, or pinned by a debug session
+        maybeScheduleEviction(session, null);
+        folderAliases.forEach((key, s) -> {
+            if (s == session) {
+                maybeScheduleEviction(session, key);
+            }
+        });
+    }
+
+    /**
+     * Starts the idle-eviction timer of {@code session}'s root {@code folderKey} (null: its first root's) if no open
+     * document is left under it. With no document left at all the session is evicted when it fires; with another
+     * root's still open, only this root leaves its workspace (multi-root, {@link #evictIfIdle}).
+     */
+    private void maybeScheduleEviction(LanguageServerSession session, @Nullable String folderKey) {
+        if (retained.containsKey(session)) {
+            return; // pinned by a debug session
         }
-        String key = keyOf(session);
-        if (key == null) {
+        String primary = keyOf(session);
+        if (primary == null) {
             return; // already dropped
+        }
+        String key = folderKey == null || sessionAt(folderKey) != session ? primary : folderKey;
+        if (servesDocumentsUnder(session, key, primary)) {
+            return; // still serving other open documents there
         }
         var prev = pendingEvictions.put(
                 key,
@@ -1869,28 +2013,67 @@ public final class LspManager {
         }
     }
 
-    /** Cancels a pending idle eviction for {@code session} (a document just [re]opened on it). */
+    /**
+     * Whether {@code session} has an open document under the root of session key {@code key}: one opened under
+     * it ({@link #docFolderKeys}; a document with none counts as its first root's, {@code primary}). O(documents).
+     */
+    private boolean servesDocumentsUnder(LanguageServerSession session, String key, String primary) {
+        for (Map.Entry<String, LanguageServerSession> e : sessionByDocUri.entrySet()) {
+            if (e.getValue() == session && key.equals(docFolderKeys.getOrDefault(e.getKey(), primary))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Cancels every pending idle eviction for {@code session}'s roots (a document was just lent to it). */
     private void cancelEviction(LanguageServerSession session) {
         String key = keyOf(session);
         if (key != null) {
-            var f = pendingEvictions.remove(key);
-            if (f != null) {
-                f.cancel(false);
+            cancelEviction(key);
+        }
+        folderAliases.forEach((k, s) -> {
+            if (s == session) {
+                cancelEviction(k);
             }
+        });
+    }
+
+    /** Cancels a pending idle eviction for the root of session key {@code key} (a document just [re]opened there). */
+    private void cancelEviction(String key) {
+        var f = pendingEvictions.remove(key);
+        if (f != null) {
+            f.cancel(false);
         }
     }
 
-    /** FX thread: disposes {@code session} if it is still cached under {@code key} and still document-less. */
+    /**
+     * FX thread: once the grace is over and the root of {@code key} still has no open document, takes it away from
+     * {@code session}: only from its workspace while another root's documents are open on it (multi-root:
+     * {@code didChangeWorkspaceFolders}, removed), else by disposing the session.
+     */
     private void evictIfIdle(String key, LanguageServerSession session) {
         pendingEvictions.remove(key);
-        if (sessionsByRoot.get(key) != session
-                || sessionByDocUri.containsValue(session)
-                || retained.containsKey(session)) {
+        String primary = keyOf(session);
+        if (primary == null
+                || sessionAt(key) != session
+                || retained.containsKey(session)
+                || servesDocumentsUnder(session, key, primary)) {
             return; // replaced, already dropped, pinned, or a document reopened during the grace period
         }
-        sessionsByRoot.remove(key, session);
-        if (!leaveShared(key, session)) {
-            disposeDeliberately(key, session);
+        if (sessionByDocUri.containsValue(session)) {
+            folderAliases.remove(key, session);
+            for (Path folder : session.folderRoots()) {
+                if (sessionKey(session.serverId(), folder).equals(key)) {
+                    session.removeWorkspaceFolder(folder); // its server stays for the other roots' documents
+                }
+            }
+            return;
+        }
+        sessionsByRoot.remove(primary, session);
+        folderAliases.values().removeIf(s -> s == session);
+        if (!leaveShared(primary, session)) {
+            disposeDeliberately(primary, session);
         }
     }
 
@@ -1915,6 +2098,7 @@ public final class LspManager {
      */
     private void disposeDeliberately(String key, LanguageServerSession session) {
         requestErrors.forget(key);
+        workspaceDiagnostics.forget(session);
         sharedServers.remove(key, session);
         clientOf.remove(session);
         endHere(session);
@@ -1991,13 +2175,13 @@ public final class LspManager {
      */
     public boolean hasSession(String serverId, Path root) {
         String key = sessionKey(serverId, root);
-        return sessionsByRoot.containsKey(key)
+        return sessionAt(key) != null
                 || (LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && sharedServers.containsKey(key));
     }
 
     /** Whether this window has a live session of {@code serverId} at {@code root}, started or still starting. */
     public boolean hasLiveSession(String serverId, Path root) {
-        LanguageServerSession s = sessionsByRoot.get(sessionKey(serverId, root));
+        LanguageServerSession s = sessionAt(sessionKey(serverId, root));
         return s != null && !s.isDisposed();
     }
 
@@ -2007,9 +2191,12 @@ public final class LspManager {
      */
     public boolean isRunning(String serverId, Path root) {
         String key = sessionKey(serverId, root);
-        LanguageServerSession s = sessionsByRoot.get(key);
+        LanguageServerSession s = sessionAt(key);
         if (s == null && LspServerRegistry.JAVA_SERVER_ID.equals(serverId)) {
             s = sharedServers.get(key); // another window's, which opening a document here joins (C12)
+        }
+        if (s == null) {
+            s = joinableSession(serverId, root); // a running server the root joins as a folder (multi-root)
         }
         return s != null && !s.isDisposed() && s.isInitialized();
     }
@@ -2122,6 +2309,7 @@ public final class LspManager {
             if (announcesReady(type)) {
                 // Capabilities are known now (and jdtls says this again when it has finished
                 // importing): the gates and data of this session's documents are due a refresh.
+                workspaceDiagnostics.request(session.get(), false, WorkspaceDiagnostics.AFTER_REFRESH);
                 onRefreshRequested.refreshRequested("capabilities", session.get());
             }
         });
@@ -2136,7 +2324,14 @@ public final class LspManager {
         // (so the re-open guard never restarts it), every request fails into an empty result, and LSP is silently
         // dead for the rest of the session while the status bar still names the server.
         client.onDead = () -> dropSession(key, session);
-        client.onRefresh = kind -> Platform.runLater(() -> onRefreshRequested.refreshRequested(kind, session));
+        client.onRefresh = kind -> {
+            // A registration that turns workspace diagnostics on (Pyright's workspace mode), or the server's
+            // workspace/diagnostic/refresh: off the FX thread, like the request it sends.
+            if ("capabilities".equals(kind) || "diagnostics".equals(kind)) {
+                workspaceDiagnostics.request(session, "diagnostics".equals(kind), WorkspaceDiagnostics.AFTER_REFRESH);
+            }
+            Platform.runLater(() -> onRefreshRequested.refreshRequested(kind, session));
+        };
         client.onApplyEdit =
                 (edit, respond) -> codeActions.onServerApplyEdit(session, edit, respond); // server-side fix (#670)
         client.ui = fxClientUi; // showMessageRequest and Metals' prompts, answered on the FX thread
@@ -2227,7 +2422,14 @@ public final class LspManager {
         String key = sessionKey(serverId, root);
         LanguageServerSession cached = sessionsByRoot.get(key);
         if (cached != null) {
+            if (!cached.hasFolder(root)) {
+                cached.addWorkspaceFolder(root); // its first root left the workspace while another stayed: back
+            }
             return cached;
+        }
+        LanguageServerSession asFolder = sessionAt(key);
+        if (asFolder != null) {
+            return asFolder; // a root that joined another root's server (multi-root)
         }
         if (HELD_FOR_INSTALL.contains(serverId)) {
             return null; // its folder is being replaced: started again once the install is done (CT6)
@@ -2235,6 +2437,11 @@ public final class LspManager {
         LspServerRegistry.ServerSpec spec = LspServerRegistry.specFor(languageId, commands);
         if (spec == null) {
             return null;
+        }
+        LanguageServerSession host = joinableSession(serverId, root);
+        if (host != null) {
+            joinFolder(key, host, root); // one server, one more workspace folder: no second process
+            return host;
         }
         boolean shareable = LspServerRegistry.JAVA_SERVER_ID.equals(serverId) && ExecTargets.runsHere(root);
         if (shareable) {
@@ -2315,6 +2522,8 @@ public final class LspManager {
                 pythonLibraries.update(session);
                 session.setPythonWorkspaceDiagnostics(pythonWholeProject);
             }
+            // As the production start records it (multi-root joins read it): trusted or not when it started.
+            session.setStartTrust(!UntrustedBuilds.gated(serverId) || folderTrust.test(root), false, false);
             watching.ensureRootWatcher(root, serverId);
             sessionStarterForTest.accept(session); // TEST SEAM (see the field): attach a fake, never fork
             return session;
@@ -2566,9 +2775,10 @@ public final class LspManager {
                 if (session.startFailed()) {
                     // Disposed by start() itself, so dropSession raised no crash: say so separately, or the
                     // buffers it was meant to serve keep looking served by a server that never came up.
+                    List<Path> roots = crashedRoots(session); // and each root that joined it meanwhile
                     Platform.runLater(() -> {
                         if (!closed) {
-                            onStartFailed.accept(serverId, root);
+                            roots.forEach(r -> onStartFailed.accept(serverId, r));
                         }
                     });
                 }
@@ -2671,7 +2881,9 @@ public final class LspManager {
     /** Removes a session that can no longer serve requests, so the next open starts a fresh one. */
     private void dropSession(String key, LanguageServerSession session) {
         requestErrors.forget(key);
+        workspaceDiagnostics.forget(session);
         boolean wasMine = sessionsByRoot.remove(key, session);
+        folderAliases.values().removeIf(s -> s == session); // the roots that joined it go with it
         sharedServers.remove(key, session);
         clientOf.remove(session);
         boolean endedByThisWindow = endedHere.remove(session);
@@ -2715,7 +2927,8 @@ public final class LspManager {
             } else {
                 crashReasons.put(session.serverId(), said);
             }
-            Platform.runLater(() -> onSessionCrashed.accept(session.serverId(), session.root()));
+            List<Path> crashedRoots = crashedRoots(session);
+            Platform.runLater(() -> crashedRoots.forEach(r -> onSessionCrashed.accept(session.serverId(), r)));
         } else {
             JdtlsWorkspaces.releaseJdtlsWorkspaceName(workspaceName);
             if (wasMine && session.wasShared() && !endedByThisWindow) {
@@ -2727,6 +2940,22 @@ public final class LspManager {
                 });
             }
         }
+    }
+
+    /**
+     * The roots whose documents a crashed {@code session} served: its first root, then each that joined it as a
+     * workspace folder (multi-root), so every root's files are reopened on the server that replaces it.
+     */
+    static List<Path> crashedRoots(LanguageServerSession session) {
+        List<Path> out = new ArrayList<>();
+        out.add(session.root());
+        Path first = session.root().toAbsolutePath().normalize();
+        for (Path folder : session.folderRoots()) {
+            if (!folder.toAbsolutePath().normalize().equals(first)) {
+                out.add(folder);
+            }
+        }
+        return List.copyOf(out);
     }
 
     /**
@@ -2927,6 +3156,23 @@ public final class LspManager {
         assists.signatureHelp(file, line, character, triggerChar, retrigger, activeHelp, cb);
     }
 
+    /** See {@link LspAssists#supportsInlineCompletion}. */
+    public boolean supportsInlineCompletion(Path file) {
+        return assists.supportsInlineCompletion(file);
+    }
+
+    /** See {@link LspAssists#inlineCompletion}. */
+    public Runnable inlineCompletion(
+            Path file,
+            int line,
+            int character,
+            boolean invoked,
+            com.editora.completion.InlineSuggestion.@Nullable Selected selected,
+            Consumer<String> editorCommand,
+            Consumer<List<com.editora.completion.InlineSuggestion>> cb) {
+        return assists.inlineCompletion(file, line, character, invoked, selected, editorCommand, cb);
+    }
+
     /** See {@link LspAssists#supportsDocumentHighlight}. */
     public boolean supportsDocumentHighlight(Path file) {
         return assists.supportsDocumentHighlight(file);
@@ -2935,6 +3181,17 @@ public final class LspManager {
     /** See {@link LspAssists#documentHighlights}. */
     public void documentHighlights(Path file, int line, int character, Consumer<List<OccurrenceSpan>> cb) {
         assists.documentHighlights(file, line, character, cb);
+    }
+
+    /** See {@link LspAssists#supportsLinkedEditing}. */
+    public boolean supportsLinkedEditing(Path file) {
+        return assists.supportsLinkedEditing(file);
+    }
+
+    /** See {@link LspAssists#linkedEditingRanges}. */
+    public void linkedEditingRanges(
+            Path file, int line, int character, Consumer<com.editora.text.LinkedEditRanges> cb) {
+        assists.linkedEditingRanges(file, line, character, cb);
     }
 
     // --- Watched files (#677) ------------------------------------------------------------------
@@ -2994,7 +3251,37 @@ public final class LspManager {
             @Nullable String tooltip,
             @Nullable Path target,
             int targetLine,
-            int targetCol) {
+            int targetCol,
+            List<LspTextEdit> edits) {
+
+        public InlayHintSpan {
+            edits = List.copyOf(edits);
+        }
+
+        public InlayHintSpan(
+                int line,
+                int col,
+                String label,
+                boolean parameter,
+                boolean paddingLeft,
+                boolean paddingRight,
+                @Nullable String tooltip,
+                @Nullable Path target,
+                int targetLine,
+                int targetCol) {
+            this(
+                    line,
+                    col,
+                    label,
+                    parameter,
+                    paddingLeft,
+                    paddingRight,
+                    tooltip,
+                    target,
+                    targetLine,
+                    targetCol,
+                    List.of());
+        }
 
         public InlayHintSpan(
                 int line, int col, String label, boolean parameter, boolean paddingLeft, boolean paddingRight) {
@@ -3052,6 +3339,26 @@ public final class LspManager {
             int lastLineLength,
             Consumer<List<InlayHintSpan>> cb) {
         inlineHints.requestInlayHints(file, startLine, endLine, lineCount, lastLineLength, cb);
+    }
+
+    /** See {@link LspInlineValues#supports}. */
+    public boolean supportsInlineValues(Path file) {
+        return inlineValues.supports(file);
+    }
+
+    /** See {@link LspInlineValues#request}; the returned future cancels the request. */
+    public CompletableFuture<?> requestInlineValues(
+            Path file,
+            int startLine,
+            int endLine,
+            int lineCount,
+            int lastLineLength,
+            int frameId,
+            int stoppedLine,
+            int stoppedColumn,
+            Consumer<@Nullable List<LspInlineValues.Span>> cb) {
+        return inlineValues.request(
+                file, startLine, endLine, lineCount, lastLineLength, frameId, stoppedLine, stoppedColumn, cb);
     }
 
     // --- Call / type hierarchy (#682) ----------------------------------------------------------
@@ -3349,6 +3656,11 @@ public final class LspManager {
         outline.documentColors(file, cb);
     }
 
+    /** See {@link LspDocumentSymbols#colorPresentations}. */
+    public void colorPresentations(Path file, ColorSwatch picked, Consumer<List<com.editora.text.ColorChoice>> cb) {
+        outline.colorPresentations(file, picked, cb);
+    }
+
     /** See {@link LspDocumentSymbols#selectionRanges}. */
     public void selectionRanges(Path file, int line, int character, int[] lineStarts, Consumer<List<int[]>> cb) {
         outline.selectionRanges(file, line, character, lineStarts, cb);
@@ -3358,6 +3670,10 @@ public final class LspManager {
      * A project-wide symbol match ({@code workspace/symbol}): name + container + lowercased kind + location. A
      * symbol inside a JDK or dependency class (jdtls answers those under {@code jdt://}) has no {@code file};
      * {@code libraryUri} carries its URI and it opens as library source.
+     *
+     * <p>A symbol the server sent with a URI-only location ({@code workspaceSymbol/resolve} on offer) is at line 0
+     * until resolved: {@code unresolved} carries what resolving needs, and {@link LspManager#resolveWorkspaceSymbol}
+     * turns it into one with its real position when the user picks it.
      */
     public record WorkspaceSymbolMatch(
             String name,
@@ -3366,10 +3682,32 @@ public final class LspManager {
             @Nullable Path file,
             int line,
             int character,
-            @Nullable String libraryUri) {
+            @Nullable String libraryUri,
+            @Nullable Unresolved unresolved) {
 
         public WorkspaceSymbolMatch(String name, String container, String kind, Path file, int line, int character) {
-            this(name, container, kind, file, line, character, null);
+            this(name, container, kind, file, line, character, null, null);
+        }
+
+        public WorkspaceSymbolMatch(
+                String name,
+                String container,
+                String kind,
+                @Nullable Path file,
+                int line,
+                int character,
+                @Nullable String libraryUri) {
+            this(name, container, kind, file, line, character, libraryUri, null);
+        }
+
+        /** Whether its position is still to be asked of the server ({@code workspaceSymbol/resolve}). */
+        public boolean needsResolve() {
+            return unresolved != null;
+        }
+
+        /** This match at {@code line}:{@code character}, resolved. */
+        WorkspaceSymbolMatch at(int line, int character) {
+            return new WorkspaceSymbolMatch(name, container, kind, file, line, character, libraryUri, null);
         }
 
         /** Whether this is a library symbol (no file of its own). */
@@ -3399,9 +3737,42 @@ public final class LspManager {
         return outline.supportsWorkspaceSymbols(file);
     }
 
+    /**
+     * What resolving a range-less workspace symbol needs: the server's own symbol (its {@code data} included) and
+     * the session that sent it. Opaque outside this package.
+     */
+    public static final class Unresolved {
+        final org.eclipse.lsp4j.WorkspaceSymbol symbol;
+        final LanguageServerSession session;
+
+        Unresolved(org.eclipse.lsp4j.WorkspaceSymbol symbol, LanguageServerSession session) {
+            this.symbol = symbol;
+            this.session = session;
+        }
+    }
+
     /** See {@link LspDocumentSymbols#workspaceSymbols}. */
     public void workspaceSymbols(Path anchorFile, String query, Consumer<List<WorkspaceSymbolMatch>> cb) {
         outline.workspaceSymbols(anchorFile, query, cb);
+    }
+
+    /** See {@link LspDocumentSymbols#streamWorkspaceSymbols}. */
+    public Runnable streamWorkspaceSymbols(
+            Path anchorFile,
+            String query,
+            Consumer<List<WorkspaceSymbolMatch>> partial,
+            Consumer<List<WorkspaceSymbolMatch>> done) {
+        return outline.streamWorkspaceSymbols(anchorFile, query, partial, done);
+    }
+
+    /** See {@link LspDocumentSymbols#resolveWorkspaceSymbol}. */
+    public void resolveWorkspaceSymbol(WorkspaceSymbolMatch match, Consumer<WorkspaceSymbolMatch> cb) {
+        LspDocumentSymbols.resolveWorkspaceSymbol(match, cb);
+    }
+
+    /** See {@link LspDocumentSymbols#resolveWorkspaceSymbols}. */
+    public void resolveWorkspaceSymbols(List<WorkspaceSymbolMatch> matches, Consumer<List<WorkspaceSymbolMatch>> cb) {
+        LspDocumentSymbols.resolveWorkspaceSymbols(matches, cb);
     }
 
     /** See {@link LspDocumentSymbols#javaLibraryTypes}. */
@@ -3783,6 +4154,10 @@ public final class LspManager {
                 return;
             }
             boolean trusted = folderTrust.test(session.root());
+            if (trusted && session.folderCount() > 1) {
+                // every root that joined it was trusted then (joinableSession): one revoked stops it, too
+                trusted = session.folderRoots().stream().allMatch(folderTrust);
+            }
             boolean wasTrusted = session.startedTrusted();
             boolean restart = wasTrusted ? !trusted : trusted && session.buildImportsOff();
             if (restart) {
@@ -3915,10 +4290,13 @@ public final class LspManager {
     private void endAll(boolean everywhere) {
         Map<String, LanguageServerSession> sessions = new HashMap<>(sessionsByRoot);
         sessionsByRoot.clear(); // before they stop: this window's own drop must not read as another's
+        folderAliases.clear();
+        docFolderKeys.clear();
         if (!everywhere) {
             sessions.entrySet().removeIf(e -> leaveShared(e.getKey(), e.getValue()));
         }
         sessionByDocUri.clear();
+        workspaceDiagnostics.stopAll();
         diagnostics.rawDiagnostics.clear();
         diagnostics.shownDiagnostics.clear();
         semanticTokens.semanticTokenState.clear();
@@ -4012,11 +4390,41 @@ public final class LspManager {
     public void setOpenDocumentDiagnosticsOnly(boolean openDocumentsOnly) {
         diagnostics.openDocumentDiagnosticsOnly = openDocumentsOnly;
         pythonWholeProject = !openDocumentsOnly;
+        if (openDocumentsOnly) {
+            workspaceDiagnostics.stopAll(); // a server holding the request open is told to stop
+        }
         for (LanguageServerSession s : sessionsByRoot.values()) {
             if (PYTHON_SERVER_ID.equals(s.serverId())) {
-                s.setPythonWorkspaceDiagnostics(!openDocumentsOnly); // Pyright checks the closed files too (B105)
+                // Pyright checks the closed files too (B105): it then registers workspace diagnostics, and that
+                // registration asks for them.
+                s.setPythonWorkspaceDiagnostics(!openDocumentsOnly);
+            }
+            if (!openDocumentsOnly) {
+                workspaceDiagnostics.request(s, false, Duration.ZERO);
             }
         }
+    }
+
+    /** Whether the server of {@code file} reports the whole workspace's diagnostics on request ({@code workspace/diagnostic}). */
+    public boolean workspaceDiagnosticsFor(@Nullable Path file) {
+        LanguageServerSession s = file == null ? null : sessionFor(file);
+        return s != null && !s.isDisposed() && WorkspaceDiagnosticReports.supported(s.capabilities());
+    }
+
+    /**
+     * Asks the server of {@code file} for the whole workspace's diagnostics afresh, cancelling a request it holds
+     * open (Build Workspace on a pull server). A no-op unless {@link #workspaceDiagnosticsFor} says yes.
+     */
+    public void refreshWorkspaceDiagnostics(@Nullable Path file) {
+        if (file != null) {
+            workspaceDiagnostics.request(sessionFor(file), true, Duration.ZERO);
+        }
+    }
+
+    /** Test seam: the workspace-diagnostics state of the server of {@code file}, or null when it is not asked. */
+    WorkspaceDiagnostics.@Nullable State workspaceDiagnosticsStateForTest(Path file) {
+        LanguageServerSession s = sessionFor(file);
+        return s == null ? null : workspaceDiagnostics.stateForTest(s);
     }
 
     /**
@@ -4247,17 +4655,18 @@ public final class LspManager {
         Path at = file.toAbsolutePath().normalize();
         String prefix = sessionKeyPrefix(serverId);
         LanguageServerSession best = null;
+        Path bestRoot = null;
         for (var entry : sessionsByRoot.entrySet()) {
             LanguageServerSession s = entry.getValue();
             if (!entry.getKey().startsWith(prefix) || s.isDisposed()) {
                 continue;
             }
-            Path root = s.root().toAbsolutePath().normalize();
-            if (at.startsWith(root)
-                    && (best == null
-                            || root.getNameCount()
-                                    > best.root().toAbsolutePath().normalize().getNameCount())) {
+            Path root = s.folderCount() == 1 ? s.root().toAbsolutePath().normalize() : s.folderHolding(at);
+            if (root != null
+                    && at.startsWith(root)
+                    && (bestRoot == null || root.getNameCount() > bestRoot.getNameCount())) {
                 best = s;
+                bestRoot = root;
             }
         }
         return best;
@@ -4485,8 +4894,7 @@ public final class LspManager {
      */
     public void didRenameFile(Path from, Path to) {
         for (LanguageServerSession s : sessionsByRoot.values()) {
-            Path root = s.root();
-            if (root != null && (from.startsWith(root) || to.startsWith(root))) {
+            if (holds(s, from) || holds(s, to)) {
                 s.didRenameFile(from, to);
             }
         }
@@ -4495,11 +4903,33 @@ public final class LspManager {
     /** The Project tree deleted {@code file}: its servers are told ({@code workspace/didDeleteFiles}). FX thread. */
     public void didDeleteFile(Path file) {
         for (LanguageServerSession s : sessionsByRoot.values()) {
-            Path root = s.root();
-            if (root != null && file.startsWith(root)) {
+            if (holds(s, file)) {
                 s.didDeleteFile(file);
             }
         }
+    }
+
+    /**
+     * The Project tree created {@code files} ({@code folders}: New Folder; else files: New ▸, a template's files):
+     * every server whose project holds one is told ({@code workspace/didCreateFiles}, where it asked for it), once
+     * with its own, before the new file is opened. FX thread.
+     */
+    public void didCreateFiles(List<Path> files, boolean folders) {
+        for (LanguageServerSession s : sessionsByRoot.values()) {
+            List<Path> own = files.stream().filter(f -> holds(s, f)).toList();
+            if (!own.isEmpty()) {
+                s.didCreateFiles(own, folders);
+            }
+        }
+    }
+
+    /**
+     * Whether {@code file} lies in {@code s}'s workspace: under its root, or (multi-root) under any of its folders.
+     * A single-root session compares as it always did, by the paths as given.
+     */
+    static boolean holds(LanguageServerSession s, Path file) {
+        Path root = s.root();
+        return s.folderCount() == 1 ? root != null && file.startsWith(root) : s.holds(file);
     }
 
     /** The document URI for {@code file}; remembered, because computing one stats the file. */

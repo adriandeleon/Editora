@@ -2,7 +2,8 @@ name: Full tests
 
 # Everything CI runs beyond the fast lane in ci.yml: the pure suite on Windows and macOS, the FX suite on
 # macOS and a slice of it on Windows, and the probes against real tools (JDT LS and java-debug, the TypeScript
-# server and js-debug, a terminal on an SSH host and in a container).
+# server and js-debug, a terminal on an SSH host and in a container), and the packaged app image driven through
+# one ordinary session.
 #
 # These ran on every pull request until 19 October 2026. Each job takes about ten minutes, but a pull
 # request's run took 13 to 35: the account runs five macOS jobs at a time and twenty jobs in all, several
@@ -42,7 +43,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job carries the same `if`: everything except a pull request runs; a pull request runs only with the
-# `full-ci` label, and not on the event of some other label being added. Keep the six copies identical.
+# `full-ci` label, and not on the event of some other label being added. Keep the seven copies identical.
 jobs:
   # Windows and macOS installers ship from every release, and this is where they are tested: the PURE suite
   # (everything not tagged `fx` — no toolkit, no display), which is where path separators, line endings,
@@ -370,6 +371,66 @@ jobs:
         shell: bash
         run: tail -n 200 "$RUNNER_TEMP/server/server.log" || true
 
+  # The packaged app, driven through one ordinary session (scripts/ci/SmokeApp.java): the image the release builds
+  # (Liberica, -Pdist, the AOT cache trained under Xvfb) is started with a throwaway config and home, opens a
+  # project, takes real key presses in the editor and the Find bar, saves (the bytes on disk are checked), runs a
+  # command in a terminal tab, and quits. It fails on a non-zero exit, a step that hangs, or any SEVERE record,
+  # uncaught exception or stack trace the app logs. The suites run on the test class path; this is where a module
+  # jlink left out, a class missing from the image or a keypress that throws in the linked app shows.
+  packaged-app-smoke:
+    name: Packaged app smoke test (Linux)
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Liberica, as the release builds: jlink's output depends on the JDK it links from.
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: liberica
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: |
+            **/pom.xml
+            .mvn/maven.config
+
+      # Xvfb and the GTK/GL libraries for the AOT training run and the session; xdotool for the key presses.
+      - name: Install a virtual display and xdotool
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb xauth xdotool libgtk-3-0 libgl1 libxxf86vm1
+
+      # The `clean` is not optional (AGENTS.md): an incremental build can leave classes out of the image.
+      - name: Build the app image (-Pdist)
+        run: ./mvnw -B --no-transfer-progress clean -Pdist -DskipTests -Djpackage.type=APP_IMAGE package
+
+      - name: Smoke-test the packaged app
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a -s '-screen 0 1600x1000x24' \
+            java scripts/ci/SmokeApp.java target/dist/Editora --work "$RUNNER_TEMP/smoke" | tee smoke.log
+          { echo "### Packaged app smoke test"; echo '```'; grep -E '^(ok|FAIL|PASS|total)' smoke.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the app's logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packaged-app-smoke-logs
+          path: |
+            ${{ runner.temp }}/smoke/app.log
+            ${{ runner.temp }}/smoke/config/editora-session.log
+            ${{ runner.temp }}/smoke/failure.png
+          if-no-files-found: ignore
+          retention-days: 7
+
   compact-source-probes:
     name: Compact Java integration (JDK 25)
     if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'full-ci') && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')) }}
@@ -681,7 +742,7 @@ jobs:
       # PythonTemplatesProbeFxTest: on debugpy, a breakpoint on a Jinja template's line (Jinja2 in the requirements) and
       # on a Django template's (a manage.py) stops on it with the template's variables, Template breakpoints Automatic.
       - name: Test compact Java language service and debugging
-        run: ./mvnw -B --no-transfer-progress -Dtest=JdtlsCompactSourceProbeTest,CompactSourceDebugProbeFxTest,JavaDebugRealAdapterProbeFxTest,JavaCodeChangesProbeFxTest,PlainFolderDebugProbeFxTest,DebugQuickWinsProbeFxTest,MemberBreakpointsProbeFxTest,ThreadsViewProbeFxTest,ExceptionCardProbeFxTest,AttachToProcessProbeFxTest#aJvm*+aPython*,PinnedValuesProbeFxTest,LambdaBreakpointsProbeFxTest,GoDebugProbeFxTest,DelveRemoteProbeFxTest,RustDebugProbeFxTest,NativeDebugProbeFxTest,RemoteNativeAttachProbeFxTest,DisassemblyMemoryProbeFxTest,LaunchJsonProbeFxTest,CsharpDebugProbeFxTest,CsharpTestDebugProbeFxTest,RubyDebugProbeFxTest,RubyAppsProbeFxTest,ElixirDebugProbeFxTest,PowerShellProbeFxTest,RunTestAtCaretProbeFxTest,ToolTestResultsProbeFxTest,PhpDebugProbeFxTest,PhpWebProbeFxTest,BashDebugProbeFxTest,DebugHistoryProbeFxTest#python*+java+javaRecording,SeveralSessionsProbeFxTest,TriggeredBreakpointsProbeFxTest#python+java,LoadedSourcesProbeFxTest#c*+python*,MarkObjectProbeFxTest,DebugSmallWinsProbeFxTest,ThreadDumpProbeFxTest,TypeRenderersProbeFxTest,BreakpointFiltersProbeFxTest,CoreDumpProbeFxTest,DebugTableProbeFxTest,ParallelStacksProbeFxTest,StepBackProbeFxTest,ExceptionBreakpointsProbeFxTest,PythonDataProbeFxTest,StepFiltersProbeFxTest#python+java+go,EvaluationTimeLimitProbeFxTest,WatchSetValueProbeFxTest#python+java+go,ValueFormatsProbeFxTest#java+python+go+gdb+codelldb,GoGoroutinesProbeFxTest,PythonTemplatesProbeFxTest,PythonWebProbeFxTest,InstructionBreakpointProbeFxTest,MemoryWriteProbeFxTest,DartDebugProbeFxTest,CppTestsProbeFxTest -Dgroups=probe -Dlsp.probe=true test
+        run: ./mvnw -B --no-transfer-progress -Dtest=JdtlsCompactSourceProbeTest,RevisionDocumentServersProbeFxTest#java,CompactSourceDebugProbeFxTest,JavaDebugRealAdapterProbeFxTest,JavaCodeChangesProbeFxTest,PlainFolderDebugProbeFxTest,DebugQuickWinsProbeFxTest,MemberBreakpointsProbeFxTest,ThreadsViewProbeFxTest,ExceptionCardProbeFxTest,AttachToProcessProbeFxTest#aJvm*+aPython*,PinnedValuesProbeFxTest,LambdaBreakpointsProbeFxTest,GoDebugProbeFxTest,DelveRemoteProbeFxTest,RustDebugProbeFxTest,NativeDebugProbeFxTest,RemoteNativeAttachProbeFxTest,DisassemblyMemoryProbeFxTest,LaunchJsonProbeFxTest,CsharpDebugProbeFxTest,CsharpTestDebugProbeFxTest,RubyDebugProbeFxTest,RubyAppsProbeFxTest,ElixirDebugProbeFxTest,PowerShellProbeFxTest,RunTestAtCaretProbeFxTest,ToolTestResultsProbeFxTest,PhpDebugProbeFxTest,PhpWebProbeFxTest,BashDebugProbeFxTest,DebugHistoryProbeFxTest#python*+java+javaRecording,SeveralSessionsProbeFxTest,TriggeredBreakpointsProbeFxTest#python+java,LoadedSourcesProbeFxTest#c*+python*,MarkObjectProbeFxTest,DebugSmallWinsProbeFxTest,ThreadDumpProbeFxTest,TypeRenderersProbeFxTest,BreakpointFiltersProbeFxTest,CoreDumpProbeFxTest,DebugTableProbeFxTest,ParallelStacksProbeFxTest,StepBackProbeFxTest,ExceptionBreakpointsProbeFxTest,PythonDataProbeFxTest,StepFiltersProbeFxTest#python+java+go,EvaluationTimeLimitProbeFxTest,WatchSetValueProbeFxTest#python+java+go,ValueFormatsProbeFxTest#java+python+go+gdb+codelldb,GoGoroutinesProbeFxTest,PythonTemplatesProbeFxTest,PythonWebProbeFxTest,InstructionBreakpointProbeFxTest,MemoryWriteProbeFxTest,DartDebugProbeFxTest,CppTestsProbeFxTest -Dgroups=probe -Dlsp.probe=true test
 
   # The Node.js tool chain Editora drives but never ships: typescript-language-server with TypeScript, and
   # vscode-js-debug. Both are user-installed, so the default lanes skip their probes — and a TypeScript release
@@ -780,4 +841,4 @@ jobs:
       # ElectronDebugProbeFxTest: headless Electron, F5 on an app's main file stops in the main process, then in its
       # window's script, and Stop ends the app; Run File starts the app.
       - name: Test the TypeScript server, JavaScript debugging and Pyright
-        run: ./mvnw -B --no-transfer-progress -Dtest=TypeScriptServerNodeProbeFxTest,JsDebugProbeFxTest,PyrightProbeFxTest,AttachToProcessProbeFxTest#aNode*,DebugHistoryProbeFxTest#javascript*,JsColumnBreakpointsProbeFxTest,StepFiltersProbeFxTest#javascript,WatchSetValueProbeFxTest#javascript,ValueFormatsProbeFxTest#javascript,TriggeredBreakpointsProbeFxTest#javascript,LoadedSourcesProbeFxTest#javascript*,SourcelessFramesProbeFxTest,BrowserDebugProbeFxTest,FirefoxDebugProbeFxTest,ServerReadyProbeFxTest,ElectronDebugProbeFxTest -Dgroups=node,probe -Dnode.probe=true -Dlsp.probe=true -Djacoco.skip=true test
+        run: ./mvnw -B --no-transfer-progress -Dtest=TypeScriptServerNodeProbeFxTest,LspMultiRootNodeProbeFxTest,RevisionDocumentServersProbeFxTest#typescript+python,JsDebugProbeFxTest,PyrightProbeFxTest,AttachToProcessProbeFxTest#aNode*,DebugHistoryProbeFxTest#javascript*,JsColumnBreakpointsProbeFxTest,StepFiltersProbeFxTest#javascript,WatchSetValueProbeFxTest#javascript,ValueFormatsProbeFxTest#javascript,TriggeredBreakpointsProbeFxTest#javascript,LoadedSourcesProbeFxTest#javascript*,SourcelessFramesProbeFxTest,BrowserDebugProbeFxTest,FirefoxDebugProbeFxTest,ServerReadyProbeFxTest,ElectronDebugProbeFxTest -Dgroups=node,probe -Dnode.probe=true -Dlsp.probe=true -Djacoco.skip=true test

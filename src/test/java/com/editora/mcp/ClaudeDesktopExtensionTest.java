@@ -47,6 +47,16 @@ class ClaudeDesktopExtensionTest {
                 "${user_config.editora_command}",
                 server.at("/mcp_config/env/EDITORA_COMMAND").asText());
         assertEquals("editora", man.at("/user_config/editora_command/default").asText());
+        // Finding 34: a development or custom-config Editora is a setting, not a hand-written set-up.
+        assertEquals(
+                "${user_config.editora_config_dir}",
+                server.at("/mcp_config/env/EDITORA_CONFIG_DIR").asText());
+        assertEquals(
+                "${user_config.editora_dev}",
+                server.at("/mcp_config/env/EDITORA_DEV").asText());
+        assertEquals("", man.at("/user_config/editora_config_dir/default").asText());
+        assertEquals("boolean", man.at("/user_config/editora_dev/type").asText());
+        assertTrue(!man.at("/user_config/editora_dev/default").asBoolean());
         assertTrue(Files.isRegularFile(EXT.resolve(man.get("icon").asText())), "the icon is there");
     }
 
@@ -59,10 +69,75 @@ class ClaudeDesktopExtensionTest {
     }
 
     private static Process wrapper(String command) throws IOException {
+        return wrapper(command, "", "");
+    }
+
+    /** The wrapper as Claude Desktop starts it, with the extension's settings in its environment. */
+    private static Process wrapper(String command, String configDir, String dev) throws IOException {
         ProcessBuilder pb =
                 new ProcessBuilder("node", EXT.resolve("server/index.js").toString());
         pb.environment().put("EDITORA_COMMAND", command);
+        pb.environment().put("EDITORA_CONFIG_DIR", configDir);
+        pb.environment().put("EDITORA_DEV", dev);
         return pb.start();
+    }
+
+    private static String run(Process p) throws Exception {
+        p.getOutputStream().close();
+        assertTrue(p.waitFor(20, TimeUnit.SECONDS));
+        return new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 34: the extension's Config folder and Development instance settings reach
+     * {@code editora mcp} as its own arguments; an empty setting, or one the host left as a placeholder, adds none.
+     */
+    @Test
+    void theWrappersSettingsBecomeTheRelaysArguments(@TempDir Path dir) throws Exception {
+        Assumptions.assumeTrue(nodeAvailable(), "node is not installed");
+        Assumptions.assumeTrue(!System.getProperty("os.name").startsWith("Windows"), "a shell script stands in");
+        Path fake = dir.resolve("editora");
+        Files.writeString(fake, "#!/bin/sh\necho \"args: $*\"\necho \"env: ${EDITORA_CONFIG_DIR-}${EDITORA_DEV-}\"\n");
+        Files.setPosixFilePermissions(fake, PosixFilePermissions.fromString("rwx------"));
+        assertEquals("args: mcp --config-dir /x y --dev\nenv: \n", run(wrapper(fake.toString(), " /x y ", "true")));
+        assertEquals("args: mcp --dev\nenv: \n", run(wrapper(fake.toString(), "", "1")));
+        assertEquals(
+                "args: mcp\nenv: \n",
+                run(wrapper(fake.toString(), "${user_config.editora_config_dir}", "false")),
+                "a placeholder is not a folder");
+    }
+
+    /**
+     * MCP review 2026-11-29, finding 38: the wrapper had no {@code 'error'} handler on the relay's standard input, so
+     * what Claude Desktop sent after the relay stopped reading was an uncaught EPIPE with a stack trace. It is dropped
+     * quietly, and the wrapper ends with the relay.
+     */
+    @Test
+    void whatComesAfterTheRelayStoppedReadingIsDroppedQuietly(@TempDir Path dir) throws Exception {
+        Assumptions.assumeTrue(nodeAvailable(), "node is not installed");
+        Assumptions.assumeTrue(!System.getProperty("os.name").startsWith("Windows"), "a shell script stands in");
+        Path fifo = dir.resolve("go");
+        assertEquals(0, new ProcessBuilder("mkfifo", fifo.toString()).start().waitFor());
+        // A relay that closes its standard input, then waits for the test before it exits.
+        Path fake = dir.resolve("editora");
+        Files.writeString(fake, "#!/bin/sh\nexec 0<&-\necho ready\nread x < '" + fifo + "'\n");
+        Files.setPosixFilePermissions(fake, PosixFilePermissions.fromString("rwx------"));
+        Process p = wrapper(fake.toString());
+        var out = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8));
+        assertEquals("ready", out.readLine());
+        try {
+            // More than a pipe holds: once this write returns, the wrapper has read most of it, and written to the
+            // relay's closed input.
+            p.getOutputStream().write(new byte[256 * 1024]);
+            p.getOutputStream().close();
+        } catch (IOException e) {
+            // the wrapper died of it: said below
+        }
+        Files.writeString(fifo, "go\n"); // the relay exits
+        assertTrue(p.waitFor(20, TimeUnit.SECONDS));
+        String err = new String(p.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals("", err, "quiet");
+        assertEquals(0, p.exitValue(), "the relay's own exit status");
     }
 
     @Test
@@ -84,11 +159,8 @@ class ClaudeDesktopExtensionTest {
         assertEquals(0, p.exitValue());
 
         Process missing = wrapper(dir.resolve("nope").toString());
-        missing.getOutputStream().close();
-        assertTrue(missing.waitFor(20, TimeUnit.SECONDS));
+        assertEquals("", run(missing), "stdout stays JSON");
         assertEquals(1, missing.exitValue());
-        assertEquals(
-                "", new String(missing.getInputStream().readAllBytes(), StandardCharsets.UTF_8), "stdout stays JSON");
         String err = new String(missing.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
         assertTrue(err.contains("was not found") && err.contains("Copy Connect Command"), err);
     }

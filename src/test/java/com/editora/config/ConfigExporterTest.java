@@ -334,6 +334,7 @@ class ConfigExporterTest {
         Files.writeString(cfg.resolve("settings.json"), "{}");
         Files.createDirectories(cfg.resolve("http-history"));
         Files.writeString(cfg.resolve("http-history/abc.json"), "{\"responses\":[{\"url\":\"http://h/?key=FAKE\"}]}");
+        Files.writeString(cfg.resolve("http-history/abc.json.lock"), "");
         for (boolean include : new boolean[] {false, true}) {
             Path dest = Files.createDirectories(tmp.resolve("home-" + include));
             Path zip = ConfigExporter.export(cfg, dest, "1.0.0", "tester", WHEN, include);
@@ -343,6 +344,7 @@ class ConfigExporterTest {
             }
             assertTrue(entries.contains("settings.json"), entries.toString());
             assertEquals(include, entries.contains("http-history/abc.json"), include + ": " + entries);
+            assertFalse(entries.contains("http-history/abc.json.lock"), "a save's lock file is never exported");
         }
         Path dest = Files.createDirectories(tmp.resolve("home-default"));
         try (ZipFile zf = new ZipFile(

@@ -267,6 +267,48 @@ jobs:
           path: target/site/jacoco
           retention-days: 14
 
+  # A bug fix ships a test that fails without it (AGENTS.md). This puts the pull request's added or edited test
+  # classes on the base commit's src/main and runs them there: when all of them pass, none shows the bug and the
+  # job fails. Only for fixes (title `fix…:` or branch `fix/…`); `no-regression-test` exempts one whose bug
+  # cannot be tested, with the reason in the pull request. A test that needs the fix's new code to compile is
+  # inconclusive, a warning. Not a required check: see docs/testing.md, "Fails before the fix".
+  fail-before:
+    name: Fix fails before (regression test)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge commit and its first parent, the base it is compared with.
+          fetch-depth: 2
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-read-only: true
+
+      - name: Decide whether the check applies
+        id: applies
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BRANCH: ${{ github.head_ref }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          verdict="$(java scripts/ci/FailBefore.java applies "$TITLE" "$BRANCH" "$LABELS")"
+          echo "$verdict"
+          echo "run=$([ "$verdict" = yes ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+
+      - name: Run the change's tests on the code before it
+        if: steps.applies.outputs.run == 'yes'
+        run: scripts/ci/fail-before.sh HEAD^1
+
   # The CI, release and packaging scripts have their own unit tests (the shard lists, the release-asset
   # manifest, the tarball installer, the .deb maintainer scripts run against a scratch root, the
   # pinned-download check). They are `*Test.java` files beside the scripts, run by the JDK's source launcher

@@ -247,6 +247,7 @@ key under Settings → Keymaps:
 | Toggle method breakpoint (Java) | `debug.toggleMethodBreakpoint` | `C-c C-d S-m` | — |
 | Toggle field watchpoint (Java) | `debug.toggleFieldWatchpoint` | `C-c C-d S-w` | — |
 | Toggle [lambda breakpoint](#lambda-breakpoints) (Java, JavaScript, TypeScript) | `debug.toggleLambdaBreakpoint` | `C-c C-d S-l` | CUA, Sublime Text, VS Code: Shift+F9 |
+| Toggle [inline breakpoint](#inline-breakpoints) (JavaScript, TypeScript, Java) | `debug.toggleInlineBreakpoint` | (palette) | — |
 | Edit breakpoint | `debug.editBreakpoint` | `C-c C-d e` | — |
 | Add a [logpoint](#logpoints) | `debug.addLogpoint` | `C-c C-d g` | — |
 | Add a [triggered breakpoint](#triggered-breakpoints) that waits for another | `debug.addTriggeredBreakpoint` | (palette) | — |
@@ -1081,6 +1082,43 @@ inside its braces.
 Java, JavaScript and TypeScript have lambda breakpoints. The other JVM
 languages and the other debuggers use line breakpoints.
 
+### Inline breakpoints
+
+A line breakpoint stops where its line starts. On `load(); render(items);` it
+stops before `load()` runs. An inline breakpoint stops at a position later in
+the line instead: before `render(items)`, once `load()` has run.
+
+**Debug: Toggle Inline Breakpoint** (`debug.toggleInlineBreakpoint`) puts one
+at the caret. It is in the editor's right-click **Breakpoints** submenu in
+Java, JavaScript and TypeScript files, and in the command palette; it has no
+key of its own. Where it goes depends on the debugger:
+
+- **While debugging with the JavaScript debugger, or the Java debugger on a
+  line that already has a breakpoint,** Editora asks the debugger where the
+  line can stop. The breakpoint goes at the last of those positions at or
+  before the caret.
+- **In JavaScript and TypeScript with no debugger running,** it goes at the
+  start of the word at the caret. The debugger moves it to the nearest place
+  it can stop when the session starts.
+- **In Java, with the caret in a lambda,** it is a
+  [lambda breakpoint](#lambda-breakpoints) in that lambda.
+- **Other languages** need a running debugger that says where its lines can
+  stop. Python's and the Rust/C/C++ debuggers (CodeLLDB, GDB) don't report
+  columns, so this is for JavaScript, TypeScript and Java for now.
+
+On a line without a breakpoint, it adds one that stops only there. On a line
+with a breakpoint, it adds that position to where it stops. Again at the same
+position, it takes the position away, and removes the breakpoint when it
+stops nowhere else. The status bar says which, such as
+*Inline breakpoint on line 12, column 9.*
+
+Each position shows a small red dot in the code, grey while the breakpoint is
+off. The breakpoint's dot in the gutter carries the λ that lambda breakpoints
+have, and its hover says *Also stops at column 9* or *Stops only at column 9*.
+The positions are saved with the project's breakpoints. They follow typing on
+their line; a position after a line break you type or delete there is
+dropped.
+
 ### Method breakpoints and field watchpoints
 
 In Java, a breakpoint can be on a method or a field instead of a line.
@@ -1360,7 +1398,12 @@ why.
 
 The line the program is stopped on is amber, with an arrow in the gutter, and
 it is scrolled into view below any sticky header. Inline values appear only on
-the lines up to the stopped line. Hovering a name shows its value once the
+the lines up to the stopped line. When the file's language server can say
+which values belong on which lines (LSP inline values, which Roslyn's C#
+server offers when you set it as the C# server; most servers do not yet),
+Editora shows the server's values instead of its own guess.
+Expressions it names are shown only when evaluating them cannot change your
+program. Hovering a name shows its value once the
 mouse rests; names in comments and strings are skipped. **Debug: Show Value at
 Caret** (`C-c C-d v`) does the same from the keyboard.
 
@@ -1945,6 +1988,9 @@ Right-click a thread to act on it alone:
 - **Show Frames** (`debug.showSelectedThreadFrames`), on a suspended thread, turns the switch off and shows that
   thread's call stack and variables. Enter or a double-click on the row does the
   same.
+- **Terminate Thread** (`debug.terminateSelectedThread`) ends that thread alone, after a question that names it,
+  since it can't be undone; the program goes on without it. It is there only with a debugger that can end one
+  thread, such as CodeLLDB, netcoredbg, or the JavaScript debugger for a worker. GDB can't.
 
 The list follows each stop and Continue, and threads that start or end while
 the program runs update it.
@@ -2046,6 +2092,23 @@ Memory view, press F2, or choose **Edit Bytes…** in its right-click menu, and
 type the new bytes, in hexadecimal or as "quoted text". Only the bytes you
 changed are written, and the Memory view and Variables show the new values.
 This works on CodeLLDB, GDB and Delve.
+
+When the debugger says that memory changed, for example after you set a
+variable's value, the Memory view reads its page again if the change falls on
+it.
+
+#### Data breakpoints on an address
+
+**Debug: Add Data Breakpoint at Address…** (`debug.addDataBreakpointAtAddress`),
+also in a Memory view row's right-click menu, stops the program when bytes at
+an address are written, like Visual Studio's New Data Breakpoint. It asks for
+the address (from the selected row's first byte, or typed as `0x…`) and how many
+bytes to watch, 4 at first. The Breakpoints list shows each one: Enter opens the
+Memory view at it, and Alt+D removes it. An address belongs to one run of the
+program, and moves from run to run, so these last for the debug session and are
+not saved. They need a debugger that watches memory by address (DAP's
+`supportsDataBreakpointBytes`), such as CodeLLDB; GDB's debug adapter doesn't
+offer data breakpoints, so the command says so there.
 
 #### Instruction breakpoints
 

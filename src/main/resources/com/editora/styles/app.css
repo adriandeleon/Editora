@@ -4552,6 +4552,14 @@
     -fx-border-width: 1;
     -fx-effect: dropshadow(gaussian, -shadow-strong, 10, 0.1, 0, 2);
 }
+/* The colour picker a swatch opens: the completion popup's surface, padded, since it holds controls. */
+.color-picker-popup {
+    -fx-padding: 0.75em;
+}
+.color-picker-list {
+    -fx-border-color: -color-border-muted;
+    -fx-border-width: 1;
+}
 .completion-list {
     -fx-background-color: transparent;
     -fx-background-insets: 0;
@@ -4647,6 +4655,20 @@
     -fx-opacity: 0.65;
 }
 
+/* A language server's suggestion that replaces text after the caret (an auto-closed `)`): drawn over it, so the
+   text it replaces is hidden, and opaque for that. */
+.completion-ghost:covering {
+    -fx-background-color: -editor-surface;
+    -fx-opacity: 1;
+}
+
+/* The lines of a multi-line suggestion below the caret's line: over the lines there, which it hides while shown. */
+.completion-ghost-block {
+    -fx-text-fill: -color-fg-muted;
+    -fx-background-color: -editor-surface;
+    -fx-padding: 0;
+}
+
 /* ---- LSP inlay hints (#824): inline decorations laid out between the glyphs, not text.
    RichTextFX renders each as a Label carrying .inlay (every decoration) plus the caller's own
    class, .inlay-hint. Muted and italic so they read as annotation rather than as code, with a
@@ -4657,6 +4679,24 @@
     -fx-font-style: italic;
     -fx-padding: 0 0.15em 0 0.15em;
     -fx-opacity: 0.8;
+}
+
+/* An inline breakpoint's marker, before the position it stops at: a small red dot in the code, as in VS Code;
+   grey while its breakpoint is off. */
+.inlay.inline-breakpoint,
+.inlay.inline-breakpoint-disabled {
+    -fx-font-style: normal;
+    -fx-font-size: 0.7em;
+    -fx-opacity: 1;
+    -fx-padding: 0 0.1em 0 0;
+}
+
+.inlay.inline-breakpoint {
+    -fx-text-fill: -state-red;
+}
+
+.inlay.inline-breakpoint-disabled {
+    -fx-text-fill: -color-fg-muted;
 }
 
 /* A code lens ("3 references") follows the end of its line: set apart from the code, upright so it

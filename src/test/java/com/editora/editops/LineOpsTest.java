@@ -37,6 +37,23 @@ class LineOpsTest {
 
     // --- duplicate ---
 
+    /**
+     * Whole lines selected with their line break, moved down past a line that is not the last, stay selected with
+     * the break (found by {@code LineEditsPropertyTest}): the selection was clamped to the end of the moved block,
+     * so it lost its newline, and an empty line selected that way lost its selection altogether.
+     */
+    @Test
+    void moveLinesDownKeepsTheLineBreakItsSelectionTook() {
+        LineOps.BlockEdit e = LineOps.moveLinesDown("a\nb\nc", 0, 2); // "a\n" selected
+        assertEquals(2, e.selStart());
+        assertEquals(4, e.selEnd(), "still \"a\\n\", now on the second line");
+        LineOps.BlockEdit empty = LineOps.moveLinesDown("\n\n\n", 0, 1); // an empty line and its break
+        assertEquals(1, empty.selStart());
+        assertEquals(2, empty.selEnd(), "the selection does not collapse");
+        LineOps.BlockEdit last = LineOps.moveLinesDown("a\nb", 0, 2); // the block becomes the last line
+        assertEquals(3, last.selEnd(), "no break left to take: clamped to the end of the text");
+    }
+
     @Test
     void duplicateMiddleLineKeepsColumnOnCopy() {
         assertEquals("ab\na|b\nc", dup("a|b\nc"));

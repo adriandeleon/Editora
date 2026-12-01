@@ -103,22 +103,34 @@ final class WindowMcpSupport {
     private com.editora.mcp.ide.@Nullable ClaudeIdeServer claudeIde;
 
     /**
+     * Set once this window closes (FX thread): a trial server that finishes starting after that is stopped and its lock
+     * file removed, never attached to the closed window (where it and its lock file lived until the JVM exited).
+     */
+    private boolean windowClosed;
+
+    /** TEST SEAM: the last {@code claude-ide-start} thread, so a test can wait for a start to finish. */
+    volatile @Nullable Thread claudeIdeStartForTest;
+
+    /**
      * Reconciles this window's Claude Code IDE trial with its setting (experimental, off by default; it needs the MCP
      * server's switch too): writes the lock file Claude Code finds and serves the IDE tools, or stops and removes it.
      * Started off the FX thread. Runs with {@link #applyMcpSupport}.
      */
     void applyClaudeIde() {
-        boolean on = mcpEnabled() && mc.config.getSettings().isClaudeIdeTrial();
+        boolean on = !windowClosed && mcpEnabled() && mc.config.getSettings().isClaudeIdeTrial();
         if (on && claudeIde == null) {
             Path dir = ClaudeIdeServer.ideDir(
                     System.getenv("CLAUDE_CONFIG_DIR"), Path.of(System.getProperty("user.home")));
-            Thread.ofVirtual().name("claude-ide-start").start(() -> {
+            claudeIdeStartForTest = Thread.ofVirtual().name("claude-ide-start").start(() -> {
                 try {
                     var server = new ClaudeIdeServer(mc, this::claudeIdeFolders, dir, AppInfo.VERSION);
                     Platform.runLater(() -> {
-                        if (claudeIde != null
+                        if (windowClosed
+                                || claudeIde != null
                                 || !(mcpEnabled() && mc.config.getSettings().isClaudeIdeTrial())) {
-                            server.close(); // turned off, or another start won, meanwhile
+                            // The window closed, the trial was turned off, or another start won, meanwhile: stop
+                            // this one and remove its lock file (off the FX thread).
+                            Thread.ofVirtual().name("claude-ide-stop").start(server::close);
                             return;
                         }
                         claudeIde = server;
@@ -284,6 +296,7 @@ final class WindowMcpSupport {
      * refreshed. Only when this is the last window is the server actually stopped (#463).
      */
     void stopMcpIfOwner() {
+        windowClosed = true; // a trial server still starting is stopped when it is up, not attached
         stopClaudeIde(); // this window's lock file goes with it, whoever owns the MCP server
         if (MainController.mcpServer == null || MainController.mcpOwner != mc) {
             return;
