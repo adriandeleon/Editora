@@ -2,8 +2,6 @@ package com.editora.ui;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
-import java.net.InetAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +24,7 @@ import com.editora.i18n.Messages;
 import com.editora.process.ProcessRegistry;
 import com.editora.process.ProcessRunner;
 import com.editora.testkit.Await;
+import com.editora.testkit.ServerPorts;
 import org.fxmisc.richtext.CodeArea;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -203,10 +202,7 @@ class ElixirDebugProbeFxTest {
     @Test
     void f5OnAPhoenixModuleRunsItsServerAndARequestStopsInTheController(@TempDir Path dir) throws Exception {
         String configured = assumeElixirLs();
-        int port;
-        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-            port = socket.getLocalPort();
-        }
+        int port = ServerPorts.free(); // not an ephemeral one: deps.get and the compile below open many connections
         Path root = phoenix(dir, port);
         Path controller = root.resolve("lib/hello_web/controllers/page_controller.ex");
         Window w = open(dir, configured, controller);

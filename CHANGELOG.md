@@ -567,8 +567,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ElixirLS's debug adapter redirects the VM's output before the server that sends it is running, setting the group
   leader of every process it lists; one that exits meanwhile (Mix leaves a few finishing as the adapter starts)
   makes that raise, and the report of the error, sent to the server not yet running, stopped the VM. On a busy
-  machine about one start in ten died so, before the program ran. Editora now starts it again, once, and the Debug
-  console says why. The reason such an Erlang VM gives is shown as text too: it is written as byte values, and the
+  machine about one start in ten died so, before the program ran. Editora now starts it again, up to three times
+  (a start again can die the same way on a busy machine), and the Debug console says why. The reason such an Erlang VM gives is shown as text too: it is written as byte values, and the
   part that said what happened was cut off.
 - **Security: an untrusted folder's Python environment no longer runs when you open a `.py` file.** Editora used
   the `.venv` (or `venv`, `env`, `.env`) it found in the folder for the status bar's version and told Pyright to

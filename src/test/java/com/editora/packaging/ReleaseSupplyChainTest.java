@@ -170,6 +170,29 @@ class ReleaseSupplyChainTest {
     }
 
     @Test
+    void everyJobThatInstallsJdtlsFetchesItsMavenPluginsBeforeTheTestsRun() throws IOException {
+        int seen = 0;
+        for (Path workflow : workflows()) {
+            for (var job : jobs(read(workflow)).entrySet()) {
+                String text = job.getValue();
+                int install = text.indexOf("scripts/install-jdtls.sh");
+                if (install < 0) {
+                    continue;
+                }
+                seen++;
+                String where = workflow.getFileName() + ":" + job.getKey();
+                int fetch = text.indexOf("scripts/fetch-jdtls-maven-plugins.sh");
+                int tests = text.indexOf("./mvnw ", install);
+                // Nightly Full tests 2026-11-29: m2e fetched them from a throttled Maven Central mid-probe.
+                assertTrue(
+                        fetch > install && (tests < 0 || fetch < tests),
+                        where + " must fetch jdtls's Maven plugins after installing it and before the tests");
+            }
+        }
+        assertTrue(seen > 0, "no job installs jdtls any more — the scan is broken");
+    }
+
+    @Test
     void aReleaseIsGatedOnTheTagMatchingThePomAndOnEveryAssetBeingPresent() throws IOException {
         String release = read(WORKFLOWS.resolve("release.yml"));
         assertTrue(

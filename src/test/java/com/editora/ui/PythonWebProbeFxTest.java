@@ -1,7 +1,6 @@
 package com.editora.ui;
 
 import java.io.IOException;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -25,6 +24,7 @@ import com.editora.dap.DebugAdapterLocator;
 import com.editora.editor.EditorBuffer;
 import com.editora.process.ProcessRegistry;
 import com.editora.testkit.Await;
+import com.editora.testkit.ServerPorts;
 import org.fxmisc.richtext.CodeArea;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
@@ -331,10 +331,9 @@ class PythonWebProbeFxTest {
                 .orElse(null);
     }
 
+    /** Not an ephemeral port: the venv set-up between picking it and the server binding it opens many connections. */
     private static int freePort() throws Exception {
-        try (ServerSocket s = new ServerSocket(0)) {
-            return s.getLocalPort();
-        }
+        return ServerPorts.free();
     }
 
     private interface Check<T> {

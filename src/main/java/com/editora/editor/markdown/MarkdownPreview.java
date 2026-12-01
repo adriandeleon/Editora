@@ -774,6 +774,28 @@ public final class MarkdownPreview {
         scrollPane.addEventFilter(ScrollEvent.ANY, e -> anchorUntil = 0);
         scrollPane.addEventFilter(KeyEvent.KEY_PRESSED, e -> anchorUntil = 0);
         scrollPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> anchorUntil = 0);
+        scrollPane.viewportBoundsProperty().addListener((obs, was, now) -> viewportResized(was, now));
+    }
+
+    /**
+     * The pane's viewport changed height (the window resized, a bar came or went, the pane got its size). A scroll
+     * pane keeps its fraction, which moved the reader's place by a share of the change (eight lines for a window
+     * 250 px shorter, halfway down): the top stays where it was, or at the line held after a render or a jump.
+     */
+    private void viewportResized(Bounds was, Bounds now) {
+        ScrollPane p = pane;
+        if (p == null || p.getContent() != root || was.getHeight() == now.getHeight()) {
+            return;
+        }
+        if (holdsAnchor()) {
+            setScrollY(yOfLine(anchorLine));
+            return;
+        }
+        double range = p.getVmax() - p.getVmin();
+        double scrolledBefore = root.getLayoutBounds().getHeight() - was.getHeight();
+        if (range > 0 && scrolledBefore > 0) {
+            setScrollY(scrolledBefore * (p.getVvalue() - p.getVmin()) / range);
+        }
     }
 
     private void showEmptyNote(boolean empty) {
@@ -1237,7 +1259,10 @@ public final class MarkdownPreview {
                 .toLowerCase(Locale.ROOT);
         for (Entry e : entries) {
             if (!(e.built && e.node == null) && (want.equals(e.slug) || e.refs.contains(want))) {
-                anchorUntil = 0;
+                // Held there for a moment, as a render's line is: a pane still taking its size (a file just opened
+                // at the heading, a bar coming up) would otherwise keep its fraction and move the heading off.
+                anchorLine = e.startLine;
+                anchorUntil = e.startLine >= 0 ? System.nanoTime() + ANCHOR_HOLD_NANOS : 0;
                 setScrollY(top(e.index));
                 layoutNow(); // built and measured: the blocks above it may have moved it
                 setScrollY(top(e.index));

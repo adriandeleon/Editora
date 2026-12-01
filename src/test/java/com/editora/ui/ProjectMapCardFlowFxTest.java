@@ -480,12 +480,9 @@ class ProjectMapCardFlowFxTest {
                 FxTestSupport.call(map.view(), "previewSelection", new Class<?>[] {Path.class}, app);
             });
             ProjectMapPreview file = waitForCard(map, app);
-            waitFor(() -> file.editor().getText().contains("return a + b;"), "the file card");
+            waitFor(() -> cardShows(file, "return a + b;"), "the file card");
             FxTestSupport.runOnFx(() -> file.setStructureShown(true));
-            waitFor(
-                    () -> structureOf(map, file) != null
-                            && structureOf(map, file).visibleRows().size() > 3,
-                    "rows");
+            waitFor(() -> listedRows(map, file) > 3, "rows");
             ProjectMapCardStructure column = FxTestSupport.callOnFx(() -> structureOf(map, file));
             FxTestSupport.runOnFx(() -> {
                 var tree = column.tree();
@@ -572,12 +569,9 @@ class ProjectMapCardFlowFxTest {
                 FxTestSupport.call(map.view(), "previewSelection", new Class<?>[] {Path.class}, app);
             });
             ProjectMapPreview file = waitForCard(map, app);
-            waitFor(() -> file.editor().getText().contains("return a + b;"), "the file card");
+            waitFor(() -> cardShows(file, "return a + b;"), "the file card");
             FxTestSupport.runOnFx(() -> file.setStructureShown(true));
-            waitFor(
-                    () -> structureOf(map, file) != null
-                            && structureOf(map, file).visibleRows().size() > 3,
-                    "rows");
+            waitFor(() -> listedRows(map, file) > 3, "rows");
             ProjectMapCardStructure column = FxTestSupport.callOnFx(() -> structureOf(map, file));
             enterOn(column, "sub");
             ProjectMapPreview declaration = waitForCard(map, sub);
@@ -626,6 +620,64 @@ class ProjectMapCardFlowFxTest {
         }
     }
 
+    /**
+     * A row of a file card's Structure column that moves in the list's own layout — the rows grew taller, as with a
+     * larger font, or the list drew its rows only after the connectors were — takes its card's connector along. The
+     * connectors were drawn again only for a scroll, an expand or a card that moved, so the connector kept pointing
+     * where the row had been (or at the Map's own Structure row, drawn before the list had any).
+     */
+    @Test
+    void aCardsConnectorFollowsItsRowWhenTheListAloneMovesIt() throws Exception {
+        Path root = Files.createDirectories(temp.resolve("project"));
+        Path app = Files.writeString(root.resolve("App.java"), APP);
+        Fixture map = openMap(root, ProjectMapView.FlowDirection.LEFT_TO_RIGHT);
+        Stage stage = showInWindow(map);
+        try {
+            waitFor(() -> nodeBox(map, app) != null, "App.java's row");
+            FxTestSupport.runOnFx(() -> {
+                FxTestSupport.call(map.surface(), "setSelected", new Class<?>[] {Path.class}, app);
+                FxTestSupport.call(map.view(), "previewSelection", new Class<?>[] {Path.class}, app);
+            });
+            ProjectMapPreview file = waitForCard(map, app);
+            waitFor(() -> cardShows(file, "return a + b;"), "the file card");
+            FxTestSupport.runOnFx(() -> file.setStructureShown(true));
+            waitFor(() -> listedRows(map, file) > 3, "rows");
+            ProjectMapCardStructure column = FxTestSupport.callOnFx(() -> structureOf(map, file));
+            Path sub = FxTestSupport.callOnFx(() -> column.visibleRows().stream()
+                    .map(ProjectMapCardStructure.Row::node)
+                    .filter(node -> node != null && node.symbol().label().startsWith("sub"))
+                    .findFirst()
+                    .orElseThrow()
+                    .path());
+            enterOn(column, "sub");
+            waitForCard(map, sub);
+            waitFor(() -> rowDrawn(column, sub), "the row drawn");
+            awaitConnectedTo(map, sub, () -> column.rowBounds(sub), "the file card's column");
+            double before = FxTestSupport.callOnFx(() -> column.rowBounds(sub)[1]);
+
+            // Taller rows: the row moves down in the list's layout, and nothing else moves.
+            FxTestSupport.runOnFx(() -> column.tree().setFixedCellSize(44));
+            waitFor(
+                    () -> {
+                        try {
+                            return FxTestSupport.callOnFx(() -> {
+                                double[] row = column.rowBounds(sub);
+                                return row != null && row[1] > before + 10;
+                            });
+                        } catch (Exception e) {
+                            throw new IllegalStateException(e);
+                        }
+                    },
+                    "the row moved down");
+            awaitConnectedTo(map, sub, () -> column.rowBounds(sub), "the row where it is now");
+        } finally {
+            FxTestSupport.runOnFx(() -> {
+                map.view().dispose();
+                stage.close();
+            });
+        }
+    }
+
     // --- helpers ---
 
     /** Enter on the row of {@code label} in a file card's Structure column: the declaration's own card. */
@@ -640,6 +692,31 @@ class ProjectMapCardFlowFxTest {
             }
             tree.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
         });
+    }
+
+    /**
+     * How many rows {@code card}'s Structure column lists (-1 before it is out), read on the FX thread: a TreeView
+     * counts its rows lazily and caches the count, so a count read from the test thread raced the FX thread's
+     * expanding of the class and could stay at the one collapsed row, and the list could lose a layout.
+     */
+    private static int listedRows(Fixture map, ProjectMapPreview card) {
+        try {
+            return FxTestSupport.callOnFx(() -> {
+                ProjectMapCardStructure column = structureOf(map, card);
+                return column == null ? -1 : column.visibleRows().size();
+            });
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Whether {@code card}'s text holds {@code text}, read on the FX thread. */
+    private static boolean cardShows(ProjectMapPreview card, String text) {
+        try {
+            return FxTestSupport.callOnFx(() -> card.editor().getText().contains(text));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static boolean rowDrawn(ProjectMapCardStructure column, Path key) {
