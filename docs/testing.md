@@ -832,3 +832,48 @@ flake: `scripts/ci/ReportFlakes.java` lists each in the job summary and as a war
 build fails when more than five tests needed a rerun (`--budget 5`): green runs on `master` had 0 to 3 in November
 2026, so more than five means a change made tests racy. The cross-platform lanes in `full-tests.yml` report
 without a budget, as macOS and Windows runners are noisier.
+
+### Every flake gets fixed
+
+A flake is a bug, in the test or in Editora, and it gets fixed at its root by whoever meets it, even on a pull
+request that did not touch that code. Rerunning the job, raising a timeout or disabling the test is not a fix.
+
+1. Check the branch's merge-base first: the flake may already be fixed on `master`.
+2. Read the failure for its shape. A test that fails all three surefire attempts in the same fork and then passes
+   on a job rerun is held back by state in that JVM or by load, not by chance. An elapsed time of a round
+   number (5.02 s, 10.1 s) means it waited out a deadline for something that never came.
+3. Reproduce it: run the class about 20 times, then under load (`-T 2` next to other suites), then after the
+   neighbours it ran with in CI.
+4. Fix the cause, with a test that failed before (the stress run counts), in its own pull request.
+5. If it will not reproduce, add output that names the cause on the next failure (keep its waits under the
+   [suite-wide timeout](#the-suite-wide-timeout) so the output is printed) and say so in the pull request.
+
+About a third of the flakes fixed in November 2026 were bugs in Editora, not in the test: closed windows held by
+static callback maps, a regex that recursed per character, an unfair lock that starved tab loads, a stale cell
+width after word wrap.
+
+### Writing tests that do not flake
+
+Each item below caused flakes that were fixed in this repository.
+
+- **Wait for the event, not for time.** The rules are in [Waiting: tests do not sleep](#waiting-tests-do-not-sleep).
+  A long deadline on a wait is the same guess as a sleep: if the test can only pass by waiting for it to run
+  out, wait for something else.
+- **Read JavaFX state after layout.** A Scene that is not in a shown Stage gets no layout pulses, so cell bounds
+  read there are a race; show a Stage. Caret and character bounds are cached and can be empty or stale until
+  the next layout. Click and read in one FX turn.
+- **Leave nothing behind for the next test.** Tests share a reused surefire fork, so a test that passes alone
+  and fails after its neighbours depends on state they left: static maps and buffers, language-server
+  watchers (close managers, see `ClosedLspManagers`), windows that are never released, the common pool used
+  up by waits that never end, files written outside the test's temp directory. Reset static state in the
+  test's own teardown.
+- **Wait for your own work only.** Hold or await the task the test started, not every task; another test's
+  background work may still be running.
+- **Make slow fakes wait on a latch** the test releases in a `finally`, not on a delay.
+- **Do not assume the platform.** Temp paths contain digits and spaces; Windows closes a socket late while a
+  thread is blocked in `accept()`; macOS delivers some key chords differently; Linux will not run a file
+  another process still holds open for writing (start such programs with `BusyExecutable`).
+- **Do not measure time to test speed.** Test the result or count the work (calls, allocations, frames); use
+  a test clock (`DiskFacts.clockForTest`, `GitService.setNanoClockForTest`) for time-dependent code.
+- **Stress a new asynchronous test before pushing:** about 20 runs of the class, once under load, and the
+  `full-ci` label if it waits on a process, a socket or the FX thread.
