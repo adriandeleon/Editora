@@ -95,9 +95,10 @@ request `ai-review` to run it again after more commits. It needs a repository se
 Every bug fix ships a test that fails before the fix and passes after it ([AGENTS.md](../AGENTS.md)). The
 `fail-before` job in `ci.yml` checks the first half on every pull request that is a fix (its title starts `fix:` or
 `fix(scope):`, or its branch `fix/`): `scripts/ci/fail-before.sh` puts the test classes the change adds or edits
-on the base commit's `src/main` and `scripts/` in a scratch worktree, without what the change added there, and runs
-them. `scripts/` goes back too because tests read files there: a fix to the screenshot scripts is checked by a test
-that parses them (`ShotScriptTest`), and with the fixed scripts left in place that test passes before and after.
+on the base commit's code in a scratch worktree, without what the change added there, and runs them. "The code"
+is `src/main`, `scripts`, `.github` and `user-docs` (`FailBefore.CODE_ROOTS`): a fix to a screenshot script, a
+workflow or the guide is tested by a test that reads that file, and with only `src/main` rolled back it ran against
+the fixed file and passed (#1963). The tests, their resources and the build files stay as the change has them.
 
 | Result | Meaning | Job |
 |---|---|---|
