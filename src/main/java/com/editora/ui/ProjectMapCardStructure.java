@@ -199,6 +199,13 @@ final class ProjectMapCardStructure implements CardAttachment {
                 flow.positionProperty().addListener((o, was, now) -> moved());
             }
         });
+        // So does one the list's own layout moves or first draws (taller rows; rows drawn after the connectors were,
+        // which then started at the Map's row): once the list is laid out, they are drawn again.
+        tree.needsLayoutProperty().addListener((obs, was, needs) -> {
+            if (!needs) {
+                moved();
+            }
+        });
 
         column.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
             raise();
