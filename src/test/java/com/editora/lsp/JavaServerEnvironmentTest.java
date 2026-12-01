@@ -108,6 +108,17 @@ class JavaServerEnvironmentTest {
         // (a distribution's shell wrapper, with no jdtls.py beside it): none is known to forward --jvm-arg.
         Path lookAlike =
                 Files.writeString(Files.createDirectories(dir.resolve("wrap")).resolve("jdtls"), "#!/bin/sh\n");
+        // a launch PATH without jdtls, whatever this machine has on its own
+        com.editora.process.ProcessRunner.useAugmentedPathForTest(
+                Files.createDirectories(dir.resolve("empty")).toString());
+        try {
+            configureLeavesWrappersAlone(lookAlike);
+        } finally {
+            com.editora.process.ProcessRunner.useAugmentedPathForTest(null);
+        }
+    }
+
+    private static void configureLeavesWrappersAlone(Path lookAlike) {
         for (List<String> wrapper : List.of(
                 List.of("jdtls"), List.of("/home/me/bin/start-jdtls.sh", "--fast"), List.of(lookAlike.toString()))) {
             var env = new HashMap<String, String>();
@@ -191,5 +202,31 @@ class JavaServerEnvironmentTest {
                 List.of("java", "-jar", "x.jar"),
                 JavaServerEnvironment.withJavaExecutable(
                         List.of("java", "-jar", "x.jar"), "/jdk21/bin/java", e -> true));
+    }
+
+    /**
+     * The default command is the bare name {@code jdtls}: it is jdtls's launcher when the {@code jdtls} on the PATH
+     * the server is started with is. Taken as a path it named a file in Editora's working folder, so a jdtls on the
+     * PATH never got {@code --java-executable}: on a JDK 21 PATH, jdtls 1.63 exited at every start.
+     */
+    @Test
+    void aBareJdtlsOnTheLaunchPathIsTheLauncher(@TempDir Path dir) throws IOException {
+        Path bin = Files.createDirectories(dir.resolve("jdtls/bin"));
+        Path launcher = Files.writeString(bin.resolve("jdtls"), "#!/bin/sh\n");
+        launcher.toFile().setExecutable(true);
+        Files.writeString(bin.resolve("jdtls.py"), "");
+        com.editora.process.ProcessRunner.useAugmentedPathForTest(bin.toString());
+        try {
+            assertTrue(JavaServerEnvironment.isJdtlsLauncher("jdtls"));
+            assertEquals(
+                    List.of("jdtls", "--java-executable=/jdk25/bin/java", "-data", "/d"),
+                    JavaServerEnvironment.withJavaExecutable(
+                            List.of("jdtls", "-data", "/d"),
+                            "/jdk25/bin/java",
+                            JavaServerEnvironment::isJdtlsLauncher));
+            assertFalse(JavaServerEnvironment.isJdtlsLauncher("jdtls.bat"), "not on the PATH");
+        } finally {
+            com.editora.process.ProcessRunner.useAugmentedPathForTest(null);
+        }
     }
 }

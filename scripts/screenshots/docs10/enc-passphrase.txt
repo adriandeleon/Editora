@@ -1,0 +1,17 @@
+#@ needs gpg on the PATH
+#@ write notes/wifi.txt office: shelf-guest\npassword: correct horse battery staple\n
+#@ encrypt notes/wifi.txt notes/wifi.txt.gpg passphrase=shelf-demo
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set stickyScroll false
+set lspSupport false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1200 650
+start
+project ${workspace}/notes
+run buffer.closeAll
+open ${workspace}/notes/wifi.txt.gpg 1
+wait 4000
+settext .status-message
+shot ${out}/docs/encrypted-passphrase${suffix}.png

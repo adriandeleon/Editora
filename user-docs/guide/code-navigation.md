@@ -161,6 +161,8 @@ rather than reporting a failure.
 
 Needs a [language server](/docs/lsp) for the file.
 
+![A peek window over Main.java showing the checkout method from Shelf.java at line 39, its definition line highlighted among the lines around it, with "Enter to open · Esc to dismiss" at the bottom](/screenshots/docs/peek-definition.png "Peek Definition on a call to checkout: the method's body, read without leaving Main.java.")
+
 ## Go to Definition in a Split
 
 **LSP: Go to Definition in Split** (`lsp.gotoDefinitionInSplit`) puts the

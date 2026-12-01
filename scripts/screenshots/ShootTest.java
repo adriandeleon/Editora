@@ -66,6 +66,56 @@ class ShootTest implements AutoCloseable {
     }
 
     @Test
+    void homeFixtureLinesParse() {
+        assertEquals(4, Shoot.directives(List.of(
+                        "#@ gpgkey Ada",
+                        "#@ gpgkey Release Team public",
+                        "#@ encrypt notes/a.md notes/a.md.gpg Ada,Release_Team",
+                        "#@ plugin fixtures/plugins/word-count"))
+                .size());
+        assertEquals(1, Shoot.directives(List.of("#@ encrypt a.txt a.txt.gpg passphrase=demo")).size());
+        assertThrows(IllegalArgumentException.class, () -> Shoot.directives(List.of("#@ gpgkey ada")));
+        assertThrows(IllegalArgumentException.class, () -> Shoot.directives(List.of("#@ encrypt a.txt")));
+        assertThrows(IllegalArgumentException.class, () -> Shoot.directives(List.of("#@ plugin ../x y")));
+    }
+
+    @Test
+    void aPluginFixtureIsCopiedIntoTheConfigPlugins() throws Exception {
+        Path plugin = fixtures.resolve("plugins/word-count");
+        Files.createDirectories(plugin.resolve("snippets"));
+        Files.writeString(plugin.resolve("plugin.json"), "{\"id\": \"word-count\"}");
+        Files.writeString(plugin.resolve("snippets/markdown.json"), "{}");
+        Path config = dir.resolve("cfg");
+        for (Shoot.Directive d : Shoot.directives(List.of("#@ plugin plugins/word-count"))) {
+            Shoot.applyHomeFixture(d, fixtures, workspace, dir.resolve("home"), config);
+        }
+        assertTrue(Files.isRegularFile(config.resolve("plugins/word-count/plugin.json")), "plugin.json copied");
+        assertTrue(Files.isRegularFile(config.resolve("plugins/word-count/snippets/markdown.json")), "snippets copied");
+    }
+
+    @Test
+    void gpgFixturesMakeAKeyAndEncryptForIt() throws Exception {
+        if (!onPath("gpg")) {
+            return; // gpg is not on every runner
+        }
+        Path home = dir.resolve("home");
+        Files.writeString(workspace.resolve("notes.md"), "# Notes\n");
+        try {
+            for (Shoot.Directive d : Shoot.directives(List.of(
+                    "#@ gpgkey Ada", "#@ encrypt notes.md notes.md.gpg Ada"))) {
+                Shoot.applyHomeFixture(d, fixtures, workspace, home, dir.resolve("cfg"));
+            }
+            assertFalse(Files.exists(workspace.resolve("notes.md")), "the plain file is deleted");
+            assertTrue(Files.size(workspace.resolve("notes.md.gpg")) > 0, "the encrypted file is written");
+            assertFalse(Shoot.gnupgHome(home).equals(home.resolve(".gnupg")), "not the default home's agent");
+        } finally {
+            new ProcessBuilder("gpgconf", "--homedir", Shoot.gnupgHome(home).toString(), "--kill", "gpg-agent")
+                    .start()
+                    .waitFor();
+        }
+    }
+
+    @Test
     void fixturesWriteInsertReplaceCopyAndLock() throws IOException {
         Path java = workspace.resolve("Shelf.java");
         Files.writeString(java, "class Shelf {\n    double total = 0;\n}\n");
@@ -138,5 +188,14 @@ class ShootTest implements AutoCloseable {
         assertEquals(scripts.resolve("sample.txt").toAbsolutePath().normalize(), Shoot.resolve(scripts, "sample"));
         assertTrue(Shoot.scriptsIn(Shoot.resolve(scripts, "docs")).size() >= 5, "a folder is every script in it");
         assertThrows(IllegalArgumentException.class, () -> Shoot.resolve(scripts, "no-such-script"));
+    }
+
+    private static boolean onPath(String program) {
+        for (String d : System.getenv().getOrDefault("PATH", "").split(java.io.File.pathSeparator)) {
+            if (!d.isEmpty() && Files.isExecutable(Path.of(d, program))) {
+                return true;
+            }
+        }
+        return false;
     }
 }
