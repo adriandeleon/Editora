@@ -135,6 +135,11 @@ class TerminalFocusFxTest {
             FxTestSupport.runOnFx(() -> toolWindows.open(window)); // the stripe button
             await(() -> call(() -> terminals.panel().terminalCount() == 1), "a shell");
             await(() -> focusOwner(fx) instanceof TerminalView, "the shell has the keyboard, not the panel");
+            // The keyboard is the terminal's while its shell still starts (keys are held): wait for the shell itself.
+            await(
+                    () -> call(() -> terminals.panel().activeView() != null
+                            && terminals.panel().activeView().getSession() != null),
+                    "the shell started");
 
             FxTestSupport.runOnFx(
                     () -> terminals.panel().activeView().getSession().sendString("exit" + ENTER));
