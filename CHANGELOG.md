@@ -361,6 +361,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **What you type right after opening a terminal goes to the terminal.** The first keys typed after New Terminal (or
+  the Terminal tool window's shortcut) could land in the editor, changing the open file, while the shell was still
+  starting; the terminal now has the keyboard at once and passes them to the shell when it is up.
 - **Undo takes back a whole completion again.** A completion (or a snippet mirror, or a paired-tag rename) whose
   edits included the same insertion twice in a row was undone only in part, and with one more edit after it Undo
   could go no further back than it.

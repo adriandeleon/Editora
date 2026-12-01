@@ -645,7 +645,10 @@ land.
 
 It runs in `full-tests.yml` (job `packaged-app-smoke`: daily, `full-ci`, before a release), not on every pull
 request: building the image takes a few minutes, the session about ten seconds. A failed run uploads
-`packaged-app-smoke-logs`: `app.log` (the app's output), `editora-session.log` and a screenshot. To run it
+`packaged-app-smoke-logs`: `app.log` (the app's output), `editora-session.log` and a screenshot
+(`failure.png`, taken with AWT's `Robot` from the X display). It also prints the state at the failure: the
+focused window, the open tabs and files, the file's text and whether it is dirty, the selection, and the shells
+under the app, so a step whose typed keys went astray says where they went. To run it
 locally (Linux, with `xvfb-run` and `xdotool` installed):
 
 ```
