@@ -165,6 +165,11 @@ import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.InlayHintCapabilities;
 import org.eclipse.lsp4j.InlayHintParams;
 import org.eclipse.lsp4j.InlayHintWorkspaceCapabilities;
+import org.eclipse.lsp4j.InlineCompletionCapabilities;
+import org.eclipse.lsp4j.InlineCompletionContext;
+import org.eclipse.lsp4j.InlineCompletionItem;
+import org.eclipse.lsp4j.InlineCompletionList;
+import org.eclipse.lsp4j.InlineCompletionParams;
 import org.eclipse.lsp4j.InlineValue;
 import org.eclipse.lsp4j.InlineValueCapabilities;
 import org.eclipse.lsp4j.InlineValueContext;
@@ -1249,6 +1254,8 @@ final class LanguageServerSession implements LanguageClient {
         td.setDocumentHighlight(new DocumentHighlightCapabilities()); // occurrences (#675)
         td.setLinkedEditingRange(new LinkedEditingRangeCapabilities()); // paired tag-name edits (item 9)
         td.setInlayHint(new InlayHintCapabilities()); // parameter/type hints (#681)
+        // Ghost text after a typing pause (LSP 3.18): the Copilot language server and other AI servers.
+        td.setInlineCompletion(new InlineCompletionCapabilities(true));
         td.setCodeLens(new CodeLensCapabilities()); // reference/implementation counts
         td.setInlineValue(new InlineValueCapabilities(true)); // debugger inline values (ServerInlineValues)
         td.setCallHierarchy(new CallHierarchyCapabilities()); // who-calls-this (#682)
@@ -2999,6 +3006,21 @@ final class LanguageServerSession implements LanguageClient {
         return cancelling(request, request.exceptionally(t -> List.of()));
     }
 
+    /**
+     * Ghost-text suggestions at a position ({@code textDocument/inlineCompletion}, LSP 3.18) → the server's items
+     * (a bare array or a list), or null when it has none or fails. Cancelling the returned future cancels the
+     * request on the server ({@code $/cancelRequest}): the editor does so on every keystroke.
+     */
+    CompletableFuture<Either<List<InlineCompletionItem>, InlineCompletionList>> inlineCompletion(
+            String uri, Position pos, InlineCompletionContext context) {
+        if (!ready()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        var params = new InlineCompletionParams(doc(uri), pos, context);
+        var request = bounded(server().getTextDocumentService().inlineCompletion(params));
+        return cancelling(request, request.exceptionally(t -> null));
+    }
+
     /** The ranges edited together with the one at a position ({@code textDocument/linkedEditingRange}): an opening
      *  and closing tag's names, with the server's word pattern; null when there are none or the request failed. */
     CompletableFuture<LinkedEditingRanges> linkedEditingRange(String uri, Position pos) {
@@ -4050,6 +4072,7 @@ final class LanguageServerSession implements LanguageClient {
             "textDocument/prepareCallHierarchy",
             "textDocument/prepareTypeHierarchy",
             "textDocument/inlayHint",
+            "textDocument/inlineCompletion",
             "textDocument/inlineValue",
             "textDocument/semanticTokens",
             "textDocument/diagnostic",
@@ -4082,6 +4105,7 @@ final class LanguageServerSession implements LanguageClient {
             case "textDocument/prepareCallHierarchy" -> enabled(c.getCallHierarchyProvider());
             case "textDocument/prepareTypeHierarchy" -> enabled(c.getTypeHierarchyProvider());
             case "textDocument/inlayHint" -> enabled(c.getInlayHintProvider());
+            case "textDocument/inlineCompletion" -> enabled(c.getInlineCompletionProvider());
             case "textDocument/inlineValue" -> enabled(c.getInlineValueProvider());
             case "textDocument/semanticTokens" -> c.getSemanticTokensProvider() != null;
             case "textDocument/diagnostic" -> c.getDiagnosticProvider() != null;
@@ -4158,6 +4182,7 @@ final class LanguageServerSession implements LanguageClient {
             case "textDocument/prepareCallHierarchy" -> c.setCallHierarchyProvider(enabled);
             case "textDocument/prepareTypeHierarchy" -> c.setTypeHierarchyProvider(enabled);
             case "textDocument/inlayHint" -> c.setInlayHintProvider(enabled);
+            case "textDocument/inlineCompletion" -> c.setInlineCompletionProvider(enabled);
             case "textDocument/inlineValue" -> c.setInlineValueProvider(enabled);
             case "textDocument/semanticTokens" ->
                 c.setSemanticTokensProvider(

@@ -3084,6 +3084,17 @@ final class WindowCommandRegistrar {
                                         () -> host.editorSettings()
                                                 .applyViewSettingsToAllBuffers(
                                                         host.config().getSettings()))));
+        host.registry()
+                .register(Command.of(
+                        "view.toggleInlineCompletion",
+                        () -> host.editorSettings()
+                                .toggleSetting(
+                                        "view.toggleInlineCompletion",
+                                        () -> host.config().getSettings().isLspInlineCompletion(),
+                                        host.config().getSettings()::setLspInlineCompletion,
+                                        () -> host.editorSettings()
+                                                .applyViewSettingsToAllBuffers(
+                                                        host.config().getSettings()))));
         host.registry().register(Command.of("view.toggleInlayHints", () -> {
             host.editorSettings()
                     .toggleSetting(
@@ -3586,6 +3597,15 @@ final class WindowCommandRegistrar {
         // A console's or the terminal's find bar the keyboard is in closes on it, as the editor's does.
         host.registry().register(Command.of("edit.cancel", () -> barOr(host, "edit.cancel", host::cancel)));
         host.registry().register(Command.of("edit.completion", host.editing()::triggerCompletion));
+        host.registry().register(Command.of("edit.inlineCompletion", host.editing()::triggerInlineCompletion));
+        host.registry()
+                .register(Command.of(
+                        "edit.inlineCompletion.next", () -> host.editing().cycleInlineCompletion(1)));
+        host.registry()
+                .register(Command.of(
+                        "edit.inlineCompletion.previous", () -> host.editing().cycleInlineCompletion(-1)));
+        host.registry()
+                .register(Command.of("edit.inlineCompletion.acceptWord", host.editing()::acceptInlineCompletionWord));
         host.registry()
                 .register(Command.of(
                         "lsp.smartTypeCompletion", () -> host.ifLsp(host.lspCoordinator()::smartTypeCompletion)));

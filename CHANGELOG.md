@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inline suggestions from a language server.** A server that offers ghost text (LSP 3.18 `inlineCompletion`, such
+  as the Copilot language server) shows its suggestion at the caret after a pause in typing, several lines included.
+  Tab accepts it, Escape dismisses it, Ctrl+Right (Option+Right on macOS) takes one word, and Alt+] / Alt+[ step
+  through the others; **Edit: Trigger Inline Suggestion** asks at once. Nothing of it is in the file until accepted.
+  On by default, which changes nothing until such a server is set up; Settings → Code Completion turns it off.
 - **One language server for several roots.** A server that takes workspace folders as they change (Pyright, gopls,
   rust-analyzer, yaml-language-server) now serves a second root of the same window, such as a Python sub-project
   with its own `.venv` or a file from another repository, as one more workspace folder of the process already

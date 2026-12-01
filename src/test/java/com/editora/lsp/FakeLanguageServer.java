@@ -57,6 +57,9 @@ import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
 import org.eclipse.lsp4j.InlayHint;
 import org.eclipse.lsp4j.InlayHintParams;
+import org.eclipse.lsp4j.InlineCompletionItem;
+import org.eclipse.lsp4j.InlineCompletionList;
+import org.eclipse.lsp4j.InlineCompletionParams;
 import org.eclipse.lsp4j.InlineValue;
 import org.eclipse.lsp4j.InlineValueParams;
 import org.eclipse.lsp4j.LinkedEditingRangeParams;
@@ -131,7 +134,7 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public final List<DocumentFormattingParams> formattings = new ArrayList<>();
     public final List<DocumentRangeFormattingParams> rangeFormattings = new ArrayList<>();
     public final List<DocumentOnTypeFormattingParams> onTypeFormattings = new ArrayList<>();
-    public final List<ExecuteCommandParams> executedCommands = new ArrayList<>();
+    public final List<ExecuteCommandParams> executedCommands = new CopyOnWriteArrayList<>();
     public final List<DidChangeConfigurationParams> configurations = new ArrayList<>();
     public final List<DidChangeWatchedFilesParams> watchedFiles = new ArrayList<>();
     public final List<DefinitionParams> definitions = new ArrayList<>();
@@ -461,6 +464,32 @@ public final class FakeLanguageServer implements LanguageServer, TextDocumentSer
     public CompletableFuture<List<? extends DocumentHighlight>> documentHighlight(DocumentHighlightParams params) {
         highlights.add(params);
         return failEverything ? failed() : answer(highlightResponse);
+    }
+
+    // --- textDocument/inlineCompletion (LSP 3.18) --------------------------------------------------------------
+
+    /** Every inline-completion request, in arrival order (thread-safe: a wired fake hears it on LSP4J's thread). */
+    public final List<InlineCompletionParams> inlineCompletions = new CopyOnWriteArrayList<>();
+
+    /** What {@code textDocument/inlineCompletion} answers with: an array (left) or a list (right); null for none. */
+    public volatile Either<List<InlineCompletionItem>, InlineCompletionList> inlineCompletionResponse;
+
+    /** When set, inline-completion requests are recorded and kept open in {@link #heldInline} (a slow AI server). */
+    public volatile boolean holdInlineCompletions;
+
+    public final List<CompletableFuture<Either<List<InlineCompletionItem>, InlineCompletionList>>> heldInline =
+            new CopyOnWriteArrayList<>();
+
+    @Override
+    public CompletableFuture<Either<List<InlineCompletionItem>, InlineCompletionList>> inlineCompletion(
+            InlineCompletionParams params) {
+        inlineCompletions.add(params);
+        if (holdInlineCompletions) {
+            var open = new CompletableFuture<Either<List<InlineCompletionItem>, InlineCompletionList>>();
+            heldInline.add(open);
+            return open;
+        }
+        return failEverything ? failed() : CompletableFuture.completedFuture(inlineCompletionResponse);
     }
 
     @Override

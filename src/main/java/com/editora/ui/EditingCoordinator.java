@@ -1095,6 +1095,38 @@ final class EditingCoordinator {
         }
     }
 
+    /**
+     * Asks the active buffer's language server for ghost-text suggestions at the caret (the {@code edit.inlineCompletion}
+     * command); says so when no server of the file offers them or the setting is off.
+     */
+    void triggerInlineCompletion() {
+        EditorBuffer b = host.activeBuffer();
+        if (b == null) {
+            return;
+        }
+        if (!b.inlineCompletionActive()) {
+            host.setStatus(tr("status.inlineCompletion.unavailable"));
+            return;
+        }
+        b.triggerInlineCompletion();
+    }
+
+    /** {@code edit.inlineCompletion.next} ({@code step} 1) and {@code .previous} (-1): another suggestion. */
+    void cycleInlineCompletion(int step) {
+        EditorBuffer b = host.activeBuffer();
+        if (b != null) {
+            b.cycleInlineCompletion(step);
+        }
+    }
+
+    /** {@code edit.inlineCompletion.acceptWord}: the next word of the suggestion shown. */
+    void acceptInlineCompletionWord() {
+        EditorBuffer b = host.activeBuffer();
+        if (b != null) {
+            b.acceptInlineCompletionWord();
+        }
+    }
+
     /** Toggles the completion documentation popup for the open completion list (the {@code edit.completionDoc}
      *  command, Ctrl+Q — IntelliJ "quick documentation"). */
     void toggleCompletionDoc() {

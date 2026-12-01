@@ -666,6 +666,56 @@ public class EditorBuffer implements TabContent {
         completionActions.setAiCompletionEnabled(enabled);
     }
 
+    /** How this buffer asks its language server for ghost-text suggestions ({@code textDocument/inlineCompletion}). */
+    public void setInlineCompletionSource(com.editora.completion.InlineSuggestion.@Nullable Source source) {
+        completionActions.setInlineCompletionSource(source);
+    }
+
+    /** Whether this buffer's server offers ghost-text suggestions. */
+    public void setInlineCompletionAvailable(boolean available) {
+        completionActions.setInlineCompletionAvailable(available);
+    }
+
+    /** The {@code lspInlineCompletion} setting. */
+    public void setInlineCompletionEnabled(boolean enabled) {
+        completionActions.setInlineCompletionEnabled(enabled);
+    }
+
+    /** Whether ghost-text suggestions are asked for here (a server offering them and the setting on). */
+    public boolean inlineCompletionActive() {
+        return completionActions.inlineCompletionActive();
+    }
+
+    /** {@code edit.inlineCompletion}: asks the server for suggestions at the caret now. */
+    public void triggerInlineCompletion() {
+        completionActions.triggerInlineCompletion();
+    }
+
+    /** {@code edit.inlineCompletion.next} ({@code step} 1) / {@code .previous} (-1). */
+    public void cycleInlineCompletion(int step) {
+        completionActions.cycleInlineCompletion(step);
+    }
+
+    /** {@code edit.inlineCompletion.acceptWord}. */
+    public void acceptInlineCompletionWord() {
+        completionActions.acceptInlineCompletionWord();
+    }
+
+    /** {@code edit.inlineCompletion.accept}: as Tab over a suggestion. */
+    public void acceptInlineCompletion() {
+        completionActions.acceptInlineCompletion();
+    }
+
+    /** Whether a language server's suggestion shows as ghost text. */
+    public boolean inlineSuggestionShowing() {
+        return completionActions.inlineSuggestionShowing();
+    }
+
+    /** The ghost text on screen (any kind), or null. */
+    public @Nullable String ghostText() {
+        return completionActions.ghostText();
+    }
+
     public void setCompletionDocResolver(BiConsumer<Object, Consumer<String>> resolver) {
         completionActions.setCompletionDocResolver(resolver);
     }

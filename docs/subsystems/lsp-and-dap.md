@@ -463,6 +463,31 @@ internally while FX remains asynchronous, at some cost in server latency;
   the only place that touches lsp4j's `CompletionItemKind`/tags, mapping items into the editor's
   `Completion` popup entries (icon, detail, sort/preselect, deprecated flag, and the raw item as an
   opaque resolve token for the doc popup).
+- **Inline suggestions** (`textDocument/inlineCompletion`, LSP 3.18; lsp4j 1.0.0 has the types). The client
+  capability is declared with `dynamicRegistration`, and the method is in `DYNAMIC_METHODS`, so a server may offer
+  `inlineCompletionProvider` statically or register it later; `LspAssists.supportsInlineCompletion` is the gate
+  `LspCoordinator` pushes to the buffer with the other capability gates. `lsp/InlineCompletionMapper` is the only
+  reader of the lsp4j types: an array or an `InlineCompletionList`, `insertText` as a string or a `StringValue`
+  (`kind: "snippet"` expands through the snippet engine; another kind is plain text), `range`, `filterText`, and
+  `command`, which runs after the accept on the server (`workspace/executeCommand`, only when its
+  `executeCommandProvider` lists it) or in the editor (`editor.action.triggerSuggest` / `triggerParameterHints`).
+  `InlineCompletionMapperTest` holds lsp4j's JSON to the specification (`triggerKind` 1/2,
+  `selectedCompletionInfo`, both answer shapes). The editor side is `editor/completion/InlineCompletions`, owned by
+  `BufferCompletion`, and draws through `BufferCompletion`'s one ghost (the same overlay prose words and AI
+  completion use; a multi-line ghost adds a block label below the caret line, and a ghost that replaces text after
+  the caret, `:covering`, is opaque over it). An automatic request rides the 300 ms settled-edit milestone, after
+  that milestone's `didChange`; `edit.inlineCompletion` asks with `Invoked`; with the completion list open, its
+  selected row goes as `selectedCompletionInfo` and a selection change asks again (only once the pause has asked
+  since the last edit). Every caret move cancels the request in flight (`$/cancelRequest`), and an answer is shown
+  only for the version and caret it was asked at. The answer's items are kept against document offsets (their
+  range's start and end, moved by each `PlainTextChange` after the start; an edit before it drops them), so typing
+  what the ghost says, an accepted word or an accepted list row keeps the rest showing without a round trip. Tab
+  replaces the range in one completion-undo step. Not asked: in a large file, with a selection, several carets, a
+  snippet session (Tab is its), or Vim's normal mode (the `vim-normal` pseudo-class). While a buffer's server offers
+  suggestions, the AI provider's inline completion is not asked there. `Settings.lspInlineCompletion` (on) turns it
+  off. Tests: `InlineSuggestionTest` (what shows), `LspInlineCompletionFxTest` (the request over a pipe, cancel,
+  commands, dynamic registration) and `ui/InlineCompletionFxTest` (the coordinator and the buffer). No server
+  installed here offers it; the Copilot language server needs a GitHub sign-in, so it has not been run against one.
 - **Structure outline** comes from `textDocument/documentSymbol`, mapped by
   [`lsp/DocumentSymbolMapper`](../../src/main/java/com/editora/lsp/DocumentSymbolMapper.java) into the
   neutral `SymbolNode` tree (handling both the hierarchical `DocumentSymbol` and legacy flat

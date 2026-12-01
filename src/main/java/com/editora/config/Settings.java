@@ -61,7 +61,7 @@ public class Settings {
     }
 
     /** Current on-disk schema version of {@code settings.json}; bump when the format changes (+ a migration). */
-    public static final int SCHEMA_VERSION = 194;
+    public static final int SCHEMA_VERSION = 195;
 
     private int schemaVersion = SCHEMA_VERSION;
 
@@ -370,6 +370,9 @@ public class Settings {
     private boolean lspPasteImports = true;
     /** Smart-semicolon detection (#746): OFF by default, as in VS Code — it moves a typed character. */
     private boolean lspSmartSemicolon;
+    /** Ghost-text suggestions from a language server that offers them ({@code textDocument/inlineCompletion}, the
+     *  Copilot language server): on, which changes nothing until such a server is configured. */
+    private boolean lspInlineCompletion = true;
     /** After an explicit save of a Java file, organize its imports through jdtls and save again if that changed
      *  it (IntelliJ's Actions on Save, Optimize Imports). Off by default; an autosave never does it. */
     private boolean javaOrganizeImportsOnSave;
@@ -2401,6 +2404,14 @@ public class Settings {
 
     public void setLspPasteImports(boolean lspPasteImports) {
         this.lspPasteImports = lspPasteImports;
+    }
+
+    public boolean isLspInlineCompletion() {
+        return lspInlineCompletion;
+    }
+
+    public void setLspInlineCompletion(boolean lspInlineCompletion) {
+        this.lspInlineCompletion = lspInlineCompletion;
     }
 
     public boolean isLspSmartSemicolon() {
