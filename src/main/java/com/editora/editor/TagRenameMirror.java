@@ -1,18 +1,28 @@
 package com.editora.editor;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
+
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
 
 import com.editora.editops.DoubleClickWord;
 import com.editora.editops.IdentifierChars;
+import com.editora.editops.LinkedEdit;
 import com.editora.editops.TagRename;
 import com.editora.editor.undo.CompletionUndoManager;
 import com.editora.perf.OffFx;
 import com.editora.text.HtmlElements;
 import com.editora.text.LanguageRegistry;
+import com.editora.text.LinkedEditRanges;
 import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.model.EditableStyledDocument;
 import org.fxmisc.richtext.model.PlainTextChange;
@@ -36,8 +46,33 @@ import org.jspecify.annotations.Nullable;
  * <p>Only a single-range replace is mirrored. A multi-change (several carets typing at once, a rectangle
  * edit) never reaches {@link Area#replace}, and the host's {@code eligible} check refuses while extra carets
  * exist: one tag pair per keystroke is the feature; renaming a different pair under every caret is not.
+ *
+ * <p><b>Server-driven linked editing.</b> Where the buffer's language server offers
+ * {@code textDocument/linkedEditingRange} (the HTML and TypeScript servers: HTML, JSX/TSX, and the template languages
+ * whose servers have it), a caret resting in a tag name asks it for the linked ranges ({@link LinkedRequester}), and
+ * an edit inside one of them is repeated in the others at once, from the committed edit, with no lex of the
+ * document. The ranges follow the edits made through them; an edit outside them, or one that leaves their text no
+ * longer matching the server's word pattern, ends the link. The heuristic above stays the fallback: it runs for an
+ * HTML/XML edit the server has not answered about (no server, or an answer still on its way). Both obey the one
+ * auto-rename-tag setting ({@link #setEnabled}).
  */
 final class TagRenameMirror {
+
+    /**
+     * Asks the buffer's language server for the ranges linked with the one at a position; set by the LSP coordinator.
+     * The answer comes on the FX thread, possibly never (a newer ask cancels an older one).
+     */
+    interface LinkedRequester {
+
+        /** Whether the buffer's server is running and offers linked editing ranges. */
+        boolean available();
+
+        /** Asks about the 0-based {@code line}/{@code column}, the document as it is now (pending changes sent). */
+        void ask(int line, int column, Consumer<LinkedEditRanges> answer);
+    }
+
+    /** How long the caret rests in a tag name before the server is asked. */
+    static final Duration LINK_ASK_DELAY = Duration.millis(120);
 
     /**
      * Left/right context the local tag-name pre-check needs around an edit: at least {@code MAX_NAME + 2}
@@ -62,13 +97,158 @@ final class TagRenameMirror {
      * @param eligible whether the buffer may be mirrored into right now (editable, not a large file, a
      *                 single caret)
      */
-    TagRenameMirror(Supplier<String> language, BooleanSupplier eligible) {
+    TagRenameMirror(Supplier<String> language, BooleanSupplier eligible, LongSupplier docVersion) {
         this.language = language;
         this.eligible = eligible;
+        this.docVersion = docVersion;
     }
 
     void setEnabled(boolean on) {
         enabled = on;
+        if (!on) {
+            linked = null;
+            stopAsk();
+        }
+    }
+
+    /** Sets (or, with null, removes) the language server's linked-editing source. */
+    void setLinkedRequester(@Nullable LinkedRequester requester) {
+        this.requester = requester;
+        linked = null;
+        stopAsk();
+    }
+
+    // ---- server-driven linked editing ----
+
+    private final LongSupplier docVersion;
+    private @Nullable LinkedRequester requester;
+    /** The debounce of a caret resting in a tag name; one per buffer, both views. */
+    private final PauseTransition linkAsk = new PauseTransition(LINK_ASK_DELAY);
+    /** The last answer that still describes the document, or null. */
+    private @Nullable Linked linked;
+    /** The latest ask: an answer to an earlier one is dropped. */
+    private long linkAsks;
+
+    /**
+     * A server answer: at {@code asked}, with the document at {@code version}, the linked {@code ranges} (empty: the
+     * server has none there). Ranges kept through the edits made in them carry the version those edits left.
+     */
+    private record Linked(long version, int asked, List<LinkedEdit.Range> ranges, Pattern word) {}
+
+    /**
+     * The caret moved: arm the ask when it rests in a tag name of a buffer whose server links ranges. Two field
+     * checks when no server is wired; otherwise a read of at most {@link LinkedEdit#LOOKBACK} characters.
+     */
+    private void caretMoved(CodeArea a) {
+        LinkedRequester r = requester;
+        if (r == null || !enabled) {
+            return;
+        }
+        int caret = a.getCaretPosition();
+        if (!eligible.getAsBoolean()
+                || !LinkedEdit.inTagName(a.getText(Math.max(0, caret - LinkedEdit.LOOKBACK), caret))
+                || !r.available()) {
+            stopAsk();
+            return;
+        }
+        linkAsk.setOnFinished(e -> askLinked(a));
+        linkAsk.playFromStart();
+    }
+
+    /** Stops the debounce and lets go of the area it would ask about (a closed split view's, say). */
+    private void stopAsk() {
+        linkAsk.stop();
+        linkAsk.setOnFinished(null);
+    }
+
+    private void askLinked(CodeArea a) {
+        linkAsk.setOnFinished(null);
+        LinkedRequester r = requester;
+        if (r == null || !enabled || !eligible.getAsBoolean()) {
+            return;
+        }
+        long version = docVersion.getAsLong();
+        int caret = a.getCaretPosition();
+        long mine = ++linkAsks;
+        r.ask(a.getCurrentParagraph(), a.getCaretColumn(), answer -> {
+            if (mine == linkAsks && docVersion.getAsLong() == version && enabled) {
+                linked = linkedOf(a, version, caret, answer);
+            }
+        });
+    }
+
+    /** The server's answer, checked against the document: no ranges when it names nothing usable. */
+    private static Linked linkedOf(CodeArea a, long version, int caret, LinkedEditRanges answer) {
+        Pattern word = LinkedEdit.wordPattern(answer.wordPattern());
+        List<LinkedEdit.Range> ranges = new ArrayList<>(answer.ranges().size());
+        int paragraphs = a.getParagraphs().size();
+        for (LinkedEditRanges.Span s : answer.ranges()) {
+            if (s.startLine() < 0
+                    || s.startLine() >= paragraphs
+                    || s.endLine() < 0
+                    || s.endLine() >= paragraphs
+                    || s.startCol() < 0
+                    || s.endCol() < 0
+                    || s.startCol() > a.getParagraphLength(s.startLine())
+                    || s.endCol() > a.getParagraphLength(s.endLine())) {
+                return new Linked(version, caret, List.of(), word);
+            }
+            ranges.add(new LinkedEdit.Range(
+                    a.getAbsolutePosition(s.startLine(), s.startCol()),
+                    a.getAbsolutePosition(s.endLine(), s.endCol())));
+        }
+        List<LinkedEdit.Range> valid =
+                LinkedEdit.validate(ranges, caret, a.getLength(), r -> a.getText(r.start(), r.end()));
+        return new Linked(version, caret, valid == null ? List.of() : valid, word);
+    }
+
+    /**
+     * The committed edit against the server's last answer. True when the answer covers the edit, which then needs
+     * nothing from the heuristic: the edit was mirrored, or the server says there is nothing to link there.
+     */
+    private boolean serverLinked(CodeArea a, PlainTextChange c) {
+        Linked l = linked;
+        if (l == null) {
+            return false;
+        }
+        linked = null;
+        if (docVersion.getAsLong() != l.version() + 1) {
+            return false; // the document changed in between: the answer no longer describes it
+        }
+        int pos = c.getPosition();
+        int removed = c.getRemoved().length();
+        int inserted = c.getInserted().length();
+        if (l.ranges().isEmpty()) {
+            return pos <= l.asked() && l.asked() <= pos + removed; // nothing linked where the caret was
+        }
+        int edited = LinkedEdit.editedRange(l.ranges(), pos, removed);
+        if (edited < 0) {
+            return false; // outside the ranges: the link ends
+        }
+        List<LinkedEdit.Range> after = LinkedEdit.afterEdit(l.ranges(), edited, removed, inserted);
+        LinkedEdit.Range own = after.get(edited);
+        LinkedEdit.Plan plan = LinkedEdit.mirror(after, edited, a.getText(own.start(), own.end()), l.word());
+        if (plan == null) {
+            return true; // the name left the word pattern (a space after it): the link ends, nothing to mirror
+        }
+        asks++; // a heuristic answer still on its way is for an older keystroke
+        pending = null;
+        int anchor = a.getAnchor();
+        int caret = a.getCaretPosition();
+        applying = true;
+        try {
+            // One undo step with the keystroke, as the heuristic's rename.
+            CompletionUndoManager.joinLastEdit(primary, secondary.get(), () -> {
+                for (LinkedEdit.Mirror m : plan.mirrors()) {
+                    a.replaceText(m.from(), m.to(), m.text());
+                }
+            });
+            a.selectRange(anchor + plan.shiftCaret(), caret + plan.shiftCaret());
+        } finally {
+            applying = false;
+        }
+        linked = new Linked(docVersion.getAsLong(), caret + plan.shiftCaret(), plan.ranges(), l.word());
+        return true;
     }
 
     /** A new editor area wired to this mirror: over {@code document}, or over a fresh one when it is null. */
@@ -76,6 +256,7 @@ final class TagRenameMirror {
         Area area = document == null ? new Area() : new Area(document);
         area.onCommitted = this::committed;
         area.language = language;
+        area.caretPositionProperty().addListener((o, was, now) -> caretMoved(area));
         EditorMouse.installSelectionDrop(area);
         if (document == null) {
             primary = area;
@@ -86,16 +267,20 @@ final class TagRenameMirror {
     }
 
     private void committed(CodeArea a, PlainTextChange c) {
-        if (!enabled || applying || !eligible.getAsBoolean()) {
+        if (!enabled || applying) {
+            return;
+        }
+        if (!eligible.getAsBoolean() || a.getUndoManager().isPerformingAction()) {
+            linked = null; // undo/redo replays both the edit and its mirror; mirroring again would loop
+            return;
+        }
+        if (serverLinked(a, c)) {
             return;
         }
         String lang = language.get();
         boolean html = HtmlElements.isHtmlLanguage(lang); // templates too
         if (!html && !"xml".equals(lang)) {
             return;
-        }
-        if (a.getUndoManager().isPerformingAction()) {
-            return; // undo/redo replays both the edit and its mirror; mirroring again would loop
         }
         // TagRename.mirror only has work when the edit lands inside a tag name — a fully-local test that reads
         // just a bounded neighborhood of the change. Run it on a small window first so the vast majority of
