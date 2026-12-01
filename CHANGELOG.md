@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Tab accepts it, Escape dismisses it, Ctrl+Right (Option+Right on macOS) takes one word, and Alt+] / Alt+[ step
   through the others; **Edit: Trigger Inline Suggestion** asks at once. Nothing of it is in the file until accepted.
   On by default, which changes nothing until such a server is set up; Settings → Code Completion turns it off.
+- **Dutch and Polish.** Settings ▸ Appearance ▸ Language now offers Nederlands and Polski, and a Dutch or Polish
+  system starts in its language. Every message is translated. Polish counts take the form their last digits call
+  for: "22 pliki", but "12 plików".
+
 - **Go to Symbol in Workspace fills in as the server answers.** A server that sends its matches as it finds them
   (Pyright) shows them while the search runs, and each new query cancels the one before it. A server may now send a
   symbol without its exact place and say where it is only when you pick it (`workspaceSymbol/resolve`), the quicker
