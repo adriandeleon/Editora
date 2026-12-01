@@ -482,6 +482,7 @@ final class DebugCoordinator {
     final AddressWatches addressWatches = new AddressWatches(this);
 
     final DartDebugLaunch dart = new DartDebugLaunch(this); // Dart, and a Flutter app's Dart
+    final CppTestDebug cppTests = new CppTestDebug(this); // GoogleTest, Catch2, doctest: Debug Test at Caret
     final ElixirDebugLaunch elixir = new ElixirDebugLaunch(this); // a Mix project's tests, scripts and app
     final PowerShellDebugLaunch powershell = new PowerShellDebugLaunch(this); // .ps1 on PowerShell Editor Services
     final ElectronDebugLaunch electron = new ElectronDebugLaunch(this); // an Electron app: main + renderer

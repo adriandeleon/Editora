@@ -744,8 +744,8 @@ final class TestNavigationCoordinator {
         if (debug
                 && host.debugCoordinator() != null
                 && host.debugCoordinator()
-                        .fileLaunch
-                        .debugCppTestAtCaret(b, () -> runTestAtCaretAfterCsharp(b, classLevel, debug))) {
+                        .cppTests
+                        .debugAtCaret(b, () -> runTestAtCaretAfterCsharp(b, classLevel, debug))) {
             return;
         }
         // A C# test at the caret: dotnet test runs it, its host waiting, and netcoredbg attaches to it.
@@ -798,7 +798,7 @@ final class TestNavigationCoordinator {
             return;
         }
         if (b != null && isCppTest(b) && host.debugCoordinator() != null) {
-            host.debugCoordinator().fileLaunch.debugCppGlyph(b, target);
+            host.debugCoordinator().cppTests.debugGlyph(b, target);
             return;
         }
         for (BuildCoordinator c : host.buildCoordinators()) {
