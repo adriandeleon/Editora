@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-01
+
 ### Changed
 
 - **The Run menu grays what the window's language or debugger cannot use.** Rows for some languages only name them
@@ -19,6 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Internal: JavaFX 27.0.1 → 27.0.1.1.** A hotfix release whose fixes are all in WebView and media (a WebSocket
   `UnsatisfiedLinkError` on Linux, GStreamer 1.28.8, ICU4C 79.1), modules Editora does not ship; taken to stay on
   the current 27 line. Nothing a user sees changes.
+
+### Fixed
+
+- **Stopping a run on Windows no longer ends programs outside it.** After a run's own process had exited, Windows
+  could hand its process id to another program, and the second sweep of Stop (or of closing the window, or of a
+  debug session ending) then force-killed that program's children too. Editora now ends only processes started
+  after the run's own. On the Windows test machines it brought the whole machine down about one run in seven.
+- **An open submenu closes when you point at a command.** In the in-window menu bar (Windows and Linux), moving
+  from a submenu's row onto an ordinary command left the submenu open.
+- **The Markdown and Typst format bar is as wide as its buttons,** not the whole editor; in a narrow pane it still
+  wraps.
 
 ## [0.30.0] - 2026-12-01
 

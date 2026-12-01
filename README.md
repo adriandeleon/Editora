@@ -124,7 +124,7 @@ beside it (`<file>.asc`), by the key attached to the release as `editora-signing
 
 ```bash
 gpg --import editora-signing-key.asc
-gpg --verify Editora-0.30.0-linux-x64.deb.asc Editora-0.30.0-linux-x64.deb
+gpg --verify Editora-0.30.1-linux-x64.deb.asc Editora-0.30.1-linux-x64.deb
 ```
 
 The `.rpm` is signed inside too, for `rpm -K` and dnf. The Windows installer is still **unsigned**,
@@ -135,7 +135,7 @@ Every release file has a signed build provenance attestation, so you can check t
 by this repository's release workflow from the tagged commit:
 
 ```bash
-gh attestation verify Editora-0.30.0-linux-x64.deb --repo adriandeleon/Editora --source-ref refs/tags/v0.30.0
+gh attestation verify Editora-0.30.1-linux-x64.deb --repo adriandeleon/Editora --source-ref refs/tags/v0.30.1
 ```
 
 On the first launch the Welcome page asks whether to check for new versions, and nothing is sent until you
