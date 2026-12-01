@@ -121,6 +121,9 @@ final class WindowBuildTools {
                             if (mc.settingsWindow != null) {
                                 mc.settingsWindow.refreshBuildToolStatus();
                             }
+                            // A JVM build tool found or gone lights or grays Tools ▸ Java Toolchain (pushed for the
+                            // macOS system menu bar, whose menus may open without recomputing).
+                            mc.refreshMenuEnablement();
                         }
                     },
                     mc.buildOutputPanel));

@@ -1,7 +1,13 @@
 package com.editora.ui;
 
+import java.util.EnumSet;
+import java.util.Set;
+
+import com.editora.build.BuildTool;
+import com.editora.config.Project;
 import com.editora.config.Settings;
 import com.editora.dap.DapManager;
+import com.editora.dap.DapServerRegistry;
 import com.editora.editor.EditorBuffer;
 import org.jspecify.annotations.Nullable;
 
@@ -135,7 +141,58 @@ final class WindowGates {
                 mc.debugCoordinator != null && mc.debugCoordinator.focusedProgramRunning(),
                 mc.focusedDap().isPostMortem(),
                 mc.focusedDap().canRunBackward(),
-                mc.focusedDap().isGdbSession());
+                mc.focusedDap().isGdbSession(),
+                languageContext(b));
+    }
+
+    /** The build tools whose projects build for the JVM, and so take the Java toolchain's JDK. */
+    private static final Set<BuildTool> JVM_BUILD_TOOLS = EnumSet.of(
+            BuildTool.MAVEN,
+            BuildTool.GRADLE,
+            BuildTool.SBT,
+            BuildTool.MILL,
+            BuildTool.SCALA_CLI,
+            BuildTool.CLOJURE,
+            BuildTool.LEIN);
+
+    /**
+     * Which language the window works in, for the Run menu's language-specific rows and the Java toolchain: the
+     * active file's debugger, the focused session's once it has started, and what that session's adapter offers.
+     */
+    private Chrome.LanguageContext languageContext(@Nullable EditorBuffer b) {
+        Project project = mc.enabledWindowProject();
+        boolean javaToolchain = project == null
+                || mc.buildCoordinators.stream().anyMatch(c -> JVM_BUILD_TOOLS.contains(c.tool()) && c.isDetected());
+        String bufferLanguage = b == null ? null : b.getLanguage();
+        String bufferAdapter = null;
+        if (b != null && mc.debugCoordinator != null && mc.debugCoordinator.isDebuggableBuffer(b)) {
+            // An .http file's scripts are JavaScript, whatever language its tab has.
+            bufferAdapter = b.isHttpFile() ? "javascript" : DapServerRegistry.adapterLanguage(b.getLanguage());
+        }
+        DapManager dap = mc.focusedDap();
+        DapManager.State state = dap.state();
+        // Only once the adapter has answered initialize does it say what it offers: until then every capability
+        // reads false, and Smart Step Into would gray for a moment at each start.
+        boolean started = state == DapManager.State.RUNNING || state == DapManager.State.SUSPENDED;
+        String sessionAdapter = started ? dap.sessionLanguage() : null;
+        Set<Chrome.DebugAbility> abilities = EnumSet.noneOf(Chrome.DebugAbility.class);
+        if (started) {
+            addIf(abilities, dap.supportsStepInTargets(), Chrome.DebugAbility.STEP_IN_TARGETS);
+            addIf(abilities, dap.supportsInstructionStepping(), Chrome.DebugAbility.INSTRUCTION_STEPPING);
+            addIf(abilities, dap.supportsRestartFrame(), Chrome.DebugAbility.RESTART_FRAME);
+            addIf(abilities, dap.supportsDisassemble(), Chrome.DebugAbility.DISASSEMBLE);
+            addIf(abilities, dap.supportsReadMemory(), Chrome.DebugAbility.READ_MEMORY);
+            addIf(abilities, dap.listsLoadedSources(), Chrome.DebugAbility.LOADED_SOURCES);
+            addIf(abilities, dap.listsModules(), Chrome.DebugAbility.MODULES);
+            addIf(abilities, dap.supportsLogPoints(), Chrome.DebugAbility.LOG_POINTS);
+        }
+        return new Chrome.LanguageContext(javaToolchain, bufferLanguage, bufferAdapter, sessionAdapter, abilities);
+    }
+
+    private static void addIf(Set<Chrome.DebugAbility> set, boolean on, Chrome.DebugAbility ability) {
+        if (on) {
+            set.add(ability);
+        }
     }
 
     /** Shows the Run tool window's stripe button for a runnable file, or once a run has started in this window.

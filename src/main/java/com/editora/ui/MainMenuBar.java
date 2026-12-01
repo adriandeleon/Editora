@@ -465,6 +465,20 @@ final class MainMenuBar {
     }
 
     /**
+     * {@code title} with the languages its row is for ({@link Chrome#languageTag}) after it, before a closing
+     * ellipsis: "Debug Main Class (Java)…", "Listen for Xdebug (PHP)". A row that every language has keeps its
+     * title.
+     */
+    static String withLanguage(String title, @Nullable String languages) {
+        if (languages == null) {
+            return title;
+        }
+        String ellipsis = title.endsWith("…") ? "…" : "";
+        String base = title.substring(0, title.length() - ellipsis.length());
+        return tr("menubar.languageTag", base, languages) + ellipsis;
+    }
+
+    /**
      * Re-labels every item with its current title and keybinding, and enables or disables it for the current
      * state. Called after a keymap switch (chords move) and after any settings apply (features come and go),
      * mirroring how the palette and toolbar tooltips are kept honest.
@@ -482,7 +496,7 @@ final class MainMenuBar {
             String bare = menuTitle(id);
             // Two rows that would read the same keep their prefixes: "Rerun Last" twice in Run, "Find in Files"
             // in both Find and Window, where the prefix was all that told them apart.
-            menuTitles.put(id, shortened.getOrDefault(bare, 0) > 1 ? full : bare);
+            menuTitles.put(id, withLanguage(shortened.getOrDefault(bare, 0) > 1 ? full : bare, Chrome.languageTag(id)));
         }
         for (Map.Entry<String, Row> e : items.entrySet()) {
             String id = e.getKey();
@@ -546,7 +560,11 @@ final class MainMenuBar {
      */
     static String reasonSentence(Chrome.DisabledReason reason) {
         String commandArg = reason.commandArg();
-        return commandArg == null ? tr(reason.messageKey()) : tr(reason.messageKey(), tr("command." + commandArg));
+        if (commandArg != null) {
+            return tr(reason.messageKey(), tr("command." + commandArg));
+        }
+        String literal = reason.literalArg();
+        return literal == null ? tr(reason.messageKey()) : tr(reason.messageKey(), literal);
     }
 
     /** Where a row that cannot run says why when it is chosen: the window's status bar. */
