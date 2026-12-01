@@ -41,6 +41,37 @@ class ShotScriptTest {
         assertTrue(shots >= 100, "pictures across the scripts: " + shots);
     }
 
+    /**
+     * A debugger picture waits for the session to stop: after {@code run debug.start} or {@code run debug.continue},
+     * a {@code waittext} comes before the next picture. On the 2026-11-22 retake, fixed waits ran out first and six
+     * guide pictures showed only the editor, with no error.
+     */
+    @Test
+    void debuggerPicturesWaitForTheSessionToStop() throws Exception {
+        Path root = Path.of("scripts/screenshots");
+        List<Path> scripts;
+        try (Stream<Path> files = Files.walk(root)) {
+            scripts = files.filter(p -> p.toString().endsWith(".txt")).sorted().toList();
+        }
+        int checked = 0;
+        for (Path script : scripts) {
+            boolean pending = false;
+            for (ShotScript.Step step : ShotScript.parse(Files.readAllLines(script), null)) {
+                if (step.op().equals("run")
+                        && (step.arg().equals("debug.start") || step.arg().equals("debug.continue"))) {
+                    pending = true;
+                    checked++;
+                } else if (step.op().equals("waittext")) {
+                    pending = false;
+                } else if (pending && (step.op().startsWith("shot") || step.op().startsWith("winshot"))) {
+                    throw new AssertionError(script + " line " + step.line()
+                            + ": a picture after the debugger starts or continues, with no waittext before it");
+                }
+            }
+        }
+        assertTrue(checked >= 5, "debugger steps checked: " + checked);
+    }
+
     @Test
     void variablesExpandAndCommentsAreSkipped() {
         List<ShotScript.Step> steps = ShotScript.parse(
@@ -60,6 +91,7 @@ class ShotScriptTest {
         assertTrue(message("wait soon").startsWith("line 1: "), "a wait that is no number");
         assertEquals("line 1: unknown variable ${scratch}", message("open ${scratch}/a"));
         assertTrue(message("shot a.png 0 0 10").startsWith("line 1: "), "a crop needs all four numbers");
+        assertTrue(message("waittext Suspended (in").startsWith("line 1: "), "a waittext that is no regex");
     }
 
     private static String message(String... lines) {

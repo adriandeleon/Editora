@@ -17,10 +17,13 @@ run debug.toggleBreakpoint
 wait 800
 run debug.start
 wait 90000
+waittext ^Suspended\b
 run debug.continue
 wait 4000
+waittext ^Suspended\b
 run debug.continue
 wait 5000
+waittext ^Suspended\b
 divider 0 0.48
 divider 2 0.3 0
 divider 2 0.68 1

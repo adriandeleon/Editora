@@ -467,6 +467,31 @@ public final class Shots {
                                     Duration.ofSeconds(60));
                             settle(300);
                         }
+                        case "waittext" -> { // waittext <regex>: until visible text in any showing window matches (180
+                            // s),
+                            // so a picture of a debugger or a language server is taken once it is ready, not after a
+                            // guessed wait; a timeout fails the line, so the run says the picture is wrong
+                            Pattern rx = Pattern.compile(arg);
+                            FxTestSupport.awaitFxCondition(
+                                    () -> {
+                                        for (Window win : Window.getWindows()) {
+                                            if (!win.isShowing() || win.getScene() == null) continue;
+                                            for (Node n :
+                                                    win.getScene().getRoot().lookupAll("*")) {
+                                                if (!n.isVisible()) continue;
+                                                String text = n instanceof Labeled l
+                                                        ? l.getText()
+                                                        : n instanceof TextInputControl t ? t.getText() : null;
+                                                if (text != null
+                                                        && rx.matcher(text).find()) return true;
+                                            }
+                                        }
+                                        return false;
+                                    },
+                                    "text matching " + arg,
+                                    Duration.ofSeconds(180));
+                            settle(300);
+                        }
                         case "type" -> {
                             for (char ch : arg.replace("\\n", "\n").toCharArray()) {
                                 String s = String.valueOf(ch);
@@ -746,6 +771,30 @@ public final class Shots {
                             });
                             settle(1200);
                         }
+                        case "ctxkey" -> { // ctxkey: the Menu key / Shift+F10 at the focus owner (a synthetic key event
+                            // never becomes a context-menu request, so fire the request the platform would)
+                            FxTestSupport.runOnFx(() -> {
+                                Window top = keyWindow != null && keyWindow.isShowing() ? keyWindow : topExtra();
+                                if (top == null) top = stage;
+                                Node owner = top.getScene().getFocusOwner();
+                                System.out.println("  ctxkey -> " + owner);
+                                if (owner == null) return;
+                                var b = owner.getBoundsInLocal();
+                                var sp = owner.localToScene(b.getCenterX(), b.getCenterY());
+                                var scr = owner.localToScreen(b.getCenterX(), b.getCenterY());
+                                Event.fireEvent(
+                                        owner,
+                                        new ContextMenuEvent(
+                                                ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+                                                b.getCenterX(),
+                                                b.getCenterY(),
+                                                scr == null ? sp.getX() : scr.getX(),
+                                                scr == null ? sp.getY() : scr.getY(),
+                                                true,
+                                                null));
+                            });
+                            settle(800);
+                        }
                         case "ctxrow" -> { // ctxrow <css>: right-click the selected cell under <css> (its context menu
                             // opens)
                             FxTestSupport.runOnFx(() -> {
@@ -923,7 +972,6 @@ public final class Shots {
 
     /** Canvases (the Project Map, the terminal) rasterise at the window's render scale, so match the snapshot scale. */
     private void hidpi() throws Exception {
-        aliasHome();
         FxTestSupport.runOnFx(() -> {
             for (Window win : Window.getWindows()) {
                 if (win.getRenderScaleX() != scale) {
@@ -939,6 +987,12 @@ public final class Shots {
             }
         });
         settle(600);
+        // Last: the relayouts above re-render tree cells and consoles from their real text, and a shorter
+        // path can relayout a tree again (its last cell comes back with the real text), so repeat until a pass
+        // changes nothing.
+        for (int pass = 0; pass < 5 && aliasHome() > 0; pass++) {
+            settle(200);
+        }
     }
 
     /**
@@ -1050,27 +1104,49 @@ public final class Shots {
         return FxTestSupport.toBufferedImage(img);
     }
 
-    /** With a home alias set, the scratch home's path reads as the alias in every window's text. */
-    private void aliasHome() throws Exception {
+    /**
+     * With a home alias set, the scratch home's path, and then the real home's (a tool such as Node.js that runs
+     * from it shows its path in the debug console), read as the alias in every window's text: labels, fields
+     * and the plain {@code Text} nodes that tree cells and consoles draw. Returns how many texts it changed.
+     */
+    private int aliasHome() throws Exception {
         String home = System.getProperty("user.home", "");
-        if (HOME_ALIAS.isEmpty() || home.isEmpty() || home.equals(HOME_ALIAS)) return;
+        if (HOME_ALIAS.isEmpty() || home.isEmpty() || home.equals(HOME_ALIAS)) return 0;
+        String realHome = System.getProperty("editora.shots.realHome", ""); // the runner's own home
+        java.util.function.UnaryOperator<String> alias = text -> {
+            String out = text.replace(home, HOME_ALIAS);
+            return realHome.length() > 1 && !realHome.equals(HOME_ALIAS) ? out.replace(realHome, HOME_ALIAS) : out;
+        };
+        int[] changed = new int[1];
         FxTestSupport.runOnFx(() -> {
             for (Window ww : Window.getWindows()) {
                 if (ww.getScene() == null) continue;
                 for (Node n : ww.getScene().getRoot().lookupAll("*")) {
-                    if (n instanceof Labeled l
-                            && l.getText() != null
-                            && l.getText().contains(home)) {
-                        l.setText(l.getText().replace(home, HOME_ALIAS));
+                    if (n instanceof Labeled l && l.getText() != null) {
+                        String to = alias.apply(l.getText());
+                        if (!to.equals(l.getText())) {
+                            l.setText(to);
+                            changed[0]++;
+                        }
                     }
-                    if (n instanceof TextInputControl t
-                            && t.getText() != null
-                            && t.getText().contains(home)) {
-                        t.setText(t.getText().replace(home, HOME_ALIAS));
+                    if (n instanceof TextInputControl t && t.getText() != null) {
+                        String to = alias.apply(t.getText());
+                        if (!to.equals(t.getText())) {
+                            t.setText(to);
+                            changed[0]++;
+                        }
+                    }
+                    if (n instanceof javafx.scene.text.Text t && t.getText() != null) {
+                        String to = alias.apply(t.getText());
+                        if (!to.equals(t.getText())) {
+                            t.setText(to);
+                            changed[0]++;
+                        }
                     }
                 }
             }
         });
+        return changed[0];
     }
 
     private ProjectMapView mapView() {

@@ -22,6 +22,7 @@ open ${workspace}/samples/debug/csharp/Program.cs 1
 focuseditor
 run debug.start
 wait 45000
+waittext ^Suspended\b
 divider 0 0.55
 run debug.modules
 wait 2000

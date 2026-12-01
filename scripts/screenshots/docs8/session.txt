@@ -21,6 +21,7 @@ run debug.toggleBreakpoint
 wait 500
 run debug.start
 wait 20000
+waittext ^Suspended\b
 divider 0 0.55
 settext .status-message
 run debug.loadedSources
@@ -48,5 +49,6 @@ fieldtext Filter|
 wait 800
 run debug.continue
 wait 5000
+waittext ^Suspended\b
 settext .status-message
 shot ${out}/docs/debug-eval-source${suffix}.png

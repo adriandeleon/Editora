@@ -1,0 +1,17 @@
+# The Markdown preview rendering math: inline, display and a math fence, in Split mode.
+set spellCheck false
+set updateCheck false
+set lspInstallPrompts false
+set lspSupport false
+set htmlPreviewBrowser "/usr/bin/true"
+size 1280 760
+start
+project ${workspace}
+open ${workspace}/samples/markdown/math.md 1
+run buffer.closeOthers
+run tool.project
+wait 1500
+run view.toggleSplitPreview
+wait 6000
+settext .status-message
+shot ${out}/features/markdown-math${suffix}.png

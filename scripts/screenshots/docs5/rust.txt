@@ -18,8 +18,10 @@ open ${workspace}/samples/debug/rust/src/main.rs 9
 wait 1500
 run debug.start
 wait 50000
+waittext ^Suspended\b
 run debug.continue
 wait 4000
+waittext ^Suspended\b
 divider 0 0.48
 divider 2 0.2 0
 divider 2 0.7 1

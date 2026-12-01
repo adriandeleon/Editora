@@ -40,6 +40,7 @@ final class ShotScript {
             Map.entry("wait", 1),
             Map.entry("propose", 1),
             Map.entry("waitfor", 1),
+            Map.entry("waittext", 1),
             Map.entry("type", 0),
             Map.entry("key", 1),
             Map.entry("click", 1),
@@ -55,6 +56,7 @@ final class ShotScript {
             Map.entry("popitem", 1),
             Map.entry("ctxbp", 0),
             Map.entry("ctxrow", 1),
+            Map.entry("ctxkey", 0),
             Map.entry("choose", 3),
             Map.entry("combotext", 1),
             Map.entry("fieldtext", 1),
@@ -142,6 +144,7 @@ final class ShotScript {
                     Double.parseDouble(a[1]);
                 }
                 case "wait" -> Integer.parseInt(a[0]);
+                case "waittext" -> Pattern.compile(line.split("\\s+", 2)[1]);
                 case "divider" -> {
                     Integer.parseInt(a[0]);
                     Double.parseDouble(a[1]);
