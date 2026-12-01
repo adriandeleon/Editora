@@ -174,9 +174,11 @@ class TerminalFocusFxTest {
                     }),
                     "the floating terminal has the keyboard");
 
-            // The window's own chord, typed in the floating stage, reaches the window's command.
+            // The window's own chord, typed in the floating stage, reaches the window's command. Typed where a key
+            // goes, the focus owner: the terminal has the keyboard while its shell starts, but activeView() is null
+            // until the shell runs (slow on Windows), and the chord must work in that moment too.
             FxTestSupport.runOnFx(() -> Event.fireEvent(
-                    terminals.panel().activeView(),
+                    terminals.panel().getScene().getFocusOwner(),
                     new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F11, true, true, false, false)));
             await(() -> call(() -> !toolWindows.isOpen(window)), "tool.terminal from inside the floating terminal");
         }
