@@ -612,7 +612,30 @@ final class MenuBarModel {
                                                 SEPARATOR,
                                                 "github.openOnGitHub",
                                                 "github.copyUrl",
-                                                "github.refresh")))),
+                                                "github.refresh")),
+                                // GitLab (glab, an alpha): the same rows, greyed until it is switched on.
+                                new MenuSpec(
+                                        "menubar.git.gitlab",
+                                        List.of(
+                                                "tool.gitlab",
+                                                "gitlab.showPrs",
+                                                "gitlab.showIssues",
+                                                "gitlab.showRuns",
+                                                SEPARATOR,
+                                                "gitlab.createPr",
+                                                "gitlab.viewPrDiff",
+                                                "gitlab.checkoutPr",
+                                                "gitlab.submitReview",
+                                                SEPARATOR,
+                                                "gitlab.showChecks",
+                                                "gitlab.viewRunLog",
+                                                "gitlab.rerunRun",
+                                                "gitlab.rerunFailedJobs",
+                                                "gitlab.cancelRun",
+                                                SEPARATOR,
+                                                "gitlab.openOnGitLab",
+                                                "gitlab.copyUrl",
+                                                "gitlab.refresh")))),
                 new MenuSpec(
                         "menubar.tools",
                         List.of(

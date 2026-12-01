@@ -19,13 +19,14 @@ import javafx.scene.layout.VBox;
 import com.editora.config.SharedConfig;
 import com.editora.config.StoredPrDrafts;
 import com.editora.editor.UiZoom;
+import com.editora.github.Forge;
+import com.editora.github.ForgeReview;
 import com.editora.github.GhInvocation;
 import com.editora.github.PrLineDraft;
 import com.editora.github.PrThreads;
+import com.editora.i18n.Messages;
 import com.editora.process.ProcessRunner;
 import org.jspecify.annotations.Nullable;
-
-import static com.editora.i18n.Messages.tr;
 
 /**
  * Line comments on a pull request, in its review tab and the file diffs opened from it: the threads already on
@@ -56,6 +57,16 @@ final class PrInlineReview {
         /** Where drafts are kept so a crash does not lose them; null keeps them in memory only (a test's host). */
         default @Nullable SharedConfig shared() {
             return null;
+        }
+
+        /** How this forge's threads are read, replied to and resolved (GitHub's unless told otherwise). */
+        default ForgeReview review() {
+            return Forge.GITHUB.review();
+        }
+
+        /** {@code key}'s text in this forge's words (the GitHub catalog keys, GitLab's for GitLab). */
+        default String text(String key, Object... args) {
+            return Messages.tr(key, args);
         }
     }
 
@@ -126,7 +137,7 @@ final class PrInlineReview {
     /** The tab shows {@code state}'s review: its summary line, and a close question while drafts wait. */
     void attachTab(State state, PrReviewPane tab) {
         state.tab = tab;
-        tab.setReviewState(state.drafts::size, () -> summary(state), () -> {
+        tab.setReviewState(state.drafts::size, () -> summaryText(state), () -> {
             List<javafx.scene.Node> cards = new ArrayList<>();
             state.earlierDrafts.forEach(d -> cards.add(earlierDraftCard(state, d)));
             unplaced(state).forEach(t -> cards.add(unplacedCard(state, t)));
@@ -177,11 +188,21 @@ final class PrInlineReview {
 
     /** What the tab's summary line says: drafts waiting to be sent, and the threads already on GitHub. Pure. */
     static String summary(State state) {
+        return summary(state, Messages::tr);
+    }
+
+    /** {@link #summary(State)} in this review's forge's words. */
+    String summaryText(State state) {
+        return summary(state, host::text);
+    }
+
+    private static String summary(State state, java.util.function.BiFunction<String, Object[], String> text) {
         long open = state.threads.stream().filter(t -> !t.resolved()).count();
         if (state.drafts.isEmpty() && state.threads.isEmpty()) {
             return "";
         }
-        return tr("github.review.summary", state.drafts.size(), open, state.threads.size() - open);
+        return text.apply(
+                "github.review.summary", new Object[] {state.drafts.size(), open, state.threads.size() - open});
     }
 
     /** The head commit and address the review is pinned to (from the detail on screen). */
@@ -244,13 +265,13 @@ final class PrInlineReview {
 
     /** Reads the pull request's threads from GitHub and marks them. */
     void loadThreads(State state) {
-        GhInvocation call = PrThreads.read(state.url, state.number);
+        GhInvocation call = host.review().read(state.url, state.number);
         if (call == null) {
             return; // no address to ask: the pull request's detail could not be read
         }
         host.gh(state.dir, call, r -> {
             if (r.ok()) {
-                state.threads = PrThreads.parse(r.out());
+                state.threads = host.review().parse(r.out(), state.head, state.url);
                 changed(state);
             } else {
                 host.setStatus(withReason(tr("status.github.threadsFailed"), r));
@@ -478,6 +499,11 @@ final class PrInlineReview {
         return why.isBlank() ? summary : summary + " — " + why;
     }
 
+    /** {@code key}'s text in the forge's words. */
+    private String tr(String key, Object... args) {
+        return host.text(key, args);
+    }
+
     private static Button small(String text) {
         Button b = new Button(text);
         b.getStyleClass().add("small");
@@ -486,7 +512,7 @@ final class PrInlineReview {
 
     /** Sends {@code body} as a reply to {@code t} on GitHub, then reads the threads again. */
     void reply(State state, PrThreads.Thread t, String body) {
-        GhInvocation call = PrThreads.reply(state.url, state.number, t.id(), body);
+        GhInvocation call = host.review().reply(state.url, state.number, t.id(), body);
         if (call == null) {
             host.setStatus(tr("status.github.threadsFailed"));
             return;
@@ -494,7 +520,7 @@ final class PrInlineReview {
         host.setStatus(tr("status.github.replying"));
         state.unsentReplies.put(t.id(), body); // until GitHub has it: a failed send shows it in the card again
         host.gh(state.dir, call, r -> {
-            if (r.ok() && !PrThreads.failed(r.out())) {
+            if (r.ok() && !host.review().failed(r.out())) {
                 state.unsentReplies.remove(t.id(), body);
                 host.setStatus(tr("status.github.replied"));
                 loadThreads(state);
@@ -511,13 +537,13 @@ final class PrInlineReview {
 
     /** Resolves (or unresolves) {@code t} on GitHub, then reads the threads again. */
     void resolve(State state, PrThreads.Thread t, boolean resolve) {
-        GhInvocation call = PrThreads.resolve(state.url, state.number, t.id(), resolve);
+        GhInvocation call = host.review().resolve(state.url, state.number, t.id(), resolve);
         if (call == null) {
             host.setStatus(tr("status.github.threadsFailed"));
             return;
         }
         host.gh(state.dir, call, r -> {
-            if (r.ok() && !PrThreads.failed(r.out())) {
+            if (r.ok() && !host.review().failed(r.out())) {
                 host.setStatus(tr(resolve ? "status.github.threadResolved" : "status.github.threadReopened"));
                 loadThreads(state);
             } else {

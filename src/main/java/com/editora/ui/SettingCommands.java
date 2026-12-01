@@ -736,6 +736,9 @@ final class SettingCommands {
                         "github.setCommand",
                         List.of(text(key("settings.github.ghPath"), Settings::getGhPath, Settings::setGhPath))),
                 new Entry(
+                        "gitlab.setCommand",
+                        List.of(text(key("settings.gitlab.glabPath"), Settings::getGlabPath, Settings::setGlabPath))),
+                new Entry(
                         "remote.setContainerEngine",
                         List.of(text(
                                 key("settings.remote.containerEngine"),

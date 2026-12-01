@@ -185,6 +185,11 @@ final class SettingsIcons {
         return small(Icons.github());
     }
 
+    /** The GitLab tanuki: the GitLab page (an alpha). */
+    static Node gitlab() {
+        return small(Icons.gitlab());
+    }
+
     // --- System ------------------------------------------------------------------------------------
 
     /** A keyboard (the Command Palette's glyph). */

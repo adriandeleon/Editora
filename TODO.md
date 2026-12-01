@@ -13,6 +13,16 @@ A backlog of planned features and improvements. Unordered within each section.
 - [ ] Resolve the dynamic Java-plugin closed-world incompatibility only through a separate design,
       if a native product is pursued.
 
+## GitLab integration (alpha, 2026-12-01)
+
+- [x] GitLab through `glab`, sharing the GitHub integration (`Forge`, `ForgeCli`, `ForgeReview`): merge requests,
+      issues, pipelines, review tab with line comments and discussions, checks, logs, create, Settings, Doctor.
+      See [the GitHub subsystem](docs/subsystems/github.md#gitlab-glab-an-alpha--the-same-integration-for-a-second-forge).
+- [ ] Native review of the generated de/es/fr/it/nl/pl/pt GitLab texts.
+- [ ] Instances on a non-default port or under a sub-path (`example.com/gitlab/`): reviews address `:fullpath`.
+- [ ] A per-host `glab` command in Settings → Remote, as gh has; the remote's `glab` on its PATH is used today.
+- [ ] Out of the alpha: a live run against gitlab.com and a self-managed instance, then on by default.
+
 ## Plugin system follow-up (review 2026-10-18)
 
 - [x] Frozen launch set, consent fingerprints, folder-is-id, staged installs, deferred update/removal of a

@@ -76,6 +76,43 @@ public final class GitHubRemote {
         return false;
     }
 
+    /** Whether {@code remoteUrl} looks like a GitLab host by its name alone ({@code gitlab.com}, {@code gitlab.<org>}). */
+    public static boolean isGitLab(String remoteUrl) {
+        String host = SshHosts.canonical(hostOf(remoteUrl));
+        return !host.isEmpty() && (host.equals("gitlab.com") || host.contains("gitlab"));
+    }
+
+    /**
+     * Whether any of {@code remoteUrls} is on a host {@code forge}'s client can talk to: one of {@code hosts} (the
+     * hosts it has an account on) when those are known, else by the forge's host-name heuristic. A GitLab instance
+     * with a name that does not say so is found once glab has an account on it.
+     */
+    public static boolean anyOn(Forge forge, Collection<String> remoteUrls, Collection<String> hosts) {
+        if (forge == Forge.GITHUB) {
+            return anyGitHub(remoteUrls, hosts);
+        }
+        if (remoteUrls == null) {
+            return false;
+        }
+        for (String url : remoteUrls) {
+            if (hosts == null || hosts.isEmpty()) {
+                if (isGitLab(url)) {
+                    return true;
+                }
+                continue;
+            }
+            String host = SshHosts.canonical(hostOf(url));
+            for (String known : hosts) {
+                if (!host.isEmpty()
+                        && known != null
+                        && host.equals(known.strip().toLowerCase(Locale.ROOT))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /**
      * The first of {@code remoteUrls} whose host (canonical: {@code ssh.github.com} is {@code github.com}) is
      * one of {@code hosts}, as that host; {@code ""} with none. How a repository on a host whose gh token was

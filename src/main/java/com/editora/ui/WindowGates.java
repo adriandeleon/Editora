@@ -39,6 +39,7 @@ final class WindowGates {
                 s.isProjectSupport(),
                 mc.git.isEnabled(),
                 mc.github.isEnabled(),
+                mc.gitlab.isEnabled(),
                 s.isNotesSupport(),
                 s.isMermaidSupport(),
                 mc.diagram.isEnabled(),
@@ -289,6 +290,9 @@ final class WindowGates {
         // Re-derive the GitHub window's availability (its setGitHubWindowAvailable already ANDs an open buffer).
         if (mc.githubToolWindow != null) {
             mc.github.refreshAvailability();
+        }
+        if (mc.gitlabToolWindow != null) {
+            mc.gitlab.refreshAvailability();
         }
     }
 

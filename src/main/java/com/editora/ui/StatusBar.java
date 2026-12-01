@@ -32,6 +32,7 @@ import com.editora.editor.crypto.EncryptionState;
 import com.editora.editorconfig.EditorConfigCharset;
 import com.editora.git.GitOperation;
 import com.editora.github.ChecksParser;
+import com.editora.github.Forge;
 import com.editora.perf.BlockingSites;
 import com.editora.perf.OffFx;
 import com.editora.text.LanguageNames;
@@ -94,7 +95,26 @@ public final class StatusBar extends HBox {
 
     /** GitHub PR CI checks roll-up (✓/✗/○ + PR number + counts); clickable → the list of checks. Hidden
      *  unless the current branch has a PR with checks. */
-    private final Label githubChecks = segment("github.showChecks", tr("statusbar.tip.githubChecks"));
+    private final Label githubChecks = checksSegment();
+
+    /** The forge whose checks the segment shows; its click runs that forge's Show Checks. */
+    private Forge checksForge = Forge.GITHUB;
+
+    /** The last roll-up each forge gave (absent: none), so one forge's "none" does not hide the other's. */
+    private final java.util.EnumMap<Forge, ChecksParser.ChecksSummary> forgeChecks =
+            new java.util.EnumMap<>(Forge.class);
+
+    private final java.util.EnumMap<Forge, Integer> forgeCheckPrs = new java.util.EnumMap<>(Forge.class);
+
+    /** The checks segment: its click runs the Show Checks of the forge it shows. */
+    private StatusSegment checksSegment() {
+        StatusSegment label = new StatusSegment(() -> registry().run(checksForge.cmd("showChecks")));
+        label.getStyleClass().add("status-segment");
+        String hint = tr("statusbar.tip.githubChecks");
+        label.setAccessibleHelp(hint);
+        ControlNames.tip(label, hint);
+        return label;
+    }
     /** Active language server for the current file (e.g. "LSP: jdtls"); clickable → Problems. Hidden when
      *  the active buffer isn't served by LSP. */
     private final Label lsp = segment("tool.problems", tr("statusbar.tip.lsp"));
@@ -782,12 +802,42 @@ public final class StatusBar extends HBox {
      * which pull request that is. The tooltip carries the full roll-up.
      */
     public void setGitHubChecks(int prNumber, ChecksParser.@Nullable ChecksSummary summary) {
+        setForgeChecks(Forge.GITHUB, prNumber, summary);
+    }
+
+    /**
+     * {@link #setGitHubChecks(int, ChecksParser.ChecksSummary)} for {@code forge}'s roll-up. The segment shows the
+     * forge that has one (GitHub when both do — a repository with a remote on each); the other forge clearing its own
+     * leaves it alone.
+     */
+    public void setForgeChecks(Forge forge, int prNumber, ChecksParser.@Nullable ChecksSummary summary) {
+        boolean none = summary == null || summary.overall() == ChecksParser.Overall.NONE;
+        if (none && !forgeChecks.containsKey(forge) && forge != checksForge) {
+            return; // a forge with nothing shown clears nothing: every tab switch tells the one that is off
+        }
+        if (none) {
+            forgeChecks.remove(forge);
+            forgeCheckPrs.remove(forge);
+        } else {
+            forgeChecks.put(forge, summary);
+            forgeCheckPrs.put(forge, prNumber);
+        }
+        Forge shown = forgeChecks.containsKey(Forge.GITHUB)
+                ? Forge.GITHUB
+                : forgeChecks.isEmpty()
+                        ? forge
+                        : forgeChecks.keySet().iterator().next();
+        checksForge = shown;
+        showChecks(forgeCheckPrs.getOrDefault(shown, 0), forgeChecks.get(shown), shown);
+    }
+
+    private void showChecks(int prNumber, ChecksParser.@Nullable ChecksSummary summary, Forge forge) {
         githubChecksSummary = summary == null || summary.overall() == ChecksParser.Overall.NONE ? null : summary;
         if (summary != null && githubChecksSummary != null) {
             githubChecks.setText(checksText(prNumber, githubChecksSummary, tr("statusbar.checks")));
             ControlNames.tip(
                     githubChecks,
-                    tr(
+                    forge.tr(
                             "statusbar.tip.githubChecksRollup",
                             summary.pass(),
                             summary.fail(),

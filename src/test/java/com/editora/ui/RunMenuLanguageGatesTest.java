@@ -26,8 +26,8 @@ class RunMenuLanguageGatesTest {
 
     /** Every feature on: what is grayed here is grayed for its language, not for a switched-off feature. */
     private static final Chrome.PaletteGates ALL_ON = new Chrome.PaletteGates(
-            true, true, true, true, true, true, true, Set.of(), true, true, true, true, true, true, true, true, true,
-            true, true, true, true, true, true, true, true, true, true, true, false);
+            true, true, true, true, true, true, true, true, Set.of(), true, true, true, true, true, true, true, true,
+            true, true, true, true, true, true, true, true, true, true, true, true, false);
 
     private static Chrome.PaletteContext with(Chrome.LanguageContext language) {
         Chrome.PaletteContext all = Chrome.PaletteContext.all();

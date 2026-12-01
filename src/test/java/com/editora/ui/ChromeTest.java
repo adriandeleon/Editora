@@ -107,6 +107,7 @@ class ChromeTest {
                 on.test("projects"),
                 on.test("git"),
                 on.test("github"),
+                false,
                 on.test("notes"),
                 on.test("mermaid"),
                 on.test("diagram"),

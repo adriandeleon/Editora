@@ -16,6 +16,7 @@ import com.editora.config.ConfigManager;
 import com.editora.config.Project;
 import com.editora.dap.DapManager;
 import com.editora.editor.EditorBuffer;
+import com.editora.github.Forge;
 import com.editora.i18n.Messages;
 import com.editora.snippet.SnippetManager;
 import org.fxmisc.richtext.NavigationActions.SelectionPolicy;
@@ -315,6 +316,21 @@ final class WindowCommandHost implements WindowCommandRegistrar.Host {
     @Override
     public ToolWindow githubToolWindow() {
         return mc.githubToolWindow;
+    }
+
+    @Override
+    public GitHubCoordinator forge(Forge forge) {
+        return mc.forge(forge);
+    }
+
+    @Override
+    public GitHubPanel forgePanel(Forge forge) {
+        return mc.forgePanel(forge);
+    }
+
+    @Override
+    public ToolWindow forgeToolWindow(Forge forge) {
+        return mc.forgeToolWindow(forge);
     }
 
     @Override

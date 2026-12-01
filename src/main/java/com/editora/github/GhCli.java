@@ -1,0 +1,262 @@
+package com.editora.github;
+
+import java.util.List;
+import java.util.Locale;
+
+import com.editora.diff.PatchParser;
+import com.editora.process.ProcessRunner;
+import org.jspecify.annotations.Nullable;
+
+import static com.editora.github.GitHubService.CHECKOUT;
+import static com.editora.github.GitHubService.LOG;
+import static com.editora.github.GitHubService.LOOKUP;
+import static com.editora.github.GitHubService.NETWORK;
+import static com.editora.github.GitHubService.PROBE;
+import static com.editora.github.GitHubService.QUICK;
+
+/**
+ * {@code gh}, the GitHub CLI: the arguments of every call the GitHub integration makes, and how each answer is read.
+ * The minimum is gh {@value GhVersion#MINIMUM} ({@link GhVersion}); {@code gh} resolves the host and
+ * {@code owner/repo} from the working directory's remotes, so nothing about the repository lives in Editora.
+ */
+final class GhCli implements ForgeCli {
+
+    static final GhCli INSTANCE = new GhCli();
+
+    private GhCli() {}
+
+    /** The fields asked of {@code gh pr view} ({@link PrViewParser}). */
+    static final String PR_VIEW_FIELDS =
+            "number,title,body,author,baseRefName,headRefName,headRefOid,state,url,additions,deletions";
+
+    @Override
+    public Forge forge() {
+        return Forge.GITHUB;
+    }
+
+    /**
+     * {@code gh --version}, then {@code gh auth status --json hosts} ({@link GhAuthStatus}), which — unlike the exit
+     * code of plain {@code gh auth status} — tells "signed out" from "offline". A gh without {@code --json} there
+     * (before 2.81) falls back to that exit code, where a failure can only be read as
+     * {@link GitHubService.AuthState#UNVERIFIED} unless gh says outright that there is no login.
+     */
+    @Override
+    public GitHubService.@Nullable Availability probe(Calls c, java.time.Duration timeout) {
+        ProcessRunner.Result v;
+        try {
+            v = c.silent(timeout, "--version");
+        } catch (RuntimeException notLaunchable) {
+            return GitHubService.Availability.UNKNOWN;
+        }
+        if (v.timedOut()) {
+            return null;
+        }
+        if (!v.ok()) {
+            return GitHubService.Availability.UNKNOWN;
+        }
+        String version = GitHubService.firstLine(v.out());
+        try {
+            ProcessRunner.Result json = c.silent(timeout, "auth", "status", "--json", "hosts");
+            if (json.timedOut()) {
+                return GitHubService.Availability.found(version, GitHubService.AuthState.UNVERIFIED, List.of(), "");
+            }
+            GhAuthStatus.Parsed parsed = json.ok() ? GhAuthStatus.parse(json.out()) : null;
+            if (parsed != null) {
+                return GitHubService.Availability.found(
+                        version,
+                        GitHubService.authState(parsed.state()),
+                        parsed.hosts(),
+                        parsed.detail(),
+                        parsed.accounts(),
+                        parsed.rejected());
+            }
+            ProcessRunner.Result plain = c.silent(timeout, "auth", "status");
+            if (plain.ok()) {
+                return GitHubService.Availability.found(version, GitHubService.AuthState.SIGNED_IN, List.of(), "");
+            }
+            String said = (plain.err() + "\n" + plain.out()).toLowerCase(Locale.ROOT);
+            boolean noLogin = !plain.timedOut() && said.contains("not logged in");
+            return GitHubService.Availability.found(
+                    version,
+                    noLogin ? GitHubService.AuthState.SIGNED_OUT : GitHubService.AuthState.UNVERIFIED,
+                    List.of(),
+                    "");
+        } catch (RuntimeException failed) {
+            return GitHubService.Availability.found(version, GitHubService.AuthState.UNVERIFIED, List.of(), "");
+        }
+    }
+
+    @Override
+    public GitHubService.PrListResult listPrs(Calls c, GitHubListQuery query) {
+        ProcessRunner.Result r = c.logged(NETWORK, query.prArgs().toArray(new String[0]));
+        return r.ok()
+                ? new GitHubService.PrListResult(true, PrListParser.parse(r.out()), "")
+                : new GitHubService.PrListResult(false, List.of(), r.message());
+    }
+
+    @Override
+    public GitHubService.PrViewResult prView(Calls c, int number) {
+        ProcessRunner.Result r = c.logged(NETWORK, "pr", "view", String.valueOf(number), "--json", PR_VIEW_FIELDS);
+        PrViewParser.PrDetail d = r.ok() ? PrViewParser.parse(r.out()) : null;
+        return new GitHubService.PrViewResult(d, d != null ? "" : r.message());
+    }
+
+    @Override
+    public @Nullable String prHead(Calls c, int number) {
+        ProcessRunner.Result r = c.logged(NETWORK, "pr", "view", String.valueOf(number), "--json", "headRefOid");
+        return r.ok() ? PrViewParser.headRefOid(r.out()) : null;
+    }
+
+    @Override
+    public GitHubService.DiffResult prDiff(Calls c, int number) {
+        ProcessRunner.Result r = c.logged(NETWORK, "pr", "diff", String.valueOf(number));
+        if (!r.ok()) {
+            return new GitHubService.DiffResult(false, List.of(), r.message());
+        }
+        String text = r.outTruncated() ? GitHubService.wholeFileSections(r.out()) : r.out();
+        return new GitHubService.DiffResult(true, PatchParser.parseAllSections(text), "", r.outTruncated());
+    }
+
+    /**
+     * {@code gh api repos/{owner}/{repo}/pulls/<n>/files --paginate}: {@code gh} fills {@code {owner}/{repo}} and the
+     * host in from the working directory's repository, as it does for {@code gh pr diff}.
+     */
+    @Override
+    public GitHubService.PrFilesResult prFiles(Calls c, int number) {
+        ProcessRunner.Result r =
+                c.logged(NETWORK, "api", "repos/{owner}/{repo}/pulls/" + number + "/files?per_page=100", "--paginate");
+        return r.ok()
+                ? new GitHubService.PrFilesResult(true, PrFilesParser.parse(r.out()), "", r.outTruncated())
+                : new GitHubService.PrFilesResult(false, new PrFilesParser.Result(List.of(), 0), r.message());
+    }
+
+    @Override
+    public ProcessRunner.Result prCheckout(Calls c, int number) {
+        return c.logged(CHECKOUT, "pr", "checkout", String.valueOf(number));
+    }
+
+    @Override
+    public ProcessRunner.Result prCreate(Calls c, PrCreateArgs.Request request) {
+        return c.invoke(NETWORK, request.ghInvocation());
+    }
+
+    @Override
+    public ProcessRunner.Result prReview(Calls c, PrReviewArgs.Request request) {
+        return c.invoke(NETWORK, request.ghInvocation());
+    }
+
+    /**
+     * {@code gh pr view} (no number: the branch's pull request), then {@code gh pr checks <n> --json …} (gh 2.50+).
+     * The JSON is parsed whatever the exit code: {@code gh pr checks} exits 1 (failing) / 8 (pending) with it still on
+     * stdout.
+     */
+    @Override
+    public GitHubService.BranchChecks branchChecks(Calls c) {
+        ProcessRunner.Result view = c.silent(LOOKUP, "pr", "view", "--json", PR_VIEW_FIELDS);
+        if (!view.ok()) {
+            return GitHubService.noPullRequest(view.message())
+                    ? GitHubService.BranchChecks.NONE
+                    : GitHubService.BranchChecks.failed(view.message());
+        }
+        PrViewParser.PrDetail pr = PrViewParser.parse(view.out());
+        if (pr == null || pr.number() <= 0) {
+            return GitHubService.BranchChecks.NONE;
+        }
+        ProcessRunner.Result r = c.silent(
+                LOOKUP, "pr", "checks", String.valueOf(pr.number()), "--json", "name,state,bucket,link,workflow");
+        List<ChecksParser.CheckRun> runs = ChecksParser.parse(r.out());
+        if (runs.isEmpty() && !r.ok() && !GitHubService.noChecks(r.message())) {
+            return GitHubService.BranchChecks.failed(r.message()); // exit 1 / 8 still print the JSON
+        }
+        return new GitHubService.BranchChecks(true, pr, runs);
+    }
+
+    @Override
+    public PrViewParser.@Nullable PrDetail currentBranchPr(Calls c, boolean logged) {
+        String[] args = {"pr", "view", "--json", PR_VIEW_FIELDS};
+        ProcessRunner.Result r = logged ? c.logged(LOOKUP, args) : c.silent(LOOKUP, args);
+        return r.ok() ? PrViewParser.parse(r.out()) : null;
+    }
+
+    @Override
+    public GitHubService.IssueListResult listIssues(Calls c, GitHubListQuery query) {
+        ProcessRunner.Result r = c.logged(NETWORK, query.issueArgs().toArray(new String[0]));
+        return r.ok()
+                ? new GitHubService.IssueListResult(true, IssueListParser.parse(r.out()), "")
+                : new GitHubService.IssueListResult(false, List.of(), r.message());
+    }
+
+    @Override
+    public GitHubService.RunListResult listRuns(Calls c, GitHubListQuery query) {
+        ProcessRunner.Result r = c.logged(NETWORK, query.runArgs().toArray(new String[0]));
+        return r.ok()
+                ? new GitHubService.RunListResult(true, RunListParser.parse(r.out()), "")
+                : new GitHubService.RunListResult(false, List.of(), r.message());
+    }
+
+    /** {@code gh run view <id> --log-failed}: gh downloads the completed run's log archive and prints it. */
+    @Override
+    public GitHubService.RunLogResult runFailedLog(Calls c, long id, TailLines tail) {
+        ProcessRunner.Result r = c.tail(LOG, tail, "run", "view", String.valueOf(id), "--log-failed");
+        return r.ok()
+                ? new GitHubService.RunLogResult(true, tail.lines(), tail.truncated(), "")
+                : new GitHubService.RunLogResult(false, List.of(), false, r.message());
+    }
+
+    @Override
+    public ProcessRunner.Result runRerun(Calls c, long id, boolean failedOnly) {
+        return failedOnly
+                ? c.logged(NETWORK, "run", "rerun", String.valueOf(id), "--failed")
+                : c.logged(NETWORK, "run", "rerun", String.valueOf(id));
+    }
+
+    @Override
+    public ProcessRunner.Result runCancel(Calls c, long id) {
+        return c.logged(NETWORK, "run", "cancel", String.valueOf(id));
+    }
+
+    /**
+     * A one-item probe of the open pull requests, then the open issues, then the workflow runs (last, so most
+     * repositories never pay for it). A failed pull-request probe is {@link GitHubService.Activity#UNKNOWN}: every
+     * GitHub repository can list its pull requests, so that failing means gh could not reach the repository.
+     */
+    @Override
+    public GitHubService.Activity activity(Calls c) {
+        ProcessRunner.Result prs = c.silent(PROBE, "pr", "list", "--limit", "1", "--json", "number");
+        if (!prs.ok()) {
+            return GitHubService.ssoRefused(prs.message())
+                    ? GitHubService.Activity.DENIED
+                    : GitHubService.Activity.UNKNOWN;
+        }
+        if (!PrListParser.parse(prs.out()).isEmpty()) {
+            return GitHubService.Activity.YES;
+        }
+        ProcessRunner.Result issues = c.silent(PROBE, "issue", "list", "--limit", "1", "--json", "number");
+        if (issues.ok() && !IssueListParser.parse(issues.out()).isEmpty()) {
+            return GitHubService.Activity.YES;
+        }
+        ProcessRunner.Result runs = c.silent(PROBE, "run", "list", "--limit", "1", "--json", "databaseId");
+        return runs.ok() && !RunListParser.parse(runs.out()).isEmpty()
+                ? GitHubService.Activity.YES
+                : GitHubService.Activity.NONE;
+    }
+
+    @Override
+    public RepoViewParser.@Nullable RepoInfo repoInfo(Calls c, boolean logged) {
+        String[] args = {"repo", "view", "--json", "nameWithOwner,defaultBranchRef,url"};
+        ProcessRunner.Result r = logged ? c.logged(LOOKUP, args) : c.silent(LOOKUP, args);
+        return r.ok() ? RepoViewParser.parse(r.out()) : null;
+    }
+
+    /** {@code gh browse --no-browser --branch <branch> -- <rel>:<line>}, which prints the URL. */
+    @Override
+    public ProcessRunner.Result browse(Calls c, String repoRelWithLine, String branch) {
+        List<String> args = GitHubService.browseArgs(repoRelWithLine, branch);
+        return c.logged(QUICK, args.toArray(new String[0]));
+    }
+
+    @Override
+    public boolean supportsChecks(String versionLine) {
+        return GhVersion.supportsChecksJson(versionLine);
+    }
+}

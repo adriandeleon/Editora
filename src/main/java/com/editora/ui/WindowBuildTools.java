@@ -142,6 +142,9 @@ final class WindowBuildTools {
 
     private final Object ghConsoleOwner = new Object();
 
+    /** The glab commands' tab (GitLab, an alpha). */
+    private final Object glabConsoleOwner = new Object();
+
     /**
      * Points each native-CLI service at its own Output tab, so the commands Editora runs on the user's
      * behalf are inspectable rather than invisible. The services decide <em>what</em> to report (git: the
@@ -165,6 +168,10 @@ final class WindowBuildTools {
                 .service()
                 .setCommandLog(entry ->
                         Platform.runLater(() -> logCliCommand(ghConsoleOwner, tr("console.tab.github"), entry)));
+        mc.gitlab
+                .service()
+                .setCommandLog(entry ->
+                        Platform.runLater(() -> logCliCommand(glabConsoleOwner, tr("console.tab.gitlab"), entry)));
     }
 
     private void logCliCommand(Object owner, String tabTitle, CommandLog.Entry entry) {
