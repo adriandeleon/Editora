@@ -5,6 +5,7 @@ import java.util.List;
 import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.CustomMenuItem;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.input.MouseButton;
@@ -84,6 +85,66 @@ class MenuBarClickFxTest {
             FxTestSupport.runOnFx(menu::hide);
             FxTestSupport.awaitFxCondition(() -> !menu.isShowing(), "\"" + name + "\" closes");
         }
+    }
+
+    /**
+     * Pointing at a command row closes the submenu that is open beside it. JavaFX does that for plain rows but
+     * not for {@code CustomMenuItem}s — every in-window command row — so the submenu stayed open while the
+     * pointer moved on down the menu.
+     */
+    @Test
+    void pointingAtACommandRowClosesAnOpenSubmenu() throws Exception {
+        Assumptions.assumeFalse(KeymapManager.isMac(), "the system menu bar opens its own menus");
+        MainMenuBar menuBar = FxTestSupport.field(fx.controller, "menuBar");
+        assumeFalse(FxTestSupport.callOnFx(menuBar::onSystemMenuBar), "the in-window menu bar");
+        MenuBar bar = FxTestSupport.callOnFx(() -> (MenuBar) menuBar.node());
+
+        // The first menu with a submenu: open it by its title, as a person does, which builds its rows.
+        int count = FxTestSupport.callOnFx(() -> bar.getMenus().size());
+        Menu parent = null;
+        Menu submenu = null;
+        for (int i = 0; i < count && submenu == null; i++) {
+            int index = i;
+            Menu menu = FxTestSupport.callOnFx(() -> bar.getMenus().get(index));
+            FxTestSupport.runOnFx(
+                    () -> robotClick(List.copyOf(bar.lookupAll(".menu-button")).get(index)));
+            FxTestSupport.awaitFxCondition(menu::isShowing, "the menu opens");
+            submenu = FxTestSupport.callOnFx(() -> menu.getItems().stream()
+                    .filter(Menu.class::isInstance)
+                    .map(Menu.class::cast)
+                    .filter(m -> !m.isDisable() && m.getGraphic() != null)
+                    .findFirst()
+                    .orElse(null));
+            if (submenu == null) {
+                FxTestSupport.runOnFx(menu::hide);
+                FxTestSupport.awaitFxCondition(() -> !menu.isShowing(), "the menu closes");
+            } else {
+                parent = menu;
+            }
+        }
+        Assumptions.assumeTrue(submenu != null, "a menu has a submenu");
+        Menu open = submenu;
+        Menu owner = parent;
+        CustomMenuItem row = FxTestSupport.callOnFx(() -> owner.getItems().stream()
+                .filter(CustomMenuItem.class::isInstance)
+                .map(CustomMenuItem.class::cast)
+                .filter(item -> item.isVisible() && item.getContent().getScene() != null)
+                .findFirst()
+                .orElseThrow());
+
+        FxTestSupport.runOnFx(() -> robotMove(open.getGraphic()));
+        FxTestSupport.awaitFxCondition(open::isShowing, "pointing at the submenu opens it");
+        FxTestSupport.runOnFx(() -> robotMove(row.getContent()));
+        FxTestSupport.awaitFxCondition(() -> !open.isShowing(), "pointing at a command row closes the submenu");
+        assertTrue(FxTestSupport.callOnFx(owner::isShowing), "the menu itself stays open");
+
+        FxTestSupport.runOnFx(owner::hide);
+        FxTestSupport.awaitFxCondition(() -> !owner.isShowing(), "the menu closes");
+    }
+
+    private static void robotMove(Node node) {
+        Bounds at = node.localToScreen(node.getBoundsInLocal());
+        new Robot().mouseMove(at.getCenterX(), at.getCenterY());
     }
 
     private static void robotClick(Node node) {
