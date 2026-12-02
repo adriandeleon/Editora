@@ -74,12 +74,19 @@ class PerfBudgetFxTest {
      */
     static final double TYPING_FRAMES_PER_KEY = 1.25;
     /**
-     * Kilobytes the FX thread allocates per paced keystroke, warm JIT (measured 2,362–2,366; 6,760–7,230 before the
-     * Flowless fork 0.7.4-editora.1 stopped re-splicing the size tree of every dirty-but-unchanged cell on each
-     * layout pass). About 1.8 MB of what is left is spent inside the key event itself, rebuilding the edited line's
-     * cell and applying CSS to its nodes among it.
+     * Kilobytes the FX thread allocates per paced keystroke, warm JIT (measured 1,957–1,968 in December 2026, once the
+     * caret position stopped laying out the window; 2,362–2,366 in November; 6,760–7,230 before the Flowless fork
+     * 0.7.4-editora.1 stopped re-splicing the size tree of every dirty-but-unchanged cell on each layout pass). Most
+     * of it is spent inside the key event itself, rebuilding the edited line's cell and applying CSS to its nodes.
      */
-    static final double TYPING_FX_ALLOC_KB_PER_KEY = 2_700;
+    static final double TYPING_FX_ALLOC_KB_PER_KEY = 2_400;
+    /**
+     * Layout passes of the window's root per paced keystroke (measured 0.000). Typing lays out the editor, whose
+     * layout stops at the tab's content (an unmanaged node, so a layout root); nothing above it changes size. A
+     * {@code Label.setText} anywhere else in the window asks every ancestor up to the root for a layout pass, size
+     * change or not: the caret position did so on every key until it was given a {@link SteadyLabelBox}.
+     */
+    static final double TYPING_ROOT_LAYOUTS_PER_KEY = 0.05;
     /** Frames with a change a focused, untouched editor draws in 10 s: the caret blink, nothing else (measured 20–21). */
     static final double IDLE_FRAMES_PER_10S = 24;
     /** Live heap per open tab of a 20–60 KB Java source, in MB (measured 3.26–3.50). */
@@ -185,6 +192,7 @@ class PerfBudgetFxTest {
         AtomicInteger pulses = pulseCounter();
         AtomicInteger frames = changedFrameCounter();
         AtomicInteger rendered = frameCounter();
+        AtomicInteger rootLayouts = rootLayoutCounter();
         long alloc0 = fxAllocated();
         Recording jfr = startJfr();
         for (int i = 0; i < keys; i++) {
@@ -198,6 +206,7 @@ class PerfBudgetFxTest {
         double framesPerKey = frames.get() / (double) keys;
         double pulsesPerKey = pulses.get() / (double) keys;
         double allocKbPerKey = (fxAllocated() - alloc0) / 1024.0 / keys;
+        double rootLayoutsPerKey = rootLayouts.get() / (double) keys;
         stopJfr(jfr, label);
         FxTestSupport.runOnFx(b::markClean); // so closing it later asks nothing
         report(label + ".frames_per_key", framesPerKey, TYPING_FRAMES_PER_KEY);
@@ -206,7 +215,10 @@ class PerfBudgetFxTest {
         // Pulses are reported, not budgeted: the caret blink keeps a focused editor pulsing at the display rate.
         report(label + ".pulses_per_key", pulsesPerKey, Double.NaN);
         report(label + ".fx_alloc_kb_per_key", allocKbPerKey, TYPING_FX_ALLOC_KB_PER_KEY);
+        report(label + ".root_layouts_per_key", rootLayoutsPerKey, TYPING_ROOT_LAYOUTS_PER_KEY);
         assertWithin("frames with a scene change per keystroke", framesPerKey, TYPING_FRAMES_PER_KEY);
+        assertWithin(
+                "layout passes of the window's root per keystroke", rootLayoutsPerKey, TYPING_ROOT_LAYOUTS_PER_KEY);
         assertWithin("KB the FX thread allocates per keystroke", allocKbPerKey, TYPING_FX_ALLOC_KB_PER_KEY);
     }
 
@@ -220,6 +232,7 @@ class PerfBudgetFxTest {
         AtomicInteger pulses = pulseCounter();
         AtomicInteger frames = changedFrameCounter();
         AtomicInteger rendered = frameCounter();
+        AtomicInteger rootLayouts = rootLayoutCounter();
         long alloc0 = fxAllocated();
         long t0 = System.nanoTime();
         OnFx.pulses(IDLE_PULSES);
@@ -524,6 +537,21 @@ class PerfBudgetFxTest {
     private static void fireRaw(CodeArea area, char ch) {
         Event.fireEvent(
                 area, new KeyEvent(KeyEvent.KEY_TYPED, String.valueOf(ch), "", null, false, false, false, false));
+    }
+
+    /** Times the window's root is marked for a layout pass: once per pulse that lays it out. */
+    private AtomicInteger rootLayoutCounter() throws Exception {
+        AtomicInteger n = new AtomicInteger();
+        FxTestSupport.runOnFx(() -> tabPane()
+                .getScene()
+                .getRoot()
+                .needsLayoutProperty()
+                .addListener((o, was, now) -> {
+                    if (now) {
+                        n.incrementAndGet();
+                    }
+                }));
+        return n;
     }
 
     private AtomicInteger pulseCounter() throws Exception {

@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Typing no longer lays out the whole window.** The status bar's Ln/Col segment asked every pane up to the
+  window's root for a layout pass on each key, and its width changed with most of them, moving the segments to its
+  right. It now keeps its width while the number of digits stays the same and lays out only itself
+  (CSS and layout per key about 15 % less in the typing benchmark).
+
 - **The user guide's seven longest pages are split.** Debugging (2,400 lines) is now six pages under **Run & debug**:
   starting a session, the Debug window and every command, then sessions and attaching, breakpoints, stepping and
   values, threads and memory, and adapters and remote debugging. The Project Map has pages for reading code in cards
