@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   another until none does, each taking what is stuck on it along; cards that cover nothing stay put. ⋯ → **Gather
   Cards** sets every open card in rows in view, the most recently used first, clear of the zoom bar and the overview.
   All three are commands (`projectMap.togglePushAside`, `projectMap.tidyCards`, `projectMap.gatherCards`).
+- **The debugger's frame chain on the Project Map.** When the debugger pauses, the Map now opens the cards of the
+  methods that called the one stopped in, up to four frames of your project, each beside its callee with its call
+  marked in grey and an arrow from it to the callee's card (dashed when library frames lie between). Every frame's
+  card shows its local variables' values at the ends of its lines, as the editor does. A card a step leaves behind
+  stays as an earlier stop's — dimmed, its line grey and its values as they were — the latest three of them. ⋯ **Show callers as cards** (`projectMap.toggleCallerCards`) turns it off; it
+  is on by default and remembered per workspace.
 
 ### Changed
 

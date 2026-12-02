@@ -38,6 +38,7 @@ final class MapMenuCommands {
             "projectMap.toggleRecentChanges",
             "projectMap.toggleDependencyOverlay",
             "projectMap.toggleFollowDebugger",
+            "projectMap.toggleCallerCards",
             "projectMap.togglePushAside",
             "projectMap.toggleHideNotes",
             "projectMap.toggleFollowActiveFile",

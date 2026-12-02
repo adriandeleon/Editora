@@ -102,6 +102,7 @@ import com.editora.editor.ControlNames;
 import com.editora.editor.MenuChords;
 import com.editora.editor.RowReasons;
 import com.editora.editor.UiZoom;
+import com.editora.editor.debug.InlineValuesOverlay;
 import com.editora.editor.fold.NarrowLines;
 import com.editora.editor.fold.StickyScrollBar;
 import com.editora.editor.highlight.GrammarRegistry;
@@ -780,6 +781,17 @@ final class ProjectMapPreview extends StackPane {
     private boolean executionException;
     /** The paragraph the execution line's style is on, or -1. */
     private int executionParagraph = -1;
+    /**
+     * The frame marked at {@link #executionLine} is a caller of the one the debugger shows (the frame chain): its line
+     * is drawn grey, as an earlier frame's is in the editor, and the card is not the stop card.
+     */
+    private boolean executionCaller;
+    /** The locals of the frame the card marks, at the ends of its function's lines; null until a stop shows some. */
+    private @Nullable InlineValuesOverlay frameValues;
+    /** What {@link #frameValues} shows, by name; empty when nothing. */
+    private Map<String, String> frameValuesShown = Map.of();
+    /** The card is an earlier stop's: dimmed, its line grey and its values as they were then (the frame chain). */
+    private boolean earlierStop;
 
     private final Tooltip statusTip = ControlNames.tooltip();
 
@@ -2053,26 +2065,112 @@ final class ProjectMapPreview extends StackPane {
      * arrow, red for an {@code exception} — and draws the card as the stop card.
      */
     void setExecutionLine(int fileLine, boolean exception) {
+        markFrame(fileLine, exception, false);
+    }
+
+    /**
+     * Marks the file's 0-based {@code fileLine} as where a caller of the frame the debugger shows waits for it (the
+     * frame chain): the execution line drawn grey, with its arrow, and the card drawn as a frame's card.
+     */
+    void setCallerLine(int fileLine) {
+        markFrame(fileLine, false, true);
+    }
+
+    private void markFrame(int fileLine, boolean exception, boolean caller) {
         if (disposed) {
             return;
         }
         executionLine = fileLine;
         executionException = exception;
-        if (!getStyleClass().contains(DEBUG_STOP_STYLE)) {
-            getStyleClass().add(DEBUG_STOP_STYLE);
-        }
+        executionCaller = caller;
+        earlierStop = false;
+        getStyleClass().removeAll(DEBUG_STOP_STYLE, DEBUG_FRAME_STYLE, DEBUG_EARLIER_STYLE);
+        getStyleClass().add(caller ? DEBUG_FRAME_STYLE : DEBUG_STOP_STYLE);
         applyExecutionStyle();
         installGutter();
     }
 
+    /**
+     * The debugger left this card: it is an earlier stop's now — dimmed, the line it marked kept, grey, and its values
+     * as they were — until a stop marks it again or it is cleared.
+     */
+    void markEarlierStop() {
+        if (disposed) {
+            return;
+        }
+        earlierStop = true;
+        getStyleClass().removeAll(DEBUG_STOP_STYLE, DEBUG_FRAME_STYLE);
+        if (!getStyleClass().contains(DEBUG_EARLIER_STYLE)) {
+            getStyleClass().add(DEBUG_EARLIER_STYLE);
+        }
+        if (executionLine >= 0 && !executionCaller) {
+            executionCaller = true;
+            executionException = false;
+            applyExecutionStyle();
+            installGutter();
+        }
+    }
+
+    /** Whether the card is an earlier stop's (see {@link #markEarlierStop}). */
+    boolean earlierStop() {
+        return earlierStop;
+    }
+
+    /** Whether the line marked is a caller's (see {@link #setCallerLine}), not where the debugger shows it stopped. */
+    boolean executionCaller() {
+        return executionCaller;
+    }
+
+    /**
+     * Paints {@code values} — a frame's locals by name — at the ends of the lines of the function holding the file's
+     * 0-based {@code fileLine}, as the editor paints a stopped frame's; null or none takes them away.
+     */
+    void setFrameValues(@Nullable Map<String, String> values, int fileLine) {
+        if (disposed) {
+            return;
+        }
+        boolean none = values == null || values.isEmpty();
+        frameValuesShown = none ? Map.of() : Map.copyOf(values);
+        InlineValuesOverlay overlay = frameValues;
+        if (overlay == null) {
+            if (none) {
+                return;
+            }
+            overlay = new InlineValuesOverlay(editor);
+            frameValues = overlay;
+            textPane.getChildren().add(overlay);
+            followFrameValuesFont();
+        }
+        Range shown = range;
+        overlay.setValues(none ? null : values, fileLine - (shown == null ? 0 : shown.startLine()), null);
+    }
+
+    /** The locals the card paints, by name; empty when none. For tests. */
+    Map<String, String> frameValues() {
+        return frameValuesShown;
+    }
+
+    /** The inline values are drawn in the card's text font, at its zoom. */
+    private void followFrameValuesFont() {
+        InlineValuesOverlay overlay = frameValues;
+        if (overlay != null) {
+            Font font = textFont();
+            overlay.setFont(font.getFamily(), (int) Math.round(font.getSize()));
+        }
+    }
+
     /** The debugger left the card's line: the mark goes. */
     void clearExecutionLine() {
+        setFrameValues(null, -1);
+        earlierStop = false;
+        getStyleClass().remove(DEBUG_EARLIER_STYLE);
         if (executionLine < 0) {
             return;
         }
         executionLine = -1;
         executionException = false;
-        getStyleClass().remove(DEBUG_STOP_STYLE);
+        executionCaller = false;
+        getStyleClass().removeAll(DEBUG_STOP_STYLE, DEBUG_FRAME_STYLE);
         applyExecutionStyle();
         installGutter();
     }
@@ -2090,6 +2188,12 @@ final class ProjectMapPreview extends StackPane {
     /** The card's style while it marks where the debugger is stopped. */
     static final String DEBUG_STOP_STYLE = "project-map-debug-stop";
 
+    /** The card's style while it marks where a caller of the frame shown waits (the frame chain). */
+    static final String DEBUG_FRAME_STYLE = "project-map-debug-frame";
+
+    /** The card's style while it is an earlier stop's (the frame chain). */
+    static final String DEBUG_EARLIER_STYLE = "project-map-debug-earlier";
+
     /** Puts the execution line's style on its paragraph, if the card shows it, and takes it off the one before. */
     private void applyExecutionStyle() {
         int paragraphs = editor.getParagraphs().size();
@@ -2104,7 +2208,10 @@ final class ProjectMapPreview extends StackPane {
         int at = executionLine - (shown == null ? 0 : shown.startLine());
         if (at >= 0 && at < paragraphs && !shownText.isEmpty()) {
             editor.setParagraphStyle(
-                    at, executionException ? List.of("exec-line", "exec-exception") : List.of("exec-line"));
+                    at,
+                    executionCaller
+                            ? List.of("exec-line", "exec-history")
+                            : executionException ? List.of("exec-line", "exec-exception") : List.of("exec-line"));
             executionParagraph = at;
         }
     }
@@ -2216,8 +2323,11 @@ final class ProjectMapPreview extends StackPane {
         gutterRuns = Map.of();
         executionLine = -1; // another file: the debugger's line is put back by whoever shows it
         executionException = false;
+        executionCaller = false;
+        earlierStop = false;
         executionParagraph = -1;
-        getStyleClass().remove(DEBUG_STOP_STYLE);
+        getStyleClass().removeAll(DEBUG_STOP_STYLE, DEBUG_FRAME_STYLE, DEBUG_EARLIER_STYLE);
+        setFrameValues(null, -1);
         boolean openBuffer = content != null && content.open();
         fromBuffer = openBuffer;
         shownVersion = openBuffer && content != null ? content.version() : -1;
@@ -5335,6 +5445,7 @@ final class ProjectMapPreview extends StackPane {
         Font font = textFont();
         editor.setStyle("-fx-font-family: '" + font.getFamily().replace("'", "\\'") + "'; -fx-font-size: "
                 + font.getSize() + "px;");
+        followFrameValuesFont();
         Image image = imageView.getImage();
         if (image != null) {
             imageView.setFitWidth(image.getWidth() * contentZoom);

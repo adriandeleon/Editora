@@ -292,6 +292,25 @@ frames with no file greyed and label or fold rows unpickable; Enter or a click h
 the card follows. × or Escape closes the column until the next stop. A frame with no file leaves the card unmarked with
 the column still listed; a resume takes the mark and the column away; turning the option off does too.
 
+**The frame chain** (Map gaps round 4, item 1, after Debugger Canvas; ⋯ **Show callers as cards**, on by default,
+workspace `projectMapNoCallerCards` since v41). After the stop card, `MapCardLinks.showChain` opens a card for each
+frame `MapFrameChain.frames` picks — those with a file under the root, not a label or fold row, at most
+`MapFrameChain.MAX_CARDS` (4), and the run ending at the shown frame when it sits deeper. Each is the card of the
+declaration holding its line, opened as a preview beside the card above it in the chain (`placeBeside`), and marked by
+`ProjectMapPreview.setCallerLine`: the `exec-line exec-history` (grey) style and the `project-map-debug-frame` muted
+border. A frame whose file's outline is loading waits for `outlineChanged` (or `OUTLINE_WAIT`), as the stop does. The
+chain's cards and the stop card are not evicted for one another while it opens (`linksKeepsWhileOpening`). The stop
+card is not replaced in place when the new chain still shows it. `drawFrameChain` draws an arrow from each caller's
+card, at its call (`noteAnchorY`), to its callee's card — dashed when frames lie between (`MapFrameChain.direct`).
+Every frame's card, the stop card's even with the option off, paints its locals through an `InlineValuesOverlay` on
+its text (`setFrameValues`), asked through `MapDebugStop.values` — `MapDebugFollow.frameValues`, the first cheap scope
+as the editor's inline values read it; an answer for an earlier stop is dropped. A card the debugger leaves — the last stop card, or
+a caller the new stack no longer has — is not closed or replaced in place but `retire`d: `markEarlierStop` keeps its
+line (grey) and its values, dims it and frames it dashed (`project-map-debug-earlier`), and the next stop's card opens
+beside it. The latest `MapFrameChain.MAX_EARLIER` (3) stay; the oldest is closed when `reusable`, else only unmarked. A
+stop that shows one again makes it live; the option off closes them all. A resume only unmarks the live cards. The
+orphan check keeps earlier stops' cards (`holdsStop`).
+
 **Find in a card.** Find typed in a focused card (`find.show`: Ctrl+F, Cmd+F, Emacs `C-s`), or the menu's **Find in
 Card…**, opens a find bar under its title bar: a field (a one-line selection is what it looks for), "k of N", ‹ ›
 and **Aa** (match case). Typing selects the first match from where the find began; Enter and Shift+Enter, F3 and

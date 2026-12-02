@@ -742,6 +742,7 @@ class ProjectMapLayoutFxTest {
                             tr("project.map.activity.showRecentChanges"), // Map explore position 3
                             tr("project.map.deps.showOverlay"), // the dependency overlay
                             tr("project.map.debug.follow"), // follow the debugger
+                            tr("project.map.debug.callerCards"), // callers as cards (Map gaps round 4, item 1)
                             tr("project.map.pushAside"), // cards push aside (Map gaps round 4, item 2)
                             tr("project.map.filter.hideOpenNotes"),
                             tr("project.map.navigation.followActiveFile"),

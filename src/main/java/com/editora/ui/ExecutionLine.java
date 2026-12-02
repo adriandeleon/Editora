@@ -35,7 +35,10 @@ final class ExecutionLine {
         }
         DebugPanel stackPanel = d.s().panel;
         d.mapFollow.mapStop(new MapDebugStop(
-                frame, stackPanel == null ? List.of() : stackPanel.callStack(), frame.id() == d.s().exceptionFrameId));
+                frame,
+                stackPanel == null ? List.of() : stackPanel.callStack(),
+                frame.id() == d.s().exceptionFrameId,
+                d.mapFollow::frameValues));
         if (!d.hasSource(frame)) {
             if (frame.sourceUri() != null && d.dap().debugFile() != null) {
                 // B5: a JDK or library class jdtls can supply the text of (java/classFileContents) — shown in its

@@ -1080,6 +1080,11 @@ final class Icons {
         return line("M5.5 5.5h5v5h-5zM8 1.5v2.5M6.5 3l1.5 1.5 1.5-1.5M8 14.5v-2.5M6.5 13l1.5-1.5 1.5 1.5");
     }
 
+    /** A card with an arrow from a card below it — the Map's Show Callers as Cards (the debugger's frame chain). */
+    static Node callerCards() {
+        return line("M2.5 2h7v5h-7zM6.5 14h7v-5h-7zM10 9V5.5M8.5 7l1.5-1.5 1.5 1.5");
+    }
+
     /** Four cards in a grid — the Map's Gather Cards. */
     static Node gatherCards() {
         return line("M2.5 2.5h4.5v4.5h-4.5zM9 2.5h4.5v4.5h-4.5zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5h-4.5z");

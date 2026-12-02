@@ -300,11 +300,23 @@ line and arrow (red on an exception), and shows the **Call Stack** beside it.
 
 - Click a frame there, or press `Enter`, to show it in the debugger; the card
   follows.
-- Each step replaces the stop card where it stood, unless you pinned, moved or
-  resized it.
+- With **Show callers as cards** off, each step replaces the stop card where it
+  stood, unless you pinned, moved or resized it.
 - The Map pans to the card but leaves the keyboard where it is.
-- Turn it off with ⋯ → **Follow the debugger**
-  (`projectMap.toggleFollowDebugger`); the choice is remembered per workspace.
+- The methods that called it get cards too, up to four frames of your project:
+  each opens beside the card of the method it called, its call marked in grey,
+  with an arrow to that card (dashed when library code lies between).
+- Every frame's card shows its local variables' values at the ends of its
+  lines, as the editor does while paused.
+- A card a step leaves behind stays as an *earlier stop*: dimmed, with a
+  dashed frame, its line grey and its values as they were then. The latest
+  three stay; an older one closes unless you pinned, moved or resized it.
+- A resume takes the live marks and values away; earlier stops stay.
+- Turn the callers' cards off with ⋯ → **Show callers as cards**
+  (`projectMap.toggleCallerCards`).
+- Turn it all off with ⋯ → **Follow the debugger**
+  (`projectMap.toggleFollowDebugger`). Both choices are remembered per
+  workspace.
 
 Breakpoints set from a card's gutter are described under
 [Reading code in a card](#reading-code-in-a-card).

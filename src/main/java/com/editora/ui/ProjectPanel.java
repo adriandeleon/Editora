@@ -3399,6 +3399,11 @@ public class ProjectPanel extends VBox implements ToolWindowContent {
                 state.get().setProjectMapNoPushAside(!push);
                 save.run();
             });
+            view.setCallerCards(!stored.isProjectMapNoCallerCards());
+            view.setOnCallerCardsChanged(show -> {
+                state.get().setProjectMapNoCallerCards(!show);
+                save.run();
+            });
             view.setOverviewOnFirstShow(true); // the Overview card opens on each session's first Map open
             mapWindow()
                     .setBoundsMemory(

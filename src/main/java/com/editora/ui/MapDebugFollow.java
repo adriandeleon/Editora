@@ -3,6 +3,7 @@ package com.editora.ui;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -74,6 +75,38 @@ final class MapDebugFollow {
         if (!d.panel().selectFrameById(frame.id())) {
             d.host.setStatus(tr("status.debug.frameNotListed", frame.name()));
         }
+    }
+
+    /**
+     * What {@code frame}'s locals hold, for its Map card's inline values: the first scope that is cheap to read, as the
+     * editor's inline values read it, by name in the adapter's order. Told nothing when the program runs on first.
+     */
+    void frameValues(DapModels.StackFrameInfo frame, Consumer<Map<String, String>> answer) {
+        if (d.dap().state() != DapManager.State.SUSPENDED) {
+            return;
+        }
+        d.dap().scopes(frame.id(), scopes -> {
+            DapModels.ScopeInfo locals = scopes.stream()
+                    .filter(scope -> !scope.expensive())
+                    .findFirst()
+                    .orElse(null);
+            if (locals == null || d.dap().state() != DapManager.State.SUSPENDED) {
+                return;
+            }
+            d.dap().variables(locals.variablesReference(), vars -> {
+                if (d.dap().state() != DapManager.State.SUSPENDED) {
+                    return; // resumed while the request was in flight
+                }
+                Map<String, String> values = new LinkedHashMap<>();
+                for (DapModels.VariableInfo v : vars) {
+                    if (values.size() == DebugCoordinator.MAX_INLINE_VALUES) {
+                        break;
+                    }
+                    values.put(v.name(), DebugValues.display(v.value()));
+                }
+                answer.accept(values);
+            });
+        });
     }
 
     // --- Project Map cards' gutters ---

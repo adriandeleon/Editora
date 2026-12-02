@@ -127,8 +127,11 @@ public class WorkspaceState {
      *
      * <p>v39 → v40 added {@code projectMapNoPushAside} (the Map's ⋯ "Push cards aside" turned off). Additive; absent
      * means cards push aside, its default.
+     *
+     * <p>v40 → v41 added {@code projectMapNoCallerCards} (the Map's ⋯ "Show Callers as Cards" turned off). Additive;
+     * absent means a debugger stop opens its callers' cards too, its default.
      */
-    public static final int SCHEMA_VERSION = 40;
+    public static final int SCHEMA_VERSION = 41;
 
     /** {@link #getProjectViewMode()} values. */
     public static final String PROJECT_VIEW_TREE = "TREE";
@@ -282,6 +285,8 @@ public class WorkspaceState {
     private boolean projectMapIgnoreDebugger;
 
     private boolean projectMapNoPushAside;
+
+    private boolean projectMapNoCallerCards;
     /** Branch dropdown sections shown folded ("local", "remote", "remote:<name>", "actions"). Additive in v14. */
     private List<String> collapsedBranchSections = new ArrayList<>();
     /** The active HTTP Client environment name (for {@code .http} {@code {{var}}} resolution), or "". */
@@ -913,6 +918,18 @@ public class WorkspaceState {
 
     public void setProjectMapNoPushAside(boolean projectMapNoPushAside) {
         this.projectMapNoPushAside = projectMapNoPushAside;
+    }
+
+    /**
+     * Whether the Map's ⋯ "Show Callers as Cards" is off: a debugger stop then marks only the card of the frame shown,
+     * not its callers' cards too.
+     */
+    public boolean isProjectMapNoCallerCards() {
+        return projectMapNoCallerCards;
+    }
+
+    public void setProjectMapNoCallerCards(boolean projectMapNoCallerCards) {
+        this.projectMapNoCallerCards = projectMapNoCallerCards;
     }
 
     public List<ProjectMapWorkingSet> getProjectMapWorkingSets() {

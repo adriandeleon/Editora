@@ -129,6 +129,11 @@ final class MapCards {
             return false;
         }
 
+        /** Whether a debugger stop opens its callers' cards too, joined to their callees' (⋯ "Show Callers as Cards"). */
+        default boolean callerCards() {
+            return false;
+        }
+
         /** Whether the map flows across (left to right or back): connectors and cards then sit beside a row. */
         boolean horizontalFlow();
 
@@ -400,6 +405,11 @@ final class MapCards {
             @Override
             public Color accent() {
                 return host.accent();
+            }
+
+            @Override
+            public boolean callerCards() {
+                return host.callerCards();
             }
 
             @Override
@@ -781,6 +791,21 @@ final class MapCards {
     @Nullable
     MapCallStack debugCallStack() {
         return links.callStack();
+    }
+
+    /** The debugger's frame chain shown, top first. For tests. */
+    List<MapCardLinks.ChainFrame> debugFrameChain() {
+        return links.frameChain();
+    }
+
+    /** The earlier stops' cards, the latest first. For tests. */
+    List<ProjectMapPreview> debugEarlierStops() {
+        return links.earlierStops();
+    }
+
+    /** The frame chain's arrows as last drawn, {@code {x1, y1, x2, y2, direct}}. For tests. */
+    List<double[]> debugFrameChainDrawn() {
+        return links.frameChainDrawn();
     }
 
     /** Pans the Map as far as needed for {@code card} to be in view; the keyboard stays where it is. */
@@ -4571,6 +4596,7 @@ final class MapCards {
         }
         g.setFill(host.note());
         allAttachments().forEach(stuck -> stuck.drawConnectors(g));
+        links.drawFrameChain(g); // the debugger's frame chain: caller's card to callee's
         g.setGlobalAlpha(1);
     }
 
