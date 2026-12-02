@@ -121,6 +121,14 @@ final class MapCards {
         /** The map's zoom the cards are drawn at. */
         double zoom();
 
+        /**
+         * Whether a code card that opens, or that the user moves or resizes, pushes the cards it covers out of its way
+         * (⋯ "Push cards aside").
+         */
+        default boolean pushCardsAside() {
+            return false;
+        }
+
         /** Whether the map flows across (left to right or back): connectors and cards then sit beside a row. */
         boolean horizontalFlow();
 
@@ -281,6 +289,8 @@ final class MapCards {
     private final Set<ProjectMapPreview> pickedCards = Collections.newSetFromMap(new IdentityHashMap<>());
     /** A card of the last session is being brought back: its Structure column opens without moving it (B6). */
     private boolean restoringCard;
+    /** A card of the last session or a working set is being opened where it was: it pushes nothing aside. */
+    private boolean placingRestored;
 
     /** Which Structure column a declaration card was asked for from. */
     private enum From {
@@ -806,11 +816,16 @@ final class MapCards {
             Path key, double x, double y, double width, double height, double textZoom, boolean structureShown) {
         ProjectMapPreview.Placement placed = new ProjectMapPreview.Placement(x, y, width, height);
         ProjectMapPreview card;
-        if (ProjectMapStructure.isSymbolPath(key)) {
-            ProjectMapStructure.Node node = structure.node(key);
-            card = node == null ? null : previewSymbol(symbolEntry(node), placed);
-        } else {
-            card = previewFile(key.toAbsolutePath().normalize(), key, placed);
+        placingRestored = true; // placed where it was: it pushes nothing aside
+        try {
+            if (ProjectMapStructure.isSymbolPath(key)) {
+                ProjectMapStructure.Node node = structure.node(key);
+                card = node == null ? null : previewSymbol(symbolEntry(node), placed);
+            } else {
+                card = previewFile(key.toAbsolutePath().normalize(), key, placed);
+            }
+        } finally {
+            placingRestored = false;
         }
         if (card != null) {
             card.setContentZoom(textZoom);
@@ -2483,6 +2498,7 @@ final class MapCards {
         preview.setNotesSuppressed(host.hideOpenNotes());
         preview.setOnShowSuppressedNotes(() -> host.showOpenNotes()); // the Notes button asks for them
         preview.setOnMoveToFreeSpace(() -> cardMoveToFreeSpace(preview, path));
+        preview.setOnSettled(() -> pushAside(preview));
         preview.setViewsMenu(() -> host.viewsCardMenu(preview));
         preview.setOnTextShown(() -> {
             updateCardNotes(preview); // stored notes are found again in the new text
@@ -3546,6 +3562,105 @@ final class MapCards {
         card.resize(placement.width(), placement.height());
         card.relocate(placement.x(), placement.y());
         ProjectMapPreview.announceGeometry(card, scale);
+    }
+
+    /**
+     * Tidy Cards (⋯ menu): no open card covers another. A card that covers one moves on past it across the map's
+     * flow ({@link MapCardArrange#tidy}), with what is stuck on it; one that covers nothing stays. The map is not
+     * panned. How many cards moved.
+     */
+    int tidyCards() {
+        List<Region> cards = arrangedCards();
+        List<double[]> footprints = cards.stream().map(this::cardFootprint).toList();
+        double gap = COLUMN_GAP * host.zoom();
+        return moveFootprints(cards, footprints, MapCardArrange.tidy(footprints, host.horizontalFlow(), gap));
+    }
+
+    /**
+     * Gather Cards (⋯ menu): every open card in rows from the top left of the map area, the most recently used first,
+     * clear of the zoom bar and the overview ({@link MapCardArrange#gather}). The map is not panned; rows that do not
+     * fit go on below, where panning reaches them. How many cards moved.
+     */
+    int gatherCards() {
+        List<Region> cards = arrangedCards();
+        List<double[]> footprints = cards.stream().map(this::cardFootprint).toList();
+        double gap = COLUMN_GAP * host.zoom();
+        double[][] corners = MapCardArrange.gather(
+                footprints, canvasHost.getWidth(), ProjectMapPreview.EDGE_MARGIN, gap, host.chrome());
+        return moveFootprints(cards, footprints, corners);
+    }
+
+    /**
+     * Push aside: {@code card} was just placed, or the user moved or resized it, and the cards it covers move out of its
+     * way across the map's flow ({@link MapCardArrange#pushAside}); {@code card} stays. Not while a card of the last
+     * session or of a working set is brought back where it was, nor with ⋯ "Push cards aside" off.
+     */
+    void pushAside(Region card) {
+        if (placingRestored || !host.pushCardsAside() || !card.isVisible()) {
+            return;
+        }
+        List<Region> cards = arrangedCards();
+        int fixed = cards.indexOf(card);
+        if (fixed < 0 || cards.size() < 2) {
+            return;
+        }
+        List<double[]> footprints = cards.stream().map(this::cardFootprint).toList();
+        double gap = COLUMN_GAP * host.zoom();
+        if (moveFootprints(cards, footprints, MapCardArrange.pushAside(footprints, fixed, host.horizontalFlow(), gap))
+                > 0) {
+            canvasHost.requestLayout(); // the connectors follow, and the workspace remembers the new places
+        }
+    }
+
+    /** The cards Tidy and Gather arrange: every open card in sight, the most recently used first. */
+    private List<Region> arrangedCards() {
+        if (disposed) {
+            return List.of();
+        }
+        List<Region> cards = new ArrayList<>();
+        for (OpenCard open : openCards()) {
+            Region card = open.node();
+            if (card.isVisible() && card.getWidth() > 0) {
+                cards.add(card);
+            }
+        }
+        return cards;
+    }
+
+    /** A card as drawn with what is stuck on it, {@code {x, y, w, h}}: what arranging it moves. */
+    private double[] cardFootprint(Region card) {
+        double[] box = drawnBounds(card);
+        if (card instanceof ProjectMapPreview code) {
+            for (CardAttachment stuck : attachments(code)) {
+                double[] part = stuck.bounds();
+                if (part != null) {
+                    double right = Math.max(box[0] + box[2], part[0] + part[2]);
+                    double bottom = Math.max(box[1] + box[3], part[1] + part[3]);
+                    box[0] = Math.min(box[0], part[0]);
+                    box[1] = Math.min(box[1], part[1]);
+                    box[2] = right - box[0];
+                    box[3] = bottom - box[1];
+                }
+            }
+        }
+        return box;
+    }
+
+    /** Moves each card by what its footprint moved to reach {@code corners}; how many moved. */
+    private static int moveFootprints(List<Region> cards, List<double[]> footprints, double[][] corners) {
+        int moved = 0;
+        for (int i = 0; i < cards.size(); i++) {
+            double dx = corners[i][0] - footprints.get(i)[0];
+            double dy = corners[i][1] - footprints.get(i)[1];
+            if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+                continue;
+            }
+            Region card = cards.get(i);
+            card.relocate(card.getLayoutX() + dx, card.getLayoutY() + dy);
+            ProjectMapPreview.announceGeometry(card, cardScale(card));
+            moved++;
+        }
+        return moved;
     }
 
     private void constrainPreviews(double width, double height) {

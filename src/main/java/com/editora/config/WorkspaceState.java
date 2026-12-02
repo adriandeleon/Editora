@@ -124,8 +124,11 @@ public class WorkspaceState {
      *
      * <p>v38 → v39 added {@code debugExceptionConditions} (per debug-adapter language, the condition given to each of
      * its exception filters, sent as {@code filterOptions}). Additive; absent means no conditions, as before.
+     *
+     * <p>v39 → v40 added {@code projectMapNoPushAside} (the Map's ⋯ "Push cards aside" turned off). Additive; absent
+     * means cards push aside, its default.
      */
-    public static final int SCHEMA_VERSION = 39;
+    public static final int SCHEMA_VERSION = 40;
 
     /** {@link #getProjectViewMode()} values. */
     public static final String PROJECT_VIEW_TREE = "TREE";
@@ -277,6 +280,8 @@ public class WorkspaceState {
     private boolean projectMapShowDependencies;
     /** Project Map "Follow the Debugger" turned off. v35; absent means it follows. */
     private boolean projectMapIgnoreDebugger;
+
+    private boolean projectMapNoPushAside;
     /** Branch dropdown sections shown folded ("local", "remote", "remote:<name>", "actions"). Additive in v14. */
     private List<String> collapsedBranchSections = new ArrayList<>();
     /** The active HTTP Client environment name (for {@code .http} {@code {{var}}} resolution), or "". */
@@ -899,6 +904,15 @@ public class WorkspaceState {
 
     public void setProjectMapIgnoreDebugger(boolean projectMapIgnoreDebugger) {
         this.projectMapIgnoreDebugger = projectMapIgnoreDebugger;
+    }
+
+    /** Whether the Map's ⋯ "Push cards aside" is off: cards then stay where they are when another opens over them. */
+    public boolean isProjectMapNoPushAside() {
+        return projectMapNoPushAside;
+    }
+
+    public void setProjectMapNoPushAside(boolean projectMapNoPushAside) {
+        this.projectMapNoPushAside = projectMapNoPushAside;
     }
 
     public List<ProjectMapWorkingSet> getProjectMapWorkingSets() {

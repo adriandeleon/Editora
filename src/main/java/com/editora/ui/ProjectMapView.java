@@ -195,6 +195,10 @@ final class ProjectMapView extends VBox {
     private final CheckMenuItem debugFollowOption = optionItem("project.map.debug.follow", true);
 
     private Consumer<Boolean> onFollowDebuggerChanged = ignored -> {};
+    /** "Push cards aside": a code card that opens, or that the user moves or resizes, moves the cards it covers. */
+    private final CheckMenuItem pushAsideOption = optionItem("project.map.pushAside", true);
+
+    private Consumer<Boolean> onPushAsideChanged = ignored -> {};
     /** What the debugger last said it shows. */
     private MapDebugStop debugStop = MapDebugStop.RUNNING;
     /** A frame picked in the Map's call stack goes to the debugger through this. */
@@ -251,6 +255,12 @@ final class ProjectMapView extends VBox {
     private final MenuItem printButton = new MenuItem(tr("project.map.print"));
     /** The options menu's list of the open cards. */
     private final Menu openCardsMenu = new Menu(tr("project.map.openCards"));
+    /** The options menu's Tidy Cards and Gather Cards (Map gaps round 4, item 2). */
+    private final MenuItem tidyCardsItem =
+            MapButtonCommands.row(new MenuItem(tr("project.map.tidyCards")), "projectMap.tidyCards");
+
+    private final MenuItem gatherCardsItem =
+            MapButtonCommands.row(new MenuItem(tr("project.map.gatherCards")), "projectMap.gatherCards");
 
     private final MenuItem exportPdfButton = new MenuItem(tr("project.map.exportPdf"));
     private final HBox breadcrumbs = UiZoom.spacing(new HBox(), 2);
@@ -530,6 +540,7 @@ final class ProjectMapView extends VBox {
         activityRecentChangesOption.setGraphic(Icons.recent());
         dependencyOverlayOption.setGraphic(Icons.dependencies());
         debugFollowOption.setGraphic(Icons.debug());
+        pushAsideOption.setGraphic(Icons.pushAside());
         hideOpenNotes.setGraphic(Icons.notesHidden());
         followActiveFile.setGraphic(Icons.fileSelected());
         canvasFlowMenu.setGraphic(Icons.flow());
@@ -538,6 +549,8 @@ final class ProjectMapView extends VBox {
         metricsItem.setGraphic(Icons.metrics());
         changesItem.setGraphic(Icons.diff());
         openCardsMenu.setGraphic(Icons.cards());
+        tidyCardsItem.setGraphic(Icons.tidyCards());
+        gatherCardsItem.setGraphic(Icons.gatherCards());
         canvasCollapseAllItem.setGraphic(Icons.collapseAll());
         workingSets.menu().setGraphic(Icons.layers());
         trails.menu().setGraphic(Icons.trail());
@@ -555,6 +568,7 @@ final class ProjectMapView extends VBox {
                         activityRecentChangesOption,
                         dependencyOverlayOption,
                         debugFollowOption,
+                        pushAsideOption,
                         hideOpenNotes,
                         followActiveFile,
                         canvasFlowMenu,
@@ -565,6 +579,8 @@ final class ProjectMapView extends VBox {
                         metricsItem,
                         changesItem,
                         openCardsMenu,
+                        tidyCardsItem,
+                        gatherCardsItem,
                         canvasCollapseAllItem,
                         workingSets.menu(),
                         trails.menu(),
@@ -573,6 +589,8 @@ final class ProjectMapView extends VBox {
                         exportPdfButton,
                         canvasExportMenu);
         canvasCollapseAllItem.setOnAction(event -> canvasCloseOthers(null, false));
+        tidyCardsItem.setOnAction(event -> arrangeCards(false));
+        gatherCardsItem.setOnAction(event -> arrangeCards(true));
         canvasExportMenu.getItems().setAll(canvasExportPngItem, canvasExportSvgItem);
         setOutputEnabled(false); // nothing is drawn yet
         canvasExportPngItem.setOnAction(event -> canvasExport(true));
@@ -588,6 +606,7 @@ final class ProjectMapView extends VBox {
         commands.put(activityRecentChangesOption, "projectMap.toggleRecentChanges");
         commands.put(dependencyOverlayOption, "projectMap.toggleDependencyOverlay");
         commands.put(debugFollowOption, "projectMap.toggleFollowDebugger");
+        commands.put(pushAsideOption, "projectMap.togglePushAside");
         commands.put(hideOpenNotes, "projectMap.toggleHideNotes");
         commands.put(followActiveFile, "projectMap.toggleFollowActiveFile");
         commands.put(layoutOverviewItem, "projectMap.overview");
@@ -651,6 +670,7 @@ final class ProjectMapView extends VBox {
             scheduleDebugStop();
             onFollowDebuggerChanged.accept(selected);
         });
+        pushAsideOption.selectedProperty().addListener((obs, old, selected) -> onPushAsideChanged.accept(selected));
 
         HBox row =
                 UiZoom.spacing(new HBox(backButton, forwardButton, breadcrumbs, revealActiveButton, help, options), 3);
@@ -690,6 +710,23 @@ final class ProjectMapView extends VBox {
             items.add(none);
         }
         openCardsMenu.getItems().setAll(items);
+    }
+
+    /**
+     * Tidy Cards ({@code gather} false) or Gather Cards: the open cards are arranged so none covers another, or in rows
+     * in view; the status line says how many moved.
+     */
+    void arrangeCards(boolean gather) {
+        if (cards.visibleCards().isEmpty()) {
+            onStatus.accept(tr("project.map.arrange.none"));
+            return;
+        }
+        int moved = gather ? cards.gatherCards() : cards.tidyCards();
+        canvasHost.requestLayout(); // the connectors follow, and the workspace remembers the new places
+        onStatus.accept(
+                moved == 0
+                        ? tr(gather ? "project.map.gather.unchanged" : "project.map.tidy.unchanged")
+                        : tr(gather ? "project.map.gather.done" : "project.map.tidy.done", moved));
     }
 
     /** Whether a run of single-child folders opens, and is drawn, as one column ("Compact folder chains"). */
@@ -785,6 +822,20 @@ final class ProjectMapView extends VBox {
     /** Told each time "Follow the Debugger" changes, for the workspace to remember it. */
     void setOnFollowDebuggerChanged(@Nullable Consumer<Boolean> callback) {
         onFollowDebuggerChanged = callback == null ? ignored -> {} : callback;
+    }
+
+    /** Whether "Push cards aside" is on. */
+    boolean isPushCardsAside() {
+        return pushAsideOption.isSelected();
+    }
+
+    void setPushCardsAside(boolean push) {
+        pushAsideOption.setSelected(push);
+    }
+
+    /** Told each time "Push cards aside" changes, for the workspace to remember it. */
+    void setOnPushCardsAsideChanged(@Nullable Consumer<Boolean> callback) {
+        onPushAsideChanged = callback == null ? ignored -> {} : callback;
     }
 
     /** Where a frame picked in the Map's call stack goes: the debugger, which shows it. */
@@ -4813,6 +4864,11 @@ final class ProjectMapView extends VBox {
             @Override
             public double zoom() {
                 return surface.cardZoom();
+            }
+
+            @Override
+            public boolean pushCardsAside() {
+                return pushAsideOption.isSelected();
             }
 
             @Override

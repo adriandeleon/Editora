@@ -1070,6 +1070,21 @@ final class Icons {
         return line("M2.5 5.5h8v8h-8zM5.5 5.5v-3h8v8h-3");
     }
 
+    /** Two cards side by side, clear of each other — the Map's Tidy Cards. */
+    static Node tidyCards() {
+        return line("M2 3.5h5v9h-5zM9 3.5h5v9h-5");
+    }
+
+    /** A card with arrows pushing out from it — the Map's Push cards aside. */
+    static Node pushAside() {
+        return line("M5.5 5.5h5v5h-5zM8 1.5v2.5M6.5 3l1.5 1.5 1.5-1.5M8 14.5v-2.5M6.5 13l1.5-1.5 1.5 1.5");
+    }
+
+    /** Four cards in a grid — the Map's Gather Cards. */
+    static Node gatherCards() {
+        return line("M2.5 2.5h4.5v4.5h-4.5zM9 2.5h4.5v4.5h-4.5zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5h-4.5z");
+    }
+
     /** Chevrons closing in on a line — the Map's Collapse All (every column folds back). */
     static Node collapseAll() {
         return line("M2.5 5l3 3-3 3M13.5 5l-3 3 3 3M8 2.5v11");
