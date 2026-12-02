@@ -742,6 +742,7 @@ class ProjectMapLayoutFxTest {
                             tr("project.map.activity.showRecentChanges"), // Map explore position 3
                             tr("project.map.deps.showOverlay"), // the dependency overlay
                             tr("project.map.debug.follow"), // follow the debugger
+                            tr("project.map.pushAside"), // cards push aside (Map gaps round 4, item 2)
                             tr("project.map.filter.hideOpenNotes"),
                             tr("project.map.navigation.followActiveFile"),
                             tr("project.map.flow.menu"), // the flow selector moved here (Map explore, 17)
@@ -751,6 +752,8 @@ class ProjectMapLayoutFxTest {
                             tr("project.map.metrics.projectMenu"), // the Code Metrics card (gap 15)
                             tr("project.map.changes.review"), // the Changes card
                             tr("project.map.openCards"), // the open cards' list
+                            tr("project.map.tidyCards"), // round 4, item 2
+                            tr("project.map.gatherCards"),
                             tr("project.map.collapseAll"), // Map explore, 13
                             tr("project.map.workingSets"), // named views (Map explore, views)
                             tr("project.map.trails"), // guided tours (Map explore, views)

@@ -178,6 +178,75 @@ class ProjectMapCardFlowFxTest {
         }
     }
 
+    @Test
+    void tidyCardsMovesACardOffTheOneItCoversAndGatherCardsBringsEveryCardIntoView() throws Exception {
+        Path root = Files.createDirectories(temp.resolve("project"));
+        Path app = Files.writeString(root.resolve("App.java"), APP);
+        Path more = Files.writeString(root.resolve("More.java"), "class More {}\n");
+        Fixture map = openMap(root, ProjectMapView.FlowDirection.LEFT_TO_RIGHT);
+        try {
+            waitFor(() -> nodeBox(map, app) != null && nodeBox(map, more) != null, "the rows");
+            ProjectMapPreview first = openCard(map, app);
+            ProjectMapPreview second = openCard(map, more);
+            FxTestSupport.runOnFx(() -> {
+                second.relocate(first.getLayoutX() + 20, first.getLayoutY() + 20); // dragged over the first
+                map.view().arrangeCards(false);
+                double[] a = MapCards.drawnBounds(first);
+                double[] b = MapCards.drawnBounds(second);
+                String where = List.of(a[0], a[1], a[2], a[3]) + " and " + List.of(b[0], b[1], b[2], b[3]);
+                assertEquals(a[0] + 20, b[0], 0.5, "moved across the flow only: " + where);
+                assertTrue(b[1] >= a[1] + a[3] - 0.5, "below the first, clear of it: " + where);
+
+                first.relocate(-3000, -2000); // left far off when the map was panned
+                map.view().arrangeCards(true);
+                double width = first.getParent().getLayoutBounds().getWidth();
+                for (ProjectMapPreview card : List.of(first, second)) {
+                    double[] drawn = MapCards.drawnBounds(card);
+                    assertTrue(drawn[0] >= 0 && drawn[0] + drawn[2] <= width + 0.5, "in view across: " + drawn[0]);
+                    assertTrue(drawn[1] >= 0, "in view down: " + drawn[1]);
+                }
+            });
+        } finally {
+            FxTestSupport.runOnFx(map.view()::dispose);
+        }
+    }
+
+    @Test
+    void aCardMovedOverAnotherPushesItAsideUnlessPushCardsAsideIsOff() throws Exception {
+        Path root = Files.createDirectories(temp.resolve("project"));
+        Path app = Files.writeString(root.resolve("App.java"), APP);
+        Path more = Files.writeString(root.resolve("More.java"), "class More {}\n");
+        Fixture map = openMap(root, ProjectMapView.FlowDirection.LEFT_TO_RIGHT);
+        try {
+            waitFor(() -> nodeBox(map, app) != null && nodeBox(map, more) != null, "the rows");
+            ProjectMapPreview first = openCard(map, app);
+            ProjectMapPreview second = openCard(map, more);
+            FxTestSupport.runOnFx(() -> {
+                assertTrue(map.view().isPushCardsAside(), "on by default");
+                // Off: a card moved over another leaves it where it is.
+                map.view().setPushCardsAside(false);
+                second.relocate(first.getLayoutX() + 20, first.getLayoutY() + 30 - 8);
+                FxTestSupport.invokeWith(second, "moveOrResizeBy", double[].class, new double[] {0, 8, 0, 0});
+                double[] stayed = MapCards.drawnBounds(first);
+                double[] over = MapCards.drawnBounds(second);
+                assertTrue(over[1] < stayed[1] + stayed[3], "still covering it");
+
+                // On: the next step pushes the covered card aside, and the moved card stays where it was put.
+                map.view().setPushCardsAside(true);
+                FxTestSupport.invokeWith(second, "moveOrResizeBy", double[].class, new double[] {0, 8, 0, 0});
+                double[] moved = MapCards.drawnBounds(second);
+                double[] pushed = MapCards.drawnBounds(first);
+                String where = List.of(moved[0], moved[1], moved[2], moved[3]) + " pushed "
+                        + List.of(pushed[0], pushed[1], pushed[2], pushed[3]);
+                assertEquals(over[1] + 8, moved[1], 0.5, "the moved card stays: " + where);
+                assertEquals(stayed[0], pushed[0], 0.5, "pushed across the flow only: " + where);
+                assertTrue(pushed[1] + pushed[3] <= moved[1] + 0.5, "above it: it started before it: " + where);
+            });
+        } finally {
+            FxTestSupport.runOnFx(map.view()::dispose);
+        }
+    }
+
     /** Opens {@code file}'s card with its row's preview toggle and waits for it to be drawn. */
     private static ProjectMapPreview openCard(Fixture map, Path file) throws Exception {
         FxTestSupport.runOnFx(() -> FxTestSupport.call(

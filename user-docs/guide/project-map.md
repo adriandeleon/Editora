@@ -197,15 +197,15 @@ The **options (⋯) menu** holds, in three groups:
 - the options **Keep current zoom**, **Focus new column**, **Single-click opens
   files**, **Compact folder chains**, **Compact rows**, **Hide ignored and
   generated**, **Show recent changes**, **Show dependencies of the selection**,
-  **Follow the debugger**, **Hide all open Personal Notes**, **Always select
-  opened file** and **Flow ▸**;
+  **Follow the debugger**, **Push cards aside**, **Hide all open Personal
+  Notes**, **Always select opened file** and **Flow ▸**;
 - **Reveal Active File**, **Project overview**, **Project Dependencies**,
-  **Project Code Metrics**, **Review Changes**, **Open cards**, **Collapse
-  All**, **Working sets ▸** and **Trails ▸**;
+  **Project Code Metrics**, **Review Changes**, **Open cards**, **Tidy Cards**,
+  **Gather Cards**, **Collapse All**, **Working sets ▸** and **Trails ▸**;
 - **Print…**, **PDF…** and **Export ▸**.
 
 Keep current zoom, Focus new column, Single-click opens files, Compact folder
-chains and Follow the debugger are on by default; every on/off option except
+chains, Follow the debugger and Push cards aside are on by default; every on/off option except
 Hide all open Personal Notes is remembered per workspace.
 
 With Keep current zoom and Focus new column, opening a folder preserves the
@@ -275,6 +275,19 @@ already open there.
   level with its row, and one opened from the map's Structure column opens past
   that column.
 - **Move to Free Space** in a card's menu places it again.
+- **Cards keep out of each other's way.** When a code card opens, or you
+  drag it, resize it or move it with the keys, the cards it covers move aside
+  across the map's flow (down or up when it flows across, right or left when it
+  flows down or up), and in turn push the cards they then cover. The card you
+  moved stays where you put it. Turn this off with ⋯ → **Push cards aside**;
+  cards brought back from a working set or the last session never push.
+- ⋯ → **Tidy Cards** moves the cards that cover one another until none does.
+  Each moves across the map's flow (down when it flows across, right when it
+  flows down or up), past the card it covered, with its Structure column and
+  notes; cards that cover nothing stay where they are.
+- ⋯ → **Gather Cards** sets every open card in rows in the window, the most
+  recently used first, clear of the zoom bar and the overview: a quick way back
+  to cards left behind by panning. Rows that do not fit go on below.
 
 ### Moving among cards
 

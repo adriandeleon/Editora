@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the head pipeline's jobs in the status bar, read failed jobs' logs, retry, run again and cancel pipelines, and open a
   file on GitLab. Off by default: Settings → Version Control → GitLab (marked Alpha), or **GitLab: Toggle Support**.
   Editora never handles a token. GitHub and GitLab now share one implementation (`Forge`, `ForgeCli`).
+- **Project Map cards keep out of each other's way.** A code card that opens, or that you drag, resize or move by
+  key, pushes the cards it covers aside across the map's flow, and they push on the cards they then cover (⋯ **Push
+  cards aside**, on by default and remembered per workspace). ⋯ → **Tidy Cards** moves the cards that cover one
+  another until none does, each taking what is stuck on it along; cards that cover nothing stay put. ⋯ → **Gather
+  Cards** sets every open card in rows in view, the most recently used first, clear of the zoom bar and the overview.
+  All three are commands (`projectMap.togglePushAside`, `projectMap.tidyCards`, `projectMap.gatherCards`).
 
 ### Changed
 

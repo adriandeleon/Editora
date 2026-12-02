@@ -659,6 +659,13 @@ final class ProjectMapPreview extends StackPane {
     private Runnable onShowSuppressedNotes = () -> {};
     private Consumer<Path> onReveal = file -> DesktopActions.reveal(file, false, error -> {});
     private Runnable onMoveToFreeSpace = () -> {};
+    /** The card was placed, or the user ended a drag, a resize or a keyboard step: the cards it covers move aside. */
+    private Runnable onSettled = () -> {};
+    /** A drag or a resize is under way: its end settles the card. */
+    private boolean arranging;
+    /** Brought back where it was ({@link #keepRestoredGeometry}): its placement settles nothing. */
+    private boolean restored;
+
     private Runnable onTextShown = () -> {};
     private Runnable onStylesShown = () -> {};
 
@@ -883,6 +890,7 @@ final class ProjectMapPreview extends StackPane {
                         close);
         titleBar.addEventHandler(MouseEvent.MOUSE_PRESSED, this::dragPressed);
         titleBar.addEventHandler(MouseEvent.MOUSE_DRAGGED, this::dragged);
+        titleBar.addEventHandler(MouseEvent.MOUSE_RELEASED, this::arrangeReleased);
         header.getChildren().setAll(titleBar);
         installFindBar();
         textPane.getChildren().add(moves.usesOverlay());
@@ -945,6 +953,7 @@ final class ProjectMapPreview extends StackPane {
         resizeGrip.setAccessibleText(tr("project.map.preview.resize"));
         resizeGrip.addEventHandler(MouseEvent.MOUSE_PRESSED, this::resizePressed);
         resizeGrip.addEventHandler(MouseEvent.MOUSE_DRAGGED, this::resized);
+        resizeGrip.addEventHandler(MouseEvent.MOUSE_RELEASED, this::arrangeReleased);
         installSelectionBar();
         getChildren().addAll(frame, resizeGrip, selectionBar);
         getTransforms().add(mapZoom);
@@ -1795,6 +1804,7 @@ final class ProjectMapPreview extends StackPane {
             requestLayout();
         }
         announceGeometry(this, scale);
+        onSettled.run();
     }
 
     /** Puts a card's place and size in its accessible help, and tells a screen reader it changed. */
@@ -2199,6 +2209,7 @@ final class ProjectMapPreview extends StackPane {
         placementPending = true;
         userMoved = false;
         userSized = false;
+        restored = false;
         missing = false;
         loadedStamp = null;
         gutterChanges = null; // another file's bars
@@ -3334,6 +3345,11 @@ final class ProjectMapPreview extends StackPane {
         onStylesShown = callback == null ? () -> {} : callback;
     }
 
+    /** What runs once the card is placed, or the user ends a drag, a resize or a keyboard step (push aside). */
+    void setOnSettled(Runnable callback) {
+        onSettled = callback;
+    }
+
     /** The card menu's Move to Free Space: the owner places the card again where it covers least. */
     void setOnMoveToFreeSpace(Runnable callback) {
         onMoveToFreeSpace = callback == null ? () -> {} : callback;
@@ -4351,6 +4367,9 @@ final class ProjectMapPreview extends StackPane {
                         getLayoutY(),
                         EDGE_MARGIN,
                         Math.max(EDGE_MARGIN, parent.getHeight() - getHeight() * scale - EDGE_MARGIN)));
+        if (!restored) {
+            onSettled.run();
+        }
     }
 
     /** Listens once for a parent, and for the parent's size, then places the card. */
@@ -4421,7 +4440,16 @@ final class ProjectMapPreview extends StackPane {
         }
         relocate(dragLayoutX + event.getScreenX() - dragScreenX, dragLayoutY + event.getScreenY() - dragScreenY);
         arranged = true;
+        arranging = true;
         event.consume();
+    }
+
+    /** A drag of the title bar or the resize grip ended: the card settles where the user left it. */
+    private void arrangeReleased(MouseEvent event) {
+        if (arranging) {
+            arranging = false;
+            onSettled.run();
+        }
     }
 
     private void resizePressed(MouseEvent event) {
@@ -4447,6 +4475,7 @@ final class ProjectMapPreview extends StackPane {
         double maxHeight = Math.max(1, unzoomedRoom(parent.getHeight(), scale));
         preferredWidth = boundedSize(resizeWidth + (event.getScreenX() - resizeScreenX) / scale, MIN_WIDTH, maxWidth);
         arranged = true;
+        arranging = true;
         preferredHeight =
                 boundedSize(resizeHeight + (event.getScreenY() - resizeScreenY) / scale, MIN_HEIGHT, maxHeight);
         resize(preferredWidth, preferredHeight);
@@ -5286,6 +5315,7 @@ final class ProjectMapPreview extends StackPane {
     void keepRestoredGeometry() {
         userMoved = true;
         userSized = true;
+        restored = true; // its placement, if still to come, pushes nothing aside
     }
 
     /** The card's text zoom (−/+), 1.0 at the editor's font size: what the Map remembers of a card (B6). */
