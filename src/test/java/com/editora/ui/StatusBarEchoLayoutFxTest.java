@@ -4,6 +4,8 @@ import java.util.function.Function;
 
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
 import com.editora.command.CommandRegistry;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -91,5 +94,43 @@ class StatusBarEchoLayoutFxTest {
             return new double[] {echo.getWidth(), echo.prefWidth(-1)};
         });
         assertTrue(probe[0] >= probe[1] - 0.5, "with room to spare the echo is not clipped: " + probe[0]);
+    }
+
+    /**
+     * A window narrower than the status bar's segments must stay that wide. Pinning each segment to its
+     * preferred width used to make the bar's own minimum the sum of them all (about 1160 px with a file
+     * open), and a {@link BorderPane} lays every row out at least that wide — so in a narrower window the
+     * whole band ran past the right edge. The extended window's header is in that band, and it reserves
+     * room for the system buttons at <em>its</em> right edge, which was off-screen: the title slid under
+     * the minimise / maximise / close buttons (seen at 150% scaling, where a full-screen window is only
+     * 1280 px wide). The segments that do not fit now run off the bar's end instead.
+     */
+    @Test
+    void theBarDoesNotWidenAWindowNarrowerThanItsSegments() throws Exception {
+        double narrow = 400;
+        double[] probe = FxTestSupport.callOnFx(() -> {
+            Settings settings = new Settings();
+            EditorBuffer buffer = new EditorBuffer();
+            buffer.setContent("hello\n");
+            StatusBar sb = new StatusBar(() -> buffer, new CommandRegistry(), () -> settings);
+            sb.attach(buffer);
+            sb.setLsp("jdtls");
+            Region header = new Region(); // stands in for the window header above it
+            BorderPane window = new BorderPane();
+            window.setTop(header);
+            window.setBottom(sb);
+            StackPane root = new StackPane(window);
+            new Scene(root, narrow, 300);
+            root.applyCss();
+            root.layout();
+            Label lsp = FxTestSupport.field(sb, "lsp");
+            return new double[] {
+                window.getWidth(), header.getWidth(), sb.prefWidth(-1), lsp.getWidth(), lsp.prefWidth(-1)
+            };
+        });
+        assertTrue(probe[2] > narrow, "the scenario needs segments wider than the window, were " + probe[2]);
+        assertEquals(narrow, probe[0], 0.5, "the window's layout stays the window's width");
+        assertEquals(narrow, probe[1], 0.5, "so the header above keeps its right edge at the window's");
+        assertTrue(probe[3] >= probe[4] - 0.5, "and the segments are still not squeezed: " + probe[3]);
     }
 }
