@@ -2522,6 +2522,20 @@
     -fx-border-color: -color-accent-emphasis;
     -fx-border-width: 2;
 }
+/* An earlier stop's card in the frame chain: dimmed, a dashed frame. */
+.project-map-preview.project-map-debug-earlier {
+    -fx-opacity: 0.8;
+}
+.project-map-preview.project-map-debug-earlier > .project-map-preview-frame {
+    -fx-border-color: -color-border-muted;
+    -fx-border-style: segments(6, 4);
+    -fx-border-width: 2;
+}
+/* A caller's card in the debugger's frame chain: framed as a stop card, muted. */
+.project-map-preview.project-map-debug-frame > .project-map-preview-frame {
+    -fx-border-color: -color-accent-muted;
+    -fx-border-width: 2;
+}
 .project-map-call-stack-list .list-cell {
     -fx-padding: 3 6 3 4;
 }

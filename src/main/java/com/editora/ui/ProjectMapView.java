@@ -199,6 +199,13 @@ final class ProjectMapView extends VBox {
     private final CheckMenuItem pushAsideOption = optionItem("project.map.pushAside", true);
 
     private Consumer<Boolean> onPushAsideChanged = ignored -> {};
+    /**
+     * "Show Callers as Cards": a stop opens the cards of the frames that called the one shown, each marking its call,
+     * joined to its callee's card (the debugger's frame chain, Map gaps round 4, item 1).
+     */
+    private final CheckMenuItem callerCardsOption = optionItem("project.map.debug.callerCards", true);
+
+    private Consumer<Boolean> onCallerCardsChanged = ignored -> {};
     /** What the debugger last said it shows. */
     private MapDebugStop debugStop = MapDebugStop.RUNNING;
     /** A frame picked in the Map's call stack goes to the debugger through this. */
@@ -541,6 +548,7 @@ final class ProjectMapView extends VBox {
         dependencyOverlayOption.setGraphic(Icons.dependencies());
         debugFollowOption.setGraphic(Icons.debug());
         pushAsideOption.setGraphic(Icons.pushAside());
+        callerCardsOption.setGraphic(Icons.callerCards());
         hideOpenNotes.setGraphic(Icons.notesHidden());
         followActiveFile.setGraphic(Icons.fileSelected());
         canvasFlowMenu.setGraphic(Icons.flow());
@@ -568,6 +576,7 @@ final class ProjectMapView extends VBox {
                         activityRecentChangesOption,
                         dependencyOverlayOption,
                         debugFollowOption,
+                        callerCardsOption,
                         pushAsideOption,
                         hideOpenNotes,
                         followActiveFile,
@@ -606,6 +615,7 @@ final class ProjectMapView extends VBox {
         commands.put(activityRecentChangesOption, "projectMap.toggleRecentChanges");
         commands.put(dependencyOverlayOption, "projectMap.toggleDependencyOverlay");
         commands.put(debugFollowOption, "projectMap.toggleFollowDebugger");
+        commands.put(callerCardsOption, "projectMap.toggleCallerCards");
         commands.put(pushAsideOption, "projectMap.togglePushAside");
         commands.put(hideOpenNotes, "projectMap.toggleHideNotes");
         commands.put(followActiveFile, "projectMap.toggleFollowActiveFile");
@@ -671,6 +681,14 @@ final class ProjectMapView extends VBox {
             onFollowDebuggerChanged.accept(selected);
         });
         pushAsideOption.selectedProperty().addListener((obs, old, selected) -> onPushAsideChanged.accept(selected));
+        RowReasons.bind(
+                callerCardsOption,
+                debugFollowOption.selectedProperty().not(),
+                "row.unavailable.mapNotFollowingDebugger");
+        callerCardsOption.selectedProperty().addListener((obs, old, selected) -> {
+            scheduleDebugStop();
+            onCallerCardsChanged.accept(selected);
+        });
 
         HBox row =
                 UiZoom.spacing(new HBox(backButton, forwardButton, breadcrumbs, revealActiveButton, help, options), 3);
@@ -838,6 +856,20 @@ final class ProjectMapView extends VBox {
         onPushAsideChanged = callback == null ? ignored -> {} : callback;
     }
 
+    /** Whether "Show Callers as Cards" is on. */
+    boolean isCallerCards() {
+        return callerCardsOption.isSelected();
+    }
+
+    void setCallerCards(boolean show) {
+        callerCardsOption.setSelected(show);
+    }
+
+    /** Told each time "Show Callers as Cards" changes, for the workspace to remember it. */
+    void setOnCallerCardsChanged(@Nullable Consumer<Boolean> callback) {
+        onCallerCardsChanged = callback == null ? ignored -> {} : callback;
+    }
+
     /** Where a frame picked in the Map's call stack goes: the debugger, which shows it. */
     void setOnDebugFramePicked(@Nullable Consumer<DapModels.StackFrameInfo> callback) {
         onDebugFramePicked = callback == null ? frame -> {} : callback;
@@ -875,6 +907,26 @@ final class ProjectMapView extends VBox {
     @Nullable
     ProjectMapPreview debugStopCard() {
         return cards.debugStopCard();
+    }
+
+    /** The debugger's frame chain shown, top first. For tests. */
+    List<MapCardLinks.ChainFrame> debugFrameChain() {
+        return cards.debugFrameChain();
+    }
+
+    /** The earlier stops' cards, the latest first. For tests. */
+    List<ProjectMapPreview> debugEarlierStops() {
+        return cards.debugEarlierStops();
+    }
+
+    /** The frame chain's arrows as last drawn, {@code {x1, y1, x2, y2, direct}}. For tests. */
+    List<double[]> debugFrameChainDrawn() {
+        return cards.debugFrameChainDrawn();
+    }
+
+    /** Draws the Map's connectors now, as the next pulse would. For tests. */
+    void drawConnectorsNow() {
+        cards.drawConnectors();
     }
 
     /** The call stack beside the stop card, or null. */
@@ -4869,6 +4921,11 @@ final class ProjectMapView extends VBox {
             @Override
             public boolean pushCardsAside() {
                 return pushAsideOption.isSelected();
+            }
+
+            @Override
+            public boolean callerCards() {
+                return callerCardsOption.isSelected();
             }
 
             @Override

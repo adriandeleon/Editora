@@ -197,7 +197,7 @@ The **options (⋯) menu** holds, in three groups:
 - the options **Keep current zoom**, **Focus new column**, **Single-click opens
   files**, **Compact folder chains**, **Compact rows**, **Hide ignored and
   generated**, **Show recent changes**, **Show dependencies of the selection**,
-  **Follow the debugger**, **Push cards aside**, **Hide all open Personal
+  **Follow the debugger**, **Show callers as cards**, **Push cards aside**, **Hide all open Personal
   Notes**, **Always select opened file** and **Flow ▸**;
 - **Reveal Active File**, **Project overview**, **Project Dependencies**,
   **Project Code Metrics**, **Review Changes**, **Open cards**, **Tidy Cards**,
@@ -205,7 +205,7 @@ The **options (⋯) menu** holds, in three groups:
 - **Print…**, **PDF…** and **Export ▸**.
 
 Keep current zoom, Focus new column, Single-click opens files, Compact folder
-chains, Follow the debugger and Push cards aside are on by default; every on/off option except
+chains, Follow the debugger, Show callers as cards and Push cards aside are on by default; every on/off option except
 Hide all open Personal Notes is remembered per workspace.
 
 With Keep current zoom and Focus new column, opening a folder preserves the

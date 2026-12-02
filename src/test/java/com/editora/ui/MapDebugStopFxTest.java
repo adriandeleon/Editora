@@ -95,6 +95,7 @@ class MapDebugStopFxTest {
         Stage[] stage = new Stage[1];
         ProjectMapView view = FxTestSupport.callOnFx(() -> {
             ProjectMapView made = new ProjectMapView(path -> {}, path -> false, path -> false);
+            made.setCallerCards(false); // one card per stop here: the frame chain has its own test
             made.setOnDebugFramePicked(picked::add);
             made.setOnFollowDebuggerChanged(remembered::add);
             stage[0] = new Stage();
@@ -301,6 +302,7 @@ class MapDebugStopFxTest {
         Stage[] stage = new Stage[1];
         ProjectMapView view = FxTestSupport.callOnFx(() -> {
             ProjectMapView made = new ProjectMapView(path -> {}, path -> false, path -> false);
+            made.setCallerCards(false); // one card per stop here: the frame chain has its own test
             stage[0] = new Stage();
             stage[0].setScene(new Scene(new StackPane(made), 1400, 900));
             stage[0].show();
@@ -346,6 +348,7 @@ class MapDebugStopFxTest {
         Stage[] stage = new Stage[1];
         ProjectMapView view = FxTestSupport.callOnFx(() -> {
             ProjectMapView made = new ProjectMapView(path -> {}, path -> false, path -> false);
+            made.setCallerCards(false); // one card per stop here: the frame chain has its own test
             made.setOnDebugFramePicked(null);
             made.setOnFollowDebuggerChanged(null);
             stage[0] = new Stage();

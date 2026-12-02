@@ -458,6 +458,11 @@ final class MapCardLinks {
         default CardAttachment.@Nullable Side structureSide(ProjectMapPreview card) {
             return null;
         }
+
+        /** Whether a debugger stop opens its callers' cards too (⋯ "Show Callers as Cards"): the frame chain. */
+        default boolean callerCards() {
+            return false;
+        }
     }
 
     private final Cards cards;
@@ -614,6 +619,12 @@ final class MapCardLinks {
         if (stop != null && stop.file().equals(file)) {
             stopArrived(stop);
         }
+        ChainWaiting chainWait = chainWaiting;
+        if (chainWait != null
+                && chainWait.files().remove(file)
+                && chainWait.files().isEmpty()) {
+            chainArrived(chainWait);
+        }
         for (Pending waiting : List.copyOf(pending)) {
             if (waiting.waitingFor.remove(file) && waiting.waitingFor.isEmpty()) {
                 pending.remove(waiting);
@@ -646,6 +657,10 @@ final class MapCardLinks {
         StopWaiting stop = stopWaiting;
         if (stop != null) {
             files.add(stop.file());
+        }
+        ChainWaiting chainWait = chainWaiting;
+        if (chainWait != null) {
+            files.addAll(chainWait.files());
         }
         return files;
     }
@@ -1043,6 +1058,7 @@ final class MapCardLinks {
             if (frame == null) {
                 closeCallStack();
             }
+            showChain(stop, null, true); // a frame with no file of its own: its callers in the project still show
             return;
         }
         Path normalized = file.toAbsolutePath().normalize();
@@ -1085,18 +1101,30 @@ final class MapCardLinks {
         Path key = node != null ? node.path() : normalized;
         ProjectMapPreview last = stopCard;
         ProjectMapPreview previous = last != null && cards.isOpen(last) && reusable(last) ? last : null;
+        boolean keepEarlier = cards.callerCards();
+        if (keepEarlier) {
+            previous =
+                    null; // the frame chain shows it still, or keeps it as an earlier stop: neither replaced nor closed
+        }
         boolean existed = cards.card(key) != null;
         if (previous != null && !existed) {
             takePlace.put(key, MapCards.drawnBounds(previous));
+        } else if (keepEarlier && !existed && last != null && cards.isOpen(last)) {
+            placeBeside.put(key, last); // the next stop's card beside the last one's, as a callee's beside its caller
         }
         ProjectMapPreview card;
         try {
             card = node != null ? cards.openDeclaration(node) : cards.openFile(normalized);
         } finally {
             takePlace.remove(key);
+            placeBeside.remove(key);
         }
         if (last != null && last != card && cards.isOpen(last)) {
-            last.clearExecutionLine();
+            if (keepEarlier && !chainWants(stop, last)) {
+                retire(last); // an earlier stop: its line and values stay, dimmed
+            } else {
+                last.clearExecutionLine();
+            }
         }
         if (card == null) {
             return; // every card pinned: the status line says so
@@ -1116,6 +1144,7 @@ final class MapCardLinks {
         stopCard = card;
         showCallStack(card, stop, pick);
         cards.touch(card);
+        showChain(stop, card, true);
         opened.accept(card);
     }
 
@@ -1165,7 +1194,372 @@ final class MapCardLinks {
      */
     boolean holdsStop(Region card) {
         ProjectMapPreview stop = stopCard;
-        return stop != null && card == stop && (stop.executionLine() >= 0 || callStackCard == card);
+        return stop != null && card == stop && (stop.executionLine() >= 0 || callStackCard == card)
+                || chain.stream()
+                        .anyMatch(shown -> shown.card() == card && shown.card().executionLine() >= 0)
+                || earlier.contains(card);
+    }
+
+    // --- The debugger's frame chain (Map gaps round 4, item 1) ---------------------------
+
+    /**
+     * A frame of the frame chain on the Map: its card, its index in the stop's stack, its 0-based line, and whether the
+     * card is a caller's the chain opened or found ({@code caller}) rather than the stop card.
+     */
+    record ChainFrame(ProjectMapPreview card, DapModels.StackFrameInfo frame, int index, int line, boolean caller) {}
+
+    /** A frame the chain shows, before its card opens: where it is, and the card it goes in ({@code key}). */
+    private record ChainTarget(
+            DapModels.StackFrameInfo frame,
+            int index,
+            Path file,
+            int line,
+            ProjectMapStructure.@Nullable Node node,
+            Path key) {}
+
+    /**
+     * The frames shown as cards, top first — the stop card's among them — or, while nothing is paused, those of the
+     * last stop, unmarked (the next stop closes the ones it does not want).
+     */
+    private List<ChainFrame> chain = List.of();
+
+    /** Counts the stops the chain showed: a frame's values answered for an earlier one are dropped. */
+    private int chainStop;
+
+    /** The chain's cards while it opens them, the stop card's too: none is evicted to make room for another. */
+    private final Set<ProjectMapPreview> chainOpening = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /** A stop whose chain is shown again once the outlines of {@code files} arrive, or its wait runs out. */
+    private record ChainWaiting(MapDebugStop stop, Set<Path> files, PauseTransition timeout) {}
+
+    private @Nullable ChainWaiting chainWaiting;
+
+    /** The arrows drawn last, each {@code {x1, y1, x2, y2, direct}}: caller's card to callee's. For tests. */
+    private List<double[]> chainDrawn = List.of();
+
+    /**
+     * Shows {@code stop}'s frame chain: each frame of the project on the stack (at most {@link MapFrameChain#MAX_CARDS})
+     * in the card of the declaration that holds its line — a preview, opened beside its callee's card — that marks the
+     * call, grey, the one the debugger shows being {@code shownCard} with its own mark; each card paints the locals of
+     * its frame. With "Show Callers as Cards" off only {@code shownCard} paints its frame's. Cards of the last stop it
+     * no longer wants lose their mark and, previews, close. {@code patient}: a frame whose file's outline is still
+     * loading is left out, and the chain is shown again when it arrives (or the wait runs out).
+     */
+    private void showChain(MapDebugStop stop, @Nullable ProjectMapPreview shownCard, boolean patient) {
+        ChainWaiting waiting = chainWaiting;
+        if (waiting != null) {
+            waiting.timeout().stop();
+            chainWaiting = null;
+        }
+        int stopNumber = ++chainStop;
+        List<ChainFrame> old = chain;
+        DapModels.StackFrameInfo shown = stop.frame();
+        if (shown == null) {
+            old.forEach(frame -> {
+                if (cards.isOpen(frame.card())) {
+                    frame.card().clearExecutionLine(); // running: unmarked, kept for the next stop to reuse or close
+                }
+            });
+            chainDrawn = List.of();
+            cards.connectorsMoved();
+            return;
+        }
+        List<ChainFrame> now = new ArrayList<>();
+        Set<Path> loading = new LinkedHashSet<>();
+        chainOpening.clear();
+        if (shownCard != null) {
+            chainOpening.add(shownCard);
+        }
+        try {
+            ProjectMapPreview beside = null;
+            for (ChainTarget target : chainTargets(stop, shownCard)) {
+                ProjectMapPreview card;
+                if (target.frame().id() == shown.id()) {
+                    card = shownCard;
+                } else {
+                    ChainTarget outlined = withOutline(target);
+                    if (patient && outlined == null) {
+                        loading.add(target.file());
+                        continue;
+                    }
+                    card = openChainCard(outlined == null ? target : outlined, beside);
+                }
+                if (card == null) {
+                    continue; // no room: every other card pinned
+                }
+                chainOpening.add(card);
+                now.add(new ChainFrame(card, target.frame(), target.index(), target.line(), card != shownCard));
+                beside = card;
+            }
+        } finally {
+            chainOpening.clear();
+        }
+        chain = List.copyOf(now);
+        Set<ProjectMapPreview> marked = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (shownCard != null) {
+            marked.add(shownCard);
+        }
+        for (ChainFrame frame : now) {
+            if (marked.add(frame.card())) { // a recursive call's second frame in one card: the first one's mark
+                frame.card().setCallerLine(frame.line());
+                frame.card().linksRevealPlace(frame.line(), null);
+            }
+        }
+        earlier.removeIf(marked::contains); // shown again by this stop: live, not earlier
+        if (!cards.callerCards()) {
+            dismissEarlier();
+        }
+        for (ChainFrame frame : old) {
+            ProjectMapPreview card = frame.card();
+            if (frame.caller() && !marked.contains(card) && card != stopCard && cards.isOpen(card)) {
+                if (cards.callerCards()) {
+                    retire(card); // a caller this stop does not show: kept as an earlier stop
+                } else {
+                    card.clearExecutionLine();
+                    if (reusable(card)) {
+                        cards.close(card); // a caller's preview this stop does not show
+                    }
+                }
+            }
+        }
+        for (ChainFrame frame : now) {
+            stop.values().ask(frame.frame(), values -> {
+                ProjectMapPreview card = frame.card();
+                if (chainStop == stopNumber && cards.isOpen(card) && card.executionLine() == frame.line()) {
+                    card.setFrameValues(values, frame.line());
+                }
+            });
+        }
+        if (!loading.isEmpty()) {
+            ChainWaiting wait = new ChainWaiting(stop, loading, new PauseTransition(OUTLINE_WAIT));
+            wait.timeout().setOnFinished(event -> chainArrived(wait));
+            chainWaiting = wait;
+            wait.timeout().playFromStart();
+        }
+        cards.connectorsMoved();
+    }
+
+    /**
+     * The cards of earlier stops still on the Map, the latest first (Debugger Canvas keeps its earlier bubbles): dimmed,
+     * each with the line it marked grey and the locals it showed then. At most {@link MapFrameChain#MAX_EARLIER}.
+     */
+    private final ArrayDeque<ProjectMapPreview> earlier = new ArrayDeque<>();
+
+    /**
+     * {@code card}, which the debugger has left, becomes an earlier stop's: its mark and values stay, the card dimmed.
+     * Past {@link MapFrameChain#MAX_EARLIER} the oldest one goes — closed when nothing keeps it, else only unmarked.
+     */
+    private void retire(ProjectMapPreview card) {
+        card.markEarlierStop();
+        earlier.remove(card);
+        earlier.addFirst(card);
+        while (earlier.size() > MapFrameChain.MAX_EARLIER) {
+            letGo(earlier.removeLast());
+        }
+    }
+
+    /** Lets every earlier stop's card go ("Show callers as cards" turned off). */
+    private void dismissEarlier() {
+        while (!earlier.isEmpty()) {
+            letGo(earlier.removeLast());
+        }
+    }
+
+    private void letGo(ProjectMapPreview card) {
+        if (!cards.isOpen(card)) {
+            return;
+        }
+        card.clearExecutionLine();
+        if (reusable(card)) {
+            cards.close(card);
+        }
+    }
+
+    /** The earlier stops' cards, the latest first. For tests. */
+    List<ProjectMapPreview> earlierStops() {
+        return List.copyOf(earlier);
+    }
+
+    /** The outlines {@code wait} waited for arrived, or the wait ran out: the chain is shown again, the rest opening. */
+    private void chainArrived(ChainWaiting wait) {
+        if (chainWaiting != wait) {
+            return;
+        }
+        chainWaiting = null;
+        wait.timeout().stop();
+        ProjectMapPreview card = stopCard;
+        showChain(wait.stop(), card != null && cards.isOpen(card) ? card : null, false);
+    }
+
+    /**
+     * The frames of {@code stop} the chain shows, top first: those {@link MapFrameChain#frames} picks with "Show
+     * Callers as Cards" on, and the frame shown when it has a card ({@code shownCard}) — every one with its card's key
+     * as its file's outline has it now.
+     */
+    private List<ChainTarget> chainTargets(MapDebugStop stop, @Nullable ProjectMapPreview shownCard) {
+        DapModels.StackFrameInfo shown = stop.frame();
+        Path root = cards.root();
+        if (shown == null || root == null) {
+            return List.of();
+        }
+        Path base = root.toAbsolutePath().normalize();
+        List<Integer> indexes = new ArrayList<>(
+                cards.callerCards()
+                        ? MapFrameChain.frames(
+                                stop.stack(),
+                                shown.id(),
+                                file -> file.toAbsolutePath().normalize().startsWith(base),
+                                MapFrameChain.MAX_CARDS)
+                        : List.of());
+        if (shownCard != null) {
+            int at = -1;
+            for (int i = 0; i < stop.stack().size(); i++) {
+                if (stop.stack().get(i).id() == shown.id()) {
+                    at = i;
+                    break;
+                }
+            }
+            if (at >= 0 && !indexes.contains(at)) {
+                indexes.add(at);
+                indexes.sort(Comparator.naturalOrder());
+            }
+        }
+        List<ChainTarget> targets = new ArrayList<>();
+        for (int index : indexes) {
+            DapModels.StackFrameInfo frame = stop.stack().get(index);
+            Path file = frame.file();
+            if (file == null) {
+                continue;
+            }
+            Path normalized = file.toAbsolutePath().normalize();
+            int line = Math.max(0, frame.line());
+            List<ProjectMapStructure.Node> roots = outlineOf(normalized);
+            ProjectMapStructure.Node node = roots == null ? null : enclosing(roots, line);
+            targets.add(new ChainTarget(frame, index, normalized, line, node, node != null ? node.path() : normalized));
+        }
+        return targets;
+    }
+
+    /**
+     * {@code target} with its declaration, once its file's outline is in — asked for now if it is not — or as it is
+     * when its file has no outline to wait for; null while the outline is still loading.
+     */
+    private @Nullable ChainTarget withOutline(ChainTarget target) {
+        if (target.node() != null || !structure.supports(target.file())) {
+            return target;
+        }
+        structure.ensure(target.file());
+        ProjectMapStructure.View view = structure.view(target.file());
+        if (view.problem() == ProjectMapStructure.Problem.LOADING) {
+            return null;
+        }
+        ProjectMapStructure.Node node =
+                view.problem() == ProjectMapStructure.Problem.NONE ? enclosing(view.roots(), target.line()) : null;
+        return node == null
+                ? target
+                : new ChainTarget(target.frame(), target.index(), target.file(), target.line(), node, node.path());
+    }
+
+    /** The card of {@code target}: the one open under its key, else a new preview placed beside {@code beside}. */
+    private @Nullable ProjectMapPreview openChainCard(ChainTarget target, @Nullable ProjectMapPreview beside) {
+        ProjectMapPreview open = cards.card(target.key());
+        if (open != null) {
+            return open;
+        }
+        if (beside != null) {
+            placeBeside.put(target.key(), beside);
+        }
+        ProjectMapPreview card;
+        try {
+            ProjectMapStructure.Node node = target.node();
+            card = node != null ? cards.openDeclaration(node) : cards.openFile(target.file());
+        } finally {
+            placeBeside.remove(target.key());
+        }
+        if (card != null) {
+            previewCards.add(card);
+            card.setPreview(true);
+        }
+        return card;
+    }
+
+    /** Whether {@code stop}'s frame chain shows {@code card} for a frame other than the one shown. */
+    private boolean chainWants(MapDebugStop stop, ProjectMapPreview card) {
+        DapModels.StackFrameInfo shown = stop.frame();
+        return shown != null
+                && chainTargets(stop, null).stream()
+                        .anyMatch(target -> target.frame().id() != shown.id() && cards.card(target.key()) == card);
+    }
+
+    /**
+     * Draws the chain's arrows on {@code g}: from each caller's card, at its call, to its callee's card, at the line
+     * that runs there — solid when the one called the other, dashed when frames the Map does not show lie between.
+     */
+    void drawFrameChain(GraphicsContext g) {
+        List<double[]> drawn = new ArrayList<>();
+        List<ChainFrame> frames = chain;
+        g.save();
+        g.setStroke(cards.accent());
+        g.setFill(cards.accent());
+        g.setLineWidth(2);
+        for (int i = 1; i < frames.size(); i++) {
+            ChainFrame callee = frames.get(i - 1);
+            ChainFrame caller = frames.get(i);
+            if (caller.card() == callee.card() || !chainShows(caller) || !chainShows(callee)) {
+                continue;
+            }
+            double[] ends = chainEnds(caller, callee);
+            boolean direct = MapFrameChain.direct(callee.index(), caller.index());
+            if (direct) {
+                g.setLineDashes((double[]) null);
+            } else {
+                g.setLineDashes(6, 5);
+            }
+            g.strokeLine(ends[0], ends[1], ends[2], ends[3]);
+            arrowHead(g, ends);
+            drawn.add(new double[] {ends[0], ends[1], ends[2], ends[3], direct ? 1 : 0});
+        }
+        g.restore();
+        chainDrawn = List.copyOf(drawn);
+    }
+
+    /** Whether {@code frame}'s card is open, drawn, and still marks its line. */
+    private boolean chainShows(ChainFrame frame) {
+        ProjectMapPreview card = frame.card();
+        return cards.isOpen(card) && card.isVisible() && card.getWidth() > 0 && card.executionLine() == frame.line();
+    }
+
+    /**
+     * Where an arrow of the chain runs, {@code {x1, y1, x2, y2}}: from the side of the caller's card facing the
+     * callee's, at the call, to the near side of the callee's, at its marked line; between their nearest edges when
+     * one card stands above the other.
+     */
+    private static double[] chainEnds(ChainFrame caller, ChainFrame callee) {
+        double[] a = MapCards.drawnBounds(caller.card());
+        double[] b = MapCards.drawnBounds(callee.card());
+        boolean right = b[0] >= a[0] + a[2];
+        boolean left = b[0] + b[2] <= a[0];
+        if (!right && !left) {
+            return edgeEnds(a, b);
+        }
+        double y1 = caller.card().noteAnchorY(caller.line());
+        double y2 = callee.card().noteAnchorY(callee.line());
+        return new double[] {
+            right ? a[0] + a[2] : a[0],
+            Double.isNaN(y1) ? a[1] + a[3] / 2 : y1,
+            right ? b[0] : b[0] + b[2],
+            Double.isNaN(y2) ? b[1] + b[3] / 2 : y2
+        };
+    }
+
+    /** The frame chain shown, top first. For tests. */
+    List<ChainFrame> frameChain() {
+        return chain;
+    }
+
+    /** The chain's arrows as last drawn, {@code {x1, y1, x2, y2, direct}}. For tests. */
+    List<double[]> frameChainDrawn() {
+        return chainDrawn;
     }
 
     /** The card the debugger's last stop marked, or null. For tests. */
@@ -1493,6 +1887,10 @@ final class MapCardLinks {
         if (stopCard == card) {
             stopCard = null;
         }
+        if (chain.stream().anyMatch(frame -> frame.card() == card)) {
+            chain = chain.stream().filter(frame -> frame.card() != card).toList();
+        }
+        earlier.remove(card);
         return results;
     }
 
@@ -1548,7 +1946,8 @@ final class MapCardLinks {
      */
     boolean linksKeepsWhileOpening(Region card) {
         EdgeSet set = filling;
-        return set != null && (card == set.from || set.owned.contains(card) || set.linksTargets(card));
+        return set != null && (card == set.from || set.owned.contains(card) || set.linksTargets(card))
+                || chainOpening.contains(card);
     }
 
     /** Puts every open answer's "+N more" chip back above the cards (one rose or opened over it: C3). */
@@ -1583,6 +1982,14 @@ final class MapCardLinks {
         placeBeside.clear();
         closeCallStack();
         stopCard = null;
+        chain = List.of();
+        chainDrawn = List.of();
+        earlier.clear();
+        ChainWaiting chainWait = chainWaiting;
+        if (chainWait != null) {
+            chainWait.timeout().stop();
+            chainWaiting = null;
+        }
         StopWaiting stop = stopWaiting;
         if (stop != null) {
             stop.timeout().stop();

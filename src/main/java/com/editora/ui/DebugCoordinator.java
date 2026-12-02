@@ -339,7 +339,7 @@ final class DebugCoordinator {
     }
 
     /** Inline-value fetch cap — frames can hold hundreds of locals; the overlay needs a name→value map. */
-    private static final int MAX_INLINE_VALUES = 100;
+    static final int MAX_INLINE_VALUES = 100;
 
     final CoordinatorHost host;
     /** The window's debug sessions; the focused one is shown and acted on ({@link #s()}). */
