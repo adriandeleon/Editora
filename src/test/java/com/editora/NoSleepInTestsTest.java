@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -20,16 +21,56 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * set with {@code Files.setLastModifiedTime}.
  *
  * <p>This fails on a sleep on {@code Thread} or a {@code TimeUnit}, or a {@code LockSupport} park with a time
- * anywhere in the test sources. A sleep inside a script a test runs (Python's {@code time.sleep}, a shell
+ * anywhere in the test sources. A static import of {@code Thread.sleep} or of {@code LockSupport}'s parks (or
+ * of either class's {@code *}) fails too: the call it allows, a bare {@code sleep(10)}, cannot be told from a
+ * method of the test's own, so the import is where the guard catches it. A sleep inside a script a test runs (Python's {@code time.sleep}, a shell
  * {@code sleep 30}) is not Java and is not matched.
  */
 @Tag("guard")
 class NoSleepInTestsTest {
 
-    private static final Pattern SLEEP = Pattern.compile("\\bThread\\s*\\.\\s*sleep\\s*\\("
-            + "|\\b(?:TimeUnit\\s*\\.\\s*)?(?:NANOSECONDS|MICROSECONDS|MILLISECONDS|SECONDS|MINUTES|HOURS|DAYS)"
-            + "\\s*\\.\\s*sleep\\s*\\("
-            + "|\\bpark(?:Nanos|Until)\\s*\\(");
+    private static final Pattern SLEEP = Pattern.compile(
+            "\\bThread\\s*\\.\\s*sleep\\s*\\("
+                    + "|\\b(?:TimeUnit\\s*\\.\\s*)?(?:NANOSECONDS|MICROSECONDS|MILLISECONDS|SECONDS|MINUTES|HOURS|DAYS)"
+                    + "\\s*\\.\\s*sleep\\s*\\("
+                    + "|\\bpark(?:Nanos|Until)\\s*\\("
+                    + "|^\\s*import\\s+static\\s+java\\.lang\\.Thread\\s*\\.\\s*(?:sleep|\\*)\\s*;"
+                    + "|^\\s*import\\s+static\\s+java\\.util\\.concurrent\\.locks\\.LockSupport\\s*\\.\\s*(?:park\\w*|\\*)\\s*;");
+
+    /** The lines of {@code lines} that sleep, as {@code name:line: text}. */
+    static List<String> sleepsIn(String name, List<String> lines) {
+        List<String> found = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            if (SLEEP.matcher(lines.get(i)).find()) {
+                found.add(name + ":" + (i + 1) + ": " + lines.get(i).strip());
+            }
+        }
+        return found;
+    }
+
+    @Test
+    void theGuardSeesEverySleepForm() {
+        List<String> sleeps = List.of(
+                "        Thread.sleep(10);",
+                "        TimeUnit.MILLISECONDS.sleep(10);",
+                "        SECONDS.sleep(1);",
+                "        LockSupport.parkNanos(1_000);",
+                "import static java.lang.Thread.sleep;",
+                "import static java.lang.Thread.*;",
+                "import static java.util.concurrent.locks.LockSupport.parkNanos;",
+                "import static java.util.concurrent.locks.LockSupport.*;");
+        for (String line : sleeps) {
+            assertEquals(1, sleepsIn("T.java", List.of(line)).size(), () -> "not caught: " + line);
+        }
+        List<String> fine = List.of(
+                "import static java.util.concurrent.TimeUnit.SECONDS;",
+                "import static java.lang.Thread.currentThread;",
+                "        latch.await(5, SECONDS);",
+                "        void sleepLess() {}");
+        for (String line : fine) {
+            assertTrue(sleepsIn("T.java", List.of(line)).isEmpty(), () -> "caught by mistake: " + line);
+        }
+    }
 
     @Test
     void noTestSleeps() throws Exception {
@@ -42,13 +83,7 @@ class NoSleepInTestsTest {
                 if (file.endsWith("NoSleepInTestsTest.java")) {
                     continue; // names what it looks for
                 }
-                List<String> lines = Files.readAllLines(file);
-                for (int i = 0; i < lines.size(); i++) {
-                    if (SLEEP.matcher(lines.get(i)).find()) {
-                        found.add(root.relativize(file).toString().replace('\\', '/') + ":" + (i + 1) + ": "
-                                + lines.get(i).strip());
-                    }
-                }
+                found.addAll(sleepsIn(root.relativize(file).toString().replace('\\', '/'), Files.readAllLines(file)));
             }
         }
         assertTrue(
