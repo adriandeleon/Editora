@@ -407,6 +407,23 @@ public final class StatusBar extends HBox {
     }
 
     /**
+     * The bar asks for no width of its own, though its segments do: they are pinned (see
+     * {@link #pinSegmentWidths}), and an {@link HBox}'s minimum is the sum of its children's, so the bar's
+     * would be every segment laid end to end — about 1160 px with a file open.
+     *
+     * <p>That number set the <em>window's</em> width. The bar sits in the window's {@code BorderPane}, which
+     * lays out no narrower than its widest row, so in a narrower window (a full-screen one at 150% scaling
+     * is only 1280 px) the whole layout ran past the right edge. The extended window's header is in that
+     * layout and reserves room for the system buttons at its own right edge, which was then off-screen: the
+     * title ran under the minimise / maximise / close buttons. Now the segments that don't fit run off the
+     * end of the bar instead, and nothing else moves.
+     */
+    @Override
+    protected double computeMinWidth(double height) {
+        return snappedLeftInset() + snappedRightInset();
+    }
+
+    /**
      * Builds the file-format group: {@code Tab 4 · LF · UTF-8}.
      *
      * <p>Mirrors {@link #zoomGroup()}: the group carries the segment divider and the members drop their
