@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
@@ -18,6 +19,7 @@ import com.editora.doctor.DoctorStatus;
 import com.editora.install.InstallCatalog;
 import com.editora.install.InstallReceipt;
 import com.editora.install.LatestVersions;
+import com.editora.lsp.CustomServers;
 import com.editora.mermaid.MaidLocator;
 import com.editora.mermaid.MermaidService;
 import com.editora.typst.TypstService;
@@ -210,6 +212,29 @@ class DoctorCoordinatorFxTest {
         assertEquals("/opt/git/bin/git", placeholder(specs, "git").command());
         // Its JDK is the Build Tools page's Maven JDK, so an old/missing Java row can offer Settings….
         assertEquals("buildTools", placeholder(specs, "run.java").settingsKey());
+    }
+
+    /**
+     * A server of the user's ({@code language-servers.json}) has a row named for it, not an {@code install.lang} key,
+     * whose Settings… opens its file rather than a card of the LSP page it has none on.
+     */
+    @Test
+    void aServerOfTheUsersHasARowNamedForItThatOpensItsFile() throws Exception {
+        CustomServers.install(List.of(new CustomServers.Server(
+                "zls", "ZLS", List.of("zls"), Set.of("zig"), List.of(".git"), null, null, true)));
+        try {
+            FakeHost host = new FakeHost();
+            FakeOps ops = new FakeOps();
+            ops.servers = List.of("zls");
+            DoctorCoordinator doctor = FxTestSupport.callOnFx(() -> new DoctorCoordinator(host, ops));
+
+            DoctorCheck row = placeholder(FxTestSupport.callOnFx(doctor::buildSpecs), "lsp.zls");
+            assertEquals(tr("doctor.label.customServer", "ZLS", "zig"), row.label());
+            assertEquals(DoctorCoordinator.CUSTOM_SERVERS_SETTINGS, row.settingsKey());
+            assertEquals(DoctorCheck.Install.NONE, row.install());
+        } finally {
+            CustomServers.install(List.of());
+        }
     }
 
     @Test

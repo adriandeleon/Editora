@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Your own language servers in Doctor and Settings.** Doctor checks each server of `language-servers.json` as it
+  checks Editora's own (its program found, a server that keeps failing), named for the server and its languages, and
+  its Settings… opens the file. Settings → LSP lists your servers and your languages at the top, with Edit… to open
+  `language-servers.json` and `languages.json`.
 - **Languages and language servers of your own.** A TextMate grammar dropped into the config folder's `grammars`
   folder is a language: its files are coloured and it is in the language picker. `languages.json`
   (**Languages: Edit Your Languages**) gives a language its extensions and file names, which win over Editora's own,
@@ -58,6 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Your own language servers keep the file's order.** Doctor, Settings → LSP and their start listed them in an
+  arbitrary order.
 - **A debug adapter that dies as it starts always says so, with what it wrote to stderr.** When debugpy (or an
   external stdio adapter such as `gdb -i dap`) exited before Editora's first message reached it, the failed write
   could report "Could not connect to debugpy: ClosedChannelException" first, and the reason it died was lost.
